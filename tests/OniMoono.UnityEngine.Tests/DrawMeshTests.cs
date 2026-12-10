@@ -11,6 +11,154 @@ namespace OniMoono.Tests
     {
         static readonly int ColorId = Shader.PropertyToID("_Color");
 
+        [Fact]
+        public void AWorldUiCameraAfterTheReferenceStackCoversBothBackgrounds()
+        {
+            AssetSystem.Initialize(GameInstall.DataDir);
+            ProjectSettings.Load();
+            FrameRenderer.Install();
+            var world = new GameObject("world", typeof(Camera)).GetComponent<Camera>();
+            var ui = new GameObject("world UI", typeof(Camera)).GetComponent<Camera>();
+            world.cullingMask = 0;
+            ui.depth = world.depth + 1;
+            ui.clearFlags = CameraClearFlags.Depth;
+            ui.transform.position = new Vector3(0, 0, -10);
+            var material = new Material(Shader.Find("Hidden/Internal-GUITextureClip"));
+            var mesh = new Mesh { vertices = [Vector3.zero, Vector3.up, Vector3.right], triangles = [0, 1, 2] };
+            var device = new RecordingDevice();
+            var previous = (GraphicsDevice.Current, AsyncCamera.Supported, AsyncCamera.NativeView, AsyncCamera.DrawSky);
+            var scene = AsyncCamera.RenderedScene;
+            try
+            {
+                GraphicsDevice.Install(device);
+                AsyncCamera.Supported = true;
+                AsyncCamera.NativeView = () => default;
+                AsyncCamera.Observe(new(1, 1, 0, new(0, 0, 100, 100), new(50, 100, 4), 1));
+                AsyncCamera.DrawSky = (target, _) =>
+                {
+                    using var capture = FrameRenderer.BeginColonyCapture(target);
+                    world.targetTexture = target;
+                    try { world.Render(); }
+                    finally { world.targetTexture = null; }
+                    return true;
+                };
+                Graphics.DrawMesh(mesh, Matrix4x4.identity, material, 0, ui);
+                Frame();
+                Assert.Equal(2, device.MeshDraws.Count(draw => draw.Material == material));
+                Assert.Contains(device.DepthClears, clear => clear.Target == AsyncCamera.WhiteLayer.NativeOrThrow);
+                Assert.DoesNotContain(device.DepthClears, clear => clear.Target == AsyncCamera.SkyLayer.NativeOrThrow && clear.DrawsBefore > 0);
+            }
+            finally
+            {
+                AsyncCamera.Supported = false;
+                AsyncCamera.PrepareSky();
+                AsyncCamera.Observe(scene);
+                (var original, AsyncCamera.Supported, AsyncCamera.NativeView, AsyncCamera.DrawSky) = previous;
+                GraphicsDevice.Install(original);
+            }
+        }
+
+        [Fact]
+        public void ColonyPhotographsDoNotConsumeWorldAnnotationsAndTheLivePassMirrorsOnlyItsOwnTarget()
+        {
+            AssetSystem.Initialize(GameInstall.DataDir);
+            ProjectSettings.Load();
+            FrameRenderer.Install();
+            var front = new GameObject("world annotations", typeof(Camera)).GetComponent<Camera>();
+            var other = new GameObject("another camera", typeof(Camera)).GetComponent<Camera>();
+            var reference = new RenderTexture(64, 64, 24);
+            var intermediate = new RenderTexture(16, 16, 0);
+            var prior = (GraphicsDevice.Current, AsyncCamera.WorldCamera, AsyncCamera.NativeView,
+                AsyncCamera.WhiteLayer, AsyncCamera.SkyFrame, AsyncCamera.Supported);
+            int annotations = 0, otherPasses = 0;
+            bool foregroundMatched = false, unrelatedMatched = false, drawAnnotation = false;
+            Camera.CameraCallback post = camera =>
+            {
+                if (camera != front)
+                {
+                    otherPasses++;
+                    unrelatedMatched |= FrameRenderer.WorldAnnotationPass.IsCurrent;
+                    FrameRenderer.WorldAnnotationPass.RecordDraw(out _);
+                    return;
+                }
+                annotations++;
+                foregroundMatched = FrameRenderer.WorldAnnotationPass.IsCurrent &&
+                    FrameRenderer.WorldAnnotationPass.Reference == reference;
+                Assert.True(FrameRenderer.WorldAnnotationPass.TryGetColorSource(out var color));
+                Assert.Null(color);
+                if (drawAnnotation)
+                {
+                    FrameRenderer.WorldAnnotationPass.RecordDraw(out bool first);
+                    Assert.True(first);
+                    FrameRenderer.WorldAnnotationPass.RecordDraw(out first);
+                    Assert.False(first);
+                }
+                // A command buffer can bind an intermediate without changing RT.active.
+                var live = FrameRenderer.WorldAnnotationPass.Live;
+                var target = RenderTargetBinding.Of((RenderTextureNative)intermediate.NativeOrThrow);
+                var explicitSource = FrameRenderer.WorldAnnotationPass with { Live = target };
+                Assert.True(explicitSource.TryGetColorSource(out color));
+                Assert.Same(intermediate.NativeOrThrow, color);
+                FrameRenderer.Bind(GraphicsDevice.Current, target);
+                unrelatedMatched |= FrameRenderer.WorldAnnotationPass.IsCurrent;
+                FrameRenderer.WorldAnnotationPass.RecordDraw(out _);
+                FrameRenderer.Bind(GraphicsDevice.Current, live);
+                other.Render();
+                var previous = RenderTexture.active;
+                RenderTexture.active = intermediate;
+                unrelatedMatched |= FrameRenderer.WorldAnnotationPass.IsCurrent;
+                FrameRenderer.WorldAnnotationPass.RecordDraw(out _);
+                RenderTexture.active = previous;
+            };
+            try
+            {
+                GraphicsDevice.Install(new RecordingDevice());
+                AsyncCamera.Supported = true;
+                AsyncCamera.Observe(new(1, 0, 0, new(0, 0, 100, 100), new(10, 10, 5), 1));
+                AsyncCamera.WorldCamera = front;
+                AsyncCamera.NativeView = () => default;
+                AsyncCamera.WhiteLayer = reference;
+                AsyncCamera.SkyFrame = Time.frameCount;
+                Camera.onPostRender += post;
+                using (FrameRenderer.BeginColonyCapture())
+                {
+                    front.Render();
+                    other.Render();
+                    front.Render();
+                }
+                front.Render();
+                Assert.Equal(1, annotations);
+                Assert.Equal(2, otherPasses);
+                Assert.True(foregroundMatched);
+                Assert.False(unrelatedMatched);
+                Assert.False(FrameRenderer.WorldAnnotationPass.IsCurrent);
+
+                // No sky plate underground. Only frames that actually draw on the live
+                // world are ineligible for persistent detail and atlas updates.
+                AsyncCamera.NativeView = null;
+                Frame();
+                Assert.False(FrameRenderer.WorldAnnotationsDrawn);
+                drawAnnotation = true;
+                Frame();
+                Assert.True(FrameRenderer.WorldAnnotationsDrawn);
+                Frame();
+                Assert.True(FrameRenderer.WorldAnnotationsDrawn);
+                drawAnnotation = false;
+                Frame();
+                Assert.False(FrameRenderer.WorldAnnotationsDrawn);
+            }
+            finally
+            {
+                Camera.onPostRender -= post;
+                AsyncCamera.Observe(default);
+                (var device, AsyncCamera.WorldCamera, AsyncCamera.NativeView, AsyncCamera.WhiteLayer,
+                    AsyncCamera.SkyFrame, AsyncCamera.Supported) = prior;
+                GraphicsDevice.Install(device);
+                Object.DestroyImmediate(reference);
+                Object.DestroyImmediate(intermediate);
+            }
+        }
+
         /// Graphics.DrawMesh draws with the block's values at the call: a change to the block
         /// before the frame renders reaches only later draws. After the frame, the block is written
         /// in place again (no copy).

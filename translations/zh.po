@@ -2145,3 +2145,15 @@ msgstr "需要未启用的 DLC"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "本体殖民地（已启用 Spaced Out）"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
+msgid "Async Camera"
+msgstr "异步镜头"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgid "Pan and zoom between game frames."
+msgstr "在游戏帧之间移动和缩放镜头。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgstr "macOS 使用 Metal，Linux 和 Windows 使用 Vulkan。在 Windows 上请启用 Direct3D 输出。下次启动时生效。"

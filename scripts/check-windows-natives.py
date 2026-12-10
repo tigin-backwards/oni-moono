@@ -62,6 +62,14 @@ def main():
         if exports != expected:
             missing, extra = sorted(expected - exports), sorted(exports - expected)
             failures.append(f"{name} exports differ: missing {missing or 'none'}, extra {extra or 'none'}")
+    camera = "moonoasynccamera.dll"
+    if camera not in lower:
+        failures.append("MoonoAsyncCamera.dll missing")
+    else:
+        expected = {"camera_start", "camera_warning", "camera_background", "camera_handover", "camera_stop", "camera_read"}
+        exports = set(host.Pe(os.path.join(folder, lower[camera])).exports())
+        if exports != expected:
+            failures.append(f"{lower[camera]} exports differ: {sorted(exports ^ expected)}")
     if WER_HELPER not in lower:
         failures.append("OniMoonoWer.dll missing")
     else:

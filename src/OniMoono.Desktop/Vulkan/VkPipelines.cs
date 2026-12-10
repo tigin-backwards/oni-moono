@@ -5,29 +5,31 @@ using OniMoono.Desktop.Gl;
 
 namespace OniMoono.Desktop.Vulkan
 {
+    internal enum VkTargetSurface : byte { Screen, Flipped, MapHud }
     /// The attachment formats a pipeline renders into (up to eight colors, as OpenGL's
     /// draw buffers here), and whether the target is a render texture, which Unity's Vulkan
     /// programs render into upside down (RenderConventions), so front faces wind the other way.
     internal readonly record struct VkTargetFormats(int Count, VkFormat C0, VkFormat C1, VkFormat C2, VkFormat C3, VkFormat C4, VkFormat C5, VkFormat C6, VkFormat C7,
-        VkFormat Depth, VkFormat Stencil, int Samples, bool Flipped)
+        VkFormat Depth, VkFormat Stencil, int Samples, VkTargetSurface Surface)
     {
         // Hashed once, when a pass begins: every draw's pipeline lookup reads it (no `with`
         // copies, which would keep the original's hash).
-        readonly int hash = HashCode.Combine(HashCode.Combine(Count, C0, C1, C2, C3, C4, C5, C6), C7, Depth, Stencil, Samples, Flipped);
+        readonly int hash = HashCode.Combine(HashCode.Combine(Count, C0, C1, C2, C3, C4, C5, C6), C7, Depth, Stencil, Samples, (int)Surface);
 
         public bool Equals(VkTargetFormats o) => hash == o.hash && Count == o.Count && C0 == o.C0 && C1 == o.C1 && C2 == o.C2 && C3 == o.C3 && C4 == o.C4
                                                  && C5 == o.C5 && C6 == o.C6 && C7 == o.C7 && Depth == o.Depth && Stencil == o.Stencil && Samples == o.Samples
-                                                 && Flipped == o.Flipped;
+                                                 && Surface == o.Surface;
 
         public override int GetHashCode() => hash;
 
         public VkFormat Color(int i) => i switch { 0 => C0, 1 => C1, 2 => C2, 3 => C3, 4 => C4, 5 => C5, 6 => C6, _ => C7 };
 
-        public static VkTargetFormats Of(ReadOnlySpan<VkFormat> colors, VkFormat depth, VkFormat stencil, int samples, bool flipped)
+        public static VkTargetFormats Of(ReadOnlySpan<VkFormat> colors, VkFormat depth, VkFormat stencil, int samples, bool flipped, bool mapHud = false)
         {
             Span<VkFormat> f = stackalloc VkFormat[8];
             colors.CopyTo(f);
-            return new(colors.Length, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], depth, stencil, samples, flipped);
+            return new(colors.Length, f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], depth, stencil, samples,
+                flipped ? VkTargetSurface.Flipped : mapHud ? VkTargetSurface.MapHud : VkTargetSurface.Screen);
         }
     }
 
@@ -172,7 +174,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 PolygonMode = VkPolygonMode.Fill,
                 CullMode = s.Cull == 1 ? VkCullModeFlags.FrontBit : s.Cull == 2 ? VkCullModeFlags.BackBit : VkCullModeFlags.None,
-                FrontFace = t.Flipped ? VkFrontFace.CounterClockwise : VkFrontFace.Clockwise,
+                FrontFace = t.Surface == VkTargetSurface.Flipped ? VkFrontFace.CounterClockwise : VkFrontFace.Clockwise,
                 // Reversed depth: an offset towards the camera is a positive one.
                 DepthBiasEnable = offset,
                 DepthBiasConstantFactor = -s.OffsetUnits,
@@ -197,6 +199,13 @@ namespace OniMoono.Desktop.Vulkan
             };
             // Blending: One/Zero for color and alpha with Add is off. OpenGL's one blend state
             // applies to every draw buffer.
+            if (t.Surface == VkTargetSurface.MapHud && (s.Mask & 14) == 14 && s.Op == 0)
+            {
+                // Opacity for the premultiplied HUD, derived once when its pipeline is made.
+                // An additive effect contributes light and leaves coverage alone.
+                if (s.Dst == 10) { s.SrcA = 1; s.DstA = 10; s.OpA = 0; s.Mask |= 1; }
+                else if (s.Dst == 1) { s.SrcA = 0; s.DstA = 1; s.OpA = 0; s.Mask |= 1; }
+            }
             bool blend = !(s.Src == 1 && s.Dst == 0 && s.SrcA == 1 && s.DstA == 0 && s.Op == 0 && s.OpA == 0);
             var mask = ((s.Mask & 8) != 0 ? VkColorComponentFlags.RBit : 0) | ((s.Mask & 4) != 0 ? VkColorComponentFlags.GBit : 0)
                        | ((s.Mask & 2) != 0 ? VkColorComponentFlags.BBit : 0) | ((s.Mask & 1) != 0 ? VkColorComponentFlags.ABit : 0);

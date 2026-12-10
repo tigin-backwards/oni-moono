@@ -1,0 +1,60 @@
+using System;
+using HarmonyLib;
+using OniMoono.Host.GameTweaks;
+using OniMoono.Engine.Rendering;
+
+namespace OniMoono.Host
+{
+    internal static class AsyncCameraSetup
+    {
+        public static void Install()
+        {
+            if (!AsyncCamera.Requested) return;
+            if (!TweakInstall.Guarded(GameTweakNames.AsyncCamera, Bind, () => GameTweaks.GameTweaks.TypedAssembly))
+                AsyncCamera.ReadScene = null;
+        }
+
+        static void Bind(Harmony harmony)
+        {
+            var type = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.AsyncCameraView", true)!;
+            var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool)>>();
+            AsyncCamera.OverlayHistoryReady = type.GetMethod("OverlayHistoryReady")!.CreateDelegate<Func<bool>>();
+            AsyncCamera.PreparedGuardScale = type.GetMethod("PreparedGuardScale")!.CreateDelegate<Func<float, float>>();
+            AsyncCamera.OverlayTargets = type.GetMethod("ColouredOverlayTargets")!.CreateDelegate<Func<UnityEngine.RenderTexture[]>>();
+            AsyncCamera.WorldCoverEffect = AccessTools.TypeByName("ClusterCoverPostFX");
+            AsyncCamera.WorldGridEffect = AccessTools.TypeByName("GridCompositor");
+            AsyncCamera.BorderTexture = type.GetMethod("BorderTexture")!.CreateDelegate<Func<(byte[], int, int)>>();
+            AsyncCamera.BorderParameters = type.GetMethod("BorderParameters")!.CreateDelegate<Func<(UnityEngine.Vector4, float)>>();
+            var drawSky = type.GetMethod("DrawMapSky")!.CreateDelegate<Func<UnityEngine.RenderTexture, float, bool>>();
+            AsyncCamera.DrawSky = (target, scale) =>
+            {
+                using var capture = FrameRenderer.BeginColonyCapture(target, liveStack: true);
+                return drawSky(target, scale);
+            };
+            AsyncCamera.HoverRoot = type.GetMethod("HoverRoot")!.CreateDelegate<Func<UnityEngine.Transform>>();
+            var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(byte[], int, int)>>();
+            AsyncCamera.CaptureOverview = () =>
+            {
+                using var capture = FrameRenderer.BeginColonyCapture();
+                return captureOverview();
+            };
+            AsyncCamera.ReadScene = () =>
+            {
+                var (session, world, overlay, x, y, width, height, cx, cy, size, aspect, camera, panning, panX, panY, flight, pan, limits, wheel) = read();
+                AsyncCamera.WorldCamera = camera;
+                double sampleTime = (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
+                return new(session, world, overlay, new(x, y, width, height), new(cx, cy, size), aspect, panning, panX, panY,
+                    new(flight.x, flight.y, flight.z), flight.w, sampleTime, AsyncCamera.ReleaseSequence, pan,
+                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan());
+            };
+            type.GetMethod("Install")!.Invoke(null, [harmony, (Action<bool>)AsyncCamera.NativeProjection, (Action<float, float>)AsyncCamera.ConstrainGrip, (Func<UnityEngine.Vector2?>)AsyncCamera.TakeRelease, (Action)AsyncCamera.AcceptRelease,
+                (Func<bool>)(() => AsyncCamera.NeedsBackground), (Func<bool, float>)(colours => AsyncCamera.Open &&
+                    AsyncCamera.NativeView != null ? AsyncCamera.PlanGuard(AsyncCamera.ReadScene(), colours) : 0),
+                AsyncCamera.GuardMargin, (Func<bool>)(() => AsyncCamera.SeparateBorder),
+                (Action<UnityEngine.MaterialPropertyBlock, bool, bool>)((block, first, orbital) =>
+                    block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan]);
+        }
+
+        static bool WallClockPan() => AsyncCamera.Open && AsyncCamera.NativeView != null && UnityEngine.Application.isFocused;
+    }
+}

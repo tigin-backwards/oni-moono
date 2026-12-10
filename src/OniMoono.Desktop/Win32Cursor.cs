@@ -151,6 +151,23 @@ namespace OniMoono.Desktop
         [OniMoono.Desktop.D3d11.NotNative("a window, input or IME call (user32, imm32, kernel32, shcore), outside the renderer's binding: not declared to the check")]
         struct POINT { public int x, y; }
 
+        [NotNative("Win32 mouse message coordinates")]
+        [DllImport("user32.dll")] static extern uint GetMessagePos();
+        [NotNative("Win32 mouse message coordinates")]
+        [DllImport("user32.dll")] static extern bool ScreenToClient(nint window, ref POINT point);
+
+        // GLFW dispatches the down and up callbacks while handling each queued Win32 message.
+        // Querying the live cursor instead would give both callbacks the newest position.
+        internal static bool ButtonPosition(nint window, out int x, out int y)
+        {
+            uint packed = GetMessagePos();
+            POINT point = new() { x = (short)packed, y = (short)(packed >> 16) };
+            bool valid = ScreenToClient(window, ref point);
+            x = point.x;
+            y = point.y;
+            return valid;
+        }
+
         [NotNative("a window, input or IME call (user32, imm32, kernel32, shcore), outside the renderer's binding: not declared to the check")]
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]

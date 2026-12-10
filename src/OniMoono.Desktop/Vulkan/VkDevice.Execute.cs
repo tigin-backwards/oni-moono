@@ -97,9 +97,9 @@ namespace OniMoono.Desktop.Vulkan
             if (toBackBuffer)
             {
                 var bb = presenter.BackBuffer(t.BackBufferWidth, t.BackBufferHeight, frames);
-                bb.Color.ForAttachment(cb);
-                colors[0] = Attachment(bb.Color, clearColor);
-                firstColor = bb.Color;
+                firstColor = presenter.WritingMapPointer ? bb.MapPointer : presenter.WritingMapHud ? bb.MapHud : bb.Color;
+                firstColor.ForAttachment(cb);
+                colors[0] = Attachment(firstColor, clearColor);
                 formats[0] = bb.Color.Format;
                 count = 1;
                 depth = bb.Depth;
@@ -159,7 +159,8 @@ namespace OniMoono.Desktop.Vulkan
             renderWidth = width;
             renderHeight = height;
             bool stencil = depth != null && VkImageResource.HasStencil(depth.Format);
-            targetFormats = VkTargetFormats.Of(formats[..count], depth?.Format ?? VkFormat.Undefined, stencil ? depth.Format : VkFormat.Undefined, samples, flipped: !topFirst);
+            targetFormats = VkTargetFormats.Of(formats[..count], depth?.Format ?? VkFormat.Undefined, stencil ? depth.Format : VkFormat.Undefined, samples,
+                flipped: !topFirst, mapHud: toBackBuffer && presenter.WritingMapHud);
             if (frames.Profile != null)
             {
                 frames.ProfileMark("outside passes");

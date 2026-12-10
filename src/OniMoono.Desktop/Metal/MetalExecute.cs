@@ -529,7 +529,7 @@ namespace OniMoono.Desktop.Metal
             int width = int.MaxValue, height = int.MaxValue;
             if (t.Colors == null)
             {
-                var screen = CurrentScreen;
+                var screen = drawingMapHud ? mapHudScreen : CurrentScreen;
                 topFirst = true;
                 colorTextures[0] = screen.Texture;
                 colorFormats[0] = ScreenFormat;
@@ -691,7 +691,7 @@ namespace OniMoono.Desktop.Metal
         void MarkDrawn()
         {
             for (int i = 0; i < targetCount; i++) targetTextures[i].Dirty = true;
-            if (lastTarget.Colors == null) CurrentScreen.Drew();
+            if (lastTarget.Colors == null) (drawingMapHud ? mapHudScreen : CurrentScreen).Drew();
         }
 
         // ----- Draws -----
@@ -983,6 +983,11 @@ namespace OniMoono.Desktop.Metal
             ulong colors = 0;
             for (int i = 0; i < colorCount; i++) colors |= (ulong)(colorFormats[i] & 0xFF) << (8 * i);
             var key = new MetalPipelineKey(layoutKey, colors, (int)depthFormat, hasStencil ? (int)depthFormat : 0, samples, s.Src, s.Dst, s.SrcA, s.DstA, s.Op, s.OpA, s.Mask, s.AlphaToMask);
+            if (drawingMapHud && lastTarget.Colors == null)
+            {
+                if (key.Dst == 10) key = key with { SrcA = 1, DstA = 10, OpA = 0, Mask = key.Mask | 1 };
+                else if (key.Dst == 1) key = key with { SrcA = 0, DstA = 1, OpA = 0, Mask = key.Mask | 1 };
+            }
             // Most draws repeat the pipeline of the draw before (as VkPipelines.Get).
             if (lastPipelineProgram == program && lastPipelineKey.Equals(key)) return lastPipelineMade;
             if (!program.Pipelines.TryGetValue(key, out var known))
@@ -1269,7 +1274,7 @@ namespace OniMoono.Desktop.Metal
             }
             else
             {
-                var screen = CurrentScreen;
+                var screen = drawingMapHud ? mapHudScreen : CurrentScreen;
                 if (lastTarget.Colors == null) FlushClear();
                 (source, format, width, height, turned) = (screen.Texture, ScreenFormat, screen.Width, screen.Height, true);
             }

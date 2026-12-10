@@ -363,6 +363,7 @@ launch options:
 - `--dxgi on|off`: Windows, frames shown through a Direct3D 11 swap chain or through the
   renderer's own presentation (Vulkan's swapchain, OpenGL's SwapBuffers) ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Presentation on
   Windows").
+- `--async-camera on|off`: enable the [async camera](async-camera.md) when a colony loads. Also available in the main menu's Moono Tweaks settings. Defaults to off.
 - `--stall-repeats on|off`: Windows, with Direct3D presentation (Vulkan or OpenGL): while no
   frame comes (an autosave, a load), the last frame is shown again 30 to 60 times a second, so
   G-Sync and FreeSync monitors keep their refresh rate instead of flickering

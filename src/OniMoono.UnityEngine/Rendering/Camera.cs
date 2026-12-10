@@ -185,12 +185,12 @@ namespace UnityEngine
         /// The world point at viewport xy whose distance in front of the camera is z.
         public Vector3 ViewportToWorldPoint(Vector3 position) => Data.ScreenToWorld(ViewportToScreenPoint(position));
 
-        public Vector3 ScreenToWorldPoint(Vector3 position) => Data.ScreenToWorld(position);
+        public Vector3 ScreenToWorldPoint(Vector3 position) => Data.ScreenToWorld(AsyncCamera.Open ? AsyncCamera.PickPixel(this, position) : position);
 
         /// From the near-plane point under the viewport position, away from the camera.
         public Ray ViewportPointToRay(Vector3 pos) => Data.ScreenRay(ViewportToScreenPoint(pos));
 
-        public Ray ScreenPointToRay(Vector3 pos) => Data.ScreenRay(pos);
+        public Ray ScreenPointToRay(Vector3 pos) => Data.ScreenRay(AsyncCamera.Open ? AsyncCamera.PickPixel(this, pos) : pos);
 
         // ----- Cameras -----
 

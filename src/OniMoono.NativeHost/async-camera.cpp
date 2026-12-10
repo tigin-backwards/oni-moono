@@ -1,0 +1,864 @@
+// Windows async camera. The native display thread touches only a private GPU snapshot and
+// POD camera data; it neither enters CoreCLR nor calls back into the game.
+#define NOMINMAX
+#include <windows.h>
+#include <avrt.h>
+#include <memory>
+#include <dxgi1_3.h>
+#include <d3d11.h>
+#include <wrl/client.h>
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <mutex>
+#include <new>
+#include <optional>
+#include <thread>
+#include "async-camera-vs.h"
+#include "async-camera-separate.h"
+#include "async-camera-history.h"
+#include "async-camera-guard.h"
+#include "async-camera-calibrate.h"
+#include "async-camera-ps.h"
+#include "async-camera-atlas.h"
+using Microsoft::WRL::ComPtr;
+#define ENTRY extern "C" __declspec(dllexport)
+
+struct Pose
+{
+    float x, y, size;
+};
+// The presenter receives a trajectory expressed in QueryPerformanceCounter seconds.
+struct CameraTrajectory
+{
+    double start, duration;
+    Pose from, to;
+    float panRate, zoomRate, driveX, driveY, driveTime, zoomAnchorX, zoomAnchorY;
+    float left, bottom, width, height, aspect, zoomBias;
+
+    Pose at(double now) const
+    {
+        double age = std::max(0., now - start);
+        if (age <= 0 && duration > 0) return from;
+        double pan = 1, zoom = 1, travel = driveTime;
+        if (age < duration)
+        {
+            double linear = age / duration;
+            zoom = zoomRate > 0 ? -std::expm1(-zoomRate * age) : linear;
+            pan = panRate == zoomRate ? zoom : panRate > 0 ? -std::expm1(-panRate * age) : linear;
+            if (driveTime > 0)
+            {
+                travel = age <= driveTime ? age - pan / panRate :
+                    driveTime - (std::exp(-panRate * (age - driveTime)) - (1 - pan)) / panRate;
+            }
+        }
+        double size = from.size + (to.size - from.size) * zoom;
+        if (zoomBias && age < duration)
+            size += zoomBias * (1 - zoom) * -std::expm1(-50 * age) / 50;
+        double anchored = (from.size - size) - (from.size - to.size) * pan;
+        float x = float(from.x + (to.x - from.x) * pan + driveX * travel + zoomAnchorX * anchored);
+        float y = float(from.y + (to.y - from.y) * pan + driveY * travel + zoomAnchorY * anchored);
+        float my = .34f * float(size), mx = my * aspect;
+        if (width > 0 && height > 0 && 2 * mx <= width && 2 * my <= height)
+        {
+            x = std::clamp(x, left + mx, left + width - mx);
+            y = std::clamp(y, bottom + my, (bottom + height) * 1.1f - my);
+        }
+        return {x, y, float(size)};
+    }
+};
+struct Frame
+{
+    int generation, overlay, width, height, dragButton, hz;
+    Pose camera;
+    float anchorX, anchorY, mapLeft, mapBottom, mapWidth, mapHeight;
+    int hasPointer;
+    float mouseX, mouseY;
+    int pointerLeft, pointerTop, pointerRight, pointerBottom;
+    int hasSky, newGuard;
+    Pose guard;
+    float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
+    int releaseSequence, worldAnnotations, historyReady, cleanHeight;
+    int gameFrame, guardFrame;
+    CameraTrajectory path;
+
+};
+struct View
+{
+    int generation;
+    float left, bottom, width, height;
+    float sourceLeft, sourceBottom, sourceWidth, sourceHeight;
+};
+static std::mutex viewLock;
+static View displayed{};
+static double seconds()
+{
+    static const double frequency = [] {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        return double(f.QuadPart);
+    }();
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t);
+    return t.QuadPart / frequency;
+}
+struct Camera
+{
+    HWND window{};
+    ComPtr<ID3D11Device> device;
+    ComPtr<ID3D11DeviceContext> context;
+    ComPtr<IDXGISwapChain2> chain;
+    ComPtr<ID3D11RenderTargetView> target;
+    ComPtr<ID3D11Texture2D> texture;
+    ComPtr<ID3D11ShaderResourceView> source, warning, sharedView;
+    ID3D11Texture2D *sharedTexture{}; // held alive by sharedView
+    struct RenderImage {
+        ComPtr<ID3D11ShaderResourceView> view;
+        ComPtr<ID3D11RenderTargetView> target;
+        UINT width{}, height{};
+    } terrainAtlas, guardImage;
+    struct CapturedMap {
+        RenderImage image;
+        int generation{-1}, overlay{}, sky{};
+        bool matches(const Frame &f) const {
+            return generation == f.generation && overlay == f.overlay && (!sky || !f.hasSky || sky == f.hasSky);
+        }
+    } captured[2];
+    int currentMap{};
+    std::optional<RenderImage> pendingTerrain;
+
+    RenderImage &atlas(const Frame &f) { return !f.overlay && terrainAtlas.view ? terrainAtlas : captured[currentMap].image; }
+    using ShaderConstants = float[40];
+    ComPtr<ID3D11PixelShader> updateAtlas, separate, calibrate, separateHistory, separateGuard;
+    ComPtr<ID3D11Texture2D> foreground;
+    ComPtr<ID3D11RenderTargetView> foregroundTarget, keyTarget;
+    ComPtr<ID3D11ShaderResourceView> foregroundView, keyView;
+    ComPtr<ID3D11Texture2D> cleanForeground;
+    ComPtr<ID3D11RenderTargetView> cleanTarget;
+    ComPtr<ID3D11ShaderResourceView> cleanView;
+    Frame cleanFrame{};
+    double lastAtlasUpdate{};
+    struct Detail {
+        ComPtr<ID3D11Texture2D> texture;
+        ComPtr<ID3D11ShaderResourceView> view;
+        Pose pose{};
+    } detail[2];
+    int newest = 0;
+    Pose guard{}, historyAnchor{};
+    static constexpr int guardSlot = 2;
+    unsigned photoFrames[3]{};
+    int photoOrder[3]{0, 1, guardSlot};
+    int cachedSky{};
+    POINT pointerDelta{};
+    ComPtr<ID3D11VertexShader> vs;
+    ComPtr<ID3D11PixelShader> ps;
+    ComPtr<ID3D11SamplerState> sampler, repeatSampler;
+    ComPtr<ID3D11Buffer> constants;
+    HANDLE wake{}, stop{}, timer{}, latencyWaitable{};
+    bool queued{}; // display thread only
+    double lastDisplayTick{};
+    UINT oldLatency{};
+    int textureW{}, textureH{};
+    std::mutex gpu;
+    std::thread thread;
+    std::atomic<bool> failed{false};
+    Frame frame{};
+    Pose current{};
+    int heldButton{};
+    bool dirty{}, first = true, active{};
+
+    ~Camera()
+    {
+        if (stop)
+            SetEvent(stop);
+        if (thread.joinable())
+            thread.join();
+        if (oldLatency)
+            chain->SetMaximumFrameLatency(oldLatency);
+        if (context && !first)
+        {
+            ID3D11ShaderResourceView *none[8]{};
+            context->PSSetShaderResources(0, 8, none);
+            context->OMSetRenderTargets(0, nullptr, nullptr);
+        }
+        if (timer)
+            CloseHandle(timer);
+        if (wake)
+            CloseHandle(wake);
+        if (stop)
+            CloseHandle(stop);
+    }
+    bool init(HWND h, ID3D11Device *d, IDXGISwapChain *sc, HANDLE slot)
+    {
+        window = h;
+        latencyWaitable = slot; // borrowed from the swap chain owner until camera_stop joins the thread
+        device = d;
+        d->GetImmediateContext(&context);
+        ComPtr<ID3D11Texture2D> back;
+        if (FAILED(sc->QueryInterface(IID_PPV_ARGS(&chain))) ||
+            FAILED(sc->GetBuffer(0, IID_PPV_ARGS(&back))) ||
+            FAILED(d->CreateRenderTargetView(back.Get(), nullptr, &target)) ||
+            FAILED(d->CreateVertexShader(cameraVS, sizeof(cameraVS), nullptr, &vs)) ||
+            FAILED(d->CreatePixelShader(cameraPS, sizeof(cameraPS), nullptr, &ps)) ||
+            FAILED(d->CreatePixelShader(separatePS, sizeof(separatePS), nullptr, &separate)) ||
+            FAILED(d->CreatePixelShader(guardPS, sizeof(guardPS), nullptr, &separateGuard)) ||
+            FAILED(d->CreatePixelShader(calibratePS, sizeof(calibratePS), nullptr, &calibrate)) ||
+            FAILED(d->CreatePixelShader(atlasPS, sizeof(atlasPS), nullptr, &updateAtlas)))
+            return false;
+        D3D11_SAMPLER_DESC samp{};
+        samp.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
+        samp.AddressU = samp.AddressV = samp.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+        samp.MaxLOD = D3D11_FLOAT32_MAX;
+        samp.ComparisonFunc = D3D11_COMPARISON_NEVER;
+        D3D11_BUFFER_DESC cb{};
+        cb.ByteWidth = sizeof(ShaderConstants);
+        cb.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+        if (FAILED(d->CreateSamplerState(&samp, &sampler)) ||
+            FAILED(d->CreateBuffer(&cb, nullptr, &constants)))
+            return false;
+        samp.AddressU = samp.AddressV = D3D11_TEXTURE_ADDRESS_WRAP;
+        if (FAILED(device->CreateSamplerState(&samp, &repeatSampler))) return false;
+        wake = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        stop = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        timer =
+            CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+        if (!wake || !stop || !timer || !latencyWaitable || FAILED(chain->GetMaximumFrameLatency(&oldLatency)) ||
+            FAILED(chain->SetMaximumFrameLatency(1)))
+            return false;
+        thread = std::thread([this] { run(); });
+        return true;
+    }
+    // AcquireSync and ReleaseSync can enter the immediate context/driver themselves.
+    // Keep the entire ownership transfer mutually exclusive with Draw and Present.
+    HRESULT handover(ID3D11Texture2D *shared, IDXGIKeyedMutex *key, DWORD timeout, const Frame &next)
+    {
+        std::lock_guard lock(gpu);
+        HRESULT hr = key->AcquireSync(1, timeout);
+        if (hr != S_OK)
+            return hr;
+        bool copied = publish(shared, next);
+        hr = key->ReleaseSync(0);
+        return FAILED(hr) || copied ? hr : E_FAIL;
+    }
+    bool publish(ID3D11Texture2D *shared, const Frame &next)
+    {
+        if (failed)
+            return false;
+        if (sharedTexture != shared)
+        {
+            ComPtr<ID3D11ShaderResourceView> view;
+            if (FAILED(device->CreateShaderResourceView(shared, nullptr, &view))) return false;
+            sharedView = std::move(view);
+            sharedTexture = shared;
+        }
+        // The private picture holds the original world and sky above the HUD and
+        // hover widgets. The shared input also contains transient render references.
+        int w = 2 * next.width, h = 2 * next.height;
+        if (textureW != w || textureH != h)
+        {
+            source.Reset();
+            texture.Reset();
+            D3D11_TEXTURE2D_DESC t{};
+            t.Width = w;
+            t.Height = h;
+            t.ArraySize = t.MipLevels = 1;
+            t.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+            t.SampleDesc.Count = 1;
+            t.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(device->CreateTexture2D(&t, nullptr, &texture)) ||
+                FAILED(device->CreateShaderResourceView(texture.Get(), nullptr, &source)))
+                return false;
+            foregroundView.Reset();
+            foregroundTarget.Reset();
+            foreground.Reset();
+            t.Width = next.width;
+            t.Height = next.height;
+            t.BindFlags |= D3D11_BIND_RENDER_TARGET;
+            if (FAILED(device->CreateTexture2D(&t, nullptr, &foreground)) ||
+                FAILED(device->CreateRenderTargetView(foreground.Get(), nullptr, &foregroundTarget)) ||
+                FAILED(device->CreateShaderResourceView(foreground.Get(), nullptr, &foregroundView))) return false;
+            keyView.Reset();
+            keyTarget.Reset();
+            t.Width = 2; t.Height = 1;
+            ComPtr<ID3D11Texture2D> key;
+            if (FAILED(device->CreateTexture2D(&t, nullptr, &key)) ||
+                FAILED(device->CreateRenderTargetView(key.Get(), nullptr, &keyTarget)) ||
+                FAILED(device->CreateShaderResourceView(key.Get(), nullptr, &keyView))) return false;
+            guard = {};
+            guardImage = {};
+            cachedSky = false;
+            textureW = w;
+            textureH = h;
+            detail[0] = {};
+            detail[1] = {};
+        }
+        ID3D11ShaderResourceView *none = nullptr;
+        context->PSSetShaderResources(0, 1, &none);
+        bool contentChanged = next.generation != frame.generation || next.overlay != frame.overlay ||
+            (cachedSky && next.hasSky && next.hasSky != cachedSky);
+        double now = seconds();
+        if (contentChanged) { guard = {}; cachedSky = false; cleanFrame.camera = {}; }
+        if (first || contentChanged || frame.width != next.width || frame.height != next.height || frame.hasSky != next.hasSky)
+        {
+            detail[0].pose = detail[1].pose = {};
+            historyAnchor = next.camera;
+        }
+        else if (pastHistoryAnchor(next.camera, historyAnchor))
+        {
+            // The outgoing foreground is the last rendered state of the area we are
+            // leaving. Its first frame may still have carried the preceding overlay.
+            if (frame.historyReady && historyTexture(frame))
+            {
+                if (!rememberDetail(frame)) return false;
+                if (atlas(frame).target) { refreshBackground(frame, historyView(frame)); lastAtlasUpdate = now; }
+            }
+            historyAnchor = next.camera;
+        }
+        // Keep the original frame for every aligned view that separates the sky.
+        D3D11_BOX box{0, next.hasSky ? 0u : UINT(next.height), 0, UINT(next.width), UINT(2 * next.height), 1};
+        context->CopySubresourceRegion(texture.Get(), 0, 0, box.top, 0, shared, 0, &box);
+        if (next.hasSky)
+        {
+            cachedSky = next.hasSky;
+            D3D11_BOX plate{UINT(next.width), 0, 0, UINT(next.width*2), UINT(next.height), 1};
+            context->CopySubresourceRegion(texture.Get(), 0, plate.left, 0, 0, shared, 0, &plate);
+        }
+        if (next.hasPointer)
+        {
+            box.left = next.pointerLeft; box.right = next.pointerRight;
+            box.top = 2 * next.height + next.pointerTop;
+            box.bottom = 2 * next.height + next.pointerBottom;
+            context->CopySubresourceRegion(texture.Get(), 0, next.width + box.left, next.height + next.pointerTop,
+                                           0, shared, 0, &box);
+        }
+        // Only this handover owns the shared image. Resolve its references here;
+        // every later display refresh or history update reads private textures.
+        context->PSSetShaderResources(0, 1, sharedView.GetAddressOf());
+        resolveForeground(next);
+        prepareCleanHistory(next);
+        context->PSSetShaderResources(0, 1, &none);
+        // A sparse pre-annotation photograph may be our last clean image at this
+        // exact pose. Preserve it even if subsequent annotated frames keep moving.
+        bool cleanSample = next.historyReady && next.cleanHeight > 0 && historyTexture(next);
+        if (cleanSample && !rememberDetail(next)) return false;
+        // The outgoing frame can still draw and update its own terrain until this
+        // handover. Install the next photograph before updating the incoming frame.
+        const bool replaceTerrain = !next.overlay && pendingTerrain.has_value();
+        if (replaceTerrain)
+        {
+            terrainAtlas = std::move(*pendingTerrain);
+            pendingTerrain.reset();
+        }
+        // Without a world photograph, accumulate the same separated, annotation-free
+        // views used for overlays. Unseen cells stay transparent to the current sky.
+        if (next.overlay || !terrainAtlas.view) selectCapturedMap(next);
+        if (next.historyReady && atlas(next).target && (cleanSample || now - lastAtlasUpdate >= 2.0) && historyView(next))
+        {
+            refreshBackground(next, historyView(next));
+            lastAtlasUpdate = now;
+        }
+        if (first || frame.generation != next.generation || frame.releaseSequence != next.releaseSequence)
+            heldButton = 0;
+        frame = next;
+        dirty = true;
+        first = false;
+        SetEvent(wake);
+        return true;
+    }
+    static bool pastHistoryAnchor(Pose camera, Pose anchor)
+    {
+        return !anchor.size || std::abs(camera.x - anchor.x) > .35f * anchor.size ||
+            std::abs(camera.y - anchor.y) > .35f * anchor.size ||
+            camera.size > 1.3f * anchor.size || anchor.size > 1.3f * camera.size;
+    }
+
+    // The guard covers a wider area than the two detailed views. In their overlap
+    // use the most recent observation, even when an old guard is sent again.
+    // On the same game frame the full-resolution image has the better samples.
+    void photographed(int slot, int taken, int now)
+    {
+        photoFrames[slot] = unsigned(taken);
+        photoOrder[0] = newest;
+        photoOrder[1] = newest ^ 1;
+        photoOrder[2] = guardSlot;
+        auto age = [&](int i) { return unsigned(now) - photoFrames[i]; };
+        for (int i = 1; i < 3; ++i)
+            for (int j = i; j > 0 && age(photoOrder[j]) < age(photoOrder[j-1]); --j)
+                std::swap(photoOrder[j], photoOrder[j-1]);
+    }
+
+    void unbindPhotographs()
+    {
+        // The display shader may have read this image at t2, t3 or t7.
+        ID3D11ShaderResourceView *empty[6]{};
+        context->PSSetShaderResources(2, 6, empty);
+    }
+
+    void projectPhotographs(Pose next, float aspect, ShaderConstants &cb, ID3D11ShaderResourceView *(&views)[3]) const
+    {
+        struct Photo { Pose pose; ID3D11ShaderResourceView *view; };
+        const Photo photos[] = {
+            {detail[0].pose, detail[0].view.Get()}, {detail[1].pose, detail[1].view.Get()}, {guard, guardImage.view.Get()}
+        };
+        float *transforms[] = {cb + 24, cb + 28, cb + 36};
+        for (int i = 0; i < 3; ++i)
+        {
+            const auto &photo = photos[photoOrder[i]];
+            views[i] = photo.view;
+            auto pose = photo.pose;
+            auto *uv = transforms[i];
+            if (!pose.size) { uv[0] = -2; continue; }
+            uv[0] = .5f + (next.x - pose.x - next.size * aspect) / (2 * pose.size * aspect);
+            uv[1] = .5f + (pose.y - next.y - next.size) / (2 * pose.size);
+            uv[2] = next.size / (pose.size * frame.width);
+            uv[3] = next.size / (pose.size * frame.height);
+        }
+    }
+
+    bool rememberDetail(const Frame &f)
+    {
+        if (pastHistoryAnchor(f.camera, detail[newest].pose)) newest ^= 1;
+        auto &slot = detail[newest];
+        auto *photo = historyTexture(f);
+        if (!slot.texture)
+        {
+            D3D11_TEXTURE2D_DESC desc{};
+            photo->GetDesc(&desc);
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (FAILED(device->CreateTexture2D(&desc, nullptr, &slot.texture)) ||
+                FAILED(device->CreateShaderResourceView(slot.texture.Get(), nullptr, &slot.view))) return false;
+        }
+        unbindPhotographs();
+        context->CopyResource(slot.texture.Get(), photo);
+        slot.pose = f.camera;
+        photographed(newest, f.worldAnnotations ? cleanFrame.gameFrame : f.gameFrame, f.gameFrame);
+        return true;
+    }
+
+    bool sameCleanSource(const Frame &f) const
+    {
+        return cleanView && cleanFrame.generation == f.generation && cleanFrame.overlay == f.overlay &&
+            cleanFrame.hasSky == f.hasSky && cleanFrame.width == f.width && cleanFrame.height == f.height &&
+            cleanFrame.camera.x == f.camera.x && cleanFrame.camera.y == f.camera.y && cleanFrame.camera.size == f.camera.size;
+    }
+    ID3D11Texture2D *historyTexture(const Frame &f) const
+    {
+        return !f.worldAnnotations ? foreground.Get() : sameCleanSource(f) ? cleanForeground.Get() : nullptr;
+    }
+    ID3D11ShaderResourceView *historyView(const Frame &f) const
+    {
+        return !f.worldAnnotations ? foregroundView.Get() : sameCleanSource(f) ? cleanView.Get() : nullptr;
+    }
+    void prepareCleanHistory(const Frame &f)
+    {
+        if (f.cleanHeight <= 0) return;
+        if (!separateHistory && FAILED(device->CreatePixelShader(historyPS, sizeof(historyPS), nullptr, &separateHistory))) return;
+        if (!cleanForeground || f.width != cleanFrame.width || f.height != cleanFrame.height)
+        {
+            D3D11_TEXTURE2D_DESC desc{};
+            foreground->GetDesc(&desc);
+            ComPtr<ID3D11Texture2D> tex;
+            ComPtr<ID3D11RenderTargetView> rtv;
+            ComPtr<ID3D11ShaderResourceView> srv;
+            if (FAILED(device->CreateTexture2D(&desc, nullptr, &tex)) ||
+                FAILED(device->CreateRenderTargetView(tex.Get(), nullptr, &rtv)) ||
+                FAILED(device->CreateShaderResourceView(tex.Get(), nullptr, &srv))) return;
+            cleanForeground = std::move(tex);
+            cleanTarget = std::move(rtv);
+            cleanView = std::move(srv);
+        }
+        resolveForeground(f, cleanTarget.Get());
+        cleanFrame = f;
+    }
+    void resolveForeground(const Frame &f, ID3D11RenderTargetView *clean = nullptr)
+    {
+        ID3D11ShaderResourceView *empty = nullptr;
+        bool newGuard = f.newGuard && !clean && f.width >= 2 && f.height >= 2;
+        if (newGuard) unbindPhotographs();
+        else context->PSSetShaderResources(4, 1, &empty);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs.Get(), nullptr, 0);
+        ShaderConstants data{};
+        data[3] = clean ? float(f.cleanHeight) : 0;
+        data[8] = float(f.width);
+        data[9] = float(f.height);
+        data[19] = float(f.hasSky * 2);
+        context->UpdateSubresource(constants.Get(), 0, nullptr, data, 0, 0);
+        context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        if (f.hasSky == 1 && !clean)
+        {
+            // One fragment determines this frame's marker after ONI's lighting.
+            context->PSSetShaderResources(5, 1, &empty);
+            D3D11_VIEWPORT one{0, 0, 2, 1, 0, 1};
+            context->RSSetViewports(1, &one);
+            context->OMSetRenderTargets(1, keyTarget.GetAddressOf(), nullptr);
+            context->PSSetShader(calibrate.Get(), nullptr, 0);
+            context->Draw(3, 0);
+            context->OMSetRenderTargets(0, nullptr, nullptr);
+            context->PSSetShaderResources(5, 1, keyView.GetAddressOf());
+        }
+        if (newGuard)
+        {
+            // Separate at the guard's own pixel centres directly into the image
+            // that later display refreshes sample.
+            if (guardImage.target || makeImage(guardImage, f.width / 2, f.height / 2, nullptr))
+            {
+                D3D11_VIEWPORT guardViewport{0, 0, float(guardImage.width), float(guardImage.height), 0, 1};
+                context->RSSetViewports(1, &guardViewport);
+                context->OMSetRenderTargets(1, guardImage.target.GetAddressOf(), nullptr);
+                context->PSSetShader(separateGuard.Get(), nullptr, 0);
+                context->Draw(3, 0);
+                guard = f.guard;
+                photographed(guardSlot, f.guardFrame, f.gameFrame);
+            }
+        }
+        D3D11_VIEWPORT viewport{0, 0, float(f.width), float(f.height), 0, 1};
+        context->RSSetViewports(1, &viewport);
+        auto *destination = clean ? clean : foregroundTarget.Get();
+        context->OMSetRenderTargets(1, &destination, nullptr);
+        context->PSSetShader(clean ? separateHistory.Get() : separate.Get(), nullptr, 0);
+        context->Draw(3, 0);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        context->PSSetShaderResources(4, 1, foregroundView.GetAddressOf());
+    }
+
+    bool makeImage(RenderImage &out, UINT width, UINT height, const BYTE *pixels)
+    {
+        RenderImage next;
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = width;
+        desc.Height = height;
+        desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        D3D11_SUBRESOURCE_DATA data{pixels, width * 4, 0};
+        ComPtr<ID3D11Texture2D> texture;
+        if (FAILED(device->CreateTexture2D(&desc, pixels ? &data : nullptr, &texture)) ||
+            FAILED(device->CreateShaderResourceView(texture.Get(), nullptr, &next.view)) ||
+            FAILED(device->CreateRenderTargetView(texture.Get(), nullptr, &next.target))) return false;
+        next.width = width;
+        next.height = height;
+        out = std::move(next);
+        return true;
+    }
+
+    // Keep the last two colourings for this world. Switching to the ordinary
+    // full-world photograph uses neither slot. Reuse an old world's allocation.
+    void selectCapturedMap(const Frame &f)
+    {
+        if (!captured[currentMap].matches(f))
+        {
+            const int other = currentMap ^ 1;
+            if (captured[other].matches(f)) currentMap = other;
+            else
+            {
+                int slot = captured[currentMap].generation == f.generation ? other : currentMap;
+                if (!captured[slot].image.view && !makeImage(captured[slot].image, 2048, 2048, nullptr) &&
+                    captured[currentMap].image.view)
+                    slot = currentMap; // Continue with the existing map under memory pressure.
+                currentMap = slot;
+                auto &map = captured[slot];
+                map.generation = f.generation;
+                map.overlay = f.overlay;
+                map.sky = f.hasSky;
+                if (map.image.target)
+                {
+                    ID3D11ShaderResourceView *empty = nullptr;
+                    context->PSSetShaderResources(1, 1, &empty);
+                    constexpr float unseen[4]{};
+                    context->ClearRenderTargetView(map.image.target.Get(), unseen);
+                }
+            }
+            lastAtlasUpdate = 0;
+        }
+        if (f.hasSky) captured[currentMap].sky = f.hasSky;
+    }
+
+    // Refresh only the part of the stored colony that ONI actually drew.
+    // The full-colony texture has Unity's bottom row first, the snapshot its top row.
+    void refreshBackground(const Frame &f, ID3D11ShaderResourceView *photo)
+    {
+        auto &cache = atlas(f);
+        UINT backgroundW = cache.width, backgroundH = cache.height;
+        float height = 2 * f.camera.size, width = height * f.width / f.height;
+        float x = (f.camera.x - width * .5f - f.mapLeft) * backgroundW / f.mapWidth;
+        float y = (f.camera.y - height * .5f - f.mapBottom) * backgroundH / f.mapHeight;
+        float w = width * backgroundW / f.mapWidth, h = height * backgroundH / f.mapHeight;
+        float l = std::clamp(x, 0.f, float(backgroundW)), t = std::clamp(y, 0.f, float(backgroundH));
+        float r = std::clamp(x + w, 0.f, float(backgroundW)), b = std::clamp(y + h, 0.f, float(backgroundH));
+        if (r <= l || b <= t) return;
+        ShaderConstants data = {x, y, f.width / w, f.height / h, 0, 0, 0, 0, float(f.width), float(f.height)};
+        ID3D11ShaderResourceView *empty = nullptr;
+        context->PSSetShaderResources(1, 1, &empty);
+        D3D11_VIEWPORT viewport{l, t, r-l, b-t, 0, 1};
+        context->RSSetViewports(1, &viewport);
+        context->OMSetRenderTargets(1, cache.target.GetAddressOf(), nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs.Get(), nullptr, 0);
+        context->PSSetShader(updateAtlas.Get(), nullptr, 0);
+        context->PSSetShaderResources(4, 1, &photo);
+        context->UpdateSubresource(constants.Get(), 0, nullptr, data, 0, 0);
+        context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+        context->Draw(3, 0);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+    }
+
+    bool draw()
+    {
+        std::lock_guard lock(gpu);
+        if (first)
+            return true;
+        double now = seconds();
+        const double period = 1.0 / std::clamp(frame.hz, 24, 1000);
+        double tick = now;
+        if (lastDisplayTick && now - lastDisplayTick < 4 * period)
+        {
+            // DXGI tells us when a slot is free. CPU wake-up time within that slot
+            // varies with the game frame's GPU work. Advance motion by refreshes;
+            // slowly correct phase for fractional-Hz and variable-refresh displays.
+            double slots = std::max(0., std::round((now - lastDisplayTick) / period));
+            double nominal = lastDisplayTick + slots * period;
+            tick = std::max(lastDisplayTick, nominal + std::clamp(now - nominal, -.5 * period, .5 * period) / 32);
+        }
+        bool foreground = GetForegroundWindow() == window;
+        // A held pan can outlive a managed frame. Relinquish it on focus loss,
+        // even if the game thread cannot publish the focus change yet.
+        if (!foreground && std::isinf(frame.path.driveTime))
+        {
+            frame.path.from = frame.path.to = current;
+            frame.path.duration = frame.path.driveTime = 0;
+        }
+        Pose next = frame.path.at(tick + period);
+        float aspect = float(frame.width) / frame.height;
+        bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
+        POINT point{};
+        RECT bounds{};
+        bool cursor = foreground && (drag || frame.hasPointer) && GetCursorPos(&point) && ScreenToClient(window, &point) &&
+            GetClientRect(window, &bounds) && bounds.right && bounds.bottom;
+        POINT delta{};
+        if (cursor && frame.hasPointer)
+            delta = {(LONG)std::lround(float(point.x) * frame.width / bounds.right - frame.mouseX),
+                     (LONG)std::lround(float(point.y) * frame.height / bounds.bottom - frame.mouseY)};
+        if (drag && cursor)
+        {
+            float u = float(point.x) / bounds.right;
+            float v = 1.f - float(point.y) / bounds.bottom - 1.f / frame.height;
+            next.x = frame.anchorX - (u - .5f) * 2 * next.size * aspect;
+            next.y = frame.anchorY - (v - .5f) * 2 * next.size;
+        }
+        // A game frame still carrying the old grip may arrive after the physical release.
+        if (drag) heldButton = frame.dragButton;
+        if (heldButton && !drag)
+        {
+            if (foreground && !(GetAsyncKeyState(heldButton) & 0x8000))
+                next = current;
+            else
+                heldButton = 0;
+        }
+        active = now < frame.path.start + frame.path.duration || (foreground && frame.hasPointer) || drag;
+        if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
+            next.x == current.x && next.y == current.y && next.size == current.size)
+            return true;
+        const float scale = next.size / frame.camera.size, pixels = frame.height / (2 * frame.camera.size);
+        ShaderConstants cb = {(next.x - frame.camera.x) * pixels + (1 - scale) * frame.width * .5f,
+                        -(next.y - frame.camera.y) * pixels + (1 - scale) * frame.height * .5f,
+                        scale,
+                        scale,
+                        float(frame.width),
+                        float(frame.height),
+                        0,
+                        0,
+                        float(frame.width),
+                        float(frame.height)};
+        cb[10] = warning && frame.hasSky == 1 ? frame.borderStrength : 0;
+        cb[11] = frame.hasSky && next.x == frame.camera.x && next.y == frame.camera.y && next.size == frame.camera.size;
+        cb[12] = (frame.borderLeft - next.x + next.size*aspect) * frame.height / (2*next.size);
+        cb[13] = (next.y + next.size - frame.borderTop) * frame.height / (2*next.size);
+        cb[14] = (frame.borderRight - next.x + next.size*aspect) * frame.height / (2*next.size);
+        cb[15] = (next.y + next.size - frame.borderBottom) * frame.height / (2*next.size);
+        cb[16] = float(delta.x);
+        cb[17] = float(delta.y);
+        cb[18] = float(frame.hasPointer);
+        cb[19] = float((atlas(frame).view ? 1 : 0) | (cachedSky * 2));
+        cb[32] = float(frame.pointerLeft); cb[33] = float(frame.pointerTop);
+        cb[34] = float(frame.pointerRight); cb[35] = float(frame.pointerBottom);
+        cb[20] = (next.x - next.size * aspect - frame.mapLeft) / frame.mapWidth;
+        cb[21] = (next.y + next.size - frame.mapBottom) / frame.mapHeight;
+        cb[22] = 2 * next.size / (frame.height * frame.mapWidth);
+        cb[23] = -2 * next.size / (frame.height * frame.mapHeight);
+        ID3D11ShaderResourceView *photos[3];
+        projectPhotographs(next, aspect, cb, photos);
+        context->UpdateSubresource(constants.Get(), 0, nullptr, cb, 0, 0);
+        D3D11_VIEWPORT viewport{0, 0, float(frame.width), float(frame.height), 0, 1};
+        context->RSSetViewports(1, &viewport);
+        context->OMSetRenderTargets(1, target.GetAddressOf(), nullptr);
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs.Get(), nullptr, 0);
+        context->PSSetShader(ps.Get(), nullptr, 0);
+        context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+        ID3D11ShaderResourceView *images[] = {source.Get(), atlas(frame).view.Get(), photos[0], photos[1], foregroundView.Get()};
+        context->PSSetShaderResources(0, 5, images);
+        ID3D11ShaderResourceView *edges[] = {warning.Get(), photos[2]};
+        context->PSSetShaderResources(6, 2, edges);
+        context->PSSetSamplers(1, 1, repeatSampler.GetAddressOf());
+        context->Draw(3, 0);
+        // One camera picture per available refresh. Interval zero can replace a pending
+        // picture even when the FPS counter reports a successful Present for both.
+        HRESULT presented = chain->Present(1, DXGI_PRESENT_DO_NOT_WAIT);
+        if (presented == DXGI_ERROR_WAS_STILL_DRAWING)
+        {
+            dirty = true;
+            active = true;
+            return true;
+        }
+        if (FAILED(presented))
+            return false;
+        if (presented != S_OK) return true;
+        queued = true;
+        lastDisplayTick = tick;
+        pointerDelta = delta;
+        dirty = false;
+        current = next;
+        std::lock_guard view(viewLock);
+        displayed = {frame.generation,   next.x - next.size * aspect,
+                     next.y - next.size, 2 * next.size * aspect,
+                     2 * next.size,
+                     frame.camera.x - frame.camera.size * aspect, frame.camera.y - frame.camera.size,
+                     2 * frame.camera.size * aspect, 2 * frame.camera.size};
+        return true;
+    }
+    void run()
+    {
+        // The Games multimedia class supplies a periodic display deadline even while
+        // server GC workers occupy the normal-priority cores. Waiting uses no CPU.
+        SetThreadDescription(GetCurrentThread(), L"Moono map presenter");
+        DWORD taskIndex = 0;
+        HANDLE task = AvSetMmThreadCharacteristicsW(L"Games", &taskIndex);
+        if (task)
+            AvSetMmThreadPriority(task, AVRT_PRIORITY_HIGH);
+        else
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+        struct Revert
+        {
+            HANDLE handle;
+            ~Revert()
+            {
+                if (handle)
+                    AvRevertMmThreadCharacteristics(handle);
+            }
+        } revert{task};
+        HANDLE idle[] = {stop, wake};
+        HANDLE paced[] = {stop, timer};
+        HANDLE scanout[] = {stop, latencyWaitable};
+        double due = 0;
+        for (;;)
+        {
+            if (!active)
+            {
+                if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) == WAIT_OBJECT_0)
+                    return;
+                due = 0;
+            }
+            if (queued)
+            {
+                // An unchanged cursor/pose needs no Present. Wait for a slot only after
+                // actually queuing a picture; otherwise use the timer for pointer polling.
+                DWORD result = WaitForMultipleObjects(2, scanout, FALSE, 100);
+                if (result == WAIT_OBJECT_0) return;
+                if (result == WAIT_FAILED) { failed = true; return; }
+                queued = false;
+                // A free slot can arrive early, in particular on a variable-refresh
+                // display. Keep the refresh deadline across handovers while in motion.
+            }
+            double remaining = due - seconds();
+            if (remaining > 0)
+            {
+                LARGE_INTEGER delay;
+                delay.QuadPart = -std::max(1LL, (long long)(remaining * 10000000));
+                if (!SetWaitableTimer(timer, &delay, 0, nullptr, nullptr, FALSE))
+                {
+                    failed = true;
+                    return;
+                }
+                if (WaitForMultipleObjects(2, paced, FALSE, INFINITE) == WAIT_OBJECT_0)
+                    return;
+            }
+            else if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0)
+                return;
+            if (!draw())
+            {
+                failed = true;
+                return;
+            }
+            int hz;
+            {
+                std::lock_guard lock(gpu);
+                hz = frame.hz;
+            }
+            double period = 1.0 / std::clamp(hz, 24, 1000), now = seconds();
+            if (due == 0 || now - due > period * 4)
+                due = now;
+            due += period;
+            // Present may return just after the next vblank. Consume this ready tick
+            // immediately instead of systematically dropping every other refresh.
+            if (due < now - period)
+                due = now;
+        }
+    }
+};
+ENTRY Camera *camera_start(HWND h, ID3D11Device *d, IDXGISwapChain *sc, int frameSize, int viewSize, HANDLE latencyWaitable) noexcept
+{
+    if (frameSize != sizeof(Frame) || viewSize != sizeof(View))
+        return nullptr;
+    try
+    {
+        auto c = std::make_unique<Camera>();
+        if (c->init(h, d, sc, latencyWaitable))
+            return c.release();
+    }
+    catch (...)
+    {
+    }
+    return nullptr;
+}
+ENTRY HRESULT camera_handover(Camera *c, ID3D11Texture2D *tex, IDXGIKeyedMutex *key, DWORD timeout, const Frame *f)
+{
+    return c->handover(tex, key, timeout, *f);
+}
+ENTRY int camera_warning(Camera *c, const BYTE *pixels, UINT width, UINT height)
+{
+    std::lock_guard lock(c->gpu);
+    if (c->warning) return 1;
+    if (!pixels || !width || !height) return 0;
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = width; desc.Height = height;
+    desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    desc.Usage = D3D11_USAGE_IMMUTABLE;
+    D3D11_SUBRESOURCE_DATA data{pixels,width*4,0};
+    ComPtr<ID3D11Texture2D> texture;
+    return SUCCEEDED(c->device->CreateTexture2D(&desc,&data,&texture)) &&
+        SUCCEEDED(c->device->CreateShaderResourceView(texture.Get(),nullptr,&c->warning));
+}
+ENTRY int camera_background(Camera *c, const BYTE *pixels, UINT width, UINT height)
+{
+    // The Vulkan presenter prepares and hands over each frame on the same thread.
+    // Creating a device resource uses no immediate context. The display thread
+    // can keep drawing the current terrain, even if the new photograph fails.
+    auto &next = c->pendingTerrain.emplace();
+    return pixels && width && height && c->makeImage(next, width, height, pixels);
+}
+ENTRY void camera_stop(Camera *c)
+{
+    delete c;
+    std::lock_guard lock(viewLock);
+    displayed.generation = -1;
+}
+ENTRY void camera_read(View *out)
+{
+    std::lock_guard lock(viewLock);
+    *out = displayed;
+}

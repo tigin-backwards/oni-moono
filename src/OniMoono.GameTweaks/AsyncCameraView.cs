@@ -1,0 +1,700 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+using OniMoono.Tweaks;
+using UnityEngine;
+
+namespace OniMoono.GameTweaks
+{
+    // Called only in the opt-in desktop map. The presenter never touches game objects.
+    [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void CameraController::Update()")]
+    [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void PlayerController::UpdateDrag()")]
+    [GameMember(GameUse.Prefix | GameUse.Postfix, "System.Void CameraController::ConstrainToWorld()")]
+    [GameMember(GameUse.Prefix, "System.Void CameraController::OnKeyUp(KButtonEvent)")]
+    [GameMember(GameUse.Postfix, "System.Boolean KAnimBatch::Register(KAnimConverter/IAnimConverter)")]
+    [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void LightBufferCompositor::OnRenderImage(UnityEngine.RenderTexture,UnityEngine.RenderTexture)")]
+    [GameMember(GameUse.Transpiler, "System.Void World::LateUpdate()", "b0f05c42427d5c0b linux-766087 win-766087", Rewrites = 2)]
+    [GameMember(GameUse.Transpiler, "System.Void KBatchedAnimUpdater::UpdateVisibility()", "7a4e8b6ee80a1aba linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void Rendering.BlockTileRenderer::Render()", "3beb059b7597a58a linux-766087 win-766087", Rewrites = 2)]
+    [GameMember(GameUse.Transpiler, "System.Void PropertyTextures::LateUpdate()", "b59d7ccb788d783d linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Postfix, "System.Void PropertyTextures::GetVisibleCellRange(System.Int32&,System.Int32&,System.Int32&,System.Int32&)")]
+    [GameMember(GameUse.Transpiler | GameUse.Postfix, "System.Void SimDebugView::UpdateData(UnityEngine.Texture2D,System.Byte[],HashedString,System.Byte)", "f326be941b017da7 linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void OverlayScreen::LateUpdate()", "81c93bf503e2fed2 linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Uses, "System.Void OverlayModes/Mode::Update()")]
+    [GameMember(GameUse.Uses, "System.Void Grid::GetVisibleCellRangeInActiveWorld(Vector2I&,Vector2I&,System.Int32,System.Single)")]
+    [GameMember(GameUse.Uses, "GridArea GridVisibleArea::GetVisibleArea()")]
+    [GameMember(GameUse.Uses | GameUse.Postfix, "System.Void Grid::GetVisibleExtents(System.Int32&,System.Int32&,System.Int32&,System.Int32&)")]
+    [GameMember(GameUse.Uses, "System.Boolean GameUtil::IsCapturingTimeLapse()")]
+    [GameMember(GameUse.Uses, "UnityEngine.Vector3 CameraController::keyPanDelta")]
+    [GameMember(GameUse.Uses, "System.Single CameraController::overrideZoomSpeed")]
+    [GameMember(GameUse.Uses, "System.Int32 CameraController::cinemaZoomSpeed")]
+    [GameMember(GameUse.Uses, "OrbitalData OrbitalObject::orbitData")]
+    [GameMember(GameUse.Mirrors, "System.Void CameraController::RenderCameraForTimelapse(UnityEngine.Camera,UnityEngine.RenderTexture&,UnityEngine.LayerMask,System.Single)", "dccdf57307fd4f12 linux-766087 win-766087", "80ddb7d2861897f5 linux-763612 win-763612")]
+    [GameMember(GameUse.Mirrors, "System.Void Game::LateUpdate()", "bdbe1dabc919677f linux-766087 win-766087", "ddef0e828352db67 linux-763612 win-763612")]
+    public static class AsyncCameraView
+    {
+        public const string Name = "async-camera";
+        static System.Action<bool> nativeProjection;
+
+        static System.Action<float, float> constrained;
+        static int clippedFrame;
+        static Vector2 clipCorrection;
+        static Func<Vector2?> takeRelease;
+        static System.Action acceptRelease;
+        static Func<bool> wallClockPan;
+        static WorldContainer lastPanWorld;
+        static Vector2 previousPan;
+        static int previousPanFrame = -1;
+        static readonly AccessTools.FieldRef<CameraController, Vector3> remainingPan =
+            AccessTools.FieldRefAccess<CameraController, Vector3>("keyPanDelta");
+        static Func<bool> needsBackground;
+        static Func<bool> separateBorder;
+        static Func<bool, float> planGuard;
+        static float guardMargin;
+        static System.Action<MaterialPropertyBlock, bool, bool> markOrbitalBatch;
+        static readonly AccessTools.FieldRef<OrbitalObject, OrbitalData> orbitData =
+            AccessTools.FieldRefAccess<OrbitalObject, OrbitalData>("orbitData");
+
+        // An animation mesh and its material can also draw ordinary colony objects.
+        // The property block belongs to this batch, whose key includes the exact draw depth.
+        static void AnimationRegistered(KAnimBatch __instance, KAnimConverter.IAnimConverter controller)
+        {
+            bool first = __instance.size == 1;
+            if (__instance.position.z <= Grid.GetLayerZ(Grid.SceneLayer.Background))
+            {
+                if (first) markOrbitalBatch(__instance.matProperties, true, false);
+                return;
+            }
+            bool followsCamera = controller is KBatchedAnimController anim &&
+                anim.TryGetComponent<OrbitalObject>(out var orbital) && orbitData(orbital) is { periodInCycles: > 0 };
+            markOrbitalBatch(__instance.matProperties, first, followsCamera);
+        }
+        static readonly int ClusterUv = Shader.PropertyToID("_WsToCcs");
+        static readonly int WorldCursor = Shader.PropertyToID("_WorldCursorPos");
+        static readonly int ClusterSize = Shader.PropertyToID("_ClusterWorldSizeInfo");
+        static readonly int BorderHeight = Shader.PropertyToID("_TopBorderHeight");
+
+        public static (byte[], int, int) BorderTexture()
+        {
+            var texture = Assets.instance?.invalidAreaTex;
+            if (texture == null) return default;
+            var previous = RenderTexture.active;
+            var rt = RenderTexture.GetTemporary(texture.width, texture.height, 0, RenderTextureFormat.ARGB32);
+            Texture2D copy = null;
+            try
+            {
+                Graphics.Blit(texture, rt);
+                RenderTexture.active = rt;
+                copy = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false);
+                copy.ReadPixels(new Rect(0, 0, copy.width, copy.height), 0, 0, false);
+                return (copy.GetRawTextureData(), copy.width, copy.height);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                if (copy != null) UnityEngine.Object.Destroy(copy);
+                RenderTexture.ReleaseTemporary(rt);
+            }
+        }
+
+        public static (Vector4, float) BorderParameters()
+        {
+            var extent = Shader.GetGlobalVector(ClusterSize);
+            if (extent.x <= 0 || extent.y <= 0) return default;
+            var cursor = Shader.GetGlobalVector(WorldCursor);
+            float top = Shader.GetGlobalFloat(BorderHeight);
+            float u = (cursor.x - extent.z) / extent.x, v = (cursor.y - extent.w) / extent.y;
+            float distance = Math.Min(Math.Min(u, 1 - u), Math.Min(v, 1 - v - top / extent.y));
+            // The game saturates after multiplying by the warning texture's alpha.
+            return (new Vector4(extent.z, extent.w, extent.z + extent.x, extent.w + extent.y - top),
+                Math.Max(0, 1 - 128 * distance));
+        }
+
+        static void BeforeLightEffect(out Vector4? __state)
+        {
+            __state = null;
+            if (!separateBorder()) return;
+            __state = Shader.GetGlobalVector(ClusterUv);
+            Shader.SetGlobalVector(ClusterUv, new Vector4(.5f, .5f, 0, 0));
+        }
+
+        static void RestoreLightEffect(Vector4? __state)
+        {
+            if (__state.HasValue) Shader.SetGlobalVector(ClusterUv, __state.Value);
+        }
+
+        static int worldPrepared = -1, tilesPrepared = -1;
+        public static void Install(Harmony harmony, System.Action<bool> scope, System.Action<float, float> clamp, Func<Vector2?> release, System.Action accept, Func<bool> needs, Func<bool, float> guard, float margin, Func<bool> border, System.Action<MaterialPropertyBlock, bool, bool> orbitalBatch, Func<bool> wallClock)
+        {
+            needsBackground = needs;
+            wallClockPan = wallClock;
+            planGuard = guard;
+            guardMargin = margin;
+            separateBorder = border;
+            markOrbitalBatch = orbitalBatch;
+            harmony.Patch(AccessTools.Method(typeof(KAnimBatch), nameof(KAnimBatch.Register)),
+                postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(AnimationRegistered)));
+            harmony.Patch(AccessTools.Method(typeof(LightBufferCompositor), "OnRenderImage"),
+                prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeLightEffect)),
+                finalizer: new HarmonyMethod(typeof(AsyncCameraView), nameof(RestoreLightEffect)));
+            harmony.Patch(AccessTools.Method(typeof(World), "LateUpdate"), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(WorldGeometry)));
+            harmony.Patch(AccessTools.Method(typeof(KBatchedAnimUpdater), "UpdateVisibility"), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(AnimationGeometry)));
+            harmony.Patch(AccessTools.Method(typeof(Rendering.BlockTileRenderer), "Render", Type.EmptyTypes), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(TileGeometry)));
+            harmony.Patch(AccessTools.Method(typeof(PropertyTextures), "LateUpdate"), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(PropertyGeometry)));
+            harmony.Patch(AccessTools.Method(typeof(PropertyTextures), "GetVisibleCellRange"), postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(PropertyRange)));
+            harmony.Patch(AccessTools.Method(typeof(SimDebugView), nameof(SimDebugView.UpdateData)),
+                transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(OverlayGeometry)),
+                postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(OverlayUpdated)));
+            harmony.Patch(AccessTools.Method(typeof(OverlayScreen), "LateUpdate"),
+                transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(HighlightGeometry)));
+            harmony.Patch(VisibleExtents(), postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(HighlightRange)));
+            nativeProjection = scope;
+            constrained = clamp;
+            takeRelease = release;
+            acceptRelease = accept;
+            harmony.Patch(AccessTools.Method(typeof(CameraController), nameof(CameraController.OnKeyUp)),
+                prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeKeyUp)));
+            harmony.Patch(AccessTools.Method(typeof(CameraController), "ConstrainToWorld"),
+                prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeBounds)),
+                postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(AfterBounds)));
+            var enter = new HarmonyMethod(typeof(AsyncCameraView), nameof(Enter));
+            var leave = new HarmonyMethod(typeof(AsyncCameraView), nameof(Leave));
+            harmony.Patch(AccessTools.Method(typeof(CameraController), "Update"), prefix: enter, finalizer: leave);
+            harmony.Patch(AccessTools.Method(typeof(PlayerController), "UpdateDrag"), prefix: enter, finalizer: leave);
+        }
+
+        // Only world rendering and property textures get ONI's full-colony capture path.
+        // The global timelapse flag, saving, input and the actual simulation keep their own state.
+        static (MethodInfo, string) CaptureCheck(string replacement) =>
+            (AccessTools.Method(typeof(GameUtil), nameof(GameUtil.IsCapturingTimeLapse)), replacement);
+        static (MethodInfo, string) VisibleArea(string replacement) =>
+            (AccessTools.Method(typeof(GridVisibleArea), nameof(GridVisibleArea.GetVisibleArea)), replacement);
+
+        static IEnumerable<CodeInstruction> WorldGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, CaptureCheck(nameof(WorldCapture)), VisibleArea(nameof(WorldArea)));
+        static IEnumerable<CodeInstruction> AnimationGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, (AccessTools.Method(typeof(Grid), nameof(Grid.GetVisibleCellRangeInActiveWorld)), nameof(AnimationRange)));
+        static IEnumerable<CodeInstruction> TileGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, CaptureCheck(nameof(TileCapture)), VisibleArea(nameof(TileArea)));
+        static IEnumerable<CodeInstruction> PropertyGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, CaptureCheck(nameof(PropertyCapture)));
+        static bool wideProperties;
+        static void PropertyRange(ref int x0, ref int y0, ref int x1, ref int y1)
+        {
+            wideProperties = needsBackground();
+            if (!wideProperties)
+            {
+                if (!PrepareGuardArea()) return;
+                IncludeGuard(guardRequested, ref x0, ref y0, ref x1, ref y1);
+                guardProperties = (x0, y0, x1, y1);
+                guardStages |= GuardStage.Properties;
+                wideProperties = true;
+                return;
+            }
+            if (ClusterManager.Instance?.activeWorld is not { } world) return;
+            var origin = world.WorldOffset;
+            var size = world.WorldSize;
+            x0 = Math.Max(0, origin.x);
+            y0 = Math.Max(0, origin.y);
+            x1 = Math.Min(Grid.WidthInCells - 1, origin.x + size.x - 1);
+            y1 = Math.Min(Grid.HeightInCells - 1, origin.y + size.y - 1);
+        }
+        static void IncludeGuard(float scale, ref int x0, ref int y0, ref int x1, ref int y1)
+        {
+            // Include the area the edge photograph will see, even above this asteroid:
+            // ONI extends the visibility of the last row into that part of the cluster.
+            var c = CameraController.Instance.baseCamera;
+            var center = c.transform.position;
+            float height = c.orthographicSize * scale + 2;
+            float width = height * c.aspect;
+            x0 = Math.Min(x0, Math.Max(0, Mathf.FloorToInt(center.x - width)));
+            x1 = Math.Max(x1, Math.Min(Grid.WidthInCells - 1, Mathf.CeilToInt(center.x + width)));
+            y0 = Math.Min(y0, Math.Max(0, Mathf.FloorToInt(center.y - height)));
+            y1 = Math.Max(y1, Math.Min(Grid.HeightInCells - 1, Mathf.CeilToInt(center.y + height)));
+        }
+
+        static SimDebugView overlaySource;
+        static int overlayWorld, uploadedWorld = -1;
+        static HashedString uploadedMode;
+        static (int Left, int Bottom, int Right, int Top) overlayCells, uploadedCells;
+
+        static void OverlayRange(out int x0, out int y0, out int x1, out int y1)
+        {
+            Grid.GetVisibleExtents(out x0, out y0, out x1, out y1);
+            float scale = planGuard(true);
+            if (scale > 0) IncludeGuard(scale, ref x0, ref y0, ref x1, ref y1);
+            overlayCells = (x0, y0, x1, y1);
+            overlayWorld = ClusterManager.Instance?.activeWorldId ?? -1;
+        }
+
+        static void OverlayUpdated(SimDebugView __instance, HashedString viewMode)
+        {
+            overlaySource = __instance;
+            uploadedWorld = overlayWorld;
+            uploadedMode = viewMode;
+            uploadedCells = overlayCells;
+        }
+
+        // SetMode changes the selected mode immediately. The next UpdateData writes
+        // just its visible cells to the persistent texture, which still holds the
+        // previous mode elsewhere. Archive only pixels the active compositor owns.
+        static bool CurrentOverlay(out bool coloured)
+        {
+            var sim = SimDebugView.Instance;
+            var compositor = SimDebugViewCompositor.Instance;
+            coloured = false;
+            if (!sim || !compositor) return false;
+            var mode = sim.GetMode();
+            coloured = mode != OverlayModes.None.ID;
+            return coloured ? compositor.isActiveAndEnabled && ReferenceEquals(sim, overlaySource) &&
+                mode == uploadedMode && ClusterManager.Instance?.activeWorldId == uploadedWorld : !compositor.isActiveAndEnabled;
+        }
+
+        static float ColouredScale(Vector2 center, float size, float aspect, float requested) =>
+            AsyncCameraCells.CoveredScale(center.x, center.y, size, aspect, requested, Grid.WidthInCells, Grid.HeightInCells, uploadedCells);
+
+        public static bool OverlayHistoryReady()
+        {
+            if (!CurrentOverlay(out bool coloured)) return false;
+            if (!coloured) return true;
+            // ONI supplies the live viewport's inclusive cell bounds directly.
+            Grid.GetVisibleExtents(out int x0, out int y0, out int x1, out int y1);
+            return Math.Max(0, x0) >= uploadedCells.Left && Math.Max(0, y0) >= uploadedCells.Bottom &&
+                Math.Min(Grid.WidthInCells - 1, x1) <= uploadedCells.Right && Math.Min(Grid.HeightInCells - 1, y1) <= uploadedCells.Top;
+        }
+
+        static MethodInfo VisibleExtents()
+        {
+            var output = typeof(int).MakeByRefType();
+            return AccessTools.Method(typeof(Grid), nameof(Grid.GetVisibleExtents), new[] { output, output, output, output });
+        }
+
+        static IEnumerable<CodeInstruction> OverlayGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, (VisibleExtents(), nameof(OverlayRange)));
+
+        static IEnumerable<CodeInstruction> HighlightGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, (AccessTools.Method(typeof(OverlayModes.Mode), nameof(OverlayModes.Mode.Update)), nameof(UpdateHighlights)));
+
+        [ThreadStatic] static bool preparingHighlights;
+
+        static void UpdateHighlights(OverlayModes.Mode mode)
+        {
+            if (!PrepareGuardArea()) { mode.Update(); return; }
+            bool previous = preparingHighlights;
+            preparingHighlights = true;
+            try
+            {
+                mode.Update();
+                guardStages |= GuardStage.Highlights;
+            }
+            finally { preparingHighlights = previous; }
+        }
+
+        // Overlay modes find buildings and items through the same visible-cell
+        // query. Give their normal update the area ONI will actually photograph.
+        static void HighlightRange(ref int __0, ref int __1, ref int __2, ref int __3)
+        {
+            if (!preparingHighlights) return;
+            var cells = guardHighlights;
+            if (cells.Left > cells.Right || cells.Bottom > cells.Top) return;
+            __0 = Math.Min(__0, cells.Left);
+            __1 = Math.Min(__1, cells.Bottom);
+            __2 = Math.Max(__2, cells.Right);
+            __3 = Math.Max(__3, cells.Top);
+        }
+
+        static bool PropertyCapture() => wideProperties || GameUtil.IsCapturingTimeLapse();
+        static IEnumerable<CodeInstruction> ReplaceCalls(IEnumerable<CodeInstruction> instructions, MethodBase original,
+            params (MethodInfo From, string To)[] calls)
+        {
+            var matches = new int[calls.Length];
+            int total = 0;
+            foreach (var instruction in instructions)
+            {
+                for (int i = 0; i < calls.Length; ++i)
+                {
+                    if (!instruction.Calls(calls[i].From)) continue;
+                    instruction.opcode = System.Reflection.Emit.OpCodes.Call;
+                    instruction.operand = AccessTools.Method(typeof(AsyncCameraView), calls[i].To);
+                    matches[i]++;
+                    total++;
+                    break;
+                }
+                yield return instruction;
+            }
+            for (int i = 0; i < calls.Length; ++i)
+                if (matches[i] != 1) throw new InvalidOperationException($"Expected one {calls[i].From.Name} call; found {matches[i]}");
+            TranspilerCounts.Report(Name, original, total);
+        }
+        static int areaFrame = -1;
+        static bool guardGeometry;
+        static GridArea guardArea;
+        [Flags]
+        enum GuardStage { Animation = 1, Ground = 2, Tiles = 4, Properties = 8, Highlights = 16, Geometry = Animation | Ground | Tiles | Properties }
+        static GuardStage guardStages;
+        static float guardRequested;
+        static Vector2I guardOrigin, guardWorldSize;
+        static (int Left, int Bottom, int Right, int Top) guardProperties, guardHighlights;
+        static int guardWorld, guardOverlay;
+
+        static bool PrepareGuardArea()
+        {
+            if (areaFrame == Time.frameCount) return guardGeometry;
+            areaFrame = Time.frameCount;
+            guardStages = 0;
+            guardGeometry = false;
+            guardRequested = planGuard(false);
+            if (guardRequested <= 0 || !CurrentOverlay(out bool coloured)) return false;
+
+            var c = CameraController.Instance;
+            var camera = c.baseCamera;
+            float size = camera.orthographicSize;
+            float aspect = (float)Math.Max(1, Screen.width / 2) / Math.Max(1, Screen.height / 2);
+            var center = camera.transform.position;
+            if (coloured) guardRequested = ColouredScale(center, size, aspect, guardRequested);
+            if (guardRequested < guardMargin) return false;
+            guardWorld = ClusterManager.Instance.activeWorldId;
+            guardOverlay = Overlay();
+            c.GetWorldCamera(out guardOrigin, out guardWorldSize);
+            var bounds = AsyncCameraCells.ClipGuard(center.x, center.y, size, aspect,
+                guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y, guardRequested);
+            guardArea.SetExtents(bounds.Left, bounds.Bottom, bounds.Right, bounds.Top);
+            if (guardOverlay != 0)
+                guardHighlights = AsyncCameraCells.HighlightCells(bounds, guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y);
+            guardGeometry = true;
+            return true;
+        }
+
+        static GridArea WorldArea() => RenderArea(GuardStage.Ground);
+        static GridArea TileArea() => RenderArea(GuardStage.Tiles);
+        static GridArea RenderArea(GuardStage stage)
+        {
+            if (!PrepareGuardArea()) return GridVisibleArea.GetVisibleArea();
+            guardStages |= stage;
+            return guardArea;
+        }
+
+        public static float PreparedGuardScale(float aspect)
+        {
+            var stages = guardOverlay == 0 ? GuardStage.Geometry : GuardStage.Geometry | GuardStage.Highlights;
+            if (areaFrame != Time.frameCount || guardStages != stages || guardOverlay != Overlay() ||
+                ClusterManager.Instance?.activeWorldId != guardWorld || !CurrentOverlay(out bool coloured)) return 0;
+            var camera = CameraController.Instance.baseCamera;
+            float size = camera.orthographicSize;
+            var center = camera.transform.position;
+            float scale = coloured ? ColouredScale(center, size, aspect, guardRequested) : guardRequested;
+            scale = AsyncCameraCells.CoveredScale(center.x, center.y, size, aspect, scale,
+                Grid.WidthInCells, Grid.HeightInCells, guardProperties);
+            // A mod or a camera recall may move the viewport after ONI submitted these draws.
+            if (scale < guardMargin) return 0;
+            var required = AsyncCameraCells.ClipGuard(center.x, center.y, size, aspect,
+                guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y, scale);
+            var lo = guardArea.Min;
+            var hi = guardArea.Max;
+            return required.Left >= lo.x && required.Bottom >= lo.y && required.Right <= hi.x && required.Top <= hi.y
+                ? scale : 0;
+        }
+
+        // ONI derives both its active batches and each animation's visibility from these cells.
+        // Preparing just the batches leaves buildings beyond the viewport transparent in the photograph.
+        static void AnimationRange(out Vector2I min, out Vector2I max, int padding, float scale)
+        {
+            Grid.GetVisibleCellRangeInActiveWorld(out min, out max, padding, scale);
+            if (!PrepareGuardArea()) return;
+            guardStages |= GuardStage.Animation;
+            var lo = guardArea.Min;
+            var hi = guardArea.Max;
+            if (lo.x >= hi.x || lo.y >= hi.y) return;
+            min = new Vector2I(Math.Min(min.x, lo.x), Math.Min(min.y, lo.y));
+            max = new Vector2I(Math.Max(max.x, hi.x - 1), Math.Max(max.y, hi.y - 1));
+        }
+
+        static bool WorldCapture() => WantsCapture(ref worldPrepared);
+        static bool TileCapture() => WantsCapture(ref tilesPrepared);
+        static bool WantsCapture(ref int prepared)
+        {
+            if (GameUtil.IsCapturingTimeLapse()) return true;
+            if (!needsBackground()) return false;
+            prepared = Time.frameCount;
+            return true;
+        }
+
+        // A complete drag can start and end between two renders. Observe ONI's decision
+        // before OnKeyUp clears panning, even when no scene snapshot saw the press.
+        static void BeforeKeyUp(CameraController __instance, KButtonEvent e)
+        {
+            if (__instance.panning && (e.IsAction(Action.MouseRight) || e.IsAction(Action.MouseMiddle)) &&
+                PlayerController.Instance != null && PlayerController.Instance.CanDrag()) acceptRelease();
+        }
+
+        static void BeforeBounds(CameraController __instance, out Vector3? __state)
+        {
+            AccountForHeldPan(__instance);
+            // ONI ends panning on button-up before its next Update can apply the final mouse delta.
+            if (takeRelease() is Vector2 end && Ready(__instance, out _) && !__instance.isTargetPosSet)
+            {
+                var position = __instance.transform.position;
+                __instance.transform.position = new Vector3(end.x, end.y, position.z);
+            }
+            __state = __instance.panning || remainingPan(__instance).sqrMagnitude > 0
+                ? __instance.transform.position : (Vector3?)null;
+        }
+
+        static void AccountForHeldPan(CameraController c)
+        {
+            // NormalCamUpdate adds at most ten 60 Hz steps. The independent camera has
+            // already travelled through the rest of the frame. Carry that distance into
+            // ONI before its ordinary world-boundary clamp and the new scene snapshot.
+            if (!wallClockPan() || c.panning || c.isTargetPosSet || c.followTarget != null ||
+                (c.FreeCameraEnabled && c.cinemaCamEnabled) || !Ready(c, out var world))
+            {
+                previousPanFrame = -1;
+                return;
+            }
+            int frame = Time.frameCount;
+            if (previousPanFrame == frame) return;
+            var velocity = new Vector2((c.panRight ? 1 : 0) - (c.panLeft ? 1 : 0),
+                (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0)) * (3f * c.keyPanningSpeed * c.baseCamera.orthographicSize);
+            const float vanillaBudget = 10f / 60;
+            if (Time.unscaledDeltaTime > vanillaBudget && previousPanFrame == frame - 1 &&
+                ReferenceEquals(world, lastPanWorld) && previousPan.sqrMagnitude > 0)
+            {
+                Vector2 missed = previousPan * Time.unscaledDeltaTime - velocity * vanillaBudget;
+                c.transform.position += new Vector3(missed.x, missed.y, 0);
+            }
+            (previousPanFrame, lastPanWorld, previousPan) = (frame, world, velocity);
+        }
+
+        static void AfterBounds(CameraController __instance, Vector3? __state)
+        {
+            if (__state is not Vector3 before) return;
+            Vector3 after = __instance.transform.position;
+            clipCorrection = new Vector2(after.x - before.x, after.y - before.y);
+            clippedFrame = Time.frameCount;
+            if (__instance.panning && (clipCorrection.x != 0 || clipCorrection.y != 0))
+                constrained(clipCorrection.x, clipCorrection.y);
+        }
+
+        // ONI computes zoom anchoring and right-drag deltas from its own camera matrices.
+        static void Enter(ref bool __state) { nativeProjection(true); __state = true; }
+        static void Leave(bool __state) { if (__state) nativeProjection(false); }
+
+        static bool Ready(CameraController c, out WorldContainer world)
+        {
+            var game = Game.Instance;
+            var cluster = ClusterManager.Instance;
+            world = cluster != null ? cluster.activeWorld : null;
+            return game != null && c != null && world != null && c.baseCamera != null &&
+                c.baseCamera.orthographic && !c.DisableUserCameraControl &&
+                (game.timelapser == null || !game.timelapser.CapturingTimelapseScreenshot) &&
+                (ClusterMapScreen.Instance == null || !ClusterMapScreen.Instance.gameObject.activeInHierarchy);
+        }
+
+        public static bool DrawMapSky(RenderTexture target, float scale)
+        {
+            var c = CameraController.Instance;
+            if (!Ready(c, out _) || c.overlayCamera == null) return false;
+            var world = c.baseCamera;
+            var overlay = c.overlayCamera;
+            float size = world.orthographicSize, overlaySize = overlay.orthographicSize;
+            try
+            {
+                if (scale != 1) { world.orthographicSize = size * scale; overlay.orthographicSize = overlaySize * scale; }
+                return RenderWorldStack(c, target);
+            }
+            finally
+            {
+                if (scale != 1) { world.orthographicSize = size; overlay.orthographicSize = overlaySize; }
+            }
+        }
+
+        public static Transform HoverRoot()
+        {
+            var hover = HoverTextScreen.Instance;
+            return hover != null && hover.gameObject.activeInHierarchy ? hover.transform : null;
+        }
+
+        // One off-screen uncoloured colony photograph per world. The game cameras return to
+        // their exact poses before the ordinary frame or any input is processed.
+        public static (byte[], int, int) CaptureOverview()
+        {
+            var c = CameraController.Instance;
+            if (!Ready(c, out var world) || worldPrepared != Time.frameCount || tilesPrepared != Time.frameCount) return default;
+            var size = world.WorldSize;
+            // Match normal play zoom where possible; cap both the pixel budget and the long side.
+            float scale = Math.Min(48f, Math.Min(6144f / Math.Max(size.x, size.y),
+                (float)Math.Sqrt(16_000_000.0 / ((double)size.x * size.y))));
+            int w = Math.Max(1, (int)Math.Round(size.x * scale)), h = Math.Max(1, (int)Math.Round(size.y * scale));
+
+            var a = c.baseCamera;
+            var b = c.overlayCamera;
+            if (b == null) return default;
+            var ap = a.transform.position;
+            var bp = b.transform.position;
+            float az = a.orthographicSize, bz = b.orthographicSize;
+            var previous = RenderTexture.active;
+            var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
+            Texture2D pixels = null;
+            try
+            {
+                var offset = world.WorldOffset;
+                a.transform.position = new Vector3(offset.x + size.x * .5f, offset.y + size.y * .5f, ap.z);
+                b.transform.position = new Vector3(a.transform.position.x, a.transform.position.y, bp.z);
+                a.orthographicSize = b.orthographicSize = size.y * .5f;
+                c.RenderForTimelapser(ref rt);
+                RenderTexture.active = rt;
+                pixels = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                pixels.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
+                return (pixels.GetRawTextureData(), w, h);
+            }
+            finally
+            {
+                a.transform.position = ap;
+                b.transform.position = bp;
+                a.orthographicSize = az;
+                b.orthographicSize = bz;
+                RenderTexture.active = previous;
+                if (pixels != null) UnityEngine.Object.Destroy(pixels);
+                UnityEngine.Object.Destroy(rt);
+            }
+        }
+
+        // The effective culling masks include the selected overlay's post-processing layers.
+        // Timelapse cameras deliberately replace these masks. A cache of the player's view
+        // needs exactly the same geometry and screen-to-world shader inputs as that view.
+        static Camera sourceCamera;
+        static MultipleRenderTargetProxy renderSource;
+
+        static readonly int ColouredOverlayParameters = Shader.PropertyToID("_ColouredOverlayParameters");
+
+        // The proxy attachments are shared by all camera passes. Read them while the
+        // corresponding sky or world-only render is still the last writer.
+        public static RenderTexture[] ColouredOverlayTargets() => renderSource &&
+            Shader.GetGlobalVector(ColouredOverlayParameters).x > 0 &&
+            renderSource.Textures is { Length: > 2 } targets ? targets : null;
+
+        static bool RenderWorldStack(CameraController c, RenderTexture target)
+        {
+            // After ONI installs its MRT the base camera displays a ForceDraw quad. The
+            // geometry (including the stars) is rendered by the child proxy camera.
+            if (!sourceCamera || !renderSource || renderSource.transform.parent != c.baseCamera.transform)
+            {
+                renderSource = c.baseCamera.GetComponentInChildren<MultipleRenderTargetProxy>();
+                sourceCamera = renderSource ? renderSource.GetComponent<Camera>() : null;
+            }
+            if (!sourceCamera || renderSource.Textures is not { Length: > 0 } targets || !targets[0] || !targets[0].IsCreated()) return false;
+            var a = c.baseCamera;
+            var b = c.overlayCamera;
+            var at = a.targetTexture;
+            var bt = b.targetTexture;
+            var clear = b.clearFlags;
+            var sim = c.simOverlayCamera;
+            float simSize = sim ? sim.orthographicSize : 0;
+            var front = c.overlayNoDepthCamera;
+            var frontTarget = front ? front.targetTexture : null;
+            float frontSize = front ? front.orthographicSize : 0;
+            float sourceSize = sourceCamera.orthographicSize;
+            var active = RenderTexture.active;
+            var ws = Shader.GetGlobalVector(CellsUv);
+            var cs = Shader.GetGlobalVector(ClusterUv);
+            try
+            {
+                var world = ClusterManager.Instance.activeWorld;
+                var (top, bottom) = TimelapseFrame.Corners(a.transform.position, a.orthographicSize, target.width, target.height);
+                Shader.SetGlobalVector(CellsUv, TimelapseFrame.Cells(top, bottom, Grid.WidthInCells, Grid.HeightInCells));
+                Shader.SetGlobalVector(ClusterUv, TimelapseFrame.World(top, bottom, world.WorldOffset, world.WorldSize, world.HiddenYOffset));
+                sourceCamera.orthographicSize = a.orthographicSize;
+                sourceCamera.Render();
+                a.targetTexture = target;
+                a.Render();
+                // SimDebugViewCompositor consumes the texture of a separate camera.
+                // It must describe this pose too, especially in the wider guard.
+                if (sim && sim.isActiveAndEnabled)
+                {
+                    sim.orthographicSize = a.orthographicSize;
+                    sim.Render();
+                }
+                b.targetTexture = target;
+                b.clearFlags = CameraClearFlags.Nothing;
+                b.Render();
+                if (front && front.isActiveAndEnabled)
+                {
+                    front.orthographicSize = a.orthographicSize;
+                    front.targetTexture = target;
+                    front.Render();
+                }
+                return true;
+            }
+            finally
+            {
+                sourceCamera.orthographicSize = sourceSize;
+                if (sim) sim.orthographicSize = simSize;
+                if (front) { front.orthographicSize = frontSize; front.targetTexture = frontTarget; }
+                RenderTexture.active = active;
+                a.targetTexture = at;
+                b.targetTexture = bt;
+                b.clearFlags = clear;
+                Shader.SetGlobalVector(CellsUv, ws);
+                Shader.SetGlobalVector(ClusterUv, cs);
+            }
+        }
+
+        static readonly int CellsUv = Shader.PropertyToID("_WsToCs");
+
+        static Vector4 MotionTarget(CameraController c, Camera cam)
+        {
+            if (c.isTargetPosSet) return new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, c.zoomSpeed);
+            float size = cam.orthographicSize, target = c.targetOrthographicSize;
+            if (size == target || target <= 0 || Mathf.Abs(size - target) * Screen.height < size * .1f ||
+                c.panning || c.followTarget != null) return default;
+            var centre = cam.transform.position;
+            bool cinematic = c.FreeCameraEnabled && c.cinemaCamEnabled;
+            float speed = overrideSpeed(c);
+            var anchor = cinematic || speed != 0 ? new Vector3(.5f, .5f) : cam.ScreenToViewportPoint(KInputManager.GetMousePos());
+            float x = centre.x + (anchor.x * 2 - 1) * cam.aspect * (size - target);
+            float y = centre.y + (anchor.y * 2 - 1) * (size - target);
+            // ONI's per-second setting is constant throughout a wheel gesture. Its per-frame
+            // fraction uses a smoothed delta; dividing that by a different frame's wall time
+            // would make the display speed depend on rendering and GPU queue delays.
+            float rate = cinematic ? Mathf.Pow(cinemaSpeed(c), 3) / TuningData<CameraController.Tuning>.Get().cinemaZoomToFactor :
+                speed != 0 ? speed : c.zoomSpeed;
+            return new Vector4(x, y, target, rate);
+        }
+
+        static readonly AccessTools.FieldRef<CameraController, float> overrideSpeed = AccessTools.FieldRefAccess<CameraController, float>("overrideZoomSpeed");
+        static readonly AccessTools.FieldRef<CameraController, int> cinemaSpeed = AccessTools.FieldRefAccess<CameraController, int>("cinemaZoomSpeed");
+
+        static int Overlay() => OverlayScreen.Instance == null ? 0 : OverlayScreen.Instance.GetMode().GetHashCode();
+
+        public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool) Read()
+        {
+            var c = CameraController.Instance;
+            if (!Ready(c, out var world)) return default;
+            var cam = c.baseCamera;
+            var p = cam.transform.position;
+            var offset = world.WorldOffset;
+            var size = world.WorldSize;
+            Vector3 tail = remainingPan(c);
+            int panX = (c.panRight ? 1 : 0) - (c.panLeft ? 1 : 0);
+            int panY = (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0);
+            if (clippedFrame == Time.frameCount)
+            {
+                if (clipCorrection.x * tail.x < 0) tail.x = 0;
+                if (clipCorrection.y * tail.y < 0) tail.y = 0;
+                if (clipCorrection.x * panX < 0) panX = 0;
+                if (clipCorrection.y * panY < 0) panY = 0;
+            }
+            bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled);
+            // NormalCamUpdate adds keyPanningSpeed * size / 20 for each 1/60 s of input.
+            var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, 3f * c.keyPanningSpeed * cam.orthographicSize) : default;
+            var limits = c.FreeCameraEnabled ? default : new Vector4(world.minimumBounds.x, world.minimumBounds.y,
+                world.maximumBounds.x - world.minimumBounds.x, world.maximumBounds.y - world.minimumBounds.y) * Grid.CellSizeInMeters;
+            return (Game.Instance.GetInstanceID(), world.id, Overlay(), offset.x, offset.y, size.x, size.y,
+                p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
+                c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
+                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet);
+        }
+
+    }
+}

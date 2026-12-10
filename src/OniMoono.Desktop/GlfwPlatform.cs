@@ -1,5 +1,6 @@
 using System.Linq;
 using System;
+using OniMoono.Engine.Rendering;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Brutal.GlfwApi;
@@ -397,7 +398,26 @@ namespace OniMoono.Desktop
                 window.OnMouseButton += (w, button, action, mods) =>
                 {
                     var held = Modifiers();
-                    Report(() => OnMouseButton(button, action, held));
+                    if (AsyncCamera.Open)
+                    {
+                        if ((int)button is 1 or 2)
+                        {
+                            double2 pos;
+                            if (OperatingSystem.IsWindows() && Win32Cursor.ButtonPosition(Win32Handle, out int mx, out int my))
+                                pos = new(mx, my);
+                            else
+                            {
+                                Glfw.PInvoke.GetCursorPos(window, out double x, out double y);
+                                pos = new(x, y);
+                            }
+                            var pixel = ToPixels(pos);
+                            AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press,
+                                pixel.x / Math.Max(1, FramebufferWidth), pixel.y / Math.Max(1, FramebufferHeight), window.IsFocused);
+                        }
+                        var view = AsyncCamera.PointerSnapshot();
+                        Report(() => { AsyncCamera.LatchPointer(view); OnMouseButton(button, action, held); });
+                    }
+                    else Report(() => OnMouseButton(button, action, held));
                 };
                 window.OnCursorPos += (_, pos) => Report(() => feed.MouseMoved(ToPixels(pos)));
                 window.OnScroll += (_, offset) =>
@@ -478,6 +498,12 @@ namespace OniMoono.Desktop
             dpi = null;
             // Where the window is after a move, for when it is on no monitor (CurrentMonitor).
             if (window.Monitor.IsNull() && MonitorHolding(Glfw.GetMonitors()) is { } holding) lastMonitor = holding;
+            if (AsyncCamera.Requested)
+            {
+                var mode = DesktopMode;
+                int hz = (int)Math.Round((double)mode.RefreshNumerator / Math.Max(1u, mode.RefreshDenominator));
+                AsyncCamera.RefreshHz = hz is >= 24 and <= 1000 ? hz : 60;
+            }
         }
 
         void ReadFramebufferSize() => framebufferSize = KeptFramebufferSize(window.FramebufferSize, framebufferSize);
@@ -1543,6 +1569,7 @@ namespace OniMoono.Desktop
             }
             // The IME mode the last frame left goes on before the messages since are read, so
             // their keys go through the input context it asks for.
+            if (AsyncCamera.Open) AsyncCamera.LatchPointer(AsyncCamera.PointerSnapshot());
             ime?.Apply();
             if (Gl.RemotePresent.On) RemoteIme();
             if (OperatingSystem.IsMacOS() && !Gl.RemotePresent.On) MacContentView.Apply();

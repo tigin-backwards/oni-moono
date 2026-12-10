@@ -53,5 +53,55 @@ namespace OniMoono.Tests
                 GraphicsDevice.Install(previous);
             }
         }
+
+        [Fact]
+        public void SkyCaptureKeepsTargetCopiesAndOrbitalDrawsFromAWorldCommandBuffer()
+        {
+            AssetSystem.Initialize(GameInstall.DataDir);
+            ProjectSettings.Load();
+            var device = new RecordingDevice();
+            var previous = GraphicsDevice.Current;
+            var drawSky = AsyncCamera.DrawSky;
+            GraphicsDevice.Install(device);
+            try
+            {
+                var target = new RenderTexture(16, 16, 0);
+                var copy = new RenderTexture(16, 16, 0);
+                var mesh = new Mesh { vertices = [Vector3.zero, Vector3.up, Vector3.right], triangles = [0, 1, 2] };
+                var world = new Material(Shader.Find("Hidden/Internal-GUITextureClip"));
+                var orbital = new Material(world);
+                var renderer = new GameObject("world").AddComponent<MeshRenderer>();
+                renderer.gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                renderer.sharedMaterial = world;
+                var buffer = new CommandBuffer();
+                buffer.Blit(target, copy);
+                buffer.DrawRenderer(renderer, world);
+                buffer.DrawMesh(mesh, Matrix4x4.identity, world);
+                buffer.DrawMesh(mesh, Matrix4x4.identity, orbital, 0, -1,
+                    new MaterialPropertyBlock { ColonyOrbitalBackdrop = true });
+                AsyncCamera.DrawSky = (_, _) =>
+                {
+                    CommandExecution.Run(buffer, null);
+                    return true;
+                };
+                Assert.True(AsyncCamera.DrawIsolatedSky(target, 1));
+                Assert.Equal(2, device.MeshDraws.Count);
+                var blit = device.MeshDraws[0].Material;
+                Assert.Same(orbital, device.MeshDraws[1].Material);
+
+                device.MeshDraws.Clear();
+                CommandExecution.Run(buffer, null);
+                Assert.Collection(device.MeshDraws,
+                    draw => Assert.Same(blit, draw.Material),
+                    draw => Assert.Same(world, draw.Material),
+                    draw => Assert.Same(world, draw.Material),
+                    draw => Assert.Same(orbital, draw.Material));
+            }
+            finally
+            {
+                AsyncCamera.DrawSky = drawSky;
+                GraphicsDevice.Install(previous);
+            }
+        }
     }
 }

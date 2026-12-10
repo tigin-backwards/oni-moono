@@ -2145,3 +2145,15 @@ msgstr "precisa de uma DLC que não está ativa"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "uma colônia do jogo base (Spaced Out está ativo)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
+msgid "Async Camera"
+msgstr "Câmera assíncrona"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgid "Pan and zoom between game frames."
+msgstr "Mova a câmera e ajuste o zoom entre os quadros do jogo."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgstr "Usa Metal no macOS e Vulkan no Linux e no Windows. No Windows, ative a apresentação via Direct3D. Entra em vigor na próxima inicialização."

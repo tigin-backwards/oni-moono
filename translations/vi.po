@@ -2144,3 +2144,15 @@ msgstr "cần DLC chưa bật"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "thuộc địa game gốc (Spaced Out đang bật)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
+msgid "Async Camera"
+msgstr "Camera bất đồng bộ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgid "Pan and zoom between game frames."
+msgstr "Di chuyển và thu phóng giữa các khung hình của trò chơi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgstr "Dùng Metal trên macOS và Vulkan trên Linux và Windows. Trên Windows, hãy bật đầu ra Direct3D. Có hiệu lực từ lần khởi động tiếp theo."

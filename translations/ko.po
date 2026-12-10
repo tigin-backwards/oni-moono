@@ -2145,3 +2145,15 @@ msgstr "꺼진 DLC가 필요함"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "기본 게임 콜로니(Spaced Out 켜짐)"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
+msgid "Async Camera"
+msgstr "비동기 카메라"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgid "Pan and zoom between game frames."
+msgstr "게임 프레임 사이에도 카메라를 이동하고 확대하거나 축소합니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgstr "macOS에서는 Metal을, Linux와 Windows에서는 Vulkan을 사용합니다. Windows에서는 Direct3D 화면 출력을 켜세요. 다음 실행부터 적용됩니다."

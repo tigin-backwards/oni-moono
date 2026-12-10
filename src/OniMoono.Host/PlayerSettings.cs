@@ -42,6 +42,7 @@ namespace OniMoono.Host
         /// Windows, DXGI: repeats of the last picture while no frame comes
         /// (OniMoono.Desktop.Gl.StallRepeats); null when not chosen.
         public bool? StallRepeats;
+        public bool? AsyncCamera;
         /// The main menu's update check (UpdateCheck); null when not chosen.
         public bool? UpdateCheck;
         /// "fast" or "low-memory" (GcMode); null when not chosen. OniMoono.exe reads it too.
@@ -134,6 +135,7 @@ namespace OniMoono.Host
                     : throw new FormatException($"renderer \"{value}\" is not one of: {string.Join(", ", OniMoono.Desktop.Renderers.SettingsChoices)}");
             }
             if (root["dxgi"] is JsonNode dxgi) settings.Dxgi = dxgi.GetValue<bool>();
+            if (root["asyncCamera"] is JsonNode asyncCamera) settings.AsyncCamera = asyncCamera.GetValue<bool>();
             if (root["stallRepeats"] is JsonNode stallRepeats) settings.StallRepeats = stallRepeats.GetValue<bool>();
             if (root["updateCheck"] is JsonNode updateCheck) settings.UpdateCheck = updateCheck.GetValue<bool>();
             if (root["gc"] is JsonNode gc)
@@ -178,6 +180,7 @@ namespace OniMoono.Host
             if (Gpu != null) root["gpu"] = Gpu;
             if (Renderer != null) root["renderer"] = Renderer;
             if (Dxgi != null) root["dxgi"] = Dxgi;
+            if (AsyncCamera != null) root["asyncCamera"] = AsyncCamera;
             if (StallRepeats != null) root["stallRepeats"] = StallRepeats;
             if (UpdateCheck != null) root["updateCheck"] = UpdateCheck;
             if (Gc != null) root["gc"] = Gc;
@@ -246,6 +249,10 @@ namespace OniMoono.Host
         public bool Dxgi = DefaultDxgi;
         public OptionSource DxgiSource;
         /// Windows, DXGI: the last picture again while no frame comes (on unless chosen otherwise).
+        public const bool DefaultAsyncCamera = false;
+        public bool AsyncCamera = DefaultAsyncCamera;
+        public OptionSource AsyncCameraSource;
+
         public const bool DefaultStallRepeats = true;
         public bool StallRepeats = DefaultStallRepeats;
         public OptionSource StallRepeatsSource;
@@ -300,7 +307,7 @@ namespace OniMoono.Host
             IReadOnlyList<string> commandLineTweaks, string? commandLineSplash, bool commandLineFrameStats, PlayerSettings file,
             string? commandLineLogPaths = null, string? commandLineGpu = null, string? commandLineRenderer = null, bool? commandLineDxgi = null,
             IReadOnlyCollection<string>? offByDefault = null, string? commandLineGc = null, bool? commandLineStallRepeats = null,
-            string? commandLineAutoHdr = null, string? commandLineSandbox = null, bool? commandLineLauncher = null)
+            string? commandLineAutoHdr = null, string? commandLineSandbox = null, bool? commandLineLauncher = null, bool? commandLineAsyncCamera = null)
         {
             var options = new EffectiveOptions(allTweaks, commandLineTweaks);
             foreach (var name in allTweaks)
@@ -323,6 +330,8 @@ namespace OniMoono.Host
             else if (file.Renderer != null) (options.Renderer, options.RendererSource) = (file.Renderer, OptionSource.SettingsFile);
             if (commandLineDxgi != null) (options.Dxgi, options.DxgiSource) = (commandLineDxgi.Value, OptionSource.CommandLine);
             else if (file.Dxgi != null) (options.Dxgi, options.DxgiSource) = (file.Dxgi.Value, OptionSource.SettingsFile);
+            if (commandLineAsyncCamera != null) (options.AsyncCamera, options.AsyncCameraSource) = (commandLineAsyncCamera.Value, OptionSource.CommandLine);
+            else if (file.AsyncCamera != null) (options.AsyncCamera, options.AsyncCameraSource) = (file.AsyncCamera.Value, OptionSource.SettingsFile);
             if (commandLineStallRepeats != null) (options.StallRepeats, options.StallRepeatsSource) = (commandLineStallRepeats.Value, OptionSource.CommandLine);
             else if (file.StallRepeats != null) (options.StallRepeats, options.StallRepeatsSource) = (file.StallRepeats.Value, OptionSource.SettingsFile);
             if (file.UpdateCheck != null) (options.UpdateCheck, options.UpdateCheckSource) = (file.UpdateCheck.Value, OptionSource.SettingsFile);
@@ -345,12 +354,12 @@ namespace OniMoono.Host
         public static PlayerSettings Apply(PlayerSettings file, IReadOnlyCollection<string> offByDefault,
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
             bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
-            string runningSandbox = DefaultSandbox, bool? launcher = null)
+            string runningSandbox = DefaultSandbox, bool? launcher = null, bool? asyncCamera = null)
         {
             var result = new PlayerSettings
             {
                 Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
-                StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, AutoHdr = file.AutoHdr,
+                AsyncCamera = file.AsyncCamera, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, AutoHdr = file.AutoHdr,
                 Sandbox = file.Sandbox, Launcher = file.Launcher, UpdateModsBeforePlay = file.UpdateModsBeforePlay,
             };
             foreach (var (name, on) in file.GameTweaks) result.GameTweaks[name] = on;
@@ -365,6 +374,7 @@ namespace OniMoono.Host
             if (gpu != null) result.Gpu = gpu == DefaultGpu ? null : gpu;
             if (renderer != null) result.Renderer = renderer == DefaultRenderer ? null : renderer;
             if (dxgi != null) result.Dxgi = dxgi == DefaultDxgi ? null : dxgi;
+            if (asyncCamera != null) result.AsyncCamera = asyncCamera == DefaultAsyncCamera ? null : asyncCamera;
             if (stallRepeats != null) result.StallRepeats = stallRepeats == DefaultStallRepeats ? null : stallRepeats;
             if (updateCheck != null) result.UpdateCheck = updateCheck == DefaultUpdateCheck ? null : updateCheck;
             if (gc != null) result.Gc = gc == DefaultGc ? null : gc;
@@ -403,6 +413,7 @@ namespace OniMoono.Host
             yield return $"gpu {Gpu} ({From(GpuSource)})";
             yield return $"renderer {Renderer} ({From(RendererSource)})";
             yield return $"dxgi {(Dxgi ? "on" : "off")} ({From(DxgiSource)})";
+            yield return $"async camera {(AsyncCamera ? "on" : "off")} ({From(AsyncCameraSource)})";
             yield return $"stall repeats {(StallRepeats ? "on" : "off")} ({From(StallRepeatsSource)})";
             yield return $"update check {(UpdateCheck ? "on" : "off")} ({From(UpdateCheckSource)})";
             yield return $"gc {Gc} ({From(GcSource)})";

@@ -7,6 +7,7 @@ using Brutal.VulkanApi;
 using Brutal.VulkanApi.Win32;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
+using OniMoono.Engine.Rendering;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -17,6 +18,60 @@ namespace OniMoono.Desktop.Vulkan
         public VkImageResource Color, Depth;
         public int Width, Height, Index, DrawnFrame = -1;
         public bool DrawnThisFrame, ClearedLast, DrawnSinceAllocation;
+        public VkImageResource MapHud, MapPointer;
+        public VkImageResource MapSky, MapWhite;
+        public VkGuardLayers Guard;
+        public (UnityEngine.Vector4 Bounds, float Strength) Warning;
+        public bool WorldAnnotations, HistoryReady;
+        public VkImageResource CleanWorld, CleanReference;
+        public (int Frame, int Generation, int Overlay, AsyncCamera.Pose Camera, int Sky) CleanSource;
+        public bool HasCleanWorld;
+        public bool HasSky, SkyHasMaterial;
+        public bool HasPointer;
+        public UnityEngine.Rect PointerArea;
+        public UnityEngine.Vector3 Mouse;
+        public AsyncCamera.Overview Background;
+        public AsyncCamera.Scene MapScene;
+        public AsyncCamera.Grip MapGrip;
+        public int MapGeneration, MapFrame = -1;
+    }
+
+    // The wider photograph often spans several game frames. Only the presenter
+    // reads its images. The device thread can write them again once no other
+    // back buffer can still present them, under the same queue ordering as Color.
+    internal sealed class VkGuardLayers
+    {
+        public AsyncCamera.GuardCapture Capture;
+        public VkImageResource Dark, Light, Sky;
+
+        public void Destroy(VkContext vk)
+        {
+            Dark?.Destroy(vk);
+            Light?.Destroy(vk);
+            Sky?.Destroy(vk);
+        }
+
+        public static VkGuardLayers ForCapture(long revision, VkGuardLayers[] pool, VkBackBuffer[] buffers, VkBackBuffer writing)
+        {
+            foreach (var layers in pool)
+                if (layers?.Capture.Revision == revision) return layers;
+            // The other back buffers can hold at most one set each. A pool as
+            // large as the buffer ring always has a slot the writer can take.
+            for (int i = 0; i < pool.Length; i++)
+            {
+                var layers = pool[i];
+                if (layers == null) return pool[i] = new();
+                if (CanWrite(layers)) return layers;
+            }
+            throw new InvalidOperationException("No free async camera guard for the current back buffer");
+
+            bool CanWrite(VkGuardLayers layers)
+            {
+                foreach (var buffer in buffers)
+                    if (buffer != writing && buffer.Guard == layers) return false;
+                return true;
+            }
+        }
     }
 
     /// Presentation on a thread of its own, as GlPresenter (ARCHITECTURE §3.5): the device thread
@@ -49,6 +104,7 @@ namespace OniMoono.Desktop.Vulkan
         /// The loading screen's animation while a save loads (LoadingScreen, VkLoadAnimation).
         readonly VkLoadAnimation loading;
         readonly VkBackBuffer[] buffers = [new() { Index = 0 }, new() { Index = 1 }, new() { Index = 2 }];
+        VkGuardLayers[] guardPool;
         readonly VkFormat depthFormat;
         int current;
         VkBackBuffer handedOver, shown;
@@ -82,6 +138,14 @@ namespace OniMoono.Desktop.Vulkan
         /// PROTOTYPE, Linux (Gl.RemotePresent): the sandbox's launcher presents (VkRemoteTarget);
         /// no surface or swapchain of the game's then.
         VkRemoteTarget remote;
+        AsyncCameraMotion mapMotion;
+        VkAsyncCamera map;
+        VkAsyncCameraHud mapHud;
+        readonly VkPrograms programs;
+        public bool WritingMapHud { get; private set; }
+        AsyncCamera.Area mapView;
+        bool drawingMap;
+        long nextMapPicture;
         readonly IntPtr dxgiWindow;
         bool dxgiLost;
         readonly DxgiRestarts dxgiRestarts = new();
@@ -101,7 +165,7 @@ namespace OniMoono.Desktop.Vulkan
         readonly Queue<(VkBackBuffer Buffer, int Interval, int Width, int Height, long Started, int Frame, long Need)> queue = new();
         /// The frames through this presenter, which the main thread waits on with vsync.
         public readonly QueuedFrames Presented = new();
-        int queued;
+        int queued, waitingProducers;
         bool stopping, refreshWanted;
         volatile Exception failure;
 
@@ -117,8 +181,9 @@ namespace OniMoono.Desktop.Vulkan
 
         /// Makes the surface's first swapchain at once (on the calling thread), so that a
         /// window Vulkan cannot present to falls back to OpenGL before the game starts.
-        public VkPresenter(VkContext vk, GlfwWindow window, VkSurfaceKHR surface, VkSplash splash, int width, int height, VkFormat depthFormat)
+        public VkPresenter(VkContext vk, GlfwWindow window, VkSurfaceKHR surface, VkSplash splash, int width, int height, VkFormat depthFormat, VkPrograms programs)
         {
+            this.programs = programs;
             this.vk = vk;
             this.window = window;
             this.surface = surface;
@@ -184,6 +249,12 @@ namespace OniMoono.Desktop.Vulkan
                 throw;
             }
             ownsSplash = true;
+            if (AsyncCamera.Requested && (dxgi != null || OperatingSystem.IsLinux()))
+            {
+                map = new VkAsyncCamera(vk);
+                mapMotion = new AsyncCameraMotion();
+                AsyncCamera.Supported = true;
+            }
             thread = new Thread(Run) { Name = "Presenter", IsBackground = true };
             thread.Start();
         }
@@ -217,6 +288,137 @@ namespace OniMoono.Desktop.Vulkan
             b.DrawnThisFrame = true;
             b.DrawnSinceAllocation = true;
             b.ClearedLast = clear;
+        }
+
+        public bool WritingMapPointer { get; private set; }
+        public void SwitchMapPointer(CommandBuffer cb, VkFrames frames, bool active, UnityEngine.Rect bounds)
+        {
+            var b = buffers[current];
+            WritingMapPointer = active;
+            if (!active) return;
+            if (b.HasPointer)
+            {
+                var a = b.PointerArea;
+                b.PointerArea = UnityEngine.Rect.MinMaxRect(Math.Min(a.xMin, bounds.xMin), Math.Min(a.yMin, bounds.yMin),
+                    Math.Max(a.xMax, bounds.xMax), Math.Max(a.yMax, bounds.yMax));
+                return;
+            }
+            b.PointerArea = bounds;
+            if (b.MapPointer == null || b.MapPointer.Width != b.Width || b.MapPointer.Height != b.Height)
+            {
+                var previous = b.MapPointer;
+                b.MapPointer = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
+                    VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "colony pointer", kind: "presenter");
+                if (previous != null) frames.Retire(() => previous.Destroy(vk));
+            }
+            b.MapPointer.ForTransferWrite(cb);
+            var clear = new VkClearColorValue();
+            var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 };
+            vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, b.MapPointer.Image, VkImageLayout.TransferDstOptimal, &clear, 1, &range);
+            b.HasPointer = true;
+        }
+
+        // Save the camera input before the first ephemeral draw. Its ordinary rendering
+        // continues on the same target, including depth and any downstream image effects.
+        // The copies, in display row order, belong to this back buffer until presentation.
+        public void CaptureCleanMap(CommandBuffer cb, VkFrames frames, AsyncCamera.Scene scene, int generation,
+            int frame, int sky, VkImageResource world, VkImageResource reference, bool flip)
+        {
+            var b = buffers[current];
+            Copy(ref b.CleanWorld, world, flip);
+            if (reference != null) Copy(ref b.CleanReference, reference, true);
+            b.CleanSource = (frame, generation, scene.Overlay, scene.Camera, sky);
+
+            void Copy(ref VkImageResource dest, VkImageResource src, bool flipY)
+            {
+                if (dest == null || dest.Width != src.Width || dest.Height != src.Height || dest.Format != src.Format)
+                {
+                    var previous = dest;
+                    dest = VkImageResource.Create(vk, src.Format, VkImageViewType._2D, src.Width, src.Height, 1, 1, 1,
+                        VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: "colony terrain before annotations", kind: "presenter");
+                    if (previous != null) frames.Retire(() => previous.Destroy(vk));
+                }
+                src.ForTransferRead(cb);
+                dest.ForTransferWrite(cb);
+                var layer = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 };
+                var region = new VkImageBlit { SrcSubresource = layer, DstSubresource = layer };
+                region.SrcOffsets[0] = new VkOffset3D(0, flipY ? src.Height : 0, 0);
+                region.SrcOffsets[1] = new VkOffset3D(src.Width, flipY ? 0 : src.Height, 1);
+                region.DstOffsets[1] = new VkOffset3D(src.Width, src.Height, 1);
+                cb.BlitImage(src.Image, VkImageLayout.TransferSrcOptimal, dest.Image, VkImageLayout.TransferDstOptimal,
+                    new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+            }
+        }
+
+        public void CaptureMap(CommandBuffer cb, VkFrames frames, AsyncCamera.Scene scene, int generation, int frame, bool worldAnnotations, UnityEngine.Vector3 mouse, AsyncCamera.Overview background, VkImageResource sky, VkImageResource white,
+            AsyncCamera.GuardCapture guard, VkImageResource guardDark, VkImageResource guardLight, VkImageResource guardSky, (UnityEngine.Vector4 Bounds, float Strength) warning, bool skyHasMaterial, bool historyReady)
+        {
+            var b = buffers[current];
+            if (b.Color == null || !b.DrawnThisFrame) return;
+            if (b.MapHud == null || b.MapHud.Width != b.Width || b.MapHud.Height != b.Height)
+            {
+                var previous = b.MapHud;
+                b.MapHud = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
+                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "colony HUD", kind: "presenter");
+                if (previous != null) frames.Retire(() => previous.Destroy(vk));
+            }
+            b.MapHud.ForTransferWrite(cb);
+            var clear = new VkClearColorValue();
+            var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 };
+            vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, b.MapHud.Image, VkImageLayout.TransferDstOptimal, &clear, 1, &range);
+            b.Warning = warning;
+            b.WorldAnnotations = worldAnnotations;
+            b.HistoryReady = historyReady;
+            b.HasSky = sky != null && white != null;
+            b.SkyHasMaterial = skyHasMaterial;
+            int skyMode = !b.HasSky ? 0 : scene.Overlay == 0 ? 1 : b.SkyHasMaterial ? 3 : 2;
+            b.HasCleanWorld = worldAnnotations && b.CleanSource == (frame, generation, scene.Overlay, scene.Camera, skyMode) &&
+                b.CleanWorld?.Width == b.Width && b.CleanWorld.Height == b.Height;
+            if (b.HasSky)
+            {
+                CopyLayer(ref b.MapSky, sky, "colony sky");
+                CopyLayer(ref b.MapWhite, white, "colony coverage reference");
+            }
+            if (!b.HasSky || guardDark == null || guardLight == null || (scene.Overlay != 0 && guardSky == null))
+                b.Guard = null;
+            else if (guard.Revision != b.Guard?.Capture.Revision)
+            {
+                guardPool ??= new VkGuardLayers[buffers.Length];
+                var layers = VkGuardLayers.ForCapture(guard.Revision, guardPool, buffers, b);
+                if (layers.Capture.Revision != guard.Revision)
+                {
+                    layers.Capture = default;
+                    CopyLayer(ref layers.Dark, guardDark, "colony edge dark reference");
+                    CopyLayer(ref layers.Light, guardLight, "colony edge light reference");
+                    if (guardSky != null) CopyLayer(ref layers.Sky, guardSky, "colony edge isolated sky");
+                    layers.Capture = guard;
+                }
+                b.Guard = layers;
+            }
+            void CopyLayer(ref VkImageResource dest, VkImageResource src, string name)
+            {
+                if (dest == null || dest.Width != src.Width || dest.Height != src.Height)
+                {
+                    var previous = dest;
+                    dest = VkImageResource.Create(vk, src.Format, VkImageViewType._2D, src.Width, src.Height, 1, 1, 1,
+                        VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: name, kind: "presenter");
+                    if (previous != null) frames.Retire(() => previous.Destroy(vk));
+                }
+                src.ForTransferRead(cb);
+                dest.ForTransferWrite(cb);
+                var sub = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 };
+                var copy = new VkImageCopy { SrcSubresource = sub, DstSubresource = sub, Extent = new VkExtent3D(src.Width, src.Height, 1) };
+                vk.Device.PInvoke.vkCmdCopyImage.Invoke(cb.Handle, src.Image, VkImageLayout.TransferSrcOptimal,
+                    dest.Image, VkImageLayout.TransferDstOptimal, 1, &copy);
+            }
+            b.HasPointer = false;
+            b.Mouse = mouse;
+            b.Background = background;
+            WritingMapHud = true;
+            b.MapGeneration = generation;
+            b.MapFrame = frame;
+            b.MapScene = scene;
+            b.MapGrip = AsyncCamera.ActiveGrip(generation);
         }
 
         void Allocate(VkBackBuffer b, int width, int height, VkFrames frames)
@@ -253,6 +455,7 @@ namespace OniMoono.Desktop.Vulkan
         /// `need`: the main and device threads' time on the frame (QueuedFrames).
         public void Present(int interval, int width, int height, long need = 0)
         {
+            WritingMapHud = WritingMapPointer = false;
             // The window's size, which a frame of another size is stretched over (RecordCopy).
             windowWidth = Math.Max(1, width);
             windowHeight = Math.Max(1, height);
@@ -279,7 +482,9 @@ namespace OniMoono.Desktop.Vulkan
                 if (queued >= QueueLimit(interval))
                 {
                     long waiting = GlTimings.Now;
-                    while (queued >= QueueLimit(interval) && failure == null) Monitor.Wait(gate);
+                    waitingProducers++;
+                    try { while (queued >= QueueLimit(interval) && failure == null) Monitor.Wait(gate); }
+                    finally { waitingProducers--; }
                     long waited = GlTimings.Now - waiting;
                     Interlocked.Add(ref OniMoono.Engine.DeviceThreadStats.PresentWaitTicks, waited);
                     if (OniMoono.Engine.PlayerLoop.FrameStats) Interlocked.Add(ref OniMoono.Engine.FrameStatsWindow.PresenterQueueWait, waited);
@@ -351,7 +556,11 @@ namespace OniMoono.Desktop.Vulkan
         public void WaitIdle()
         {
             lock (gate)
-                while (queued > 0 && failure == null) Monitor.Wait(gate);
+            {
+                waitingProducers++;
+                try { while (queued > 0 && failure == null) Monitor.Wait(gate); }
+                finally { waitingProducers--; Monitor.PulseAll(gate); }
+            }
         }
 
         // ----- Presenter thread -----
@@ -376,6 +585,17 @@ namespace OniMoono.Desktop.Vulkan
                             // (StallRepeats). The wait is the one there was, timed.
                             // The loading screen's animation, 30 times a second while a save
                             // loads; or a timed wait for its watchdog.
+                            else if (map != null && AsyncCamera.Open && shown?.MapHud != null && shown.MapFrame == shown.DrawnFrame)
+                            {
+                                // Let the device thread hand over a real frame (or drain the presenter)
+                                // before another map redraw claims the last queue slot.
+                                if ((OperatingSystem.IsWindows() && dxgi?.NativeMap == true) || waitingProducers != 0 || !mapMotion.Moving) { Monitor.Wait(gate); continue; }
+                                if (OperatingSystem.IsWindows() && !timerRaised) timerRaised = Dxgi.timeBeginPeriod(1) == 0;
+                                long due = nextMapPicture;
+                                int ms = (int)Math.Clamp(Math.Ceiling((due - GlTimings.Now) * 1000.0 / System.Diagnostics.Stopwatch.Frequency), 0, 100);
+                                if (ms == 0) { redraw = true; break; }
+                                Monitor.Wait(gate, ms);
+                            }
                             else if (LoadingWait() is int loadingWait && loadingWait >= 0)
                             {
                                 if (loadingWait == 0)
@@ -419,7 +639,7 @@ namespace OniMoono.Desktop.Vulkan
                         // vSyncCount 2-4: FIFO shows an image per vertical blank, so the frame
                         // is presented that many times (OpenGL's swap interval does the same).
                         PresenterTimings.FrameStarted = frame.Started;
-                        if (Presented.Drain() && OperatingSystem.IsWindows()) dxgi?.HoldBack();
+                        if (Presented.Drain() && OperatingSystem.IsWindows() && dxgi?.NativeMap == false) dxgi.HoldBack();
                         long t = GlTimings.Now;
                         Show(frame.Buffer, frame.Interval, frame.Width, frame.Height, gameFrame: true);
                         presenterBusy = GlTimings.Now - t - lastWait;
@@ -471,7 +691,7 @@ namespace OniMoono.Desktop.Vulkan
             if (stall.Run > 0 && PresentTrace.Enabled)
                 PresentTrace.Log($"frame {shown?.DrawnFrame ?? -1} presented again {stall.Run} times over {(now - stall.RunStarted) * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F0} ms while no frame came (every {stall.Cadence * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F1} ms)");
             stall.Frame(now);
-            if (timerRaised && OperatingSystem.IsWindows())
+            if (timerRaised && !drawingMap && OperatingSystem.IsWindows())
             {
                 timerRaised = false;
                 _ = Dxgi.timeEndPeriod(1);
@@ -513,6 +733,18 @@ namespace OniMoono.Desktop.Vulkan
             long t = GlTimings.Now;
             lastWait = 0;
             if (OperatingSystem.IsWindows() && dxgiLost && RestartDxgi() is { } restarted) dxgi = restarted;
+            drawingMap = false;
+            if (map != null && b?.MapHud != null && b.MapFrame == b.DrawnFrame &&
+                AsyncCamera.Current(b.MapGeneration))
+            {
+                long now = GlTimings.Now;
+                long frequency = System.Diagnostics.Stopwatch.Frequency;
+                mapView = mapMotion.Sample(b.MapGeneration, b.MapFrame, b.MapScene, now / (double)frequency)
+                    .View((float)width / Math.Max(1, height));
+                drawingMap = true;
+                long period = frequency / AsyncCamera.RefreshHz;
+                if (nextMapPicture <= now) nextMapPicture = now + period - (now - nextMapPicture) % period;
+            }
             if (OperatingSystem.IsWindows() && dxgi != null) ShowDxgi(b, interval, width, height);
             else if (remote != null) ShowRemote(b, interval, width, height);
             else ShowSwapchain(b, interval, width, height);
@@ -661,9 +893,12 @@ namespace OniMoono.Desktop.Vulkan
             VkCheck.Ok(vk.Device.PInvoke.vkBeginCommandBuffer.Invoke(cb.Handle, &begin), "vkBeginCommandBuffer (presenter)");
             var target = images[index];
             Barrier(cb, target, imageLayouts[index], VkImageLayout.TransferDstOptimal, VkPipelineStageFlags2.AllTransferBit, 0, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
-            RecordCopy(cb, b, target, width, height);
+            if (drawingMap) map.Draw(cb, b, target, width, height, mapView);
+            else RecordCopy(cb, b, target, width, height);
             var layout = VkImageLayout.TransferDstOptimal;
-            if (splash != null && splash.Active)
+            if (b?.MapHud != null && b.MapFrame == b.DrawnFrame)
+                DrawMapHud(cb, b, target, views[index], SwapchainFormat, width, height, s, ref layout);
+            else if (splash != null && splash.Active)
             {
                 Barrier(cb, target, layout, VkImageLayout.ColorAttachmentOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit,
                     VkPipelineStageFlags2.ColorAttachmentOutputBit, VkAccessFlags2.ColorAttachmentReadBit | VkAccessFlags2.ColorAttachmentWriteBit);
@@ -694,6 +929,7 @@ namespace OniMoono.Desktop.Vulkan
             try
             {
                 if (vk.Queue.PresentKHR(present) == VkResult.SuboptimalKHR) outOfDate = true;
+                if (drawingMap) AsyncCamera.Presented(b.MapGeneration, mapView);
             }
             catch (VkResultError e) when (e.Result == VkResult.ErrorOutOfDateKHR)
             {
@@ -709,6 +945,16 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
+        void DrawMapHud(CommandBuffer cb, VkBackBuffer b, VkImage target, VkImageView view, VkFormat format,
+            int width, int height, int s, ref VkImageLayout layout)
+        {
+            Barrier(cb, target, layout, VkImageLayout.ColorAttachmentOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit,
+                VkPipelineStageFlags2.ColorAttachmentOutputBit, VkAccessFlags2.ColorAttachmentReadBit | VkAccessFlags2.ColorAttachmentWriteBit);
+            layout = VkImageLayout.ColorAttachmentOptimal;
+            mapHud ??= new VkAsyncCameraHud(vk, programs, format);
+            mapHud.Draw(cb, b.MapHud, view, width, height, s);
+        }
+
         /// Through DXGI (VkDxgiTarget): the copy goes into the shared image, which the
         /// submission takes from and gives back to D3D11 (queue family EXTERNAL, the keyed mutex);
         /// D3D11 then copies and presents it. A failure restarts DXGI (or, until that works,
@@ -719,30 +965,143 @@ namespace OniMoono.Desktop.Vulkan
             // The interval redraws between frames use (Run).
             swapInterval = interval;
             var cb = BeginSlot(out int s);
-            if (!dxgi.Prepare(width, height, waitIdle ??= () => vk.Queue.WaitIdle()))
+            var output = dxgi;
+            if (!output.Prepare(width, height, waitIdle ??= () => vk.Queue.WaitIdle(), drawingMap, b is { HasCleanWorld: true, HasSky: true }))
             {
                 DxgiFailed();
                 return;
             }
-            width = dxgi.Width;
-            height = dxgi.Height;
+            width = output.Width;
+            height = output.Height;
+            bool separateHud = b?.MapHud != null && b.MapFrame == b.DrawnFrame;
             VkCheck.Ok(vk.Device.PInvoke.vkResetCommandBuffer.Invoke(cb.Handle, 0), "vkResetCommandBuffer");
             var begin = new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit };
             VkCheck.Ok(vk.Device.PInvoke.vkBeginCommandBuffer.Invoke(cb.Handle, &begin), "vkBeginCommandBuffer (presenter)");
-            var target = dxgi.Image;
+            var target = output.Image;
             // Taken from D3D11; what it held is not kept (the copy writes the whole picture).
             ExternalBarrier(cb, target, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal, acquire: true,
                 VkPipelineStageFlags2.None, 0, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
-            RecordCopy(cb, b, target, width, height);
+            bool native = output.NativeMap;
+            NativeAsyncCamera.Frame snapshot = default;
+            long guardRevision = 0;
+            if (native)
+            {
+                var scene = b.MapScene;
+                if (scene.Overlay == 0) output.SetBackground(b.Background);
+                RecordCopy(cb, b, target, width, height);
+                var grip = b.MapGrip;
+                var guard = width >= 2 && height >= 2 && b.Guard != null ? b.Guard.Capture : default;
+                guardRevision = guard.Revision;
+                snapshot = new()
+                {
+                    BorderLeft = b.Warning.Bounds.x, BorderBottom = b.Warning.Bounds.y,
+                    BorderRight = b.Warning.Bounds.z, BorderTop = b.Warning.Bounds.w, BorderStrength = b.Warning.Strength,
+                    GuardX = guard.Camera.X, GuardY = guard.Camera.Y, GuardSize = guard.Camera.Size,
+                    GameFrame = b.MapFrame, GuardFrame = guard.Frame,
+                    HasSky = !b.HasSky ? 0 : b.SkyHasMaterial ? 3 : scene.Overlay != 0 ? 2 : 1,
+                    Generation = b.MapGeneration, Overlay = scene.Overlay, Width = width, Height = height,
+                    HasPointer = b.HasPointer ? 1 : 0, MouseX = b.Mouse.x, MouseY = height - 1 - b.Mouse.y,
+                    X = scene.Camera.X, Y = scene.Camera.Y, Size = scene.Camera.Size, DragButton = grip.Button,
+                    Path = mapMotion.Path, AnchorX = grip.X, AnchorY = grip.Y, Hz = AsyncCamera.RefreshHz,
+                    ReleaseSequence = scene.ReleaseSequence, WorldAnnotations = b.WorldAnnotations ? 1 : 0, HistoryReady = b.HistoryReady ? 1 : 0,
+                    MapLeft = scene.Bounds.Left, MapBottom = scene.Bounds.Bottom, MapWidth = scene.Bounds.Width, MapHeight = scene.Bounds.Height
+                };
+                var hud = b.MapHud;
+                hud.ForTransferRead(cb);
+                var layer = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 };
+                var region = new VkImageBlit { SrcSubresource = layer, DstSubresource = layer };
+                if (b.HasCleanWorld)
+                {
+                    snapshot.CleanHeight = b.HasSky ? VkDxgiTarget.HistoryRows(height) : height;
+                    int top = b.HasSky ? 3 * height : 0;
+                    for (int i = 0; i < (b.HasSky ? 2 : 1) && snapshot.CleanHeight > 0; i++)
+                    {
+                        var clean = i == 0 ? b.CleanWorld : b.CleanReference;
+                        int left = b.HasSky ? i * width : width;
+                        clean.ForTransferRead(cb);
+                        region.SrcOffsets[1] = new VkOffset3D(clean.Width, clean.Height, 1);
+                        region.DstOffsets[0] = new VkOffset3D(left, top, 0);
+                        region.DstOffsets[1] = new VkOffset3D(left + width, top + snapshot.CleanHeight, 1);
+                        cb.BlitImage(clean.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                            new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                    }
+                }
+                region.SrcOffsets[1] = new VkOffset3D(hud.Width, hud.Height, 1);
+                region.DstOffsets[0] = new VkOffset3D(0, height, 0);
+                region.DstOffsets[1] = new VkOffset3D(width, height * 2, 1);
+                cb.BlitImage(hud.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                    new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                hud.ForAttachment(cb);
+                if (b.HasSky)
+                {
+                    var sky = b.MapSky;
+                    sky.ForTransferRead(cb);
+                    // The render texture's row zero is the bottom of the camera picture.
+                    region.SrcOffsets[0] = new VkOffset3D(0, sky.Height, 0);
+                    region.SrcOffsets[1] = new VkOffset3D(sky.Width, 0, 1);
+                    region.DstOffsets[0] = new VkOffset3D(width, 0, 0);
+                    region.DstOffsets[1] = new VkOffset3D(width * 2, height, 1);
+                    cb.BlitImage(sky.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                        new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                    var white = b.MapWhite;
+                    white.ForTransferRead(cb);
+                    region.DstOffsets[0] = new VkOffset3D(width, height * 2, 0);
+                    region.DstOffsets[1] = new VkOffset3D(width * 2, height * 3, 1);
+                    cb.BlitImage(white.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                        new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                }
+                if (guardRevision != 0 && guardRevision != output.GuardRevision)
+                {
+                    int gw = width / 2, gh = height / 2;
+                    var layers = b.Guard;
+                    region.SrcOffsets[0] = new VkOffset3D(0, layers.Dark.Height, 0);
+                    region.SrcOffsets[1] = new VkOffset3D(layers.Dark.Width, 0, 1);
+                    int count = scene.Overlay == 0 ? 2 : 3;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var image = i == 0 ? layers.Dark : i == 1 ? layers.Light : layers.Sky;
+                        image.ForTransferRead(cb);
+                        int x = width + (i & 1) * gw, y = height + (i / 2) * gh;
+                        region.DstOffsets[0] = new VkOffset3D(x, y, 0);
+                        region.DstOffsets[1] = new VkOffset3D(x + gw, y + gh, 1);
+                        cb.BlitImage(image.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                            new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                    }
+                    snapshot.NewGuard = 1;
+                }
+                if (b.HasPointer)
+                {
+                    var box = b.PointerArea;
+                    int x0 = (int)MathF.Floor(box.xMin * width), y0 = (int)MathF.Floor(box.yMin * height);
+                    int x1 = (int)MathF.Ceiling(box.xMax * width), y1 = (int)MathF.Ceiling(box.yMax * height);
+                    snapshot.PointerLeft = x0; snapshot.PointerTop = y0;
+                    snapshot.PointerRight = x1; snapshot.PointerBottom = y1;
+                    if (x1 > x0 && y1 > y0)
+                    {
+                        b.MapPointer.ForTransferRead(cb);
+                        region.SrcOffsets[0] = new VkOffset3D((int)MathF.Floor(box.xMin * hud.Width), (int)MathF.Floor(box.yMin * hud.Height), 0);
+                        region.SrcOffsets[1] = new VkOffset3D((int)MathF.Ceiling(box.xMax * hud.Width), (int)MathF.Ceiling(box.yMax * hud.Height), 1);
+                        region.DstOffsets[0] = new VkOffset3D(x0, height * 2 + y0, 0);
+                        region.DstOffsets[1] = new VkOffset3D(x1, height * 2 + y1, 1);
+                        cb.BlitImage(b.MapPointer.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                            new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                    }
+                    else snapshot.HasPointer = 0;
+                }
+            }
+            else if (drawingMap) map.Draw(cb, b, target, width, height, mapView);
+            else RecordCopy(cb, b, target, width, height);
             var layout = VkImageLayout.TransferDstOptimal;
-            if (splash != null && splash.Active)
+            if (separateHud && !native)
+                DrawMapHud(cb, b, target, output.View, VkDxgiTarget.Format, width, height, s, ref layout);
+            else if (!drawingMap && splash != null && splash.Active)
             {
                 Barrier(cb, target, layout, VkImageLayout.ColorAttachmentOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit,
                     VkPipelineStageFlags2.ColorAttachmentOutputBit, VkAccessFlags2.ColorAttachmentReadBit | VkAccessFlags2.ColorAttachmentWriteBit);
                 layout = VkImageLayout.ColorAttachmentOptimal;
                 splash.Draw(cb, dxgi.View, VkDxgiTarget.Format, width, height, s);
             }
-            else if (drawLoading) layout = RecordLoading(cb, target, dxgi.View, VkDxgiTarget.Format, width, height);
+            else if (!drawingMap && drawLoading) layout = RecordLoading(cb, target, dxgi.View, VkDxgiTarget.Format, width, height);
             // Given back to D3D11.
             ExternalBarrier(cb, target, layout, VkImageLayout.General, acquire: false,
                 VkPipelineStageFlags2.AllCommandsBit, VkAccessFlags2.TransferWriteBit | VkAccessFlags2.ColorAttachmentWriteBit, VkPipelineStageFlags2.None, 0);
@@ -752,7 +1111,7 @@ namespace OniMoono.Desktop.Vulkan
             VkDeviceMemory memoryCell;
             nint acquireKey, releaseKey;
             int timeout;
-            dxgi.MutexInfo(&mutex, &memoryCell, &acquireKey, &releaseKey, &timeout);
+            output.MutexInfo(&mutex, &memoryCell, &acquireKey, &releaseKey, &timeout);
             var buffer = new VkCommandBufferSubmitInfo { CommandBuffer = cb.Handle };
             var submit = new VkSubmitInfo2 { Next = &mutex, CommandBufferInfoCount = 1, CommandBufferInfos = &buffer };
             // vkQueueSubmit2's only success code is VK_SUCCESS (vk.xml); its errors throw and end
@@ -762,7 +1121,7 @@ namespace OniMoono.Desktop.Vulkan
             vk.Queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), fences[s]);
             submitted[s] = true;
             AfterLoading(s);
-            if (!dxgi.Show(interval))
+            if (!output.Show(drawingMap ? 1 : interval, snapshot, fences[s], guardRevision))
             {
                 // No picture has ever come through: the keyed mutex's handover from Vulkan to
                 // D3D11 does not work on this device (Intel UHD on driver 101.7092 timed out on
@@ -777,7 +1136,8 @@ namespace OniMoono.Desktop.Vulkan
                     EngineLog.Engine("present: DXGI has not presented a picture from Vulkan (the keyed mutex's first handover timed out): no restarts, Vulkan's swapchain from here on");
                 return;
             }
-            lastWait = dxgi.LastWait;
+            if (drawingMap && !native) AsyncCamera.Presented(b.MapGeneration, mapView);
+            lastWait = output.LastWait;
             dxgiRestarts.Presented(GlTimings.Now);
         }
 
@@ -798,9 +1158,12 @@ namespace OniMoono.Desktop.Vulkan
             var target = remote.Image;
             ExternalBarrier(cb, target, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal, acquire: true,
                 VkPipelineStageFlags2.None, 0, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
-            RecordCopy(cb, b, target, width, height);
+            if (drawingMap) map.Draw(cb, b, target, width, height, mapView);
+            else RecordCopy(cb, b, target, width, height);
             var layout = VkImageLayout.TransferDstOptimal;
-            if (splash != null && splash.Active)
+            if (b?.MapHud != null && b.MapFrame == b.DrawnFrame)
+                DrawMapHud(cb, b, target, remote.View, VkRemoteTarget.Format, width, height, s, ref layout);
+            else if (splash != null && splash.Active)
             {
                 Barrier(cb, target, layout, VkImageLayout.ColorAttachmentOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit,
                     VkPipelineStageFlags2.ColorAttachmentOutputBit, VkAccessFlags2.ColorAttachmentReadBit | VkAccessFlags2.ColorAttachmentWriteBit);
@@ -832,6 +1195,7 @@ namespace OniMoono.Desktop.Vulkan
                 VkCheck.Ok(VkFenceWait.Wait(vk, fence, "presenter: the picture before the launcher takes it", s), "vkWaitForFences (presenter)");
             }
             if (!remote.Show(interval)) throw new VulkanUnavailableException($"present: the launcher's presentation failed: {remote.Failure}");
+            if (drawingMap) AsyncCamera.Presented(b.MapGeneration, mapView);
             lastWait = remote.LastWait;
         }
 
@@ -883,6 +1247,8 @@ namespace OniMoono.Desktop.Vulkan
             if (!swapchain.IsNull())
             {
                 vk.Queue.WaitIdle();
+                mapHud?.Dispose();
+                mapHud = null;
                 DestroyImages();
                 vk.Device.DestroySwapchainKHR(swapchain, null);
                 swapchain = default;
@@ -921,7 +1287,7 @@ namespace OniMoono.Desktop.Vulkan
             cb.PipelineBarrier2(dependency);
         }
 
-        static void Barrier(CommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
+        internal static void Barrier(CommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess,
             VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess)
         {
             var barrier = new VkImageMemoryBarrier2
@@ -1059,6 +1425,11 @@ namespace OniMoono.Desktop.Vulkan
                 // The old swapchain is retired even when the new one could not be made.
                 if (!old.IsNull()) vk.Device.DestroySwapchainKHR(old, null);
             }
+            if (SwapchainFormat != chosen.Format)
+            {
+                mapHud?.Dispose();
+                mapHud = null;
+            }
             SwapchainFormat = chosen.Format;
             extent = size;
             presentMode = mode;
@@ -1125,6 +1496,8 @@ namespace OniMoono.Desktop.Vulkan
             disposed = true;
             StopThread();
             if (ownsSplash) splash?.Dispose();
+            map?.Dispose();
+            mapHud?.Dispose();
             if (OperatingSystem.IsWindows()) dxgi?.Dispose();
             dxgi = null;
             remote?.Dispose();
@@ -1141,9 +1514,17 @@ namespace OniMoono.Desktop.Vulkan
             foreach (var b in buffers)
             {
                 b.Color?.Destroy(vk);
+                b.MapHud?.Destroy(vk);
+                b.MapPointer?.Destroy(vk);
+                b.MapSky?.Destroy(vk);
+                b.MapWhite?.Destroy(vk);
+                b.CleanWorld?.Destroy(vk);
+                b.CleanReference?.Destroy(vk);
                 b.Depth?.Destroy(vk);
                 b.Color = b.Depth = null;
             }
+            if (guardPool != null)
+                foreach (var layers in guardPool) layers?.Destroy(vk);
         }
     }
 }

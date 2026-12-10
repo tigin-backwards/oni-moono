@@ -207,6 +207,10 @@ namespace OniMoono.Engine.Rendering
         /// (a device that records nothing does nothing).
         public virtual void FlushRecorded() { }
 
+        public virtual void MapPointerTarget(bool active, Rect bounds = default) { }
+        public virtual void CaptureMapWorld(AsyncCamera.Scene scene, int generation) { }
+        public virtual void CaptureColonyMask(RenderTexture target, RenderTexture source, bool worldCoverage) { }
+
         /// The loading screen's kanim frames, rendered into their strip by the commands recorded
         /// so far, go to the presenter once those have run (LoadingScreen; main thread).
         public virtual void HandOverLoadingFrames(LoadingScreen.KanimFrames frames) => frames.Done = true;

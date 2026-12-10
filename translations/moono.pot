@@ -515,6 +515,21 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.DETAIL"
 msgid "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux."
 msgstr ""
 
+#. Row title (async-camera)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
+msgid "Async Camera"
+msgstr ""
+
+#. The line under the title (async-camera)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgid "Pan and zoom between game frames."
+msgstr ""
+
+#. Tooltip: how it works (async-camera)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgstr ""
+
 #. Row title (auto-hdr)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.TITLE"
 msgid "Auto HDR"

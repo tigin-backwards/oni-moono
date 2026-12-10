@@ -96,7 +96,11 @@ namespace UnityEngine
                 shared = properties.Sheet;
                 shared.SharedEpoch = PropertySheet.RenderEpoch;
             }
-            FrameRenderer.Queue(new QueuedMesh { Mesh = mesh, Matrix = matrix, Material = material, Layer = layer, Camera = camera, SubMesh = submeshIndex, Properties = shared });
+            FrameRenderer.Queue(new QueuedMesh
+            {
+                Mesh = mesh, Matrix = matrix, Material = material, Layer = layer, Camera = camera, SubMesh = submeshIndex, Properties = shared,
+                OrbitalBackdrop = properties?.ColonyOrbitalBackdrop == true
+            });
         }
 
         public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties, bool castShadows, bool receiveShadows)

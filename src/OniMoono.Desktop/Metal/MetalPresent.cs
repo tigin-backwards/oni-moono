@@ -2,6 +2,7 @@ using System;
 using System.Runtime.InteropServices;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
+using OniMoono.Engine.Rendering;
 using static OniMoono.Desktop.Metal.ObjC;
 
 namespace OniMoono.Desktop.Metal
@@ -89,6 +90,17 @@ namespace OniMoono.Desktop.Metal
             {
                 return float4(screen.sample(s, i.uv).rgb, 1.0);
             }
+            fragment float4 hudFragment(PresentOut i [[stage_in]], texture2d<float> screen [[texture(0)]], sampler s [[sampler(0)]])
+            {
+                return screen.sample(s, i.uv);
+            }
+            fragment float4 mapFragment(PresentOut i [[stage_in]], texture2d<float> world [[texture(0)]], texture2d<float> hud [[texture(1)]], sampler s [[sampler(0)]], constant float4& rect [[buffer(0)]])
+            {
+                float2 uv = i.uv * rect.zw + rect.xy;
+                float3 color = all(uv >= 0.0) && all(uv <= 1.0) ? world.sample(s, uv).rgb : float3(0);
+                float4 ui = hud.sample(s, i.uv);
+                return float4(ui.rgb + (1.0 - ui.a) * color, 1);
+            }
             """;
 
         void CreatePresenter()
@@ -104,6 +116,13 @@ namespace OniMoono.Desktop.Metal
             Call(pd, S.setFragmentFunction, fs);
             Call(Index(Send(pd, S.colorAttachments), 0), S.setPixelFormat, LayerFormat);
             presentPipeline = Send(Device, S.newRenderPipelineStateWithDescriptor, pd, (nint)(&err));
+            if (platform != null && AsyncCamera.Requested && presentPipeline != 0)
+            {
+                var hud = Send(library, S.newFunctionWithName, NSString(RemotePresent.On ? "mapFragment" : "hudFragment"));
+                Call(pd, S.setFragmentFunction, hud);
+                mapHudPipeline = Send(Device, S.newRenderPipelineStateWithDescriptor, pd, (nint)(&err));
+                ObjC.Release(ref hud);
+            }
             ObjC.Release(ref pd);
             ObjC.Release(ref vs);
             ObjC.Release(ref fs);
@@ -111,6 +130,11 @@ namespace OniMoono.Desktop.Metal
             if (presentPipeline == 0) throw new InvalidOperationException($"the presenter's pipeline: {Error(err)}");
             presentSampler = Required(Sampler(new GlTextures.SamplerSettings(UnityEngine.FilterMode.Bilinear, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Clamp, 0, 1), false, false), "presenter's sampler");
             // PROTOTYPE (Gl.RemotePresent): the sandbox's launcher presents; no layer of the game's.
+            if (RemotePresent.On && mapHudPipeline != 0)
+            {
+                mapMotion = new();
+                AsyncCamera.Supported = true;
+            }
             if (platform == null || RemotePresent.On) return;
             // On the main thread (AppKit's views are its own): the layer on GLFW's Cocoa view.
             var view = platform.CocoaView;
@@ -127,10 +151,13 @@ namespace OniMoono.Desktop.Metal
             CallBool(view, S.setWantsLayer, true);
             SetUpLayer(view);
             StartDrawableFetch();
+            if (mapHudPipeline != 0) AsyncCamera.Supported = true;
         }
 
         void ReleasePresenter()
         {
+            ReleaseMapLayers();
+            ObjC.Release(ref mapHudPipeline);
             StopDrawableFetch();
             EndActivity();
             ObjC.Release(ref presentPipeline);
@@ -193,7 +220,12 @@ namespace OniMoono.Desktop.Metal
                 if (!skipped)
                 {
                     long shown = MetalTimings.Start();
-                    Show(shownScreen);
+                    if (drawingMapHud) ShowMapLayers(shownScreen);
+                    else
+                    {
+                        if (mapWorldLayer != 0) ReleaseMapLayers();
+                        Show(shownScreen);
+                    }
                     MetalTimings.Add(ref MetalTimings.Show, shown);
                 }
             }
@@ -201,10 +233,17 @@ namespace OniMoono.Desktop.Metal
             // for, then presented by the launcher.
             bool remote = RemotePresent.On && choice != GlPresenter.PresentChoice.Nothing && shownScreen?.Texture is { } shownTexture && shownTexture != 0
                           && PrepareRemote(shownScreen.Width, shownScreen.Height);
-            if (remote) DrawPicture(CommandBuffer(), remoteTexture, shownScreen);
+            bool remoteMap = remote && drawingMapHud;
+            var remotePose = default(AsyncCamera.Pose);
+            if (remoteMap) remotePose = DrawRemoteMap(CommandBuffer(), shownScreen);
+            else if (remote) DrawPicture(CommandBuffer(), remoteTexture, shownScreen);
             Commit(wait: remote, next: false);
+            if (RemotePresent.On) drawingMapHud = false;
+            else FinishMapPresent();
             if (remote && !RemotePresent.Presenter.Show(remoteWidth, remoteHeight, interval, out _, out _, out string why))
                 throw new InvalidOperationException($"present: the launcher's presentation failed: {why}");
+            if (remoteMap) RemoteMapPresented(remotePose, interval);
+            else remoteMapInterval = -1;
             if (skipped)
             {
                 long paced = MetalTimings.Start();
@@ -306,7 +345,7 @@ namespace OniMoono.Desktop.Metal
         [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "close")] static extern int CloseFd(int fd);
 
         /// The picture drawn over `target` in `buffer` (the present pipeline, BGRA8).
-        void DrawPicture(nint buffer, nint target, ScreenTexture picture)
+        void DrawPicture(nint buffer, nint target, ScreenTexture picture, UnityEngine.Vector4* rect = null)
         {
             if (buffer == 0 || target == 0) return;
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
@@ -317,17 +356,22 @@ namespace OniMoono.Desktop.Metal
             Call(a, S.setStoreAction, Mtl.StoreStore);
             var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => "renderCommandEncoderWithDescriptor, the launcher's picture");
             if (encoder == 0) return;
-            Call(encoder, S.setRenderPipelineState, presentPipeline);
+            Call(encoder, S.setRenderPipelineState, rect == null ? presentPipeline : mapHudPipeline);
+            if (rect != null)
+            {
+                Call(encoder, S.setFragmentBytes, (nint)rect, sizeof(UnityEngine.Vector4), 0);
+                Call(encoder, S.setFragmentTexture, mapHudScreen.Texture, 1);
+            }
             Call(encoder, S.setFragmentTexture, picture.Texture, 0);
             Call(encoder, S.setFragmentSamplerState, presentSampler, 0);
             Mtl.Draw(encoder, Mtl.PrimitiveTriangle, 0, 3);
             Call(encoder, S.endEncoding);
         }
 
-        void ShowOn(nint drawable, ScreenTexture picture)
+        bool ShowOn(nint drawable, ScreenTexture picture, nint pipeline = 0, bool schedule = true)
         {
             var buffer = CommandBuffer();
-            if (drawable == 0 || buffer == 0) return;
+            if (drawable == 0 || buffer == 0) return false;
             var target = Send(drawable, S.texture);
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
             var a = Index(Send(rpd, S.colorAttachments), 0);
@@ -336,18 +380,19 @@ namespace OniMoono.Desktop.Metal
             Mtl.SetClearColor(a, new MTLClearColor(0, 0, 0, 1));
             Call(a, S.setStoreAction, Mtl.StoreStore);
             var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => "renderCommandEncoderWithDescriptor, the drawable");
-            if (encoder == 0) return;
+            if (encoder == 0) return false;
             if (MetalPassLog.On) passLog.Started(encoder, "the drawable", () => "cleared, the picture drawn over it");
             if (picture?.Texture is { } texture && texture != 0)
             {
-                Call(encoder, S.setRenderPipelineState, presentPipeline);
+                Call(encoder, S.setRenderPipelineState, pipeline == 0 ? presentPipeline : pipeline);
                 Call(encoder, S.setFragmentTexture, texture, 0);
                 Call(encoder, S.setFragmentSamplerState, presentSampler, 0);
                 Mtl.Draw(encoder, Mtl.PrimitiveTriangle, 0, 3);
             }
             Call(encoder, S.endEncoding);
             if (MetalPassLog.On) passLog.Ended();
-            Call(buffer, S.presentDrawable, drawable);
+            if (schedule) Call(buffer, S.presentDrawable, drawable);
+            return true;
         }
     }
 }

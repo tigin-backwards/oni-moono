@@ -38,7 +38,7 @@ else
 fi
 rm -rf "$stage"; mkdir -p "$stage"
 trap 'rm -rf "$stage"' EXIT
-cp "$root/src/OniMoono.NativeHost/"{stub.c,stub.rc,build-stub.cmd,host.c,sandbox_blocks.c,sandbox_blocks.h,crash.c,crash.h,crash_wer.h,wer_helper.c,crash_common.c,crash_common.h,crash_window.c,crash_window.h,crash_upload.c,crash_upload.h,crash_dialog.cpp,crash_dialog.h,dxbc_check.cpp,host.rc,OniMoono.exe.manifest,crash_dialog.manifest,build.cmd} \
+cp "$root/src/OniMoono.NativeHost/"{stub.c,stub.rc,build-stub.cmd,host.c,sandbox_blocks.c,sandbox_blocks.h,crash.c,crash.h,crash_wer.h,wer_helper.c,crash_common.c,crash_common.h,crash_window.c,crash_window.h,crash_upload.c,crash_upload.h,crash_dialog.cpp,crash_dialog.h,dxbc_check.cpp,build-camera.cmd,async-camera.cpp,async-camera.hlsl,host.rc,OniMoono.exe.manifest,crash_dialog.manifest,build.cmd} \
    "$root/src/ThirdParty/DirectX-Headers/D3D12TokenizedProgramFormat.hpp" \
    "$root/src/OniMoono.NativeHost/fonts/"*.ttf "$root/src/OniMoono.NativeHost/crash-moo.png" "$root/src/OniMoono.Host/Moo.ico" \
    "$pack/"{nethost.h,hostfxr.h,libnethost.lib} "$stage/"
@@ -49,7 +49,7 @@ cp "$root/src/OniMoono.NativeHost/com_check.cmd" "$stage/"
 # (MSYS2_ARG_CONV_EXCL: Git Bash passes /c to cmd.exe as it is.)
 export MOONO_TEST_HOOKS="${MOONO_TEST_HOOKS:-}"
 (cd "$stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_TEST_HOOKS:MOONO_MSVC" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
-[ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoHost.dll" ] && [ -f "$stage/OniMoonoWer.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
+[ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoHost.dll" ] && [ -f "$stage/OniMoonoWer.dll" ] && [ -f "$stage/MoonoAsyncCamera.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
 # The stub against its record: the same sources and compiler must give the same bytes.
 # (A release build in Actions puts the line in the job's summary: the hash to record for its MSVC.)
 # Its key: MSVC's version and a hash of the Windows SDK files it links (build.cmd's libs.txt: the
@@ -74,3 +74,4 @@ cp "$stage/OniMoono.exe" "$dest"
 cp "$stage/OniMoonoHost.dll" "$(dirname "$dest")/"
 # Windows Error Reporting's helper (wer_helper.c) beside it: the game registers it from there.
 cp "$stage/OniMoonoWer.dll" "$(dirname "$dest")/"
+cp "$stage/MoonoAsyncCamera.dll" "$(dirname "$dest")/"

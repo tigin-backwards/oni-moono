@@ -122,6 +122,9 @@ namespace OniMoono.Desktop.Gl
         int refreshLookupIn;
         const int RefreshLookupPresents = 300;
 
+        public void* SwapChain => swapChain;
+        public IntPtr LatencyWaitable => waitable;
+        public void ResumeAfterMap() => resync = true;
         public void* Device => device;
         public void* Context => context;
         public long AdapterLuid { get; }

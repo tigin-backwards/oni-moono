@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OniMoono.Host;
+using OniMoono.Host.GameTweaks;
 using Xunit;
 
 namespace OniMoono.Tests
@@ -270,12 +271,12 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)", "launcher off (default)"],
+                          "dxgi on (default)", "async camera off (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
-                           "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "stall repeats on (default)",
-                           "update check off (the settings file)", "gc fast (default)", "auto hdr follow (default)", "launcher off (default)"],
+                           "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "async camera off (default)", "stall repeats on (default)",
+                           "update check off (the settings file)", "gc fast (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
         }
 
@@ -334,6 +335,21 @@ namespace OniMoono.Tests
             // A screen save that does not touch it keeps what the file had.
             Assert.False(EffectiveOptions.Apply(saved, Changing, none, true, null).Dxgi);
             Assert.Throws<InvalidOperationException>(() => PlayerSettings.Parse("""{ "dxgi": "yes" }"""));
+        }
+
+        [Fact]
+        public void CameraSettingUsesTheMenuDefaultAndAllowsACommandLineOverride()
+        {
+            var file = new PlayerSettings();
+            var defaults = EffectiveOptions.Resolve(All, Changing, [], null, false, file);
+            Assert.Equal((false, OptionSource.Default), (defaults.AsyncCamera, defaults.AsyncCameraSource));
+            var enabled = SettingsEdit.Apply(file, GameTweakNames.Rows, [GameTweakNames.AsyncCameraRow], [1], EffectiveOptions.DefaultSandbox);
+            var saved = PlayerSettings.Parse(enabled.ToJson());
+            var selected = EffectiveOptions.Resolve(All, Changing, [], null, false, saved);
+            Assert.Equal((true, OptionSource.SettingsFile), (selected.AsyncCamera, selected.AsyncCameraSource));
+            var overridden = EffectiveOptions.Resolve(All, Changing, [], null, false, saved, commandLineAsyncCamera: false);
+            Assert.Equal((false, OptionSource.CommandLine), (overridden.AsyncCamera, overridden.AsyncCameraSource));
+            Assert.Null(SettingsEdit.Apply(saved, GameTweakNames.Rows, [GameTweakNames.AsyncCameraRow], [0], EffectiveOptions.DefaultSandbox).AsyncCamera);
         }
 
         // ----- Windows, DXGI: repeats while no frame comes -----

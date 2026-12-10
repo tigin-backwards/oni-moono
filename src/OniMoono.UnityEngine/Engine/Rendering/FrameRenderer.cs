@@ -60,6 +60,7 @@ namespace OniMoono.Engine.Rendering
         /// Queued by a camera's own rendering callbacks (OnPreCull…), which queue it again
         /// when that camera renders again.
         public bool DuringRender;
+        public bool OrbitalBackdrop;
     }
 
     /// Unity's built-in forward renderer, independent of the graphics device (ARCHITECTURE §3.5).
@@ -272,6 +273,55 @@ namespace OniMoono.Engine.Rendering
             queuedLayers |= 1 << m.Layer;
         }
 
+        internal static bool InColonyCapture { get; private set; }
+        static Camera captureParent;
+        static bool capturingLiveStack;
+        static Camera lastReferenceCamera, lateCamera;
+        static RenderTexture photoTarget, photoInput;
+        static RenderTexture referenceColour, referenceDepth;
+
+        internal static ColonyCapture BeginColonyCapture(RenderTexture output = null, bool liveStack = false) =>
+            new(queued.Count, queuedLayers, InColonyCapture, output, liveStack);
+
+        // A camera's callbacks may queue meshes for a later camera in the same stack.
+        // A reference stack gets the normal frame's submissions, then discards its own.
+        // This is scoped to the entire stack so an overlay camera can see its source pass.
+        internal readonly struct ColonyCapture : IDisposable
+        {
+            readonly int count, layers;
+            readonly bool nested, previousStack;
+            readonly Camera previousParent;
+            readonly RenderTexture previousTarget, previousInput;
+            readonly RenderTexture previousColour, previousDepth;
+
+            internal ColonyCapture(int count, int layers, bool nested, RenderTexture output, bool liveStack)
+            {
+                previousStack = capturingLiveStack;
+                capturingLiveStack = liveStack;
+                (this.count, this.layers, this.nested) = (count, layers, nested);
+                previousParent = captureParent;
+                (previousTarget, previousInput) = (photoTarget, photoInput);
+                (previousColour, previousDepth) = (referenceColour, referenceDepth);
+                (referenceColour, referenceDepth) = (output, null);
+                photoTarget = photoInput = null;
+                captureParent = Current;
+                InColonyCapture = true;
+            }
+
+            public void Dispose()
+            {
+                queued.RemoveRange(count, queued.Count - count);
+                queuedLayers = layers;
+                if (photoInput) RenderTexture.ReleaseTemporary(photoInput);
+                if (referenceDepth) RenderTexture.ReleaseTemporary(referenceDepth);
+                (referenceColour, referenceDepth) = (previousColour, previousDepth);
+                (photoTarget, photoInput) = (previousTarget, previousInput);
+                captureParent = previousParent;
+                InColonyCapture = nested;
+                capturingLiveStack = previousStack;
+            }
+        }
+
         /// The frame's meshes queued by scripts outside camera rendering. Like Unity's
         /// intermediate renderers they last until the frame ends: cameras rendered by scripts
         /// after the frame's rendering (end-of-frame coroutines) draw them too, and captures
@@ -348,6 +398,8 @@ namespace OniMoono.Engine.Rendering
 
         static void RenderFrameCore()
         {
+            WorldAnnotationsDrawn = false;
+            lastReferenceCamera = null;
             if (GraphicsDevice.Current.RendersFrames)
             {
                 RenderSplit.Enter(RenderSplit.Part.Uploads);
@@ -357,6 +409,12 @@ namespace OniMoono.Engine.Rendering
                 inFrameRender = true;
                 try
                 {
+                    if (AsyncCamera.Open && AsyncCamera.ReadScene is { } read)
+                    {
+                        AsyncCamera.Observe(read());
+                        AsyncCamera.PrepareBackground();
+                    }
+                    if (AsyncCamera.Open || AsyncCamera.SkyLayer) AsyncCamera.PrepareSky();
                     RenderScreen();
                 }
                 finally
@@ -408,18 +466,37 @@ namespace OniMoono.Engine.Rendering
             }
             order.Sort((a, b) => a.Key != b.Key ? a.Key.CompareTo(b.Key) : a.Depth != b.Depth ? a.Depth.CompareTo(b.Depth) : a.Index.CompareTo(b.Index));
             camerasRendering++;
+            var previousLateCamera = lateCamera;
+            bool afterReference = false;
             try
             {
                 foreach (var entry in order)
-                    if (entry.Camera && (lightCamera is null || !ReferenceEquals(entry.Camera.EngineState, lightCamera))) RenderCamera(entry.Camera);
+                    if (entry.Camera && (lightCamera is null || !ReferenceEquals(entry.Camera.EngineState, lightCamera)))
+                    {
+                        lateCamera = afterReference && entry.Key == 1 ? entry.Camera : null;
+                        RenderCamera(entry.Camera);
+                        if (ReferenceEquals(entry.Camera, lastReferenceCamera) && screenOverride == null &&
+                            camerasRendering == 1 && AsyncCamera.SeparateWorld) afterReference = true;
+                    }
             }
             finally
             {
+                lateCamera = previousLateCamera;
                 camerasRendering--;
             }
             order.Clear();
             screenOrder = order;
             HandOverCameraScreen();
+            if (AsyncCamera.Supported && screenOverride == null && camerasRendering == 0 &&
+                AsyncCamera.ReadScene is { } readMap)
+            {
+                var scene = readMap();
+                int version = AsyncCamera.Observe(scene);
+                if (scene.Bounds.Valid && AsyncCamera.Open)
+                {
+                    GraphicsDevice.Current.CaptureMapWorld(scene, version);
+                }
+            }
             if (overlays) RenderOverlays?.Invoke();
         }
 
@@ -1242,7 +1319,10 @@ namespace OniMoono.Engine.Rendering
             lastCullDraws = 0;
             try
             {
-                RenderCameraCore(camera, cam);
+                if (InColonyCapture && ReferenceEquals(previous, captureParent) && cam.TargetTexture is not null &&
+                    ReferenceEquals(cam.TargetTexture, AsyncCamera.WhiteLayer)) lastReferenceCamera = camera;
+                bool photo = InColonyCapture && !capturingLiveStack && ReferenceEquals(previous, captureParent) && !AsyncCamera.OverlayActive;
+                RenderCameraCore(camera, cam, photo);
             }
             finally
             {
@@ -1258,7 +1338,7 @@ namespace OniMoono.Engine.Rendering
             }
         }
 
-        static void RenderCameraCore(Camera camera, CameraNative cam)
+        static void RenderCameraCore(Camera camera, CameraNative cam, bool photo)
         {
             var device = GraphicsDevice.Current;
             RenderSplit.Enter(RenderSplit.Part.CameraCallbacks);
@@ -1291,9 +1371,13 @@ namespace OniMoono.Engine.Rendering
             try
             {
                 foreach (var c in cam.GameObject.Components)
-                    if (c is MonoBehaviour mb && mb.Alive && mb.EngineActiveAndEnabled && mb.EngineScript?.OnRenderImage is { } effect)
+                    if (c is MonoBehaviour mb && mb.Alive && mb.EngineActiveAndEnabled && mb.EngineScript?.OnRenderImage is { } effect &&
+                        // Both world-space reference images retain the cover. The sky must fill
+                        // the pixels revealed when that cover moves with the displayed map.
+                        !(AsyncCamera.CapturingSky && (mb.GetType() == AsyncCamera.WorldCoverEffect ||
+                            mb.GetType() == AsyncCamera.WorldGridEffect)))
                         effects.Add((mb, effect));
-                RenderCameraTargets(camera, cam, device, draws, departuresAtCull, effects);
+                RenderCameraTargets(camera, cam, device, draws, departuresAtCull, effects, photo);
             }
             finally
             {
@@ -1305,7 +1389,7 @@ namespace OniMoono.Engine.Rendering
         static readonly Stack<List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)>> effectLists = new();
 
         static void RenderCameraTargets(Camera camera, CameraNative cam, RenderDevice device, List<DrawItem> draws, long departuresAtCull,
-            List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects)
+            List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects, bool photo)
         {
 
             RenderTexture source = null;
@@ -1314,16 +1398,48 @@ namespace OniMoono.Engine.Rendering
             // textures into its window (Capture).
             bool windowed = window != null && (toScreen || IsWindowTarget(cam));
             var size = windowed ? new Vector2(window.Width, window.Height) : cam.TargetSize;
-            if (effects.Count > 0)
+            bool photoStack = photo && !windowed && cam.TargetColorBuffers == null && cam.TargetTexture;
+            if (effects.Count > 0 || photoStack)
             {
-                source = RenderTexture.GetTemporary(Math.Max(1, (int)size.x), Math.Max(1, (int)size.y), 24,
-                    cam.AllowHDR ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default);
-                Bind(device, RenderTargetBinding.Of((RenderTextureNative)source.NativeOrThrow));
+                // The uncoloured timelapse stack omits the screen-sized forwarding quad.
+                // Keep its full-resolution colour/depth input until the whole photograph
+                // is done. Post-effects must still write to their separate final target.
+                if (photoStack && ReferenceEquals(photoTarget, cam.TargetTexture) &&
+                    photoInput && photoInput.width == (int)size.x && photoInput.height == (int)size.y)
+                    source = photoInput;
+                else
+                {
+                    if (photoStack && photoInput) RenderTexture.ReleaseTemporary(photoInput);
+                    source = RenderTexture.GetTemporary(Math.Max(1, (int)size.x), Math.Max(1, (int)size.y), 24,
+                        cam.AllowHDR ? RenderTextureFormat.DefaultHDR : RenderTextureFormat.Default);
+                    if (photoStack)
+                    {
+                        (photoTarget, photoInput) = (cam.TargetTexture, source);
+                        if (cam.ClearFlags is CameraClearFlags.Nothing or CameraClearFlags.Depth)
+                            Graphics.Blit(photoTarget, source);
+                    }
+                }
             }
             var cameraTarget = source ? RenderTargetBinding.Of((RenderTextureNative)source.NativeOrThrow) : CameraTarget(cam);
-            if (!source) Bind(device, cameraTarget);
+            bool initialiseDepth = false;
+            // Cameras drawing geometry straight into the reference (such as ONI's final
+            // overlay camera) share depth within this photograph. Image effects bind only
+            // its colour. Their full-screen quads can then replace any previous picture.
+            if (!source && referenceColour is not null && ReferenceEquals(referenceColour, cam.TargetTexture))
+            {
+                if (referenceDepth is null)
+                {
+                    referenceDepth = RenderTexture.GetTemporary(referenceColour.width, referenceColour.height, 24, RenderTextureFormat.Depth);
+                    // A first camera which loads the existing picture has no earlier
+                    // geometry in this stack. The pool may still contain another view.
+                    initialiseDepth = cam.ClearFlags == CameraClearFlags.Nothing;
+                }
+                cameraTarget = cameraTarget with { Depth = (RenderTextureNative)referenceDepth.NativeOrThrow };
+            }
+            Bind(device, cameraTarget);
             var pixelViewport = windowed ? new Rect(0f, 0f, window.Width, window.Height) : cam.PixelRect;
             device.SetViewport(pixelViewport);
+            if (initialiseDepth) device.Clear(false, true, Color.clear, 1f);
             var constants = Constants(cam);
             if (windowed)
             {
@@ -1339,13 +1455,24 @@ namespace OniMoono.Engine.Rendering
             activeTile = windowed && window.Tiled ? window.Tile : default;
             try
             {
-                RenderCameraPasses(camera, cam, device, draws, effects, source, cameraTarget, pixelViewport, constants, departuresAtCull);
+                RenderCameraPasses(camera, cam, device, draws, effects, source, cameraTarget, pixelViewport, constants, departuresAtCull,
+                    photoStack);
             }
             finally
             {
                 activeTile = tile;
             }
         }
+
+        static bool SeparatingSky => AsyncCamera.WhiteBackdrop || AsyncCamera.GuardDarkBackdrop ||
+            AsyncCamera.CapturingAtlas;
+
+        static bool SkyPlane(MeshNative mesh) => mesh.Name is
+            "StarsPlane" or "LargeImpactorDefeatedPlane" or "NorthernLightsPlane";
+
+        internal static bool VisibleInColonySky(MeshNative mesh, bool orbital) =>
+            orbital || SkyPlane(mesh) ||
+            ((capturingLiveStack || AsyncCamera.OverlayActive) && mesh.Name is "MultipleRenderTarget" or "CameraReferenceTexture");
 
         /// A camera's target is one of the screen-sized render textures a capture renders in its
         /// window.
@@ -1358,7 +1485,8 @@ namespace OniMoono.Engine.Rendering
 
         static void RenderCameraPasses(Camera camera, CameraNative cam, RenderDevice device, List<DrawItem> draws,
             List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects,
-            RenderTexture source, RenderTargetBinding cameraTarget, Rect pixelViewport, CameraConstants constants, long departuresAtCull)
+            RenderTexture source, RenderTargetBinding cameraTarget, Rect pixelViewport, CameraConstants constants, long departuresAtCull,
+            bool borrowedSource)
         {
             device.SetCamera(constants);
             // Camera-event command buffers may retarget or change matrices; the camera's own
@@ -1385,6 +1513,10 @@ namespace OniMoono.Engine.Rendering
                     break;
             }
 
+            if (SeparatingSky &&
+                draws.RemoveAll(static draw => draw.Queued && SkyPlane(draw.Mesh)) != 0)
+                device.Clear(true, false, AsyncCamera.WhiteBackdrop ? Color.white :
+                    AsyncCamera.OverlayActive && AsyncCamera.GuardDarkBackdrop ? Color.clear : Color.black, 1f);
             VideoPlanes.Draw(camera, cam, nearPlane: false);
             Event(CameraEvent.BeforeForwardOpaque);
             // The draws split into the two queues in one pass, each in the draws' order; each
@@ -1398,6 +1530,9 @@ namespace OniMoono.Engine.Rendering
             Event(CameraEvent.AfterImageEffectsOpaque);
             Event(CameraEvent.BeforeForwardAlpha);
             DrawQueue(device, transparentDraws, opaque: false, departed: candidateDepartures != departuresAtCull);
+            if (ReferenceEquals(camera, lateCamera) && cam.ClearFlags == CameraClearFlags.Depth &&
+                source is null && (opaqueDraws.Count != 0 || transparentDraws.Count != 0))
+                DrawLateReference(device, AsyncCamera.WhiteLayer, cameraTarget, pixelViewport, opaqueDraws, transparentDraws);
             Event(CameraEvent.AfterForwardAlpha);
             VideoPlanes.Draw(camera, cam, nearPlane: true);
 
@@ -1405,24 +1540,109 @@ namespace OniMoono.Engine.Rendering
             // UnityProbe's apigaps "rt"); it is bound already, so only the field changes.
             RenderTexture.SetActiveBound(source ?? cam.TargetTexture);
             RenderSplit.Enter(RenderSplit.Part.CameraCallbacks);
-            SendToEnabled(cam.GameObject, s => s.OnPostRender);
-            Camera.onPostRender?.Invoke(camera);
+            // ONI's final world camera draws navigation, ranges and placement tools here.
+            // Its callbacks can consume a path or run a whole navigation query. The ordinary
+            // camera owns that work; a photograph of the sky or terrain must never trigger it.
+            PostRender(camera, cam, cameraTarget);
             RenderSplit.Exit();
 
-            if (effects.Count > 0 && source) ImageEffects(camera, cam, effects, source);
+            if (effects.Count > 0 && source) ImageEffects(camera, cam, effects, source, borrowedSource);
+            else if (borrowedSource) Graphics.Blit(source, cam.TargetTexture);
             Execute(camera, cam, CameraEvent.AfterEverything);
+        }
+
+        // The live camera stack also paints world UI after the photographed cameras.
+        // Both colours used to measure sky transmission must include the same labels
+        // and bars. Reuse the live sorted draws, including their alpha and stencil masks.
+        static void DrawLateReference(RenderDevice device, RenderTexture reference, in RenderTargetBinding live,
+            Rect viewport, List<DrawItem> opaque, List<DrawItem> transparent)
+        {
+            var depth = RenderTexture.GetTemporary(reference.width, reference.height, 24, RenderTextureFormat.Depth);
+            try
+            {
+                Bind(device, RenderTargetBinding.Of((RenderTextureNative)reference.NativeOrThrow) with { Depth = (RenderTextureNative)depth.NativeOrThrow });
+                device.SetViewport(viewport);
+                device.Clear(false, true, Color.clear, 1f);
+                if (opaque.Count != 0) DrawQueue(device, opaque);
+                if (transparent.Count != 0) DrawQueue(device, transparent);
+            }
+            finally
+            {
+                Bind(device, live);
+                device.SetViewport(viewport);
+                RenderTexture.ReleaseTemporary(depth);
+            }
+        }
+
+        // The foreground reference has exactly the live viewport, material and geometry.
+        // Repeating only its draw commands preserves transparency without another full-screen
+        // layer. Explicit offscreen draws and nested cameras still own their own targets.
+        internal readonly record struct AnnotationPass(Camera Owner, RenderTexture LogicalTarget,
+            RenderTargetBinding Live, RenderTexture Reference)
+        {
+            public bool IsCurrent => Owner is not null && annotationTargetBound && ReferenceEquals(Owner, Current) &&
+                ReferenceEquals(LogicalTarget, RenderTexture.active);
+
+            // A null colour texture is valid for a camera that renders straight to the
+            // device's back buffer. Image-effect cameras supply an explicit texture.
+            public bool TryGetColorSource(out RenderTextureNative texture)
+            {
+                texture = Live.Colors is { Length: 1 } colors ? colors[0] : null;
+                return texture != null || (Live.Colors == null && Live.Camera);
+            }
+
+            // Only a draw submitted to the primary viewport can make the live image unsuitable
+            // for a persistent terrain photograph, even where no sky separation is needed.
+            public RenderTexture RecordDraw(out bool first)
+            {
+                first = false;
+                if (!IsCurrent) return null;
+                first = !WorldAnnotationsDrawn;
+                WorldAnnotationsDrawn = true;
+                return Reference;
+            }
+        }
+        static AnnotationPass annotationPass;
+        static bool annotationTargetBound;
+        internal static bool WorldAnnotationsDrawn { get; private set; }
+        internal static ref readonly AnnotationPass WorldAnnotationPass => ref annotationPass;
+
+        static void PostRender(Camera camera, CameraNative cam, in RenderTargetBinding target)
+        {
+            if (ReferenceEquals(camera, AsyncCamera.WorldCamera))
+            {
+                if (InColonyCapture) return;
+                if (AsyncCamera.Open && screenOverride == null && !cam.TargetTexture && cam.TargetColorBuffers == null)
+                {
+                    var previous = annotationPass;
+                    bool bound = annotationTargetBound;
+                    annotationPass = new(camera, RenderTexture.active, target,
+                        AsyncCamera.SeparateWorld ? AsyncCamera.WhiteLayer : null);
+                    annotationTargetBound = true;
+                    try { InvokePostRender(camera, cam); }
+                    finally { annotationPass = previous; annotationTargetBound = bound; }
+                    return;
+                }
+            }
+            InvokePostRender(camera, cam);
+        }
+
+        static void InvokePostRender(Camera camera, CameraNative cam)
+        {
+            SendToEnabled(cam.GameObject, s => s.OnPostRender);
+            Camera.onPostRender?.Invoke(camera);
         }
 
         // The OnRenderImage chain; Lifecycle.Invoke passes each effect its textures, so no
         // closure is allocated per effect.
-        static void ImageEffects(Camera camera, CameraNative cam, List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects, RenderTexture source)
+        static void ImageEffects(Camera camera, CameraNative cam, List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects, RenderTexture source, bool borrowedSource)
         {
             RenderSplit.Enter(RenderSplit.Part.ImageEffects);
-            ImageEffectsCore(camera, cam, effects, source);
+            ImageEffectsCore(camera, cam, effects, source, borrowedSource);
             RenderSplit.Exit();
         }
 
-        static void ImageEffectsCore(Camera camera, CameraNative cam, List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects, RenderTexture source)
+        static void ImageEffectsCore(Camera camera, CameraNative cam, List<(MonoBehaviour Behaviour, Action<MonoBehaviour, RenderTexture, RenderTexture> Effect)> effects, RenderTexture source, bool borrowedSource)
         {
             Execute(camera, cam, CameraEvent.BeforeImageEffects);
             // To the screen: the cameras' screen texture where the device draws cameras there.
@@ -1433,7 +1653,8 @@ namespace OniMoono.Engine.Rendering
                 var destination = last ? finalTarget : RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
                 RenderTexture.active = destination;
                 Lifecycle.Invoke(effects[i].Effect, effects[i].Behaviour, source, destination);
-                RenderTexture.ReleaseTemporary(source);
+                if (!borrowedSource) RenderTexture.ReleaseTemporary(source);
+                borrowedSource = false;
                 source = destination;
             }
             Execute(camera, cam, CameraEvent.AfterImageEffects);
@@ -1496,6 +1717,14 @@ namespace OniMoono.Engine.Rendering
         /// Binds a target, creating render textures on first use.
         internal static void Bind(RenderDevice device, in RenderTargetBinding target)
         {
+            if (annotationPass.Owner is not null)
+            {
+                ref readonly var primary = ref annotationPass;
+                annotationTargetBound = target == primary.Live ||
+                    (target.Colors is { Length: 1 } dst && primary.Live.Colors is { Length: 1 } src &&
+                     ReferenceEquals(dst[0], src[0]) && ReferenceEquals(target.Depth, primary.Live.Depth) &&
+                     target.MipLevel == primary.Live.MipLevel);
+            }
             if (target.Colors != null)
                 foreach (var t in target.Colors)
                     if (t != null) t.Created = true;
@@ -1533,7 +1762,7 @@ namespace OniMoono.Engine.Rendering
             // on, and those it disables are not drawn in this one (measured: UnityProbe
             // renderercull): the pass covers the candidates it started with.
             // The culling mask's layers only, in ascending order (the lowest set bit each time).
-            uint mask = (uint)cam.CullingMask;
+            uint mask = AsyncCamera.CapturingSky ? 0u : (uint)cam.CullingMask;
             Span<int> counts = stackalloc int[32];
             for (uint bits = mask; bits != 0; bits &= bits - 1)
             {
@@ -1544,6 +1773,7 @@ namespace OniMoono.Engine.Rendering
             culling++;
             long visits = 0, kept = 0, made = 0;
             bool cache = CullCache.Enabled, verify = CullCache.Verifying;
+            bool reportVisibility = !InColonyCapture;
             try
             {
                 for (uint bits = mask; bits != 0; bits &= bits - 1)
@@ -1596,7 +1826,7 @@ namespace OniMoono.Engine.Rendering
                         boundsOf = list.Bounds;
                         states = list.States;
                         if (draws.Count == before) continue;
-                        MarkVisible(r);
+                        if (reportVisibility) MarkVisible(r);
                         boundsOf = list.Bounds;
                         states = list.States;
                         for (int i = before; i < draws.Count; i++) draws[i].Sequence = (r.CandidateStamp << 16) + (i - before);
@@ -1630,6 +1860,11 @@ namespace OniMoono.Engine.Rendering
                     if (q.Camera && !ReferenceEquals(q.Camera, camera)) continue;
                     if ((cam.CullingMask & (1 << q.Layer)) == 0 || !q.Mesh || !q.Material) continue;
                     var mesh = (MeshNative)q.Mesh.NativeOrThrow;
+                    if (AsyncCamera.CapturingSky)
+                    {
+                        if (!VisibleInColonySky(mesh, q.OrbitalBackdrop)) continue;
+                    }
+                    else if (q.OrbitalBackdrop && SeparatingSky) continue;
                     var bounds = mesh.QueuedWorldBounds(q.Matrix);
                     if (!frustum.Intersects(bounds)) continue;
                     var item = NewDrawItem();
@@ -1650,7 +1885,7 @@ namespace OniMoono.Engine.Rendering
             RenderSplit.QueuedDrawn += collected - beforeQueued;
             RenderSplit.Exit();
             RenderSplit.Enter(RenderSplit.Part.CullCanvas);
-            CollectDraws?.Invoke(camera, cam, draws);
+            if (!AsyncCamera.CapturingSky) CollectDraws?.Invoke(camera, cam, draws);
             for (int i = collected; i < draws.Count; i++) draws[i].Sequence = sequence++;
             RenderSplit.Exit();
             RenderSplit.Enter(RenderSplit.Part.CullDistances);

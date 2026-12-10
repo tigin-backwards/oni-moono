@@ -41,9 +41,9 @@ namespace OniMoono.Desktop.Vulkan
         //   layout(set = 0, binding = 0) uniform sampler2D atlas;
         //   layout(location = 0) out vec4 color;
         //   void main() { vec4 c = texture(atlas, v.xy); color = c * v.z; }
-        const string VertexSpirv =
+        internal const string VertexSpirv =
             "AwIjBwADAQALAA0AMwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAAAAAAAQAAAA8ACQAAAAAABAAAAG1haW4AAAAACQAAAAsAAAATAAAAGAAAAEcABAAJAAAAHgAAAAAAAABHAAQACwAAAB4AAAABAAAARwADABEAAAACAAAASAAFABEAAAAAAAAACwAAAAAAAABIAAUAEQAAAAEAAAALAAAAAQAAAEgABQARAAAAAgAAAAsAAAADAAAASAAFABEAAAADAAAACwAAAAQAAABHAAQAGAAAAB4AAAAAAAAARwADAB0AAAACAAAASAAFAB0AAAAAAAAAIwAAAAAAAAATAAIAAgAAACEAAwADAAAAAgAAABYAAwAGAAAAIAAAABcABAAHAAAABgAAAAMAAAAgAAQACAAAAAMAAAAHAAAAOwAEAAgAAAAJAAAAAwAAACAABAAKAAAAAQAAAAcAAAA7AAQACgAAAAsAAAABAAAAFwAEAA0AAAAGAAAABAAAABUABAAOAAAAIAAAAAAAAAArAAQADgAAAA8AAAABAAAAHAAEABAAAAAGAAAADwAAAB4ABgARAAAADQAAAAYAAAAQAAAAEAAAACAABAASAAAAAwAAABEAAAA7AAQAEgAAABMAAAADAAAAFQAEABQAAAAgAAAAAQAAACsABAAUAAAAFQAAAAAAAAAXAAQAFgAAAAYAAAACAAAAIAAEABcAAAABAAAAFgAAADsABAAXAAAAGAAAAAEAAAArAAQADgAAABkAAAAAAAAAIAAEABoAAAABAAAABgAAAB4AAwAdAAAAFgAAACAABAAeAAAACQAAAB0AAAA7AAQAHgAAAB8AAAAJAAAAIAAEACAAAAAJAAAABgAAACsABAAGAAAAJAAAAAAAAEArAAQABgAAACYAAAAAAIA/KwAEAAYAAAAvAAAAAAAAACAABAAxAAAAAwAAAA0AAAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAAPQAEAAcAAAAMAAAACwAAAD4AAwAJAAAADAAAAEEABQAaAAAAGwAAABgAAAAZAAAAPQAEAAYAAAAcAAAAGwAAAEEABgAgAAAAIQAAAB8AAAAVAAAAGQAAAD0ABAAGAAAAIgAAACEAAACIAAUABgAAACMAAAAcAAAAIgAAAIUABQAGAAAAJQAAACMAAAAkAAAAgwAFAAYAAAAnAAAAJQAAACYAAABBAAUAGgAAACgAAAAYAAAADwAAAD0ABAAGAAAAKQAAACgAAABBAAYAIAAAACoAAAAfAAAAFQAAAA8AAAA9AAQABgAAACsAAAAqAAAAiAAFAAYAAAAsAAAAKQAAACsAAACFAAUABgAAAC0AAAAsAAAAJAAAAIMABQAGAAAALgAAAC0AAAAmAAAAUAAHAA0AAAAwAAAAJwAAAC4AAAAvAAAAJgAAAEEABQAxAAAAMgAAABMAAAAVAAAAPgADADIAAAAwAAAA/QABADgAAQA=";
-        const string FragmentSpirv =
+        internal const string FragmentSpirv =
             "AwIjBwADAQALAA0AHwAAAAAAAAARAAIAAQAAAAsABgABAAAAR0xTTC5zdGQuNDUwAAAAAA4AAwAAAAAAAQAAAA8ABwAEAAAABAAAAG1haW4AAAAAEQAAABcAAAAQAAMABAAAAAcAAABHAAQADQAAACEAAAAAAAAARwAEAA0AAAAiAAAAAAAAAEcABAARAAAAHgAAAAAAAABHAAQAFwAAAB4AAAAAAAAAEwACAAIAAAAhAAMAAwAAAAIAAAAWAAMABgAAACAAAAAXAAQABwAAAAYAAAAEAAAAGQAJAAoAAAAGAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAGwADAAsAAAAKAAAAIAAEAAwAAAAAAAAACwAAADsABAAMAAAADQAAAAAAAAAXAAQADwAAAAYAAAADAAAAIAAEABAAAAABAAAADwAAADsABAAQAAAAEQAAAAEAAAAXAAQAEgAAAAYAAAACAAAAIAAEABYAAAADAAAABwAAADsABAAWAAAAFwAAAAMAAAAVAAQAGQAAACAAAAAAAAAAKwAEABkAAAAaAAAAAgAAACAABAAbAAAAAQAAAAYAAAA2AAUAAgAAAAQAAAAAAAAAAwAAAPgAAgAFAAAAPQAEAAsAAAAOAAAADQAAAD0ABAAPAAAAEwAAABEAAABPAAcAEgAAABQAAAATAAAAEwAAAAAAAAABAAAAVwAFAAcAAAAVAAAADgAAABQAAABBAAUAGwAAABwAAAARAAAAGgAAAD0ABAAGAAAAHQAAABwAAACOAAUABwAAAB4AAAAVAAAAHQAAAD4AAwAXAAAAHgAAAP0AAQA4AAEA";
 
         public VkSplash(VkContext vk, VkPrograms programs, Task<SplashArt> art)
@@ -142,11 +142,19 @@ namespace OniMoono.Desktop.Vulkan
         {
             if (!pipeline.IsNull() && pipelineFormat == format) return pipeline;
             if (!pipeline.IsNull()) vk.Device.DestroyPipeline(pipeline, null);
+            pipeline = TexturedPipeline(vk, format, layout, vertexShader, fragmentShader);
+            pipelineFormat = format;
+            return pipeline;
+        }
+
+        internal static VkPipeline TexturedPipeline(VkContext vk, VkFormat format, VkPipelineLayout layout, VkShaderModule vertexShader, VkShaderModule fragmentShader, bool writeMask = false)
+        {
             var bindings = new VkVertexInputBindingDescription { Binding = 0, Stride = (Brutal.ByteSize32)20, InputRate = VkVertexInputRate.Vertex };
             var attributes = stackalloc VkVertexInputAttributeDescription[2];
             attributes[0] = new VkVertexInputAttributeDescription { Location = 0, Binding = 0, Format = VkFormat.R32G32SFloat, Offset = (Brutal.ByteSize32)0 };
             attributes[1] = new VkVertexInputAttributeDescription { Location = 1, Binding = 0, Format = VkFormat.R32G32B32SFloat, Offset = (Brutal.ByteSize32)8 };
             var vertexInput = new VkPipelineVertexInputStateCreateInfo { VertexBindingDescriptionCount = 1, VertexBindingDescriptions = &bindings, VertexAttributeDescriptionCount = 2, VertexAttributeDescriptions = attributes };
+            if (writeMask) vertexInput = new VkPipelineVertexInputStateCreateInfo();
             var inputAssembly = new VkPipelineInputAssemblyStateCreateInfo { Topology = VkPrimitiveTopology.TriangleList };
             var viewport = new VkPipelineViewportStateCreateInfo { ViewportCount = 1, ScissorCount = 1 };
             var raster = new VkPipelineRasterizationStateCreateInfo { PolygonMode = VkPolygonMode.Fill, CullMode = VkCullModeFlags.None, LineWidth = 1f };
@@ -159,6 +167,7 @@ namespace OniMoono.Desktop.Vulkan
                 SrcAlphaBlendFactor = VkBlendFactor.One, DstAlphaBlendFactor = VkBlendFactor.OneMinusSrcAlpha, AlphaBlendOp = VkBlendOp.Add,
                 ColorWriteMask = VkColorComponentFlags.RBit | VkColorComponentFlags.GBit | VkColorComponentFlags.BBit | VkColorComponentFlags.ABit,
             };
+            if (writeMask) blend = new VkPipelineColorBlendAttachmentState { ColorWriteMask = VkColorComponentFlags.ABit };
             var colorBlend = new VkPipelineColorBlendStateCreateInfo { AttachmentCount = 1, Attachments = &blend };
             var dynamicStates = stackalloc VkDynamicState[] { VkDynamicState.Viewport, VkDynamicState.Scissor };
             var dynamic = new VkPipelineDynamicStateCreateInfo { DynamicStateCount = 2, DynamicStates = dynamicStates };
@@ -176,10 +185,8 @@ namespace OniMoono.Desktop.Vulkan
                 };
                 VkPipeline p;
                 VkCheck.Ok(vk.Device.PInvoke.vkCreateGraphicsPipelines.Invoke(vk.Device.Handle, default, 1, &info, null, &p), "vkCreateGraphicsPipelines (splash)");
-                pipeline = p;
+                return p;
             }
-            pipelineFormat = format;
-            return pipeline;
         }
 
         /// Draws into a swapchain image in color-attachment layout (presenter thread). `slot`

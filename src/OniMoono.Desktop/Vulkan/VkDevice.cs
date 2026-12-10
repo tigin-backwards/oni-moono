@@ -126,7 +126,7 @@ namespace OniMoono.Desktop.Vulkan
                 descriptorCache = new VkDescriptorCache(vk);
                 splash = GlDevice.Splash != null ? new VkSplash(vk, programs, GlDevice.Splash) : null;
                 VkContext.FailAt("device");
-                presenter = new VkPresenter(vk, platform.Window, surface, splash, platform.WindowFramebufferWidth, platform.WindowFramebufferHeight, depthFormat);
+                presenter = new VkPresenter(vk, platform.Window, surface, splash, platform.WindowFramebufferWidth, platform.WindowFramebufferHeight, depthFormat, programs);
                 CreateShared();
                 VkContext.FailAt("presenter");
             }
@@ -377,7 +377,17 @@ namespace OniMoono.Desktop.Vulkan
 
         // ----- Drawing -----
 
-        public override void Draw(in DrawRequest draw) => recorder.Draw(draw);
+        public override void Draw(in DrawRequest draw)
+        {
+            var reference = PrepareAnnotationDraw();
+            recorder.Draw(draw);
+            if (reference is not null)
+            {
+                SetRenderTarget(RenderTargetBinding.Of((RenderTextureNative)reference.NativeOrThrow));
+                try { recorder.Draw(draw); }
+                finally { SetRenderTarget(FrameRenderer.WorldAnnotationPass.Live); }
+            }
+        }
 
         public override void DrawQueue(List<DrawItem> items) => recorder.DrawQueue(items);
 
@@ -442,7 +452,81 @@ namespace OniMoono.Desktop.Vulkan
                 }
             }
             int count = vertices.Length;
-            worker.Post(() => ExecuteImmediate(recorded, primitive, data, count, indices));
+            PostImmediate(() => ExecuteImmediate(recorded, primitive, data, count, indices));
+        }
+
+        // The immutable vertex data, material and pass are already recorded for this game
+        // frame. Both same-sized render textures use the same rasterization conventions.
+        void PostImmediate(Action draw)
+        {
+            var reference = PrepareAnnotationDraw();
+            worker.Post(draw);
+            if (reference is null) return;
+            SetRenderTarget(RenderTargetBinding.Of((RenderTextureNative)reference.NativeOrThrow));
+            worker.Post(draw);
+            SetRenderTarget(FrameRenderer.WorldAnnotationPass.Live);
+        }
+
+        (int Generation, int Overlay, AsyncCamera.Area Bounds, float Aspect, int Sky, int W, int H) lastAnnotationKey;
+        AsyncCamera.Pose lastAnnotationPose;
+        double lastAnnotationTime;
+
+        RenderTexture PrepareAnnotationDraw()
+        {
+            ref readonly var pass = ref FrameRenderer.WorldAnnotationPass;
+            var reference = pass.RecordDraw(out bool first);
+            if (first && pass.TryGetColorSource(out var world)) SampleAnnotationHistory(world, reference);
+            return reference;
+        }
+
+        void SampleAnnotationHistory(RenderTextureNative world, RenderTexture reference)
+        {
+            if (!AsyncCamera.HistoryReady) { lastAnnotationPose = default; return; }
+            ref readonly var scene = ref AsyncCamera.RenderedScene;
+            int generation = AsyncCamera.RenderGeneration;
+            int sky = reference is null ? 0 : scene.Overlay == 0 ? 1 : AsyncCamera.SkyHasMaterialMask ? 3 : 2;
+            var key = (generation, scene.Overlay, scene.Bounds, scene.Aspect, sky,
+                world?.Width ?? platform.FramebufferWidth, world?.Height ?? platform.FramebufferHeight);
+            var pose = scene.Camera;
+            var prior = lastAnnotationPose;
+            if (lastAnnotationKey == key && prior.Size > 0 && Math.Abs(pose.X - prior.X) < .30f * prior.Size &&
+                Math.Abs(pose.Y - prior.Y) < .30f * prior.Size && pose.Size < 1.25f * prior.Size &&
+                prior.Size < 1.25f * pose.Size && scene.SampleTime - lastAnnotationTime < 2)
+                return;
+            lastAnnotationKey = key;
+            lastAnnotationPose = pose;
+            lastAnnotationTime = scene.SampleTime;
+            PostAnnotationHistory(world, reference, scene, generation, sky);
+        }
+
+        void PostAnnotationHistory(RenderTextureNative world, RenderTexture reference, AsyncCamera.Scene scene, int generation, int sky)
+        {
+            int frame = Time.frameCount;
+            var baseColor = world == null ? null : GlTextures.Prepare(worker, world);
+            var cleanReference = reference is null ? null : GlTextures.Prepare(worker, (RenderTextureNative)reference.NativeOrThrow);
+            bool flip = world != null && !world.ScreenRows;
+            worker.Post(() =>
+            {
+                if (deviceLost || (cleanReference != null && cleanReference.Vk is null)) return;
+                var cb = OutsideRendering();
+                VkImageResource source;
+                if (baseColor is null)
+                {
+                    // Vulkan renders ordinary camera passes into the current back buffer.
+                    // Its colour is already in display row order and is complete up to this draw.
+                    if (target is not { Colors: null }) return;
+                    source = presenter.ReadBuffer(target.BackBufferWidth, target.BackBufferHeight, frames).Color;
+                }
+                else
+                {
+                    if (baseColor.Vk is not { } color) return;
+                    PrepareForSampling(cb, color, autoGenerateMips: false);
+                    source = color.Image;
+                }
+                var white = cleanReference?.Vk;
+                if (white != null) PrepareForSampling(cb, white, autoGenerateMips: false);
+                presenter.CaptureCleanMap(cb, frames, scene, generation, frame, sky, source, white?.Image, flip);
+            });
         }
 
         static void Uv(float[] data, int vertex, int set, Vector4 uv)
@@ -467,7 +551,7 @@ namespace OniMoono.Desktop.Vulkan
                 recorded.Mesh = device;
                 recorded.Layout = device.Layout;
                 recorded.SubMesh = device.SubMeshes[s];
-                worker.Post(recorded.RunDraw);
+                PostImmediate(recorded.RunDraw);
             }
         }
 
@@ -620,6 +704,51 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         public override void FlushRecorded() => worker.Submit();
+
+        public override void MapPointerTarget(bool active, Rect bounds = default) =>
+            worker.Post(worker.Arena.Command(switchMapPointer ??= SwitchMapPointer, (active, bounds)));
+        Action<(bool Active, Rect Bounds)> switchMapPointer;
+        void SwitchMapPointer((bool Active, Rect Bounds) layer)
+        {
+            if (!deviceLost && presenter.WritingMapHud)
+                presenter.SwitchMapPointer(OutsideRendering(), frames, layer.Active, layer.Bounds);
+        }
+
+        public override void CaptureMapWorld(AsyncCamera.Scene scene, int generation)
+        {
+            int frame = UnityEngine.Time.frameCount;
+            bool worldAnnotations = FrameRenderer.WorldAnnotationsDrawn;
+            bool historyReady = AsyncCamera.HistoryReady;
+            var mouse = UnityEngine.Input.mousePosition;
+            var background = AsyncCamera.CurrentBackground(scene);
+            var layer = AsyncCamera.SkyLayer;
+            bool skyHasMaterial = AsyncCamera.SkyHasMaterialMask;
+            var sky = AsyncCamera.SkyFrame == frame && layer
+                ? GlTextures.Prepare(worker, (RenderTextureNative)layer.NativeOrThrow) : null;
+            var white = sky == null ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.WhiteLayer.NativeOrThrow);
+            var warning = sky != null && AsyncCamera.BorderParameters != null ? AsyncCamera.BorderParameters() : default;
+            var guard = sky == null ? default : AsyncCamera.Guard;
+            var guardDark = guard.Revision == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.GuardDark.NativeOrThrow);
+            var guardSky = guard.Revision == 0 || scene.Overlay == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.GuardSky.NativeOrThrow);
+            var guardLight = guard.Revision == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.GuardLight.NativeOrThrow);
+            worker.Post(() =>
+            {
+                if (deviceLost) return;
+                var cb = OutsideRendering();
+                var reference = white?.Vk;
+                if (reference != null) PrepareForSampling(cb, reference, autoGenerateMips: false);
+                var texture = sky?.Vk;
+                if (texture != null) PrepareForSampling(cb, texture, autoGenerateMips: false);
+                var dark = guardDark?.Vk;
+                var isolated = guardSky?.Vk;
+                if (isolated != null) PrepareForSampling(cb, isolated, autoGenerateMips: false);
+                var light = guardLight?.Vk;
+                if (dark != null) PrepareForSampling(cb, dark, autoGenerateMips: false);
+                if (light != null) PrepareForSampling(cb, light, autoGenerateMips: false);
+                presenter.CaptureMap(cb, frames, scene, generation, frame, worldAnnotations, mouse, background, texture?.Image, reference?.Image,
+                    guard, dark?.Image, light?.Image, isolated?.Image, warning, skyHasMaterial, historyReady);
+            });
+        }
 
         public override bool AnimatesLoading => true;
 
@@ -866,6 +995,7 @@ namespace OniMoono.Desktop.Vulkan
                 m.DestroySpares(vk);
             }
             liveMeshes.Clear();
+            DestroySkyMaterial();
             pipelines?.Dispose();
             descriptorCache?.Dispose();
             foreach (var p in livePrograms) p.Destroy(vk);
