@@ -79,6 +79,22 @@ namespace OniMoono.Host.Launcher
             if (!on) foreach (var i in at.OrderByDescending(i => i)) list.RemoveAt(i);
         }
 
+        /// An entry added at the list's end, as the game adds a new mod.
+        public void Add(JsonObject entry)
+        {
+            if (Root["mods"] is not JsonArray mods) Root["mods"] = mods = new JsonArray();
+            mods.Add(entry);
+        }
+
+        /// The entries of a mod removed; true when there was one.
+        public bool Remove(int platform, string id)
+        {
+            if (Root["mods"] is not JsonArray mods) return false;
+            var gone = Entries.Where(e => e.Platform == platform && e.Id == id).Select(e => e.Node).ToList();
+            foreach (var n in gone) mods.Remove(n);
+            return gone.Count > 0;
+        }
+
         /// The file written whole, as the game writes it (indented).
         public void Write()
         {

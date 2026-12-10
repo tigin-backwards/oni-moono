@@ -91,6 +91,9 @@ namespace OniMoono.Host.Launcher
                         break;
                     default:
                         waitingForCheck = false;
+                        // (Nothing to update, but new subscriptions Steam still downloads: Play waits
+                        // for their adds, as for updates.)
+                        if (mods.Adding) { mods.PlayAfterUpdates = true; break; }
                         outcome = Outcome.Play;
                         return false;
                 }
@@ -355,6 +358,9 @@ namespace OniMoono.Host.Launcher
             try { next.Write(m.C.SettingsPath); }
             catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return e.Message; }
             m.Settings = next;
+            // Update before Play is the launcher's mod updating: the game's start-up sync of its
+            // Workshop mods (WorkshopSync) runs at once.
+            if (on) Mods.Sync("Update before Play on");
             return null;
         }
 
@@ -432,7 +438,7 @@ namespace OniMoono.Host.Launcher
             else if (look == UiRules.Look.Hover) g.Fill(b, t.Hover, 8);
             bool on = row.On;
             // The check box: the pointer's (the keyboard reaches it through its row's Space).
-            // (A mod the game hasn't added yet can't be turned on: Pending.)
+            // (A mod not added yet, Steam still downloading it, can't be turned on: Pending.)
             bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, enabled: !row.Pending, focusable: false);
             ui.Mark("modon:" + row.Entry.Key, label: row.Title);
             if (toggle && !row.Pending) (on, changed) = (!on, true);
@@ -513,9 +519,14 @@ namespace OniMoono.Host.Launcher
             if (row.Review is { Flagged: true }) return (L("STATUS_FLAGGED"), t.Amber);
             if (row.Broken) return (L("STATUS_BROKEN"), t.Amber);
             if (row.Gone) return (L("STATUS_GONE"), t.Amber);
-            if (row.Pending) return (L("STATUS_PENDING"), t.Muted);
+            // A subscription the launcher doesn't add (Update before Play off, or its add gave
+            // up): Steam's download, else nothing (the game adds it at its start).
+            if (row.Pending && Mods.UpdateOf(row) is null or { New: true, Phase: UpdatePhase.Failed })
+                return Mods.SteamDownload(row) is { } dl ? (dl.Total > 0 ? L("STATUS_DOWNLOADING_PERCENT", Math.Min(100, 100 * dl.Done / dl.Total)) : L("STATUS_DOWNLOADING"), t.Text) : ("", t.Muted);
             switch (Mods.UpdateOf(row))
             {
+                // (A new subscription added, or not: the game adds it at its start.)
+                case { New: true, Phase: UpdatePhase.Updated or UpdatePhase.Failed }: break;
                 case { Phase: UpdatePhase.Queued }: return (L("STATUS_QUEUED"), t.Text);
                 case { Phase: UpdatePhase.Downloading } u: return (u.Total > 0 ? L("STATUS_DOWNLOADING_PERCENT", Math.Min(100, 100 * u.Bytes / u.Total)) : L("STATUS_DOWNLOADING"), t.Text);
                 case { Phase: UpdatePhase.Installing }: return (L("STATUS_INSTALLING"), t.Text);

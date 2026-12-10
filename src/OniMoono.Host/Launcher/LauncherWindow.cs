@@ -239,6 +239,8 @@ namespace OniMoono.Host.Launcher
                 if (frames > 2) Mods.Tick();
                 if (autoplay && frames == 3) PressPlay();
             }
+            // The game's start-up sync of its Workshop mods, done first (docs/LAUNCHER.md, "Mods").
+            if (outcome == Outcome.Play) mods?.Sync("Play");
             // The save Play goes into (Continue, Load), for the game's start (`--load-save`).
             m.SaveToLoad = outcome == Outcome.Play ? playSave : null;
             return outcome.Value;

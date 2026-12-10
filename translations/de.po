@@ -1682,10 +1682,6 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr "Aus dem Workshop entfernt"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_PENDING"
-msgid "Added when the game starts"
-msgstr "Wird beim Spielstart hinzugefügt"
-
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
 msgstr "In der Warteschlange"

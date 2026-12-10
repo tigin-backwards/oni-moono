@@ -481,17 +481,198 @@ namespace OniMoono.Tests
             Assert.Equal(4, steam.Queries.Count);
         }
 
+        /// Steam's state just after a subscribe: subscribed, nothing installed yet.
+        void JustSubscribed() => (steam.State, steam.InstalledAt) = (WorkshopItem.Subscribed, 0);
+
+        [Fact]
+        public void ANewSubscriptionIsAddedFromSteamsInstallOnceSteamHasIt()
+        {
+            JustSubscribed();
+            var u = updates.Add(Id, "Mod", now);
+            Assert.True(u.New);
+            Assert.Equal(1, steam.Downloads); // (Steam hadn't queued it yet.)
+            steam.State = WorkshopItem.Subscribed | WorkshopItem.Downloading;
+            Run();
+            Assert.Equal(UpdatePhase.Downloading, u.Phase);
+            Assert.True(updates.Running); // Play waits for it.
+            Assert.Null(game.Source);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+            Assert.Equal((steam.Zip, Upload, "Mod"), (game.Source, game.Version, game.Title));
+            Assert.Equal(0, steam.FileDownloads);
+        }
+
+        [Fact]
+        public void ANewSubscriptionNeverTakesTheDirectPath()
+        {
+            JustSubscribed();
+            var u = updates.Add(Id, "Mod", now);
+            // Steam's download stalls: asked once more, then the add gives up (the game adds the
+            // mod itself at its start) instead of downloading the upload beside Steam.
+            Run(31);
+            Assert.Equal(2, steam.Downloads);
+            Run(31);
+            Assert.Equal(UpdatePhase.Failed, u.Phase);
+            Assert.Equal(0, steam.FileDownloads);
+            Assert.Null(game.Source);
+            // Steam's error too.
+            Assert.True(updates.Forget(Id, out _) == false && updates.Of(Id) == null);
+            var again = updates.Add(Id, "Mod", now);
+            steam.DownloadResults.Add((Id, 2));
+            Run();
+            Assert.Equal((UpdatePhase.Failed, 0), (again.Phase, steam.FileDownloads));
+        }
+
+        [Fact]
+        public void ANewSubscriptionWaitsForTheGameToClose()
+        {
+            JustSubscribed();
+            game.Running = true;
+            var u = updates.Add(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.Equal(UpdatePhase.WaitingForGame, u.Phase);
+            Assert.Null(game.Source);
+            game.Running = false;
+            Run(2);
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+        }
+
+        [Fact]
+        public void ANewSubscriptionUnsubscribedIsForgottenWithItsCopy()
+        {
+            JustSubscribed();
+            updates.Add(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            Run();
+            Assert.True(updates.Forget(Id, out var dropped));
+            Assert.Equal(UpdatePhase.Updated, dropped!.Phase);
+            Assert.Null(updates.Of(Id));
+            // An update (not an add) isn't forgotten.
+            updates.Start(Id, "Mod", now);
+            Assert.False(updates.Forget(Id, out _));
+            Assert.NotNull(updates.Of(Id));
+        }
+
+        /// Steam's install of a new subscription, a folder (as most items are).
+        string SteamFolder()
+        {
+            var steamDir = Path.Combine(dir, "steam", Id.ToString());
+            Directory.CreateDirectory(Path.Combine(steamDir, "anim"));
+            System.IO.File.WriteAllText(Path.Combine(steamDir, "mod.yaml"), "title: Mod From Yaml\nstaticID: m\n");
+            System.IO.File.WriteAllText(Path.Combine(steamDir, "mod_info.yaml"), "version: 1.2\nminimumSupportedBuild: 766861\n");
+            System.IO.File.WriteAllText(Path.Combine(steamDir, "Mod.dll"), "dll");
+            System.IO.File.WriteAllText(Path.Combine(steamDir, "anim", "a.png"), "png");
+            return steamDir;
+        }
+
+        [Fact]
+        public void ANewSubscriptionsEntryIsTheGamesAndTheGameFindsItCurrent()
+        {
+            var settings = Path.Combine(dir, "game");
+            var records = Path.Combine(dir, "oni-moono", "records.json");
+            Directory.CreateDirectory(Path.Combine(settings, "mods"));
+            System.IO.File.WriteAllText(Path.Combine(settings, "mods", "mods.json"), """
+                {"version":1,"mods":[{"label":{"distribution_platform":1,"id":"42","version":1700000000,"title":"Other"},"status":1,"enabled":true,"enabledForDlc":["EXPANSION1_ID"],"crash_count":0,"reinstall_path":null}]}
+                """);
+            var source = SteamFolder();
+            var copy = new GameModCopy(settings, () => false, records);
+            Assert.Null(copy.Install(Id, source, Upload, "Mod"));
+            var path = ModsFile.PathIn(settings);
+            var list = ModsFile.Read(path, out _)!;
+            var entries = list.Entries.ToList();
+            Assert.Equal(["42", Id.ToString()], entries.Select(e => e.Id));
+            // The shape the game writes for a Steam mod, field for field, off.
+            var node = entries[1].Node;
+            Assert.Equal(["label", "status", "enabled", "enabledForDlc", "crash_count", "reinstall_path"], node.Select(kv => kv.Key));
+            Assert.Equal(["distribution_platform", "id", "version", "title"], node["label"]!.AsObject().Select(kv => kv.Key));
+            Assert.Equal((ModsFile.Steam, Id.ToString(), (long)Upload, "Mod From Yaml", 1), (entries[1].Platform, entries[1].Id, entries[1].Version, entries[1].Title, entries[1].Status));
+            Assert.False(node["enabled"]!.GetValue<bool>());
+            Assert.Empty(node["enabledForDlc"]!.AsArray());
+            Assert.Null(node["reinstall_path"]);
+            // KMod.Mod.Install's copy: label.install_path (mods/Steam/ID) holds Steam's folder whole,
+            // so the game's content scan finds what it finds in Steam's (available_content equal).
+            var installPath = Path.Combine(settings, "mods", "Steam", Id.ToString());
+            Assert.Equal(OniMoono.Mods.ModRecords.ContentHash(source), OniMoono.Mods.ModRecords.ContentHash(installPath));
+            // Turned on (as ModsModel.SetOn does it): only enabledForDlc changes; the copy stays.
+            var fresh = ModsFile.Read(path, out _)!;
+            ModsFile.Set(fresh.Entries.Single(e => e.Id == Id.ToString()), "EXPANSION1_ID", true);
+            fresh.Write();
+            var on = ModsFile.Read(path, out _)!.Entries.Single(e => e.Id == Id.ToString());
+            Assert.True(on.OnFor("EXPANSION1_ID"));
+            Assert.Equal((1, (long)Upload), (on.Status, on.Version));
+            Assert.True(System.IO.File.Exists(Path.Combine(installPath, "Mod.dll")));
+            // KMod.Manager.Subscribe's restart test for the game's next start, by what Steam then
+            // reports (label.version the upload's rtimeUpdated, the same content): no restart.
+            Assert.False(GameAsksForRestart(on, Upload, OniMoono.Mods.ModRecords.ContentHash(source) == OniMoono.Mods.ModRecords.ContentHash(installPath)));
+            // Installed again (an update or an add retried): still one entry.
+            Assert.Null(copy.Install(Id, source, Upload + 10, "Mod"));
+            Assert.Single(ModsFile.Read(path, out _)!.Entries, e => e.Id == Id.ToString());
+            // Unsubscribed before the game saw it: copy and entry go, the other mod stays.
+            Assert.Null(copy.Remove(Id));
+            Assert.Equal(["42"], ModsFile.Read(path, out _)!.Entries.Select(e => e.Id));
+            Assert.False(Directory.Exists(installPath));
+            Assert.DoesNotContain("Steam/" + Id, ModHistory.Read(records).Keys);
+        }
+
+        /// KMod.Manager.Subscribe (U60-766861) with mods.json's entry as mod2 and Steam's item:
+        /// a restart is asked for when the entry is on and its version or content differs, or its
+        /// status is ReinstallPending (3), CannotInstall (4) or NotInstalled (0).
+        static bool GameAsksForRestart(ModsFile.Entry entry, uint steamsUpdated, bool sameContent) =>
+            entry.Node["enabledForDlc"]!.AsArray().Count > 0
+            && (entry.Version != steamsUpdated || !sameContent || entry.Status is 0 or 3 or 4);
+
+        [Fact]
+        public void AModTheGameListsAlreadyIsNotAddedTwice()
+        {
+            var settings = Path.Combine(dir, "known");
+            Directory.CreateDirectory(Path.Combine(settings, "mods"));
+            // Listed but not installed (status 0): the launcher's install makes it Installed.
+            System.IO.File.WriteAllText(Path.Combine(settings, "mods", "mods.json"), $$"""
+                {"version":1,"mods":[{"label":{"distribution_platform":1,"id":"{{Id}}","version":1700000000,"title":"Mod"},"status":0,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null}]}
+                """);
+            Assert.Null(new GameModCopy(settings, () => false, Path.Combine(dir, "records.json")).Install(Id, SteamFolder(), Upload, "Mod"));
+            var entry = ModsFile.Read(ModsFile.PathIn(settings), out _)!.Entries.Single();
+            Assert.Equal((1, (long)Upload), (entry.Status, entry.Version));
+            Assert.True(entry.OnFor(""));
+        }
+
+        [Fact]
+        public void TheFirstAddWritesTheListWhenTheGameHasNone()
+        {
+            var settings = Path.Combine(dir, "none");
+            Assert.Null(new GameModCopy(settings, () => false, Path.Combine(dir, "records.json")).Install(Id, SteamFolder(), Upload, "Mod"));
+            var list = ModsFile.Read(ModsFile.PathIn(settings), out _)!;
+            Assert.Equal(1, list.Root["version"]!.GetValue<int>());
+            Assert.Equal(Id.ToString(), list.Entries.Single().Id);
+        }
+
+        [Fact]
+        public void ARemoveWaitsForTheGame()
+        {
+            Assert.NotNull(new GameModCopy(dir, () => true, Path.Combine(dir, "records.json")).Remove(Id));
+        }
+
         sealed class FakeGame : IGameCopy
         {
             public bool Running;
             public string? Source;
             public uint Version;
             public bool GameRunning() => Running;
-            public string? Install(ulong id, string source, uint updated)
+            public string? Title;
+            public List<ulong> Removed = new();
+            public string? Install(ulong id, string source, uint updated, string? title = null)
             {
-                (Source, Version) = (source, updated);
+                (Source, Version, Title) = (source, updated, title);
                 return null;
             }
+            public string? Remove(ulong id)
+            {
+                Removed.Add(id);
+                return null;
+            }
+            public string? TurnOff(ulong id) => null;
             public List<(ulong Id, ulong File, uint Updated, string Source)> Records = new();
             public string? Record(ulong id, ulong file, uint updated, string source)
             {

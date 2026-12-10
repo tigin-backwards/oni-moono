@@ -71,17 +71,47 @@ Steam is let go before the game starts (in the sandbox the broker starts it agai
 Steam the list shows from `mods.json` and the mods' folders.
 
 - **Subscriptions:** the list is `mods.json`'s mods with Steam's subscribed items
-  (GetSubscribedItems). An item subscribed but not in `mods.json` yet says Added when the game
-  starts, and its check box is off and disabled: the game adds it, off, on its next start
-  (KMod.Steam.UpdateMods). A mod unsubscribed while the launcher is open leaves the list (the
-  game drops it on its next start). Changes made while the launcher is open, in a browser or
-  in Steam, show without a restart: Steam's subscribed, unsubscribed and item-installed
+  (GetSubscribedItems). An item subscribed but not in `mods.json` yet shows with its check box
+  disabled, and while Steam downloads it its row shows the download's progress. With Update
+  before Play on (the sync below) the launcher adds it once Steam has installed it, and Play
+  waits for those downloads (with its Play without updating); off, the game adds it, off, on its
+  next start. A mod unsubscribed while the launcher is open leaves the list. Changes made while
+  the launcher is open, in a browser or in Steam, show without a restart: Steam's subscribed, unsubscribed and item-installed
   callbacks (1321, 1322, 3405) read the list again once they stop for 0.5 s (a collection sends
   one an item; at most 3 s after the first), and the new items' page details (title, preview)
   are asked for together, without Check for updates' once-a-minute limit. Should Steam not send
   them, the window taking the focus (SDL's focus-gained event, on Windows, Linux and macOS)
   reads the subscribed items again and the list when they changed. The launcher listens; it
   never subscribes or unsubscribes.
+
+- **Sync (Update before Play on):** the setting is the player's "the launcher updates my
+  mods", so with it on the launcher also does the game's start-up sync of its Workshop mods
+  itself, from what Steam already has on disk, so the game finds nothing to do and never asks
+  for a restart. It runs when Steam's items or their details are read again, when the setting
+  is turned on, and before Play; never while the game runs, nor for a mod an update is busy
+  with; one log line a change. It decides as the game does (KMod.Steam.UpdateMods,
+  KMod.Manager.Subscribe, Unsubscribe and LoadModDBAndInitialize, build 766861):
+  - subscribed, no entry: once Steam has installed it, Steam's copy is copied whole to
+    `mods/Steam/ID` as KMod.Mod.Install does, and an entry added at the list's end, off, in the
+    shape the game writes (`label` with the platform, ID, the upload's `rtimeUpdated` as
+    `version` and the mod's title; `status` 1, Installed; `enabled`, `enabledForDlc`,
+    `crash_count`, `reinstall_path`). The row is then a normal one: turning it on only sets
+    its `enabledForDlc`, as the game's Mods screen does.
+  - an entry whose `label.version` isn't the upload's, whose kinds of content (ModArchive's
+    port of the game's scan: DLLs, strings, translations, animations, layerable files) differ
+    from Steam's copy's, or whose status is NotInstalled, ReinstallPending or CannotInstall:
+    Steam's copy copied whole over it (the update's install), `label.version` the upload's,
+    Installed; on or off as it was. UninstallPending: the same, turned off (the game
+    uninstalls it, then adds it anew, off).
+  - an entry no subscribed item matches: what KMod.Manager.Unsubscribe does, `mods/Steam/ID`
+    deleted and the entry removed; when the folder can't be deleted, UninstallPending and off.
+  - Local and Dev mods, and Corrupted entries: nothing.
+
+  Steam's copy is used only when Steam says it is installed, not downloading or out of date,
+  and its install is the upload the details name, so a version and its files never disagree;
+  newer uploads stay with Update. A roll back keeps `label.version` and the kinds of content
+  (Roll back refuses another kind), so the game keeps it and so does the sync. With Update
+  before Play off the launcher writes none of this and leaves it all to the game.
 
 - **Update available:** the game's copy (`mods.json`'s `label.version`, the upload time of the
   copy the game unpacked) is older than the Workshop's upload; for a mod without that, Steam's

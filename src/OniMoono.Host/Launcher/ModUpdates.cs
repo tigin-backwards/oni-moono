@@ -33,6 +33,10 @@ namespace OniMoono.Host.Launcher
         public string? Source;
         /// The upload's details, asked for uncached before anything else.
         public WorkshopCheck? Details;
+        /// A Workshop subscription the game hasn't listed yet (ModUpdates.Add): its first copy,
+        /// made from Steam's install once Steam has downloaded it (never the direct path: the
+        /// game takes a mod only from an installed item), with a new mods.json entry, off.
+        public bool New;
         /// Still going: Play's Update before Play waits for these.
         public bool Active => Phase is UpdatePhase.Queued or UpdatePhase.Downloading or UpdatePhase.Installing;
         public bool Ended => !Active;
@@ -44,8 +48,14 @@ namespace OniMoono.Host.Launcher
     {
         bool GameRunning();
         /// Installs `source` (a zip, or a folder) as the item's copy with mods.json's
-        /// label.version `updated`; null on success, else why not.
-        string? Install(ulong id, string source, uint updated);
+        /// label.version `updated`; null on success, else why not. `title`: a new subscription's,
+        /// for the mods.json entry added when there is none (as KMod.Manager.Subscribe adds it).
+        string? Install(ulong id, string source, uint updated, string? title = null);
+        /// A Workshop mod's copy and entry removed as the game's Unsubscribe removes them; null
+        /// on success, else why not.
+        string? Remove(ulong id);
+        /// A Workshop mod turned off in every DLC context; null on success, else why not.
+        string? TurnOff(ulong id);
         /// The launcher's record of the install (OniMoono.Mods.ModRecords): the upload and its
         /// content's hash, from `source`; null on success, else why not.
         string? Record(ulong id, ulong file, uint updated, string source);
@@ -230,13 +240,32 @@ namespace OniMoono.Host.Launcher
         public bool Running => all.Any(u => u.Active);
 
         /// Starts an update (again after an end: Retry); the running one when one runs.
-        public ModUpdate Start(ulong id, string title, long now)
+        public ModUpdate Start(ulong id, string title, long now) => Start(id, title, now, isNew: false);
+
+        /// A new subscription's first copy and mods.json entry (docs/LAUNCHER.md, "Mods"): the
+        /// upload's details, Steam's download (asked for when Steam hasn't started it), then the
+        /// game's copy made from Steam's install as the game makes it, so the game's next start
+        /// finds it current and asks for no restart even when it was turned on.
+        public ModUpdate Add(ulong id, string title, long now) => Start(id, title, now, isNew: true);
+
+        /// A new subscription's add dropped (unsubscribed again, or to start over); true when its
+        /// copy was made.
+        public bool Forget(ulong id, out ModUpdate? dropped)
+        {
+            dropped = Of(id);
+            if (dropped is not { New: true }) return false;
+            all.Remove(dropped);
+            log($"launcher: {dropped.Title} ({id}): its add dropped");
+            return dropped.Phase == UpdatePhase.Updated;
+        }
+
+        ModUpdate Start(ulong id, string title, long now, bool isNew)
         {
             if (Of(id) is { Active: true } running) return running;
             all.RemoveAll(u => u.Id == id);
-            var u = new ModUpdate { Id = id, Title = title, StartedAt = now, ProgressAt = now };
+            var u = new ModUpdate { Id = id, Title = title, StartedAt = now, ProgressAt = now, New = isNew };
             all.Add(u);
-            log($"launcher: updating {title} ({id})");
+            log($"launcher: {(isNew ? "adding" : "updating")} {title} ({id})");
             if (!steam.LoggedOn) return Fail(u, "offline");
             u.Details = new WorkshopCheck(steam, [id], 0, false, now, log);
             Tick(now);
@@ -256,7 +285,13 @@ namespace OniMoono.Host.Launcher
             if (!details.OnWorkshop) { Fail(u, details.Result is 9 or 15 ? LauncherText.T("NOT_ON_WORKSHOP") : LauncherText.T("STEAM_ERROR", details.Result)); return; }
             (u.Updated, u.File, u.FileSize, u.Total) = (details.Updated, details.File, details.FileSize, (ulong)Math.Max(0, details.FileSize));
             var item = steam.Item(id);
-            if (item.Busy) { u.Tries = 1; log($"launcher: {title} ({id}): Steam is downloading it already"); }
+            if (u.New && !item.Busy && !item.Outdated && (item.State & WorkshopItem.Installed) == 0)
+            {
+                // (Subscribed a moment ago: Steam hasn't queued its download yet.)
+                u.Tries = 1;
+                if (!steam.Download(id)) Fail(u, "Steam didn't start its download");
+            }
+            else if (item.Busy) { u.Tries = 1; log($"launcher: {title} ({id}): Steam is downloading it already"); }
             else if (item.Outdated)
             {
                 u.Tries = 1;
@@ -304,6 +339,7 @@ namespace OniMoono.Host.Launcher
                 log($"launcher: {u.Title} ({u.Id}): Steam's install is current");
                 Install(u, item.Folder!, now);
             }
+            else if (u.New) Fail(u, why);
             else
             {
                 log($"launcher: {u.Title} ({u.Id}): {why}; downloading the upload directly");
@@ -315,6 +351,9 @@ namespace OniMoono.Host.Launcher
 
         void Direct(ModUpdate u, long now)
         {
+            // A new subscription waits for Steam's install: the game takes a mod only from one
+            // (KMod.Steam.MakeMod), and one it doesn't take it unsubscribes at its start.
+            if (u.New) { Fail(u, "Steam's download didn't finish"); return; }
             u.Direct = true;
             u.Phase = UpdatePhase.Queued;
             u.StartedAt = u.ProgressAt = now;
@@ -382,9 +421,10 @@ namespace OniMoono.Host.Launcher
                     log($"launcher: {u.Title} ({u.Id}): Steam's file replaced with the upload ({new FileInfo(steamFile).Length} bytes); Steam's install time now reads {after.InstalledAt}, its state {after.State}");
                 }
             }
-            if (game.Install(u.Id, u.Source!, u.Updated) is { } problem) { Fail(u, "couldn't install: " + problem); return; }
+            if (game.Install(u.Id, u.Source!, u.Updated, u.New ? u.Title : null) is { } problem) { Fail(u, "couldn't install: " + problem); return; }
             u.Phase = UpdatePhase.Updated;
-            log($"launcher: {u.Title} ({u.Id}) updated to the upload of {u.Updated} ({(u.Direct ? "downloaded directly" : "Steam's install")})");
+            log(u.New ? $"launcher: {u.Title} ({u.Id}) added from Steam's install of the upload of {u.Updated}"
+                : $"launcher: {u.Title} ({u.Id}) updated to the upload of {u.Updated} ({(u.Direct ? "downloaded directly" : "Steam's install")})");
             // What is installed now, for the out-of-date check and the game's verified-mod-updates.
             if (game.Record(u.Id, u.File, u.Updated, u.Source!) is { } unrecorded) log($"launcher: {u.Title} ({u.Id}): not recorded: {unrecorded}");
             if (u.Direct) try { System.IO.File.Delete(StagedPath(u.Id)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -459,7 +499,8 @@ namespace OniMoono.Host.Launcher
                 bool downloading = (item.State & WorkshopItem.Downloading) != 0;
                 var steamPhase = downloading || done > 0 ? UpdatePhase.Downloading : UpdatePhase.Queued;
                 if (steamPhase != u.Phase) { u.Phase = steamPhase; changed = true; }
-                bool clean = !item.Outdated && !item.Busy;
+                // (A new subscription's: installed too, not only not downloading.)
+                bool clean = !item.Outdated && !item.Busy && (!u.New || (item.State & WorkshopItem.Installed) != 0);
                 if (u.SteamOk && clean) { AfterSteam(u, item, now); changed = true; }
                 else if (now - u.StartedAt > LimitMs(Math.Max(u.Total, item.SizeOnDisk)))
                 {
@@ -530,7 +571,7 @@ namespace OniMoono.Host.Launcher
 
         public bool GameRunning() => running();
 
-        public string? Install(ulong id, string source, uint updated)
+        public string? Install(ulong id, string source, uint updated, string? title = null)
         {
             var mods = Path.Combine(gameSettings, "mods");
             var folder = Path.Combine(mods, "Steam", id.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -566,6 +607,13 @@ namespace OniMoono.Host.Launcher
                     entry.Node["reinstall_path"] = null;
                     list.Write();
                 }
+                else if (title != null)
+                {
+                    // A new subscription: its entry as the game adds one (KMod.Manager.Subscribe,
+                    // at the list's end; KMod.Steam.MakeMod's label with mod.yaml's title), off.
+                    list.Add(NewEntry(id, ModFolder.Title(folder) ?? title, updated));
+                    list.Write();
+                }
                 if (hadFolder) DeleteBestEffort(old);
                 if (mod != null)
                 {
@@ -583,6 +631,83 @@ namespace OniMoono.Host.Launcher
                 try { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); } catch (Exception f) when (f is IOException or UnauthorizedAccessException) { }
                 return e.Message;
             }
+        }
+
+        /// A Steam mod's mods.json entry as the game writes one (KMod.Manager.PersistentData's
+        /// KMod.Mod: label, status, enabled, enabledForDlc, crash_count, reinstall_path), installed
+        /// and off.
+        internal static System.Text.Json.Nodes.JsonObject NewEntry(ulong id, string title, uint updated) => new()
+        {
+            ["label"] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["distribution_platform"] = ModsFile.Steam,
+                ["id"] = id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                ["version"] = (long)updated,
+                ["title"] = title,
+            },
+            ["status"] = 1,
+            ["enabled"] = false,
+            ["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray(),
+            ["crash_count"] = 0,
+            ["reinstall_path"] = null,
+        };
+
+        /// As KMod.Manager.Unsubscribe: turned off, its folder deleted and its entry removed;
+        /// when the folder can't be deleted (a file held), the entry stays UninstallPending (the
+        /// game deletes it at its next start). The launcher's record and history of it go too.
+        public string? Remove(ulong id)
+        {
+            if (running()) return LauncherText.T("GAME_IS_RUNNING");
+            var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            try
+            {
+                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
+                if (list == null) return problem;
+                var folder = Path.Combine(gameSettings, "mods", "Steam", key);
+                string? held = null;
+                try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { held = e.Message; }
+                if (held != null)
+                {
+                    foreach (var e in list.Entries.Where(e => e.Platform == ModsFile.Steam && e.Id == key))
+                    {
+                        e.Node["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray();
+                        e.Node["enabled"] = false;
+                        e.Node["status"] = WorkshopSync.UninstallPending;
+                    }
+                    list.Write();
+                    return held;
+                }
+                if (list.Remove(ModsFile.Steam, key)) list.Write();
+                var history = ModHistory.Read(records);
+                if (history.Remove("Steam/" + key)) ModHistory.Write(records, history);
+                var all = OniMoono.Mods.ModRecords.Read(records);
+                if (all.Remove(id)) OniMoono.Mods.ModRecords.Write(records, all);
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                return e.Message;
+            }
+        }
+
+        /// A mod turned off (every DLC context), as the game leaves one it installed anew.
+        public string? TurnOff(ulong id)
+        {
+            var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            try
+            {
+                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
+                if (list == null) return problem;
+                foreach (var e in list.Entries.Where(e => e.Platform == ModsFile.Steam && e.Id == key))
+                {
+                    e.Node["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray();
+                    e.Node["enabled"] = false;
+                }
+                list.Write();
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
         }
 
         /// The old copy deleted when it can be (a file a running program holds stays until the

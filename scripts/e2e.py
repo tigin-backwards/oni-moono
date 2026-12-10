@@ -617,10 +617,11 @@ def check_spec(spec):
         not isinstance(workshop, dict)
         or not str(workshop.get('id', '')).isdigit()
         or workshop.get('layout', 'folder') not in ('folder', 'zip')
-        or set(workshop) - {'id', 'layout', 'corrupt'}
+        or set(workshop) - {'id', 'layout', 'corrupt', 'launcher'}
         or (workshop.get('corrupt') and workshop.get('layout') != 'zip')
+        or (workshop.get('launcher') and workshop.get('layout', 'folder') != 'folder')
     ):
-        problems.append('`workshop` is {id: WORKSHOP_ID, layout: folder|zip, corrupt: true (a zip only)}')
+        problems.append('`workshop` is {id: WORKSHOP_ID, layout: folder|zip, corrupt: true (a zip only), launcher: true (a folder only)}')
     for key in ('require_log', 'mask_text'):
         if not isinstance(spec.get(key, []), list):
             problems.append(f'`{key}` is a list of regular expressions')
@@ -3596,7 +3597,7 @@ class Player:
                 }
             )
         if self.workshop:
-            entries.append(self.install_workshop_item(self.workshop))
+            entries.append(self.install_workshop_item(self.workshop, mods_dir=mods_dir))
         if self.moono_item:
             item = os.path.join(self.home, 'moono-item')
             moono_test_item(item)
@@ -3619,16 +3620,19 @@ class Player:
                 entries.append(self.install_workshop_item({'id': MOONO_ITEM_ID}, source=item, title='Moono'))
         with open(os.path.join(mods_dir, 'mods.json'), 'w') as f:
             json.dump({'version': 1, 'mod_load_in_progress': False, 'mods': entries}, f)
-        return {e['label']['id']: e['staticID'] for e in entries}
+        return {e['label']['id']: e.get('staticID', e['label']['id']) for e in entries}
 
-    def install_workshop_item(self, workshop, source=None, title=None):
+    def install_workshop_item(self, workshop, source=None, title=None, mods_dir=None):
         """The spec's `workshop` item (or the folder `source`, not gated) as a Steam subscription, for the Steam double's Workshop part
         (tools/SteamStub/ugc.s, `build.sh --dlc --ugc`; both players must load that library): the
         mod (gated and unpacked as `mods` are) laid out under the run home's
         steamapps/workshop/content/457140/ID, as a folder (U60's loose files) or as a legacy zip
         there, truncated to half its size when `corrupt`. The double's environment names the item
         (ONI_STEAMSTUB_UGC_*), and the good zip is what its UGCDownloadToLocation serves. Returns
-        the item's mods.json entry: a Steam label, enabled."""
+        the item's mods.json entry: a Steam label, enabled. With `launcher`, the item as the Moono
+        launcher adds a new subscription (GameModCopy.Install, GameModCopy.NewEntry): Steam's
+        folder copied whole to mods/Steam/ID and the entry in the shape the launcher writes,
+        then turned on as its Mods page turns a mod on (enabledForDlc only)."""
         wid = str(workshop['id'])
         staging = os.path.join(self.home, 'workshop-staging')
         if source is None:
@@ -3657,6 +3661,18 @@ class Player:
                     f.truncate(os.path.getsize(path) // 2)
         title = title or mod_yaml_value(source, 'title') or wid
         self.workshop_env = {'ONI_STEAMSTUB_UGC_ID': wid, 'ONI_STEAMSTUB_UGC_PATH': path, 'ONI_STEAMSTUB_UGC_TITLE': title, 'ONI_STEAMSTUB_UGC_DOWNLOAD': good}
+        if workshop.get('launcher'):
+            shutil.copytree(path, os.path.join(mods_dir, 'Steam', wid))
+            shutil.rmtree(staging, ignore_errors=True)
+            # label.version: the upload's rtimeUpdated, which the double's details leave 0.
+            return {
+                'label': {'distribution_platform': 1, 'id': wid, 'version': 0, 'title': title},
+                'status': 1,
+                'enabled': False,
+                'enabledForDlc': ['', 'EXPANSION1_ID'],
+                'crash_count': 0,
+                'reinstall_path': None,
+            }
         shutil.rmtree(staging, ignore_errors=True)
         # A Steam label's version is the item's lastUpdateTime, which the double's details leave 0.
         return {

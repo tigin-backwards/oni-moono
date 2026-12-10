@@ -1,0 +1,27 @@
+# The Moono launcher's sync of the game's Workshop mods with Update before Play on, here its add
+# of a new subscription (docs/LAUNCHER.md, "Mods", Sync): Steam's install copied whole to mods/Steam/ID and a mods.json entry in the
+# shape the game writes (GameModCopy.NewEntry: the upload's rtimeUpdated as label.version, which
+# the Steam double's details leave 0; Installed), then turned on on the launcher's Mods page. At
+# the main menu the subscription's details arrive and KMod.Manager.Subscribe matches Steam's item
+# to that entry: same version, same content (it scans the copy), Installed, so it keeps the copy
+# and asks for no restart: no MOD EVENTS dialog, no restart event, the mod on and loaded from
+# the copy. (Without the launcher's copy, as in u60-m1-loose-folder, the game asks for a restart.)
+# Ours only: the game's own KMod code decides; ours loads the Steam double's Workshop part
+# (tools/SteamStub/build.sh --dlc --ugc) through QA_U57_STEAM.
+from: main-menu
+workshop: {id: 1960996649, layout: folder, launcher: true}
+expect_log: ['Subscribe to mod Show Building Ranges']
+allowed_signatures: []
+steps:
+  - wait_state:
+      state: {"count:Global.Instance.modManager.mods[*] if .label.id == 1960996649 and .is_subscribed == true": 1}
+      seconds: 180
+  # Report, which opens the dialogs (ConfirmDialogScreen, for a restart and for MOD EVENTS
+  # alike), runs in the same Update as Subscribe: one would be up by now.
+  - expect_ui: {"**/ConfirmDialog": {exists: false}}
+  - expect_state:
+      "count:Global.Instance.modManager.events[*] if .event_type == RestartRequested": 0
+      # (Installed, not ReinstallPending: Subscribe's restart path sets that with a reinstall_path.)
+      "count:Global.Instance.modManager.mods[*] if .label.id == 1960996649 and .status == Installed": 1
+      "count:Global.Instance.modManager.mods[*] if .label.id == 1960996649 and .IsEnabledForActiveDlc() == true": 1
+      "count:Global.Instance.modManager.mods[*] if .label.id == 1960996649 and .file_source.GetType().Name == Directory": 1
