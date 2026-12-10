@@ -488,6 +488,12 @@ namespace OniMoono.Desktop.Vulkan
         /// rest of a frame's uploads their room too.
         public const long RoomMargin = 128_000_000;
 
+        /// AMD's amdvlk drivers (VK_DRIVER_ID_AMD_PROPRIETARY, VK_DRIVER_ID_AMD_OPEN_SOURCE):
+        /// vkCreateDescriptorPool calls abort() when video memory is out rather than returning
+        /// an error (oni-moono-crashes#5, #196), so no pool is made there without room
+        /// (PoolReserve).
+        public bool PoolsAbortWithoutRoom => Identity.DriverId is 1 or 2;
+
         /// Whether every device-local heap is RoomMargin or more under its budget (VMA's figures:
         /// the driver's with VK_EXT_memory_budget, else VMA's estimate). Device thread.
         public bool DeviceLocalRoom()

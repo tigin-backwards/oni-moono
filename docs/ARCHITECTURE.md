@@ -3638,19 +3638,23 @@ Only the work posted for resources differs (`IResourceWork`).
     then sampled black on every other frame, and liquids, gases and solids flickered while zoomed
     out. So textures that do not fit make room by eviction:
     - **When.** Every 30 frames the largest device-local heap's use is checked against its budget
-      (the driver's with `VK_EXT_memory_budget`), and an image that runs out of device memory
-      tries again after an eviction. A GPU within its budget pays one budget query every 30
+      (the driver's with `VK_EXT_memory_budget`) less 128 MB, the room descriptor pools are made
+      in, and an image that runs out of device memory tries again after an eviction. AMD's
+      Windows driver reports a full heap's budget as its use, never less (#196), so a check
+      against the budget alone never fired there. A GPU within its budget pays one budget query every 30
       frames. An integrated GPU's memory is system memory already: only failed allocations
       evict there.
     - **What.** The least recently used textures that no draw, upload or binding used for 120
-      frames (over budget, down to 5 % under it, at most 256 MB at a time), or for 3 frames (a
-      failed allocation, at least 64 MB). Use is the batch stamps textures already carry
+      frames (within 128 MB of the budget or over it, down to 128 MB and 5 % under it, at most
+      256 MB at a time), or for 3 frames (a failed allocation or a descriptor pool needed
+      without room, at least 64 MB). Use is the batch stamps textures already carry
       (`LastUsedBatch`, set where a draw binds the texture; the upload's; the storage's) against
       the batch each of the last 256 frames began with, so nothing is counted per draw. The
       pages of zoom sizes not in use, and off-screen animation batch textures, are such textures.
     - **How.** Their levels are copied into a host buffer by a command buffer of eviction's own,
       submitted ahead of the batch being recorded (which does not use them), and the queue
-      waited for. The texels go into native memory the system may page out (never host-visible
+      waited for. A host buffer that cannot be had is asked for again in quarters, down to one
+      texture at a time. The texels go into native memory the system may page out (never host-visible
       video memory), and the images and views are destroyed.
     - **Back.** A draw that samples an evicted texture makes its image again and copies the
       texels back ahead of the batch's rendering, as an upload, and frees the CPU copy. An upload
@@ -3691,8 +3695,13 @@ Only the work posted for resources differs (`IResourceWork`).
     `vkCreateDescriptorPool` when video memory is out rather than returning an error
     (oni-moono-crashes#5). The frames' and the descriptor cache's first pools are made with the
     device, each with a spare; a pool that fills takes the spare, and spares are made again at a
-    present only while every device-local heap is 128 MB or more under its budget. VMA already
-    frees an empty block when its heap is over budget, so no release of empty blocks is added.
+    present only while every device-local heap is 128 MB or more under its budget. A pool needed
+    with no spare left and no such room first evicts idle textures; the descriptor cache first
+    frees its sets that no frame in flight names (unused for 3 frames). On AMD's drivers, with
+    still no room, no pool is made (#196: the spare was gone and the next pool aborted): the draw
+    is left out, as one whose texture could not be made is, and the log says so once. Other
+    drivers make the pool and return an error if it fails. VMA already frees an empty block when
+    its heap is over budget, so no release of empty blocks is added.
   - **Batches.** A frame is submitted in batches: at present, and when the main thread needs a
     result. `ReadPixels` is one: it then waits for the queue, a band of about a million pixels at a
     time.

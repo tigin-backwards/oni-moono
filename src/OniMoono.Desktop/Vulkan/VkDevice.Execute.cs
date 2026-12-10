@@ -440,7 +440,8 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// Pipeline and descriptors for a draw; false when the draw cannot be made (a pipeline
-        /// the driver refused, logged once per program by VkPipelines).
+        /// the driver refused, logged once per program by VkPipelines; no descriptor set to be
+        /// had with video memory out, NoSetForDraw).
         bool Bind(ProgramInputs r, VkProgram program, long layoutKey, MeshLayout layout, VkPrimitiveTopology topology)
         {
             var key = new VkPipelineKey(program, r.State, layoutKey, topology, targetFormats);
@@ -455,9 +456,23 @@ namespace OniMoono.Desktop.Vulkan
                 pipelineBinds++;
             }
             if (frames.Profile != null) passProgram ??= program.Name;
-            var textureSet = BindTextures(r, program, cb);
-            BindUniforms(r, program, cb, textureSet);
+            if (!BindTextures(r, program, cb, out var textureSet) || !BindUniforms(r, program, cb, textureSet)) return NoSetForDraw();
             return true;
+        }
+
+        bool noSetLogged;
+
+        /// A draw left out: its descriptor set could not be had, the pools full and no pool made
+        /// without room in video memory (PoolReserve, #196). Logged once. Always false.
+        bool NoSetForDraw()
+        {
+            skippedDraws++;
+            if (!noSetLogged)
+            {
+                noSetLogged = true;
+                OniMoono.Engine.EngineLog.Engine($"vulkan: no room in video memory for a descriptor pool, even after eviction; draws that need a new descriptor set are skipped until there is ({HeapUsage()})");
+            }
+            return false;
         }
 
         /// Verify mode: the pipeline the lookup gave against the one kept for the key (the
@@ -559,12 +574,14 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// Set 0: each binding's texture, its sampler, or an empty storage buffer; pushed, or
-        /// a set kept by the descriptor cache, returned for BindUniforms to bind with set 1.
-        VkDescriptorSet BindTextures(ProgramInputs r, VkProgram program, CommandBuffer cb)
+        /// a set kept by the descriptor cache, given for BindUniforms to bind with set 1. False
+        /// when the cache could give no set (no pool to be had).
+        bool BindTextures(ProgramInputs r, VkProgram program, CommandBuffer cb, out VkDescriptorSet set)
         {
+            set = default;
             var slots = program.Slots;
             int n = slots.Length;
-            if (n == 0) return default;
+            if (n == 0) return true;
             var source = new DrawTextures(this, r);
             var storage = new VkDescriptorBufferInfo { Buffer = emptyStorage.Buffer, Offset = default, Range = (Brutal.ByteSize64)emptyStorage.Size };
             if (program.Push && !VkDrawAlternation.Before(VkDrawAlternation.PushWrites))
@@ -574,7 +591,7 @@ namespace OniMoono.Desktop.Vulkan
                 VkTextureSet.Infos(ref source, slots, defaultSampler, storage, data);
                 vk.Device.PInvoke.vkCmdPushDescriptorSetWithTemplateKHR.Invoke(cb.Handle, program.PushTemplate, program.Layout, 0, data);
                 if (VkDrawVerify.On) VerifyTextureSet(r, program, default, storage, data);
-                return default;
+                return true;
             }
             if (program.Push)
             {
@@ -584,25 +601,28 @@ namespace OniMoono.Desktop.Vulkan
                 VkTextureSet.Writes(ref source, slots, defaultSampler, storage, default, writes, bufferInfos, imageInfos);
                 vk.Device.PInvoke.vkCmdPushDescriptorSetKHR.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, n, writes);
                 if (VkDrawVerify.On) VerifyTextureSet(r, program, default, storage);
-                return default;
+                return true;
             }
             // A set naming the same descriptors is bound again; else one is made and kept.
-            var set = VkDrawAlternation.Before(VkDrawAlternation.WritesFirst)
+            set = VkDrawAlternation.Before(VkDrawAlternation.WritesFirst)
                 ? descriptorCache.SetForWritesFirst(program, ref source, defaultSampler, storage, presented)
                 : descriptorCache.SetFor(program, ref source, defaultSampler, storage, presented);
+            if (set.IsNull()) return false;
             if (VkDrawVerify.On) VerifyTextureSet(r, program, set, storage);
-            if (program.Uniforms.Length == 0) vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, 1, &set, 0, null);
-            return set;
+            var bound = set;
+            if (program.Uniforms.Length == 0) vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, 1, &bound, 0, null);
+            return true;
         }
 
         /// Set 1: the draw's constant buffers, written together to the uniform stream and
         /// bound by dynamic offsets into the program's set for that buffer; with set 0 in the
-        /// same call when the descriptor cache gave one (`textureSet`).
-        void BindUniforms(ProgramInputs r, VkProgram program, CommandBuffer cb, VkDescriptorSet textureSet)
+        /// same call when the descriptor cache gave one (`textureSet`). False when set 1 could
+        /// not be had (no pool to be had).
+        bool BindUniforms(ProgramInputs r, VkProgram program, CommandBuffer cb, VkDescriptorSet textureSet)
         {
             var uniforms = program.Uniforms;
             int n = uniforms.Length;
-            if (n == 0) return;
+            if (n == 0) return true;
             long align = frames.UniformAlignment;
             Span<long> starts = stackalloc long[n];
             long total = 0;
@@ -626,6 +646,7 @@ namespace OniMoono.Desktop.Vulkan
             if (program.DynamicUniforms)
             {
                 sets[1] = programs.UniformSet(program, buffer);
+                if (sets[1].IsNull()) return false;
                 var dynamicOffsets = stackalloc int[n];
                 for (int i = 0; i < n; i++) dynamicOffsets[i] = (int)(offset + starts[i]);
                 vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, both ? 0 : 1, both ? 2 : 1, both ? sets : sets + 1, n, dynamicOffsets);
@@ -633,9 +654,11 @@ namespace OniMoono.Desktop.Vulkan
             else
             {
                 sets[1] = frames.AllocateSet(program.UniformSet);
+                if (sets[1].IsNull()) return false;
                 programs.Write(program, sets[1], buffer, offset, VkDescriptorType.UniformBuffer, starts);
                 vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, both ? 0 : 1, both ? 2 : 1, both ? sets : sets + 1, 0, null);
             }
+            return true;
         }
 
         void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)

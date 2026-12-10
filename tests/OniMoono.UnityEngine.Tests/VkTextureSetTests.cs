@@ -47,10 +47,21 @@ namespace OniMoono.Tests
             public readonly List<nint> Freed = new();
             public int Allocated;
 
-            public (VkDescriptorPool Pool, VkDescriptorSet Set) Allocate(VkDescriptorSetLayout layout)
+            /// Sets the pools hold before they are full (no new pool to be had); unlimited when
+            /// negative. A freed set gives its room back.
+            public int Room = -1;
+
+            public bool TryAllocate(VkDescriptorSetLayout layout, out (VkDescriptorPool Pool, VkDescriptorSet Set) made)
             {
+                if (Room == 0)
+                {
+                    made = default;
+                    return false;
+                }
+                if (Room > 0) Room--;
                 Allocated++;
-                return (new VkDescriptorPool((nint)7), new VkDescriptorSet((nint)next++));
+                made = (new VkDescriptorPool((nint)7), new VkDescriptorSet((nint)next++));
+                return true;
             }
 
             public void Write(VkWriteDescriptorSet* writes, int count)
@@ -60,7 +71,11 @@ namespace OniMoono.Tests
                 Writes.Add(copy);
             }
 
-            public void Free(VkDescriptorPool pool, VkDescriptorSet set) => Freed.Add((nint)set.VkHandle);
+            public void Free(VkDescriptorPool pool, VkDescriptorSet set)
+            {
+                Freed.Add((nint)set.VkHandle);
+                if (Room >= 0) Room++;
+            }
 
             public void Dispose() { }
         }
@@ -267,6 +282,36 @@ namespace OniMoono.Tests
             Assert.Equal(before + 1, sets.Allocated);
             // The storage buffer is the device's one empty buffer, written as given.
             Assert.Contains(sets.Writes[0], w => w.Kind == VkDescriptorType.StorageBuffer && w.Buffer == (nint)Storage.Buffer.VkHandle && w.Range.Equals((Brutal.ByteSize64)256));
+        }
+
+        /// #196: the pools full and no pool to be had (no room in video memory on a driver that
+        /// aborts without it): the sets no frame in flight names are freed early to make room;
+        /// with none such, no set (the draw is left out) and nothing written.
+        [Fact]
+        public void FullPoolsFreeSetsNoFrameInFlightNamesOrGiveNoSet()
+        {
+            var program = Program();
+            var sets = new FakeSets { Room = 2 };
+            var cache = new VkDescriptorCache(sets);
+            Textures a = Draw(), b = Draw(), c = Draw(), d = Draw();
+            var setA = SetFor(cache, program, a, 10);
+            SetFor(cache, program, b, 12);
+            Assert.Equal(0, sets.Room);
+            // At frame 13 B's set may be in flight, A's (frame 10, older than InFlightAge) not.
+            Assert.Equal(3, VkDescriptorCache.InFlightAge);
+            int writes = sets.Writes.Count;
+            var setC = SetFor(cache, program, c, 14);
+            Assert.False(setC.IsNull());
+            Assert.Equal([(nint)setA.VkHandle], sets.Freed);
+            Assert.Equal(1, cache.ReleasedEarly);
+            Assert.Equal(writes + 1, sets.Writes.Count);
+            // Every kept set used within InFlightAge frames: none to free, no set, no write.
+            var setD = SetFor(cache, program, d, 15);
+            Assert.True(setD.IsNull());
+            Assert.Equal(writes + 1, sets.Writes.Count);
+            Assert.Single(sets.Freed);
+            // The draw is tried again later, the others' sets by then idle.
+            Assert.False(SetFor(cache, program, d, 30).IsNull());
         }
 
         [Fact]

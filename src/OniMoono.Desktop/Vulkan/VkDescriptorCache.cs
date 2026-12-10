@@ -152,7 +152,9 @@ namespace OniMoono.Desktop.Vulkan
     /// fakes).
     internal unsafe interface IDescriptorSets : IDisposable
     {
-        (VkDescriptorPool Pool, VkDescriptorSet Set) Allocate(VkDescriptorSetLayout layout);
+        /// A set from a pool with room; false when there is none and none could be made
+        /// (PoolReserve: no video memory to make one safely).
+        bool TryAllocate(VkDescriptorSetLayout layout, out (VkDescriptorPool Pool, VkDescriptorSet Set) made);
         void Write(VkWriteDescriptorSet* writes, int count);
         void Free(VkDescriptorPool pool, VkDescriptorSet set);
     }
@@ -182,6 +184,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The program's set 0 for a draw: the set already naming the draw's descriptors, found
         /// by their identities alone (no write is built), or a new set, written and kept.
+        /// A null set when no set could be had (Add).
         public VkDescriptorSet SetFor<T>(VkProgram program, ref T source, VkSampler defaultSampler, in VkDescriptorBufferInfo storage, long frame)
             where T : struct, ITextureSlots
         {
@@ -191,6 +194,7 @@ namespace OniMoono.Desktop.Vulkan
             VkTextureSet.Identities(ref source, slots, defaultSampler, ids);
             if (TryGet(program, ids, frame, out var set)) return set;
             set = Add(program, ids, frame);
+            if (set.IsNull()) return set;
             var writes = stackalloc VkWriteDescriptorSet[n];
             var bufferInfos = stackalloc VkDescriptorBufferInfo[n];
             var imageInfos = stackalloc VkDescriptorImageInfo[n];
@@ -213,6 +217,7 @@ namespace OniMoono.Desktop.Vulkan
             VkTextureSet.Writes(ref source, slots, defaultSampler, storage, default, writes, bufferInfos, imageInfos, ids);
             if (TryGet(program, ids, frame, out var set)) return set;
             set = Add(program, ids, frame);
+            if (set.IsNull()) return set;
             for (int i = 0; i < n; i++) writes[i].DstSet = set;
             sets.Write(writes, n);
             return set;
@@ -239,10 +244,26 @@ namespace OniMoono.Desktop.Vulkan
             return found;
         }
 
+        /// Frames after which a set no longer used is named by no command still to run: the
+        /// frames in flight and the one being recorded.
+        public const int InFlightAge = VkFrames.InFlight + 1;
+
+        /// Sets released early, the pools full and no new pool to be had (diagnostics, tests).
+        public long ReleasedEarly;
+
         /// A new set for the program, remembered for these identities; the caller writes it.
+        /// With every pool full and no new pool to be had, the sets no command in flight names
+        /// (unused for InFlightAge frames) are freed and the allocation tried once more; a null
+        /// set when even that finds no room (the caller leaves the draw out).
         public VkDescriptorSet Add(VkProgram program, ReadOnlySpan<long> ids, long frame)
         {
-            var made = sets.Allocate(program.TextureSet);
+            if (!sets.TryAllocate(program.TextureSet, out var made))
+            {
+                int before = table.Count;
+                table.Sweep(frame - InFlightAge, Free);
+                ReleasedEarly += before - table.Count;
+                if (!sets.TryAllocate(program.TextureSet, out made)) return default;
+            }
             Made++;
             table.Add(program, ids, made, frame, out program.LastTextureSet);
             return made.Set;
@@ -250,6 +271,15 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The pools' spares made again while video memory has room (a frame's end).
         public void TopUp() => (sets as VkDescriptorPools)?.TopUp();
+
+        /// Asked for room in video memory before a pool is made at need (PoolReserve.Relieve).
+        public Action Relieve
+        {
+            set
+            {
+                if (sets is VkDescriptorPools pools) pools.Relieve = value;
+            }
+        }
 
         /// Frees the sets unused for MaxAge frames (checked every MaxAge frames).
         public void Sweep(long frame)
@@ -283,7 +313,7 @@ namespace OniMoono.Desktop.Vulkan
             pools.Add(MakePool());
             try
             {
-                reserve = new PoolReserve<VkDescriptorPool>(MakePool, vk.DeviceLocalRoom, 1);
+                reserve = new PoolReserve<VkDescriptorPool>(MakePool, vk.DeviceLocalRoom, 1, vk.PoolsAbortWithoutRoom);
             }
             catch
             {
@@ -311,12 +341,26 @@ namespace OniMoono.Desktop.Vulkan
         /// Spares taken since are made again while video memory has room (a frame's end).
         public void TopUp() => reserve.TopUp();
 
-        public (VkDescriptorPool Pool, VkDescriptorSet Set) Allocate(VkDescriptorSetLayout layout)
+        /// Asked for room in video memory before a pool is made at need (PoolReserve.Relieve).
+        public Action Relieve
+        {
+            set => reserve.Relieve = value;
+        }
+
+        public bool TryAllocate(VkDescriptorSetLayout layout, out (VkDescriptorPool Pool, VkDescriptorSet Set) made)
         {
             VkDescriptorSet set = default;
             for (bool full = false; ; full = true)
             {
-                if (full) pools.Add(reserve.Take());
+                if (full)
+                {
+                    if (!reserve.TryTake(out var pool))
+                    {
+                        made = default;
+                        return false;
+                    }
+                    pools.Add(pool);
+                }
                 var info = new VkDescriptorSetAllocateInfo { DescriptorPool = pools[^1], DescriptorSetCount = 1, SetLayouts = &layout };
                 var r = vk.Device.PInvoke.vkAllocateDescriptorSets.Invoke(vk.Device.Handle, &info, &set);
                 if (r == VkResult.Success) break;
@@ -335,7 +379,8 @@ namespace OniMoono.Desktop.Vulkan
                 }
                 if (placed) break;
             }
-            return (pools[^1], set);
+            made = (pools[^1], set);
+            return true;
         }
 
         public void Write(VkWriteDescriptorSet* writes, int count) =>

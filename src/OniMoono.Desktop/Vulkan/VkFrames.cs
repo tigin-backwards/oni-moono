@@ -157,7 +157,7 @@ namespace OniMoono.Desktop.Vulkan
                 // amdvlk aborts in vkCreateDescriptorPool when video memory is out.
                 s.DescriptorPools.Add(MakeDescriptorPool());
             }
-            descriptorPools = new PoolReserve<VkDescriptorPool>(MakeDescriptorPool, vk.DeviceLocalRoom, 1);
+            descriptorPools = new PoolReserve<VkDescriptorPool>(MakeDescriptorPool, vk.DeviceLocalRoom, 1, vk.PoolsAbortWithoutRoom);
             if (timestamps && GlGpuProfile.Enabled) Profile = new VkGpuProfile(vk, InFlight, timestampPeriodNs, 64);
         }
 
@@ -545,13 +545,24 @@ namespace OniMoono.Desktop.Vulkan
         /// room (a frame's end; PoolReserve).
         public void TopUpPools() => descriptorPools.TopUp();
 
-        /// A descriptor set from the frame's pools (sets not pushed, or not kept).
+        /// Asked for room in video memory before a pool is made at need (PoolReserve.Relieve).
+        public Action RelievePools
+        {
+            set => descriptorPools.Relieve = value;
+        }
+
+        /// A descriptor set from the frame's pools (sets not pushed, or not kept); a null set
+        /// when the pools are full and no pool could be made (PoolReserve.TryTake).
         public VkDescriptorSet AllocateSet(VkDescriptorSetLayout layout)
         {
             var s = Current;
             while (true)
             {
-                if (s.DescriptorPoolIndex >= s.DescriptorPools.Count) s.DescriptorPools.Add(descriptorPools.Take());
+                if (s.DescriptorPoolIndex >= s.DescriptorPools.Count)
+                {
+                    if (!descriptorPools.TryTake(out var made)) return default;
+                    s.DescriptorPools.Add(made);
+                }
                 var pool = s.DescriptorPools[s.DescriptorPoolIndex];
                 VkDescriptorSet set = default;
                 var info = new VkDescriptorSetAllocateInfo { DescriptorPool = pool, DescriptorSetCount = 1, SetLayouts = &layout };

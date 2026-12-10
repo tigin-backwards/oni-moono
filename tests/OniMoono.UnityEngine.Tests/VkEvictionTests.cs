@@ -64,6 +64,18 @@ namespace OniMoono.Tests
             Assert.Equal(200, VkEvictionPlan.OverBudget(3600, 3000, 200));
         }
 
+        /// #196: AMD's Windows driver reports a full heap's budget as its use (7106 MB of 7106
+        /// MB): with a margin, a heap at its budget, or within the margin of it, frees down to
+        /// the margin and 5 % under it.
+        [Fact]
+        public void WithAMarginAHeapAtItsBudgetFreesDownToTheMarginUnderIt()
+        {
+            Assert.Equal(0, VkEvictionPlan.OverBudget(2800, 3000, 1000, 200));
+            Assert.Equal(200 + 150, VkEvictionPlan.OverBudget(3000, 3000, 1000, 200));
+            Assert.Equal(100 + 150, VkEvictionPlan.OverBudget(2900, 3000, 1000, 200));
+            Assert.Equal(256, VkEvictionPlan.OverBudget(7106, 7106, 256, 128));
+        }
+
         [Fact]
         public void ACopyPacksEachLevelAtA16ByteBoundary()
         {
