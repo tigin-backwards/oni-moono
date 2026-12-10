@@ -39,9 +39,9 @@ namespace OniMoono.GameTweaks
 
         static System.Action<float, float> constrained;
         static MethodInfo worldConstraint;
-        static Game boundsGame;
-        static bool predictVanillaBounds;
-        static int originalBoundsFrame = -1;
+        static int boundsPatches = -1;
+        static bool foreignBounds, probing;
+        static int originalBoundsFrame = -1, calledBoundsFrame = -1;
         static Vector3? beforeBounds;
         static int clippedFrame;
         static Vector2 clipCorrection;
@@ -505,6 +505,8 @@ namespace OniMoono.GameTweaks
         // Drag release and held-key movement belong to input, independently of the clamp.
         static void BeforeBounds(CameraController __instance)
         {
+            if (probing) return;
+            calledBoundsFrame = Time.frameCount;
             AccountForHeldPan(__instance);
             // ONI ends panning on button-up before its next Update can apply the final mouse delta.
             if (takeRelease() is Vector2 end && Ready(__instance, out _) && !__instance.isTargetPosSet)
@@ -543,6 +545,7 @@ namespace OniMoono.GameTweaks
 
         static void AfterBounds(CameraController __instance, bool __runOriginal)
         {
+            if (probing) return;
             originalBoundsFrame = __runOriginal ? Time.frameCount : -1;
             if (beforeBounds is not Vector3 before) return;
             Vector3 after = __instance.transform.position;
@@ -748,6 +751,52 @@ namespace OniMoono.GameTweaks
         static readonly AccessTools.FieldRef<CameraController, float> overrideSpeed = AccessTools.FieldRefAccess<CameraController, float>("overrideZoomSpeed");
         static readonly AccessTools.FieldRef<CameraController, int> cinemaSpeed = AccessTools.FieldRefAccess<CameraController, int>("cinemaZoomSpeed");
 
+        /// The limits ConstrainToWorld keeps the camera in this frame (AsyncCameraBounds), or
+        /// none when it didn't run. ONI's own: the active world's bounds. Patched by another
+        /// mod (checked whenever the method's patches change): measured by probing the patched
+        /// method at the current size; BeforeBounds and AfterBounds stand aside meanwhile.
+        static Vector4 Limits(CameraController c, Camera cam, WorldContainer world)
+        {
+            var info = Harmony.GetPatchInfo(worldConstraint);
+            int patches = info == null ? 0 : info.Prefixes.Count + info.Postfixes.Count + info.Transpilers.Count +
+                info.Finalizers.Count + info.InnerPrefixes.Count + info.InnerPostfixes.Count;
+            if (patches != boundsPatches)
+            {
+                boundsPatches = patches;
+                foreignBounds = ForeignPatches.Find(worldConstraint) != null;
+            }
+            int frame = Time.frameCount;
+            if (!foreignBounds)
+                return c.FreeCameraEnabled || originalBoundsFrame != frame ? default :
+                    AsyncCameraBounds.World(world.minimumBounds * Grid.CellSizeInMeters, world.maximumBounds * Grid.CellSizeInMeters);
+            if (calledBoundsFrame != frame) return default;
+            var t = c.transform;
+            Vector3 saved = t.position;
+            probing = true;
+            try
+            {
+                return AsyncCameraBounds.Probe(at =>
+                {
+                    t.position = new Vector3(at.x, at.y, saved.z);
+                    worldConstraint.Invoke(c, null);
+                    return t.position;
+                }, saved, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height));
+            }
+            catch (TargetInvocationException e)
+            {
+                // A patched clamp that can't be probed: off, as for the other methods.
+                off = true;
+                OffReason = $"{ForeignPatches.Find(worldConstraint)}, and probing its limits threw {e.InnerException?.GetType().Name}";
+                standDown(OffReason);
+                return default;
+            }
+            finally
+            {
+                t.position = saved;
+                probing = false;
+            }
+        }
+
         static int Overlay() => OverlayScreen.Instance == null ? 0 : OverlayScreen.Instance.GetMode().GetHashCode();
 
         public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool) Read()
@@ -779,17 +828,7 @@ namespace OniMoono.GameTweaks
             bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled);
             // NormalCamUpdate adds keyPanningSpeed * size / 20 for each 1/60 s of input.
             var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, 3f * c.keyPanningSpeed * cam.orthographicSize) : default;
-            // Predict the vanilla constraint only when ONI owns it. A mod can replace the
-            // clamp or change its result; the sampled game pose then supplies the actual limit.
-            // Inspect patch ownership once per colony, after the mods have installed their hooks.
-            if (!ReferenceEquals(boundsGame, Game.Instance))
-            {
-                boundsGame = Game.Instance;
-                predictVanillaBounds = ForeignPatches.Find(worldConstraint) == null;
-            }
-            var limits = c.FreeCameraEnabled || !predictVanillaBounds || originalBoundsFrame != Time.frameCount
-                ? default : new Vector4(world.minimumBounds.x, world.minimumBounds.y,
-                world.maximumBounds.x - world.minimumBounds.x, world.maximumBounds.y - world.minimumBounds.y) * Grid.CellSizeInMeters;
+            var limits = Limits(c, cam, world);
             return (Game.Instance.GetInstanceID(), world.id, Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
                 c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
