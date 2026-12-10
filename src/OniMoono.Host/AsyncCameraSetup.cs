@@ -10,14 +10,27 @@ namespace OniMoono.Host
     /// asked for and the renderer runs it. Off, the engine's AsyncCamera stays closed.
     internal static class AsyncCameraSetup
     {
+        /// Its patches are in (the Tweaks screen's mod overlaps list them).
+        public static bool Installed { get; private set; }
+
         public static void Install()
         {
             if (!AsyncCamera.Requested) return;
-            if (!TweakInstall.Guarded(GameTweakNames.AsyncCamera, Bind, () => GameTweaks.GameTweaks.TypedAssembly))
+            if (!AsyncCamera.Supported)
+            {
+                OniMoono.Engine.EngineLog.Engine("async camera: off (it needs Vulkan on Linux, Vulkan with DXGI on Windows, or Metal on macOS)");
+                return;
+            }
+            Installed = TweakInstall.Guarded(GameTweakNames.AsyncCamera, Bind, () => GameTweaks.GameTweaks.TypedAssembly);
+            if (!Installed)
+            {
                 AsyncCamera.ReadScene = null;
+                AsyncCamera.Supported = false;
+            }
         }
 
-        static void Bind(Harmony harmony)
+        /// Also the check tool's install of it (TweakCheckTool.Installs), as with --async-camera on.
+        internal static void Bind(Harmony harmony)
         {
             var type = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.AsyncCameraView", true)!;
             var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool)>>();
@@ -50,9 +63,9 @@ namespace OniMoono.Host
                     new(flight.x, flight.y, flight.z), flight.w, sampleTime, AsyncCamera.ReleaseSequence, pan,
                     new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan());
             };
-            type.GetMethod("Install")!.Invoke(null, [harmony, (Action<bool>)AsyncCamera.NativeProjection, (Action<float, float>)AsyncCamera.ConstrainGrip, (Func<UnityEngine.Vector2?>)AsyncCamera.TakeRelease, (Action)AsyncCamera.AcceptRelease,
-                (Func<bool>)(() => AsyncCamera.NeedsBackground), (Func<bool, float>)(colours => AsyncCamera.Open &&
-                    AsyncCamera.NativeView != null ? AsyncCamera.PlanGuard(AsyncCamera.ReadScene(), colours) : 0),
+            type.GetMethod("Install")!.Invoke(null, [harmony, (Action<string>)AsyncCamera.StandDown, (Action<bool>)AsyncCamera.NativeProjection, (Action<float, float>)AsyncCamera.ConstrainGrip, (Func<UnityEngine.Vector2?>)AsyncCamera.TakeRelease, (Action)AsyncCamera.AcceptRelease,
+                (Func<bool>)(() => AsyncCamera.NeedsBackground), (Func<bool, float>)(colors => AsyncCamera.Open &&
+                    AsyncCamera.NativeView != null ? AsyncCamera.PlanGuard(AsyncCamera.ReadScene(), colors) : 0),
                 AsyncCamera.GuardMargin, (Func<bool>)(() => AsyncCamera.SeparateBorder),
                 (Action<UnityEngine.MaterialPropertyBlock, bool, bool>)((block, first, orbital) =>
                     block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan]);

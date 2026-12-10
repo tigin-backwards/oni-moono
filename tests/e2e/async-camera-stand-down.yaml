@@ -1,0 +1,25 @@
+# The async camera (docs/tweaks/async-camera.md) turns itself off for another owner's transpiler
+# on a method it rewrites. Ours only, on Vulkan, with it on:
+#   E2E_PLAYER_ARGS='--renderer vulkan --async-camera on' scripts/e2e.py --player ours async-camera-stand-down
+#
+# Our test mod (tools/OverlapTestMod, ONI_OVERLAP_TEST_CAMERA=transpiler) patches World.LateUpdate
+# with a transpiler that runs before the async camera's and sends its timelapse check through the
+# mod (CameraTest.Capturing). The mod loads after the async camera installed: Harmony runs both
+# transpilers again, the async camera's finds no call left to rewrite and leaves the body as the
+# mod made it. At its next read of the scene the async camera finds the mod's patch, logs it once
+# and turns itself off; the mod's call runs every frame, and panning still works.
+from: early-base
+test_mods: [OverlapTestMod]
+env: {ONI_OVERLAP_TEST_CAMERA: transpiler}
+expect_log: ['async camera: off \(.* patches World\.LateUpdate\)']
+allowed_signatures: []
+steps:
+  - run: {seconds: 3, speed: 1}
+  - expect_state:
+      "type:OniMoono.GameTweaks.AsyncCameraView::OffReason": {contains: "patches World.LateUpdate"}
+      "type:OverlapTestMod.CameraTest::Calls": "> 30"
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": {save_as: x0}}
+  - key: {code: D, down: true}
+  - wait_state: {state: {"CameraController.Instance.baseCamera.transform.position.x": ">= x0 + 3"}, seconds: 30}
+  - key: {code: D, up: true}
+  - shot: {name: panned}

@@ -128,7 +128,7 @@ namespace OniMoono.Host
                 TweakRewrites.Prepare();
                 Func<System.Reflection.MethodBase, string?> rewritten = TweakRewrites.RewrittenBy;
                 GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.ModOverlaps", throwOnError: true)!.GetMethod("Install")!
-                    .Invoke(null, [effective.EnabledTweaks.Where(GameTweaks.GameTweaks.Available).ToArray(), rewritten,
+                    .Invoke(null, [effective.EnabledTweaks.Where(GameTweaks.GameTweaks.Available).Concat(AsyncCameraSetup.Installed ? [GameTweaks.GameTweakNames.AsyncCamera] : []).ToArray(), rewritten,
                         CompactNavLinks.reviewed.Select(r => r.Target).ToArray(), CompactNavLinks.reviewed.Select(r => r.Transpiler).ToArray()]);
             }
             catch (Exception e)

@@ -12,6 +12,8 @@ namespace OverlapTestMod
     /// - a postfix on Sublimates.OnSpawn (fast-sublimation patches it): low;
     /// - a postfix on StateMachineController.GetSMI(Type): fast-smi-lookups steps aside for it.
     ///
+    /// With ONI_OVERLAP_TEST_CAMERA=transpiler, a transpiler on World.LateUpdate (CameraTest).
+    ///
     /// With ONI_OVERLAP_TEST_ANIM, for fast-anim-events (tests/e2e/fast-anim-events-*.yaml):
     /// - `prefix`: a prefix returning true on AnimEventManager's three-argument Update, as ONI
     ///   Multiplayer's asteroid freeze patches it: the tweak stands down, and the prefix runs
@@ -36,6 +38,9 @@ namespace OverlapTestMod
                     postfix: new HarmonyMethod(typeof(Swap), nameof(Swap.After)));
                 harmony.Patch(AccessTools.Method(typeof(AnimEvent), nameof(AnimEvent.Play)), postfix: new HarmonyMethod(typeof(Swap), nameof(Swap.During)));
             }
+            if (Environment.GetEnvironmentVariable("ONI_OVERLAP_TEST_CAMERA") == "transpiler")
+                harmony.Patch(AccessTools.Method(typeof(World), "LateUpdate"),
+                    transpiler: new HarmonyMethod(typeof(CameraTest), nameof(CameraTest.Reroute)) { priority = Priority.First });
             var self = typeof(Mod);
             harmony.Patch(AccessTools.Method(typeof(JobManager), nameof(JobManager.Run)), transpiler: new HarmonyMethod(self, nameof(Same)));
             harmony.Patch(AccessTools.Method(typeof(KBatchedAnimUpdater), "CleanUp"), prefix: new HarmonyMethod(self, nameof(Go)));
@@ -57,6 +62,33 @@ namespace OverlapTestMod
         {
             LoopCalls++;
             return true;
+        }
+    }
+
+    /// ONI_OVERLAP_TEST_CAMERA=transpiler, for the async camera (tests/e2e/async-camera-stand-down.yaml):
+    /// a transpiler on World.LateUpdate, run before the async camera's (Priority.First), that sends
+    /// its GameUtil.IsCapturingTimeLapse call through Capturing, which counts the calls and asks
+    /// the game. The async camera finds no call of its own to rewrite there: its transpiler must
+    /// leave the method as it is (the mod's patch goes in) and the async camera turn itself off.
+    public static class CameraTest
+    {
+        public static long Calls;
+
+        public static bool Capturing()
+        {
+            Calls++;
+            return GameUtil.IsCapturingTimeLapse();
+        }
+
+        internal static IEnumerable<CodeInstruction> Reroute(IEnumerable<CodeInstruction> instructions)
+        {
+            var from = AccessTools.Method(typeof(GameUtil), nameof(GameUtil.IsCapturingTimeLapse));
+            var to = AccessTools.Method(typeof(CameraTest), nameof(Capturing));
+            foreach (var i in instructions)
+            {
+                if (i.Calls(from)) i.operand = to;
+                yield return i;
+            }
         }
     }
 

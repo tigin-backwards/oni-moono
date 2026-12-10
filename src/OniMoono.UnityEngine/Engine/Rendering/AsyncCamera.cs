@@ -296,6 +296,14 @@ namespace OniMoono.Engine.Rendering
 
         public static bool Requested;
         public static Func<Scene> ReadScene;
+
+        /// Off for the rest of the session (a mod patches what it relies on): logged once.
+        public static void StandDown(string why)
+        {
+            if (!Supported) return;
+            Supported = false;
+            EngineLog.Engine($"async camera: off ({why})");
+        }
         public static volatile bool Supported;
         public static bool Open => Supported && inColony;
         static volatile bool inColony;

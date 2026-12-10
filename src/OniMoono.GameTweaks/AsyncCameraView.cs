@@ -14,16 +14,16 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Prefix, "System.Void CameraController::OnKeyUp(KButtonEvent)")]
     [GameMember(GameUse.Postfix, "System.Boolean KAnimBatch::Register(KAnimConverter/IAnimConverter)")]
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void LightBufferCompositor::OnRenderImage(UnityEngine.RenderTexture,UnityEngine.RenderTexture)")]
-    [GameMember(GameUse.Transpiler, "System.Single EasingAnimations::GetEasing(System.Single)", "d4f4aaffd1761738 win-766861", Rewrites = 3)]
+    [GameMember(GameUse.Transpiler, "System.Single EasingAnimations::GetEasing(System.Single)", "d4f4aaffd1761738 linux-766861 win-766861", Rewrites = 3)]
     [GameMember(GameUse.Uses, "System.Single EasingAnimations/AnimationScales::currentScale")]
     [GameMember(GameUse.Uses, "System.Single EasingAnimations/AnimationScales::startScale")]
-    [GameMember(GameUse.Transpiler, "System.Void World::LateUpdate()", "b0f05c42427d5c0b linux-766087 win-766087", Rewrites = 2)]
-    [GameMember(GameUse.Transpiler, "System.Void KBatchedAnimUpdater::UpdateVisibility()", "7a4e8b6ee80a1aba linux-766087 win-766087", Rewrites = 1)]
-    [GameMember(GameUse.Transpiler, "System.Void Rendering.BlockTileRenderer::Render()", "3beb059b7597a58a linux-766087 win-766087", Rewrites = 2)]
-    [GameMember(GameUse.Transpiler, "System.Void PropertyTextures::LateUpdate()", "b59d7ccb788d783d linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void World::LateUpdate()", "b0f05c42427d5c0b linux-766087 win-766087 linux-766861 win-766861", Rewrites = 2)]
+    [GameMember(GameUse.Transpiler, "System.Void KBatchedAnimUpdater::UpdateVisibility()", "7a4e8b6ee80a1aba linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void Rendering.BlockTileRenderer::Render()", "3beb059b7597a58a linux-766087 win-766087 linux-766861 win-766861", Rewrites = 2)]
+    [GameMember(GameUse.Transpiler, "System.Void PropertyTextures::LateUpdate()", "b59d7ccb788d783d linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
     [GameMember(GameUse.Postfix, "System.Void PropertyTextures::GetVisibleCellRange(System.Int32&,System.Int32&,System.Int32&,System.Int32&)")]
-    [GameMember(GameUse.Transpiler | GameUse.Postfix, "System.Void SimDebugView::UpdateData(UnityEngine.Texture2D,System.Byte[],HashedString,System.Byte)", "f326be941b017da7 linux-766087 win-766087", Rewrites = 1)]
-    [GameMember(GameUse.Transpiler, "System.Void OverlayScreen::LateUpdate()", "81c93bf503e2fed2 linux-766087 win-766087", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler | GameUse.Postfix, "System.Void SimDebugView::UpdateData(UnityEngine.Texture2D,System.Byte[],HashedString,System.Byte)", "f326be941b017da7 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void OverlayScreen::LateUpdate()", "81c93bf503e2fed2 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
     [GameMember(GameUse.Uses, "System.Void OverlayModes/Mode::Update()")]
     [GameMember(GameUse.Uses, "System.Void Grid::GetVisibleCellRangeInActiveWorld(Vector2I&,Vector2I&,System.Int32,System.Single)")]
     [GameMember(GameUse.Uses, "GridArea GridVisibleArea::GetVisibleArea()")]
@@ -33,8 +33,8 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Uses, "System.Single CameraController::overrideZoomSpeed")]
     [GameMember(GameUse.Uses, "System.Int32 CameraController::cinemaZoomSpeed")]
     [GameMember(GameUse.Uses, "OrbitalData OrbitalObject::orbitData")]
-    [GameMember(GameUse.Mirrors, "System.Void CameraController::RenderCameraForTimelapse(UnityEngine.Camera,UnityEngine.RenderTexture&,UnityEngine.LayerMask,System.Single)", "dccdf57307fd4f12 linux-766087 win-766087", "80ddb7d2861897f5 linux-763612 win-763612")]
-    [GameMember(GameUse.Mirrors, "System.Void Game::LateUpdate()", "bdbe1dabc919677f linux-766087 win-766087", "ddef0e828352db67 linux-763612 win-763612")]
+    [GameMember(GameUse.Mirrors, "System.Void CameraController::RenderCameraForTimelapse(UnityEngine.Camera,UnityEngine.RenderTexture&,UnityEngine.LayerMask,System.Single)", "dccdf57307fd4f12 linux-766087 win-766087 linux-766861 win-766861", "80ddb7d2861897f5 linux-763612 win-763612")]
+    [GameMember(GameUse.Mirrors, "System.Void Game::LateUpdate()", "bdbe1dabc919677f linux-766087 win-766087 linux-766861 win-766861", "ddef0e828352db67 linux-763612 win-763612")]
     public static class AsyncCameraView
     {
         public const string Name = "async-camera";
@@ -132,8 +132,57 @@ namespace OniMoono.GameTweaks
             if (__state.HasValue) Shader.SetGlobalVector(ClusterUv, __state.Value);
         }
 
+        static MethodBase[] guarded;
+        static bool off;
+        static long reads;
+        static CameraController checkedCamera;
+        static System.Action<string> standDown;
+
+        /// The methods another owner's patch makes the async camera stand down (ModOverlaps):
+        /// those it patches, rewrites or mirrors.
+        internal static IEnumerable<MethodBase> Guarded() => new MethodBase[]
+        {
+            AccessTools.Method(typeof(CameraController), "Update"),
+            AccessTools.Method(typeof(CameraController), "ConstrainToWorld"),
+            AccessTools.Method(typeof(CameraController), nameof(CameraController.OnKeyUp)),
+            AccessTools.Method(typeof(PlayerController), "UpdateDrag"),
+            AccessTools.Method(typeof(World), "LateUpdate"),
+            AccessTools.Method(typeof(KBatchedAnimUpdater), "UpdateVisibility"),
+            AccessTools.Method(typeof(Rendering.BlockTileRenderer), "Render", Type.EmptyTypes),
+            AccessTools.Method(typeof(PropertyTextures), "LateUpdate"),
+            AccessTools.Method(typeof(PropertyTextures), "GetVisibleCellRange"),
+            AccessTools.Method(typeof(SimDebugView), nameof(SimDebugView.UpdateData)),
+            AccessTools.Method(typeof(OverlayScreen), "LateUpdate"),
+            VisibleExtents(),
+            AccessTools.Method(typeof(KAnimBatch), nameof(KAnimBatch.Register)),
+            AccessTools.Method(typeof(LightBufferCompositor), "OnRenderImage"),
+            AccessTools.Method(typeof(CameraController), "RenderCameraForTimelapse"),
+            AccessTools.Method(typeof(Game), "LateUpdate"),
+        };
+
+        /// The camera's input methods count every kind of patch (a postfix there can move the
+        /// camera between ONI's steps the async camera follows); the others all but postfixes.
+        internal static ProbeRepairPolicy.GuardedKinds KindsOf(MethodBase method) =>
+            method.DeclaringType == typeof(CameraController) && method.Name != "RenderCameraForTimelapse" || method.DeclaringType == typeof(PlayerController)
+                ? ProbeRepairPolicy.GuardedKinds.All : ProbeRepairPolicy.GuardedKinds.AllButPostfixes;
+
+        /// Off for the session, logged once, when another Harmony owner patches a guarded method.
+        /// The patches stay: off, each does what the game's code does (the engine's AsyncCamera
+        /// is not Open).
+        /// Why it turned itself off (tests: tests/e2e/async-camera-stand-down.yaml), or null.
+        public static string OffReason { get; private set; }
+
+        static bool Foreign()
+        {
+            if (ForeignPatches.Find(guarded, KindsOf, "a method it relies on was not found") is not { } why) return false;
+            off = true;
+            OffReason = why;
+            standDown(why);
+            return true;
+        }
+
         static int worldPrepared = -1, tilesPrepared = -1;
-        public static void Install(Harmony harmony, System.Action<bool> scope, System.Action<float, float> clamp, Func<Vector2?> release, System.Action accept, Func<bool> needs, Func<bool, float> guard, float margin, Func<bool> border, System.Action<MaterialPropertyBlock, bool, bool> orbitalBatch, Func<bool> wallClock)
+        public static void Install(Harmony harmony, System.Action<string> stoodDown, System.Action<bool> scope, System.Action<float, float> clamp, Func<Vector2?> release, System.Action accept, Func<bool> needs, Func<bool, float> guard, float margin, Func<bool> border, System.Action<MaterialPropertyBlock, bool, bool> orbitalBatch, Func<bool> wallClock)
         {
             needsBackground = needs;
             wallClockPan = wallClock;
@@ -141,6 +190,8 @@ namespace OniMoono.GameTweaks
             guardMargin = margin;
             separateBorder = border;
             markOrbitalBatch = orbitalBatch;
+            standDown = stoodDown;
+            guarded = new List<MethodBase>(Guarded()).ToArray();
             harmony.Patch(AccessTools.Method(typeof(KAnimBatch), nameof(KAnimBatch.Register)),
                 postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(AnimationRegistered)));
             harmony.Patch(AccessTools.Method(typeof(LightBufferCompositor), "OnRenderImage"),
@@ -335,27 +386,42 @@ namespace OniMoono.GameTweaks
         }
 
         static bool PropertyCapture() => wideProperties || GameUtil.IsCapturingTimeLapse();
+        /// Each call of `calls` (one site each) to its replacement. When a site is not there once
+        /// (another owner's transpiler ran first), the method is left as it is and the count is 0:
+        /// never thrown, as Harmony runs this again inside a mod's later Patch of the method,
+        /// where an exception would fail the mod's patch. The count turns the async camera off at
+        /// install (TweakInstall); later, the mod's transpiler turns it off (Foreign).
         static IEnumerable<CodeInstruction> ReplaceCalls(IEnumerable<CodeInstruction> instructions, MethodBase original,
             params (MethodInfo From, string To)[] calls)
         {
-            var matches = new int[calls.Length];
-            int total = 0;
-            foreach (var instruction in instructions)
+            var list = new List<CodeInstruction>(instructions);
+            var sites = new int[calls.Length];
+            for (int i = 0; i < calls.Length; ++i)
             {
-                for (int i = 0; i < calls.Length; ++i)
+                sites[i] = -1;
+                for (int j = 0; j < list.Count; ++j)
                 {
-                    if (!instruction.Calls(calls[i].From)) continue;
-                    instruction.opcode = System.Reflection.Emit.OpCodes.Call;
-                    instruction.operand = AccessTools.Method(typeof(AsyncCameraView), calls[i].To);
-                    matches[i]++;
-                    total++;
-                    break;
+                    if (!list[j].Calls(calls[i].From)) continue;
+                    if (sites[i] >= 0)
+                    {
+                        sites[i] = -2;
+                        break;
+                    }
+                    sites[i] = j;
                 }
-                yield return instruction;
+                if (sites[i] < 0)
+                {
+                    TranspilerCounts.Report(Name, original, 0);
+                    return list;
+                }
             }
             for (int i = 0; i < calls.Length; ++i)
-                if (matches[i] != 1) throw new InvalidOperationException($"Expected one {calls[i].From.Name} call; found {matches[i]}");
-            TranspilerCounts.Report(Name, original, total);
+            {
+                list[sites[i]].opcode = System.Reflection.Emit.OpCodes.Call;
+                list[sites[i]].operand = AccessTools.Method(typeof(AsyncCameraView), calls[i].To);
+            }
+            TranspilerCounts.Report(Name, original, calls.Length);
+            return list;
         }
         static int areaFrame = -1;
         static bool guardGeometry;
@@ -709,7 +775,15 @@ namespace OniMoono.GameTweaks
 
         public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool) Read()
         {
+            // Read once or twice a frame: the stand-down check at each colony's first read (the
+            // mods have loaded by then) and every 256th.
+            if (off) return default;
             var c = CameraController.Instance;
+            if ((reads++ & 0xFF) == 0 || checkedCamera != c)
+            {
+                checkedCamera = c;
+                if (Foreign()) return default;
+            }
             if (!Ready(c, out var world)) return default;
             var cam = c.baseCamera;
             var p = cam.transform.position;
