@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
 using HarmonyLib;
@@ -27,7 +28,8 @@ namespace OniMoono.Host
     /// from memory; the game's assemblies are untouched, so serialization and reflection over them
     /// stay as they were. The mod keeps behaving as one loaded from its file: its Location is its
     /// file's path (mods find their folder from it) and its folder is searched for the assemblies it
-    /// references. Every other mod assembly loads as before.
+    /// references. A mod whose IL reaches its own members where C# could not (an IL weaver's
+    /// calls) is given the attribute for itself too. Every other mod assembly loads as before.
     internal static class ModAccess
     {
         /// The game's assemblies whose non-public members mods use: its code, the Harmony it
@@ -158,14 +160,15 @@ namespace OniMoono.Host
             path = Path.GetFullPath(path);
             if (byPath.TryGetValue(path, out var loaded)) return loaded;
             if (AlreadyLoaded(path, out bool beside) is { } existing) return existing;
-            var reason = Unreachable(path);
+            var reason = Unreachable(path, out var own);
             byte[]? image, symbols = null;
-            if (reason != null)
+            if (reason != null || own != null)
             {
-                image = AddIgnoresAccessChecks(path, out symbols);
+                image = AddIgnoresAccessChecks(path, self: own != null, out symbols);
                 // Its static readonly fields stay writable, as the game's are (MonoFieldSemantics).
                 MonoFieldSemantics.Adjust(image, path);
-                EngineLog.Engine($"mod access: {Path.GetFileName(path)} uses the game's non-public {reason}; loaded with access checks to the game's assemblies off");
+                if (reason != null) EngineLog.Engine($"mod access: {Path.GetFileName(path)} uses the game's non-public {reason}; loaded with access checks to the game's assemblies off");
+                if (own != null) EngineLog.Engine($"mod access: {Path.GetFileName(path)} has {own}; loaded with access checks to the game's assemblies and to itself off");
             }
             else
             {
@@ -439,39 +442,19 @@ namespace OniMoono.Host
         /// AssemblyResolve as the runtime does.
         static readonly MethodInfo? raiseResolve = typeof(AssemblyLoadContext).GetMethod("OnAssemblyResolve", BindingFlags.NonPublic | BindingFlags.Static);
 
-        /// The first game member or type the assembly references that is not public, or null.
-        [NameLookupReviewed("Mods' references, by the names in their own metadata (any assembly's members)")]
-        static string? Unreachable(string path)
+        /// The first game member or type the assembly references that is not public, or null;
+        /// `own`, the first of its own members its IL reaches where C# could not (OwnUnreachable).
+        static string? Unreachable(string path, out string? own)
         {
+            own = null;
             found = new Dictionary<string, Assembly>();
             try
             {
                 using var pe = new PEReader(File.OpenRead(path));
                 if (!pe.HasMetadata) return null;
                 var md = pe.GetMetadataReader();
-                HashSet<Type>? subclassed = null;
-                foreach (var handle in md.TypeReferences)
-                    if (GameType(md, handle) is { } type && !type.IsVisible) return type.FullName;
-                foreach (var handle in md.MemberReferences)
-                {
-                    var member = md.GetMemberReference(handle);
-                    var parent = member.Parent.Kind switch
-                    {
-                        HandleKind.TypeReference => GameType(md, (TypeReferenceHandle)member.Parent),
-                        HandleKind.TypeSpecification => GameType(md, GenericDefinition(md, (TypeSpecificationHandle)member.Parent)),
-                        _ => null,
-                    };
-                    if (parent == null) continue;
-                    var name = md.GetString(member.Name);
-                    const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-                    // A method is matched by its parameter count (overloads of one name can differ in access).
-                    int parameters = member.GetKind() == MemberReferenceKind.Method ? ParameterCount(md, member.Signature) : -1;
-                    foreach (var candidate in parent.GetMember(name, all))
-                    {
-                        if (parameters >= 0 && candidate is MethodBase m && m.GetParameters().Length != parameters) continue;
-                        if (!IsReachable(candidate, subclassed ??= Subclassed(md))) return $"{parent.FullName}.{name}";
-                    }
-                }
+                own = OwnUnreachable(pe, md);
+                return GameUnreachable(md);
             }
             catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException)
             {
@@ -479,6 +462,123 @@ namespace OniMoono.Host
             finally
             {
                 found = null;
+            }
+            return null;
+        }
+
+        /// A call or field access in the assembly's IL to one of its own members that the calling
+        /// class cannot reach (private to another class; protected in a class it does not derive
+        /// from), as "Caller.Method's access to private Type.Member", or null. A C# compiler never
+        /// emits one, but IL weavers do: the Multiplayer Mod's attribute processor puts a call to
+        /// the private static RequireExecutionLevelAttribute.CheckExecutionLevel at the start of
+        /// every method it marks (its Harmony patches among them). Mono runs it; CoreCLR throws
+        /// MethodAccessException as the method compiles.
+        internal static string? OwnUnreachable(PEReader pe, MetadataReader md)
+        {
+            foreach (var typeHandle in md.TypeDefinitions)
+                foreach (var methodHandle in md.GetTypeDefinition(typeHandle).GetMethods())
+                {
+                    var method = md.GetMethodDefinition(methodHandle);
+                    if (method.RelativeVirtualAddress == 0) continue;
+                    List<GameTweaks.IlWalk.Instruction> code;
+                    try
+                    {
+                        code = GameTweaks.IlWalk.Read(pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader());
+                    }
+                    catch (BadImageFormatException)
+                    {
+                        continue; // a body the runtime refuses whatever its accesses
+                    }
+                    foreach (var instruction in code)
+                    {
+                        if (instruction.Op.OperandType is not (OperandType.InlineMethod or OperandType.InlineField or OperandType.InlineTok)) continue;
+                        var target = MetadataTokens.EntityHandle((int)instruction.Value);
+                        if (target.Kind == HandleKind.MethodSpecification) target = md.GetMethodSpecification((MethodSpecificationHandle)target).Method;
+                        TypeDefinitionHandle declaring;
+                        string name;
+                        System.Reflection.MethodAttributes access;
+                        if (target.Kind == HandleKind.MethodDefinition)
+                        {
+                            var m = md.GetMethodDefinition((MethodDefinitionHandle)target);
+                            declaring = m.GetDeclaringType();
+                            name = md.GetString(m.Name);
+                            access = m.Attributes & System.Reflection.MethodAttributes.MemberAccessMask;
+                        }
+                        else if (target.Kind == HandleKind.FieldDefinition)
+                        {
+                            var f = md.GetFieldDefinition((FieldDefinitionHandle)target);
+                            declaring = f.GetDeclaringType();
+                            name = md.GetString(f.Name);
+                            // FieldAttributes' access bits are MethodAttributes' (ECMA-335 II.23.1.5, II.23.1.10).
+                            access = (System.Reflection.MethodAttributes)(f.Attributes & System.Reflection.FieldAttributes.FieldAccessMask);
+                        }
+                        else continue;
+                        if (OwnReachable(md, typeHandle, declaring, access)) continue;
+                        string kind = access == System.Reflection.MethodAttributes.Private ? "private" : "protected";
+                        return $"{TypeName(md, typeHandle)}.{md.GetString(method.Name)}'s access to {kind} {TypeName(md, declaring)}.{name}";
+                    }
+                }
+            return null;
+        }
+
+        /// Whether code in `caller` reaches a member of `declaring` with this access, as CoreCLR's
+        /// check has it within one assembly: a private member from its class and the classes
+        /// nested in it, a protected one from those and from classes deriving from its class (or
+        /// nested in one that does).
+        static bool OwnReachable(MetadataReader md, TypeDefinitionHandle caller, TypeDefinitionHandle declaring, System.Reflection.MethodAttributes access)
+        {
+            bool family = access is System.Reflection.MethodAttributes.Family or System.Reflection.MethodAttributes.FamANDAssem;
+            if (access != System.Reflection.MethodAttributes.Private && !family) return true;
+            for (var c = caller; !c.IsNil; c = md.GetTypeDefinition(c).GetDeclaringType())
+            {
+                if (c == declaring) return true;
+                if (!family) continue;
+                var t = md.GetTypeDefinition(c);
+                for (int depth = 0; depth < 64 && t.BaseType.Kind == HandleKind.TypeDefinition; depth++)
+                {
+                    if ((TypeDefinitionHandle)t.BaseType == declaring) return true;
+                    t = md.GetTypeDefinition((TypeDefinitionHandle)t.BaseType);
+                }
+                // A base among the game's or a library's classes: the member's class is not among them.
+            }
+            return false;
+        }
+
+        static string TypeName(MetadataReader md, TypeDefinitionHandle handle)
+        {
+            var type = md.GetTypeDefinition(handle);
+            var outer = type.GetDeclaringType();
+            if (!outer.IsNil) return TypeName(md, outer) + "+" + md.GetString(type.Name);
+            var ns = md.GetString(type.Namespace);
+            return ns.Length == 0 ? md.GetString(type.Name) : ns + "." + md.GetString(type.Name);
+        }
+
+        /// The first game member or type the assembly references that is not public, or null.
+        [NameLookupReviewed("Mods' references, by the names in their own metadata (any assembly's members)")]
+        static string? GameUnreachable(MetadataReader md)
+        {
+            HashSet<Type>? subclassed = null;
+            foreach (var handle in md.TypeReferences)
+                if (GameType(md, handle) is { } type && !type.IsVisible) return type.FullName;
+            foreach (var handle in md.MemberReferences)
+            {
+                var member = md.GetMemberReference(handle);
+                var parent = member.Parent.Kind switch
+                {
+                    HandleKind.TypeReference => GameType(md, (TypeReferenceHandle)member.Parent),
+                    HandleKind.TypeSpecification => GameType(md, GenericDefinition(md, (TypeSpecificationHandle)member.Parent)),
+                    _ => null,
+                };
+                if (parent == null) continue;
+                var name = md.GetString(member.Name);
+                const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
+                // A method is matched by its parameter count (overloads of one name can differ in access).
+                int parameters = member.GetKind() == MemberReferenceKind.Method ? ParameterCount(md, member.Signature) : -1;
+                foreach (var candidate in parent.GetMember(name, all))
+                {
+                    if (parameters >= 0 && candidate is MethodBase m && m.GetParameters().Length != parameters) continue;
+                    if (!IsReachable(candidate, subclassed ??= Subclassed(md))) return $"{parent.FullName}.{name}";
+                }
             }
             return null;
         }
@@ -586,9 +686,10 @@ namespace OniMoono.Host
             return resolver;
         }
 
-        /// The assembly with [IgnoresAccessChecksTo] for each game assembly (the attribute type
-        /// defined in it when it has none; CoreCLR recognizes it by name), and its symbols.
-        static byte[] AddIgnoresAccessChecks(string path, out byte[]? symbols)
+        /// The assembly with [IgnoresAccessChecksTo] for each game assembly, and for itself when
+        /// `self` (the attribute type defined in it when it has none; CoreCLR recognizes it by
+        /// name), and its symbols.
+        static byte[] AddIgnoresAccessChecks(string path, bool self, out byte[]? symbols)
         {
             var pdb = Path.ChangeExtension(path, ".pdb");
             bool withSymbols = File.Exists(pdb);
@@ -626,7 +727,7 @@ namespace OniMoono.Host
             var existing = new HashSet<string>(module.Assembly.CustomAttributes
                 .Where(a => a.AttributeType.FullName == ns + "." + name && a.ConstructorArguments.Count == 1)
                 .Select(a => (string)a.ConstructorArguments[0].Value), StringComparer.Ordinal);
-            foreach (var game in gameAssemblies)
+            foreach (var game in self ? [.. gameAssemblies, module.Assembly.Name.Name] : gameAssemblies)
             {
                 if (existing.Contains(game)) continue;
                 var applied = new Cecil.CustomAttribute(constructor);

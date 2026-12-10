@@ -2252,6 +2252,53 @@ namespace OniMoono.Host
                     try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             });
+            Check("A mod whose IL calls a private method of another of its classes (ModAccess)", () =>
+            {
+                ModAccess.Install();
+                var dir = Directory.CreateTempSubdirectory("oni-moono-check-").FullName;
+                try
+                {
+                    // As the Multiplayer Mod's weaver calls the private static
+                    // RequireExecutionLevelAttribute.CheckExecutionLevel from its patches: Caller
+                    // calls Target's private Secret, which C# would not compile; Target's nested
+                    // class calls it as C# may.
+                    Assembly Mod(string name, bool outside)
+                    {
+                        using var assembly = Cecil.AssemblyDefinition.CreateAssembly(new Cecil.AssemblyNameDefinition(name, new Version(1, 0)), name, Cecil.ModuleKind.Dll);
+                        var module = assembly.MainModule;
+                        var target = new Cecil.TypeDefinition("", "Target", Cecil.TypeAttributes.Public | Cecil.TypeAttributes.Abstract | Cecil.TypeAttributes.Sealed, module.TypeSystem.Object);
+                        module.Types.Add(target);
+                        var secret = new Cecil.MethodDefinition("Secret", Cecil.MethodAttributes.Private | Cecil.MethodAttributes.Static, module.TypeSystem.Int32);
+                        secret.Body.GetILProcessor().Emit(Cecil.Cil.OpCodes.Ldc_I4_7);
+                        secret.Body.GetILProcessor().Emit(Cecil.Cil.OpCodes.Ret);
+                        target.Methods.Add(secret);
+                        var caller = new Cecil.TypeDefinition("", outside ? "Caller" : "Inner", Cecil.TypeAttributes.Abstract | Cecil.TypeAttributes.Sealed
+                            | (outside ? Cecil.TypeAttributes.Public : Cecil.TypeAttributes.NestedPublic), module.TypeSystem.Object);
+                        if (outside) module.Types.Add(caller);
+                        else target.NestedTypes.Add(caller);
+                        var call = new Cecil.MethodDefinition("Call", Cecil.MethodAttributes.Public | Cecil.MethodAttributes.Static, module.TypeSystem.Int32);
+                        call.Body.GetILProcessor().Emit(Cecil.Cil.OpCodes.Call, secret);
+                        call.Body.GetILProcessor().Emit(Cecil.Cil.OpCodes.Ret);
+                        caller.Methods.Add(call);
+                        var path = Path.Combine(dir, name + ".dll");
+                        assembly.Write(path);
+                        return ModAccess.LoadFrom(path);
+                    }
+                    bool Opened(Assembly a) => a.GetCustomAttributesData().Any(d => d.AttributeType.Name == "IgnoresAccessChecksToAttribute"
+                        && d.ConstructorArguments.Count == 1 && (string?)d.ConstructorArguments[0].Value == a.GetName().Name);
+                    var outsider = Mod("OniMoonoCheckOwnPrivateOutsider", true);
+                    var nested = Mod("OniMoonoCheckOwnPrivateNested", false);
+                    if (!Opened(outsider)) throw new InvalidOperationException("the outsider was loaded with access checks to itself on");
+                    if (Opened(nested)) throw new InvalidOperationException("the nested caller was loaded with access checks to itself off");
+                    int Run(Assembly a, string type) => (int)a.GetType(type)!.GetMethod("Call")!.Invoke(null, null)!;
+                    int fromOutside = Run(outsider, "Caller"), fromNested = Run(nested, "Target+Inner");
+                    return fromOutside == 7 && fromNested == 7 ? "the outsider runs, as on Mono; the nested caller loads as it is" : throw new InvalidOperationException($"returned {fromOutside}, {fromNested}");
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            });
             Check("Reflection writing a mod's static readonly field after its type is initialized (ModAccess)", () =>
             {
                 ModAccess.Install();

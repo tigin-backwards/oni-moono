@@ -491,7 +491,15 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   `UpdateBed`, which CoreCLR refused (MethodAccessException, the crash screen as the save
   loaded) while the original runs it. `--check-types` loads a mod calling the protected
   `KMonoBehaviour.OnSpawn` from a class of its own (loaded with access checks off, and run) and
-  one calling it from a subclass (loaded as it is).
+  one calling it from a subclass (loaded as it is). A mod whose IL reaches one of its own members
+  that the calling class could not (a private member of another class, a protected one of a
+  class it does not derive from) is given the attribute for itself too. C# compilers never emit
+  such an access, but IL weavers do: the Multiplayer Mod's puts a call to the private
+  `RequireExecutionLevelAttribute.CheckExecutionLevel` at the start of each method it marks, so
+  CoreCLR refused its `Util.KInstantiate` postfix (MethodAccessException as the main menu loaded
+  its prefabs) and no colony loaded, while the original runs it. `--check-types` loads a mod
+  calling a private method of another of its classes (loaded with access checks to itself off,
+  and run) and one calling it from a class nested in its own (loaded as it is).
 - **D12 `callvirt` to a static method.** Mono compiles one as a call; CoreCLR's JIT rejects the
   method ("Method not found: '?'"). C# compilers never emit it, but Harmony transpilers that
   swap an instance call for a static helper and keep the opcode do (Mod Updater's patch of

@@ -1,0 +1,55 @@
+# 联机 Mod (Multiplayer) (3844849154), classes S, M.
+#
+# What it does: a U60 port of onimp's multiplayer mod: colonies hosted and joined through a
+# Steam lobby or over a LAN (TCP, host:port), the players' actions sent over Harmony patches.
+# How a player reaches it: the main menu's buttons it adds (a MainMenu.OnPrefabInit prefix):
+# new and loaded multiplayer games, joining through Steam, and LAN MULTIPLAYER, which opens its
+# LAN address prompt (LanAddressInput). The prompt reads Input.inputString every frame: '\b'
+# deletes a character, '\n' or '\r' confirms, letters, digits and ".-:_" are appended; an
+# exception there cancels the prompt.
+# What changes: nothing until a session runs.
+#
+# Ours lacked Input.inputString, so the prompt cancelled at its first frame. Ours also threw
+# MethodAccessException from the mod's Util.KInstantiate postfix as the main menu loaded its
+# prefabs, and no colony loaded: the mod's weaver calls a private method of another of its
+# classes (D11). The colony loads and runs; Save and Quit returns to the main menu, whose LAN
+# prompt takes 203.0.113.19 (TEST-NET-3, unroutable), a Backspace and Return. The address has no
+# port, so the mod reports it invalid and connects nowhere.
+from: early-base
+mods: [3844849154]
+expect_log:
+  - 'LAN address prompt shown'
+  - 'LAN address entered: "203\.0\.113\.1"'
+  - 'Invalid LAN address "203\.0\.113\.1", expected host:port'
+steps:
+  - run: {seconds: 10}
+  - expect: {duplicants: ">=3"}
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - wait_state: {state: {"SpeedControlScreen.Instance.IsPaused": false}, seconds: 30}
+  - key: {code: Escape}
+  - ui_wait: {path: "**/PauseScreen/**/Main MenuButton", cond: stable}
+  - click: {ui: "**/PauseScreen/**/Main MenuButton"}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/OKButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/OKButton"}   # Save and Quit
+  - ui_wait: {path: "**/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "LAN MULTIPLAYER", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/MultiplayerLanAddressUI/value", cond: exists}
+  - key: {code: Alpha2}
+  - key: {code: Alpha0}
+  - key: {code: Alpha3}
+  - key: {code: Period}
+  - key: {code: Alpha0}
+  - key: {code: Period}
+  - key: {code: Alpha1}
+  - key: {code: Alpha1}
+  - key: {code: Alpha3}
+  - key: {code: Period}
+  - key: {code: Alpha1}
+  - key: {code: Alpha9}
+  - expect_ui:
+      "**/MultiplayerLanAddressUI/value": {text: "203.0.113.19_"}
+  - key: {code: Backspace}
+  - expect_ui:
+      "**/MultiplayerLanAddressUI/value": {text: "203.0.113.1_"}
+  - key: {code: Return}
+  - ui_wait: {path: "**/MultiplayerLanAddressUI", cond: gone}
