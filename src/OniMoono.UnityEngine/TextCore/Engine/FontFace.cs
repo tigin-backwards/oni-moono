@@ -90,8 +90,11 @@ namespace OniMoono.Engine.Text
         /// style flags (from the OS/2 and head tables) and whether it is scalable (has outlines),
         /// without keeping it open. `library` is a FreeType library of the calling thread's own
         /// (FT_New_Face and FT_Done_Face on one library must not run on two threads at once).
+        /// On Windows FreeType opens a path in the ANSI code page (CreateFileA), which cannot
+        /// name every file: a path with other than ASCII characters is read into memory instead.
         public static (string Family, string Style, bool Bold, bool Italic, bool Scalable)[] ReadFaceNames(string path, IntPtr library)
         {
+            if (OperatingSystem.IsWindows() && !System.Text.Ascii.IsValid(path)) return ReadFaceNamesInMemory(path, library);
             var bytes = System.Text.Encoding.UTF8.GetBytes(path + "\0");
             fixed (byte* p = bytes)
             {
@@ -103,6 +106,29 @@ namespace OniMoono.Engine.Text
                 for (int i = 1; i < count; i++)
                 {
                     if (FT.FT_New_Face(library, p, new CLong(i), out var f) != 0) continue;
+                    names[i] = Describe(f);
+                    FT.FT_Done_Face(f);
+                }
+                return names;
+            }
+        }
+
+        static (string Family, string Style, bool Bold, bool Italic, bool Scalable)[] ReadFaceNamesInMemory(string path, IntPtr library)
+        {
+            byte[] data;
+            try { data = System.IO.File.ReadAllBytes(path); }
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return Array.Empty<(string, string, bool, bool, bool)>(); }
+            if (data.Length == 0) return Array.Empty<(string, string, bool, bool, bool)>();
+            fixed (byte* p = data)
+            {
+                if (FT.FT_New_Memory_Face(library, p, new CLong(data.Length), new CLong(0), out var first) != 0) return Array.Empty<(string, string, bool, bool, bool)>();
+                int count = (int)first->num_faces.Value;
+                var names = new (string, string, bool, bool, bool)[count];
+                names[0] = Describe(first);
+                FT.FT_Done_Face(first);
+                for (int i = 1; i < count; i++)
+                {
+                    if (FT.FT_New_Memory_Face(library, p, new CLong(data.Length), new CLong(i), out var f) != 0) continue;
                     names[i] = Describe(f);
                     FT.FT_Done_Face(f);
                 }
