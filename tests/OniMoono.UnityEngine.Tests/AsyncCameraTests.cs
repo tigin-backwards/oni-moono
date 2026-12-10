@@ -9,6 +9,24 @@ namespace OniMoono.Tests
     public class AsyncCameraTests
     {
         [Fact]
+        public void StationaryDragCarriesTheCurrentWorldLimitsToThePresenter()
+        {
+            var motion = new AsyncCameraMotion();
+            var limits = new Area(100, 200, 80, 60);
+            var scene = new AsyncCamera.Scene(1, 1, 0, limits, new(110, 210, 8), 1.5f,
+                Panning: true, PanLimits: limits);
+            motion.Sample(1, 1, scene, 1);
+            Assert.Equal(limits, motion.Path.Limits);
+            Assert.Equal(scene.Aspect, motion.Path.Aspect);
+
+            // Free camera can be toggled while the button and position stay unchanged.
+            motion.Sample(1, 2, scene with { PanLimits = default }, 2);
+            Assert.False(motion.Path.Limits.Valid);
+            motion.Sample(1, 3, scene, 3);
+            Assert.Equal(limits, motion.Path.Limits);
+        }
+
+        [Fact]
         public void ForegroundCoverageKeepsBuildingsOpaqueAndTransmitsSkyAtTheBiomeEdge()
         {
             // The first sample is unobstructed sky. The next is opaque construction.

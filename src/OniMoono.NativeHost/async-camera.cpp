@@ -58,13 +58,18 @@ struct CameraTrajectory
         double anchored = (from.size - size) - (from.size - to.size) * pan;
         float x = float(from.x + (to.x - from.x) * pan + driveX * travel + zoomAnchorX * anchored);
         float y = float(from.y + (to.y - from.y) * pan + driveY * travel + zoomAnchorY * anchored);
-        float my = .34f * float(size), mx = my * aspect;
+        return constrained({x, y, float(size)});
+    }
+
+    Pose constrained(Pose view) const
+    {
+        float my = .34f * view.size, mx = my * aspect;
         if (width > 0 && height > 0 && 2 * mx <= width && 2 * my <= height)
         {
-            x = std::clamp(x, left + mx, left + width - mx);
-            y = std::clamp(y, bottom + my, (bottom + height) * 1.1f - my);
+            view.x = std::clamp(view.x, left + mx, left + width - mx);
+            view.y = std::clamp(view.y, bottom + my, (bottom + height) * 1.1f - my);
         }
-        return {x, y, float(size)};
+        return view;
     }
 };
 struct Frame
@@ -82,6 +87,13 @@ struct Frame
     int gameFrame, guardFrame;
     CameraTrajectory path;
 
+    Pose dragged(float u, float v, float size, float aspect) const
+    {
+        // The pointer is newer than the last game frame. Apply ONI's world limits
+        // after resolving the grip, including on display ticks with no new game frame.
+        return path.constrained({anchorX - (u - .5f) * 2 * size * aspect,
+                                 anchorY - (v - .5f) * 2 * size, size});
+    }
 };
 struct View
 {
@@ -644,8 +656,7 @@ struct Camera
         {
             float u = float(point.x) / bounds.right;
             float v = 1.f - float(point.y) / bounds.bottom - 1.f / frame.height;
-            next.x = frame.anchorX - (u - .5f) * 2 * next.size * aspect;
-            next.y = frame.anchorY - (v - .5f) * 2 * next.size;
+            next = frame.dragged(u, v, next.size, aspect);
         }
         // A game frame still carrying the old grip may arrive after the physical release.
         if (drag) heldButton = frame.dragButton;

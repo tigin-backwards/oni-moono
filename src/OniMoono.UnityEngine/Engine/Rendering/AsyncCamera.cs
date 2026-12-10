@@ -553,7 +553,7 @@ namespace OniMoono.Engine.Rendering
                     (scene.PanX != 0 || scene.PanY != 0 || Math.Abs(pan.x) + Math.Abs(pan.y) > epsilon);
                 bool controlled = keyboard || flight;
                 if (cut || released || controlled || camera != last.Camera || last.Panning != scene.Panning ||
-                    wasFlying || keyboard != wasKeyboard)
+                    (scene.Panning && scene.PanLimits != last.PanLimits) || wasFlying || keyboard != wasKeyboard)
                 {
                     var origin = cut ? camera : Path.At(now);
                     if (released && AsyncCamera.NativeView?.Invoke() is { } view && view.Generation == version && view.View.Valid)
@@ -606,7 +606,7 @@ namespace OniMoono.Engine.Rendering
                     }
                     if (origin == target && driveTime == 0) duration = 0;
                     Path = new(now, duration, origin, target, panRate, zoomRate, vx, vy, driveTime, anchorX, anchorY,
-                        controlled ? scene.PanLimits : default, scene.Aspect, bias);
+                        controlled || scene.Panning ? scene.PanLimits : default, scene.Aspect, bias);
                 }
                 (generation, frame, lastSample, last) = (version, number, stamp, scene);
                 wasKeyboard = keyboard;
