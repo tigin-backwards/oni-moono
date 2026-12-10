@@ -129,6 +129,7 @@ namespace OniMoono.Desktop.Vulkan
                 splash = GlDevice.Splash != null ? new VkSplash(vk, programs, GlDevice.Splash) : null;
                 VkContext.FailAt("device");
                 presenter = new VkPresenter(vk, platform.Window, surface, splash, platform.WindowFramebufferWidth, platform.WindowFramebufferHeight, depthFormat, programs);
+                annotationDraws = AsyncCamera.Supported;
                 CreateShared();
                 VkContext.FailAt("presenter");
             }
@@ -379,8 +380,17 @@ namespace OniMoono.Desktop.Vulkan
 
         // ----- Drawing -----
 
+        /// The async camera runs on this device (its presenter supports it and it was asked for):
+        /// draws may also go to its world annotation reference. Off, draws skip that check.
+        static bool annotationDraws;
+
         public override void Draw(in DrawRequest draw)
         {
+            if (!annotationDraws)
+            {
+                recorder.Draw(draw);
+                return;
+            }
             var reference = PrepareAnnotationDraw();
             recorder.Draw(draw);
             if (reference is not null)
@@ -461,6 +471,11 @@ namespace OniMoono.Desktop.Vulkan
         // frame. Both same-sized render textures use the same rasterization conventions.
         void PostImmediate(Action draw)
         {
+            if (!annotationDraws)
+            {
+                worker.Post(draw);
+                return;
+            }
             var reference = PrepareAnnotationDraw();
             worker.Post(draw);
             if (reference is null) return;
