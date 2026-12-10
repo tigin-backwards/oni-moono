@@ -28,6 +28,12 @@
 //           Reinitialize and Instantiate, on non-readable and loaded textures.
 //   volume  AudioSource.volume: its default, what values read back, on disabled, inactive,
 //           instantiated and destroyed sources, from a worker thread.
+//   text    Input.inputString while a spec types (tests/e2e/probe-inputstring.yaml): each frame a
+//           key went down or the string is not empty, the string, the keys down and the
+//           selected object; with no field focused, in a uGUI InputField and in a
+//           KInputTextField (TMP); keys held until they repeat; read twice and at the end of
+//           the frame; from a worker thread. Ends when its Done button is clicked. Runs only
+//           when PROBE_AG_PARTS names it.
 #pragma warning disable CS0618 // the obsolete members are what mods call
 using System;
 using System.Collections;
@@ -41,9 +47,12 @@ using System.Text;
 using System.Threading;
 using Unity.Collections;
 using UnityEngine;
+using TMPro;
+using UnityEngine.EventSystems;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Networking;
 using UnityEngine.Rendering;
+using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using UnityEngine.Video;
 
@@ -100,7 +109,9 @@ namespace SemanticsProbe
         static bool Wanted(string name)
         {
             var parts = Environment.GetEnvironmentVariable("PROBE_AG_PARTS");
-            return string.IsNullOrEmpty(parts) || parts.Split(',').Contains(name);
+            // "text" waits for a spec's typing, so it runs only when named.
+            if (string.IsNullOrEmpty(parts)) return name != "text";
+            return parts.Split(',').Contains(name);
         }
 
         IEnumerator Run()
@@ -114,6 +125,7 @@ namespace SemanticsProbe
                 ("rt", ActiveParts), ("shader", ShaderParts), ("rtctor", CtorParts), ("web", WebParts), ("webspin", WebSpinParts), ("curve", CurveParts),
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
                 ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("volume", VolumeParts),
+                ("text", TextParts),
             };
             foreach (var (name, run) in steps)
             {
@@ -1640,6 +1652,136 @@ namespace SemanticsProbe
             Destroy(copy.gameObject);
             yield return null;
             L("destroyed " + Try(() => s.volume) + " / " + Try(() => { s.volume = 0.5f; return "ok"; }));
+        }
+        // ---- text: Input.inputString (联机 Mod's LAN address prompt) ----
+
+        static string Esc(string s)
+        {
+            var sb = new StringBuilder();
+            foreach (var c in s)
+            {
+                switch (c)
+                {
+                    case '\b': sb.Append("\\b"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    default:
+                        if (c < 0x20 || c > 0x7E) sb.Append("\\u").Append(((int)c).ToString("x4"));
+                        else sb.Append(c);
+                        break;
+                }
+            }
+            return sb.ToString();
+        }
+
+        static readonly KeyCode[] allKeys = ((KeyCode[])Enum.GetValues(typeof(KeyCode))).Distinct().ToArray();
+
+        static RectTransform Box(Transform parent, string name, Vector2 at, Vector2 size)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            rt.anchoredPosition = at;
+            rt.sizeDelta = size;
+            go.AddComponent<Image>().color = new Color(0.2f, 0.2f, 0.3f, 1f);
+            return rt;
+        }
+
+        IEnumerator TextParts()
+        {
+            L("idle " + Try(() => Esc(Input.inputString)));
+            string threaded = null;
+            var thread = new Thread(() => threaded = Try(() => Esc(Input.inputString)));
+            thread.Start();
+            thread.Join();
+            L("from a worker thread " + threaded);
+
+            var cgo = new GameObject("InputStringProbe", typeof(RectTransform));
+            var canvas = cgo.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 32001;
+            cgo.AddComponent<GraphicRaycaster>();
+            var root = cgo.transform;
+            Box(root, "Pad", new Vector2(-300, 0), new Vector2(160, 60));
+
+            // A uGUI InputField (legacy Text).
+            var legacyFont = Resources.FindObjectsOfTypeAll<Font>().FirstOrDefault();
+            L("legacy font " + (legacyFont == null ? "none" : legacyFont.name));
+            var frt = Box(root, "Field", new Vector2(-100, 0), new Vector2(160, 40));
+            var ftext = new GameObject("Text", typeof(RectTransform)).AddComponent<Text>();
+            ftext.rectTransform.SetParent(frt, false);
+            ftext.rectTransform.anchorMin = Vector2.zero; ftext.rectTransform.anchorMax = Vector2.one; ftext.rectTransform.sizeDelta = Vector2.zero;
+            ftext.font = legacyFont; ftext.fontSize = 20; ftext.supportRichText = false;
+            var field = frt.gameObject.AddComponent<InputField>();
+            field.textComponent = ftext;
+            field.onEndEdit.AddListener(v => L("Field endEdit '" + Esc(v) + "'"));
+
+            // A KInputTextField (TMP_InputField), as the game's fields are.
+            var font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().FirstOrDefault(x => x.name == "NotoSans-Regular");
+            var trt = Box(root, "TmpField", new Vector2(100, 0), new Vector2(160, 40));
+            trt.gameObject.SetActive(false);
+            var tmp = trt.gameObject.AddComponent<KInputTextField>();
+            var vp = new GameObject("Text Area", typeof(RectTransform));
+            var vrt = (RectTransform)vp.transform;
+            vrt.SetParent(trt, false);
+            vrt.anchorMin = Vector2.zero; vrt.anchorMax = Vector2.one; vrt.sizeDelta = Vector2.zero;
+            vp.AddComponent<RectMask2D>();
+            var tt = new GameObject("Text", typeof(RectTransform)).AddComponent<TextMeshProUGUI>();
+            tt.rectTransform.SetParent(vrt, false);
+            tt.rectTransform.anchorMin = Vector2.zero; tt.rectTransform.anchorMax = Vector2.one; tt.rectTransform.sizeDelta = Vector2.zero;
+            tt.font = font; tt.fontSize = 20;
+            tmp.textViewport = vrt;
+            tmp.textComponent = tt;
+            tmp.onFocusSelectAll = false;
+            tmp.onEndEdit.AddListener(v => L("TmpField endEdit '" + Esc(v) + "'"));
+            trt.gameObject.SetActive(true);
+
+            bool done = false;
+            var drt = Box(root, "Done", new Vector2(300, 0), new Vector2(120, 40));
+            drt.gameObject.AddComponent<Button>().onClick.AddListener(() => done = true);
+
+            int frames = 0, typedFrames = 0, emptyFrames = 0, changedInFrame = 0, changedAtEnd = 0, sameObject = 0;
+            var heldSince = new Dictionary<KeyCode, float>();
+            var heldMarked = new HashSet<KeyCode>();
+            var endOfFrame = new WaitForEndOfFrame();
+            string atEnd = null;
+            string previous = null;
+            while (!done)
+            {
+                frames++;
+                var s = Input.inputString;
+                var again = Input.inputString;
+                if (again != s) changedInFrame++;
+                if (previous != null && s.Length > 0 && ReferenceEquals(previous, s)) sameObject++;
+                previous = s;
+                var down = allKeys.Where(Input.GetKeyDown).ToArray();
+                if (s.Length > 0 || down.Length > 0)
+                {
+                    var sel = UnityEngine.EventSystems.EventSystem.current == null || UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject == null ? "none" : UnityEngine.EventSystems.EventSystem.current.currentSelectedGameObject.name;
+                    L("frame typed '" + Esc(s) + "' down=[" + string.Join(",", down) + "] selected=" + sel);
+                }
+                if (s.Length > 0) typedFrames++; else emptyFrames++;
+                foreach (var k in new[] { KeyCode.X, KeyCode.Backspace })
+                {
+                    if (!Input.GetKey(k)) { heldSince.Remove(k); continue; }
+                    if (!heldSince.ContainsKey(k)) heldSince[k] = Time.realtimeSinceStartup;
+                    if (Time.realtimeSinceStartup - heldSince[k] > 1.5f && heldMarked.Add(k))
+                    {
+                        L("held " + k + " 1.5 s");
+                        new GameObject("Held" + k, typeof(RectTransform)).transform.SetParent(root, false);
+                    }
+                }
+                yield return endOfFrame;
+                atEnd = Input.inputString;
+                if (atEnd != s) changedAtEnd++;
+                yield return null;
+            }
+            L("Field text '" + Esc(field.text) + "' TmpField text '" + Esc(tmp.text) + "'");
+            L("frames typed " + typedFrames + " empty>0 " + (emptyFrames > 0) + " changed within a frame " + changedInFrame + " changed by its end " + changedAtEnd + " same string object on consecutive typed frames " + sameObject);
+            L("after " + Try(() => Esc(Input.inputString)));
+            Destroy(cgo);
         }
     }
 }

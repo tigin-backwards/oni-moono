@@ -1,0 +1,60 @@
+# UnityProbe's API gaps probe, part "text" (tools/UnityProbe/ApiGaps.cs): Input.inputString
+# while keys are typed at the main menu, with no field focused, in a uGUI InputField and in a
+# KInputTextField. Run with E2E_ONIMCP at a copy of OniMcp's mod folder with SemanticsProbe.dll
+# added; the spec's env reaches ours, the original needs PROBE_SCENARIO=apigaps and
+# PROBE_AG_PARTS=text in E2E_ORIGINAL_ENV (tools/UnityProbe/README.md, "apigaps").
+from: main-menu
+# German: ä and ö have keys (X keycodes 48 and 47), Shift+Period types ':'.
+keyboard: de
+env: {PROBE_SCENARIO: apigaps, PROBE_AG_PARTS: text}
+steps:
+  - ui_wait: {path: "**/InputStringProbe/Done", cond: exists, frames: 40000}
+  # No field focused: printable keys, then the editing and function keys.
+  - key: {code: A}
+  - key: {code: Shift+B}
+  - key: {code: Alpha1}
+  - key: {code: Space}
+  - key: {code: Period}
+  - key: {code: Minus}
+  - key: {code: Shift+Period}
+  - key: {keycode: 48}
+  - key: {keycode: 47, mods: [Shift]}
+  - key: {code: Backspace}
+  - key: {code: Return}
+  - key: {code: KeypadEnter}
+  - key: {code: Tab}
+  - key: {code: Escape}
+  - key: {code: Delete}
+  - key: {code: Insert}
+  - key: {code: LeftArrow}
+  - key: {code: RightArrow}
+  - key: {code: UpArrow}
+  - key: {code: DownArrow}
+  - key: {code: Home}
+  - key: {code: End}
+  - key: {code: F2}
+  - key: {code: Keypad5}
+  - key: {code: KeypadPlus}
+  - key: {code: Ctrl+A}
+  - key: {code: Ctrl+H}
+  - key: {code: Ctrl+M}
+  - key: {code: Alt+C}
+  # Characters no key of the layout has (typed with a keycode remapped for one press).
+  - type: {ui: "**/InputStringProbe/Pad", text: "é中"}
+  # Keys held until the X server repeats them.
+  - key: {code: X, down: true}
+  - ui_wait: {path: "**/InputStringProbe/HeldX", cond: exists, frames: 2000}
+  - key: {code: X, up: true}
+  - key: {code: Backspace, down: true}
+  - ui_wait: {path: "**/InputStringProbe/HeldBackspace", cond: exists, frames: 2000}
+  - key: {code: Backspace, up: true}
+  # A focused uGUI InputField, then a focused KInputTextField.
+  - type: {ui: "**/InputStringProbe/Field", text: "ab"}
+  - key: {code: Backspace}
+  - key: {code: Return}
+  - type: {ui: "**/InputStringProbe/TmpField", text: "cd"}
+  - key: {code: Backspace}
+  - key: {code: Return}
+  - click: {ui: "**/InputStringProbe/Pad"}
+  - click: {ui: "**/InputStringProbe/Done"}
+  - ui_wait: {path: "**/ApiGapsProbeDone", cond: exists, frames: 2000}

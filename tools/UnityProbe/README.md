@@ -113,8 +113,9 @@ operation while the main thread blocks on its `isDone` (`webspin`), AnimationCur
 RemoveKey and SmoothTangents, Graphics.CopyTexture, a few small members (GarbageCollector,
 Camera.cullingMatrix, SpriteRenderer.drawMode, NativeArray), particle bursts and velocity over
 lifetime, collider bounds, VideoPlayer URL sources, IMGUI's SelectionGrid and PasswordField,
-`Physics.SyncTransforms` (`sync`), `Texture2D.ignoreMipmapLimit` (`mipmap`) and `AudioSource.volume`
-(`volume`).
+`Physics.SyncTransforms` (`sync`), `Texture2D.ignoreMipmapLimit` (`mipmap`), `AudioSource.volume`
+(`volume`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, and
+the original needs `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text` in `E2E_ORIGINAL_ENV`).
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and
 compare with `ag-check.py ORIGINAL.log OURS.log [PART…]`, which masks what differs between runs
