@@ -116,6 +116,7 @@ namespace OniMoono.Desktop.Metal
             Call(pd, S.setFragmentFunction, fs);
             Call(Index(Send(pd, S.colorAttachments), 0), S.setPixelFormat, LayerFormat);
             presentPipeline = Send(Device, S.newRenderPipelineStateWithDescriptor, pd, (nint)(&err));
+            AsyncCamera.Capable = presentPipeline != 0;
             if (platform != null && AsyncCamera.Requested && presentPipeline != 0)
             {
                 var hud = Send(library, S.newFunctionWithName, NSString(RemotePresent.On ? "mapFragment" : "hudFragment"));

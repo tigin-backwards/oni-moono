@@ -251,7 +251,8 @@ namespace OniMoono.Desktop.Vulkan
                 throw;
             }
             ownsSplash = true;
-            if (AsyncCamera.Requested && (dxgi != null || OperatingSystem.IsLinux()))
+            AsyncCamera.Capable = dxgi != null || OperatingSystem.IsLinux();
+            if (AsyncCamera.Requested && AsyncCamera.Capable)
             {
                 map = new VkAsyncCamera(vk);
                 mapMotion = new AsyncCameraMotion();

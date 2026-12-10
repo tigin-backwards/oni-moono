@@ -91,6 +91,9 @@ namespace OniMoono.Host.Launcher
                 // file asked): the file's value, so turning it off here is kept.
                 return (Settings.Launcher == true ? 1 : 0, byDefault, false, "");
             }
+            if (row.Id == GameTweakNames.AsyncCameraRow && !locked && TweakRowState.AsyncCameraBlocked(Effective, null))
+                return (0, byDefault, true, Effective.Renderer is OniMoono.Desktop.Renderers.OpenGl or OniMoono.Desktop.Renderers.D3d11
+                    ? LauncherText.T("NEEDS_VULKAN") : LauncherText.T("NEEDS_DXGI"));
             return (value, byDefault, locked, locked ? LauncherText.T("LAUNCH_OPTION") : "");
         }
 

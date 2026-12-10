@@ -295,6 +295,10 @@ namespace OniMoono.Engine.Rendering
             backgroundKey == (s.Session, s.World, s.Bounds, s.Aspect) ? Background : null;
 
         public static bool Requested;
+        /// The running renderer's presenter can show the async camera, asked for or not (the
+        /// Tweaks screen locks its row otherwise): Vulkan on Linux, Vulkan through DXGI on
+        /// Windows, Metal.
+        public static bool Capable;
         public static Func<Scene> ReadScene;
 
         /// Off for the rest of the session (a mod patches what it relies on): logged once.

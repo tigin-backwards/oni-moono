@@ -95,6 +95,16 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr ""
 
+#. Beside the Async camera row while the running renderer can't show it (one line)
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
+msgid "NOT WITH THIS RENDERER"
+msgstr ""
+
+#. The Async camera row's tooltip, first line, while the running renderer can't show it
+msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgstr ""
+
 #. A row's tooltip, last line; {0}: the launch option
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION_LINE"
 msgid "Launch option: {0}"
@@ -1923,6 +1933,16 @@ msgstr ""
 #. Beside the Use the Moono launcher row's switch while the sandbox is on
 msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_NEEDS_IT"
 msgid "The sandbox needs it"
+msgstr ""
+
+#. Beside the Async camera row's switch while the Renderer row is OpenGL or Direct3D 11
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
+msgid "Needs Vulkan"
+msgstr ""
+
+#. Beside the Async camera row's switch on Windows while Present through Direct3D on Windows is off
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
+msgid "Needs Direct3D presentation"
 msgstr ""
 
 #. Beside a row's switch that the game's launch options set

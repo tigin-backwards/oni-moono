@@ -2449,3 +2449,19 @@ msgstr "Mova a câmera e ajuste o zoom entre os quadros do jogo."
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr "Usa Metal no macOS e Vulkan no Linux e no Windows. No Windows, ative a apresentação via Direct3D. Entra em vigor na próxima inicialização."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
+msgid "NOT WITH THIS RENDERER"
+msgstr "NÃO COM ESTE RENDERIZADOR"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgstr "Precisa do Vulkan no Linux e no Windows (no Windows com apresentação pelo Direct3D) ou do Metal no macOS."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
+msgid "Needs Vulkan"
+msgstr "Precisa do Vulkan"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
+msgid "Needs Direct3D presentation"
+msgstr "Precisa da apresentação pelo Direct3D"

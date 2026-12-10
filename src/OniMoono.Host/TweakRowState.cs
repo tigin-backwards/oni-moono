@@ -35,14 +35,28 @@ namespace OniMoono.Host
             };
         }
 
+        /// The async camera needs Vulkan (on Windows with Direct3D presentation) or Metal. In the
+        /// game, `capable` says whether the running renderer's presenter can show it
+        /// (AsyncCamera.Capable); in the launcher (null) the choices tell: OpenGL or Direct3D 11
+        /// chosen, or on Windows Direct3D presentation off.
+        public static bool AsyncCameraBlocked(EffectiveOptions effective, bool? capable)
+        {
+            if (capable is { } running) return !running;
+            if (OperatingSystem.IsMacOS()) return false;
+            return effective.Renderer is OniMoono.Desktop.Renderers.OpenGl or OniMoono.Desktop.Renderers.D3d11
+                || (OperatingSystem.IsWindows() && !effective.Dxgi);
+        }
+
         static bool SandboxOn(EffectiveOptions effective) => effective.Sandbox != EffectiveOptions.DefaultSandbox;
 
         /// Why a row is locked when the launch options didn't lock it (the screen's label and
         /// tooltip): "launcher" for the sandbox, which the launcher sets; "needs-launcher" for the
         /// sandbox while the launcher is off; "sandbox" for the launcher while the sandbox needs
-        /// it; "" otherwise.
-        public static string LockedBy(TweakInfo row, EffectiveOptions effective) => row.Id switch
+        /// it; "renderer" for the async camera when the renderer can't present it
+        /// (AsyncCameraBlocked); "" otherwise.
+        public static string LockedBy(TweakInfo row, EffectiveOptions effective, bool? asyncCameraCapable = null) => row.Id switch
         {
+            GameTweakNames.AsyncCameraRow when AsyncCameraBlocked(effective, asyncCameraCapable) => "renderer",
             GameTweakNames.SandboxRow when effective.SandboxSource == OptionSource.CommandLine => "",
             GameTweakNames.SandboxRow => effective.Launcher || SandboxOn(effective) ? "launcher" : "needs-launcher",
             GameTweakNames.LauncherRow when SandboxOn(effective) && effective.LauncherSource != OptionSource.CommandLine => "sandbox",

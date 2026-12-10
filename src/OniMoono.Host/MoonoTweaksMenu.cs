@@ -48,7 +48,10 @@ namespace OniMoono.Host
             // and not changeable, its setting left as the file has it.
             var unavailable = GameTweaks.GameTweaks.Unavailable;
             var off = rows.Select(r => r.IsTweak && unavailable.ContainsKey(r.Id)).ToArray();
-            var states = rows.Select(State).Select((s, i) => off[i] ? (Value: 0, Locked: true, s.Default) : s).ToArray();
+            // The async camera's row, when the running renderer can't present it: off and locked.
+            bool capable = OniMoono.Engine.Rendering.AsyncCamera.Capable;
+            var lockedBy = rows.Select((r, i) => off[i] ? "" : TweakRowState.LockedBy(r, effective, capable)).ToArray();
+            var states = rows.Select(State).Select((s, i) => off[i] || lockedBy[i] == "renderer" ? (Value: 0, Locked: true, s.Default) : s).ToArray();
             // For the launcher, which can't check the game itself: the tweaks this game version
             // can't run, kept beside the settings file.
             WriteUnavailable(Launcher.LauncherModel.UnavailablePath(EngineConfig.PersistentDataPath), unavailable.Keys.Order(StringComparer.Ordinal).ToArray());
@@ -97,7 +100,7 @@ namespace OniMoono.Host
                 rows.Select(r => r.Group.ChangesGameplay).ToArray(), rows.Select(r => r.Group == GameTweakNames.BugFixes).ToArray(),
                 rows.Select(r => r.Choices?.Select(c => TweakStrings.ChoiceKey(r, c)).ToArray()).ToArray(),
                 states.Select(s => s.Value).ToArray(), states.Select(s => s.Default).ToArray(), states.Select(s => s.Locked).ToArray(), off,
-                rows.Select(r => off[Array.IndexOf(rows, r)] ? "" : TweakRowState.LockedBy(r, effective)).ToArray(), rows.Select(r => !r.IsTweak).ToArray(),
+                lockedBy, rows.Select(r => !r.IsTweak).ToArray(),
                 settingsPath, save,
                 TweakStrings.All.Select(t => t.Key).ToArray(), TweakStrings.Filled(TweakStrings.All.Select(t => t.English).ToArray()), resolve, translations, version]);
         }

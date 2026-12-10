@@ -2449,3 +2449,19 @@ msgstr "ゲームのフレーム間でもカメラの移動とズームができ
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr "macOS では Metal、Linux と Windows では Vulkan を使用します。Windows では Direct3D による画面出力を有効にしてください。次回の起動時に適用されます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
+msgid "NOT WITH THIS RENDERER"
+msgstr "このレンダラーでは使えません"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgstr "Linux と Windows では Vulkan（Windows では Direct3D による表示も）、macOS では Metal が必要です。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
+msgid "Needs Vulkan"
+msgstr "Vulkan が必要"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
+msgid "Needs Direct3D presentation"
+msgstr "Direct3D による表示が必要"

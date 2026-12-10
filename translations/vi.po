@@ -2448,3 +2448,19 @@ msgstr "Di chuyển và thu phóng giữa các khung hình của trò chơi."
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr "Dùng Metal trên macOS và Vulkan trên Linux và Windows. Trên Windows, hãy bật đầu ra Direct3D. Có hiệu lực từ lần khởi động tiếp theo."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
+msgid "NOT WITH THIS RENDERER"
+msgstr "KHÔNG DÙNG ĐƯỢC VỚI TRÌNH KẾT XUẤT NÀY"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgstr "Cần Vulkan trên Linux và Windows (trên Windows cần hiển thị qua Direct3D), hoặc Metal trên macOS."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
+msgid "Needs Vulkan"
+msgstr "Cần Vulkan"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
+msgid "Needs Direct3D presentation"
+msgstr "Cần hiển thị qua Direct3D"

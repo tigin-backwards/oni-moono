@@ -2449,3 +2449,19 @@ msgstr "게임 프레임 사이에도 카메라를 이동하고 확대하거나 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr "macOS에서는 Metal을, Linux와 Windows에서는 Vulkan을 사용합니다. Windows에서는 Direct3D 화면 출력을 켜세요. 다음 실행부터 적용됩니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
+msgid "NOT WITH THIS RENDERER"
+msgstr "이 렌더러에서는 사용 불가"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgstr "Linux와 Windows에서는 Vulkan(Windows에서는 Direct3D 표시도), macOS에서는 Metal이 필요합니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
+msgid "Needs Vulkan"
+msgstr "Vulkan 필요"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
+msgid "Needs Direct3D presentation"
+msgstr "Direct3D 표시 필요"
