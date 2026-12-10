@@ -1249,6 +1249,48 @@ namespace OniMoono.Tests
             Assert.Equal(5, watcher.Count);
         }
 
+        public class PlaceRecorder : MonoBehaviour
+        {
+            public Transform ParentSeen;
+            public Vector3 PositionSeen;
+            void OnDestroy()
+            {
+                ParentSeen = transform.parent;
+                PositionSeen = transform.position;
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void OnDestroyRunsUnderTheParent(bool immediate)
+        {
+            // A stored item destroyed in its storage reads its cell in OnDestroy (#194: the
+            // game's Prioritizable.OnCleanUp looks up its world from its position).
+            var storage = new GameObject("Storage");
+            storage.transform.position = new Vector3(100f, 50f, 0f);
+            var watcher = storage.AddComponent<ChildWatcher>();
+            var item = new GameObject("Item");
+            item.transform.SetParent(storage.transform, false);
+            item.transform.localPosition = new Vector3(0f, -2f, 0f);
+            var recorder = item.AddComponent<PlaceRecorder>();
+            var child = new GameObject("Child");
+            child.transform.SetParent(item.transform, false);
+            var childRecorder = child.AddComponent<PlaceRecorder>();
+            int before = watcher.Count;
+            if (immediate) Object.DestroyImmediate(item);
+            else
+            {
+                Object.Destroy(item);
+                Frame();
+            }
+            Assert.Same(storage.transform, recorder.ParentSeen);
+            Assert.Equal(new Vector3(100f, 48f, 0f), recorder.PositionSeen);
+            Assert.Equal(new Vector3(100f, 48f, 0f), childRecorder.PositionSeen);
+            Assert.Equal(0, storage.transform.childCount);
+            Assert.Equal(before + 1, watcher.Count);
+        }
+
         // Instantiate of a source whose parts await Destroy, as measured in the original player
         // (UnityProbe, "values: clone pending destroy").
 
