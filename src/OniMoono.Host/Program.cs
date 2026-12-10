@@ -392,6 +392,8 @@ namespace OniMoono.Host
                     // Before any patch of a game method: those patched before their first compile
                     // are kept off tier-up (#127).
                     PatchedTiering.Install();
+                    // Before MonoMod's own detour code tiers up, which may inline what it patches.
+                    PInvokePatches.Install();
                     ModVersionStamp.Install();
                     MonoValueTypeHashes.Install();
                     ModAccess.Install();
@@ -403,7 +405,6 @@ namespace OniMoono.Host
                     SharedInstantiations.Install();
                     PatchFrames.Install();
                     MonoCallingAssembly.Install();
-                    PInvokePatches.Install();
                     PatchDependents.Install();
                     // The mod loader's frames call what mods patch meanwhile (D34).
                     ModLoaderInlining.Install();
@@ -474,6 +475,9 @@ namespace OniMoono.Host
             // Before the listing below, as the player installs it at start-up: its patches then
             // precede the JIT's tier-up of Assembly.GetTypes, which may inline what they patch.
             MonoTypeOrder.Install();
+            // As the player installs it, with the first patches: later, MonoMod's detour code may
+            // have tiered up with the method it patches inlined (PInvokePatches).
+            PInvokePatches.Install();
             int failures = 0;
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {

@@ -670,7 +670,11 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   skipped, and a missing export threw. `PInvokePatches` marks a P/Invoke prepared for a patch as
   needing marshaling (CoreCLR 10's cached flag on its MethodDesc), so code compiled from then
   on, including a tier-up of a caller compiled before, calls its entry. A caller's code compiled
-  before the patch still calls past it until it is recompiled. `--check-types` patches a P/Invoke
+  before the patch still calls past it until it is recompiled. The host installs `PInvokePatches`
+  with its first patches: MonoMod's `Detour.CreateDetour` tiers up after some 60 detours and may
+  inline `PlatformTriple.Compile`, so a finalizer added to `Compile` later was skipped from there
+  and the patch threw (`--check-types`, which installed it about then, failed now and then).
+  `--check-types` patches a P/Invoke
   to a missing export and one to an export libc has, and calls each from a dynamic method
   (compiled optimized in either build); `scripts/check.sh` runs it on the release build too.
 - **D21 Patches of methods an earlier replacement calls or inlines.** Harmony compiles a patched
