@@ -2092,6 +2092,28 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   static fields, `RuntimeHelpers.RunClassConstructor` runs it. A class with a static constructor
   (not beforefieldinit) is left to run patched at first use, as on Mono. `--check-types` checks
   both kinds.
+- **D74 A detour's jump over a short method's unwind info.** MonoMod detours a method by
+  writing a jump over the start of its code: 5 bytes (rel32), 6 (rel32 through a nearby slot) or
+  14 (absolute). CoreCLR keeps a method's unwind info in the code's own allocation, right after
+  the code at the next 4-byte boundary (`CEEJitInfo::allocMem`: code, read-only data, unwind
+  block). A patched method whose optimized code is shorter than the jump (an empty method's 1-byte
+  `ret`, a 4-byte getter; with `PatchedTiering` MonoMod's own compile is optimized) lost the
+  first byte of its UNWIND_INFO to the jump: version 1 became the jump's last byte. Nothing reads
+  it while the method only jumps away, until the GC suspends a thread right on that jump: the
+  runtime asks whether it is in an epilog (`IsIPInEpilog`), Windows' unwinder raises
+  STATUS_BAD_FUNCTION_TABLE, and its dispatch unwinds the same frame again until the stack is
+  gone ("Stack overflow", exit 0xC00000FF; crashes#33, a 1-byte method at its jump, the unwind
+  info's first byte 0xFF where its neighbors read 0x19). Mono keeps no unwind info beside the
+  code. **Resolved in** `DetourRoom`, installed after `MonoModLog`, before any game code
+  compiles: the allocMem slot of MonoMod's ICorJitInfo wrapper (D34) goes to a stub of machine
+  code that raises a hot code size under 14 bytes to 14 and jumps on to MonoMod's own allocMem,
+  so the unwind block follows the padding. Machine code, not a managed method: no frame between
+  the JIT and MonoMod's handler, so an exception from the runtime's allocMem passes as before.
+  x64 Windows and Linux (macOS hooks the JIT natively). Not covered: code compiled before
+  MonoMod's hook and the BCL's ReadyToRun code. Cost: up to 13 bytes of code heap a method under
+  14 bytes. `DetourRoomTests` patches an empty method and a getter and reads the unwind info
+  through the code header (without the stub: at 4 bytes past a 1-byte method, its first byte
+  0xFE).
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.

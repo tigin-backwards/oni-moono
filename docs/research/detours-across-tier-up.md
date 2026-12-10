@@ -38,7 +38,10 @@ Where the overrun lands: the method's allocation in the code heap is its 8-byte 
 its code at the next 16- or 32-byte boundary. With W^X (the default) the JIT writes into a buffer
 of that allocation, which is copied out after the compile. The test below shows the 14-byte jump
 still works from a 1-byte method under W^X: the copy carries it. The bytes past the code are
-alignment padding, and at most the start of the next allocation's CodeHeader. The next method's
+alignment padding, and at most the start of the next allocation's CodeHeader. (Wrong, found with
+crashes#33: the method's unwind info follows its code in the same allocation, at the next 4-byte
+boundary, so even the apply's 5-byte jump into a 1-byte method overwrote its first byte. D74,
+`DetourRoom`, gives every compile room for the longest jump.) The next method's
 code starts at the next aligned boundary, past those 14 bytes, so the overrun cannot reach
 another method's jump. With W^X off, the write goes straight into the heap, so a following
 allocation's header is what it can corrupt. That breaks stack walks of that method, not its

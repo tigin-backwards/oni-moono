@@ -386,6 +386,9 @@ namespace OniMoono.Host
                     PatchedFilters.Install();
                     // After PatchedFilters: MonoMod reads its DMD switch when it first builds a replacement.
                     MonoModLog.Install();
+                    // Before any game method compiles: its code gets room for a detour's jump,
+                    // clear of its unwind info (oni-moono-crashes#33).
+                    DetourRoom.Install();
                     // Before any patch of a game method: those patched before their first compile
                     // are kept off tier-up (#127).
                     PatchedTiering.Install();
@@ -3401,6 +3404,7 @@ namespace OniMoono.Host
             Check("compact-nav-links: the hot walks' IL and the reviewed transpilers (CompactNavLinks)", GameTweaks.CompactNavLinks.SelfCheck);
             Check("paged-path-grids: the rewritten PathGrid against a model of its arrays (PagedPathGrids)", GameTweaks.PagedPathGrids.SelfCheck);
             Check("exact-worldgen: float arithmetic widened as Mono evaluates it (MonoFloatWidening)", GameTweaks.ExactWorldgen.SelfCheck);
+            Check("a patched method's code shorter than a jump keeps its unwind info (DetourRoom)", DetourRoom.SelfCheck);
             // Last: every method patched after this is kept off tier-up.
             Check("Harmony prefixes on methods patched before and after their first compile, across tier-up (PatchedTiering)", () =>
             {

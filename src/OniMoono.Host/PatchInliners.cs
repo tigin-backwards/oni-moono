@@ -75,17 +75,9 @@ namespace OniMoono.Host
             if (installed) return;
             installed = true;
             var harmony = typeof(Harmony).Assembly;
-            var triple = harmony.GetType("MonoMod.Core.Platforms.PlatformTriple", true)!;
-            var runtime = triple.GetProperty("Runtime")!.GetValue(triple.GetProperty("Current")!.GetValue(null))!;
             methodDescriptor = typeof(DynamicMethod).GetMethod("GetMethodDescriptor", BindingFlags.NonPublic | BindingFlags.Instance);
-            // MonoMod installs its JIT hook with its runtime: the managed hook's delegate holds the
-            // wrapper's vtable, whose slots forward to the JIT's ICorJitInfo.
-            var hook = harmony.GetType("MonoMod.Core.Platforms.Runtimes.Core21Runtime", true)!
-                .GetField("ourCompileMethod", BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(runtime) as Delegate;
-            // The slot is .NET 10's (the JIT-EE interface MonoMod's Core100Runtime checks for).
-            if (runtime.GetType().Name != "Core100Runtime"
-                || hook?.Target?.GetType().GetField("iCorJitInfoWrapperVtbl")?.GetValue(hook.Target) is not IntPtr vtable || vtable == IntPtr.Zero
-                || hook.Target.GetType().FullName != "MonoMod.Core.Platforms.Runtimes.Core60Runtime+JitHookDelegateHolder")
+            var vtable = DetourRoom.WrapperVtable(out var runtime);
+            if (vtable == IntPtr.Zero)
             {
                 EngineLog.Engine($"patch inliners: MonoMod's JIT hook ({runtime.GetType().Name}) has no .NET 10 ICorJitInfo wrapper here; code compiled before a patch that inlined the patched method is not rebuilt");
                 return;
