@@ -6,8 +6,18 @@ namespace OniMoono.Tests
 {
     // Unity keeps its clocks in double precision and rounds them to float only when read, so a long
     // session's time does not drift from the sum of its frame times.
-    public class TimeTests
+    public class TimeTests : IDisposable
     {
+        // These tests step the clock with Time.BeginFrame alone, without the frame's fixed steps,
+        // which the player loop never does: TimeDoesNotDriftOverLongSessions leaves the fixed
+        // clock 4.6 hours behind. The fixed steps catch up here, as the player loop's would,
+        // so the next test's first frame does not run thousands of them (a test that sets a
+        // long fixedDeltaTime to have none would get one anyway).
+        public void Dispose()
+        {
+            while (Time.BeginFixedStep()) Time.EndFixedStep();
+        }
+
         [Fact]
         public void TimeDoesNotDriftOverLongSessions()
         {
