@@ -3,12 +3,12 @@
  "mods": [
   "3743988171"
  ],
- "verdict": "failed",
- "why": "a run of ours failed",
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "fails in ours: after a reselection the details screen's forced layout rebuild reads 510 high with a 210 scroll area (541 and 356 in the original), so the mod sizes the window smaller; dumps and shots differ",
- "updated": "2026-10-29",
- "commit": "6d2d76a8",
+ "note": "the research station is selected: the details window comes out as the original's, 541 high with a 356 scroll area (a behavior enabled again during a pass waits for the next one, 8d811499c)",
+ "updated": "2026-12-09",
+ "commit": "8d811499c",
  "mod_dlls": {
   "3743988171": {
    "DynamicWindowHeight.dll": "96208d7281a0a2c4ab8d2628cee6673aa2717e722a74a10108778135c863226b"
@@ -17,85 +17,65 @@
  "runs": {
   "original": [
    {
-    "run": "20261029-094232-ff065a0d",
+    "run": "20261209-195935-592fa3ef",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-29T11:54:59",
-    "lane": 7,
+    "date": "2026-12-09T19:59:35",
+    "lane": 1,
+    "signatures": 0
+   },
+   {
+    "run": "20261209-195935-592fa3ef",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T20:00:23",
+    "lane": 1,
     "signatures": 0
    }
   ],
   "ours": [
    {
-    "run": "20261029-163627-968d70e1",
+    "run": "20261209-195935-592fa3ef",
     "index": 1,
-    "verdict": "fail",
-    "date": "2026-10-29T16:36:27",
-    "lane": 7,
-    "reasons": [
-     "ui_dump details: 157 difference(s)",
-     "shot details: 100.00% of pixels differ (> 4%)"
-    ],
-    "reference_run": "20261029-094232-ff065a0d",
+    "verdict": "pass",
+    "date": "2026-12-09T20:01:11",
+    "lane": 1,
+    "reference_run": "20261209-195935-592fa3ef",
     "new_signatures": 0,
-    "findings": [
-     "float-tostring-shortest",
-     "scroll-normalized-position"
-    ],
+    "findings": [],
     "ui_dump": {
      "details": {
-      "differences": 157,
-      "known": {
-       "float-tostring-shortest": 10,
-       "scroll-normalized-position": 1
-      }
+      "differences": 0
      },
      "cot": {
-      "differences": 0,
-      "known": {
-       "scroll-normalized-position": 1
-      }
+      "differences": 0
      }
     },
     "shots": {
-     "details": 1.0,
-     "cot": 0.002155
+     "details": 0.0,
+     "cot": 9e-06
     }
    },
    {
-    "run": "20261029-163627-968d70e1",
+    "run": "20261209-195935-592fa3ef",
     "index": 2,
-    "verdict": "fail",
-    "date": "2026-10-29T16:37:26",
-    "lane": 7,
-    "reasons": [
-     "ui_dump details: 157 difference(s)",
-     "shot details: 100.00% of pixels differ (> 4%)"
-    ],
-    "reference_run": "20261029-094232-ff065a0d",
+    "verdict": "pass",
+    "date": "2026-12-09T20:01:38",
+    "lane": 1,
+    "reference_run": "20261209-195935-592fa3ef",
     "new_signatures": 0,
-    "findings": [
-     "float-tostring-shortest",
-     "scroll-normalized-position"
-    ],
+    "findings": [],
     "ui_dump": {
      "details": {
-      "differences": 157,
-      "known": {
-       "float-tostring-shortest": 10,
-       "scroll-normalized-position": 1
-      }
+      "differences": 0
      },
      "cot": {
-      "differences": 0,
-      "known": {
-       "scroll-normalized-position": 1
-      }
+      "differences": 0
      }
     },
     "shots": {
-     "details": 1.0,
-     "cot": 0.002155
+     "details": 0.0,
+     "cot": 9e-06
     }
    }
   ]

@@ -6,9 +6,9 @@
  "verdict": "failed",
  "why": "a run of ours failed",
  "findings": [],
- "note": "the Runtime Console IMGUI window shows at start in both, but its GUILayout differs in ours: the toolbar sits a pixel lower, the Count label wraps after Count: (the original breaks it mid-word, Coun/t:), the Clear button and the filter field have other widths, and long log labels do not wrap, so the scroll view grows a horizontal scrollbar (10 % of the frame differs)",
- "updated": "2026-10-27",
- "commit": "54829504",
+ "note": "the Runtime Console IMGUI window shows at start in both and its GUILayout rects now match (wrapping, widths, no horizontal scrollbar); its texts (title, buttons, toggles) draw a pixel lower in ours, inside boxes at the same place, so the toolbar shot differs by 8 %",
+ "updated": "2026-12-09",
+ "commit": "0e1b76113",
  "mod_dlls": {
   "3241644477": {
    "ONIModTools.dll": "8d50021f98ee754068c1022c5d2afe753fc7a4d8561854e91b6ab742847a610e"
@@ -17,47 +17,55 @@
  "runs": {
   "original": [
    {
-    "run": "20261027-114113-564df08f",
+    "run": "20261209-195254-4e351449",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-27T13:09:58",
-    "lane": 15,
+    "date": "2026-12-09T19:52:54",
+    "lane": 2,
+    "signatures": 0
+   },
+   {
+    "run": "20261209-195254-4e351449",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T19:54:05",
+    "lane": 2,
     "signatures": 0
    }
   ],
   "ours": [
    {
-    "run": "20261027-152851-18dfe3e2",
+    "run": "20261209-195254-4e351449",
     "index": 1,
     "verdict": "fail",
-    "date": "2026-10-27T15:28:51",
-    "lane": 15,
+    "date": "2026-12-09T19:55:02",
+    "lane": 2,
     "reasons": [
-     "shot console: 10.09% of pixels differ (> 4%)"
+     "shot console: 8.26% of pixels differ (> 4%)"
     ],
-    "reference_run": "20261027-114113-564df08f",
+    "reference_run": "20261209-195254-4e351449",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {},
     "shots": {
-     "console": 0.100938
+     "console": 0.082578
     }
    },
    {
-    "run": "20261027-152851-18dfe3e2",
+    "run": "20261209-195254-4e351449",
     "index": 2,
     "verdict": "fail",
-    "date": "2026-10-27T15:29:43",
-    "lane": 15,
+    "date": "2026-12-09T19:55:34",
+    "lane": 2,
     "reasons": [
-     "shot console: 10.12% of pixels differ (> 4%)"
+     "shot console: 8.28% of pixels differ (> 4%)"
     ],
-    "reference_run": "20261027-114113-564df08f",
+    "reference_run": "20261209-195254-4e351449",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {},
     "shots": {
-     "console": 0.101181
+     "console": 0.082781
     }
    }
   ]
