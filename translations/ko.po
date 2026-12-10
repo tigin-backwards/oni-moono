@@ -1682,6 +1682,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr "창작마당에서 삭제됨"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_PENDING"
+msgid "Added when the game starts"
+msgstr "게임 시작 시 추가됨"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
 msgstr "대기 중"

@@ -54,6 +54,19 @@ page details (title, description, preview), and the updates ("Mod updates" below
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
 
+- **Subscriptions:** the list is `mods.json`'s mods with Steam's subscribed items
+  (GetSubscribedItems). An item subscribed but not in `mods.json` yet says Added when the game
+  starts, and its check box is off and disabled: the game adds it, off, on its next start
+  (KMod.Steam.UpdateMods). A mod unsubscribed while the launcher is open leaves the list (the
+  game drops it on its next start). Changes made while the launcher is open, in a browser or
+  in Steam, show without a restart: Steam's subscribed, unsubscribed and item-installed
+  callbacks (1321, 1322, 3405) read the list again once they stop for 0.5 s (a collection sends
+  one an item; at most 3 s after the first), and the new items' page details (title, preview)
+  are asked for together, without Check for updates' once-a-minute limit. Should Steam not send
+  them, the window taking the focus (SDL's focus-gained event, on Windows, Linux and macOS)
+  reads the subscribed items again and the list when they changed. The launcher listens; it
+  never subscribes or unsubscribes.
+
 - **Update available:** the game's copy (`mods.json`'s `label.version`, the upload time of the
   copy the game unpacked) is older than the Workshop's upload; for a mod without that, Steam's
   item state says so or its install is older than the upload. A removed or private item says

@@ -2100,6 +2100,11 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr ""
 
+#. A mod's status: subscribed on the Workshop while the launcher is open; the game adds it to its list (off) on its next start
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_PENDING"
+msgid "Added when the game starts"
+msgstr ""
+
 #. A mod's status: its update waits for another
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"

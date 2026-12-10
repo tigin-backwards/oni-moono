@@ -122,6 +122,7 @@ namespace OniMoono.Host.Launcher
             ("STATUS_FLAGGED", "Flagged by onimaxxing", "A mod's status: onimaxxing.com's security review flagged it"),
             ("STATUS_BROKEN", "Broken on this game version", "A mod's status"),
             ("STATUS_GONE", "Removed from the Workshop", "A mod's status"),
+            ("STATUS_PENDING", "Added when the game starts", "A mod's status: subscribed on the Workshop while the launcher is open; the game adds it to its list (off) on its next start"),
             ("STATUS_QUEUED", "Queued", "A mod's status: its update waits for another"),
             ("STATUS_DOWNLOADING", "Downloading", "A mod's status"),
             ("STATUS_DOWNLOADING_PERCENT", "Downloading {0}%", "A mod's status; {0}: how much is done"),

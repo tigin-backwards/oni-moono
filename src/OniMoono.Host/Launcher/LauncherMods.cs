@@ -403,9 +403,10 @@ namespace OniMoono.Host.Launcher
             else if (look == UiRules.Look.Hover) g.Fill(b, t.Hover, 8);
             bool on = row.On;
             // The check box: the pointer's (the keyboard reaches it through its row's Space).
-            bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, focusable: false);
+            // (A mod the game hasn't added yet can't be turned on: Pending.)
+            bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, enabled: !row.Pending, focusable: false);
             ui.Mark("modon:" + row.Entry.Key, label: row.Title);
-            if (toggle) (on, changed) = (!on, true);
+            if (toggle && !row.Pending) (on, changed) = (!on, true);
             if (changed)
                 modsProblem = Mods.SetOn(row, on) is { } p ? L("COULDNT_CHANGE", p) : null;
             else if (click) selectedMod = row.Entry.Key;
@@ -472,6 +473,7 @@ namespace OniMoono.Host.Launcher
             if (row.Review is { Flagged: true }) return (L("STATUS_FLAGGED"), t.Amber);
             if (row.Broken) return (L("STATUS_BROKEN"), t.Amber);
             if (row.Gone) return (L("STATUS_GONE"), t.Amber);
+            if (row.Pending) return (L("STATUS_PENDING"), t.Muted);
             switch (Mods.UpdateOf(row))
             {
                 case { Phase: UpdatePhase.Queued }: return (L("STATUS_QUEUED"), t.Text);

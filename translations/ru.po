@@ -1682,6 +1682,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr "Удалён из Мастерской"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_PENDING"
+msgid "Added when the game starts"
+msgstr "Добавится при запуске игры"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
 msgstr "В очереди"

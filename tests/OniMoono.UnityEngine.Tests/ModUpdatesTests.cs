@@ -394,6 +394,28 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void SteamsSubscriptionChangesAreReadAtThisSystemsOffsets()
+        {
+            // RemoteStoragePublishedFileSubscribed_t / …Unsubscribed_t: the item, then the app
+            // (12 bytes packed by 4, 16 by 8).
+            var p = new byte[OperatingSystem.IsWindows() ? 16 : 12];
+            BitConverter.GetBytes(Id).CopyTo(p, 0);
+            BitConverter.GetBytes(457140U).CopyTo(p, 8);
+            Assert.Equal(Id, LauncherSteam.SubscriptionChange(1321, p));
+            Assert.Equal(Id, LauncherSteam.SubscriptionChange(1322, p));
+            BitConverter.GetBytes(1U).CopyTo(p, 8);
+            Assert.Null(LauncherSteam.SubscriptionChange(1321, p));
+            Assert.Null(LauncherSteam.SubscriptionChange(1321, p.AsSpan(0, 8)));
+            // ItemInstalled_t: the app, then the item (as DownloadItemResult_t).
+            var installed = new byte[16];
+            BitConverter.GetBytes(457140U).CopyTo(installed, 0);
+            BitConverter.GetBytes(Id).CopyTo(installed, OperatingSystem.IsWindows() ? 8 : 4);
+            Assert.Equal(Id, LauncherSteam.SubscriptionChange(3405, installed));
+            BitConverter.GetBytes(1U).CopyTo(installed, 0);
+            Assert.Null(LauncherSteam.SubscriptionChange(3405, installed));
+        }
+
+        [Fact]
         public void TheUploadsFileAndSizeAreReadAtThisSystemsOffsets()
         {
             var d = new byte[10240];

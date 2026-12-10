@@ -430,6 +430,9 @@ namespace OniMoono.Host.Launcher
                         break;
                     case Sdl.EventWindowFocusGained or Sdl.EventWindowFocusLost:
                         access?.WindowFocus(e.Type == Sdl.EventWindowFocusGained);
+                        // Back from a browser or Steam: Workshop subscriptions made there show
+                        // (docs/LAUNCHER.md, "Mods").
+                        if (e.Type == Sdl.EventWindowFocusGained) mods?.FocusGained();
                         break;
                     case Sdl.EventWindowShown or Sdl.EventWindowMoved or Sdl.EventWindowResized:
                         TellWindowBounds();
