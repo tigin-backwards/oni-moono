@@ -25,7 +25,8 @@ namespace OniMoono.Host.Launch
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", WriteDeniedStays = "WRITE_DENIED_STAYS", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
-            SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE";
+            SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
+            EpicRestart = "EPIC_RESTART";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -111,6 +112,9 @@ namespace OniMoono.Host.Launch
             (SandboxRunning,
                 "Moono is already running in its sandbox. Close it before starting it again.",
                 "Message box when the game is started a second time while it runs in the sandbox"),
+            (EpicRestart,
+                "Please restart the game.",
+                "Message box when the game closes for a restart (a mod change, a Moono update) and was started by Epic's tools, so Moono can't start it again itself: the player starts it again"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

@@ -22,6 +22,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESTART_TO_APPLY"
 msgid "RESTART TO APPLY"
 msgstr "NEU STARTEN"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CLOSE_TO_APPLY"
+msgid "CLOSE TO APPLY"
+msgstr "SCHLIESSEN"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_GAMEPLAY_NOTE"
 msgid "These trade a little exactness for speed. Most are off by default."
 msgstr "Diese tauschen etwas Genauigkeit gegen Tempo. Die meisten sind standardmäßig aus."
@@ -1297,6 +1301,10 @@ msgstr "Das Spiel konnte nicht öffnen:\n{0}\n\nEs ist ein Link auf {1}, außerh
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono läuft bereits in seiner Sandbox. Schließe es, bevor du es erneut startest."
+
+msgctxt "STRINGS.MOONO.START.EPIC_RESTART"
+msgid "Please restart the game."
+msgstr "Bitte starte das Spiel neu."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

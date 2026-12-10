@@ -39,7 +39,8 @@ Started without Steam's `-- %command%` and without `--game` (`src/OniMoono.Host/
    `SteamAPI.RestartAppIfNecessary(457140)` in `SteamManager.Awake` then returns false, as the
    shipped `steam_appid.txt` makes it when the game's folder is the working directory.
 
-The log says how a start came about: `launch: from Steam's launch options (-- %command%)`,
+The log says how a start came about: `launch: from Steam's launch options (-- %command%)` (any
+start with `--`, Legendary's `--wrapper` included),
 `launch: direct (--game)`, or `launch: standalone: the game at …`.
 
 **Steam Cloud.** The game's saves sync through Steam Auto-Cloud:
@@ -85,12 +86,42 @@ On such a copy the [Moono launcher](LAUNCHER.md) runs as on Steam's but without 
 it starts no Steam (there is no `steam_api`), says "Epic" in the Play page's header when the copy
 has EOS's SDK or the Epic Games Launcher's `.egstore` folder, and its Mods page lists the local
 mods (`mods/Local`, `mods/Dev`) with their own previews and descriptions, without updates or
-Workshop links (LAUNCHER.md, "Copies without Steam"). Set Moono in the Epic Games Launcher's
-additional command-line arguments as for any `--game` start, or start `OniMoono.exe` directly:
-the launcher doesn't need a store to have started it.
+Workshop links (LAUNCHER.md, "Copies without Steam"). How to start Moono on an Epic copy, with
+its DLC: [Epic copies](#epic-copies).
 
 The log says which in one line, e.g.
 `launch: direct (--game): SteamAppId=457140 set (a Steam copy)`.
+
+### Epic copies
+
+Epic's copy logs into Epic with a login code that its starter passes on the command line
+(`-AUTH_PASSWORD=CODE -AUTH_TYPE=exchangecode` and the `-epic…` arguments). Its DLC check needs
+that login. A code works for one start: a start with a spent code or none can't log in, and the
+game starts with every DLC off. The game's log then says `[EPIC] Login result
+AuthExchangeCodeNotFound` and `[EPIC] Failed to login, unable to check DLC ownership`, and its
+`DLC Information` list is empty.
+
+- **Legendary** (a command-line Epic client) can start Moono with its `--wrapper` option. It puts
+  the wrapper before the game's command, so Moono gets `-- GAME_EXE ARGUMENTS` as from Steam's
+  `%command%`, with a new code each start:
+
+  ```bat
+  legendary launch lotus --wrapper "C:\Users\NAME\AppData\Local\oni-moono\player\OniMoono.exe --"
+  ```
+
+  Moono's own options go before the `--` (`--log FILE --`). Launchers built on Legendary, such
+  as Heroic, start Moono the same way where they offer a wrapper command.
+- **The Epic Games Launcher** can't start Moono. Its additional command-line arguments are added
+  to the game's own command: `"…\OniMoono.exe" -- %command%` (Steam's syntax) reaches the
+  original game as arguments, and the original game starts.
+- **`OniMoono.exe` started directly** finds the game in Steam's libraries, so with both copies
+  installed it plays Steam's. `--game "C:\Program Files\Epic Games\OxygenNotIncluded"` plays the
+  Epic copy, but with no login code, so its DLC is expected to be off (not tried on an Epic copy).
+- **Restarts.** A restart (a mod change, a Moono update, the language) can't use the start's
+  code again. When the game was started with one (`-AUTH_TYPE=exchangecode`), Moono doesn't
+  start it again: the game's restart buttons (mod changes, language, data collection, Moono's
+  update and Moono Tweaks) say Close, the game closes, and a message says "Please restart the
+  game." (`RestartOnce`, #181).
 
 ### Starting from a shortcut
 

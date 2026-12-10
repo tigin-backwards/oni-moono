@@ -72,6 +72,10 @@ namespace OniMoono.GameTweaks
         /// The header's version label ("Moono 2026.11.19.01", or a build's short commit; null for
         /// none), from the host (OniMoono.Host.UpdateCheck.VersionLabel).
         internal static string Version;
+
+        /// Set by the host (RestartOnce.OneTimeEpicLogin, #181): a restart only quits, as the
+        /// game was started with Epic's one-time login, so the apply button says Close to apply.
+        public static bool RestartCloses;
         /// The rows' text as keys ("" for none); every key, its English and its text in the
         /// game's language (Localize).
         static string[] groupKeys, titleKeys, effectKeys, detailKeys, gainKeys;
@@ -443,7 +447,7 @@ namespace OniMoono.GameTweaks
             sidebarStyle = SidebarStyle(reset.GetComponent<KImage>().colorStyleSetting);
             var buttonSource = Instantiate(reset.gameObject);
             buttonSource.SetActive(false);
-            apply.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui("RESTART_TO_APPLY");
+            apply.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui(MoonoTweaksMenu.RestartCloses ? "CLOSE_TO_APPLY" : "RESTART_TO_APPLY");
             apply.onClick += Apply;
             // The Mods screen's Workshop button, as Reset to defaults (wider for its label).
             reset.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui("RESET_TO_DEFAULTS");

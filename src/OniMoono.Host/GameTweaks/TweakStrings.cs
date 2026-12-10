@@ -32,6 +32,7 @@ namespace OniMoono.Host.GameTweaks
             ("CHANGES_APPLY_ON_RESTART", "Changes apply when the game restarts.", "The footer, left of the buttons (one line)"),
             ("RESET_TO_DEFAULTS", "RESET TO DEFAULTS", "Footer button"),
             ("RESTART_TO_APPLY", "RESTART TO APPLY", "Footer button"),
+            ("CLOSE_TO_APPLY", "CLOSE TO APPLY", "Footer button in place of RESTART TO APPLY when the game was started by Epic's tools: the game closes and the player starts it again"),
             ("CHANGES_GAMEPLAY_NOTE", "These trade a little exactness for speed. Most are off by default.", "Under the Changes gameplay heading"),
             ("BUG_FIXES_NOTE", "These fix bugs in the game, so they change what the original does.", "Under the Bug fixes heading"),
             ("NO_MATCHES", "No tweaks match the search.", "In the list when the search box matches no row"),

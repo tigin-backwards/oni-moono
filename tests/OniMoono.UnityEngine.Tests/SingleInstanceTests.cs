@@ -219,5 +219,81 @@ namespace OniMoono.Tests
                 StandInApp.Quits = quits;
             }
         }
+
+        [Fact]
+        public void AStartWithEpicsOneTimeLoginCodeQuitsAndTellsThePlayer()
+        {
+            // #181: Legendary's start (the Epic Games Launcher's is the same), redacted.
+            string[] epic = ["OxygenNotIncluded.exe", "-AUTH_LOGIN=unused", "-AUTH_PASSWORD=code", "-AUTH_TYPE=exchangecode",
+                "-epicapp=Lotus", "-epicenv=Prod", "-EpicPortal", "-epicusername=name", "-epicuserid=id", "-epiclocale=en", "-epicsandboxid=sandbox"];
+            Assert.True(RestartOnce.OneTimeEpicLogin(epic));
+            Assert.True(RestartOnce.OneTimeEpicLogin(["-auth_type=ExchangeCode"]));
+            Assert.False(RestartOnce.OneTimeEpicLogin(["OxygenNotIncluded.exe"]));
+            Assert.False(RestartOnce.OneTimeEpicLogin(["-AUTH_TYPE=refreshtoken", "-EpicPortal"]));
+            foreach (bool own in new[] { true, false })
+            {
+                RestartOnce.Reset();
+                var started = new List<System.Diagnostics.ProcessStartInfo>();
+                var told = new List<string>();
+                var (start, arguments, tell) = (RestartOnce.Start, RestartOnce.Arguments, RestartOnce.TellAtQuit);
+                RestartOnce.Start = started.Add;
+                RestartOnce.Arguments = () => epic;
+                RestartOnce.TellAtQuit = told.Add;
+                int restarters = StandInApp.Restarters, quits = StandInApp.Quits;
+                Assert.True(RestartOnce.Patch(typeof(StandInApp), ownRestart: own));
+                try
+                {
+                    var app = new StandInApp();
+                    for (int i = 0; i < 3; i++) app.Restart();
+                    // Nothing starts the game again; each call quits; the player is told once.
+                    Assert.Empty(started);
+                    Assert.Equal(restarters, StandInApp.Restarters);
+                    Assert.Equal(quits + 3, StandInApp.Quits);
+                    Assert.Equal(OniMoono.Host.Launch.StartText.Text(null, OniMoono.Host.Launch.StartText.EpicRestart), Assert.Single(told));
+                }
+                finally
+                {
+                    new HarmonyLib.Harmony("OniMoono.Host.RestartOnce").UnpatchAll("OniMoono.Host.RestartOnce");
+                    RestartOnce.Reset();
+                    (RestartOnce.Start, RestartOnce.Arguments, RestartOnce.TellAtQuit) = (start, arguments, tell);
+                    StandInApp.Quits = quits;
+                }
+            }
+        }
+
+        /// The game's LocString, as the label swap reads it: text, key, SetKey.
+        public sealed class StandInLocString
+        {
+            public StandInLocString(string text) => this.text = text;
+            public string text { get; }
+            public string key { get; private set; } = "";
+            public void SetKey(string key) => this.key = key;
+        }
+
+        static class StandInModDialogsRestart { public static StandInLocString OK = new("RESTART"); }
+        static class StandInTranslationsScreen { public static StandInLocString RESTART = new("NEU STARTEN"); }
+        static class StandInModErrors { public static StandInLocString CLOSE = new("SCHLIESSEN"); }
+
+        [Fact]
+        public void WithEpicsOneTimeLoginTheRestartButtonsSayClose()
+        {
+            StandInModDialogsRestart.OK.SetKey("STRINGS.UI.FRONTEND.MOD_DIALOGS.RESTART.OK");
+            var types = new Dictionary<string, Type>
+            {
+                ["STRINGS.UI+FRONTEND+MOD_DIALOGS+RESTART"] = typeof(StandInModDialogsRestart),
+                ["STRINGS.UI+FRONTEND+TRANSLATIONS_SCREEN"] = typeof(StandInTranslationsScreen),
+                ["STRINGS.UI+FRONTEND+MOD_ERRORS"] = typeof(StandInModErrors),
+                // METRICS_OPTIONS_SCREEN missing: skipped.
+            };
+            Assert.Equal(2, RestartOnce.SwapRestartLabels(name => types.GetValueOrDefault(name)));
+            Assert.Equal("SCHLIESSEN", StandInModDialogsRestart.OK.text);
+            Assert.Equal("STRINGS.UI.FRONTEND.MOD_DIALOGS.RESTART.OK", StandInModDialogsRestart.OK.key);
+            Assert.Equal("SCHLIESSEN", StandInTranslationsScreen.RESTART.text);
+            // No Close label: nothing changes.
+            StandInTranslationsScreen.RESTART = new("NEU STARTEN");
+            types.Remove("STRINGS.UI+FRONTEND+MOD_ERRORS");
+            Assert.Equal(0, RestartOnce.SwapRestartLabels(name => types.GetValueOrDefault(name)));
+            Assert.Equal("NEU STARTEN", StandInTranslationsScreen.RESTART.text);
+        }
     }
 }

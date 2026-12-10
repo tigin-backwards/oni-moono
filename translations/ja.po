@@ -22,6 +22,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESTART_TO_APPLY"
 msgid "RESTART TO APPLY"
 msgstr "再起動して反映"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CLOSE_TO_APPLY"
+msgid "CLOSE TO APPLY"
+msgstr "閉じて反映"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_GAMEPLAY_NOTE"
 msgid "These trade a little exactness for speed. Most are off by default."
 msgstr "速度と引き換えに正確さを少し犠牲にします。ほとんどは既定でオフです。"
@@ -1297,6 +1301,10 @@ msgstr "ゲームが開けませんでした:\n{0}\n\nこれはゲームのフ�
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono はすでにサンドボックスで実行中です。もう一度起動する前に閉じてください。"
+
+msgctxt "STRINGS.MOONO.START.EPIC_RESTART"
+msgid "Please restart the game."
+msgstr "ゲームを再起動してください。"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."

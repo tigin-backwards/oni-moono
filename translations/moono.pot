@@ -25,6 +25,11 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESTART_TO_APPLY"
 msgid "RESTART TO APPLY"
 msgstr ""
 
+#. Footer button in place of RESTART TO APPLY when the game was started by Epic's tools: the game closes and the player starts it again
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CLOSE_TO_APPLY"
+msgid "CLOSE TO APPLY"
+msgstr ""
+
 #. Under the Changes gameplay heading
 msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_GAMEPLAY_NOTE"
 msgid "These trade a little exactness for speed. Most are off by default."
@@ -1628,6 +1633,11 @@ msgstr ""
 #. Message box when the game is started a second time while it runs in the sandbox
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
+msgstr ""
+
+#. Message box when the game closes for a restart (a mod change, a Moono update) and was started by Epic's tools, so Moono can't start it again itself: the player starts it again
+msgctxt "STRINGS.MOONO.START.EPIC_RESTART"
+msgid "Please restart the game."
 msgstr ""
 
 #. The sidebar's first page and the Play page's main button: starts the game at its main menu

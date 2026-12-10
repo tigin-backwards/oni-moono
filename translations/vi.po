@@ -21,6 +21,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESTART_TO_APPLY"
 msgid "RESTART TO APPLY"
 msgstr "KHỞI ĐỘNG LẠI ĐỂ ÁP DỤNG"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CLOSE_TO_APPLY"
+msgid "CLOSE TO APPLY"
+msgstr "ĐÓNG ĐỂ ÁP DỤNG"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_GAMEPLAY_NOTE"
 msgid "These trade a little exactness for speed. Most are off by default."
 msgstr "Các mục này đánh đổi một chút độ chính xác lấy tốc độ. Đa số mặc định tắt."
@@ -1296,6 +1300,10 @@ msgstr "Trò chơi không mở được:\n{0}\n\nĐây là liên kết tới {1}
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono đang chạy trong hộp cát của nó. Hãy đóng nó trước khi mở lại."
+
+msgctxt "STRINGS.MOONO.START.EPIC_RESTART"
+msgid "Please restart the game."
+msgstr "Vui lòng khởi động lại trò chơi."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
