@@ -133,6 +133,18 @@ class Gate(unittest.TestCase):
                 self.assertEqual(result['verdict'], 'skip')
                 self.assertIn(flag, result['reason'])
 
+    def test_steampipe_upload_is_keyed_by_its_manifest(self):
+        with open(self.acf, 'w') as f:
+            f.write(
+                f'"AppWorkshop"\n{{\n\t"WorkshopItemsInstalled"\n\t{{\n\t\t"{MID}"\n\t\t{{\n\t\t\t"manifest"\t\t"{HANDLE}"\n\t\t\t"timeupdated"\t\t"1"\n\t\t}}\n\t}}\n}}\n'
+            )
+        self.assertEqual(gate.upload_handles(self.acf), {MID: str(HANDLE)})
+        self.assertEqual(self.run_gate(onimaxxing())[MID]['verdict'], 'pass')
+        # Another manifest is another upload, which onimaxxing did not review.
+        with open(self.acf, 'w') as f:
+            f.write(f'"AppWorkshop"\n{{\n\t"WorkshopItemsInstalled"\n\t{{\n\t\t"{MID}"\n\t\t{{\n\t\t\t"manifest"\t\t"42"\n\t\t}}\n\t}}\n}}\n')
+        self.assertEqual(self.run_gate(onimaxxing())[MID]['verdict'], 'skip')
+
     def test_no_handle_is_skipped(self):
         with open(self.acf, 'w') as f:
             f.write(acf({}))

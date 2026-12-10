@@ -9,7 +9,7 @@ onimaxxing reviews its upload.
 
 A mod passes when
   1. SteamCMD's upload handle for it (the ugchandle in appworkshop_457140.acf, a signed 64-bit
-     number, taken mod 2^64) is the `file` of a version in onimaxxing's mod/ID/index.json that
+     number, taken mod 2^64; for a SteamPipe upload, which has none, its manifest) is the `file` of a version in onimaxxing's mod/ID/index.json that
      has `reviewed: true`. The same upload is the same files: every one of them was analyzed,
      a standalone PLib.dll and archived_versions included;
   2. the unpacked folder (out/ws/ID) holds every DLL that version's facts (mod/ID/FILE.json)
@@ -170,14 +170,19 @@ class Onimaxxing:
 
 
 def upload_handles(acf=ACF):
-    """{id: SteamCMD's upload handle (unsigned, as a string)} from appworkshop_457140.acf."""
+    """{id: SteamCMD's upload handle (unsigned, as a string)} from appworkshop_457140.acf: the
+    ugchandle, else (a SteamPipe upload) the manifest."""
     if not os.path.exists(acf):
         return {}
     with open(acf, encoding='utf-8', errors='replace') as f:
         text = f.read()
     handles = {}
-    for mid, value in re.findall(r'"(\d+)"\s*\{[^{}]*?"ugchandle"\s*"(-?\d+)"', text):
-        handles.setdefault(mid, str(int(value) % (1 << 64)))
+    for mid, body in re.findall(r'"(\d+)"\s*\{([^{}]*)\}', text):
+        # A SteamPipe upload has no ugchandle; its manifest is the upload's id, which
+        # onimaxxing keys its versions and facts by in the same way.
+        value = re.search(r'"ugchandle"\s*"(-?\d+)"', body) or re.search(r'"manifest"\s*"(-?\d+)"', body)
+        if value and value.group(1) not in ('0', '-1'):
+            handles.setdefault(mid, str(int(value.group(1)) % (1 << 64)))
     return handles
 
 
