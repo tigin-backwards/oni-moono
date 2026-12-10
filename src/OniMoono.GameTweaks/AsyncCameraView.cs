@@ -14,6 +14,9 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Prefix, "System.Void CameraController::OnKeyUp(KButtonEvent)")]
     [GameMember(GameUse.Postfix, "System.Boolean KAnimBatch::Register(KAnimConverter/IAnimConverter)")]
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void LightBufferCompositor::OnRenderImage(UnityEngine.RenderTexture,UnityEngine.RenderTexture)")]
+    [GameMember(GameUse.Transpiler, "System.Single EasingAnimations::GetEasing(System.Single)", "d4f4aaffd1761738 win-766861", Rewrites = 3)]
+    [GameMember(GameUse.Uses, "System.Single EasingAnimations/AnimationScales::currentScale")]
+    [GameMember(GameUse.Uses, "System.Single EasingAnimations/AnimationScales::startScale")]
     [GameMember(GameUse.Transpiler, "System.Void World::LateUpdate()", "b0f05c42427d5c0b linux-766087 win-766087", Rewrites = 2)]
     [GameMember(GameUse.Transpiler, "System.Void KBatchedAnimUpdater::UpdateVisibility()", "7a4e8b6ee80a1aba linux-766087 win-766087", Rewrites = 1)]
     [GameMember(GameUse.Transpiler, "System.Void Rendering.BlockTileRenderer::Render()", "3beb059b7597a58a linux-766087 win-766087", Rewrites = 2)]
@@ -138,6 +141,8 @@ namespace OniMoono.GameTweaks
             harmony.Patch(AccessTools.Method(typeof(LightBufferCompositor), "OnRenderImage"),
                 prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeLightEffect)),
                 finalizer: new HarmonyMethod(typeof(AsyncCameraView), nameof(RestoreLightEffect)));
+            harmony.Patch(AccessTools.Method(typeof(EasingAnimations), "GetEasing"),
+                transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(UseAnimationStartScale)));
             harmony.Patch(AccessTools.Method(typeof(World), "LateUpdate"), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(WorldGeometry)));
             harmony.Patch(AccessTools.Method(typeof(KBatchedAnimUpdater), "UpdateVisibility"), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(AnimationGeometry)));
             harmony.Patch(AccessTools.Method(typeof(Rendering.BlockTileRenderer), "Render", Type.EmptyTypes), transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(TileGeometry)));
@@ -164,6 +169,25 @@ namespace OniMoono.GameTweaks
             harmony.Patch(AccessTools.Method(typeof(PlayerController), "UpdateDrag"), prefix: enter, finalizer: leave);
         }
 
+        // GetEasing receives absolute elapsed time. Feeding the previous sample back as the
+        // origin compounds the Back curve's undershoot each frame, magnifying order markers.
+        static IEnumerable<CodeInstruction> UseAnimationStartScale(IEnumerable<CodeInstruction> instructions, MethodBase original)
+        {
+            var current = AccessTools.Field(typeof(EasingAnimations.AnimationScales), nameof(EasingAnimations.AnimationScales.currentScale));
+            var start = AccessTools.Field(typeof(EasingAnimations.AnimationScales), nameof(EasingAnimations.AnimationScales.startScale));
+            int matches = 0;
+            foreach (var instruction in instructions)
+            {
+                if (instruction.LoadsField(current))
+                {
+                    instruction.operand = start;
+                    matches++;
+                }
+                yield return instruction;
+            }
+            if (matches != 3) throw new InvalidOperationException($"Expected three easing curve origins; found {matches}");
+            TranspilerCounts.Report(Name, original, matches);
+        }
         // Only world rendering and property textures get ONI's full-colony capture path.
         // The global timelapse flag, saving, input and the actual simulation keep their own state.
         static (MethodInfo, string) CaptureCheck(string replacement) =>
