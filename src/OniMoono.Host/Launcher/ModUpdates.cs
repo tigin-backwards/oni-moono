@@ -547,6 +547,13 @@ namespace OniMoono.Host.Launcher
                 var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
                 if (list == null) return problem;
                 bool hadFolder = Directory.Exists(folder);
+                // The copy replaced is kept first (oni-moono/mod-versions), for Roll back.
+                var key = "Steam/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var history = ModHistory.Read(records);
+                if (!history.TryGetValue(key, out var mod)) history[key] = mod = new InstalledMod { Key = key };
+                if (hadFolder)
+                    try { new ModVersions(Path.GetDirectoryName(Path.GetDirectoryName(records)!)!).KeepCurrent(mod, folder); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { mod = null; }
                 if (hadFolder) Directory.Move(folder, old);
                 try { Directory.Move(fresh, folder); }
                 catch (Exception) when (hadFolder) { Directory.Move(old, folder); throw; }
@@ -560,6 +567,15 @@ namespace OniMoono.Host.Launcher
                     list.Write();
                 }
                 if (hadFolder) DeleteBestEffort(old);
+                if (mod != null)
+                {
+                    var info = Path.Combine(folder, "mod_info.yaml");
+                    string? text = System.IO.File.Exists(info) && new FileInfo(info).Length <= ModArchive.MaxYaml ? System.IO.File.ReadAllText(info) : null;
+                    (mod.Version, mod.Installed, mod.Source, mod.RolledBack) = (ModArchive.Field(text, "version") ?? "", ModHistory.Now(), InstalledMod.Workshop, false);
+                    mod.MinBuild = long.TryParse(ModArchive.Field(text, "minimumSupportedBuild"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var b) ? b : 0;
+                    mod.Sha256 = OniMoono.Mods.ModRecords.ContentHash(folder);
+                    ModHistory.Write(records, history);
+                }
                 return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)

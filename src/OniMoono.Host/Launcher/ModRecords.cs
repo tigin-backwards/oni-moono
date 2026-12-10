@@ -28,8 +28,9 @@ namespace OniMoono.Mods
     /// The launcher's record of the Workshop mods it installed (docs/LAUNCHER.md, "Mod updates"):
     /// oni-moono/mods-installed.json beside settings.json, outside the mods folder, written whole
     /// through a temporary file. The launcher judges a mod out of date by it (the record against
-    /// the Workshop's current upload), not by Steam's flags and install time. Kept free of
-    /// System.Text.Json and newer APIs (netstandard2.1's), so a game-side reader can share it.
+    /// the Workshop's current upload), not by Steam's flags and install time. The file's
+    /// "installed" object (the versions installed and kept, OniMoono.Host.Launcher.ModHistory) is
+    /// kept as it is when the records are written.
     public static class ModRecords
     {
         public const string FileName = "mods-installed.json";
@@ -68,7 +69,7 @@ namespace OniMoono.Mods
         /// The records written whole: a temporary file beside it, then moved over it.
         public static void Write(string path, IReadOnlyDictionary<ulong, ModRecord> records)
         {
-            var b = new StringBuilder("{\n  \"version\": 1,\n  \"mods\": {");
+            var b = new StringBuilder("{\n  \"version\": 2,\n  \"mods\": {");
             bool first = true;
             foreach (var r in records.Values.OrderBy(r => r.Id))
             {
@@ -77,7 +78,18 @@ namespace OniMoono.Mods
                 b.Append(string.Format(CultureInfo.InvariantCulture, "    \"{0}\": {{ \"file\": \"{1}\", \"updated\": {2}, \"sha256\": \"{3}\", \"written\": \"{4}\" }}",
                     r.Id, r.File, r.Updated, r.Sha256, r.Written.Replace("\"", "")));
             }
-            b.Append(first ? "}\n}\n" : "\n  }\n}\n");
+            b.Append(first ? "}" : "\n  }");
+            // ModHistory's part, as it was.
+            string installed = null;
+            try
+            {
+                if (System.IO.File.Exists(path) && System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path)) is System.Text.Json.Nodes.JsonObject old
+                    && old["installed"] is System.Text.Json.Nodes.JsonObject kept)
+                    installed = kept.ToJsonString();
+            }
+            catch (System.Text.Json.JsonException) { }
+            if (installed != null) b.Append(",\n  \"installed\": ").Append(installed);
+            b.Append("\n}\n");
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var temporary = path + ".tmp";
             System.IO.File.WriteAllText(temporary, b.ToString(), new UTF8Encoding(false));
