@@ -255,8 +255,12 @@ namespace OniMoono.Host.Launcher
             var title = fromGitHub ? L("ADD_GITHUB_TITLE") : L("ADD_LOCAL_TITLE");
             var close = L("CLOSE");
             var (cw, _) = g.Measure(close, Face.Regular, 13);
+            if (ui.Link("add-close", x + w - cw, y + 3, close, 13))
+            {
+                addOpen = false;
+                add.Reset();
+            }
             y += ui.SelectableText("sel:add-title", title, x, y, Face.SemiBold, 18, t.Text, w - cw - 16).H;
-            if (ui.Link("add-close", x + w - cw, y - 22, close, 13) ) { addOpen = false; add.Reset(); }
             y += 14;
             // From a file.
             if (!fromGitHub)

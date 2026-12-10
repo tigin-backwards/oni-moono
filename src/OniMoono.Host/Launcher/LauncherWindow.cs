@@ -290,6 +290,7 @@ namespace OniMoono.Host.Launcher
                 case "clipboard": m.C.Log($"launcher: script clipboard: {Sdl.Clipboard()}"); break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
                 case "type": ui.Typed.Append(arg); break;
+                case "drop": Dropped(arg); break;
                 case "key":
                     ui.Keys.Add(arg switch
                     {

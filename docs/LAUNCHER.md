@@ -487,7 +487,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
   Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
-  then the pages and the Load picker in German, Japanese and Russian, chosen in
+  then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
+  copy back); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
   Each launcher run ends after 120 s (a FAIL naming its log), and each run's `launcher.log` is
   kept in `OUT/logs/`; the macOS workflow uploads them with the captures.
@@ -501,7 +502,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
-  `type:`, `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
+  `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
   whether it has), `has:` (`*END` in place of an id: the widget whose id ends so),
   `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
@@ -509,7 +510,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
   the theme; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
-  previews or notes; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
+  previews or notes and never asks GitHub; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
 - `ONI_LAUNCHER_TRACE=1` logs a line per frame: what woke it (an event or the wait's timeout)
   and after how long, the events taken, the frame's build and present in ms, the bytes
   allocated, the texts shaped (a page's first frame shapes its own), and the time from the

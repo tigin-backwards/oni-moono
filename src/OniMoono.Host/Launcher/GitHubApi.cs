@@ -99,9 +99,16 @@ namespace OniMoono.Host.Launcher
             return new GitHubRelease(tag, S(o["name"]) is { Length: > 0 } t ? t : tag, published, pre, assets);
         }
 
+        /// ONI_LAUNCHER_OFFLINE=1 (the launcher's checks): GitHub is never asked.
+        static void Offline()
+        {
+            if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_OFFLINE") == "1") throw new GitHubException(GitHubProblem.Unreachable, "offline (ONI_LAUNCHER_OFFLINE)");
+        }
+
         /// An API answer: the kept one when GitHub answers 304 to its ETag.
         async Task<string> Get(string url, CancellationToken cancel)
         {
+            Offline();
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..24].ToLowerInvariant();
             var kept = Path.Combine(cache, key + ".json");
             string? etag = null, body = null;
@@ -169,6 +176,7 @@ namespace OniMoono.Host.Launcher
         /// `path` when it fails. `progress`: bytes so far.
         public async Task Download(ReleaseAsset asset, string path, long max, Action<long>? progress, CancellationToken cancel)
         {
+            Offline();
             if (asset.Sha256 == null) throw new GitHubException(GitHubProblem.Refused, $"GitHub gives no SHA-256 for {asset.Name}");
             if (asset.Size > max) throw new GitHubException(GitHubProblem.Refused, $"{asset.Name} is larger than {max / 1_000_000} MB");
             if (!Uri.TryCreate(asset.Url, UriKind.Absolute, out var direct) || direct.Scheme != "https")
@@ -233,6 +241,7 @@ namespace OniMoono.Host.Launcher
         /// contents are only shown.
         public async Task<string> Unverified(string url, long max, CancellationToken cancel)
         {
+            Offline();
             if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != "https") throw new GitHubException(GitHubProblem.Refused, "not an https link");
             HttpResponseMessage answer;
             try { answer = await http.GetAsync(u, HttpCompletionOption.ResponseHeadersRead, cancel); }

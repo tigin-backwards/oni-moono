@@ -438,7 +438,11 @@ namespace OniMoono.Host.Launcher
             if (toggle && !row.Pending) (on, changed) = (!on, true);
             if (changed)
                 modsProblem = Mods.SetOn(row, on) is { } p ? L("COULDNT_CHANGE", p) : null;
-            else if (click) selectedMod = row.Entry.Key;
+            else if (click)
+            {
+                selectedMod = row.Entry.Key;
+                addOpen = false;
+            }
             // The thumbnail: the preview, else the initials on a tint.
             var thumb = new Box(b.X + 40, b.Y + 10, 36, 36);
             if (Picture(row, thumb: true) is { Texture: not 0 } pic)

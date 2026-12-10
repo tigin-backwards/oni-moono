@@ -448,8 +448,15 @@ namespace OniMoono.Host.Launcher
                 var o = new JsonObject();
                 foreach (var (key, s) in remote)
                 {
-                    var n = new JsonObject { ["kind"] = s.Kind.ToString(), ["version"] = s.Version, ["minBuild"] = s.MinBuild, ["tag"] = s.Tag, ["page"] = s.Page,
-                        ["date"] = s.Date.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture) };
+                    var n = new JsonObject
+                    {
+                        ["kind"] = s.Kind.ToString(),
+                        ["version"] = s.Version,
+                        ["minBuild"] = s.MinBuild,
+                        ["tag"] = s.Tag,
+                        ["page"] = s.Page,
+                        ["date"] = s.Date.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                    };
                     if (s.Asset is { } a) n["asset"] = new JsonObject { ["name"] = a.Name, ["url"] = a.Url, ["size"] = a.Size, ["sha256"] = a.Sha256 };
                     o[key] = n;
                 }
