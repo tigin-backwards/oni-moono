@@ -105,28 +105,59 @@ namespace OniMoono.GameTweaks
             });
         }
 
-        /// The bar under the progress dialog's first line, as the versions dialog's rows are
-        /// colored: a dark track, and its fill (anchored to the share done; ProgressWatch moves it).
+        /// The bar under the progress dialog's first line, as the research screen's tech bars
+        /// (ResearchEntry's prefab): 21 high, a black line around a gray track, and the fill in
+        /// the game's progress color (ProgressBarsConfig's "ProgressBar", which ProgressBar and
+        /// BuildingHP use too). The fill is anchored to the share done; ProgressWatch moves it.
         static RectTransform AddProgressBar(InfoDialogScreen dialog)
         {
-            var track = new GameObject("ProgressBar", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-            track.transform.SetParent(dialog.contentContainer.transform, worldPositionStays: false);
-            var size = track.GetComponent<LayoutElement>();
-            size.minHeight = size.preferredHeight = 10f;
+            var bar = new GameObject("ProgressBar", typeof(RectTransform), typeof(LayoutElement));
+            bar.transform.SetParent(dialog.contentContainer.transform, worldPositionStays: false);
+            var size = bar.GetComponent<LayoutElement>();
+            size.minHeight = size.preferredHeight = 21f;
             size.flexibleHeight = 0f;
             size.flexibleWidth = 1f;
-            var back = track.GetComponent<Image>();
-            back.color = new Color32(44, 48, 62, 255);
-            back.raycastTarget = false;
-            var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
-            fill.SetParent(track.transform, worldPositionStays: false);
+            Inset(BarImage("Box", bar.transform, new Color32(0, 0, 0, 255)), 1f);
+            var track = BarImage("Track", bar.transform, new Color32(133, 133, 133, 255));
+            Inset(track, 2f);
+            var fill = BarImage("Fill", track, ProgressColor());
             fill.anchorMin = Vector2.zero;
             fill.anchorMax = new Vector2(0f, 1f);
             fill.offsetMin = fill.offsetMax = Vector2.zero;
-            var image = fill.GetComponent<Image>();
-            image.color = new Color32(157, 224, 122, 255);
-            image.raycastTarget = false;
             return fill;
+        }
+
+        static RectTransform BarImage(string name, Transform parent, Color color)
+        {
+            var rect = new GameObject(name, typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            rect.SetParent(parent, worldPositionStays: false);
+            var image = rect.GetComponent<Image>();
+            image.color = color;
+            image.raycastTarget = false;
+            return rect;
+        }
+
+        static void Inset(RectTransform rect, float by)
+        {
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = new Vector2(by, by);
+            rect.offsetMax = new Vector2(-by, -by);
+        }
+
+        /// ProgressBarsConfig's "ProgressBar" color (a Resources asset), or its U60 value when the
+        /// asset can't load.
+        static Color ProgressColor()
+        {
+            try
+            {
+                return ProgressBarsConfig.Instance.GetBarColor("ProgressBar");
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"[Moono] github: ProgressBarsConfig didn't load ({e.GetType().Name}); the bar takes its U60 color");
+                return new Color32(251, 176, 59, 255);
+            }
         }
 
         /// The progress dialog's first line for a status: the version once it is known.

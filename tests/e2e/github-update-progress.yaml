@@ -23,7 +23,7 @@ steps:
       "**/MoonoUpdateProgress/**/Progress": {text: "~Updating Moono to"}
   - shot: {name: progress}
   - expect_ui:
-      "**/MoonoUpdateProgress/**/ProgressBar/Fill": {active: true}
+      "**/MoonoUpdateProgress/**/ProgressBar/Track/Fill": {active: true}
   - ui_dump: {name: progress, root: "**/MoonoUpdateProgress", mask_text: ['\d+\.\d']}
   - ui_wait: {path: "**/MoonoUpdateRestart", cond: stable, frames: 3000}
   - shot: {name: restart}
