@@ -162,7 +162,7 @@ namespace OniMoono.GameTweaks
             var dialog = Util.KInstantiateUI<InfoDialogScreen>(ScreenPrefabs.Instance.InfoDialogScreen.gameObject, parent, force_active: true);
             dialog.name = "MoonoUpdateRestart";
             dialog.SetHeader(MoonoTweaksMenu.Ui("GITHUB_TITLE"));
-            dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui("GITHUB_RESTARTING"), "<noparse>" + version + "</noparse>"));
+            dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui(MoonoTweaksMenu.RestartCloses ? "GITHUB_READY" : "GITHUB_RESTARTING"), "<noparse>" + version + "</noparse>"));
             dialog.AddOption(STRINGS.UI.FRONTEND.MOD_DIALOGS.RESTART.OK, d =>
             {
                 Debug.Log($"[Moono] github: restarting into {version}");

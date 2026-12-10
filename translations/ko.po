@@ -222,6 +222,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RESTARTING"
 msgid "Moono {0} is ready. The game restarts now."
 msgstr "Moono {0} 준비가 끝났습니다. 지금 게임을 다시 시작합니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_READY"
+msgid "Moono {0} is ready."
+msgstr "Moono {0} 준비가 끝났습니다."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_TITLE"
 msgid "COULDN'T UPDATE MOONO"
 msgstr "MOONO를 업데이트하지 못했습니다"

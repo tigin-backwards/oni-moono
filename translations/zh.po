@@ -222,6 +222,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RESTARTING"
 msgid "Moono {0} is ready. The game restarts now."
 msgstr "Moono {0} 已就绪。游戏即将重启。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_READY"
+msgid "Moono {0} is ready."
+msgstr "Moono {0} 已就绪。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_TITLE"
 msgid "COULDN'T UPDATE MOONO"
 msgstr "无法更新 MOONO"

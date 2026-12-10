@@ -82,6 +82,7 @@ namespace OniMoono.Host.GameTweaks
             ("GITHUB_GB", "{0} GB", "A size in gigabytes (1,000,000,000 bytes); {0}: the number"),
             ("GITHUB_CANCEL", "CANCEL", "The progress dialog's button"),
             ("GITHUB_RESTARTING", "Moono {0} is ready. The game restarts now.", "Dialog once the version is installed, with the game's restart button; {0}: the version"),
+            ("GITHUB_READY", "Moono {0} is ready.", "GITHUB_RESTARTING when the game was started by Epic's tools: its button closes the game and the player starts it again; {0}: the version"),
             ("GITHUB_FAILED_TITLE", "COULDN'T UPDATE MOONO", "The title of the dialog when an update or a version switch failed"),
             ("GITHUB_FAILED_KEPT", "You keep playing {0}.", "That dialog's second line; {0}: the version playing (Moono and its number)"),
             ("GITHUB_DETAILS", "Details: {0}", "That dialog's last line, muted; {0}: the error, in English"),

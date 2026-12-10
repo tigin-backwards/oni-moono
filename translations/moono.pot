@@ -275,6 +275,11 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RESTARTING"
 msgid "Moono {0} is ready. The game restarts now."
 msgstr ""
 
+#. GITHUB_RESTARTING when the game was started by Epic's tools: its button closes the game and the player starts it again; {0}: the version
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_READY"
+msgid "Moono {0} is ready."
+msgstr ""
+
 #. The title of the dialog when an update or a version switch failed
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_TITLE"
 msgid "COULDN'T UPDATE MOONO"

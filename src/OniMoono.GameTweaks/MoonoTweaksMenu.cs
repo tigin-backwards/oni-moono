@@ -74,7 +74,8 @@ namespace OniMoono.GameTweaks
         internal static string Version;
 
         /// Set by the host (RestartOnce.OneTimeEpicLogin, #181): a restart only quits, as the
-        /// game was started with Epic's one-time login, so the apply button says Close to apply.
+        /// game was started with Epic's one-time login, so the apply button says Close to apply
+        /// and the GitHub update's ready dialog doesn't say the game restarts (GITHUB_READY).
         public static bool RestartCloses;
         /// The rows' text as keys ("" for none); every key, its English and its text in the
         /// game's language (Localize).

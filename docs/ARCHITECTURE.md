@@ -4597,7 +4597,8 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
   `MOD_DIALOGS.RESTART.OK` (the mod dialogs', and Moono's update and Moono Tweaks dialogs'),
   `TRANSLATIONS_SCREEN.RESTART` and `METRICS_OPTIONS_SCREEN.RESTART_BUTTON` the text of
   `MOD_ERRORS.CLOSE` in the game's language, at install and after each
-  `Localization.OverloadStrings`; Moono Tweaks' apply button says `CLOSE_TO_APPLY`.
+  `Localization.OverloadStrings`; Moono Tweaks' apply button says `CLOSE_TO_APPLY`, and the GitHub update's ready dialog
+  `GITHUB_READY` (no "The game restarts now").
   The game's Epic layer (Klei's, in the Epic build only) was not at hand to see whether it takes
   another credential, such as EOS's `PersistentAuth`.
 - **Test.** `ONI_TEST_APP_RESTART=FRAME` calls the game's `App.Restart` at the first frame from
