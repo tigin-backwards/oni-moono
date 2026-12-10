@@ -62,8 +62,10 @@ rewrites calls in `World.LateUpdate`, `KBatchedAnimUpdater.UpdateVisibility`,
 `Game.LateUpdate`. It is checked and installed as a tweak is (fingerprints, rewrite counts, all or
 nothing).
 
-When another mod patches one of these (any patch on the camera's input methods, a prefix,
-transpiler or finalizer on the others), the async camera turns itself off for the session, with
+A mod's patch on `ConstrainToWorld` is followed: the camera keeps to the bounds the game's
+frames show (Bigger Camera Zoom Out, FreeCamera). When another mod patches one of the others (any
+patch on the camera's input methods, a prefix, transpiler or finalizer on the rest), the async
+camera turns itself off for the session, with
 one `async camera: off (MOD patches Type.Method)` line, and the Tweaks screen lists the overlap on
 its row. Its rewrites never throw when a mod's transpiler ran first: the method is left as it is.
 

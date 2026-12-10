@@ -139,11 +139,12 @@ namespace OniMoono.GameTweaks
         static System.Action<string> standDown;
 
         /// The methods another owner's patch makes the async camera stand down (ModOverlaps):
-        /// those it patches, rewrites or mirrors.
+        /// those it patches, rewrites or mirrors. Not ConstrainToWorld: a mod's patch there is
+        /// followed (BeforeBounds runs first even when a prefix skips the method, AfterBounds
+        /// last, and the world's bounds are no longer predicted).
         internal static IEnumerable<MethodBase> Guarded() => new MethodBase[]
         {
             AccessTools.Method(typeof(CameraController), "Update"),
-            AccessTools.Method(typeof(CameraController), "ConstrainToWorld"),
             AccessTools.Method(typeof(CameraController), nameof(CameraController.OnKeyUp)),
             AccessTools.Method(typeof(PlayerController), "UpdateDrag"),
             AccessTools.Method(typeof(World), "LateUpdate"),
