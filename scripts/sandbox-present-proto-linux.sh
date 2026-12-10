@@ -2,7 +2,8 @@
 # PROTOTYPE (docs/research/sandbox-overlay.md): on Linux, the sandboxed game with its pictures
 # presented by the launcher (ONI_TEST_SANDBOX_PRESENT=launcher: Vulkan memory and semaphores the
 # launcher exports, sent over its socket) against the sandboxed game presenting itself, on the
-# fixture save, with vsync and without; on an Xvfb of its own, the offline Steam double, muted.
+# fixture save, with vsync and without; on an Xvfb of its own, the all-DLC offline Steam double
+# and the DLC content (scripts/sandbox-dlc-game.sh), muted.
 # Screenshots of the display in each launcher run (the game's own window stays hidden there).
 #   scripts/sandbox-present-proto-linux.sh [MODES...]   (launcher-vsync local-vsync launcher-free local-free)
 set -uo pipefail
@@ -14,7 +15,8 @@ modes=("$@"); [ ${#modes[@]} -gt 0 ] || modes=(launcher-vsync local-vsync launch
 player="$root/out/bin/OniMoono.Host/debug/OniMoono"
 [ -x "$player" ] || { echo "no $player"; exit 1; }
 main="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/.."
-stub="${ONI_STEAM_STUB:-$main/out/local-tools/steamstub-dlc/libsteam_api.so}"; [ -f "$stub" ] || stub="$main/out/steamstub/libsteam_api.so"
+source "$root/scripts/sandbox-dlc-game.sh"
+if [ -n "${ONI_STEAM_STUB:-}" ]; then stub=$ONI_STEAM_STUB; else sandbox_dlc_stub; fi
 fixture="${SAVE:-early-base}"
 save="$main/tests/e2e/fixtures/$fixture.sav"
 out="${RUNQ_OUT:-$root/out/present-proto-linux}"; mkdir -p "$out"
@@ -30,6 +32,7 @@ for _ in $(seq 10); do
     kill "$xvfb" 2> /dev/null || true; xvfb=""
 done
 [ -n "$xvfb" ] || { echo "Xvfb did not start"; exit 1; }
+sandbox_dlc_game "$work" || exit 1
 export DISPLAY="$display" ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_CRASH_DIALOG=off ONI_MOONO_SANDBOX_NO_OPEN=1 ONI_UPDATE_RELEASES_URL=none
 unset WAYLAND_DISPLAY XAUTHORITY
 helper="${X_HELPER:-}"
@@ -61,6 +64,9 @@ def col(name):
     return statistics.median(vals) if vals else float("nan")
 total = sum(col(n) for n in ["early\\+fixed", "update", "late", "post-late", "render", "gui", "end of frame", "present"])
 print(f"frame time (sum of the phases' medians) {total:.2f} ms = {1000 / total:.1f} fps; blocks {len(stats)}")
+dlcs = sum(1 for l in text.splitlines() if re.search(r"_ID loaded: True", l))
+errors = sum(1 for l in text.splitlines() if re.search(r"\] \[ERROR\]|Exception: ", l))
+print(f"DLCs loaded {dlcs}; error and exception lines {errors}")
 for l in text.splitlines():
     if re.search(r"the launcher|present: |Exiting after|SaveGame Exception|failed|vulkan: (device|swapchain)|Vulkan.*unavailable|OpenGL instead", l): print(l[:300])
 PY
