@@ -396,9 +396,13 @@ namespace OniMoono.Engine.Rendering
             RenderSplit.Exit();
         }
 
+        /// This frame's overlay canvases went to the async camera's HUD layer (CaptureMapWorld).
+        static bool hudApart;
+
         static void RenderFrameCore()
         {
             WorldAnnotationsDrawn = false;
+            hudApart = false;
             lastReferenceCamera = null;
             if (GraphicsDevice.Current.RendersFrames)
             {
@@ -492,9 +496,12 @@ namespace OniMoono.Engine.Rendering
             {
                 var scene = readMap();
                 int version = AsyncCamera.Observe(scene);
-                if (scene.Bounds.Valid && AsyncCamera.Open)
+                // A device that can't put the HUD back into a read of the screen draws the
+                // frame of a pending capture whole (EndFrame).
+                if (scene.Bounds.Valid && AsyncCamera.Open && (captures.Count == 0 || GraphicsDevice.Current.ComposesAsyncCameraHud))
                 {
                     GraphicsDevice.Current.CaptureMapWorld(scene, version);
+                    hudApart = true;
                 }
             }
             if (overlays) RenderOverlays?.Invoke();
@@ -1238,10 +1245,18 @@ namespace OniMoono.Engine.Rendering
                 try { DumpRenderTextures(); }
                 finally { DumpDirectory = directory; }
             }
-            // Captures show the finished frame, OnGUI included.
+            // Captures show the finished frame, OnGUI included. One requested after the async
+            // camera drew the HUD apart, on a device that can't put it back in a read of the
+            // screen, waits for the next frame, which draws it whole.
+            List<(string Path, int Scale)> deferred = null;
             if (GraphicsDevice.Current.RendersFrames)
                 foreach (var (path, scale) in captures)
                 {
+                    if (scale == 1 && hudApart && !GraphicsDevice.Current.ComposesAsyncCameraHud)
+                    {
+                        (deferred ??= new()).Add((path, scale));
+                        continue;
+                    }
                     Capture(path, scale);
                     if (captureTwice == null || scale == 1) continue;
                     // Diagnostics: the same frame rendered again, into PATH.again.png.
@@ -1259,6 +1274,7 @@ namespace OniMoono.Engine.Rendering
                     }
                 }
             captures.Clear();
+            if (deferred != null) captures.AddRange(deferred);
             frameQueued.Clear();
             frameQueuedLayers = 0;
             if (CullCache.Verifying && Time.frameCount % 600 == 0) CullCache.Report();

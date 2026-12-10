@@ -19,6 +19,8 @@ namespace OniMoono.Desktop.Vulkan
         public int Width, Height, Index, DrawnFrame = -1;
         public bool DrawnThisFrame, ClearedLast, DrawnSinceAllocation;
         public VkImageResource MapHud, MapPointer;
+        /// The async camera's frame with its HUD and hover layers drawn over (ScreenImage).
+        public VkImageResource Composed;
         public VkImageResource MapSky, MapWhite;
         public VkGuardLayers Guard;
         public (UnityEngine.Vector4 Bounds, float Strength) Warning;
@@ -282,6 +284,36 @@ namespace OniMoono.Desktop.Vulkan
             return b.Color != null && b.DrawnThisFrame ? b : BackBuffer(width, height, frames);
         }
 
+        VkAsyncCameraHud captureHud;
+
+        /// The screen as it shows (ReadPixels of the screen, screen captures): the back buffer,
+        /// with the async camera's HUD and hover layers drawn over it when this frame drew them
+        /// apart (CaptureMap). Device thread.
+        public VkImageResource ScreenImage(CommandBuffer cb, int width, int height, VkFrames frames)
+        {
+            var b = ReadBuffer(width, height, frames);
+            if (!WritingMapHud || b.MapHud == null || b.MapHud.Width != b.Width || b.MapHud.Height != b.Height) return b.Color;
+            if (b.Composed == null || b.Composed.Width != b.Width || b.Composed.Height != b.Height)
+            {
+                var previous = b.Composed;
+                b.Composed = VkImageResource.Create(vk, b.Color.Format, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
+                    VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: "async camera capture", kind: "presenter");
+                if (previous != null) frames.Retire(() => previous.Destroy(vk));
+            }
+            var c = b.Composed;
+            b.Color.ForTransferRead(cb);
+            c.ForTransferWrite(cb);
+            var sub = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 };
+            var copy = new VkImageCopy { SrcSubresource = sub, DstSubresource = sub, Extent = new VkExtent3D(b.Width, b.Height, 1) };
+            vk.Device.PInvoke.vkCmdCopyImage.Invoke(cb.Handle, b.Color.Image, VkImageLayout.TransferSrcOptimal, c.Image, VkImageLayout.TransferDstOptimal, 1, &copy);
+            c.ForAttachment(cb);
+            captureHud ??= new VkAsyncCameraHud(vk, programs, c.Format);
+            captureHud.Draw(cb, b.MapHud, c.AttachmentView, b.Width, b.Height, 0);
+            if (b.HasPointer && b.MapPointer != null && b.MapPointer.Width == b.Width && b.MapPointer.Height == b.Height)
+                captureHud.Draw(cb, b.MapPointer, c.AttachmentView, b.Width, b.Height, 1);
+            return c;
+        }
+
         public void Drew(bool clear)
         {
             var b = buffers[current];
@@ -308,7 +340,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var previous = b.MapPointer;
                 b.MapPointer = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
-                    VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "colony pointer", kind: "presenter");
+                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "async camera pointer", kind: "presenter");
                 if (previous != null) frames.Retire(() => previous.Destroy(vk));
             }
             b.MapPointer.ForTransferWrite(cb);
@@ -359,7 +391,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var previous = b.MapHud;
                 b.MapHud = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
-                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "colony HUD", kind: "presenter");
+                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "async camera HUD", kind: "presenter");
                 if (previous != null) frames.Retire(() => previous.Destroy(vk));
             }
             b.MapHud.ForTransferWrite(cb);
@@ -1498,6 +1530,7 @@ namespace OniMoono.Desktop.Vulkan
             if (ownsSplash) splash?.Dispose();
             map?.Dispose();
             mapHud?.Dispose();
+            captureHud?.Dispose();
             if (OperatingSystem.IsWindows()) dxgi?.Dispose();
             dxgi = null;
             remote?.Dispose();
@@ -1516,6 +1549,7 @@ namespace OniMoono.Desktop.Vulkan
                 b.Color?.Destroy(vk);
                 b.MapHud?.Destroy(vk);
                 b.MapPointer?.Destroy(vk);
+                b.Composed?.Destroy(vk);
                 b.MapSky?.Destroy(vk);
                 b.MapWhite?.Destroy(vk);
                 b.CleanWorld?.Destroy(vk);

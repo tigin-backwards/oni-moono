@@ -707,6 +707,8 @@ namespace OniMoono.Desktop.Vulkan
 
         public override void FlushRecorded() => worker.Submit();
 
+        public override bool ComposesAsyncCameraHud => true;
+
         public override void MapPointerTarget(bool active, Rect bounds = default) =>
             worker.Post(worker.Arena.Command(switchMapPointer ??= SwitchMapPointer, (active, bounds)));
         Action<(bool Active, Rect Bounds)> switchMapPointer;

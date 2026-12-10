@@ -726,7 +726,7 @@ namespace OniMoono.Desktop.Vulkan
                 PrepareForSampling(cb, vt, autoMips);
                 image = vt.Image;
             }
-            else image = presenter.ReadBuffer(fbWidth, fbHeight, frames).Color;
+            else image = presenter.ScreenImage(cb, fbWidth, fbHeight, frames);
             if (image.Format is not (VkFormat.R8G8B8A8UNorm or VkFormat.B8G8R8A8UNorm)) return false;
             int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(image.Width, x + w), y1 = Math.Min(image.Height, y + h);
             if (x1 <= x0 || y1 <= y0) return true;
@@ -786,7 +786,7 @@ namespace OniMoono.Desktop.Vulkan
                 PrepareForSampling(cb, vt, autoMips);
                 image = vt.Image;
             }
-            else image = presenter.ReadBuffer(fbWidth, fbHeight, frames).Color;
+            else image = presenter.ScreenImage(cb, fbWidth, fbHeight, frames);
             int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(image.Width, x + w), y1 = Math.Min(image.Height, y + h);
             if (x1 <= x0 || y1 <= y0) return read;
             int texel = VkFormats.TexelBytes(image.Format);
