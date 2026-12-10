@@ -87,7 +87,7 @@ namespace OniMoono.Host.Install
         {
             lock (gate)
             {
-                var (done, total) = current?.Progress ?? (0, 0);
+                var (step, done, total) = current?.StepProgress ?? ("", 0, 0);
                 var installed = new JsonArray();
                 foreach (var v in install.InstalledVersions())
                     installed.Add(new JsonObject { ["name"] = v.Name, ["minimumSupportedBuild"] = v.Info.MinimumSupportedBuild });
@@ -98,6 +98,7 @@ namespace OniMoono.Host.Install
                     ["ok"] = true,
                     ["phase"] = phase,
                     ["version"] = target,
+                    ["step"] = step,
                     ["done"] = done,
                     ["total"] = total,
                     ["failure"] = failure?.ToString() ?? "",
@@ -190,6 +191,7 @@ namespace OniMoono.Host.Install
             if (!install.InstalledVersions().Any(v => v.Name == running))
             {
                 lock (gate) target = running;
+                s.Begin("copying", 0);
                 if (InstallCommand.CopyRunning(install, s, running, PlainDir!, platform, token) is { } problem)
                     throw new UpdateException(UpdateFailure.Damaged, $"this player's folder doesn't match Moono {running}'s release: {problem}");
                 log($"github: Moono {running} copied from {PlainDir} into the GitHub install at {install.Root}");
@@ -202,6 +204,7 @@ namespace OniMoono.Host.Install
             PlainPlayer.AddFolder(install, PlainDir!);
             log($"github: {PlainDir} forwards to the GitHub install from its next start");
             PlainPlayer.PointMenuEntry(PlainDir!, Entry.PathIn(install.Root), log);
+            s.Begin("checking", 0);
         }
 
         /// Latest, resolved here: installed when it isn't, the pin cleared.

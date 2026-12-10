@@ -183,8 +183,36 @@ msgid "Updating Moono to {0}…"
 msgstr "Mise à jour de Moono vers {0}…"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
-msgid "{0} of {1} MB"
-msgstr "{0} sur {1} Mo"
+msgid "Downloading {0} of {1}"
+msgstr "Téléchargement : {0} sur {1}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOADED"
+msgid "Downloaded {0}"
+msgstr "{0} téléchargés"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPYING"
+msgid "Copying the files you already have…"
+msgstr "Copie des fichiers déjà présents…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNPACKING"
+msgid "Unpacking…"
+msgstr "Décompression…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_INSTALLING"
+msgid "Installing…"
+msgstr "Installation…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_KB"
+msgid "{0} KB"
+msgstr "{0} Ko"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_MB"
+msgid "{0} MB"
+msgstr "{0} Mo"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_GB"
+msgid "{0} GB"
+msgstr "{0} Go"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CANCEL"
 msgid "CANCEL"

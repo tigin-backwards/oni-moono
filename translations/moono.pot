@@ -225,9 +225,44 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UPDATING"
 msgid "Updating Moono to {0}…"
 msgstr ""
 
-#. The progress dialog's second line; {0}: megabytes done, {1}: megabytes in all
+#. The progress dialog's line under its bar; {0}: the size downloaded, {1}: the size in all (each a size string below)
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
-msgid "{0} of {1} MB"
+msgid "Downloading {0} of {1}"
+msgstr ""
+
+#. The progress dialog's line under its bar before the size in all is known; {0}: the size so far
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOADED"
+msgid "Downloaded {0}"
+msgstr ""
+
+#. The progress dialog's line under its bar: files an installed version has are copied, not downloaded
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPYING"
+msgid "Copying the files you already have…"
+msgstr ""
+
+#. The progress dialog's line under its bar: the files are taken out of the downloaded zip
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNPACKING"
+msgid "Unpacking…"
+msgstr ""
+
+#. The progress dialog's line under its bar: the last step
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_INSTALLING"
+msgid "Installing…"
+msgstr ""
+
+#. A size in kilobytes (1,000 bytes); {0}: the number
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_KB"
+msgid "{0} KB"
+msgstr ""
+
+#. A size in megabytes (1,000,000 bytes); {0}: the number
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_MB"
+msgid "{0} MB"
+msgstr ""
+
+#. A size in gigabytes (1,000,000,000 bytes); {0}: the number
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_GB"
+msgid "{0} GB"
 msgstr ""
 
 #. The progress dialog's button

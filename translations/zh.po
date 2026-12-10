@@ -183,8 +183,36 @@ msgid "Updating Moono to {0}…"
 msgstr "正在将 Moono 更新到 {0}…"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
-msgid "{0} of {1} MB"
-msgstr "{0} / {1} MB"
+msgid "Downloading {0} of {1}"
+msgstr "正在下载 {0} / {1}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOADED"
+msgid "Downloaded {0}"
+msgstr "已下载 {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPYING"
+msgid "Copying the files you already have…"
+msgstr "正在复制已有的文件…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNPACKING"
+msgid "Unpacking…"
+msgstr "正在解压…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_INSTALLING"
+msgid "Installing…"
+msgstr "正在安装…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_KB"
+msgid "{0} KB"
+msgstr "{0} KB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_MB"
+msgid "{0} MB"
+msgstr "{0} MB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_GB"
+msgid "{0} GB"
+msgstr "{0} GB"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CANCEL"
 msgid "CANCEL"

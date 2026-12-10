@@ -47,9 +47,10 @@ namespace OniMoono.Host
             return Row(Call(request, log));
         }
 
-        /// The job's status: [phase (idle, running, done, failed), version, bytes done, bytes to
-        /// fetch, failure (UpdateFailure's name, "" when none), message, the version a restart
-        /// plays ("" before a job finished)].
+        /// The job's status: [phase (idle, running, done, failed), version, the step's bytes done,
+        /// its bytes in all (0: not known), failure (UpdateFailure's name, "" when none), message,
+        /// the version a restart plays ("" before a job finished), the step (GitHubSource.StepProgress:
+        /// checking, copying, downloading, unpacking, installing; "" when no job runs)].
         public static string[] Status(Action<string> log) => Row(Call(new JsonObject { ["op"] = "update-status" }, log));
 
         /// A request refused at once (ok false: a bad name, a job running, not a GitHub install)
@@ -62,7 +63,7 @@ namespace OniMoono.Host
                 refused ? "failed" : Text(s["phase"]) is { Length: > 0 } phase ? phase : "idle",
                 Text(s["version"]), Text(s["done"]), Text(s["total"]),
                 refused ? Text(s["failure"]) is { Length: > 0 } f ? f : nameof(UpdateFailure.Refused) : Text(s["failure"]),
-                Text(s["message"]), refused ? "" : Text(s["switchTo"]),
+                Text(s["message"]), refused ? "" : Text(s["switchTo"]), refused ? "" : Text(s["step"]),
             ];
         }
 

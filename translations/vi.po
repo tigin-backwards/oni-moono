@@ -182,8 +182,36 @@ msgid "Updating Moono to {0}…"
 msgstr "Đang cập nhật Moono lên {0}…"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
-msgid "{0} of {1} MB"
-msgstr "{0} / {1} MB"
+msgid "Downloading {0} of {1}"
+msgstr "Đang tải {0} / {1}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOADED"
+msgid "Downloaded {0}"
+msgstr "Đã tải {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPYING"
+msgid "Copying the files you already have…"
+msgstr "Đang sao chép các tệp đã có…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNPACKING"
+msgid "Unpacking…"
+msgstr "Đang giải nén…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_INSTALLING"
+msgid "Installing…"
+msgstr "Đang cài đặt…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_KB"
+msgid "{0} KB"
+msgstr "{0} KB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_MB"
+msgid "{0} MB"
+msgstr "{0} MB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_GB"
+msgid "{0} GB"
+msgstr "{0} GB"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CANCEL"
 msgid "CANCEL"

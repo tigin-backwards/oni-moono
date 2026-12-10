@@ -327,17 +327,21 @@ install. On a GitHub install or a release's player, clicking it opens a dialog w
 
 From one release to the next, about 7 MB of a 46 MB Windows zip changed (24 of 306 files).
 
-**In the game,** a dialog shows "Updating Moono to 2026.12.20.01…" and the megabytes, with
-**Cancel**. Cancel, or no data for 30 seconds, deletes the incoming folder. A failure shows the
-reason and keeps the current version: couldn't reach GitHub, GitHub is busy, a damaged download,
-the antivirus, no write permission, a full disk, or a version that can't be installed for the
-game. **Try again** shows where trying again can help. Player.log has the details. After a failed
-download (GitHub unreachable or busy, a damaged download, another error) it also has **Open
-release page**, the release's github.com page, and **Copy download link**, the exact link of this
-platform's zip. Where github.com loads but its download host doesn't (often in mainland China),
-the zip can then be downloaded by hand or through a mirror and extracted as before. The update
-dialog has a small **Release page** link beside its first line too. In the sandbox the page opens
-through the launcher, as other links do.
+**In the game,** a dialog shows "Updating Moono to 2026.12.20.01…", a progress bar, **Cancel**, and
+under the bar the step: "Copying the files you already have…", then "Downloading 1.2 MB of 7.6 MB"
+(sizes in powers of 1,000), "Unpacking…" after a whole-zip download, and "Installing…". The bytes
+are counted as they arrive from the zip's answers, and the dialog reads them 4 times a second.
+Before the zip's directory says how much is needed, the bar sweeps and the line says "Downloaded 64
+KB". Cancel, or no data for 30 seconds, deletes the incoming folder. A failure shows the reason and
+keeps the current version: couldn't reach GitHub, GitHub is busy, a damaged download, the antivirus,
+no write permission, a full disk, or a version that can't be installed for the game. **Try again**
+shows where trying again can help. Player.log has the details. After a failed download (GitHub
+unreachable or busy, a damaged download, another error) it also has **Open release page**, the
+release's github.com page, and **Copy download link**, the exact link of this platform's zip. Where
+github.com loads but its download host doesn't (often in mainland China), the zip can then be
+downloaded by hand or through a mirror and extracted as before. The update dialog has a small
+**Release page** link beside its first line too. In the sandbox the page opens through the launcher,
+as other links do.
 
 **Proxies:** requests use the system proxy (Windows' proxy settings; `HTTPS_PROXY` and
 `ALL_PROXY` on Linux and macOS), as .NET's `HttpClient` does by default. Mirrors are not
@@ -366,7 +370,7 @@ hour (`state\github.json`, which also keeps each tag's `moono-release.json`).
   `moono-release.json`, newest first. It starts nearly empty and fills as releases ship.
 - Each row, styled as the Load screen's save rows: the version (it is a date already) and the
   tags `latest`, `playing` and `pinned`. Rows are dark, lighter on hover, and the selected one
-  clearly lighter. A release known to be for another game update is grayed, and says so. No size is shown up front: the progress shows the real download ("7.6 of 7.6 MB")
+  clearly lighter. A release known to be for another game update is grayed, and says so. No size is shown up front: the progress shows the real download ("Downloading 7.6 MB of 7.6 MB")
   once the zip's directory says which bytes are needed.
 - Selecting a row shows its notes. **Use this version** switches to it, downloading it first by
   delta when needed. **Back to latest** unpins.
@@ -398,8 +402,10 @@ restarts through App.Restart ([SANDBOX.md](SANDBOX.md#the-github-updater)).
 **Tests:** `GitHubUpdaterTests` (a local release server with Range support: a delta fetches only
 the changed entry, a 200 to a range falls back to the whole zip, a hash mismatch installs nothing,
 a redirect to another host and a bad tag are refused, Latest not newer and a release for another
-game build install nothing; the keep set; the install from a release folder),
-`InstallTests.GitHubStartReadsNoSource`, and `test_setup_scripts.py`.
+game build install nothing; the keep set; the install from a release folder; the progress of each
+step, with the size known, not yet known, after an expired link, and the sizes shown),
+`InstallTests.GitHubStartReadsNoSource`, `test_setup_scripts.py`, and the e2e specs
+`github-update` and `github-update-progress` (a slow local server: the bar mid-download).
 
 ## Linux launcher
 

@@ -440,6 +440,163 @@ namespace OniMoono.Tests
             Assert.Throws<FormatException>(() => ZipRanges.ReadDirectory(entry, 1, 8_000_000_000L));
         }
 
+        // ---- the download's progress (#197) ----
+
+        /// The steps' progress as a watcher sees it (the game's dialog polls the same numbers),
+        /// sampled every millisecond while `run` runs.
+        static List<(string Step, long Done, long Total)> Watch(GitHubSource s, Action run)
+        {
+            var samples = new List<(string, long, long)>();
+            bool stop = false;
+            var watcher = new Thread(() =>
+            {
+                while (!Volatile.Read(ref stop))
+                {
+                    samples.Add(s.StepProgress);
+                    Thread.Sleep(1);
+                }
+            });
+            watcher.Start();
+            try { run(); }
+            finally
+            {
+                Volatile.Write(ref stop, true);
+                watcher.Join();
+            }
+            return samples;
+        }
+
+        /// Steps only in their order, and each download sample within what is known.
+        static void AssertSane(List<(string Step, long Done, long Total)> samples)
+        {
+            string[] order = ["checking", "copying", "downloading", "unpacking", "installing"];
+            var seen = samples.Select(x => x.Step).Distinct().Select(x => Array.IndexOf(order, x)).ToList();
+            Assert.DoesNotContain(-1, seen);
+            Assert.Equal(seen.Order().ToList(), seen);
+            foreach (var (step, done, total) in samples)
+                Assert.True(done >= 0 && (total == 0 || done <= total), $"{step}: {done} of {total}");
+        }
+
+        [Fact]
+        public void ProgressCountsTheStreamedBytesOfAKnownSize()
+        {
+            var v1 = Files(30);
+            server.Add("2026.12.04.01", v1);
+            server.ChunkDelayMs = 3;
+            using var s = Source();
+            var release = s.Release("2026.12.04.01", Ct);
+            var samples = Watch(s, () => s.Install(release, Ct));
+            AssertInstalled("2026.12.04.01", v1);
+            AssertSane(samples);
+            // Everything the zip's answers carried, and nothing else: the total is the probe,
+            // the directory's tail and the ranges.
+            var zip = server.Zip("2026.12.04.01");
+            long served = server.Requests.Where(r => r.Path.EndsWith(".zip", StringComparison.Ordinal) && r.Range != null).Sum(r => r.Range!.Value.To - r.Range.Value.From + 1);
+            Assert.Equal((served, served), s.Progress);
+            var downloading = samples.Where(x => x.Step == "downloading").ToList();
+            // Before the zip's directory says what is fetched, the size is unknown: only the
+            // probe and the tail are counted then.
+            Assert.All(downloading.Where(x => x.Total == 0), x => Assert.True(x.Done <= 1 + Math.Min(zip.Bytes.Length, 64 << 10)));
+            var known = downloading.Where(x => x.Total > 0).ToList();
+            Assert.NotEmpty(known);
+            Assert.All(known, x => Assert.Equal(served, x.Total));
+            Assert.Contains(known, x => x.Done > 0 && x.Done < x.Total);
+            // Never backwards.
+            for (int i = 1; i < downloading.Count; i++) Assert.True(downloading[i].Done >= downloading[i - 1].Done);
+        }
+
+        [Fact]
+        public void ProgressOfTheWholeZipThenItsUnpacking()
+        {
+            var v1 = Files(30);
+            server.Add("2026.12.04.01", v1);
+            server.Ranges = false;
+            server.ChunkDelayMs = 3;
+            using var s = Source();
+            var release = s.Release("2026.12.04.01", Ct);
+            var samples = Watch(s, () => s.Install(release, Ct));
+            AssertInstalled("2026.12.04.01", v1);
+            AssertSane(samples);
+            long size = server.Zip("2026.12.04.01").Bytes.Length;
+            // The range probe's answer (a 200) is the whole zip, not read: the whole zip's
+            // download counts from zero against the zip's size.
+            Assert.Equal((size, size), s.Progress);
+            Assert.Contains(samples, x => x.Step == "downloading" && x.Total == size && x.Done > 0 && x.Done < size);
+            long unpacked = v1.Where(f => f.Key.StartsWith("player/", StringComparison.Ordinal)).Sum(f => (long)f.Value.Length);
+            Assert.All(samples.Where(x => x.Step == "unpacking"), x => Assert.Equal(unpacked, x.Total));
+        }
+
+        [Fact]
+        public void ProgressOfADeltaCountsTheCopiesApart()
+        {
+            var v1 = Files(30);
+            server.Add("2026.12.04.01", v1);
+            using (var s = Source()) s.Install(s.Release("2026.12.04.01", Ct), Ct);
+            server.Add("2026.12.05.01", Files(30, "player/lib07.dll"));
+            using var s2 = Source();
+            var release = s2.Release("2026.12.05.01", Ct);
+            var samples = Watch(s2, () => s2.Install(release, Ct));
+            AssertSane(samples);
+            // 30 files copied from the installed version: their bytes are the copy's, not the download's.
+            long copied = v1.Where(f => f.Key.StartsWith("player/", StringComparison.Ordinal) && f.Key != "player/lib07.dll").Sum(f => (long)f.Value.Length);
+            Assert.All(samples.Where(x => x.Step == "copying"), x => Assert.Equal(copied, x.Total));
+            var entry = server.Zip("2026.12.05.01").Entries["oni-moono/player/lib07.dll"];
+            Assert.Equal(1 + Math.Min(server.Zip("2026.12.05.01").Bytes.Length, 64 << 10) + entry.End - entry.Offset, s2.Progress.Total);
+        }
+
+        [Fact]
+        public void ProgressAfterAnExpiredRedirectCountsOnlyTheZipsBytes()
+        {
+            var v1 = Files(10);
+            server.Add("2026.12.04.01", v1);
+            // The asset host's link expired once (403, with a body): the redirect is resolved
+            // again, and the refused answer's bytes aren't counted.
+            server.ExpireZipOnce = true;
+            using var s = Source();
+            s.Install(s.Release("2026.12.04.01", Ct), Ct);
+            AssertInstalled("2026.12.04.01", v1);
+            Assert.Equal(2, server.Requests.Count(r => r.Path.EndsWith(".zip", StringComparison.Ordinal) && r.Path.Contains("/releases/download/", StringComparison.Ordinal)));
+            long served = server.Requests.Where(r => r.Path.EndsWith(".zip", StringComparison.Ordinal) && r.Range != null).Sum(r => r.Range!.Value.To - r.Range.Value.From + 1);
+            Assert.Equal((served, served), s.Progress);
+        }
+
+        [Fact]
+        public void TheStatusCarriesTheStep()
+        {
+            server.Add("2026.12.04.01", Files(5));
+            using (var s = Source()) s.Install(s.Release("2026.12.04.01", Ct), Ct);
+            server.Add("2026.12.05.01", Files(5, "player/lib01.dll"));
+            server.Latest = "2026.12.05.01";
+            var updater = Updater("2026.12.04.01");
+            Assert.Equal("", (string?)updater.Status()["step"]);
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "update" }));
+            Assert.Equal("done", (string?)status["phase"]);
+            Assert.Equal("", (string?)status["step"]);
+        }
+
+        [Theory]
+        [InlineData(0, "0 KB")]
+        [InlineData(999, "1 KB")]
+        [InlineData(64_000, "64 KB")]
+        [InlineData(999_499, "999 KB")]
+        [InlineData(999_500, "1.0 MB")]
+        [InlineData(7_600_000, "7.6 MB")]
+        [InlineData(999_960_000, "1.00 GB")]
+        [InlineData(1_234_000_000, "1.23 GB")]
+        public void SizesArePowersOfAThousand(long bytes, string shown)
+        {
+            Assert.Equal(shown, OniMoono.GameTweaks.DownloadSize.Format(bytes, "{0} KB", "{0} MB", "{0} GB", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        [Fact]
+        public void TheBarsFractionKnowsAnUnknownSize()
+        {
+            Assert.Null(OniMoono.GameTweaks.DownloadSize.Fraction(5_000, 0));
+            Assert.Equal(0.5f, OniMoono.GameTweaks.DownloadSize.Fraction(5, 10));
+            Assert.Equal(1f, OniMoono.GameTweaks.DownloadSize.Fraction(12, 10));
+            Assert.Equal(0f, OniMoono.GameTweaks.DownloadSize.Fraction(-1, 10));
+        }
+
         /// GitHub as the updater sees it, on 127.0.0.1: releases/latest and the download links
         /// redirect (the latter to /assets/, the asset host), and assets answer one explicit
         /// range with 206 (or 200 with Ranges off).
@@ -453,6 +610,10 @@ namespace OniMoono.Tests
             public string Latest = "2026.12.04.01";
             public bool Ranges = true;
             public string? AssetHost;
+            /// Milliseconds between the zip's 16 KB chunks (0: at once).
+            public int ChunkDelayMs;
+            /// The zip's first request answers 403, as an expired link does.
+            public bool ExpireZipOnce;
             public GitHubEndpoints Endpoints { get; }
 
             public sealed record BuiltZip(byte[] Bytes, Dictionary<string, (long Offset, long End)> Entries);
@@ -558,6 +719,17 @@ namespace OniMoono.Tests
                 if (path.StartsWith("/assets/", StringComparison.Ordinal) && assets.TryGetValue(path["/assets/".Length..], out var found))
                 {
                     var bytes = found.Bytes;
+                    bool zip = path.EndsWith(".zip", StringComparison.Ordinal);
+                    if (zip && ExpireZipOnce)
+                    {
+                        ExpireZipOnce = false;
+                        Requests.Enqueue((path, null));
+                        response.StatusCode = 403;
+                        var expired = Encoding.UTF8.GetBytes(new string('x', 4000));
+                        response.ContentLength64 = expired.Length;
+                        response.OutputStream.Write(expired);
+                        return;
+                    }
                     response.ContentType = found.Type;
                     var range = ctx.Request.Headers["Range"];
                     if (Ranges && range != null && System.Text.RegularExpressions.Regex.Match(range, @"^bytes=(\d+)-(\d+)$") is { Success: true } m)
@@ -567,16 +739,27 @@ namespace OniMoono.Tests
                         response.StatusCode = 206;
                         response.AddHeader("Content-Range", $"bytes {from}-{to}/{bytes.Length}");
                         response.ContentLength64 = to - from + 1;
-                        response.OutputStream.Write(bytes, (int)from, (int)(to - from + 1));
+                        Write(response.OutputStream, bytes, (int)from, (int)(to - from + 1), zip);
                         return;
                     }
                     Requests.Enqueue((path, null));
                     response.StatusCode = 200;
                     response.ContentLength64 = bytes.Length;
-                    response.OutputStream.Write(bytes);
+                    Write(response.OutputStream, bytes, 0, bytes.Length, zip);
                     return;
                 }
                 response.StatusCode = 404;
+            }
+
+            void Write(Stream to, byte[] bytes, int from, int count, bool slow)
+            {
+                if (!slow || ChunkDelayMs == 0) { to.Write(bytes, from, count); return; }
+                for (int at = 0; at < count; at += 16 << 10)
+                {
+                    to.Write(bytes, from + at, Math.Min(16 << 10, count - at));
+                    to.Flush();
+                    Thread.Sleep(ChunkDelayMs);
+                }
             }
         }
     }

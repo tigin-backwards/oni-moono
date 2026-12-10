@@ -1,0 +1,31 @@
+# The GitHub updater's download progress (#197; docs/INSTALL-MODES.md, "GitHub install"): as
+# github-update, but the local server sends the release's zip slowly (`slow`: a 3 MB release at
+# 300 KB a second), so the progress dialog stays up for about ten seconds. Mid-download it shows
+# a bar and "Downloading N MB of M MB" under it; then the restart is offered. Ours only
+# (`--player ours`).
+from: main-menu
+tweaks_menu: true
+update_check: {releases: github-releases.json, tag: v2026.12.05.01}
+github: {latest: 2026.12.20.01, slow: 300}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MoonoUpdateBadge", cond: stable, frames: 600}
+  - click: {ui: "**/MoonoUpdateBadge"}
+  - ui_wait: {path: "**/MoonoUpdateDialog", cond: stable, frames: 600}
+  - click: {text: "UPDATE", under: "**/MoonoUpdateDialog"}
+  # Mid-download: some megabytes of three, under the bar.
+  - ui_wait: {path: "**/MoonoUpdateProgress/**/ProgressDetail", cond: text, value: "~MB of 3.", frames: 1200}
+  - ui_wait: {path: "**/MoonoUpdateProgress/**/ProgressDetail", cond: text, value: "~Downloading 1.", frames: 1200}
+  - expect_ui:
+      "**/MoonoUpdateProgress/**/Progress": {text: "~Updating Moono to"}
+  - shot: {name: progress}
+  - expect_ui:
+      "**/MoonoUpdateProgress/**/ProgressBar/Fill": {active: true}
+  - ui_dump: {name: progress, root: "**/MoonoUpdateProgress", mask_text: ['\d+\.\d']}
+  - ui_wait: {path: "**/MoonoUpdateRestart", cond: stable, frames: 3000}
+  - shot: {name: restart}
+  - expect_state:
+      "file:github-install/player/2026.12.20.01/padding.bin": exists

@@ -90,6 +90,10 @@ namespace OniMoono.Host.Install
         readonly Action<string> log;
         /// Bytes fetched, and to fetch; the time of the last byte (for the stall check).
         long fetched, toFetch, lastByte = Stopwatch.GetTimestamp();
+        /// What the job does now, for the game's progress dialog (StepProgress), and the bytes
+        /// that step has done and has in all, outside the download (0 in all: not known).
+        volatile string step = "checking";
+        long stepDone, stepTotal;
 
         /// `handler`: tests' own (null: the system proxy, as HttpClient has by default; no
         /// cookies, no redirects followed).
@@ -107,6 +111,31 @@ namespace OniMoono.Host.Install
 
         /// The download's progress: bytes fetched and to fetch.
         public (long Done, long Total) Progress => (Interlocked.Read(ref fetched), Interlocked.Read(ref toFetch));
+
+        /// The step running and its bytes done and in all (0: not known yet): `checking` (Latest,
+        /// moono-release.json, the manifest), `copying` (files an installed version has),
+        /// `downloading` (the zip's bytes as they arrive, Progress), `unpacking` (the whole zip's
+        /// files, after its download) and `installing` (the folder renamed into place). Read by
+        /// another thread: each count is atomic; the step and its counts may be one poll apart.
+        public (string Step, long Done, long Total) StepProgress
+        {
+            get
+            {
+                var now = step;
+                return now == "downloading" ? (now, Interlocked.Read(ref fetched), Interlocked.Read(ref toFetch))
+                    : (now, Interlocked.Read(ref stepDone), Interlocked.Read(ref stepTotal));
+            }
+        }
+
+        /// A new step, with its size in bytes (0: not known).
+        internal void Begin(string name, long total)
+        {
+            Interlocked.Exchange(ref stepDone, 0);
+            Interlocked.Exchange(ref stepTotal, total);
+            step = name;
+        }
+
+        void Counted(int n) => Interlocked.Add(ref stepDone, n);
 
         /// A version name as releases have it: YYYY.MM.DD.NN.
         public static bool IsReleaseVersion(string? version) => version != null && VersionForm.IsMatch(version);
@@ -343,13 +372,16 @@ namespace OniMoono.Host.Install
                 Directory.CreateDirectory(install.PlayerDir);
                 if (Directory.Exists(incoming)) Directory.Delete(incoming, recursive: true);
                 Directory.CreateDirectory(incoming);
-                foreach (var n in needed.Where(n => n.LocalCopy != null))
+                var copies = needed.Where(n => n.LocalCopy != null).ToList();
+                if (copies.Count > 0) Begin("copying", copies.Sum(n => SizeOf(n.LocalCopy!)));
+                foreach (var n in copies)
                 {
                     cancel.ThrowIfCancellationRequested();
                     using var from = File.OpenRead(n.LocalCopy!);
-                    Write(incoming, n, from, cancel);
+                    Write(incoming, n, from, cancel, Counted);
                 }
                 if (fetch.Count > 0) Fetch(release, fetch, incoming, cancel);
+                Begin("installing", 0);
                 // What choosing among installed versions reads, beside the player.
                 File.WriteAllBytes(Path.Combine(incoming, PlayerFiles.ModInfoFile), ModInfoFor(release));
                 File.WriteAllBytes(Path.Combine(incoming, PlayerFiles.MarkerFile), MarkerFor(release, platform));
@@ -373,6 +405,12 @@ namespace OniMoono.Host.Install
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 }
             }
+        }
+
+        static long SizeOf(string path)
+        {
+            try { return new FileInfo(path).Length; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
         }
 
         /// The release's manifest, checked against moono-release.json.
@@ -404,7 +442,7 @@ namespace OniMoono.Host.Install
 
         /// Writes one file of the version into `incoming` from `data`, hashing it; Damaged when it
         /// doesn't match the manifest.
-        void Write(string incoming, Needed n, Stream data, CancellationToken cancel)
+        void Write(string incoming, Needed n, Stream data, CancellationToken cancel, Action<int>? counted = null)
         {
             var to = Path.Combine(incoming, n.Path["player/".Length..].Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(to)!);
@@ -419,6 +457,7 @@ namespace OniMoono.Host.Install
                     cancel.ThrowIfCancellationRequested();
                     sha.AppendData(block, 0, k);
                     output.Write(block, 0, k);
+                    counted?.Invoke(k);
                 }
                 got = Convert.ToHexStringLower(sha.GetHashAndReset());
             }
@@ -431,6 +470,8 @@ namespace OniMoono.Host.Install
         void Fetch(ReleaseFile release, List<Needed> fetch, string incoming, CancellationToken cancel)
         {
             Interlocked.Exchange(ref fetched, 0);
+            Interlocked.Exchange(ref toFetch, 0);
+            Begin("downloading", 0);
             using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             using var watch = new Timer(_ =>
             {
@@ -680,11 +721,12 @@ namespace OniMoono.Host.Install
             try
             {
                 using var zip = ZipFile.OpenRead(path);
-                foreach (var n in fetch)
+                var entries = fetch.Select(n => (n, zip.GetEntry("oni-moono/" + n.Path) ?? throw new UpdateException(UpdateFailure.Damaged, $"{release.Archive} has no oni-moono/{n.Path}"))).ToList();
+                Begin("unpacking", entries.Sum(x => x.Item2.Length));
+                foreach (var (n, entry) in entries)
                 {
-                    var entry = zip.GetEntry("oni-moono/" + n.Path) ?? throw new UpdateException(UpdateFailure.Damaged, $"{release.Archive} has no oni-moono/{n.Path}");
                     using var data = entry.Open();
-                    Write(incoming, n, data, cancel);
+                    Write(incoming, n, data, cancel, Counted);
                 }
             }
             catch (InvalidDataException e) { throw new UpdateException(UpdateFailure.Damaged, $"{release.Archive} can't be read: {e.Message}", e); }

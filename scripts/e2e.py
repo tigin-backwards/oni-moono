@@ -581,14 +581,16 @@ def check_spec(spec):
     github = spec.get('github')
     if github is not None and not (
         isinstance(github, dict)
-        and set(github) <= {'latest', 'damaged', 'plain'}
+        and set(github) <= {'latest', 'damaged', 'plain', 'slow'}
         and re.fullmatch(r'\d{4}\.\d{2}\.\d{2}\.\d{2}', str(github.get('latest', '2026.01.01.01')))
         and isinstance(github.get('damaged', False), bool)
         and isinstance(github.get('plain', False), bool)
+        and (isinstance(github.get('slow', 1), int) and github.get('slow', 1) > 0)
         and (not github.get('plain') or (spec.get('update_check') or {}).get('tag'))
     ):
         problems.append(
-            '`github` is {latest: YYYY.MM.DD.NN (a release the local server has), damaged: true or false, plain: true or false (with update_check\'s tag)}'
+            '`github` is {latest: YYYY.MM.DD.NN (a release the local server has), damaged: true or false, plain: true or false (with update_check\'s tag),'
+            ' slow: KB a second (a 3 MB release, its zip sent at that rate)}'
         )
     if not isinstance(spec.get('steps'), list):
         problems.append('`steps` is a list')
@@ -642,10 +644,11 @@ def check_spec(spec):
     return problems
 
 
-def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'), damaged=False):
+def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'), damaged=False, padding=0):
     """A made-up release for the GitHub updater's local server: {asset name: bytes}. Its zip holds
-    a small player (each platform's executable name and a text file), its manifest lists them
-    (one hash wrong when `damaged`), and moono-release.json names both."""
+    a small player (each platform's executable name and a text file, and `padding` bytes of noise
+    that don't compress), its manifest lists them (one hash wrong when `damaged`), and
+    moono-release.json names both."""
     files = {
         'setup.sh': b'#!/bin/sh\n',
         # It prints its version, and notes each start (the folder it was forwarded from, if any).
@@ -655,6 +658,8 @@ def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'),
         'player/OniMoono.exe': b'MZ ' + version.encode(),
         'player/notes.txt': ('Moono ' + version + ' for the e2e GitHub update\n').encode() * 2000,
     }
+    if padding:
+        files['player/padding.bin'] = __import__('random').Random(version).randbytes(padding)
     listed = dict(files)
     if damaged:
         listed['player/notes.txt'] = b'damaged'
@@ -723,13 +728,16 @@ def github_install(github, out, tag=None):
     one explicit Range with 206. The server lives as long as the run. {} without `github`.
     `plain`: instead a release's player started from its extracted folder (plain_release, the
     running version TAG's release on the server too), whose Update makes the GitHub install in
-    the profile's github-root (ONI_TEST_GITHUB_ROOT)."""
+    the profile's github-root (ONI_TEST_GITHUB_ROOT). `slow`: the release has 3 MB more that
+    doesn't compress, and its zip is sent at that many KB a second, so the progress shows."""
     if github is None:
         return {}
     import http.server
 
     latest = str(github.get('latest', '2026.12.20.01'))
-    assets = {f'v{latest}/{n}': d for n, d in github_release(latest, damaged=bool(github.get('damaged'))).items()}
+    slow = github.get('slow')
+    padding = 3_000_000 if slow else 0
+    assets = {f'v{latest}/{n}': d for n, d in github_release(latest, damaged=bool(github.get('damaged')), padding=padding).items()}
     plain = None
     if github.get('plain'):
         running = str(tag).lstrip('v')
@@ -771,7 +779,16 @@ def github_install(github, out, tag=None):
                 self.send_response(200)
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            if not slow or not self.path.endswith('.zip'):
+                self.wfile.write(body)
+                return
+            # 16 KB at a time, at `slow` KB a second; a player that ends mid-download drops it.
+            try:
+                for at in range(0, len(body), 16_000):
+                    self.wfile.write(body[at : at + 16_000])
+                    time.sleep(16 / slow)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
 
     server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
