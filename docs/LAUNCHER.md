@@ -204,7 +204,123 @@ updates (Steam is offline)"), with Retry, which has the keyboard's focus (Enter 
 Play without updating; the game starts only when the updates succeed or the player chooses.
 Pressed before the first check of the Workshop has answered, Play waits for it ("Checking for
 updates…", with Play without updating), so an early Play or Enter doesn't skip the updates.
-Local and dev mods are never touched.
+Local and dev mods are never touched by Update before Play; a local mod from GitHub updates when
+its Update is pressed (next section). A Workshop mod rolled back to a kept copy is left out of
+Update before Play: its row says Update available, and its Update (or Update all) is the
+player's.
+
+## Local mods from GitHub
+
+Many mods are also released on GitHub, and some only there. A local mod (`mods/Local`; never
+`mods/Dev`, and never another loader's folder such as `mods/SideLoaded`) can name where its
+updates come from, and the launcher then offers them. Updates are manual: the row says Update
+available, and nothing is installed until Update is pressed. There is no auto-update and no
+pinning, and these mods are not part of Update before Play.
+
+- **An update manifest.** A mod's `LauncherMetadata.json` names one, in either of the two formats
+  in use: the flat one (`UpdateIndexName`, `UpdateIndexURL`, `RepoURL`, `Author`) and the
+  nested one of ONI-ModLauncher (`ModStaticId`, `Authors`, `Updates.UpdateIndexUrl`). The
+  manifest lists `mods` with `staticID`, `version`, `minimumSupportedBuild`, `modName` and
+  `downloadURL`; it is read leniently (a trailing comma, as published, is fine). The mod's
+  entry is the one with its `mod.yaml` static ID; a copy whose ID the manifest doesn't list is
+  offered nothing. An entry without a download on GitHub shows its version only.
+- **Plain GitHub releases.** A mod added from a GitHub link records the repository, the zip's
+  name with its version and build numbers left out (`SurvivalNotRequired_1.2.6.zip` matches
+  `SurvivalNotRequired_1.2.7.zip`), its static ID, its folder in the zip and the release.
+  The update is the newest release (not a pre-release) with a zip of that name, but only once
+  the zip is opened and holds a mod with the same static ID; a zip of that name without it is
+  skipped. When no recent release has the zip, the row says Lost on GitHub. Nothing is guessed.
+
+Versions are free-form: the launcher compares them for difference only, and the newer one is the
+later release. A version whose `minimumSupportedBuild` is above the game's build is skipped, and
+the panel says which build it needs.
+
+**What it asks.** api.github.com answers 60 requests an hour without an account, so it is asked
+only on Check for updates (once a minute at most) and when adding a mod, with the last answer's
+ETag (`If-None-Match`; a 304 isn't counted). The answers are kept in
+`oni-moono/github/`, the last check's findings in `oni-moono/github-updates.json`, so a row
+says Update available across launches without asking again. When the limit is used up the page
+says until when; when GitHub can't be reached it says so, and the panel links to the release
+page and copies the download link, as the Moono updater does.
+
+**Integrity.** Every downloaded file, zip or manifest, must match the SHA-256 the API lists for
+its release asset (`"digest": "sha256:…"`); a file without one isn't fetched, and a mismatch is
+rejected with a plain error. A manifest hosted elsewhere can't be checked: its versions show, its
+downloads aren't offered.
+
+**Mirrors.** For places where github.com downloads are slow or blocked, System's Download through
+takes a mirror's address, a proxy that takes the github.com link after it
+(`https://mirror.example/https://github.com/…`). Only the files' bytes go through it: the
+release list and each file's SHA-256 still come from api.github.com, so a mirror can't swap a
+file. A pasted mirror link in Add mod (a prefix proxy embedding the github.com link, or a host
+mirror keeping GitHub's path) resolves back to the repository, and the github.com repository is
+what is stored.
+
+**Zips.** A mod's folder is the one holding `mod.yaml` (else `mod_info.yaml`) closest to the
+zip's top: files at the top, one top folder, or a bundle of several (listed, to pick one or
+more); `archived_versions/` is not a mod. The static ID is `mod.yaml`'s `staticID`, else the
+game's `<folder>.Local`, so such a mod keeps its folder's name. Version and
+`minimumSupportedBuild` come from `mod_info.yaml`. Zips and folders are untrusted: a path
+outside the mod's folder, an absolute path, a link, a repeated entry, more than 50,000 files,
+2 GB unpacked or a zip over 512 MB is refused, and nothing in them is run. .NET reads Deflate64
+(SurvivalNotRequired 1.2.6's zip uses it). .rar, .7z, .tar.gz and source-only releases aren't
+supported.
+
+**Installing.** The update is unpacked beside the mod's folder and swapped in, as the game
+installs a mod. Files only the current folder has (a mod's config, its settings folder) are
+carried over; old code (`.dll`), content folders (`anim`, `strings`, `worldgen`…),
+`archived_versions` and `mod.yaml`/`mod_info.yaml` are not. Only while the game isn't running.
+
+**Security analysis.** A GitHub mod's says Not reviewed: GitHub uploads are not reviewed by
+onimaxxing. When its DLLs are a reviewed Workshop upload's (same static ID, Compare files), the
+review shows, as for any local mod.
+
+## Kept versions and roll back
+
+When the launcher replaces a mod (a GitHub update, a Workshop update it installs, a roll back),
+it first keeps the replaced copy as a zip in `oni-moono/mod-versions/<Local|Steam>/<mod>/<content
+hash>.zip`, beside `settings.json` and outside `mods/`, so the game never loads it. The last three
+per mod are kept; older ones are deleted. Each install is recorded in
+`oni-moono/mods-installed.json` (its `installed` object, beside the Workshop records): version,
+date, the build it needs, where it came from (Workshop, GitHub, a file) and the kept copies.
+
+The panel's Versions lists the installed copy, then the kept ones, each with Roll back. Roll back
+asks "Roll back to 1.5.2?" (Cancel, Roll back), keeps the current copy, swaps the kept one in as
+an update is, and carries over the current folder's own files. The row then offers the newer
+version again: nothing is pinned.
+
+A Workshop mod's roll back must survive the game's start-up sync. KMod.Manager.Subscribe
+reinstalls a mod from Steam when its `label.version` (the upload's time) or its
+`available_content` differs from the installed one. `available_content` isn't saved: the game
+scans the installed folder for it (DLLs, strings, translations, animations, layerable files).
+So the launcher leaves `label.version` as it is and refuses a roll back whose kept copy has other
+kinds of content than the current upload ("it has other kinds of content than the Workshop's
+upload…"); a kept copy of the same kinds stays. The record marks it rolled back, so its row says
+Update available even though `label.version` is current.
+
+## Adding a mod
+
+Add mod, beside Check for updates, opens a panel in the side panel's place:
+
+- **From a file:** a mod's zip or folder, chosen with the system's picker (a zip, or a folder's
+  `mod.yaml`) or dropped on the window.
+- **From GitHub:** a release or repository link. A release with an update manifest lists its
+  mods, with a search; otherwise the release's zips (a repository link: its recent releases'
+  zips). Picking one downloads it (checked against its SHA-256) and opens it.
+
+Before Install the panel shows the version, the game build it needs (an older game can't install
+it), where it goes (`mods/Local/<static ID, else the zip's folder>`) and its security analysis:
+Not reviewed for GitHub uploads; a file whose static ID is a Workshop mod's offers Compare
+files. Install writes the folder and a `mods.json` entry as the game's KMod.Local makes one
+(`label.version`: Mono's hash of the folder's name), off: turn it on in the list. Only while
+the game isn't running. A folder that holds another mod is refused.
+
+**The same static ID twice.** The game never compares static IDs: it loads both mods, each
+with that ID as its Harmony ID, so their patches would run twice. The panel warns, naming the
+installed mod, and the new one is installed off.
+
+The panel ends with "Only use mods from authors you trust." and, while the sandbox is off, a
+line about it with a link to the Sandbox page.
 
 ## Keyboard, pointer and contrast
 
@@ -287,7 +403,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - The Mods page lists the local mods (`mods/Local`, `mods/Dev`, often Workshop mods copied by
   hand) with their own preview (`preview.png`, else a tile) and their `mod.yaml` description.
   Update, Update all, Check for updates, Update before Play, the Out of date filter, the
-  Workshop page and the release notes are left out.
+  Workshop page and the release notes are left out, except for local mods from GitHub, whose
+  Check for updates and Update work without Steam.
 - **Security analysis.** onimaxxing's public catalog names each Workshop mod's static ID, but
   not its files. A local mod whose `mod.yaml` static ID is a Workshop mod's offers Compare
   files: the launcher then reads onimaxxing's review of that mod (its `index.json` and the
@@ -400,7 +517,10 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - Test runs (`ONI_HOST_NO_DIALOG=1`) show no launcher unless `--launcher on` asks.
 - The unit tests: `LauncherTests` (the decision, the settings, the policy, the block log, the
   mods list, the catalog), `ModUpdatesTests` (each update path against a made-up Steam, the
-  details' batches and backoff), `LauncherUiTests` (the pointer and look per state, the hit
+  details' batches and backoff), `ModSourcesTests` (both `LauncherMetadata.json` formats, the
+  manifest with its trailing comma, links and mirrors, asset names, zip layouts and refused
+  paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
+  `LauncherUiTests` (the pointer and look per state, the hit
   targets, the palette's contrast).
 
 ## Not done yet

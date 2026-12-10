@@ -26,7 +26,7 @@ namespace OniMoono.Host.Launcher
             EventWindowResized = 0x206, EventWindowPixelSizeChanged = 0x207, EventWindowMouseLeave = 0x20d, EventWindowFocusGained = 0x20e,
             EventWindowFocusLost = 0x20f, EventWindowCloseRequested = 0x210, EventWindowDisplayScaleChanged = 0x214,
             EventKeyDown = 0x300, EventKeyUp = 0x301, EventTextEditing = 0x302, EventTextInput = 0x303,
-            EventMouseMotion = 0x400, EventMouseButtonDown = 0x401, EventMouseButtonUp = 0x402, EventMouseWheel = 0x403, EventUser = 0x8000;
+            EventMouseMotion = 0x400, EventMouseButtonDown = 0x401, EventMouseButtonUp = 0x402, EventMouseWheel = 0x403, EventDropFile = 0x1000, EventUser = 0x8000;
 
         public const uint KeyReturn = 0xd, KeyEscape = 0x1b, KeyBackspace = 0x8, KeyTab = 0x9, KeyDelete = 0x7f, KeyLeft = 0x40000050,
             KeyRight = 0x4000004f, KeyUp = 0x40000052, KeyDown = 0x40000051, KeyHome = 0x4000004a, KeyEnd = 0x4000004d, KeyPageUp = 0x4000004b,
@@ -104,6 +104,8 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, int*, int*, byte> GetWindowPosition;
         public static delegate* unmanaged<nint, int*, int*, int*, int*, byte> GetWindowBordersSize;
         public static delegate* unmanaged<uint, uint> RegisterEvents;
+        [StructLayout(LayoutKind.Sequential)] public struct FileFilter { public byte* Name, Pattern; }
+        public static delegate* unmanaged<delegate* unmanaged<nint, byte**, int, void>, nint, nint, FileFilter*, int, byte*, byte, void> ShowOpenFileDialog;
 
         public static delegate* unmanaged<byte> TtfInit;
         public static delegate* unmanaged<void> TtfQuit;
@@ -199,6 +201,9 @@ namespace OniMoono.Host.Launcher
                 GetWindowPosition = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowPosition");
                 GetWindowBordersSize = (delegate* unmanaged<nint, int*, int*, int*, int*, byte>)S("SDL_GetWindowBordersSize");
                 RegisterEvents = (delegate* unmanaged<uint, uint>)S("SDL_RegisterEvents");
+                // (Optional: a build without SDL's dialogs has no Choose zip or folder.)
+                ShowOpenFileDialog = NativeLibrary.TryGetExport(sdl, "SDL_ShowOpenFileDialog", out var dialog)
+                    ? (delegate* unmanaged<delegate* unmanaged<nint, byte**, int, void>, nint, nint, FileFilter*, int, byte*, byte, void>)dialog : null;
 
                 TtfInit = (delegate* unmanaged<byte>)T("TTF_Init");
                 TtfQuit = (delegate* unmanaged<void>)T("TTF_Quit");
@@ -266,6 +271,40 @@ namespace OniMoono.Host.Launcher
             try { return Marshal.PtrToStringUTF8((nint)text); }
             finally { Free(text); }
         }
+
+        /// The system's file picker for a mod (SDL_ShowOpenFileDialog): a zip, or a mod.yaml
+        /// for its folder. `picked` gets the path, or null when it was canceled or failed; it may
+        /// run on another thread. False when this SDL has no dialogs.
+        public static bool PickModFile(nint window, string filterName, Action<string?> picked)
+        {
+            if (ShowOpenFileDialog == null) return false;
+            lock (pickers)
+            {
+                pickerCallback = picked;
+                // (SDL copies the filters before it returns.)
+                fixed (byte* name = Utf8(filterName)) fixed (byte* pattern = Utf8("zip;yaml"))
+                {
+                    var filter = new FileFilter { Name = name, Pattern = pattern };
+                    ShowOpenFileDialog(&Picked, 0, window, &filter, 1, null, 0);
+                }
+            }
+            return true;
+        }
+
+        static readonly object pickers = new();
+        static Action<string?>? pickerCallback;
+
+        [UnmanagedCallersOnly]
+        static void Picked(nint user, byte** files, int filter)
+        {
+            string? path = files != null && files[0] != null ? Marshal.PtrToStringUTF8((nint)files[0]) : null;
+            Action<string?>? call;
+            lock (pickers) (call, pickerCallback) = (pickerCallback, null);
+            call?.Invoke(path);
+        }
+
+        /// A dropped file's or folder's path (SDL_DropEvent's data).
+        public static string? DroppedPath(Event* e) => *(nint*)((byte*)e + 40) is var data and not 0 ? Marshal.PtrToStringUTF8(data) : null;
 
         public static void SetClipboard(string text)
         {

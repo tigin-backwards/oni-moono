@@ -1,0 +1,270 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace OniMoono.Host.Launcher
+{
+    /// What a GitHub link holds: an update manifest's mods, or the zips of its recent releases.
+    internal sealed record FoundOnGitHub(GitHubRepo Repo, string? ManifestUrl, List<ManifestEntry>? Manifest, bool ManifestVerified,
+        List<(GitHubRelease Release, ReleaseAsset Asset)> Zips, Dictionary<string, GitHubRelease> Tags);
+
+    /// A zip or folder opened for adding: its mods, unpacked into a staging folder (Staged),
+    /// and where it came from (a GitHub release, or a file).
+    internal sealed record OpenedMods(string Staged, List<FoundMod> Mods, string Kind, GitHubRepo? Repo, ReleaseAsset? Asset, GitHubRelease? Release, string? Manifest, string? File);
+
+    /// Add mod (docs/LAUNCHER.md, "Adding a mod"): a zip or a folder from the disk, or a mod from a
+    /// GitHub link, installed into mods/Local with its source recorded, so Update and Versions
+    /// work at once. One step at a time; each runs off the window's thread.
+    internal sealed class AddMods
+    {
+        readonly GitHubMods github;
+        readonly string gameSettings, staging;
+        readonly Action<string> log;
+        public Task<FoundOnGitHub>? Finding;
+        public Task<OpenedMods>? Opening;
+        public Task<List<string>>? Installing;
+        public FoundOnGitHub? Found;
+        public OpenedMods? Opened;
+        /// The picked mods of a bundle (their roots).
+        public readonly HashSet<string> Picked = new(StringComparer.Ordinal);
+        public string? Problem;
+        public GitHubException? GitHubProblem;
+        /// The installed mods' folders, after Install.
+        public List<string>? Installed;
+
+        public AddMods(GitHubMods github, string persistent, string gameSettings, Action<string> log)
+        {
+            this.github = github;
+            this.gameSettings = gameSettings;
+            this.log = log;
+            staging = Path.Combine(persistent, "oni-moono", "mod-staging");
+        }
+
+        public bool Busy => Finding != null || Opening != null || Installing != null;
+
+        public void Reset()
+        {
+            Found = null;
+            ClearOpened();
+            Problem = null;
+            GitHubProblem = null;
+            Installed = null;
+        }
+
+        void ClearOpened()
+        {
+            if (Opened != null) ModVersions.DeleteBestEffort(Opened.Staged);
+            Opened = null;
+            Picked.Clear();
+        }
+
+        /// Find mods: the link's repository (a mirror's link resolved back to github.com), then
+        /// its newest manifest, else its releases' zips (a release link: that release's).
+        public void Find(string link)
+        {
+            if (Busy) return;
+            Reset();
+            if (GitHubLinks.Resolve(link) is not { } repo) { Problem = LauncherText.T("NOT_A_GITHUB_LINK"); return; }
+            log($"launcher: finding mods in {repo.Full}{(repo.Tag != null ? " " + repo.Tag : "")}");
+            Finding = Task.Run(async () =>
+            {
+                using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+                var tags = new Dictionary<string, GitHubRelease>(StringComparer.OrdinalIgnoreCase);
+                var releases = repo.Tag != null ? new List<GitHubRelease> { await github.Api.Release(repo, repo.Tag, cancel.Token) } : await github.Api.Releases(repo, cancel.Token);
+                foreach (var r in releases) tags[repo.Full + "@" + r.Tag] = r;
+                // The newest release with a manifest lists the mods (Sgt_Imalas's).
+                foreach (var r in releases.Where(r => !r.Prerelease || repo.Tag != null))
+                    if (r.Assets.FirstOrDefault(a => ModManifest.IsManifestName(a.Name)) is { } m)
+                    {
+                        var (entries, verified) = await github.Manifest(m.Url, tags, cancel.Token);
+                        if (entries is { Count: > 0 }) return new FoundOnGitHub(repo, m.Url, entries.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), verified, [], tags);
+                    }
+                var zips = releases.Where(r => !r.Prerelease || repo.Tag != null)
+                    .SelectMany(r => r.Assets.Where(a => AssetNames.IsZip(a.Name) && (repo.Asset == null || a.Name == repo.Asset)).Select(a => (r, a))).ToList();
+                return new FoundOnGitHub(repo, null, null, false, zips, tags);
+            });
+        }
+
+        /// A manifest's mod picked: its zip from the release its link names, opened.
+        public void OpenEntry(ManifestEntry entry)
+        {
+            if (Busy || Found is not { } found) return;
+            ClearOpened();
+            Problem = null;
+            if (entry.DownloadUrl == null || GitHubLinks.Asset(entry.DownloadUrl) is not { } at || !found.ManifestVerified)
+            {
+                Problem = LauncherText.T("NO_DOWNLOAD");
+                return;
+            }
+            Opening = Task.Run(async () =>
+            {
+                using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+                var key = at.Full + "@" + at.Tag;
+                if (!found.Tags.TryGetValue(key, out var rel)) found.Tags[key] = rel = await github.Api.Release(at, at.Tag!, cancel.Token);
+                var asset = rel.AssetNamed(at.Asset!) ?? throw new GitHubException(OniMoono.Host.Launcher.GitHubProblem.NotFound, $"{at.Tag} has no {at.Asset}");
+                return await OpenAsset(at with { Tag = null, Asset = null }, rel, asset, found.ManifestUrl, entry.StaticId, cancel.Token);
+            });
+        }
+
+        /// A release's zip picked: downloaded (checked against its SHA-256) and opened.
+        public void OpenZip(GitHubRelease release, ReleaseAsset asset)
+        {
+            if (Busy || Found is not { } found) return;
+            ClearOpened();
+            Problem = null;
+            Opening = Task.Run(async () =>
+            {
+                using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(30));
+                return await OpenAsset(found.Repo with { Tag = null, Asset = null }, release, asset, null, null, cancel.Token);
+            });
+        }
+
+        async Task<OpenedMods> OpenAsset(GitHubRepo repo, GitHubRelease release, ReleaseAsset asset, string? manifest, string? staticId, CancellationToken cancel)
+        {
+            var zip = Path.Combine(staging, "downloads", (asset.Sha256 ?? "x") + ".zip");
+            if (!File.Exists(zip)) await github.Api.Download(asset, zip, ModArchive.MaxZip, null, cancel);
+            var opened = Stage(zip, manifest != null ? InstalledMod.FromManifest : InstalledMod.FromGitHub, repo, asset, release, manifest, null);
+            try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            // A manifest's mod: the one with its static ID.
+            if (staticId != null && opened.Mods.Where(m => m.GameStaticId == staticId).ToList() is { Count: > 0 } mine) return opened with { Mods = mine };
+            return opened;
+        }
+
+        /// A zip or a folder from the disk (Choose zip or folder, or dropped on the window).
+        public void OpenFile(string path)
+        {
+            if (Busy) return;
+            Reset();
+            log($"launcher: adding a mod from {path}");
+            Opening = Task.Run(() => Stage(path, InstalledMod.FromFile, null, null, null, null, path));
+        }
+
+        OpenedMods Stage(string source, string kind, GitHubRepo? repo, ReleaseAsset? asset, GitHubRelease? release, string? manifest, string? file)
+        {
+            var mods = ModArchive.Scan(source);
+            if (mods.Count == 0) throw new InvalidDataException(LauncherText.T("NO_MOD_IN_ZIP"));
+            var dir = Path.Combine(staging, Guid.NewGuid().ToString("N")[..12]);
+            foreach (var mod in mods) ModArchive.Extract(source, mod.Root, Path.Combine(dir, mod.Root.TrimEnd('/')));
+            return new OpenedMods(dir, mods, kind, repo, asset, release, manifest, file);
+        }
+
+        /// The staged copy of one mod (for Compare files).
+        public string? StagedFolder(FoundMod mod) => Opened is { } o ? Path.Combine(o.Staged, mod.Root.TrimEnd('/')) : null;
+
+        /// Install: each picked mod (a single mod: it) into mods/Local, its source recorded, off
+        /// in mods.json until it is turned on. Refused while the game runs, and into a folder
+        /// that holds another mod.
+        public void Install(IReadOnlyList<FoundMod> mods, Func<bool> gameRunning)
+        {
+            if (Busy || Opened is not { } opened || mods.Count == 0) return;
+            Problem = null;
+            Installing = Task.Run(() =>
+            {
+                if (gameRunning()) throw new InvalidOperationException(LauncherText.T("GAME_IS_RUNNING"));
+                var done = new List<string>();
+                foreach (var mod in mods)
+                {
+                    var folderName = mod.InstallFolder;
+                    var folder = github.LocalFolder(folderName);
+                    if (Directory.Exists(folder))
+                    {
+                        var there = ModFolder.StaticId(folder) is { Length: > 0 } s ? s : folderName + ".Local";
+                        if (there != mod.GameStaticId) throw new IOException(LauncherText.T("FOLDER_TAKEN", "mods/Local/" + folderName));
+                    }
+                    GitHubOrigin? origin = opened.Repo is { } repo ? new GitHubOrigin
+                    {
+                        Repo = repo.Full, Asset = AssetNames.Stem(opened.Asset!.Name), Root = mod.Root, Tag = opened.Release!.Tag,
+                        Date = opened.Release.Published.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), StaticId = mod.GameStaticId, Manifest = opened.Manifest ?? "",
+                    } : null;
+                    var staged = Path.Combine(opened.Staged, mod.Root.TrimEnd('/'));
+                    github.Install("Local/" + folderName, folder, staged, mod with { Root = "" }, opened.Kind, origin);
+                    ModVersions.AddToModsFile(gameSettings, folderName, mod.Title, mod.GameStaticId);
+                    log($"launcher: {mod.Title} {mod.Version} installed into mods/Local/{folderName} ({opened.Kind})");
+                    done.Add(folderName);
+                }
+                return done;
+            });
+        }
+
+        /// The steps' results taken in (on the window's thread); true when one ended. `reload`:
+        /// mods were installed.
+        public bool Tick(out bool reload)
+        {
+            reload = false;
+            if (Finding is { IsCompleted: true } f)
+            {
+                Finding = null;
+                if (f.IsCompletedSuccessfully)
+                {
+                    Found = f.Result;
+                    if (Found.Manifest == null && Found.Zips.Count == 0) Problem = LauncherText.T("NO_ZIPS");
+                    // A download link, or a release with one zip: opened at once.
+                    else if (Found.Manifest == null && Found.Zips.Count == 1) OpenZip(Found.Zips[0].Release, Found.Zips[0].Asset);
+                }
+                else Fail(f.Exception);
+                return true;
+            }
+            if (Opening is { IsCompleted: true } o)
+            {
+                Opening = null;
+                if (o.IsCompletedSuccessfully)
+                {
+                    Opened = o.Result;
+                    Picked.Clear();
+                    foreach (var m in Opened.Mods) Picked.Add(m.Root);
+                }
+                else Fail(o.Exception);
+                return true;
+            }
+            if (Installing is { IsCompleted: true } i)
+            {
+                Installing = null;
+                if (i.IsCompletedSuccessfully)
+                {
+                    Installed = i.Result;
+                    ClearOpened();
+                    reload = true;
+                }
+                else Fail(i.Exception);
+                return true;
+            }
+            return false;
+        }
+
+        void Fail(AggregateException? e)
+        {
+            var inner = e?.InnerException;
+            GitHubProblem = inner as GitHubException;
+            Problem = inner switch
+            {
+                GitHubException { Kind: Launcher.GitHubProblem.RateLimited, Until: { } until } => LauncherText.T("GITHUB_LIMIT_UNTIL", until.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)),
+                GitHubException { Kind: Launcher.GitHubProblem.RateLimited } => LauncherText.T("GITHUB_LIMIT"),
+                GitHubException { Kind: Launcher.GitHubProblem.Unreachable } => LauncherText.T("GITHUB_UNREACHABLE"),
+                GitHubException { Kind: Launcher.GitHubProblem.NotFound } => LauncherText.T("GITHUB_NOT_FOUND"),
+                GitHubException { Kind: Launcher.GitHubProblem.Damaged } g when g.Message.Contains("SHA-256", StringComparison.Ordinal) => LauncherText.T("HASH_MISMATCH"),
+                GitHubException g => g.Message,
+                InvalidDataException d when d.Message == LauncherText.T("NO_MOD_IN_ZIP") => d.Message,
+                InvalidDataException d => LauncherText.T("NOT_A_MOD_ZIP", d.Message),
+                null => "",
+                _ => inner.Message,
+            };
+            log($"launcher: add mod: {inner?.GetType().Name}: {inner?.Message}");
+        }
+
+        /// Compare files for a staged mod: its DLLs against onimaxxing's review of a Workshop mod.
+        public static Task<(bool Same, string Why)> Compare(string id, string folder, string unreachable) => Task.Run(async () =>
+        {
+            try { return await Onimaxxing.CompareLocal(id, Onimaxxing.LoadedBuild, folder); }
+            catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return (false, unreachable);
+            }
+        });
+    }
+}

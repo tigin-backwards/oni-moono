@@ -2177,3 +2177,267 @@ msgstr "需要未启用的 DLC"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "本体殖民地（已启用 Spaced Out）"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_MOD"
+msgid "Add mod"
+msgstr "添加模组"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP_GITHUB"
+msgid "Ask the Steam Workshop and GitHub for new versions of your mods"
+msgstr "向 Steam 创意工坊和 GitHub 查询你的模组的新版本"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_CHECK_FAILED"
+msgid "Couldn't check GitHub: {0}"
+msgstr "无法检查 GitHub：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB_META"
+msgid "GitHub"
+msgstr "GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOST"
+msgid "Lost on GitHub"
+msgstr "已从 GitHub 消失"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_ROLLED_BACK"
+msgid "Rolled back"
+msgstr "已回滚"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION"
+msgid "Version"
+msgstr "版本"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_INSTALLED"
+msgid "Installed"
+msgstr "已安装"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_GITHUB"
+msgid "On GitHub"
+msgstr "GitHub 上"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_CHECKED"
+msgid "Not checked yet"
+msgstr "尚未检查"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_TO"
+msgid "Update to {0}"
+msgstr "更新到 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_ONLY_LINE"
+msgid "Only the version is listed: its download isn't offered here."
+msgstr "只列出了版本：此处不提供下载。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_LOST"
+msgid "None of its repository's recent releases has a zip with its name."
+msgstr "其仓库的近期发布中没有带它名称的 zip。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TOO_NEW"
+msgid "Needs game build {0} or later; this game is build {1}."
+msgstr "需要游戏版本 {0} 或更高；此游戏为版本 {1}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_PAGE"
+msgid "Release page"
+msgstr "发布页面"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
+msgid "Copy download link"
+msgstr "复制下载链接"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
+msgid "Download link copied"
+msgstr "已复制下载链接"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "版本列表"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
+msgid "Installed {0}"
+msgstr "安装于 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK"
+msgid "Roll back"
+msgstr "回滚"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_TO"
+msgid "Roll back to {0}"
+msgstr "回滚到 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_QUESTION"
+msgid "Roll back to {0}?"
+msgstr "回滚到 {0}？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_ROLL_BACK"
+msgid "Couldn't roll back: {0}"
+msgstr "无法回滚：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_COPY_GONE"
+msgid "the kept copy is missing"
+msgstr "保留的副本已丢失"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_CONTENT_DIFFERS"
+msgid "it has other kinds of content than the Workshop's upload, so the game would replace it at its next start"
+msgstr "它包含的内容类型与创意工坊上传的不同，游戏会在下次启动时将其替换"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_MOD_IN_ZIP"
+msgid "the release doesn't hold this mod (static ID {0})"
+msgstr "该发布不包含此模组（静态 ID {0}）"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_REVIEWED"
+msgid "GitHub uploads are not reviewed by onimaxxing."
+msgstr "onimaxxing 不审查 GitHub 上传。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_LOCAL_TITLE"
+msgid "Add a local mod"
+msgstr "添加本地模组"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_GITHUB_TITLE"
+msgid "Add a mod from GitHub"
+msgstr "从 GitHub 添加模组"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE"
+msgid "From a file"
+msgstr "从文件"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE_TEXT"
+msgid "A mod's zip or folder, such as one in Downloads. You can also drop it on this window."
+msgstr "模组的 zip 或文件夹，例如“下载”文件夹中的。也可以将其拖放到此窗口。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHOOSE_FILE"
+msgid "Choose zip or folder"
+msgstr "选择 zip 或文件夹"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PICKER_FILTER"
+msgid "Mod zip or mod.yaml"
+msgstr "模组 zip 或 mod.yaml"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_PICKER"
+msgid "No file picker here: drop the zip or folder on this window."
+msgstr "此处没有文件选择器：请将 zip 或文件夹拖放到此窗口。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB"
+msgid "From GitHub"
+msgstr "从 GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK"
+msgid "Release link"
+msgstr "发布链接"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK_PLACEHOLDER"
+msgid "github.com/owner/repo/releases"
+msgstr "github.com/owner/repo/releases"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FIND_MODS"
+msgid "Find mods"
+msgstr "查找模组"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_MODS"
+msgid "Finding mods…"
+msgstr "正在查找模组…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_BY"
+msgid "Mods by {0} · {1} mods"
+msgstr "{0} 的模组 · {1} 个模组"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ZIPS_IN"
+msgid "{0} zips in {1}'s releases"
+msgstr "{1} 的发布中有 {0} 个 zip"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPENING"
+msgid "Opening…"
+msgstr "正在打开…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_GAME_BUILD"
+msgid "Needs game build"
+msgstr "需要的游戏版本"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OR_LATER"
+msgid "{0} or later"
+msgstr "{0} 或更高"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLS_TO"
+msgid "Installs to"
+msgstr "安装到"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALL"
+msgid "Install"
+msgstr "安装"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_INTO"
+msgid "Installed into {0}. Turn it on in the list."
+msgstr "已安装到 {0}。请在列表中启用它。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DUPLICATE_ID"
+msgid "{0} has the same static ID, and the game loads both. This one is installed off: turn on only one of them."
+msgstr "{0} 的静态 ID 相同，游戏会同时加载两者。此模组安装后为关闭状态：只启用其中一个。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_TAKEN"
+msgid "{0} holds another mod."
+msgstr "{0} 中已有另一个模组。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_GITHUB_LINK"
+msgid "That isn't a link to a GitHub repository or release."
+msgstr "这不是 GitHub 仓库或发布的链接。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_ZIPS"
+msgid "No zips in its recent releases."
+msgstr "其近期发布中没有 zip。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_DOWNLOAD"
+msgid "Its list gives no download on GitHub for this mod."
+msgstr "其列表没有为此模组提供 GitHub 下载。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_MOD_IN_ZIP"
+msgid "No mod in it: no mod.yaml or mod_info.yaml."
+msgstr "其中没有模组：没有 mod.yaml 或 mod_info.yaml。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_MOD_ZIP"
+msgid "Couldn't read it: {0}"
+msgstr "无法读取：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again later."
+msgstr "GitHub 每小时 60 次检查的限额已用完。请稍后重试。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT_UNTIL"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again after {0}."
+msgstr "GitHub 每小时 60 次检查的限额已用完。请在 {0} 之后重试。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub."
+msgstr "无法连接 GitHub。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_FOUND"
+msgid "GitHub has no such repository or release."
+msgstr "GitHub 上没有该仓库或发布。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HASH_MISMATCH"
+msgid "The download doesn't match GitHub's SHA-256, so it was rejected."
+msgstr "下载内容与 GitHub 的 SHA-256 不符，已被拒绝。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST"
+msgid "Only use mods from authors you trust."
+msgstr "只使用你信任的作者的模组。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST_SANDBOX"
+msgid "For peace of mind, enable the security sandbox to prevent malicious mods from stealing your info or damaging your systems."
+msgstr "为安心起见，请启用安全沙盒，防止恶意模组窃取你的信息或损坏你的系统。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_SETTINGS"
+msgid "Sandbox settings"
+msgstr "沙盒设置"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH"
+msgid "Download through"
+msgstr "下载镜像"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_LINE"
+msgid "A mirror for local mods' GitHub downloads, which takes the github.com link after its address. The release list and each file's SHA-256 still come from api.github.com."
+msgstr "用于本地模组 GitHub 下载的镜像，会在其地址后接上 github.com 链接。发布列表和每个文件的 SHA-256 仍来自 api.github.com。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_PLACEHOLDER"
+msgid "https://mirror.example/"
+msgstr "https://mirror.example/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
+msgid "Not a web address: downloads go to GitHub directly."
+msgstr "不是网址：将直接从 GitHub 下载。"

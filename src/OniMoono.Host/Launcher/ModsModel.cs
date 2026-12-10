@@ -44,6 +44,9 @@ namespace OniMoono.Host.Launcher
         /// For a local mod: the Workshop mod onimaxxing's catalog knows by the same static ID
         /// (mod.yaml's staticID), which a comparison of the files may match (Onimaxxing.CompareLocal).
         public ModReview? Candidate;
+        /// What the launcher knows of its versions (ModHistory), and a local mod's GitHub source.
+        public InstalledMod? History;
+        public ModSource? Source;
     }
 
     /// The Mods page's data (docs/LAUNCHER.md, "Mods"): the game's mods list (mods.json) with each
@@ -259,6 +262,7 @@ namespace OniMoono.Host.Launcher
         ListRead Build(IWorkshop? source, IReadOnlySet<ulong>? subs, IReadOnlySet<ulong>? gone)
         {
             var records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
+            var history = ModHistory.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
             var staleRecords = new List<(ulong Id, ulong File, uint Updated, string Source)>();
             var file = ModsFile.Read(ModsFile.PathIn(GameSettings), out var problem);
             var read = new List<ModRow>();
@@ -267,7 +271,7 @@ namespace OniMoono.Host.Launcher
                 {
                     if (e.Status == 0) continue; // not installed
                     if (e.Platform == ModsFile.Steam && gone != null && ulong.TryParse(e.Id, out var goneId) && gone.Contains(goneId)) continue;
-                    var row = new ModRow { Entry = e, Title = e.Title, On = e.OnFor(Dlc) };
+                    var row = new ModRow { Entry = e, Title = e.Title, On = e.OnFor(Dlc), History = history.GetValueOrDefault(InstalledMod.KeyOf(e)) };
                     if (e.Platform == ModsFile.Steam && ulong.TryParse(e.Id, out var id))
                     {
                         row.WorkshopId = id;
@@ -279,6 +283,8 @@ namespace OniMoono.Host.Launcher
                             details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", sampleSteam.Updated, null);
                         details.TryGetValue(id, out row.Details);
                         bool outOfDate = ModUpdates.OutOfDate(row.Item, row.Details, e.Version, records.GetValueOrDefault(id), out bool stale);
+                        // Rolled back to a kept copy: the upload is offered again.
+                        if (row.History is { RolledBack: true } && row.Details is { Updated: > 0 }) (outOfDate, stale) = (true, false);
                         row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && outOfDate;
                         // Steam and the game updated it since the launcher did: recorded as it is now.
                         if (stale && row.Details is { } now && row.Item?.Folder is { } steamCopy) staleRecords.Add((id, now.File, now.Updated, steamCopy));
@@ -286,6 +292,7 @@ namespace OniMoono.Host.Launcher
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
                     row.Version = ModFolder.Version(row.Folder);
+                    row.Source = GitHubMods.SourceOf(row, row.History);
                     read.Add(row);
                 }
             if (subs != null)
@@ -489,6 +496,9 @@ namespace OniMoono.Host.Launcher
             }
         }
 
+        /// The Workshop mod onimaxxing's catalog knows by this static ID (Add mod's Compare files).
+        public ModReview? WorkshopReview(string staticId) => staticId.Length == 0 ? null : reviews.Values.FirstOrDefault(r => r.StaticId == staticId);
+
         /// Each Workshop mod's review, and each local mod's candidate by static ID.
         void Match()
         {
@@ -633,6 +643,8 @@ namespace OniMoono.Host.Launcher
                     longDescriptions[id] = c.Found.TryGetValue(id, out var d) ? d.Description : "";
                     changed = true;
                 }
+            if (GitHub.Tick(out bool filesChanged) | Add.Tick(out bool added)) changed = true;
+            if (filesChanged || added) Reload();
             if (Updates is { } updates && Source is { } steam)
             {
                 sampleSteam?.Tick(Environment.TickCount64);
@@ -717,7 +729,14 @@ namespace OniMoono.Host.Launcher
         // ----- The side panel's pictures and notes -----
 
         readonly Dictionary<string, Task<DecodedPicture?>> pictures = new();
-        static readonly HttpClient http = MakeHttp();
+        /// The launcher's HTTP client (the system's proxy), for previews, GitHub and onimaxxing.
+        internal static readonly HttpClient http = MakeHttp();
+
+        GitHubMods? github;
+        AddMods? add;
+        /// Local mods' GitHub updates, kept versions and roll backs; Add mod.
+        public GitHubMods GitHub => github ??= new GitHubMods(m.C.PersistentDataPath, GameSettings, () => m.Settings.GitHubMirror, () => m.GameBuild, http, m.C.Log);
+        public AddMods Add => add ??= new AddMods(GitHub, m.C.PersistentDataPath, GameSettings, m.C.Log);
 
         static HttpClient MakeHttp()
         {

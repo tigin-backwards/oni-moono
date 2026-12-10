@@ -19,29 +19,46 @@ namespace OniMoono.Host.Launcher
         void LowerDialog()
         {
             if (lowerTo is not { } level) return;
+            var name = LevelName(level);
+            var text = lowerChanges.Length > 1500 ? lowerChanges[..1500] + "…" : lowerChanges;
+            var yes = level == SandboxLevel.Off ? L("TURN_IT_OFF") : L("CHANGE_TO", name);
+            switch (Question("lower", level == SandboxLevel.Off ? L("TURN_OFF_QUESTION") : L("CHANGE_QUESTION", name), text, yes))
+            {
+                case true:
+                    m.ChangesSeen();
+                    if (m.SetSandboxLevel(level) is { } problem) Say(L("COULDNT_SAVE", problem));
+                    lowerTo = null;
+                    break;
+                case false:
+                    lowerTo = null;
+                    break;
+            }
+        }
+
+        /// A question over the page (the Sandbox page's lower-level question, Roll back): its
+        /// heading, its text (none: no body), Cancel and the action. True when the action was
+        /// pressed, false for Cancel or Escape, null while it shows. Ids: ID-yes and ID-no.
+        bool? Question(string id, string heading, string text, string yes)
+        {
             var t = g.T;
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
-            float dw = Math.Min(620, width - 80);
-            var text = lowerChanges.Length > 1500 ? lowerChanges[..1500] + "…" : lowerChanges;
-            var (_, th) = g.Measure(text, Face.Regular, 13, dw - 48);
-            float dh = Math.Min(height - 80, 150 + th);
+            float dw = Math.Min(text.Length > 0 ? 620 : 440, width - 80);
+            var (_, hh) = g.Measure(heading, Face.SemiBold, 18, dw - 48);
+            var (_, th) = text.Length > 0 ? g.Measure(text, Face.Regular, 13, dw - 48) : (0f, 0f);
+            float dh = text.Length > 0 ? Math.Min(height - 80, 150 + th) : Math.Min(height - 80, 22 + hh + 24 + 36 + 20);
             var d = new Box((width - dw) / 2, (height - dh) / 2, dw, dh);
             g.Frame(d, t.Border, t.Window, 12);
-            var name = LevelName(level);
-            ui.SelectableText("sel:lower-heading", level == SandboxLevel.Off ? L("TURN_OFF_QUESTION") : L("CHANGE_QUESTION", name), d.X + 24, d.Y + 22, Face.SemiBold, 18, t.Text, d.W - 48);
-            g.PushClip(new Box(d.X, d.Y + 56, d.W, d.H - 120));
-            ui.SelectableText("sel:lower-changes", text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
-            g.PopClip();
-            var yes = level == SandboxLevel.Off ? L("TURN_IT_OFF") : L("CHANGE_TO", name);
-            float yw = ui.Width(yes, 140), nw = ui.Width(L("CANCEL"), 90);
-            if (ui.Button("lower-yes", new Box(d.Right - 24 - yw, d.Bottom - 56, yw, 36), yes, Ui.ButtonKind.Primary))
+            ui.SelectableText("sel:" + id + "-heading", heading, d.X + 24, d.Y + 22, Face.SemiBold, 18, t.Text, d.W - 48);
+            if (text.Length > 0)
             {
-                m.ChangesSeen();
-                if (m.SetSandboxLevel(level) is { } problem) Say(L("COULDNT_SAVE", problem));
-                lowerTo = null;
+                g.PushClip(new Box(d.X, d.Y + 56, d.W, d.H - 120));
+                ui.SelectableText("sel:" + id + "-changes", text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
+                g.PopClip();
             }
-            else if (ui.Button("lower-no", new Box(d.Right - 24 - yw - 10 - nw, d.Bottom - 56, nw, 36), L("CANCEL"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape))
-                lowerTo = null;
+            float yw = ui.Width(yes, 140), nw = ui.Width(L("CANCEL"), 90);
+            if (ui.Button(id + "-yes", new Box(d.Right - 24 - yw, d.Bottom - 56, yw, 36), yes, Ui.ButtonKind.Primary)) return true;
+            if (ui.Button(id + "-no", new Box(d.Right - 24 - yw - 10 - nw, d.Bottom - 56, nw, 36), L("CANCEL"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) return false;
+            return null;
         }
 
         string? siteProblem;

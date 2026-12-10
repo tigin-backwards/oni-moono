@@ -443,6 +443,10 @@ namespace OniMoono.Host.Launcher
                     case Sdl.EventTextInput:
                         if (*(nint*)(b + 24) is var text and not 0) ui.Typed.Append(Marshal.PtrToStringUTF8(text));
                         break;
+                    case Sdl.EventDropFile:
+                        // A mod's zip or folder dropped on the window: Add mod opens it.
+                        if (Sdl.DroppedPath(p) is { Length: > 0 } dropped) Dropped(dropped);
+                        break;
                 }
             }
         }
@@ -501,7 +505,7 @@ namespace OniMoono.Host.Launcher
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            bool dialog = whatsNew || lowerTo != null || loadPicker;
+            bool dialog = whatsNew || lowerTo != null || loadPicker || rollBack != null;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
@@ -528,6 +532,7 @@ namespace OniMoono.Host.Launcher
                 ui.Group("dialog", AxRole.Dialog, new Box(0, 0, width, height));
                 if (loadPicker) LoadDialog();
                 else if (whatsNew) WhatsNewDialog();
+                else if (rollBack != null) RollBackDialog();
                 else LowerDialog();
                 ui.EndGroup();
             }
@@ -757,7 +762,9 @@ namespace OniMoono.Host.Launcher
             else y += 4;
             var view = new Box(main.X, y, main.W, height - y);
             var folders = group == GameTweakNames.OptionsSystem ? m.Folders : [];
-            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + FoldersHeight(folders) + 24;
+            // System ends with the launcher's own Download through (GitHub mods' mirror), then Folders.
+            bool mirror = group == GameTweakNames.OptionsSystem;
+            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + (mirror ? mirrorHeight : 0) + FoldersHeight(folders) + 24;
             float scroll = ui.Scroll("page", view, content);
             g.PushClip(view);
             float ry = y - scroll;
@@ -767,9 +774,12 @@ namespace OniMoono.Host.Launcher
                 Row(new Box(x, ry, w, h), row);
                 ry += h;
             }
+            if (mirror) { mirrorHeight = MirrorRow(x, ry, w); ry += mirrorHeight; }
             if (folders.Count > 0) Folders(x, ry, w, folders);
             g.PopClip();
         }
+
+        float mirrorHeight = 90;
 
         const float FolderRowHeight = 56, FoldersTop = 62;
 

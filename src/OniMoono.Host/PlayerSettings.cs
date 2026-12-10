@@ -58,6 +58,9 @@ namespace OniMoono.Host
         /// The launcher's Update before Play (its Mods page): mods with updates are updated before
         /// the game starts; null when not chosen (off: opt-in).
         public bool? UpdateModsBeforePlay;
+        /// The launcher's "Download through" (System): a mirror's prefix for GitHub downloads of
+        /// local mods (docs/LAUNCHER.md, "Mirrors"); null when not set.
+        public string? GitHubMirror;
 
         public static string PathIn(string persistentDataPath) => Path.Combine(persistentDataPath, "oni-moono", "settings.json");
         /// Where players from before the Moono name (oni-brutal) kept the file.
@@ -159,6 +162,7 @@ namespace OniMoono.Host
             }
             if (root["launcher"] is JsonNode launcher) settings.Launcher = launcher.GetValue<bool>();
             if (root["updateModsBeforePlay"] is JsonNode updateMods) settings.UpdateModsBeforePlay = updateMods.GetValue<bool>();
+            if (root["githubMirror"] is JsonNode mirror && mirror.GetValue<string>() is { Length: > 0 } prefix) settings.GitHubMirror = prefix;
             return settings;
         }
 
@@ -185,6 +189,7 @@ namespace OniMoono.Host
             if (Sandbox != null) root["sandbox"] = Sandbox;
             if (Launcher != null) root["launcher"] = Launcher;
             if (UpdateModsBeforePlay != null) root["updateModsBeforePlay"] = UpdateModsBeforePlay;
+            if (GitHubMirror != null) root["githubMirror"] = GitHubMirror;
             return indented ? root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n" : root.ToJsonString();
         }
 
@@ -352,6 +357,7 @@ namespace OniMoono.Host
                 Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
                 StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, AutoHdr = file.AutoHdr,
                 Sandbox = file.Sandbox, Launcher = file.Launcher, UpdateModsBeforePlay = file.UpdateModsBeforePlay,
+                GitHubMirror = file.GitHubMirror,
             };
             foreach (var (name, on) in file.GameTweaks) result.GameTweaks[name] = on;
             foreach (var (name, on) in tweaks)
