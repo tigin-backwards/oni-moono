@@ -17,6 +17,8 @@ namespace OniMoono.Engine.Platform
         /// Key edges since the previous frame, in the order they happened (true: pressed).
         readonly List<(KeyCode Key, bool Down)> pending = new();
         Vector2 mousePosition, previousMousePosition, pendingScroll;
+        /// Characters typed since the previous frame (Input.inputString's next value).
+        readonly System.Text.StringBuilder pendingText = new();
         public Vector2 MouseDelta { get; private set; }
         public Vector2 ScrollDelta { get; private set; }
         public bool MousePresent { get; set; }
@@ -45,6 +47,10 @@ namespace OniMoono.Engine.Platform
 
         public void KeyReleased(KeyCode key) => pending.Add((key, false));
 
+        /// A character for Input.inputString: typed text, '\b' for Backspace, '\r' for Return,
+        /// '\t' for Tab.
+        public void Typed(char c) => pendingText.Append(c);
+
         /// Bottom-left origin, in pixels.
         public void MouseMoved(Vector2 position) => mousePosition = position;
         public void Scrolled(Vector2 delta) => pendingScroll += delta;
@@ -61,6 +67,8 @@ namespace OniMoono.Engine.Platform
                 if (down ? held.Add(k) : held.Remove(k)) (down ? downThisFrame : upThisFrame).Add(k);
             }
             pending.Clear();
+            InputString = pendingText.Length == 0 ? "" : pendingText.ToString();
+            pendingText.Clear();
             MouseDelta = mousePosition - previousMousePosition;
             previousMousePosition = mousePosition;
             ScrollDelta = pendingScroll;
@@ -74,6 +82,8 @@ namespace OniMoono.Engine.Platform
         public Vector3 MousePosition => new(mousePosition.x, mousePosition.y, 0f);
         public bool AnyKey => held.Count > 0;
         public bool AnyKeyDown => downThisFrame.Count > 0;
+        /// What was typed between the previous frame and this one; "" on a frame with none.
+        public string InputString { get; private set; } = "";
 
         public void Reset()
         {

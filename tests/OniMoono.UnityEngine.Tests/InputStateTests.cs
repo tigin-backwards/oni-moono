@@ -99,6 +99,63 @@ namespace OniMoono.Tests
             Assert.Equal(0f, input.GetAxis("Mouse ScrollWheel"));
         }
 
+        // Input.inputString: what was typed since the previous frame, in order, latched at the
+        // frame's start and "" on the next frame without typing (measured on Unity's Linux player,
+        // UnityProbe apigaps "text").
+        [Fact]
+        public void InputStringHoldsOneFramesTypingThenEmpties()
+        {
+            var input = new InputState();
+            Assert.Equal("", input.InputString);
+            input.Typed('a');
+            input.Typed('\u00e4');
+            Assert.Equal("", input.InputString);
+            input.BeginFrame(0.05f);
+            Assert.Equal("a\u00e4", input.InputString);
+            Assert.Same(input.InputString, input.InputString);
+            input.Typed('b');
+            Assert.Equal("a\u00e4", input.InputString);
+            input.BeginFrame(0.05f);
+            Assert.Equal("b", input.InputString);
+            input.BeginFrame(0.05f);
+            Assert.Equal("", input.InputString);
+        }
+
+        // The keys that type no character of their own: Backspace '\b', Return '\r', Tab '\t';
+        // Keypad Enter, Escape, Delete, arrows and function keys nothing. Text arrives as code
+        // points (an astral one as two units).
+        [Fact]
+        public void TheFeedTypesBackspaceReturnAndTabIntoInputString()
+        {
+            var input = new InputState();
+            var feed = new InputStateFeed(input);
+            feed.Text('1', 0);
+            foreach (var k in new[] { KeyCode.Backspace, KeyCode.Return, KeyCode.KeypadEnter, KeyCode.Tab, KeyCode.Escape, KeyCode.Delete, KeyCode.LeftArrow, KeyCode.F2, KeyCode.LeftControl })
+            {
+                feed.KeyDown(k, 0, repeat: false, Vector2.zero);
+                feed.KeyUp(k, 0, Vector2.zero);
+            }
+            feed.Text(0x1F914, 0);
+            OniMoono.Engine.IMGUI.InputEvents.Reset();
+            input.BeginFrame(0.05f);
+            Assert.Equal("1\b\r\t\U0001F914", input.InputString);
+            input.BeginFrame(0.05f);
+            Assert.Equal("", input.InputString);
+        }
+
+        // A key an input method took (macOS) types nothing.
+        [Fact]
+        public void AKeyAnInputMethodTookTypesNothing()
+        {
+            var input = new InputState();
+            var feed = new InputStateFeed(input);
+            feed.KeyDown(KeyCode.Return, 0, repeat: false, Vector2.zero, events: false);
+            OniMoono.Engine.IMGUI.InputEvents.Reset();
+            input.BeginFrame(0.05f);
+            Assert.Equal("", input.InputString);
+            Assert.True(input.KeyDown(KeyCode.Return));
+        }
+
         // Typed characters keep their whole code point: one above U+FFFF is two UTF-16 units, and
         // a value that is no character's types nothing.
         [Fact]

@@ -1848,9 +1848,9 @@ namespace OniMoono.Desktop
     /// Turns platform input into Unity's input state and IMGUI event stream. Unity sends a key
     /// press as a KeyDown event with the key code, and the character it types as a second
     /// KeyDown event with KeyCode.None (Return and Tab type '\n' and '\t').
-    internal sealed class InputStateFeed
+    internal sealed class InputStateFeed(InputState state = null)
     {
-        static InputState State => InputState.Instance;
+        InputState State { get; } = state ?? InputState.Instance;
         int clickCount;
         float lastClickTime = -1f;
         int lastClickButton = -1;
@@ -1870,6 +1870,16 @@ namespace OniMoono.Desktop
         {
             if (!repeat) State.KeyPressed(code);
             if (!events) return;
+            // Input.inputString's characters for keys that type none of their own: Keypad Enter
+            // adds nothing there (measured on Unity's Linux player).
+            char control = code switch
+            {
+                KeyCode.Backspace => '\b',
+                KeyCode.Return => '\r',
+                KeyCode.Tab => '\t',
+                _ => '\0',
+            };
+            if (control != '\0') State.Typed(control);
             Queue(EventType.KeyDown, modifiers, guiPosition, e => e.keyCode = code);
             char typed = code switch
             {
@@ -1886,11 +1896,14 @@ namespace OniMoono.Desktop
             Queue(EventType.KeyUp, modifiers, guiPosition, e => e.keyCode = code);
         }
 
-        /// Typed text: one character event per UTF-16 unit.
+        /// Typed text: one character event per UTF-16 unit, and the units to Input.inputString.
         public void Text(uint codepoint, EventModifiers modifiers)
         {
             foreach (var ch in TextOf(codepoint))
+            {
+                State.Typed(ch);
                 Queue(EventType.KeyDown, modifiers, Vector2.zero, e => e.character = ch);
+            }
         }
 
         /// A typed code point's UTF-16 units; none for a value that is no character's (a

@@ -40,6 +40,12 @@ namespace UnityEngine
         public static bool mousePresent => State.MousePresent;
         public static bool anyKey => State.AnyKey;
         public static bool anyKeyDown => State.AnyKeyDown;
+        /// The characters typed since the previous frame, in order, the same all frame and from
+        /// any thread; "" on a frame with none. Backspace is '\b', Return '\r' and Tab '\t'; Keypad
+        /// Enter, Escape, Delete, arrows and function keys add nothing, nor do Ctrl's chords.
+        /// Typing goes here whether or not an input field has focus (measured on the Linux
+        /// player: UnityProbe apigaps "text").
+        public static string inputString => State.InputString;
 
         // Desktop: no touch screen, no on-screen keyboard. The mode decides whether the window
         // takes IME input at all; the text being composed is the window's IME composition, and
