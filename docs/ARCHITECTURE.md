@@ -2243,7 +2243,10 @@ citing why.
   `globalgamemanagers.assets`. For a type no MonoScript describes (a mod's), it comes from its
   `[DefaultExecutionOrder]`, inherited, as Unity's player applies it (UnityProbe's execorder).
   Within one order, update order is the order components' activation began (or they were
-  enabled later), matching Unity's behavior list. Pending `Start` calls are not sorted by it:
+  enabled later), matching Unity's behavior list. A behavior disabled and enabled again while a
+  pass runs counts as enabled later: it gets no callback in that pass and joins its order's
+  list at the end (measured in the original: Dynamic Window Height's handler, disabled and
+  enabled again by a selection made from `Global.Update`, got no Update in that frame). Pending `Start` calls are not sorted by it:
   they run in the order the behaviors were scheduled (became active and enabled), as Unity's
   delayed-call queue does.
 - `ScriptableObject` and `MonoBehaviour` instances are created with

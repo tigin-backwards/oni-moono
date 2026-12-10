@@ -108,18 +108,19 @@ namespace OniMoono.Engine
             public void Add(Behaviour b)
             {
                 if (MessageOf(b.EngineScript) == null) return;
-                pendingRemove.Remove(b);
-                if (members.Contains(b) || !pendingAddAt.TryAdd(b, pendingAdd.Count)) return;
+                // A member disabled since the last pass and enabled again joins as a newly
+                // enabled behavior does: it stays out of the rest of the running pass and
+                // takes its place at the end of its order's list (measured in the original:
+                // Dynamic Window Height's handler, disabled and enabled again by a selection
+                // from Global.Update, got no Update in that frame).
+                if (members.Contains(b) && !pendingRemove.Contains(b)) return;
+                if (!pendingAddAt.TryAdd(b, pendingAdd.Count)) return;
                 pendingAdd.Add(b);
             }
 
             public void Remove(Behaviour b)
             {
-                if (pendingAddAt.Remove(b, out int at))
-                {
-                    pendingAdd[at] = null;
-                    return;
-                }
+                if (pendingAddAt.Remove(b, out int at)) pendingAdd[at] = null;
                 if (members.Contains(b)) pendingRemove.Add(b);
             }
 

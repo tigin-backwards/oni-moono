@@ -133,6 +133,27 @@ namespace OniMoono.Tests
         void Start() => Recorder.Log.Add("early:Start");
     }
 
+    /// Records its Update and, once armed, disables and enables its target from it, as a
+    /// selection from the game's Global.Update hides and shows the details screen.
+    public class ReEnabler : MonoBehaviour
+    {
+        public Behaviour target;
+        public bool armed;
+        void Update()
+        {
+            Recorder.Log.Add(name + ":Update");
+            if (!armed) return;
+            armed = false;
+            target.enabled = false;
+            target.enabled = true;
+        }
+    }
+
+    public class UpdateRecorder : MonoBehaviour
+    {
+        void Update() => Recorder.Log.Add(name + ":Update");
+    }
+
     public class Base : MonoBehaviour
     {
         public static readonly List<string> Log = new();
@@ -177,6 +198,25 @@ namespace OniMoono.Tests
             Assert.Equal([":Awake", ":OnEnable"], Recorder.Log);
             go.SetActive(false);
             Assert.Equal(":OnDisable", Recorder.Log[^1]);
+        }
+
+        [Fact]
+        public void BehaviourReEnabledInAPassWaitsForTheNextAndJoinsLast()
+        {
+            var a = new GameObject("a").AddComponent<ReEnabler>();
+            var b = new GameObject("b").AddComponent<UpdateRecorder>();
+            new GameObject("c").AddComponent<UpdateRecorder>();
+            a.target = b;
+            Frame();
+            Recorder.Log.Clear();
+            a.armed = true;
+            Frame();
+            // Disabled and enabled again during the pass: no Update in it (measured in the
+            // original), and from the next pass it updates after c.
+            Assert.Equal(["a:Update", "c:Update"], Recorder.Log);
+            Recorder.Log.Clear();
+            Frame();
+            Assert.Equal(["a:Update", "c:Update", "b:Update"], Recorder.Log);
         }
 
         [Fact]
