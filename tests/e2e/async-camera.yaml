@@ -1,0 +1,105 @@
+# The async camera (docs/tweaks/async-camera.md) with real input: wheel zoom, a held-key pan, a
+# right-button drag, clicks on a building after the camera moved and while it moves, a building
+# placed after a pan, an overlay switched on and off, a save with its colony preview, and screen
+# captures (OniMcp's frame and the game's 1x debug screenshot) with the HUD in them. Ours only, on
+# Vulkan, with it on and off:
+#   E2E_PLAYER_ARGS='--renderer vulkan --async-camera on'  scripts/e2e.py --player ours async-camera
+#   E2E_PLAYER_ARGS='--renderer vulkan --async-camera off' scripts/e2e.py --player ours async-camera
+# Pans go by distance, not by frames: a key is held until the camera has moved so many cells
+# (wait_state, in wall time), so a slow frame rate can't send the camera off the world. The
+# Ration Box of early-base stands at (121, 207); cells 110-118, 207-209 are dug out.
+from: early-base
+expect_log: ['renderer: Vulkan \(vulkan, ']
+setup:
+  # As debug_enable.txt in the game folder would: Alt+1 writes a 1x screenshot (ScreenCapture).
+  - driver: {setup.call: {type: "DebugHandler", method: "SetDebugEnabled", args: [true]}}
+steps:
+  # The build menu offers materials once the game has run a little.
+  - run: {seconds: 5}
+  - driver: {camera.set: {cell: [121, 208], ortho: 8}}
+  - driver: {stopwatch: {hold: 10}}
+  - click_world: {cell: [121, 207]}
+  - expect_state: {"selected:KPrefabID.PrefabTag.Name": "RationBox"}
+  - key: {code: Escape}
+  # Wheel zoom out at the screen's center, then back in.
+  - scroll: {at: center, notches: -6}
+  - wait_state: {state: {"CameraController.Instance.baseCamera.orthographicSize": "> 11"}, seconds: 30}
+  - scroll: {at: center, notches: 6}
+  - wait_state: {state: {"CameraController.Instance.baseCamera.orthographicSize": "< 9"}, seconds: 30}
+  # A held key pans right by at least 6 cells.
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": {save_as: x0}}
+  - key: {code: D, down: true}
+  - wait_state: {state: {"CameraController.Instance.baseCamera.transform.position.x": ">= x0 + 6"}, seconds: 30}
+  - key: {code: D, up: true}
+  - driver: {stopwatch: {hold: 20}}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": "< x0 + 30"}
+  # A right-button drag 6 cells to the right moves the camera left, from the building again.
+  - driver: {camera.set: {cell: [121, 208], ortho: 8}}
+  - driver: {stopwatch: {hold: 10}}
+  - drag: {from: [118, 208], to: [124, 208], button: right, steps: 12}
+  - driver: {stopwatch: {hold: 20}}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": ["< x0 - 3", "> x0 - 10"]}
+  # One click on the building after the pans selects it at once.
+  - click_world: {cell: [121, 207]}
+  - expect_state: {"selected:KPrefabID.PrefabTag.Name": "RationBox"}
+  - key: {code: Escape}
+  # A click while a held key moves the camera up: the click goes out at once, while the camera
+  # moves, which picks what the screen shows under the pointer. On a lane display the click
+  # takes long enough for the camera to reach the top of the world, so where it lands is not
+  # checked; the shot shows the selection, if any, and that the HUD follows.
+  - driver: {camera.set: {cell: [121, 201], ortho: 8}}
+  - driver: {stopwatch: {hold: 10}}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.y": {save_as: y0}}
+  - key: {code: W, down: true}
+  - click_world: {cell: [121, 207]}
+  - key: {code: W, up: true}
+  - driver: {stopwatch: {hold: 20}}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.y": "> y0 + 0.5"}
+  - shot: {name: clicked-while-moving}
+  # Everything closed: Escape until the pause menu opens, then once more.
+  - key: {code: Escape, until: "**/PauseScreen"}
+  - key: {code: Escape, until: "**/PauseScreen", cond: gone}
+  # A ladder placed with the build tool after a right-button drag moved the camera 4 cells left.
+  - driver: {camera.set: {cell: [114, 208], ortho: 8}}
+  - driver: {stopwatch: {hold: 10}}
+  - drag: {from: [110, 208], to: [114, 208], button: right, steps: 8}
+  - driver: {stopwatch: {hold: 20}}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": ["< 112", "> 108"]}
+  - open: {key: Alpha1}
+  - ui_wait: {path: "**/PlanBuildingSelectionPanel/BuildingGroups", cond: stable}
+  - click: {ui: "**/BuildingGroups/**/Grid/Ladder Group*"}
+  - ui_wait: {path: "**/PlanBuildingSelectionPanel/ProductInfoScreen", cond: stable}
+  - click: {ui: "**/MaterialSelectorTemplate/**/Toggles/MaterialSelection_*"}
+  - expect_state: {"PlayerController.Instance.ActiveTool.name": BuildTool}
+  - click_world: {cell: [113, 208]}
+  - key: {code: Escape, until: "**/PauseScreen"}
+  - key: {code: Escape, until: "**/PauseScreen", cond: gone}
+  - run: {seconds: 1, speed: 1}
+  - expect_state:
+      "count:all:BuildingUnderConstruction::[*] if .GetComponent<Building>.Def.PrefabID == Ladder": 1
+      "sum:all:BuildingUnderConstruction::[*].transform.position.x if .GetComponent<Building>.Def.PrefabID == Ladder": ["> 113", "< 114"]
+  # The oxygen overlay on and off again, with a pan in between.
+  - driver: {camera.set: {cell: [121, 208], ortho: 8}}
+  - expect_state: {"OverlayScreen.Instance.mode.HashValue": {save_as: none}}
+  - key: {code: F1}
+  - driver: {stopwatch: {hold: 20}}
+  - expect_state: {"OverlayScreen.Instance.mode.HashValue": "!= none"}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": {save_as: x3}}
+  - key: {code: D, down: true}
+  - wait_state: {state: {"CameraController.Instance.baseCamera.transform.position.x": ">= x3 + 3"}, seconds: 30}
+  - key: {code: D, up: true}
+  - driver: {stopwatch: {hold: 20}}
+  - shot: {name: overlay}
+  - key: {code: F1}
+  - driver: {stopwatch: {hold: 20}}
+  - expect_state: {"OverlayScreen.Instance.mode.HashValue": "== none"}
+  # Captures show the HUD: OniMcp's frame, and the game's 1x debug screenshot.
+  - driver: {camera.set: {cell: [121, 208], ortho: 8}}
+  - driver: {stopwatch: {hold: 20}}
+  - shot: {name: hud}
+  - key: {code: "Alt+1"}
+  - wait_state: {state: {"file:save_files/e2e/screenshot": ">= 1"}, seconds: 120}
+  - file_shot: {name: screenshot-1x, path: "save_files/e2e/screenshot/*.png", wait: 120}
+  # A save writes its colony preview (the Timelapser's render, with its freeze frame).
+  - save: async-camera
+  - file_shot: {name: preview, path: "save_files/e2e/async-camera.png"}

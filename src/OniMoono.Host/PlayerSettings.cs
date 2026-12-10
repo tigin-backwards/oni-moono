@@ -42,6 +42,7 @@ namespace OniMoono.Host
         /// Windows, DXGI: repeats of the last picture while no frame comes
         /// (OniMoono.Desktop.Gl.StallRepeats); null when not chosen.
         public bool? StallRepeats;
+        /// The async camera (AsyncCamera); null when not chosen.
         public bool? AsyncCamera;
         /// The main menu's update check (UpdateCheck); null when not chosen.
         public bool? UpdateCheck;
@@ -253,11 +254,11 @@ namespace OniMoono.Host
         public const bool DefaultDxgi = true;
         public bool Dxgi = DefaultDxgi;
         public OptionSource DxgiSource;
-        /// Windows, DXGI: the last picture again while no frame comes (on unless chosen otherwise).
+        /// The async camera (docs/tweaks/async-camera.md; off unless chosen).
         public const bool DefaultAsyncCamera = false;
         public bool AsyncCamera = DefaultAsyncCamera;
         public OptionSource AsyncCameraSource;
-
+        /// Windows, DXGI: the last picture again while no frame comes (on unless chosen otherwise).
         public const bool DefaultStallRepeats = true;
         public bool StallRepeats = DefaultStallRepeats;
         public OptionSource StallRepeatsSource;
