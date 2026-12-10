@@ -2570,6 +2570,41 @@ msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"
 msgstr ""
 
+#. The System page's heading above the folders it opens
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDERS"
+msgid "Folders"
+msgstr ""
+
+#. A folder on the System page: the game's saves (the colonies)
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SAVES"
+msgid "Saves"
+msgstr ""
+
+#. A folder on the System page: Player.log and the crash reports
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_LOGS"
+msgid "Logs and crash reports"
+msgstr ""
+
+#. A folder on the System page: Moono's settings and data
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SETTINGS"
+msgid "Moono settings"
+msgstr ""
+
+#. A folder on the System page: the game's install folder
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_GAME"
+msgid "Game files"
+msgstr ""
+
+#. A folder's button on the System page: opens it in the file manager
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN"
+msgid "Open"
+msgstr ""
+
+#. What a screen reader says for that button; {0}: the folder's name (FOLDER_…, or Mods or Moono)
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_NAMED"
+msgid "Open {0}"
+msgstr ""
+
 #. What's new's link: the releases page
 msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
 msgid "All releases on GitHub"

@@ -2058,6 +2058,34 @@ msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"
 msgstr "Inconnu"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDERS"
+msgid "Folders"
+msgstr "Dossiers"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SAVES"
+msgid "Saves"
+msgstr "Sauvegardes"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_LOGS"
+msgid "Logs and crash reports"
+msgstr "Journaux et rapports de plantage"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SETTINGS"
+msgid "Moono settings"
+msgstr "Paramètres de Moono"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_GAME"
+msgid "Game files"
+msgstr "Fichiers du jeu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN"
+msgid "Open"
+msgstr "Ouvrir"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_NAMED"
+msgid "Open {0}"
+msgstr "Ouvrir {0}"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
 msgid "All releases on GitHub"
 msgstr "Toutes les versions sur GitHub"

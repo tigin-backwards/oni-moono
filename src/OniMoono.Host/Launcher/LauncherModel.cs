@@ -8,9 +8,10 @@ using OniMoono.Host.Sandbox;
 
 namespace OniMoono.Host.Launcher
 {
-    /// What the launcher reads from Program.Main.
+    /// What the launcher reads from Program.Main. `LogFolder`: where Player.log goes (crash
+    /// reports and dumps are written beside it).
     internal sealed record LauncherContext(string[] Args, Options Options, string GameDir, string DataDir, string PersistentDataPath, string SettingsPath,
-        string SandboxFolder, string GameSettings, Action<string> Log);
+        string SandboxFolder, string GameSettings, string LogFolder, Action<string> Log);
 
     /// The launcher's state, apart from its window: the settings file's rows (as the main menu's
     /// Moono Tweaks screen has them, TweakRowState), written to the same file at each change;

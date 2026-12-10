@@ -219,6 +219,15 @@ namespace OniMoono.Host.Launcher
             ("NOT_A_WEBSITE", "Not a website: {0}.", "Under the field; {0}: why, in English"),
             ("UNKNOWN_MOD", "Unknown", "In place of a mod's name when the sandbox couldn't tell which mod it was"),
 
+            // The System page's folders.
+            ("FOLDERS", "Folders", "The System page's heading above the folders it opens"),
+            ("FOLDER_SAVES", "Saves", "A folder on the System page: the game's saves (the colonies)"),
+            ("FOLDER_LOGS", "Logs and crash reports", "A folder on the System page: Player.log and the crash reports"),
+            ("FOLDER_SETTINGS", "Moono settings", "A folder on the System page: Moono's settings and data"),
+            ("FOLDER_GAME", "Game files", "A folder on the System page: the game's install folder"),
+            ("OPEN", "Open", "A folder's button on the System page: opens it in the file manager"),
+            ("OPEN_NAMED", "Open {0}", "What a screen reader says for that button; {0}: the folder's name (FOLDER_…, or Mods or Moono)"),
+
             // What's new.
             ("ALL_RELEASES", "All releases on GitHub", "What's new's link: the releases page"),
             ("LOADING_NOTES", "Loading the release notes…", "What's new while the notes load"),

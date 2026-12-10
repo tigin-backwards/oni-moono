@@ -47,7 +47,8 @@ namespace OniMoono.Host
             Log($"launcher: language {(language.Strings != null ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             try
             {
-                var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings, Log));
+                var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings,
+                    (options.LogPath ?? EngineConfig.ConsoleLogPath) is { Length: > 0 } playerLog ? Path.GetDirectoryName(Path.GetFullPath(playerLog)) ?? EngineConfig.PersistentDataPath : EngineConfig.PersistentDataPath, Log));
                 var outcome = Launcher.LauncherWindow.Run(model);
                 Log($"launcher: {outcome}");
                 if (outcome == Launcher.LauncherWindow.Outcome.Quit) return 0;

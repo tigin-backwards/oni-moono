@@ -96,5 +96,20 @@ namespace OniMoono.Tests
             Assert.Equal([true, false], colonies[0].Saves.Select(s => s.AutoSave));
             Assert.NotNull(colonies[0].Saves[1].Picture);
         }
+
+        /// The System page's Saves folder: where the game puts a new colony (cloud_save_files'
+        /// user folder unless kplayerprefs.yaml's SavesDefaultToCloud is Disabled, else save_files).
+        [Fact]
+        public void NewColoniesGoWhereTheGamePutsThem()
+        {
+            var local = Path.Combine(dir, "save_files");
+            Assert.Equal(local, SaveFiles.NewColonyFolder(dir));
+            var user = Directory.CreateDirectory(Path.Combine(dir, "cloud_save_files", "76561198000000000")).FullName;
+            Assert.Equal(user, SaveFiles.NewColonyFolder(dir));
+            File.WriteAllText(Path.Combine(dir, "kplayerprefs.yaml"), "strings:\n  SavesDefaultToCloud: Disabled\nints:\n  ColorModeID_v2: 0\n");
+            Assert.Equal(local, SaveFiles.NewColonyFolder(dir));
+            File.WriteAllText(Path.Combine(dir, "kplayerprefs.yaml"), "strings:\n  SavesDefaultToCloud: Enabled\n");
+            Assert.Equal(user, SaveFiles.NewColonyFolder(dir));
+        }
     }
 }

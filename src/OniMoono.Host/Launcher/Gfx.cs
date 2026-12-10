@@ -412,6 +412,27 @@ namespace OniMoono.Host.Launcher
             return text[..lo].TrimEnd() + "…";
         }
 
+        readonly Dictionary<(string, Face, int, int), string> middleFits = new();
+
+        /// The text cut in its middle to `width` with an ellipsis, keeping more of its end (a
+        /// path's last folders say most).
+        public string FitMiddle(string text, Face face, float size, float width)
+        {
+            var key = (text, face, (int)MathF.Round(size * Scale), (int)MathF.Floor(width * Scale));
+            if (middleFits.TryGetValue(key, out var fit)) return fit;
+            if (middleFits.Count >= 4000) middleFits.Clear();
+            if (Measure(text, face, size).W <= width) return middleFits[key] = text;
+            static string Cut(string t, int keep) => t[..(keep / 3)] + "…" + t[^(keep - keep / 3)..];
+            int lo = 0, hi = text.Length - 1;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (Measure(Cut(text, mid), face, size).W <= width) lo = mid;
+                else hi = mid - 1;
+            }
+            return middleFits[key] = Cut(text, lo);
+        }
+
         /// The x offset of the caret after `count` characters of `text`.
         public float Advance(string text, int count, Face face, float size)
         {

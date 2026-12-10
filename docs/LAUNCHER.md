@@ -37,6 +37,22 @@ the game's build.
 - **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
+- **System's folders.** Under System's rows, each folder with its path and Open (the system's
+  file manager). A folder that doesn't exist is left out.
+  - Saves: where the game puts a new colony. That is `cloud_save_files/STEAM_ID` while the
+    game's Default to cloud saves is on (`SavesDefaultToCloud` in `kplayerprefs.yaml`), else
+    `save_files`.
+  - Mods: the game's `mods` folder.
+  - Logs and crash reports: the folder of `Player.log`, where crash reports and dumps are
+    written too.
+  - Moono settings: the `oni-moono` folder with `settings.json`, `mods-installed.json` and
+    `launcher.log`.
+  - Game files: the game's install folder.
+  - Moono: the `oni-moono` folder with Moono's installed versions (`%LOCALAPPDATA%`,
+    `~/.local/share` or `~/Library/Application Support`, or the running install's).
+
+  While Hide personal paths in the log is on (the default), paths show as `Player.log` writes
+  them: the home folder as `%USERPROFILE%` or `~`, a Steam ID as `<steam id>`.
 
 Changes apply when you press Play.
 

@@ -756,7 +756,8 @@ namespace OniMoono.Host.Launcher
             }
             else y += 4;
             var view = new Box(main.X, y, main.W, height - y);
-            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + 24;
+            var folders = group == GameTweakNames.OptionsSystem ? m.Folders : [];
+            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + FoldersHeight(folders) + 24;
             float scroll = ui.Scroll("page", view, content);
             g.PushClip(view);
             float ry = y - scroll;
@@ -766,7 +767,45 @@ namespace OniMoono.Host.Launcher
                 Row(new Box(x, ry, w, h), row);
                 ry += h;
             }
+            if (folders.Count > 0) Folders(x, ry, w, folders);
             g.PopClip();
+        }
+
+        const float FolderRowHeight = 56, FoldersTop = 62;
+
+        static float FoldersHeight(IReadOnlyList<LauncherFolder> folders) => folders.Count == 0 ? 0 : FoldersTop + folders.Count * FolderRowHeight;
+
+        /// The System page's Folders: each folder's name, its path, and Open (the system's file
+        /// manager, as the mod panel's Open folder).
+        void Folders(float x, float y, float w, IReadOnlyList<LauncherFolder> folders)
+        {
+            var t = g.T;
+            var heading = L("FOLDERS");
+            ui.Group("folders", AxRole.Group, new Box(x, y + 24, w, FoldersHeight(folders) - 24), heading);
+            ui.SelectableText("sel:folders-heading", heading, x, y + 24, Face.SemiBold, 16, t.Text);
+            y += FoldersTop;
+            g.Fill(new Box(x, y - 1, w, 1), t.Border);
+            var open = L("OPEN");
+            float ow = ui.Width(open, 64, 13), textWidth = w - ow - 16;
+            foreach (var f in folders)
+            {
+                var b = new Box(x, y, w, FolderRowHeight);
+                g.Fill(new Box(b.X, b.Bottom - 1, b.W, 1), t.Border);
+                ui.SelectableText("sel:folder-name:" + f.Id, g.Fit(f.Name, Face.Medium, 14, textWidth), b.X, b.Y + 9, Face.Medium, 14, t.Text);
+                var shown = g.FitMiddle(f.Shown, Face.Mono, 12, textWidth);
+                ui.SelectableText("sel:folder-path:" + f.Id, shown, b.X, b.Y + 31, Face.Mono, 12, t.Muted);
+                // The row's hover (the whole path, when cut) after its text, before its button.
+                bool hover = ui.Hover("folder:" + f.Id, b);
+                if (ui.Button("open:" + f.Id, new Box(b.Right - ow, b.Y + (b.H - 30) / 2, ow, 30), open, size: 13))
+                {
+                    m.C.Log($"launcher: open folder {f.Id}");
+                    Sdl.Open(new Uri(f.Path + Path.DirectorySeparatorChar).AbsoluteUri);
+                }
+                ui.Mark("open:" + f.Id, label: L("OPEN_NAMED", f.Name), description: f.Shown);
+                if (hover && ui.Hot == "folder:" + f.Id && shown != f.Shown) Tip("folder:" + f.Id, f.Shown);
+                y += FolderRowHeight;
+            }
+            ui.EndGroup();
         }
 
         /// The row's control at its right: the choices' width, or the switch's.
