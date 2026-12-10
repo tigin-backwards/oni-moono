@@ -668,7 +668,14 @@ namespace OniMoono.GameTweaks
 
         static Vector4 MotionTarget(CameraController c, Camera cam)
         {
-            if (c.isTargetPosSet) return new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, c.zoomSpeed);
+            if (c.isTargetPosSet)
+            {
+                // NormalCamUpdate uses a caller's speed override for both axes and zoom
+                // during a focus flight. Predicting at the default rate outruns its live frames.
+                float flightOverride = c.FreeCameraEnabled && c.cinemaCamEnabled ? 0f : overrideSpeed(c);
+                return new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize,
+                    flightOverride != 0f ? flightOverride : c.zoomSpeed);
+            }
             float size = cam.orthographicSize, target = c.targetOrthographicSize;
             if (size == target || target <= 0 || Mathf.Abs(size - target) * Screen.height < size * .1f ||
                 c.panning || c.followTarget != null) return default;
