@@ -148,7 +148,7 @@ namespace OniMoono.Host.Launcher
                     var (steam, subs, read, at) = start.Result;
                     Steam = steam;
                     if (steam.Started) subscribed = subs;
-                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath)), Staging, m.C.Log);
+                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath), m.C.Log), Staging, m.C.Log);
                     // A change on the page meanwhile (a mod turned off): read again instead.
                     if (at == generation) Apply(read);
                     else Reload();

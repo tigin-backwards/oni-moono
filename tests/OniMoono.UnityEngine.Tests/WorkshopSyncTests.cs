@@ -112,6 +112,21 @@ namespace OniMoono.Tests
             Assert.Equal(7UL, OniMoono.Mods.ModRecords.Read(records)[Id].File);
         }
 
+        [Fact]
+        public void AReinstallKeepsTheModsConfigFiles()
+        {
+            Game(version: Upload - 1000, copy: "rolled back");
+            Write(InstallPath(Id), "config.json", "{\"mine\":1}");
+            Write(InstallPath(Id), "mod_info.yaml", "version: 3.6\n");
+            Assert.True(Run());
+            Assert.Equal("{\"mine\":1}", File.ReadAllText(Path.Combine(InstallPath(Id), "config.json")));
+            // Steam's files win.
+            Assert.Equal("new", File.ReadAllText(Path.Combine(InstallPath(Id), "ShowRange.dll")));
+            Assert.StartsWith("version: 3.7", File.ReadAllText(Path.Combine(InstallPath(Id), "mod_info.yaml")));
+            Assert.False(GameAsksForRestart(Entry()));
+            Assert.Equal(WorkshopSync.Kind.None, Decide().Kind);
+        }
+
         [Theory]
         [InlineData(WorkshopSync.NotInstalled)]
         [InlineData(WorkshopSync.ReinstallPending)]

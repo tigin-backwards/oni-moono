@@ -100,9 +100,9 @@ Steam the list shows from `mods.json` and the mods' folders.
   - an entry whose `label.version` isn't the upload's, whose kinds of content (ModArchive's
     port of the game's scan: DLLs, strings, translations, animations, layerable files) differ
     from Steam's copy's, or whose status is NotInstalled, ReinstallPending or CannotInstall:
-    Steam's copy copied whole over it (the update's install), `label.version` the upload's,
-    Installed; on or off as it was. UninstallPending: the same, turned off (the game
-    uninstalls it, then adds it anew, off).
+    Steam's copy copied over it (the update's install, which keeps the mod's config files),
+    `label.version` the upload's, Installed; on or off as it was. UninstallPending: the same,
+    turned off (the game uninstalls it, then adds it anew, off).
   - an entry no subscribed item matches: what KMod.Manager.Unsubscribe does, `mods/Steam/ID`
     deleted and the entry removed; when the folder can't be deleted, UninstallPending and off.
   - Local and Dev mods, and Corrupted entries: nothing.
@@ -203,12 +203,18 @@ knew. The log has each check's query count and time.
    so the upload, Steam's copy and the game's agree and the game's start-up sync has nothing to
    copy or download again.
 5. **The game's copy,** from Steam's install or the download, as the game installs one
-   (KMod.Mod.Install): `mods/Steam/ID` replaced whole (the game deletes it, config files
-   included, on its own reinstall), made beside the old one and swapped in, with `mods.json`'s
-   `label.version` the upload's time, `status` Installed and no `reinstall_path`. The game's
-   next start then finds its copy current (KMod.Manager.Subscribe compares `label.version`)
-   and keeps it. Only while the original game isn't running: otherwise the row says Installs
+   (KMod.Mod.Install): `mods/Steam/ID` replaced, made beside the old one and swapped in,
+   with `mods.json`'s `label.version` the upload's time, `status` Installed and no
+   `reinstall_path`. The game's next start then finds its copy current
+   (KMod.Manager.Subscribe compares `label.version`) and keeps it. Only while the original game isn't running: otherwise the row says Installs
    when the game closes and the launcher installs it then.
+
+   The game deletes a mod's config files when it reinstalls one; the launcher keeps them, as
+   GitHub updates do: files only the old folder has go into the new copy, and the upload's own
+   files win. Code (`.dll`), content folders, `archived_versions` and `mod.yaml`/`mod_info.yaml`
+   are never kept. If a kept file would change the kinds of content the game finds (so the game
+   would reinstall the mod at its start), none are kept and the log says why. A failed install
+   leaves the old folder as it was.
 
 After each install the launcher records it in `oni-moono/mods-installed.json`, beside
 `settings.json`. The record holds the upload's file handle and time, and a SHA-256 of its content (each
@@ -299,7 +305,8 @@ supported.
 **Installing.** The update is unpacked beside the mod's folder and swapped in, as the game
 installs a mod. Files only the current folder has (a mod's config, its settings folder) are
 carried over; old code (`.dll`), content folders (`anim`, `strings`, `worldgen`…),
-`archived_versions` and `mod.yaml`/`mod_info.yaml` are not. Only while the game isn't running.
+`archived_versions` and `mod.yaml`/`mod_info.yaml` are not. Workshop updates and the sync keep
+a mod's config files the same way. Only while the game isn't running.
 
 **Security analysis.** A GitHub mod's says Not reviewed: GitHub uploads are not reviewed by
 onimaxxing. When its DLLs are a reviewed Workshop upload's (same static ID, Compare files), the

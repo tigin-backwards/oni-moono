@@ -360,6 +360,82 @@ namespace OniMoono.Tests
             Assert.NotEqual(hash, OniMoono.Mods.ModRecords.ContentHash(folder));
         }
 
+        /// A game folder whose Workshop copy of the mod has `files`, with its mods.json entry.
+        string GameWith(params (string Name, string Text)[] files)
+        {
+            var settings = Path.Combine(dir, "game");
+            var folder = Path.Combine(settings, "mods", "Steam", Id.ToString());
+            foreach (var (name, text) in files)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(folder, name))!);
+                System.IO.File.WriteAllText(Path.Combine(folder, name), text);
+            }
+            System.IO.File.WriteAllText(Path.Combine(settings, "mods", "mods.json"), $$"""
+                {"version":1,"mods":[{"label":{"distribution_platform":1,"id":"{{Id}}","title":"Mod","version":1700000000},"status":1,"enabled":true,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"m"}]}
+                """);
+            return folder;
+        }
+
+        /// Steam's folder of the upload: code, a content folder, its yaml and a file of the old
+        /// copy's name.
+        string UploadFolder()
+        {
+            var steamDir = Path.Combine(dir, "steam", "upload");
+            foreach (var (name, text) in new[] { ("mod_info.yaml", "version: 2\n"), ("Mod.dll", "new"), ("anim/new/a.png", "png"), ("shared.json", "upload's") })
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(steamDir, name))!);
+                System.IO.File.WriteAllText(Path.Combine(steamDir, name), text);
+            }
+            return steamDir;
+        }
+
+        static List<string> FilesOf(string folder) =>
+            Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
+
+        [Fact]
+        public void AnUpdateKeepsTheModsConfigFilesButNoOldCodeOrContent()
+        {
+            var folder = GameWith(("mod.yaml", "title: Old\n"), ("mod_info.yaml", "version: 1\n"), ("Old.dll", "old"), ("Mod.dll", "old"),
+                ("config.json", "{\"mine\":1}"), ("Settings/user.xml", "<mine/>"), ("shared.json", "mine"),
+                ("anim/old/a.png", "old"), ("strings/de.po", "old"), ("de.po", "old"), ("worldgen/x.yaml", "old"),
+                ("archived_versions/v1/Mod.dll", "old"), ("archived_versions/v1/config.json", "old"));
+            var upload = UploadFolder();
+            Assert.Null(new GameModCopy(Path.Combine(dir, "game"), () => false, Path.Combine(dir, "records.json")).Install(Id, upload, Upload));
+            Assert.Equal(["Mod.dll", "Settings/user.xml", "anim/new/a.png", "config.json", "mod_info.yaml", "shared.json"], FilesOf(folder));
+            // The upload's files win; the mod's own are kept.
+            Assert.Equal(("new", "version: 2\n", "upload's"), (System.IO.File.ReadAllText(Path.Combine(folder, "Mod.dll")), System.IO.File.ReadAllText(Path.Combine(folder, "mod_info.yaml")), System.IO.File.ReadAllText(Path.Combine(folder, "shared.json"))));
+            Assert.Equal(("{\"mine\":1}", "<mine/>"), (System.IO.File.ReadAllText(Path.Combine(folder, "config.json")), System.IO.File.ReadAllText(Path.Combine(folder, "Settings", "user.xml"))));
+            // The game finds Steam's kinds of content (no reinstall at its start).
+            Assert.Equal(WorkshopSync.Kinds(upload), WorkshopSync.Kinds(folder));
+            Assert.False(Directory.Exists(folder + ".moono-new") || Directory.Exists(folder + ".moono-old"));
+        }
+
+        [Fact]
+        public void ConfigFilesThatWouldChangeTheKindsOfContentAreNotKept()
+        {
+            var folder = GameWith(("mod_info.yaml", "version: 1\n"), ("config.json", "mine"), ("other.txt", "mine"));
+            var log = new List<string>();
+            // (A kind the game would find in a carried file: none of CarriesOver's today.)
+            string? Kinds(string path) => WorkshopSync.Kinds(path) + (System.IO.File.Exists(Path.Combine(path, "config.json")) ? ";made-up" : "");
+            var upload = UploadFolder();
+            Assert.Null(new GameModCopy(Path.Combine(dir, "game"), () => false, Path.Combine(dir, "records.json"), log.Add, Kinds).Install(Id, upload, Upload));
+            Assert.Equal(["Mod.dll", "anim/new/a.png", "mod_info.yaml", "shared.json"], FilesOf(folder));
+            Assert.Equal(Kinds(upload), Kinds(folder));
+            Assert.Single(log, l => l.Contains("config files not kept") && l.Contains("made-up"));
+        }
+
+        [Fact]
+        public void AFailedUpdateLeavesTheOldCopyAsItWas()
+        {
+            var folder = GameWith(("mod_info.yaml", "version: 1\n"), ("Mod.dll", "old"), ("config.json", "mine"));
+            var before = OniMoono.Mods.ModRecords.ContentHash(folder);
+            // mods.json unreadable: found after the new copy is made and the config carried over.
+            System.IO.File.WriteAllText(Path.Combine(dir, "game", "mods", "mods.json"), "{ not json");
+            Assert.NotNull(new GameModCopy(Path.Combine(dir, "game"), () => false, Path.Combine(dir, "records.json")).Install(Id, UploadFolder(), Upload));
+            Assert.Equal(before, OniMoono.Mods.ModRecords.ContentHash(folder));
+            Assert.False(Directory.Exists(folder + ".moono-new") || Directory.Exists(folder + ".moono-old"));
+        }
+
         [Fact]
         public void TheGamesCopyIsReplacedWholeWithTheUploadsVersion()
         {

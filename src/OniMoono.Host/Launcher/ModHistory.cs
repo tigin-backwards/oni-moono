@@ -243,9 +243,11 @@ namespace OniMoono.Host.Launcher
             }
         }
 
-        /// The files of `from` that `to` lacks, copied in when they aren't content the game loads.
-        internal static void CarryOver(string from, string to)
+        /// The files of `from` that `to` lacks, copied in when they aren't content the game loads;
+        /// the files copied, by their paths in `to`.
+        internal static List<string> CarryOver(string from, string to)
         {
+            var copied = new List<string>();
             var options = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = true };
             foreach (var file in Directory.EnumerateFiles(from, "*", options))
             {
@@ -254,7 +256,9 @@ namespace OniMoono.Host.Launcher
                 if (!CarriesOver(rel.Replace('\\', '/')) || File.Exists(dest)) continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 File.Copy(file, dest);
+                copied.Add(dest);
             }
+            return copied;
         }
 
         /// A file the game doesn't load as a mod's content (KMod.Mod's DLLs, translations,

@@ -535,19 +535,26 @@ namespace OniMoono.Host.Launcher
     /// KMod.Manager.Subscribe, build 766087): mods/Steam/ID deleted and the upload's zip (or
     /// Steam's folder) copied in whole, with mods.json's label.version the upload's
     /// rtimeUpdated, so the game's next start sees its copy current and keeps it. The game
-    /// deletes the folder, config files included, on its own reinstall; so does this. The new
-    /// copy is made beside the old one and swapped in.
+    /// deletes the folder, config files included, on its own reinstall; this carries a mod's
+    /// config files over as GitHub updates do (ModVersions.CarryOver), unless they would change
+    /// the kinds of content the game finds (then it would reinstall at its start). The new copy
+    /// is made beside the old one and swapped in.
     internal sealed class GameModCopy : IGameCopy
     {
         readonly string gameSettings, records;
         readonly Func<bool> running;
+        readonly Action<string> log;
+        readonly Func<string, string?> kinds;
 
-        /// `records`: the launcher's record file (OniMoono.Mods.ModRecords.PathIn).
-        public GameModCopy(string gameSettings, Func<bool> running, string records)
+        /// `records`: the launcher's record file (OniMoono.Mods.ModRecords.PathIn). `kinds`: a
+        /// copy's kinds of content (WorkshopSync.Kinds).
+        public GameModCopy(string gameSettings, Func<bool> running, string records, Action<string>? log = null, Func<string, string?>? kinds = null)
         {
             this.gameSettings = gameSettings;
             this.running = running;
             this.records = records;
+            this.log = log ?? (_ => { });
+            this.kinds = kinds ?? WorkshopSync.Kinds;
         }
 
         public string? Record(ulong id, ulong file, uint updated, string source)
@@ -585,9 +592,14 @@ namespace OniMoono.Host.Launcher
                 if (System.IO.File.Exists(source)) ZipFile.ExtractToDirectory(source, fresh);
                 else if (Directory.Exists(source)) CopyFolder(source, fresh);
                 else return "the source is missing";
-                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
-                if (list == null) return problem;
                 bool hadFolder = Directory.Exists(folder);
+                if (hadFolder) CarryOver(id, folder, fresh);
+                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
+                if (list == null)
+                {
+                    DeleteBestEffort(fresh);
+                    return problem;
+                }
                 // The copy replaced is kept first (oni-moono/mod-versions), for Roll back.
                 var key = "Steam/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 var history = ModHistory.Read(records);
@@ -621,7 +633,8 @@ namespace OniMoono.Host.Launcher
                     string? text = System.IO.File.Exists(info) && new FileInfo(info).Length <= ModArchive.MaxYaml ? System.IO.File.ReadAllText(info) : null;
                     (mod.Version, mod.Installed, mod.Source, mod.RolledBack) = (ModArchive.Field(text, "version") ?? "", ModHistory.Now(), InstalledMod.Workshop, false);
                     mod.MinBuild = long.TryParse(ModArchive.Field(text, "minimumSupportedBuild"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var b) ? b : 0;
-                    mod.Sha256 = OniMoono.Mods.ModRecords.ContentHash(folder);
+                    // (The upload as it came, as for a GitHub install: config files left out.)
+                    mod.Sha256 = OniMoono.Mods.ModRecords.ContentHash(source);
                     ModHistory.Write(records, history);
                 }
                 return null;
@@ -631,6 +644,23 @@ namespace OniMoono.Host.Launcher
                 try { if (Directory.Exists(fresh)) Directory.Delete(fresh, true); } catch (Exception f) when (f is IOException or UnauthorizedAccessException) { }
                 return e.Message;
             }
+        }
+
+        /// The old copy's config files carried into `fresh` (the upload's copy), the upload's
+        /// files winning. The game reinstalls a Workshop mod whose kinds of content differ from
+        /// Steam's copy at its start (KMod.Manager.Subscribe's available_content); when the
+        /// carried files would make them differ, or the kinds can't be read, none are kept.
+        void CarryOver(ulong id, string folder, string fresh)
+        {
+            var before = kinds(fresh);
+            var carried = ModVersions.CarryOver(folder, fresh);
+            if (carried.Count == 0) return;
+            var after = kinds(fresh);
+            if (before != null && before == after) return;
+            foreach (var file in carried) System.IO.File.Delete(file);
+            log(before == null || after == null
+                ? $"launcher: {id}: config files not kept: its kinds of content can't be read"
+                : $"launcher: {id}: config files not kept: they would change its kinds of content from \"{before}\" to \"{after}\" (the game would reinstall it)");
         }
 
         /// A Steam mod's mods.json entry as the game writes one (KMod.Manager.PersistentData's
