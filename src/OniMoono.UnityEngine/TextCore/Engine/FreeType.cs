@@ -149,6 +149,8 @@ namespace OniMoono.Engine.Text
         }
 
         [DllImport(Lib)] public static extern int FT_Init_FreeType(out IntPtr library);
+        [DllImport(Lib)] public static extern int FT_Done_FreeType(IntPtr library);
+        [DllImport(Lib)] public static extern void FT_Library_Version(IntPtr library, out int major, out int minor, out int patch);
         [DllImport(Lib)] public static extern int FT_New_Memory_Face(IntPtr library, byte* fileBase, CLong fileSize, CLong faceIndex, out FaceRec* face);
         [DllImport(Lib)] public static extern int FT_New_Face(IntPtr library, byte* path, CLong faceIndex, out FaceRec* face);
         [DllImport(Lib)] public static extern int FT_Done_Face(FaceRec* face);

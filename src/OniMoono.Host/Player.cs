@@ -24,6 +24,7 @@ namespace OniMoono.Host
             ProjectSettings.Load();
             QualitySettings.RestoreSavedLevel();
             BundlePrefetch.Start(EngineConfig.StreamingAssetsPath);
+            OniMoono.Engine.Text.SystemFonts.Prefetch();
             if (options.Splash == "moo" && !options.Headless && !options.BatchMode)
                 OniMoono.Desktop.Gl.GlDevice.Splash = System.Threading.Tasks.Task.Run(OniMoono.Engine.Rendering.SplashArt.Load);
             PlayerLoop.Initialize();
