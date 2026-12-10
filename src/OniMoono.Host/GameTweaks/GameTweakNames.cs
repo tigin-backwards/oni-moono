@@ -139,7 +139,7 @@ namespace OniMoono.Host.GameTweaks
                 "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this.", IsTweak: false, Choices: [OniMoono.Host.GpuChoice.Default, OniMoono.Host.GpuChoice.Discrete, OniMoono.Host.GpuChoice.Integrated]),
             new(DxgiRow, OptionsGraphics, "Present through Direct3D on Windows", "Shows frames through Direct3D, as the original game does. Needs a restart.",
                 "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux.", IsTweak: false),
-            new(AsyncCameraRow, OptionsGraphics, "Async Camera", "Pan and zoom between game frames.",
+            new(AsyncCameraRow, OptionsGraphics, "Async camera", "Pan and zoom between game frames.",
                 "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start.", IsTweak: false, OnlyOn: ["linux", "windows", "osx"]),
             new(AutoHdrRow, OptionsGraphics, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),

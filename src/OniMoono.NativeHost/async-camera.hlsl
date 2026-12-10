@@ -20,10 +20,10 @@ float4 vertex(uint id : SV_VertexID) : SV_Position {
     return float4(id == 1 ? 3 : -1, id == 2 ? -3 : 1, 0, 1);
 }
 // On a fully covered pixel changing the backdrop has no effect; on open sky
-// it has the full effect. Sample both real game renders at identical pixel centres.
+// it has the full effect. Sample both real game renders at identical pixel centers.
 float4 calibrate(float4 p : SV_Position) : SV_Target {
     // The wider colony photograph has its own lighting. Calibrate only from the
-    // live camera stack, whose reference clears to white before colour grading.
+    // live camera stack, whose reference clears to white before color grading.
     float3 hi=1;
     int votes=0;
     [loop] for (int y=0; y<10; ++y) {
@@ -42,7 +42,7 @@ float4 calibrate(float4 p : SV_Position) : SV_Target {
     return float4(p.x<1 ? 0 : (votes ? hi : 1),1);
 }
 // A change of backdrop must account for the difference in each channel with
-// measurable contrast. Unrelated colour changes are foreground information.
+// measurable contrast. Unrelated color changes are foreground information.
 float transmission(float3 difference, float3 gain) {
     float contrast = dot(gain,gain);
     if (contrast <= 3./(255*255)) return 0;
@@ -60,34 +60,34 @@ float4 coverage(float3 a, float3 b) {
     return float4(saturate(a-t*lo),1-t);
 }
 float4 overlayCoverage(float3 a, float4 worldOnly, float4 sky) {
-    // When the compositor chooses a sky object's material colour, it replaces the
+    // When the compositor chooses a sky object's material color, it replaces the
     // cell tint underneath that object. The same geometry with no sky still gives
     // the true world reference (including structures and transparent annotations).
     float3 reference = worldOnly.rgb;
     float material = pointer.w >= 6 ? sky.a : 0;
     float3 light = sky.rgb - material*reference;
-    // The live frame is ONI's final colour; the matching reference is the
+    // The live frame is ONI's final color; the matching reference is the
     // same camera stack with just the starfield and orbital artwork removed.
-    // Fit the transmitted light at this pixel; preserve its measured colour
-    // as a residual, including the overlay's colour correction and shading.
+    // Fit the transmitted light at this pixel; preserve its measured color
+    // as a residual, including the overlay's color correction and shading.
     float t = saturate(dot(a-reference,light) / max(dot(light,light),1./(255*255)));
-    // In dim starlight a few colour steps can look like substantial occlusion.
+    // In dim starlight a few color steps can look like substantial occlusion.
     // Prefer the world's recorded coverage when it explains the game pixel to
     // within three 8-bit steps. Later cameras and tools can still cover it.
     float exposed = 1-worldOnly.a;
     if (pointer.w >= 6 && material == 0 && t > 0 && exposed > t &&
         all(abs(a - (reference + exposed*sky.rgb)) < 3.5/255)) t = exposed;
-    // Keep the residual representable in UNORM, also for colour-tinted effects.
+    // Keep the residual representable in UNORM, also for color-tinted effects.
     float3 limit = (a + (1 - step(.5/255,sky.rgb))) / max(sky.rgb,1./255);
     t = min(t,min(limit.r,min(limit.g,limit.b)));
     if (material == 0) return float4(saturate(a - t*sky.rgb),1-t);
-    // Orbital material replaces the cell colour. Its own shading cannot tell us
-    // the colour hidden behind it. The world-only render measured that directly.
+    // Orbital material replaces the cell color. Its own shading cannot tell us
+    // the color hidden behind it. The world-only render measured that directly.
     return float4(reference,1-t);
 }
 // Replace only light present in ONI's real frame. Against the white reference
 // the measured change must agree across the channels that distinguish white
-// from this sky. A coloured effect or unmatched draw cannot by itself prove
+// from this sky. A colored effect or unmatched draw cannot by itself prove
 // that the background is visible.
 float4 liveCoverage(float3 live, float3 white, float3 sky, float3 key) {
     float t = transmission(white-live,key-sky);
@@ -142,9 +142,9 @@ float4 sampleWorld(Texture2D photo, float2 uv, int2 screen, float skyMode) {
             uint width, height;
             photo.GetDimensions(width,height);
             float2 f = frac(uv * float2(width,height) - .5);
-            // Filtering colour and opacity independently lets a covered cell tint
+            // Filtering color and opacity independently lets a covered cell tint
             // the adjacent building. Only mixed edges over sky material need the
-            // four colours weighted by each texel's own opacity.
+            // four colors weighted by each texel's own opacity.
             [branch] if (any(min(f,1-f) > .5/256)) {
                 float4 alpha = photo.GatherAlpha(linearClamp,uv);
                 [branch] if (any(alpha.xyz != alpha.w)) {

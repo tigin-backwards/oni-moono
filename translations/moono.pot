@@ -517,7 +517,7 @@ msgstr ""
 
 #. Row title (async-camera)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
-msgid "Async Camera"
+msgid "Async camera"
 msgstr ""
 
 #. The line under the title (async-camera)

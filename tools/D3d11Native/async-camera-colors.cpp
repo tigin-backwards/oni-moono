@@ -1,8 +1,8 @@
 // A small ONI scene for the Windows async camera. Separate a game frame with one
 // sky, replace the sky as a camera pan would and compare the displayed pixels to a fresh frame.
 // From the repository root in an x64 Visual Studio developer prompt:
-//   cl /nologo /std:c++17 /EHsc /Fo:out\camera-colours.obj /Fe:out\camera-colours.exe tools\D3d11Native\async-camera-colours.cpp
-//   out\camera-colours.exe src\OniMoono.NativeHost\async-camera.hlsl
+//   cl /nologo /std:c++17 /EHsc /Fo:out\camera-colors.obj /Fe:out\camera-colors.exe tools\D3d11Native\async-camera-colors.cpp
+//   out\camera-colors.exe src\OniMoono.NativeHost\async-camera.hlsl
 #define NOMINMAX
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -45,7 +45,7 @@ static constexpr Sample samples[] = {
 static constexpr UINT width = ARRAYSIZE(samples);
 static constexpr UINT height = 4;
 
-// The game's object material replaces the cell colour under it. A star adds light.
+// The game's object material replaces the cell color under it. A star adds light.
 // A world object in front attenuates either by its transmission.
 static Pixel expected(const Sample& sample, const Pixel& sky)
 {
@@ -79,7 +79,7 @@ int wmain(int argc, wchar_t** argv)
 {
     if (argc != 2)
     {
-        std::fputs("Usage: camera-colours.exe path-to-async-camera.hlsl\n", stderr);
+        std::fputs("Usage: camera-colors.exe path-to-async-camera.hlsl\n", stderr);
         return 2;
     }
     ComPtr<ID3D11Device> device;
@@ -201,7 +201,7 @@ int wmain(int argc, wchar_t** argv)
     constants[11] = 0;
 
     // At a fractional guard coordinate the first texel is open sky, the next an
-    // opaque building. With the planet gone their average is the two cell colours.
+    // opaque building. With the planet gone their average is the two cell colors.
     constexpr UINT guardWidth = width / 2, guardHeight = height / 2;
     ComPtr<ID3D11Texture2D> guard;
     ComPtr<ID3D11ShaderResourceView> guardView;
@@ -233,8 +233,8 @@ int wmain(int argc, wchar_t** argv)
     context->RSSetViewports(1, &viewport);
     constants[0] = -2;                          // outside the latest view
     constants[24] = constants[28] = -2;         // no detail history
-    constants[36] = 1.f / guardWidth;           // halfway between texel centres
-    constants[37] = .5f / guardHeight;          // first row centre
+    constants[36] = 1.f / guardWidth;           // halfway between texel centers
+    constants[37] = .5f / guardHeight;          // first row center
     auto verifyEdge = [&](const char* name, Pixel sky, float fx, float fy) {
         D3D11_BOX skyPixel{width, 0, 0, width + 1, 1, 1};
         context->UpdateSubresource(snapshot.Get(), 0, &skyPixel, sky.data(), sizeof(Pixel), 0);
@@ -254,7 +254,7 @@ int wmain(int argc, wchar_t** argv)
     };
     verifyEdge("guard at an open-sky/building edge", {}, .5f, 0);
     Pixel planet{90, 90, 90, 255};
-    verifyEdge("orbital colour behind a filtered guard edge", planet, .5f, 0);
+    verifyEdge("orbital color behind a filtered guard edge", planet, .5f, 0);
     constants[36] = constants[37] = 0;
     verifyEdge("outer guard corner under orbital material", planet, 0, 0);
     constants[36] = .75f / guardWidth;
@@ -305,11 +305,11 @@ int wmain(int argc, wchar_t** argv)
     }
     // An offset hover rectangle covers only the translated pixels. Its previous
     // position still shows the stationary HUD.
-    constexpr Pixel hudColour{17,44,70,255}, hoverColour{76,92,181,255};
+    constexpr Pixel hudColor{17,44,70,255}, hoverColor{76,92,181,255};
     for (UINT x = 0; x < width; ++x)
     {
-        at(x, height+1) = hudColour;
-        at(width+x, height+1) = hoverColour;
+        at(x, height+1) = hudColor;
+        at(width+x, height+1) = hoverColor;
     }
     upload();
     constants[11] = constants[18] = 1;
@@ -320,7 +320,7 @@ int wmain(int argc, wchar_t** argv)
     draw(display.Get(), displayTarget.Get());
     actual = read(1);
     for (UINT x = 0; x < width; ++x)
-        if (actual[x] != (x >= 4 && x < 7 ? hoverColour : hudColour)) ++failures;
+        if (actual[x] != (x >= 4 && x < 7 ? hoverColor : hudColor)) ++failures;
     context->Unmap(readback.Get(), 0);
 
     // Pan far enough to expose all four limits with no live or historical photograph.
@@ -365,7 +365,7 @@ int wmain(int argc, wchar_t** argv)
         failures += mismatches;
     }
 
-    // Measured colours take precedence over the empty-space fallback, even at an edge.
+    // Measured colors take precedence over the empty-space fallback, even at an edge.
     auto fillPhotograph = [&](float red, float opacity) {
         ID3D11ShaderResourceView* unbound[7]{};
         context->PSSetShaderResources(1, 7, unbound);
@@ -373,38 +373,38 @@ int wmain(int argc, wchar_t** argv)
         context->ClearRenderTargetView(worldTarget.Get(), rgba);
         for (UINT slot : {1U,2U,4U}) context->PSSetShaderResources(slot, 1, world.GetAddressOf());
     };
-    auto checkCentre = [&](const char* name, UINT y, Pixel reference) {
+    auto checkCenter = [&](const char* name, UINT y, Pixel reference) {
         compare(name, read(y)[width/2], reference);
         context->Unmap(readback.Get(), 0);
     };
     constexpr Pixel photographed{255,0,0,255};
     fillPhotograph(1, 1);
     present(7);
-    checkCentre("colony photograph inside world", 1, photographed);
-    checkCentre("space above colony photograph", 0, sky);
-    checkCentre("empty area below colony photograph", height-1, black);
+    checkCenter("colony photograph inside world", 1, photographed);
+    checkCenter("space above colony photograph", 0, sky);
+    checkCenter("empty area below colony photograph", height-1, black);
     constants[24] = constants[25] = .5f;
     present(7);
-    checkCentre("detail photograph at lower edge", height-1, photographed);
+    checkCenter("detail photograph at lower edge", height-1, photographed);
     constants[24] = -2;
     constants[0] = constants[1] = .5f;
     present(7);
-    checkCentre("live photograph at lower edge", height-1, photographed);
+    checkCenter("live photograph at lower edge", height-1, photographed);
     constants[11] = 1;
     present(7);
-    checkCentre("stationary game overlay at lower edge", height-1, liveOverlay);
+    checkCenter("stationary game overlay at lower edge", height-1, liveOverlay);
 
     // Both ordinary sky transmission and filtered orbital material can expose the
     // backdrop through a photograph. Its foreground remains visible outside the map.
     constants[11] = 0;
     fillPhotograph(0, 0);
     present(2);
-    checkCentre("open photograph above world", 0, sky);
-    checkCentre("open photograph below world", height-1, black);
+    checkCenter("open photograph above world", 0, sky);
+    checkCenter("open photograph below world", height-1, black);
     fillPhotograph(.25f, .5f);
     present(6);
-    checkCentre("translucent photograph above world", 0, {56,40,56,255});
-    checkCentre("translucent photograph below world", height-1, {64,0,0,255});
+    checkCenter("translucent photograph above world", 0, {56,40,56,255});
+    checkCenter("translucent photograph below world", height-1, {64,0,0,255});
 
     // Measure against the real photographed sky, then move brighter stars behind
     // a closed surface, a partially transmissive edge and open space.
@@ -436,7 +436,7 @@ int wmain(int argc, wchar_t** argv)
     D3D11_SUBRESOURCE_DATA keyData{keys.data(),sizeof(keys),0};
     ComPtr<ID3D11Texture2D> keyTexture;
     ComPtr<ID3D11ShaderResourceView> keyView;
-    check(device->CreateTexture2D(&keysDesc,&keyData,&keyTexture), "reference colours");
+    check(device->CreateTexture2D(&keysDesc,&keyData,&keyTexture), "reference colors");
     check(device->CreateShaderResourceView(keyTexture.Get(),nullptr,&keyView), "reference view");
     context->PSSetShaderResources(5,1,keyView.GetAddressOf());
     ID3D11ShaderResourceView* clearInputs[4]{};
@@ -453,7 +453,7 @@ int wmain(int argc, wchar_t** argv)
     actual = read();
     for (UINT i = 0; i < ARRAYSIZE(plain); ++i)
         compare(plain[i].name,actual[i],expected(plain[i],newSky));
-    compare("unmatched coloured effect",actual[4],liquid);
+    compare("unmatched colored effect",actual[4],liquid);
     context->Unmap(readback.Get(),0);
     // The full-colony photograph used (81,81,94) as its white point in this
     // scene. The live white reference was (255,255,255). Use the actual

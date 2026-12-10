@@ -2439,7 +2439,7 @@ msgid "Not a web address: downloads go to GitHub directly."
 msgstr "Não é um endereço web: os downloads vão direto ao GitHub."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
-msgid "Async Camera"
+msgid "Async camera"
 msgstr "Câmera assíncrona"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"

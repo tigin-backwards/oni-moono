@@ -55,8 +55,8 @@ int main()
         camera.context->UpdateSubresource(shared.Get(), 0, nullptr, pixels.data(), desc.Width * sizeof(UINT), 0);
         return key->ReleaseSync(1) == S_OK && camera_handover(&camera, shared.Get(), key.Get(), 1000, &frame) == S_OK;
     };
-    auto photograph = [&](UINT colour) {
-        return camera_background(&camera, reinterpret_cast<const BYTE*>(&colour), 1, 1);
+    auto photograph = [&](UINT color) {
+        return camera_background(&camera, reinterpret_cast<const BYTE*>(&color), 1, 1);
     };
 
     frame.generation = 1;
@@ -72,7 +72,7 @@ int main()
     CHECK(camera.frame.generation == 2 && second && second.Get() != first.Get());
 
     // Opaque rock fills the left half of ONI's view. The right half is exposed
-    // sky, where the black and white captures take the colour of the backdrop.
+    // sky, where the black and white captures take the color of the backdrop.
     constexpr UINT rock = 0xff3859ac;
     for (int y = 0; y < frame.height; ++y)
         for (int x = 0; x < frame.width; ++x)
@@ -123,7 +123,7 @@ int main()
     ++frame.generation;
     CHECK(publish() && !camera.guard.size && atlasPixel(.4f, 0));
     CHECK(photograph(0xffff0000) && publish() && atlasPixel(.4f, 0xffff0000));
-    // Returning to a colouring during a long camera flight needs the previously
+    // Returning to a coloring during a long camera flight needs the previously
     // visited cells even when the new game frame hasn't reached them yet.
     frame.hasSky = frame.worldAnnotations = 0;
     frame.overlay = 1;
@@ -245,6 +245,6 @@ int main()
     CHECK(pixelIs(camera.guardImage.view.Get(), w/2-1, h/2-1, rock));
     CHECK(pixelIs(camera.source.Get(), 2*w-1, 2*h-1, hover));
     CHECK(pixelIs(camera.source.Get(), w-1, 2*h-1, hud));
-    std::puts("The accepted frame owns its terrain, clean fallback colours, open sky and guard.");
+    std::puts("The accepted frame owns its terrain, clean fallback colors, open sky and guard.");
     return 0;
 }

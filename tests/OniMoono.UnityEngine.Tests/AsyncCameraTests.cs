@@ -38,7 +38,7 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void AColourOnlyChangeInTheOverviewDoesNotRevealTheSky()
+        public void AColorOnlyChangeInTheOverviewDoesNotRevealTheSky()
         {
             byte[] dark = [0, 0, 0, 255, 20, 40, 80, 255];
             byte[] light = [255, 255, 255, 255, 180, 40, 80, 255];
@@ -244,7 +244,7 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void SustainedPanRequestsTheNextColourUploadBeforeItRunsOutOfCoverage()
+        public void SustainedPanRequestsTheNextColorUploadBeforeItRunsOutOfCoverage()
         {
             var source = new AsyncCamera.Pose(100, 350.9f, 12);
             var photograph = source with { Size = 24.24f };
@@ -277,7 +277,7 @@ namespace OniMoono.Tests
         [Theory]
         // Two-cell pan between ONI's overlay upload and the wide photograph.
         [InlineData(157.6f, 327, 20, 1.777778f, 97, 292, 222, 362, 1.65f)]
-        // Faster pans and zoom-outs use the largest centred view with filtered cells on every edge.
+        // Faster pans and zoom-outs use the largest centered view with filtered cells on every edge.
         [InlineData(126, 100, 10, 2, 95, 80, 175, 120, 1.5f)]
         [InlineData(97, 100, 10, 2, 50, 80, 128, 120, 1.5f)]
         [InlineData(60, 98, 20, 1, 0, 68, 128, 140, 1.45f)]
@@ -385,7 +385,7 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void OverlaySwitchesReuseTheUncolouredWorldPhotograph()
+        public void OverlaySwitchesReuseTheUncoloredWorldPhotograph()
         {
             var scene = new AsyncCamera.Scene(91, 4, 0, new(0, 0, 100, 100), new(50, 75, 4), 1);
             bool supported = AsyncCamera.Supported;

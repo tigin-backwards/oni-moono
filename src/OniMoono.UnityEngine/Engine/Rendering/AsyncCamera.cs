@@ -25,7 +25,7 @@ namespace OniMoono.Engine.Rendering
         public static Func<(Vector4 Bounds, float Strength)> BorderParameters;
         public static (byte[] Pixels, int Width, int Height) WarningPattern;
         public static bool OverlayActive => scene.Overlay != 0;
-        // An overlay also colours the map-edge hatching. Keep its final colour in the world image.
+        // An overlay also colors the map-edge hatching. Keep its final color in the world image.
         public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
             WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
         public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
@@ -45,7 +45,7 @@ namespace OniMoono.Engine.Rendering
         public static GuardCapture Guard { get; private set; }
         static long guardSequence;
         internal const float GuardMargin = 1.28f, FullGuardScale = 1.65f;
-        static Pose guardSource, lastColourCamera;
+        static Pose guardSource, lastColorCamera;
         static bool guardHasMaterialMask;
         public static bool GuardDarkBackdrop { get; private set; }
         public static bool WhiteBackdrop { get; private set; }
@@ -65,23 +65,23 @@ namespace OniMoono.Engine.Rendering
             return Math.Min(FullGuardScale - GuardMargin, Math.Max(Math.Abs(dx) / aspect, Math.Abs(dy)) / camera.Size);
         }
 
-        public static float PlanGuard(Scene next, bool prepareColours)
+        public static float PlanGuard(Scene next, bool prepareColors)
         {
             if (!next.Bounds.Valid || !SkyVisible(next)) return 0;
             bool current = Guard.Revision != 0 && scene.Session == next.Session &&
                 scene.World == next.World && scene.Bounds == next.Bounds && scene.Aspect == next.Aspect && scene.Overlay == next.Overlay;
-            var previousColour = prepareColours ? lastColourCamera : default;
-            if (prepareColours) lastColourCamera = next.Camera;
-            return current ? PlanGuard(next.Camera, guardSource, Guard.Camera, next.FlightTarget, next.Aspect, previousColour) : FullGuardScale;
+            var previousColor = prepareColors ? lastColorCamera : default;
+            if (prepareColors) lastColorCamera = next.Camera;
+            return current ? PlanGuard(next.Camera, guardSource, Guard.Camera, next.FlightTarget, next.Aspect, previousColor) : FullGuardScale;
         }
 
-        internal static float PlanGuard(Pose camera, Pose source, Pose photograph, Pose flightTarget, float aspect, Pose previousColour = default)
+        internal static float PlanGuard(Pose camera, Pose source, Pose photograph, Pose flightTarget, float aspect, Pose previousColor = default)
         {
-            // ONI updates overlay colours before moving the camera. Keep a margin of valid
+            // ONI updates overlay colors before moving the camera. Keep a margin of valid
             // cells during travel, without changing animation visibility just to paint them.
-            if (previousColour.Size > 0 && previousColour != camera)
+            if (previousColor.Size > 0 && previousColor != camera)
             {
-                float travel = GuardTravel(camera, previousColour, default, aspect);
+                float travel = GuardTravel(camera, previousColor, default, aspect);
                 if (travel > 0) return FullGuardScale + travel;
             }
             float flight = flightTarget.Size > 0 ? GuardTravel(camera, source, flightTarget, aspect) : 0;
@@ -133,10 +133,10 @@ namespace OniMoono.Engine.Rendering
                 if (GuardLight) UnityEngine.Object.Destroy(GuardLight);
                 if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
                 Guard = default;
-                GuardDark = ColourReference(Math.Max(1, width / 2), Math.Max(1, height / 2));
-                GuardLight = ColourReference(GuardDark.width, GuardDark.height);
-                SkyLayer = ColourReference(width, height);
-                WhiteLayer = ColourReference(width, height);
+                GuardDark = ColorReference(Math.Max(1, width / 2), Math.Max(1, height / 2));
+                GuardLight = ColorReference(GuardDark.width, GuardDark.height);
+                SkyLayer = ColorReference(width, height);
+                WhiteLayer = ColorReference(width, height);
             }
             try
             {
@@ -160,7 +160,7 @@ namespace OniMoono.Engine.Rendering
 
         // Full-screen effects write here after geometry has been rendered. A new picture
         // must be able to replace every pixel, including a preceding overlay's silhouettes.
-        internal static RenderTexture ColourReference(int width, int height) =>
+        internal static RenderTexture ColorReference(int width, int height) =>
             new(width, height, 0, RenderTextureFormat.ARGB32);
 
         static bool CaptureGuard(float scale)
@@ -172,7 +172,7 @@ namespace OniMoono.Engine.Rendering
             GuardDarkBackdrop = WhiteBackdrop = false;
             if (OverlayActive)
             {
-                if (!GuardSky) GuardSky = ColourReference(GuardDark.width, GuardDark.height);
+                if (!GuardSky) GuardSky = ColorReference(GuardDark.width, GuardDark.height);
                 if (!DrawIsolatedSky(GuardSky, scale)) return false;
             }
             guardSource = scene.Camera;
@@ -193,7 +193,7 @@ namespace OniMoono.Engine.Rendering
         }
 
         // Geometry and the world-space visibility mask are in the foreground references.
-        // The actual colour-graded sky must also cover newly exposed screen pixels.
+        // The actual color-graded sky must also cover newly exposed screen pixels.
         internal static bool DrawIsolatedSky(RenderTexture target, float scale)
         {
             float fog = Shader.GetGlobalFloat(fogScale);
@@ -284,10 +284,10 @@ namespace OniMoono.Engine.Rendering
                     // A mod can replace one of the world's rendering passes. Never
                     // request expensive full-world geometry every frame in that case.
                     backgroundKey = key;
-                    EngineLog.Engine("colony map: full-world geometry unavailable; using captured views");
+                    EngineLog.Engine("async camera: full-world geometry unavailable; using captured views");
                 }
             }
-            catch (Exception e) { backgroundKey = key; EngineLog.Engine($"colony map: overview capture unavailable: {e.Message}"); }
+            catch (Exception e) { backgroundKey = key; EngineLog.Engine($"async camera: overview capture unavailable: {e.Message}"); }
             finally { CapturingAtlas = WhiteBackdrop = false; }
         }
 
@@ -318,7 +318,7 @@ namespace OniMoono.Engine.Rendering
                     scene.Bounds != next.Bounds || scene.Aspect != next.Aspect;
                 if (changedView || scene.Overlay != next.Overlay)
                     Guard = default;
-                // Changing the colouring of a tile does not move it under the cursor.
+                // Changing the coloring of a tile does not move it under the cursor.
                 // The old complete picture remains presentable until the new one arrives.
                 if (changedView)
                 {

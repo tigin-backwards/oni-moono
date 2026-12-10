@@ -49,7 +49,7 @@ cp "$root/src/OniMoono.NativeHost/com_check.cmd" "$stage/"
 # (MSYS2_ARG_CONV_EXCL: Git Bash passes /c to cmd.exe as it is.)
 export MOONO_TEST_HOOKS="${MOONO_TEST_HOOKS:-}"
 (cd "$stage" && WSLENV="${WSLENV:+$WSLENV:}MOONO_TEST_HOOKS:MOONO_MSVC" MSYS2_ARG_CONV_EXCL='*' cmd.exe /c build.cmd 2>&1 | tr -d '\r') || true
-[ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoHost.dll" ] && [ -f "$stage/OniMoonoWer.dll" ] && [ -f "$stage/MoonoAsyncCamera.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
+[ -f "$stage/OniMoono.exe" ] && [ -f "$stage/OniMoonoHost.dll" ] && [ -f "$stage/OniMoonoWer.dll" ] && [ -f "$stage/OniMoonoAsyncCamera.dll" ] || { echo "build-native-host: the build failed" >&2; exit 1; }
 # The stub against its record: the same sources and compiler must give the same bytes.
 # (A release build in Actions puts the line in the job's summary: the hash to record for its MSVC.)
 # Its key: MSVC's version and a hash of the Windows SDK files it links (build.cmd's libs.txt: the
@@ -74,4 +74,4 @@ cp "$stage/OniMoono.exe" "$dest"
 cp "$stage/OniMoonoHost.dll" "$(dirname "$dest")/"
 # Windows Error Reporting's helper (wer_helper.c) beside it: the game registers it from there.
 cp "$stage/OniMoonoWer.dll" "$(dirname "$dest")/"
-cp "$stage/MoonoAsyncCamera.dll" "$(dirname "$dest")/"
+cp "$stage/OniMoonoAsyncCamera.dll" "$(dirname "$dest")/"

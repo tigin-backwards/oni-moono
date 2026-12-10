@@ -21,7 +21,7 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void UncolouredPhotoCamerasKeepTheirInputAcrossBothPassesAndTheirOutputSeparate()
+        public void UncoloredPhotoCamerasKeepTheirInputAcrossBothPassesAndTheirOutputSeparate()
         {
             OniMoono.Engine.Assets.AssetSystem.Initialize(GameInstall.DataDir);
             OniMoono.Engine.Assets.ProjectSettings.Load();
@@ -99,20 +99,20 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void ReferenceGeometrySharesDepthWithinOnePhotographAndEffectsOnlySeeItsColour()
+        public void ReferenceGeometrySharesDepthWithinOnePhotographAndEffectsOnlySeeItsColor()
         {
             OniMoono.Engine.Assets.AssetSystem.Initialize(GameInstall.DataDir);
             OniMoono.Engine.Assets.ProjectSettings.Load();
             FrameRenderer.Install();
             var previous = GraphicsDevice.Current;
             var scene = AsyncCamera.RenderedScene;
-            var output = AsyncCamera.ColourReference(64, 36);
-            var colour = (RenderTextureNative)output.NativeOrThrow;
+            var output = AsyncCamera.ColorReference(64, 36);
+            var color = (RenderTextureNative)output.NativeOrThrow;
             var device = new RecordingDevice();
             RenderTextureNative boundDepth = null;
             device.OnBind = target =>
             {
-                if (target.Colors is { Length: 1 } colors && colors[0] == colour)
+                if (target.Colors is { Length: 1 } colors && colors[0] == color)
                     boundDepth = target.Depth;
             };
             try
@@ -133,17 +133,17 @@ namespace OniMoono.Tests
                     Assert.True(geometry.TemporaryInUse);
                     camera.Render();
                     Assert.Same(geometry, boundDepth);
-                    Assert.Single(device.DepthClears, clear => clear.Target == colour);
+                    Assert.Single(device.DepthClears, clear => clear.Target == color);
                     camera.gameObject.AddComponent<PhotoEffect>();
                     camera.Render();
-                    Assert.Same(colour, boundDepth);
+                    Assert.Same(color, boundDepth);
                 }
                 Assert.False(geometry.TemporaryInUse);
                 AsyncCamera.Observe(scene with { Overlay = 0 });
                 using (FrameRenderer.BeginColonyCapture(output))
                 {
                     camera.Render();
-                    Assert.Same(colour, boundDepth);
+                    Assert.Same(color, boundDepth);
                 }
             }
             finally

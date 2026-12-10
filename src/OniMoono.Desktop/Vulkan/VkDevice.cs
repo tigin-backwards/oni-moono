@@ -515,7 +515,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (baseColor is null)
                 {
                     // Vulkan renders ordinary camera passes into the current back buffer.
-                    // Its colour is already in display row order and is complete up to this draw.
+                    // Its color is already in display row order and is complete up to this draw.
                     if (target is not { Colors: null }) return;
                     source = presenter.ReadBuffer(target.BackBufferWidth, target.BackBufferHeight, frames).Color;
                 }

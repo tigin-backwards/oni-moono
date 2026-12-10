@@ -57,7 +57,7 @@ namespace OniMoono.Desktop.Vulkan
             detail.ForTransferRead(cb);
             if (atlas == null)
                 atlas = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, Resolution, Resolution, 1, 1, 1,
-                    VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.TransferSrcBit, name: "colony map", kind: "presenter");
+                    VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.TransferSrcBit, name: "async camera", kind: "presenter");
             var key = (frame.MapGeneration, frame.MapScene.Overlay);
             if (content != key)
             {

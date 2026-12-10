@@ -8,7 +8,7 @@ namespace OniMoono.Desktop.Vulkan
 {
     internal static unsafe class NativeAsyncCamera
     {
-        const string Library = "MoonoAsyncCamera.dll";
+        const string Library = "OniMoonoAsyncCamera.dll";
         const string CameraAbi = "Moono camera C API, checked by check-windows-natives.py";
         static bool unavailable;
         [NotNative("Moono camera C API; camera_start checks the size"), StructLayout(LayoutKind.Sequential)]
@@ -47,10 +47,10 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var instance = camera_start(window, device, chain, sizeof(Frame), sizeof(View), latencyWaitable);
                 if (instance != IntPtr.Zero) { AsyncCamera.NativeView = Read; return instance; }
-                EngineLog.Engine("colony map: native presentation unavailable on this swap chain");
+                EngineLog.Engine("async camera: native presentation unavailable on this swap chain");
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-            { EngineLog.Engine($"colony map: native presentation unavailable: {e.Message}"); }
+            { EngineLog.Engine($"async camera: native presentation unavailable: {e.Message}"); }
             unavailable = true;
             return IntPtr.Zero;
         }

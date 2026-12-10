@@ -5,6 +5,9 @@ using OniMoono.Engine.Rendering;
 
 namespace OniMoono.Host
 {
+    /// The async camera's game side (OniMoono.GameTweaks.AsyncCameraView, docs/tweaks/async-camera.md):
+    /// checked and installed as a tweak is (TweakInstall, GameTweakNames.AsyncCamera) when it was
+    /// asked for and the renderer runs it. Off, the engine's AsyncCamera stays closed.
     internal static class AsyncCameraSetup
     {
         public static void Install()
@@ -20,7 +23,7 @@ namespace OniMoono.Host
             var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool)>>();
             AsyncCamera.OverlayHistoryReady = type.GetMethod("OverlayHistoryReady")!.CreateDelegate<Func<bool>>();
             AsyncCamera.PreparedGuardScale = type.GetMethod("PreparedGuardScale")!.CreateDelegate<Func<float, float>>();
-            AsyncCamera.OverlayTargets = type.GetMethod("ColouredOverlayTargets")!.CreateDelegate<Func<UnityEngine.RenderTexture[]>>();
+            AsyncCamera.OverlayTargets = type.GetMethod("ColoredOverlayTargets")!.CreateDelegate<Func<UnityEngine.RenderTexture[]>>();
             AsyncCamera.WorldCoverEffect = AccessTools.TypeByName("ClusterCoverPostFX");
             AsyncCamera.WorldGridEffect = AccessTools.TypeByName("GridCompositor");
             AsyncCamera.BorderTexture = type.GetMethod("BorderTexture")!.CreateDelegate<Func<(byte[], int, int)>>();

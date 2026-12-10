@@ -269,25 +269,25 @@ namespace OniMoono.GameTweaks
         // SetMode changes the selected mode immediately. The next UpdateData writes
         // just its visible cells to the persistent texture, which still holds the
         // previous mode elsewhere. Archive only pixels the active compositor owns.
-        static bool CurrentOverlay(out bool coloured)
+        static bool CurrentOverlay(out bool colored)
         {
             var sim = SimDebugView.Instance;
             var compositor = SimDebugViewCompositor.Instance;
-            coloured = false;
+            colored = false;
             if (!sim || !compositor) return false;
             var mode = sim.GetMode();
-            coloured = mode != OverlayModes.None.ID;
-            return coloured ? compositor.isActiveAndEnabled && ReferenceEquals(sim, overlaySource) &&
+            colored = mode != OverlayModes.None.ID;
+            return colored ? compositor.isActiveAndEnabled && ReferenceEquals(sim, overlaySource) &&
                 mode == uploadedMode && ClusterManager.Instance?.activeWorldId == uploadedWorld : !compositor.isActiveAndEnabled;
         }
 
-        static float ColouredScale(Vector2 center, float size, float aspect, float requested) =>
+        static float ColoredScale(Vector2 center, float size, float aspect, float requested) =>
             AsyncCameraCells.CoveredScale(center.x, center.y, size, aspect, requested, Grid.WidthInCells, Grid.HeightInCells, uploadedCells);
 
         public static bool OverlayHistoryReady()
         {
-            if (!CurrentOverlay(out bool coloured)) return false;
-            if (!coloured) return true;
+            if (!CurrentOverlay(out bool colored)) return false;
+            if (!colored) return true;
             // ONI supplies the live viewport's inclusive cell bounds directly.
             Grid.GetVisibleExtents(out int x0, out int y0, out int x1, out int y1);
             return Math.Max(0, x0) >= uploadedCells.Left && Math.Max(0, y0) >= uploadedCells.Bottom &&
@@ -375,14 +375,14 @@ namespace OniMoono.GameTweaks
             guardStages = 0;
             guardGeometry = false;
             guardRequested = planGuard(false);
-            if (guardRequested <= 0 || !CurrentOverlay(out bool coloured)) return false;
+            if (guardRequested <= 0 || !CurrentOverlay(out bool colored)) return false;
 
             var c = CameraController.Instance;
             var camera = c.baseCamera;
             float size = camera.orthographicSize;
             float aspect = (float)Math.Max(1, Screen.width / 2) / Math.Max(1, Screen.height / 2);
             var center = camera.transform.position;
-            if (coloured) guardRequested = ColouredScale(center, size, aspect, guardRequested);
+            if (colored) guardRequested = ColoredScale(center, size, aspect, guardRequested);
             if (guardRequested < guardMargin) return false;
             guardWorld = ClusterManager.Instance.activeWorldId;
             guardOverlay = Overlay();
@@ -409,11 +409,11 @@ namespace OniMoono.GameTweaks
         {
             var stages = guardOverlay == 0 ? GuardStage.Geometry : GuardStage.Geometry | GuardStage.Highlights;
             if (areaFrame != Time.frameCount || guardStages != stages || guardOverlay != Overlay() ||
-                ClusterManager.Instance?.activeWorldId != guardWorld || !CurrentOverlay(out bool coloured)) return 0;
+                ClusterManager.Instance?.activeWorldId != guardWorld || !CurrentOverlay(out bool colored)) return 0;
             var camera = CameraController.Instance.baseCamera;
             float size = camera.orthographicSize;
             var center = camera.transform.position;
-            float scale = coloured ? ColouredScale(center, size, aspect, guardRequested) : guardRequested;
+            float scale = colored ? ColoredScale(center, size, aspect, guardRequested) : guardRequested;
             scale = AsyncCameraCells.CoveredScale(center.x, center.y, size, aspect, scale,
                 Grid.WidthInCells, Grid.HeightInCells, guardProperties);
             // A mod or a camera recall may move the viewport after ONI submitted these draws.
@@ -476,7 +476,7 @@ namespace OniMoono.GameTweaks
         static void AccountForHeldPan(CameraController c)
         {
             // NormalCamUpdate adds at most ten 60 Hz steps. The independent camera has
-            // already travelled through the rest of the frame. Carry that distance into
+            // already traveled through the rest of the frame. Carry that distance into
             // ONI before its ordinary world-boundary clamp and the new scene snapshot.
             if (!wallClockPan() || c.panning || c.isTargetPosSet || c.followTarget != null ||
                 (c.FreeCameraEnabled && c.cinemaCamEnabled) || !Ready(c, out var world))
@@ -548,7 +548,7 @@ namespace OniMoono.GameTweaks
             return hover != null && hover.gameObject.activeInHierarchy ? hover.transform : null;
         }
 
-        // One off-screen uncoloured colony photograph per world. The game cameras return to
+        // One off-screen uncolored colony photograph per world. The game cameras return to
         // their exact poses before the ordinary frame or any input is processed.
         public static (byte[], int, int) CaptureOverview()
         {
@@ -599,12 +599,12 @@ namespace OniMoono.GameTweaks
         static Camera sourceCamera;
         static MultipleRenderTargetProxy renderSource;
 
-        static readonly int ColouredOverlayParameters = Shader.PropertyToID("_ColouredOverlayParameters");
+        static readonly int ColoredOverlayParameters = Shader.PropertyToID("_ColouredOverlayParameters");
 
         // The proxy attachments are shared by all camera passes. Read them while the
         // corresponding sky or world-only render is still the last writer.
-        public static RenderTexture[] ColouredOverlayTargets() => renderSource &&
-            Shader.GetGlobalVector(ColouredOverlayParameters).x > 0 &&
+        public static RenderTexture[] ColoredOverlayTargets() => renderSource &&
+            Shader.GetGlobalVector(ColoredOverlayParameters).x > 0 &&
             renderSource.Textures is { Length: > 2 } targets ? targets : null;
 
         static bool RenderWorldStack(CameraController c, RenderTexture target)
@@ -688,12 +688,12 @@ namespace OniMoono.GameTweaks
             float size = cam.orthographicSize, target = c.targetOrthographicSize;
             if (size == target || target <= 0 || Mathf.Abs(size - target) * Screen.height < size * .1f ||
                 c.panning || c.followTarget != null) return default;
-            var centre = cam.transform.position;
+            var center = cam.transform.position;
             bool cinematic = c.FreeCameraEnabled && c.cinemaCamEnabled;
             float speed = overrideSpeed(c);
             var anchor = cinematic || speed != 0 ? new Vector3(.5f, .5f) : cam.ScreenToViewportPoint(KInputManager.GetMousePos());
-            float x = centre.x + (anchor.x * 2 - 1) * cam.aspect * (size - target);
-            float y = centre.y + (anchor.y * 2 - 1) * (size - target);
+            float x = center.x + (anchor.x * 2 - 1) * cam.aspect * (size - target);
+            float y = center.y + (anchor.y * 2 - 1) * (size - target);
             // ONI's per-second setting is constant throughout a wheel gesture. Its per-frame
             // fraction uses a smoothed delta; dividing that by a different frame's wall time
             // would make the display speed depend on rendering and GPU queue delays.

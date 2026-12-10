@@ -58,7 +58,7 @@ function Build-NativeHost($dotnet, $built) {
         Copy-Item -Force (Join-Path $stage 'OniMoono.exe') $built
         Copy-Item -Force (Join-Path $stage 'OniMoonoHost.dll') $built
         Copy-Item -Force (Join-Path $stage 'OniMoonoWer.dll') $built
-        Copy-Item -Force (Join-Path $stage 'MoonoAsyncCamera.dll') $built
+        Copy-Item -Force (Join-Path $stage 'OniMoonoAsyncCamera.dll') $built
     } finally {
         Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
     }

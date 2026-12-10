@@ -511,7 +511,7 @@ struct Camera
         }
         if (newGuard)
         {
-            // Separate at the guard's own pixel centres directly into the image
+            // Separate at the guard's own pixel centers directly into the image
             // that later display refreshes sample.
             if (guardImage.target || makeImage(guardImage, f.width / 2, f.height / 2, nullptr))
             {
@@ -554,7 +554,7 @@ struct Camera
         return true;
     }
 
-    // Keep the last two colourings for this world. Switching to the ordinary
+    // Keep the last two colorings for this world. Switching to the ordinary
     // full-world photograph uses neither slot. Reuse an old world's allocation.
     void selectCapturedMap(const Frame &f)
     {

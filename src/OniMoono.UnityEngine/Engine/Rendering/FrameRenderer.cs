@@ -278,7 +278,7 @@ namespace OniMoono.Engine.Rendering
         static bool capturingLiveStack;
         static Camera lastReferenceCamera, lateCamera;
         static RenderTexture photoTarget, photoInput;
-        static RenderTexture referenceColour, referenceDepth;
+        static RenderTexture referenceColor, referenceDepth;
 
         internal static ColonyCapture BeginColonyCapture(RenderTexture output = null, bool liveStack = false) =>
             new(queued.Count, queuedLayers, InColonyCapture, output, liveStack);
@@ -292,7 +292,7 @@ namespace OniMoono.Engine.Rendering
             readonly bool nested, previousStack;
             readonly Camera previousParent;
             readonly RenderTexture previousTarget, previousInput;
-            readonly RenderTexture previousColour, previousDepth;
+            readonly RenderTexture previousColor, previousDepth;
 
             internal ColonyCapture(int count, int layers, bool nested, RenderTexture output, bool liveStack)
             {
@@ -301,8 +301,8 @@ namespace OniMoono.Engine.Rendering
                 (this.count, this.layers, this.nested) = (count, layers, nested);
                 previousParent = captureParent;
                 (previousTarget, previousInput) = (photoTarget, photoInput);
-                (previousColour, previousDepth) = (referenceColour, referenceDepth);
-                (referenceColour, referenceDepth) = (output, null);
+                (previousColor, previousDepth) = (referenceColor, referenceDepth);
+                (referenceColor, referenceDepth) = (output, null);
                 photoTarget = photoInput = null;
                 captureParent = Current;
                 InColonyCapture = true;
@@ -314,7 +314,7 @@ namespace OniMoono.Engine.Rendering
                 queuedLayers = layers;
                 if (photoInput) RenderTexture.ReleaseTemporary(photoInput);
                 if (referenceDepth) RenderTexture.ReleaseTemporary(referenceDepth);
-                (referenceColour, referenceDepth) = (previousColour, previousDepth);
+                (referenceColor, referenceDepth) = (previousColor, previousDepth);
                 (photoTarget, photoInput) = (previousTarget, previousInput);
                 captureParent = previousParent;
                 InColonyCapture = nested;
@@ -1401,8 +1401,8 @@ namespace OniMoono.Engine.Rendering
             bool photoStack = photo && !windowed && cam.TargetColorBuffers == null && cam.TargetTexture;
             if (effects.Count > 0 || photoStack)
             {
-                // The uncoloured timelapse stack omits the screen-sized forwarding quad.
-                // Keep its full-resolution colour/depth input until the whole photograph
+                // The uncolored timelapse stack omits the screen-sized forwarding quad.
+                // Keep its full-resolution color/depth input until the whole photograph
                 // is done. Post-effects must still write to their separate final target.
                 if (photoStack && ReferenceEquals(photoTarget, cam.TargetTexture) &&
                     photoInput && photoInput.width == (int)size.x && photoInput.height == (int)size.y)
@@ -1421,25 +1421,25 @@ namespace OniMoono.Engine.Rendering
                 }
             }
             var cameraTarget = source ? RenderTargetBinding.Of((RenderTextureNative)source.NativeOrThrow) : CameraTarget(cam);
-            bool initialiseDepth = false;
+            bool initializeDepth = false;
             // Cameras drawing geometry straight into the reference (such as ONI's final
             // overlay camera) share depth within this photograph. Image effects bind only
-            // its colour. Their full-screen quads can then replace any previous picture.
-            if (!source && referenceColour is not null && ReferenceEquals(referenceColour, cam.TargetTexture))
+            // its color. Their full-screen quads can then replace any previous picture.
+            if (!source && referenceColor is not null && ReferenceEquals(referenceColor, cam.TargetTexture))
             {
                 if (referenceDepth is null)
                 {
-                    referenceDepth = RenderTexture.GetTemporary(referenceColour.width, referenceColour.height, 24, RenderTextureFormat.Depth);
+                    referenceDepth = RenderTexture.GetTemporary(referenceColor.width, referenceColor.height, 24, RenderTextureFormat.Depth);
                     // A first camera which loads the existing picture has no earlier
                     // geometry in this stack. The pool may still contain another view.
-                    initialiseDepth = cam.ClearFlags == CameraClearFlags.Nothing;
+                    initializeDepth = cam.ClearFlags == CameraClearFlags.Nothing;
                 }
                 cameraTarget = cameraTarget with { Depth = (RenderTextureNative)referenceDepth.NativeOrThrow };
             }
             Bind(device, cameraTarget);
             var pixelViewport = windowed ? new Rect(0f, 0f, window.Width, window.Height) : cam.PixelRect;
             device.SetViewport(pixelViewport);
-            if (initialiseDepth) device.Clear(false, true, Color.clear, 1f);
+            if (initializeDepth) device.Clear(false, true, Color.clear, 1f);
             var constants = Constants(cam);
             if (windowed)
             {
@@ -1552,7 +1552,7 @@ namespace OniMoono.Engine.Rendering
         }
 
         // The live camera stack also paints world UI after the photographed cameras.
-        // Both colours used to measure sky transmission must include the same labels
+        // Both colors used to measure sky transmission must include the same labels
         // and bars. Reuse the live sorted draws, including their alpha and stencil masks.
         static void DrawLateReference(RenderDevice device, RenderTexture reference, in RenderTargetBinding live,
             Rect viewport, List<DrawItem> opaque, List<DrawItem> transparent)
@@ -1583,7 +1583,7 @@ namespace OniMoono.Engine.Rendering
             public bool IsCurrent => Owner is not null && annotationTargetBound && ReferenceEquals(Owner, Current) &&
                 ReferenceEquals(LogicalTarget, RenderTexture.active);
 
-            // A null colour texture is valid for a camera that renders straight to the
+            // A null color texture is valid for a camera that renders straight to the
             // device's back buffer. Image-effect cameras supply an explicit texture.
             public bool TryGetColorSource(out RenderTextureNative texture)
             {
