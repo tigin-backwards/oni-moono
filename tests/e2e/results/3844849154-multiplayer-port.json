@@ -1,0 +1,63 @@
+{
+ "spec": "mods/3844849154-multiplayer-port.yaml",
+ "mods": [
+  "3844849154"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "early-base loads and runs with the mod; Save and Quit returns to the main menu, whose LAN prompt takes an address and reports it invalid, as in the original (a mod reaching its own private members loads as on Mono, 76720d7bb)",
+ "updated": "2026-12-09",
+ "commit": "76720d7bb",
+ "mod_dlls": {
+  "3844849154": {
+   "MultiplayerMod.dll": "0f6c633c9f326b56284ca8fa700660dd27be1c93f2965d04070623e165d99fdd"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261209-215241-033c7bdf",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T21:52:41",
+    "lane": 3,
+    "signatures": 1
+   },
+   {
+    "run": "20261209-215241-033c7bdf",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T21:54:00",
+    "lane": 3,
+    "signatures": 1
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261209-215241-033c7bdf",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-09T21:55:21",
+    "lane": 3,
+    "reference_run": "20261209-215241-033c7bdf",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261209-215241-033c7bdf",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-09T21:56:08",
+    "lane": 3,
+    "reference_run": "20261209-215241-033c7bdf",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}
