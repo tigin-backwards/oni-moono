@@ -27,6 +27,7 @@ steps:
   - expect: {buildings: {BetterElectrolyzer: 1}}
   - click: {ui: "**/PlanScreen/Toggle:Oxygen"}
   - ui_wait: {path: "**/BuildingGroups/**/Grid/BetterElectrolyzer Group*"}
+  - ui_wait: {path: "**/BuildingGroups/**/Grid/MineralDeoxidizer Group*", cond: stable, frames: 120}
   - ui_dump: {name: diffuser-button, root: "**/BuildingGroups/**/Grid/MineralDeoxidizer Group*"}
   - shot: {name: oxygen-menu, crop: "**/PlanBuildingSelectionPanel/BuildingGroups", threshold: 0.04}
   - key: {code: Escape}
