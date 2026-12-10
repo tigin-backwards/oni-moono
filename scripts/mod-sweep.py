@@ -14,9 +14,9 @@ notLoading, crashesAtStartup, brokenByUpdate or unanalysed (unless --flagged, a 
 how they fail in the original), and never one onimaxxing's catalog.json (ONI_CATALOG_JSON) flags
 as malware.
 Translations (a .po and no assembly) are recorded and not batched: the players install them
-disabled, as a subscription leaves them. --download fetches with SteamCMD (scripts/ws-mods.py)
-the mods out/ws lacks; a mod that is still missing is recorded as not downloadable. A mod the
-catalog says requires others is installed with them. A mod is batched only when it and the mods
+disabled, as a subscription leaves them. --download fetches the mods out/ws lacks with SteamCMD,
+else DepotDownloader (scripts/ws-mods.py); a mod that is still missing is recorded as not
+downloadable. A mod the catalog says requires others is installed with them. A mod is batched only when it and the mods
 it requires pass the mod gate (scripts/mod-gate.py); one it skips is recorded as not run, with
 the gate's reason.
 
@@ -121,11 +121,11 @@ def read_catalog_json(path=CATALOG_JSON):
 
 
 def downloaded(mid):
-    return os.path.isdir(os.path.join(ws.WS, mid)) or os.path.isdir(os.path.join(ws.CONTENT, mid))
+    return ws.downloaded(mid)
 
 
 def mod_folder(mid):
-    """The mod's unpacked folder in out/ws (unpacked now if SteamCMD has it), or None."""
+    """The mod's unpacked folder in out/ws (unpacked now if SteamCMD or DepotDownloader has it), or None."""
     return ws.unpack(mid) if downloaded(mid) else None
 
 
@@ -508,7 +508,7 @@ def main(argv):
     for r in chosen:
         folder = mod_folder(r['id'])
         if folder is None:
-            skipped.append({'id': r['id'], 'original': '-', 'ours': '-', 'note': 'not downloadable with SteamCMD'})
+            skipped.append({'id': r['id'], 'original': '-', 'ours': '-', 'note': 'not downloadable with SteamCMD or DepotDownloader'})
         elif e2e.translation_only(folder):
             skipped.append({'id': r['id'], 'original': '-', 'ours': '-', 'note': 'a translation: installed disabled, as a subscription leaves it; not swept'})
         else:

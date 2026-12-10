@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
 """Workshop mods, downloaded by SteamCMD, installed into a run home as Local mods.
-  scripts/ws-mods.py download ID...       fetch items with SteamCMD (anonymous login)
+  scripts/ws-mods.py download ID...       fetch items with SteamCMD (anonymous login), then those
+                                          it does not deliver with DepotDownloader
   scripts/ws-mods.py profile OUT ID...    unpack each item into out/ws/ID, and write OUT/Local/ID and
                                           OUT/mods.json (OUT is a run home's mods folder)
-Items are Steam's legacy zips (Windows paths); a mod's archived_versions are kept, as KMod picks
-the right one. Mods are installed as Local mods, the nearest to a Workshop subscription: Dev mods
+Items are Steam's legacy zips (Windows paths) or plain folders; a mod's archived_versions are
+kept, as KMod picks the right one. Anonymous SteamCMD gives "No Connection" for some newer
+uploads; DepotDownloader fetches those with the saved login (-remember-password, stdin closed; a
+refused login stops the download) as plain files, its .DepotDownloader folder left out when they
+are unpacked, and records each item's upload handle (its manifest) for the mod gate. Mods are installed as Local mods, the nearest to a Workshop subscription: Dev mods
 get KMod's developer checks (ModDevLogError turns a deprecated mod_info.yaml key into an error),
 which subscribers never see. A Local mod's version is its folder name's Mono string hash, as KMod
 computes it (Local.Subscribe), or KMod disables it as changed. Every mod passes the mod gate
@@ -14,6 +18,8 @@ Environment:
   ONI_STEAMCMD       SteamCMD's folder, holding steamcmd.sh (default out/local-tools/steamcmd)
   ONI_STEAMCMD_SNAP  the snap whose shell runs SteamCMD (default steam, where its 32-bit
                      libraries are); empty runs steamcmd.sh directly
+  ONI_DEPOTDOWNLOADER  DepotDownloader's folder, holding DepotDownloader.exe (default
+                     /mnt/e/oni-builds/depotdownloader); its items go to its ws/ folder
   ONI_WS             where items are unpacked (default out/ws)"""
 
 import json, os, re, shutil, subprocess, sys, zipfile
@@ -23,9 +29,64 @@ STEAMCMD = os.environ.get('ONI_STEAMCMD') or os.path.join(ROOT, 'out', 'local-to
 SNAP = os.environ.get('ONI_STEAMCMD_SNAP', 'steam')
 CONTENT = os.path.join(STEAMCMD, 'dl', 'steamapps', 'workshop', 'content', '457140')
 WS = os.environ.get('ONI_WS') or os.path.join(ROOT, 'out', 'ws')
+DEPOTDL = os.environ.get('ONI_DEPOTDOWNLOADER') or '/mnt/e/oni-builds/depotdownloader'
+DEPOTDL_CONTENT = os.path.join(DEPOTDL, 'ws')
+DEPOTDL_HANDLES = os.path.join(DEPOTDL_CONTENT, 'handles.json')  # {id: upload handle}, mod-gate.py reads it
+DEPOTDL_LOGIN = 'qigit'
+DEPOTDL_META = '.DepotDownloader'  # DepotDownloader's manifests and state, not the mod's
+
+
+def has_files(path):
+    return os.path.isdir(path) and any(f != DEPOTDL_META for f in os.listdir(path))
+
+
+def downloaded(i):
+    """Whether item I is unpacked in out/ws or downloaded by SteamCMD or DepotDownloader."""
+    return os.path.isdir(os.path.join(WS, i)) or has_files(os.path.join(CONTENT, i)) or has_files(os.path.join(DEPOTDL_CONTENT, i))
+
+
+class LoginRefused(Exception):
+    pass
+
+
+def depotdownloader(i):
+    """Item I fetched by DepotDownloader into DEPOTDL_CONTENT/I, its upload handle recorded; the
+    handle, or None when it failed (no folder is left). LoginRefused when the saved login is."""
+    dest = os.path.join(DEPOTDL_CONTENT, i)
+    os.makedirs(dest, exist_ok=True)
+    win = subprocess.run(['wslpath', '-w', dest], capture_output=True, text=True, check=True).stdout.strip()
+    cmd = ['./DepotDownloader.exe', '-app', '457140', '-pubfile', i, '-username', DEPOTDL_LOGIN, '-remember-password', '-dir', win]
+    try:
+        done = subprocess.run(cmd, cwd=DEPOTDL, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=900)
+        out = done.stdout + done.stderr
+    except subprocess.TimeoutExpired:
+        out = "Logging in... Done!\ntimed out after 900 s"
+    manifest = re.search(r'^Manifest (\d+) \(', out, re.M)
+    if 'Total downloaded' in out and manifest:  # its exit code does not tell
+        handles = json.load(open(DEPOTDL_HANDLES)) if os.path.exists(DEPOTDL_HANDLES) else {}
+        handles[i] = manifest.group(1)
+        with open(DEPOTDL_HANDLES + '.tmp', 'w') as f:
+            json.dump(handles, f, indent=1, sort_keys=True)
+        os.replace(DEPOTDL_HANDLES + '.tmp', DEPOTDL_HANDLES)
+        return manifest.group(1)
+    shutil.rmtree(dest, ignore_errors=True)
+    if not re.search(r'^Logging .* Done!', out, re.M | re.S):
+        raise LoginRefused(f'DepotDownloader did not sign in with the saved login for {DEPOTDL_LOGIN}; sign in again by hand')
+    lines = [line for line in out.splitlines() if line.strip()]
+    print(f'{i}: DepotDownloader failed: {lines[-1][:140]}')
+    return None
 
 
 def download(ids):
+    steamcmd(ids)
+    for i in ids:
+        if not has_files(os.path.join(CONTENT, i)):
+            handle = depotdownloader(i)
+            if handle:
+                print(f'{i}: downloaded with DepotDownloader (upload {handle})')
+
+
+def steamcmd(ids):
     args = f'+force_install_dir {STEAMCMD}/dl +login anonymous ' + ' '.join(f'+workshop_download_item 457140 {i}' for i in ids)
     shell = f'cd {STEAMCMD} && ./steamcmd.sh {args} +quit'
     cmd = ['snap', 'run', '--shell', SNAP, '-c', shell] if SNAP else ['bash', '-c', shell]
@@ -48,8 +109,8 @@ def main_ws():
 
 
 def unpack(i):
-    """out/ws/I, unpacked from SteamCMD's download, else copied from the main checkout's out/ws;
-    None when neither has it (the mod gate then skips it as not downloaded). An empty folder
+    """out/ws/I, unpacked from SteamCMD's download, else DepotDownloader's, else copied from the
+    main checkout's out/ws; None when none has it (the mod gate then skips it as not downloaded). An empty folder
     (what a failed unpack left) is no copy: it is filled again."""
     dest = os.path.join(WS, i)
     if os.path.isdir(dest):
@@ -57,8 +118,10 @@ def unpack(i):
             return dest
         os.rmdir(dest)
     src = os.path.join(CONTENT, i)
-    files = os.listdir(src) if os.path.isdir(src) else []
-    bins = [f for f in files if f.endswith('.bin')]
+    if not has_files(src):
+        src = os.path.join(DEPOTDL_CONTENT, i)
+    files = [f for f in os.listdir(src) if f != DEPOTDL_META] if os.path.isdir(src) else []
+    bins = [f for f in files if f.endswith('.bin')] if src.startswith(CONTENT + os.sep) else []
     shared = main_ws()
     shared = os.path.join(shared, i) if shared else None
     if not files and not (shared and os.path.isdir(shared) and os.listdir(shared)):
@@ -79,8 +142,9 @@ def unpack(i):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, 'wb') as f:
                 f.write(z.read(info))
-    elif files:  # a plain folder (newer uploads)
-        subprocess.run(['cp', '-r', src + '/.', tmp], check=True)
+    elif files:  # a plain folder (newer uploads, and every DepotDownloader download)
+        for f in files:
+            subprocess.run(['cp', '-r', os.path.join(src, f), tmp], check=True)
     else:  # the main checkout's copy, which the mod gate checks here as any other
         subprocess.run(['cp', '-r', shared + '/.', tmp], check=True)
     os.replace(tmp, dest)
@@ -125,7 +189,7 @@ def gate(ids, ws=None):
         [sys.executable, '-I', os.path.join(ROOT, 'scripts', 'mod-gate.py'), '--json', *ids],
         capture_output=True,
         text=True,
-        env=dict(os.environ, ONI_WS=ws or WS, ONI_STEAMCMD=STEAMCMD),
+        env=dict(os.environ, ONI_WS=ws or WS, ONI_STEAMCMD=STEAMCMD, ONI_DEPOTDOWNLOADER=DEPOTDL),
     )
     try:
         verdicts = json.loads(done.stdout.strip().splitlines()[-1])
@@ -172,7 +236,10 @@ if __name__ == '__main__':
     if len(sys.argv) < 3 or sys.argv[1] not in ('download', 'profile'):
         sys.exit(__doc__)
     if sys.argv[1] == 'download':
-        download(sys.argv[2:])
+        try:
+            download(sys.argv[2:])
+        except LoginRefused as e:
+            sys.exit(str(e))
     else:
         try:
             profile(sys.argv[2], sys.argv[3:])

@@ -1,8 +1,9 @@
-"""scripts/mod-gate.py: a mod passes only when onimaxxing reviewed the exact upload SteamCMD
-fetched and the unpacked copy is that upload; and ws-mods.py profile installs nothing it
-skips. onimaxxing's CDN is a fake here; nothing is fetched."""
+"""scripts/mod-gate.py: a mod passes only when onimaxxing reviewed the exact upload SteamCMD or
+DepotDownloader fetched and the unpacked copy is that upload; ws-mods.py unpacks either
+download's layout, and profile installs nothing the gate skips. onimaxxing's CDN is a fake
+here; nothing is fetched."""
 
-import hashlib, json, os, tempfile, time, unittest
+import contextlib, hashlib, io, json, os, tempfile, time, unittest, zipfile
 from unittest import mock
 
 import helpers
@@ -58,6 +59,7 @@ class Gate(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.ws = os.path.join(self.temp.name, 'ws')
         self.acf = os.path.join(self.temp.name, 'appworkshop_457140.acf')
+        self.depot = os.path.join(self.temp.name, 'handles.json')  # DepotDownloader's, none unless a test writes it
         self.mod(MID, {'DirectOrders.dll': DLL, 'mod.yaml': b'title: Direct Orders\n'})
         with open(self.acf, 'w') as f:
             f.write(acf({MID: SIGNED}))
@@ -76,7 +78,7 @@ class Gate(unittest.TestCase):
         # A fresh cache for each run: a cached copy would stand in for FILES.
         self.fake, self.cache = Fake(files), tempfile.mkdtemp(dir=self.temp.name)
         oni = gate.Onimaxxing(761015, cache=self.cache, fetch=self.fake)
-        return gate.gate(list(ids), ws=self.ws, acf=self.acf, oni=oni)
+        return gate.gate(list(ids), ws=self.ws, acf=self.acf, oni=oni, depot=self.depot)
 
     def test_reviewed_upload_with_its_dlls_passes(self):
         result = self.run_gate(onimaxxing())[MID]
@@ -84,7 +86,7 @@ class Gate(unittest.TestCase):
         self.assertIn(str(HANDLE), result['reason'])
 
     def test_signed_acf_handle_is_taken_mod_2_64(self):
-        self.assertEqual(gate.upload_handles(self.acf), {MID: str(HANDLE)})
+        self.assertEqual(gate.upload_handles(self.acf, self.depot), {MID: str(HANDLE)})
 
     def test_another_upload_is_skipped(self):
         files = onimaxxing(versions=[{'file': '9422738633831198253', 'version': '1.0.0', 'reviewed': True}])
@@ -138,7 +140,7 @@ class Gate(unittest.TestCase):
             f.write(
                 f'"AppWorkshop"\n{{\n\t"WorkshopItemsInstalled"\n\t{{\n\t\t"{MID}"\n\t\t{{\n\t\t\t"manifest"\t\t"{HANDLE}"\n\t\t\t"timeupdated"\t\t"1"\n\t\t}}\n\t}}\n}}\n'
             )
-        self.assertEqual(gate.upload_handles(self.acf), {MID: str(HANDLE)})
+        self.assertEqual(gate.upload_handles(self.acf, self.depot), {MID: str(HANDLE)})
         self.assertEqual(self.run_gate(onimaxxing())[MID]['verdict'], 'pass')
         # Another manifest is another upload, which onimaxxing did not review.
         with open(self.acf, 'w') as f:
@@ -149,6 +151,17 @@ class Gate(unittest.TestCase):
         with open(self.acf, 'w') as f:
             f.write(acf({}))
         self.assertIn('no upload handle', self.run_gate(onimaxxing())[MID]['reason'])
+
+    def test_depotdownloaders_recorded_handle_stands_in_for_steamcmds(self):
+        with open(self.acf, 'w') as f:
+            f.write(acf({}))
+        with open(self.depot, 'w') as f:
+            json.dump({MID: str(HANDLE)}, f)
+        self.assertEqual(self.run_gate(onimaxxing())[MID]['verdict'], 'pass')
+        # SteamCMD's handle, when it has one, is the one checked.
+        with open(self.acf, 'w') as f:
+            f.write(acf({MID: 7}))
+        self.assertIn('upload 7 is not analyzed', self.run_gate(onimaxxing())[MID]['reason'])
 
     def test_mod_without_binaries_passes_unless_flagged(self):
         self.mod('1135041189', {'strings.po': b'msgid ""\n', 'mod_info.yaml': b'x: 1\n'})
@@ -173,7 +186,7 @@ class Gate(unittest.TestCase):
         self.run_gate(onimaxxing())
         fetched = len(self.fake.urls)
         oni = gate.Onimaxxing(761015, cache=self.cache, fetch=self.fake)
-        gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni)
+        gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni, depot=self.depot)
         self.assertEqual(len(self.fake.urls), fetched)  # all from the cache
         with open(os.path.join(self.cache, 'catalog.json.meta')) as f:
             self.assertLessEqual(time.time() - json.load(f)['fetchedAt'], 60)
@@ -185,7 +198,7 @@ class Gate(unittest.TestCase):
             raise ConnectionError('down')
 
         oni = gate.Onimaxxing(761015, cache=os.path.join(self.temp.name, 'cache2'), fetch=down)
-        result = gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni)[MID]
+        result = gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni, depot=self.depot)[MID]
         self.assertEqual(result['verdict'], 'skip')
 
     def run_builds(self, by_build, build=761015):
@@ -200,7 +213,7 @@ class Gate(unittest.TestCase):
 
         cache = os.path.join(tempfile.mkdtemp(dir=self.temp.name), str(build))
         oni = gate.Onimaxxing(build, cache=cache, fetch=fetch)
-        return gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni, builds=(766087, 764961, 761015, 744825))[MID]
+        return gate.gate([MID], ws=self.ws, acf=self.acf, oni=oni, depot=self.depot, builds=(766087, 764961, 761015, 744825))[MID]
 
     def test_no_data_on_the_build_takes_the_newest_build_that_reviewed_the_upload(self):
         result = self.run_builds({764961: onimaxxing(), 744825: onimaxxing()})
@@ -261,6 +274,95 @@ class Profile(unittest.TestCase):
                 # Nowhere to take it from: no folder, so the gate says not downloaded.
                 self.assertIsNone(ws_mods.unpack('9000000002'))
                 self.assertFalse(os.path.exists(os.path.join(ws, '9000000002')))
+
+
+class Layouts(unittest.TestCase):
+    """unpack's sources: SteamCMD's legacy zip or plain folder, else DepotDownloader's plain
+    files, whose .DepotDownloader folder is not the mod's."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.ws = os.path.join(self.temp.name, 'ws')
+        self.content = os.path.join(self.temp.name, 'steamcmd')
+        self.depot = os.path.join(self.temp.name, 'depotdownloader', 'ws')
+        patches = [
+            mock.patch.object(ws_mods, 'WS', self.ws),
+            mock.patch.object(ws_mods, 'CONTENT', self.content),
+            mock.patch.object(ws_mods, 'DEPOTDL', os.path.dirname(self.depot)),
+            mock.patch.object(ws_mods, 'DEPOTDL_CONTENT', self.depot),
+            mock.patch.object(ws_mods, 'DEPOTDL_HANDLES', os.path.join(self.depot, 'handles.json')),
+            mock.patch.object(ws_mods, 'main_ws', lambda: None),
+        ]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def write(self, root, files):
+        for name, data in files.items():
+            path = os.path.join(root, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'wb') as f:
+                f.write(data)
+
+    def tree(self, root):
+        return sorted(os.path.relpath(os.path.join(b, n), root) for b, _, names in os.walk(root) for n in names)
+
+    def depot_download(self, mid, files):
+        meta = {'.DepotDownloader/457140_1920473549218534375.manifest': b'manifest', '.DepotDownloader/depot.config': b'config'}
+        self.write(os.path.join(self.depot, mid), {**meta, **files})
+
+    def test_depotdownloaders_plain_files_are_unpacked_without_its_folder(self):
+        self.depot_download(MID, {'DirectOrders.dll': DLL, 'mod.yaml': b'title: x\n', 'archived_versions/U59/DirectOrders.dll': DLL, 'data.bin': b'not a zip'})
+        self.assertTrue(ws_mods.downloaded(MID))
+        self.assertEqual(ws_mods.unpack(MID), os.path.join(self.ws, MID))
+        self.assertEqual(self.tree(os.path.join(self.ws, MID)), ['DirectOrders.dll', 'archived_versions/U59/DirectOrders.dll', 'data.bin', 'mod.yaml'])
+
+    def test_a_folder_with_only_depotdownloaders_state_is_not_a_download(self):
+        self.depot_download(MID, {})
+        self.assertFalse(ws_mods.downloaded(MID))
+        self.assertIsNone(ws_mods.unpack(MID))
+        self.assertFalse(os.path.exists(os.path.join(self.ws, MID)))
+
+    def test_steamcmds_legacy_zip_comes_first(self):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, 'w') as z:
+            z.writestr('DirectOrders.dll', DLL)
+            z.writestr('archived_versions\\U59\\DirectOrders.dll', DLL)
+        self.write(os.path.join(self.content, MID), {'123_legacy.bin': data.getvalue()})
+        self.depot_download(MID, {'Other.dll': DLL})
+        self.assertTrue(ws_mods.downloaded(MID))
+        ws_mods.unpack(MID)
+        self.assertEqual(self.tree(os.path.join(self.ws, MID)), ['DirectOrders.dll', 'archived_versions/U59/DirectOrders.dll'])
+
+    def run_depotdownloader(self, output, files=None):
+        def run(cmd, **kwargs):
+            if cmd[0] == 'wslpath':
+                return mock.Mock(stdout='E:\\x\n', returncode=0)
+            self.assertIn('-remember-password', cmd)
+            self.assertIs(kwargs.get('stdin'), ws_mods.subprocess.DEVNULL)
+            if files:
+                self.depot_download(MID, files)
+            return mock.Mock(stdout=output, stderr='', returncode=0)
+
+        with mock.patch.object(ws_mods.subprocess, 'run', run), contextlib.redirect_stdout(io.StringIO()):
+            return ws_mods.depotdownloader(MID)
+
+    def test_depotdownloader_records_the_manifest_as_the_upload_handle(self):
+        out = "Logging 'u' into Steam3...\n Done!\nManifest 1920473549218534375 (11/29/2026 05:47:29)\nTotal downloaded: 1 bytes\n"
+        self.assertEqual(self.run_depotdownloader(out, {'DirectOrders.dll': DLL}), '1920473549218534375')
+        with open(ws_mods.DEPOTDL_HANDLES) as f:
+            self.assertEqual(json.load(f), {MID: '1920473549218534375'})
+        with mock.patch.dict(os.environ, {}):
+            self.assertEqual(gate.upload_handles(os.path.join(self.temp.name, 'none.acf'), ws_mods.DEPOTDL_HANDLES), {MID: '1920473549218534375'})
+
+    def test_a_failed_download_leaves_no_folder_and_a_refused_login_stops(self):
+        self.assertIsNone(self.run_depotdownloader("Logging 'u' into Steam3...\n Done!\nError: item not found\n", {'Partial.dll': DLL}))
+        self.assertFalse(os.path.exists(os.path.join(self.depot, MID)))
+        with self.assertRaises(ws_mods.LoginRefused):
+            self.run_depotdownloader("Logging 'u' into Steam3...\nEnter account password for \"u\": \n")
 
 
 if __name__ == '__main__':
