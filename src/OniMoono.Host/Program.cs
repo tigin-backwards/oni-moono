@@ -334,18 +334,20 @@ namespace OniMoono.Host
             EngineLog.Engine($"Preloaded {assemblies.Count} scripting assemblies");
             StartupStats.Mark("assemblies preloaded");
 
-            if (options.CheckTypes) return CheckTypes(assemblies);
+            // The tools below exit without reaching the menu, where the player prunes the caches
+            // the preload just wrote to: each prunes them before it exits.
+            if (options.CheckTypes) return CachePrune.BeforeExit(CheckTypes(assemblies));
             if (options.CheckTweaks != null)
             {
                 GameTweaks.TweakCheckTool.Installs(options.GameDir, dataDir, options.CheckTweaks, tweakCheckFailed, out tweakCheckFailed);
-                return tweakCheckFailed ? 1 : 0;
+                return CachePrune.BeforeExit(tweakCheckFailed ? 1 : 0);
             }
-            if (options.CheckAssets) return AssetCheck.Run(dataDir, options.ListDataScripts);
-            if (options.CheckBind) return BindCheck.Run(dataDir);
-            if (options.CheckShaders) return ShaderCheck.Run(dataDir, options);
-            if (options.DeviceScenes != null) return DeviceScenes.Run(dataDir, options, options.DeviceScenes);
-            if (options.DumpShader != null) return ShaderDump.Run(dataDir, options.DumpShader);
-            if (options.DumpScript != null) return AssetCheck.Dump(dataDir, options.DumpScript);
+            if (options.CheckAssets) return CachePrune.BeforeExit(AssetCheck.Run(dataDir, options.ListDataScripts));
+            if (options.CheckBind) return CachePrune.BeforeExit(BindCheck.Run(dataDir));
+            if (options.CheckShaders) return CachePrune.BeforeExit(ShaderCheck.Run(dataDir, options));
+            if (options.DeviceScenes != null) return CachePrune.BeforeExit(DeviceScenes.Run(dataDir, options, options.DeviceScenes));
+            if (options.DumpShader != null) return CachePrune.BeforeExit(ShaderDump.Run(dataDir, options.DumpShader));
+            if (options.DumpScript != null) return CachePrune.BeforeExit(AssetCheck.Dump(dataDir, options.DumpScript));
             AssemblyPolicy.PreloadPlugins();
             // Auto HDR on this executable (Windows): its registry entries before the window and
             // its swap chain are made (not for the check tools above).
