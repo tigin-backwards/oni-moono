@@ -1,7 +1,8 @@
 # scripts/mod-sweep.py u60-new-2026-12: 323 mods, batches of 12, the save 2minnow, 90 s of play; commit 50e6e0dc2, 2026-12-09
 # Batch 09 ran again on a 1280x1600 screen: with Panel Scale (3847957399) the MOD DIFFERENCES dialog's OK button fell below 1280x1024, and its first run failed every mod in both players
+# The 31 mods anonymous SteamCMD could not download ("No Connection"): 29 fetched with DepotDownloader (scripts/ws-mods.py) and swept as above on commit 4bbee28a2, 2026-12-09; one is removed from the Workshop, and one is Moono
 id	rank	original	ours	note
-3837112063	291	-	-	not downloadable with SteamCMD
+3837112063	291	-	-	Moono itself: not swept
 3844537701	736	ok	ok	
 3839123854	1102	ok	ok	
 3836950960	1214	-	-	skipped by the mod gate: 3836950960: not reviewed by onimaxxing yet: upload 12635779885808231343 (version 2.0.0) is analyzed, not reviewed
@@ -53,7 +54,7 @@ id	rank	original	ours	note
 3833832574	2377	-	-	a translation: installed disabled, as a subscription leaves it; not swept
 3834556433	2422	ok	ok	
 3833548037	2423	ok	ok	
-3846784537	2430	-	-	not downloadable with SteamCMD
+3846784537	2430	ok	ok	
 3845614617	2431	ok	ok	
 3833737729	2440	-	-	a translation: installed disabled, as a subscription leaves it; not swept
 3847977828	2451	ok	ok	
@@ -62,7 +63,7 @@ id	rank	original	ours	note
 3835083839	2496	menu	-	the player hung (no log output or OniMcp/E2eDriver reply for 5 min); diagnostics in /home/nigit/projects/oni-brutal/out/wt-newmods/out/sweep/u60-new-2026-12-b04-0035/20261208-215410-f452f1d5/original-1/hang: hang-dump of 2866889 at 2026-12-09 00:09:47: the main thread is sleeping (futex_do_wait), 5% of a core over 4 s: waiting, a deadlock if it never wakes; step start: the player exited (0) before OniMcp started (the player exited with code 0)
 3847329243	2497	ok	ok	
 3844181594	2503	ok	ok	
-3844849154	2504	-	-	not downloadable with SteamCMD
+3844849154	2504	ok	menu	step start: game_control failed: Exact save or loading UI is not ready; wait for the main menu and retry; MethodAccessException: Attempt by method "MultiplayerMod.Game.GameEvents.InstantiatePostfix(UnityEngine.GameObject, Boolean)" to access method "MultiplayerMod.ModRuntime.Context.RequireExecutionLevelAttribute.CheckExecutionLevel(MultiplayerMod.ModRuntime.Context.ExecutionLevel)" failed @ MultiplayerMod.Game.GameEvents.InstantiatePostfix
 3843986345	2515	ok	ok	
 3849755971	2517	ok	ok	
 3834578389	2524	ok	ok	passes its spec in both players with Colony Cuisine 0.4.4-beta.18. Its sweep batch had beta.8, which refuses to start on U60 in both players; ours named another patch than the original because the host's rewrite of the mod reordered its types, and with them Harmony's PatchAll (commit 9ef281bdb restores the file's order)
@@ -81,7 +82,7 @@ id	rank	original	ours	note
 3851133316	2595	ok	ok	
 3845292901	2608	ok	ok	
 3833129348	2610	ok	ok	
-3844276423	2615	-	-	not downloadable with SteamCMD
+3844276423	2615	ok	ok	
 3838040461	2617	ok	ok	
 3844626273	2621	ok	ok	
 3843365544	2627	ok	ok	
@@ -126,7 +127,7 @@ id	rank	original	ours	note
 3838440683	2915	ok	ok	
 3851643863	2920	ok	ok	
 3842047795	2924	ok	ok	
-3842967230	2925	-	-	not downloadable with SteamCMD
+3842967230	2925	ok	ok	
 3836771992	2926	ok	ok	
 3844881820	2929	ok	ok	
 3841798705	2940	ok	ok	
@@ -139,9 +140,9 @@ id	rank	original	ours	note
 3844974694	2966	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) before OniMcp started (the player exited with code 1); -[ERROR] [ONI_Together] [Unity] Error: Exception in RegisterBuilding for type RomenH.GermicideLamp.CeilingGermicideLampConfig from GermicidalLamps.UNLocal @ KAnimControllerBase.set_AnimFiles; -[ERROR] [ONI_Together] [Unity] Error: Exception in RegisterBuilding for type RomenH.GermicideLamp.GermicideLampConfig from GermicidalLamps.UNLocal @ KAnimControllerBase.set_AnimFiles
 3837558209	2967	ok	ok	
 3850596936	2975	ok	ok	
-3848999366	2977	-	-	not downloadable with SteamCMD
+3848999366	2977	ok	ok	
 3848958676	2983	ok	ok	
-3849934781	2984	-	-	not downloadable with SteamCMD
+3849934781	2984	ok	ok	
 3838937770	2985	ok	ok	
 3851406482	2987	ok	ok	
 3849724486	2988	ok	ok	
@@ -149,7 +150,7 @@ id	rank	original	ours	note
 3832223873	2990	ok	ok	
 3833156849	2995	ok	ok	
 3848492598	2998	ok	ok	
-3848037058	2999	-	-	not downloadable with SteamCMD
+3848037058	2999	ok	ok	
 3847884151	3000	ok	ok	
 3843073637	3001	ok	ok	
 3842805365	3002	ok	ok	
@@ -160,20 +161,20 @@ id	rank	original	ours	note
 3847953417	3015	ok	ok	
 3846802719	3016	ok	ok	
 3834004234	3017	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); System.IO.FileNotFoundException: Could not load file or assembly "PLib, Version=N.N, Culture=neutral, PublicKeyToken=null" or one of its dependencies @ FlatulenceBottlingFix.FlatulenceBottlingFixMod.OnLoad; null Exception while loading mod Local.FlatulenceBottlingFix at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ FlatulenceBottlingFix.FlatulenceBottlingFixMod.OnLoad
-3850608124	3029	-	-	not downloadable with SteamCMD
+3850608124	3029	ok	ok	
 3852289601	3044	ok	ok	
 3844653206	3050	ok	ok	
 3850129192	3057	ok	ok	
 3844646981	3060	ok	ok	
 3845810470	3064	ok	ok	
-3850667617	3065	-	-	not downloadable with SteamCMD
+3850667617	3065	ok	ok	
 3840807611	3067	ok	ok	
-3850504146	3074	-	-	not downloadable with SteamCMD
+3850504146	3074	ok	ok	
 3851317876	3081	ok	ok	
 3850961955	3082	ok	ok	
 3849604174	3083	ok	ok	
 3847676291	3086	ok	ok	
-3847257327	3089	-	-	not downloadable with SteamCMD
+3847257327	3089	ok	ok	
 3850464980	3090	ok	ok	
 3844220507	3092	ok	ok	
 3842517529	3093	ok	ok	
@@ -187,9 +188,9 @@ id	rank	original	ours	note
 3844595727	3104	ok	ok	
 3844595727	3104	ok	ok	
 3847673454	3107	ok	ok	
-3847826509	3112	-	-	not downloadable with SteamCMD
+3847826509	3112	ok	ok	
 3843278253	3113	ok	ok	
-3849262108	3116	-	-	not downloadable with SteamCMD
+3849262108	3116	ok	ok	
 3844738560	3117	ok	ok	
 3847787786	3118	ok	ok	
 3840736307	3119	ok	ok	
@@ -209,7 +210,7 @@ id	rank	original	ours	note
 3851185633	3148	ok	ok	
 3851674409	3152	ok	ok	
 3845559490	3153	ok	ok	
-3849280489	3161	-	-	not downloadable with SteamCMD
+3849280489	3161	ok	ok	
 3851641514	3162	ok	ok	
 3844598826	3163	ok	ok	
 3852790476	3168	ok	ok	
@@ -223,7 +224,7 @@ id	rank	original	ours	note
 3847239981	3178	ok	ok	
 3844926008	3179	ok	ok	
 3851654632	3187	ok	ok	
-3850333789	3188	-	-	not downloadable with SteamCMD
+3850333789	3188	ok	ok	
 3845411457	3189	ok	ok	
 3844109126	3190	ok	ok	
 3843965397	3195	ok	ok	
@@ -237,18 +238,18 @@ id	rank	original	ours	note
 3849150928	3204	ok	ok	
 3849141333	3205	ok	ok	
 3846081710	3206	ok	ok	
-3833055007	3207	-	-	not downloadable with SteamCMD
-3844696387	3212	-	-	not downloadable with SteamCMD
+3833055007	3207	ok	ok	
+3844696387	3212	ok	ok	
 3849606003	3214	ok	ok	
 3847861100	3215	ok	ok	
-3849262955	3219	-	-	not downloadable with SteamCMD
+3849262955	3219	ok	ok	
 3851007131	3220	ok	ok	
-3845800475	3221	-	-	not downloadable with SteamCMD
+3845800475	3221	ok	ok	
 3832221792	3222	ok	ok	
 3851414751	3225	ok	ok	
 3849609310	3226	ok	ok	
 3848091379	3227	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); System.IO.FileNotFoundException: Could not load file or assembly "PLib, Version=N.N, Culture=neutral, PublicKeyToken=null" or one of its dependencies @ KMod.DLLLoader.LoadDLLs; null Exception while loading mod aasyu.ONI.AutoDressUp at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ KMod.DLLLoader.LoadDLLs
-3847919620	3228	-	-	not downloadable with SteamCMD
+3847919620	3228	ok	ok	
 3844288377	3229	ok	ok	
 3843445766	3230	ok	ok	
 3851614451	3237	ok	ok	
@@ -266,24 +267,24 @@ id	rank	original	ours	note
 3853070493	3258	ok	ok	
 3852993585	3259	-	-	skipped by the mod gate: 3852993585: onimaxxing flags it: obfuscated
 3851282229	3260	ok	ok	
-3850129780	3261	-	-	not downloadable with SteamCMD
+3850129780	3261	ok	ok	
 3849993136	3262	ok	ok	
 3849835105	3263	ok	ok	
 3846669079	3264	ok	ok	
 3839074987	3265	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); HarmonyLib.HarmonyException: Patching exception in method null ---> System.ArgumentException: Undefined target method for patch method static System.Boolean RevealStarMap.Patches.PropertyTextures_FogOfWar_Patch::Prefix(TextureRegion region, System.IntN xN, System.IntN yN, System.IntN xN, System.IntN yN) @ HarmonyLib.PatchClassProcessor.PatchWithAttributes; null Exception while loading mod liyux.RevealStarMap at RUN/
-3835338778	3271	-	-	not downloadable with SteamCMD
+3835338778	3271	ok	ok	
 3852403668	3273	ok	ok	
-3851711203	3274	-	-	not downloadable with SteamCMD
+3851711203	3274	ok	ok	
 3849608720	3275	ok	ok	
 3848090112	3276	ok	ok	
 3846623352	3277	ok	ok	
 3844586266	3278	ok	ok	
 3835972926	3279	ok	ok	
-3853150019	3290	-	-	not downloadable with SteamCMD
-3849293316	3291	-	-	not downloadable with SteamCMD
+3853150019	3290	-	-	skipped by the mod gate: 3853150019: not reviewed by onimaxxing yet: upload 4175591029990283087 is not analyzed (its current upload is 3324974589166956341)
+3849293316	3291	ok	ok	
 3849033902	3292	ok	ok	
 3839437410	3293	ok	ok	
-3825015210	3294	-	-	not downloadable with SteamCMD
+3825015210	3294	ok	ok	
 3852954982	3295	ok	ok	
 3852276220	3296	ok	ok	
 3852237686	3297	ok	ok	
@@ -298,13 +299,13 @@ id	rank	original	ours	note
 3851017179	3315	ok	ok	
 3850836387	3316	ok	ok	
 3850475423	3317	ok	ok	
-3850120711	3318	-	-	not downloadable with SteamCMD
+3850120711	3318	ok	ok	
 3850101078	3319	ok	ok	
 3849273030	3320	menu	-	the player exits (1) while loading (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ Database.Personalities..ctor; System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.NullReferenceException: Object reference not set to an instance of an object @ ElementAudioFileLoader..ctor
 3849056573	3321	ok	ok	
 3848643851	3322	ok	ok	
 3841110739	3323	ok	ok	
-3801215824	3327	-	-	not downloadable with SteamCMD
+3801215824	3327	ok	ok	
 3845187392	3328	ok	ok	passes its spec in both players on the player of commit 6119e283d, which runs no-save-gc's transpiler after the mod's (its sweep batch logged the mod's "Save confirmation hook not installed" error in ours, whose dialog then ended the player as the scene changed)
 3853020170	3332	ok	ok	
 3852868861	3333	-	-	a translation: installed disabled, as a subscription leaves it; not swept
@@ -321,6 +322,6 @@ id	rank	original	ours	note
 3850609927	3354	ok	ok	
 3845292927	3355	ok	ok	
 3843636886	3356	-	-	a translation: installed disabled, as a subscription leaves it; not swept
-3853181494	3367	-	-	not downloadable with SteamCMD
+3853181494	3367	-	-	removed from the Workshop: not downloadable
 3852242354	3368	ok	ok	
-3846220062	3369	-	-	not downloadable with SteamCMD
+3846220062	3369	ok	ok	
