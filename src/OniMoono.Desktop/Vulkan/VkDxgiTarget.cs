@@ -386,6 +386,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (result == Dxgi.S_OK)
                 {
                     GuardRevision = guardRevision;
+                    if (OniMoono.Engine.PlayerLoop.FrameStats) ReportCamera();
                     return true;
                 }
                 EndMap(); // Stop all native DXGI calls before probing or recovering the shared texture.
@@ -400,6 +401,21 @@ namespace OniMoono.Desktop.Vulkan
             if (Dxgi.Failed(hr)) return Fail($"IDXGIKeyedMutex::ReleaseSync(0) failed ({Dxgi.Hr(hr)})");
             holdsPicture = chain.PresentCopied(interval);
             return holdsPicture;
+        }
+
+        long cameraReported;
+        /// With --frame-stats, every 5 s: the native display thread's pictures, and how many moved
+        /// while the game gave none (a GC or a save holding the game's frame).
+        void ReportCamera()
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (cameraReported == 0) { NativeAsyncCamera.camera_stats(mapDisplay, out _); cameraReported = now; return; }
+            double seconds = (now - cameraReported) / (double)System.Diagnostics.Stopwatch.Frequency;
+            if (seconds < 5) return;
+            cameraReported = now;
+            NativeAsyncCamera.camera_stats(mapDisplay, out var s);
+            EngineLog.Engine($"async camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
+                $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
         }
 
         int HandOverCamera(in NativeAsyncCamera.Frame frame, VkFence fence)

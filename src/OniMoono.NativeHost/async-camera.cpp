@@ -178,6 +178,10 @@ struct Camera
     Pose current{};
     int heldButton{};
     bool dirty{}, first = true, active{};
+    // Diagnostics (camera_stats), under gpu: pictures presented, those whose pose moved, and
+    // the longest wait between two handovers with the moved pictures presented during it.
+    long long presents{}, moved{}, movedSinceHandover{}, movedInLongestGap{};
+    double lastHandover{}, longestGap{};
 
     ~Camera()
     {
@@ -245,6 +249,14 @@ struct Camera
     HRESULT handover(ID3D11Texture2D *shared, IDXGIKeyedMutex *key, DWORD timeout, const Frame &next)
     {
         std::lock_guard lock(gpu);
+        double now = seconds();
+        if (lastHandover && now - lastHandover > longestGap)
+        {
+            longestGap = now - lastHandover;
+            movedInLongestGap = movedSinceHandover;
+        }
+        lastHandover = now;
+        movedSinceHandover = 0;
         HRESULT hr = key->AcquireSync(1, timeout);
         if (hr != S_OK)
             return hr;
@@ -728,6 +740,12 @@ struct Camera
             return false;
         if (presented != S_OK) return true;
         queued = true;
+        presents++;
+        if (next.x != current.x || next.y != current.y || next.size != current.size)
+        {
+            moved++;
+            movedSinceHandover++;
+        }
         lastDisplayTick = tick;
         pointerDelta = delta;
         dirty = false;
@@ -867,6 +885,20 @@ ENTRY void camera_stop(Camera *c)
     delete c;
     std::lock_guard lock(viewLock);
     displayed.generation = -1;
+}
+struct Stats
+{
+    long long presents, moved, movedInLongestGap;
+    double longestGap;
+};
+// Since the last call: pictures presented, those that moved, and the longest wait between
+// game pictures (handovers) with the moved pictures presented while it lasted.
+ENTRY void camera_stats(Camera *c, Stats *out)
+{
+    std::lock_guard lock(c->gpu);
+    *out = {c->presents, c->moved, c->movedInLongestGap, c->longestGap};
+    c->presents = c->moved = c->movedInLongestGap = 0;
+    c->longestGap = 0;
 }
 ENTRY void camera_read(View *out)
 {

@@ -39,6 +39,13 @@ namespace OniMoono.Desktop.Vulkan
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_handover(IntPtr instance, void* texture, void* keyedMutex, uint timeout, in Frame frame);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stop(IntPtr instance);
         [NotNative(CameraAbi), DllImport(Library)] static extern void camera_read(out View view);
+        [NotNative("Moono camera C API, diagnostics"), StructLayout(LayoutKind.Sequential)]
+        internal struct Stats
+        {
+            public long Presents, Moved, MovedInLongestGap;
+            public double LongestGap;
+        }
+        [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stats(IntPtr instance, out Stats stats);
 
         public static IntPtr Start(IntPtr window, void* device, void* chain, IntPtr latencyWaitable)
         {
