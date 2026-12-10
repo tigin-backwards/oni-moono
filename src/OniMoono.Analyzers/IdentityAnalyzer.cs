@@ -19,7 +19,7 @@ namespace OniMoono.Analyzers
     ///   These rules apply wherever a record is visible. The records of assets (textures,
     ///   meshes, shaders…) stay records and are not checked.
     /// - **Facades**: UnityEngine.Object and the types derived from it, whose `==`, `!=` and
-    ///   Equals are Unity's (a destroyed object equals null and every other destroyed object). In
+    ///   Equals are Unity's (a destroyed object equals null, and of objects only itself). In
     ///   the engine's own code those are written out: `is null` or ReferenceEquals for identity,
     ///   the bool conversion (`!obj`, `if (obj)`) for liveness. The engine's own code is the
     ///   OniMoono namespaces of the engine and its desktop platform, and in the engine the

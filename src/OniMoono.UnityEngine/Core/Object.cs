@@ -213,6 +213,8 @@ namespace UnityEngine
 
         public EntityId GetEntityId() => Alive ? EntityId.From(m_EngineInstanceId) : EntityId.None;
 
+        /// The reference's hash, alive or not, as measured in the original player (UnityProbe's
+        /// objequality: not the instance id); equal objects are the same object.
         public override int GetHashCode() => base.GetHashCode();
 
         /// A component's name is its GameObject's name.
@@ -257,27 +259,33 @@ namespace UnityEngine
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         static bool IsAlive(Object o) => (object)o != null && Volatile.Read(ref o.m_CachedPtr) != IntPtr.Zero;
 
-        /// Unity's equality: a destroyed object, or one without a native object, counts as null,
-        /// so it equals null and any other such object; live objects are equal only to themselves.
+        /// Unity's equality, as measured in the original player (UnityProbe's objequality,
+        /// ObjectEqualityTests): an object equals C# null when it is not alive (destroyed, or
+        /// never given a native object); two objects are equal only when they are the same object,
+        /// alive or not. Two different destroyed objects are not equal, nor are two objects that
+        /// never had a native object. A Destroy()ed object stays alive until the Destroy is carried
+        /// out.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        static bool SameOrBothNull(Object x, Object y)
+        static bool SameObject(Object x, Object y)
         {
-            bool xAlive = IsAlive(x), yAlive = IsAlive(y);
-            if (xAlive && yAlive) return ReferenceEquals(x, y);
-            return !xAlive && !yAlive;
+            // `y` is a constant null at most call sites (`go != null`): this folds to the
+            // liveness read alone.
+            if ((object)y == null) return !IsAlive(x);
+            if ((object)x == null) return Volatile.Read(ref y.m_CachedPtr) == IntPtr.Zero;
+            return ReferenceEquals(x, y);
         }
 
         public override bool Equals(object other)
         {
-            if (other is Object o) return SameOrBothNull(this, o);
+            if (other is Object o) return SameObject(this, o);
             // Unity: comparing to anything that isn't a UnityEngine.Object is false, except null.
             return other == null && !IsAlive(this);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool operator ==(Object x, Object y) => SameOrBothNull(x, y);
+        public static bool operator ==(Object x, Object y) => SameObject(x, y);
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static bool operator !=(Object x, Object y) => !SameOrBothNull(x, y);
+        public static bool operator !=(Object x, Object y) => !SameObject(x, y);
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static implicit operator bool(Object exists) => IsAlive(exists);
 

@@ -5,15 +5,17 @@ using Xunit;
 namespace OniMoono.Tests
 {
     /// The fast-save-roots game tweak's search (src/OniMoono.GameTweaks/SaveRootsCore.cs): for a
-    /// live item it finds List.IndexOf's index, whose Equals is UnityEngine.Object's (two live
-    /// objects are equal only when the same; two destroyed ones are equal), without that Equals.
+    /// live item it finds List.IndexOf's index, whose Equals is UnityEngine.Object's (two objects
+    /// are equal only when they are the same, alive or destroyed), without that
+    /// Equals.
     public class SaveRootsTests
     {
-        /// Stands in for a UnityEngine.Object: Equals as Object.Equals (SameOrBothNull).
+        /// Stands in for a UnityEngine.Object: Equals as Object.Equals (only the same object,
+        /// destroyed or not; Destroyed changes nothing between two of them).
         sealed class Root
         {
             public bool Destroyed;
-            public override bool Equals(object other) => other is Root o && (!Destroyed && !o.Destroyed ? ReferenceEquals(this, o) : Destroyed && o.Destroyed);
+            public override bool Equals(object other) => ReferenceEquals(this, other);
             public override int GetHashCode() => 0;
         }
 
@@ -54,15 +56,15 @@ namespace OniMoono.Tests
             Assert.Equal(-1, SaveRootsCore.IndexOfSame(new List<Root>(), other));
         }
 
-        /// Why the tweak leaves a destroyed root to the game: List.IndexOf's Equals then matches the
-        /// first destroyed root, which a reference test does not.
+        /// A destroyed root matches only itself, as in Unity: List.IndexOf finds it where a
+        /// reference test does, not at the first destroyed root.
         [Fact]
-        public void ADestroyedRootIsWhereTheTwoDiffer()
+        public void ADestroyedRootIsFoundWhereItIs()
         {
             var list = Roots(5);
             list[1].Destroyed = true;
             list[3].Destroyed = true;
-            Assert.Equal(1, list.IndexOf(list[3]));
+            Assert.Equal(3, list.IndexOf(list[3]));
             Assert.Equal(3, SaveRootsCore.IndexOfSame(list, list[3]));
         }
 

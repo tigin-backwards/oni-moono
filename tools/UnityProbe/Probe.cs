@@ -457,6 +457,11 @@ namespace SemanticsProbe
                 go.AddComponent<RebuildDirty>();
                 return;
             }
+            if (System.Environment.GetEnvironmentVariable("PROBE_SCENARIO") == "objequality")
+            {
+                go.AddComponent<ObjectEquality>();
+                return;
+            }
             if (System.Environment.GetEnvironmentVariable("PROBE_SCENARIO") == "startpassdestroy")
             {
                 go.AddComponent<StartPassDestroy>();

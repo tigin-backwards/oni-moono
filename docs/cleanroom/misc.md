@@ -267,7 +267,8 @@ the velocity is 0.
 - **`Core/Object.cs`, `CompareBaseObjects`:** `UnityEngine.Object` equality, as documented:
   - Two references are equal when they are the same object.
   - A destroyed object, or one with no native object, equals null.
-  - Two destroyed objects are equal to each other only as null.
+  - Two destroyed objects are equal only when they are the same object; GetHashCode is the
+    reference's (measured: UnityProbe's `objequality`, `ObjectEqualityTests`).
 
   Rename the helper. Behavior must not change; the existing tests cover it.
 - **`Math/Quaternion.cs`:**

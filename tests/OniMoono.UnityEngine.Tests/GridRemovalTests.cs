@@ -11,11 +11,12 @@ namespace OniMoono.Tests
     /// UnityEngine.Object's), without that Equals.
     public class GridRemovalTests
     {
-        /// Stands in for a UnityEngine.Object: Equals as Object.Equals (SameOrBothNull).
+        /// Stands in for a UnityEngine.Object: Equals as Object.Equals (only the same object,
+        /// destroyed or not; Destroyed changes nothing between two of them).
         sealed class Item
         {
             public bool Destroyed;
-            public override bool Equals(object other) => other is Item o && (!Destroyed && !o.Destroyed ? ReferenceEquals(this, o) : Destroyed && o.Destroyed);
+            public override bool Equals(object other) => ReferenceEquals(this, other);
             public override int GetHashCode() => 0;
         }
 
