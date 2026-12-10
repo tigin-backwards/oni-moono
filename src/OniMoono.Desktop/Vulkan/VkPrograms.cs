@@ -145,7 +145,15 @@ namespace OniMoono.Desktop.Vulkan
         /// their programs.
         readonly List<VkDescriptorPool> uniformPools = new();
 
-        /// The program's set 1 naming a uniform stream buffer (made on first use).
+        /// Asked for room in video memory before a pool is made without it (VkDevice's eviction).
+        public Action Relieve;
+
+        /// Pools not made: no room on a driver that aborts without it (diagnostics).
+        public int RefusedPools;
+
+        /// The program's set 1 naming a uniform stream buffer (made on first use); a null set
+        /// when every pool is full and a new one is not made: no room in video memory on a
+        /// driver whose vkCreateDescriptorPool aborts then (VkContext.PoolsAbortWithoutRoom).
         public VkDescriptorSet UniformSet(VkProgram p, VkBuffer buffer)
         {
             if (p.UniformSets.TryGetValue(buffer.VkHandle, out var known)) return known.Set;
@@ -156,6 +164,15 @@ namespace OniMoono.Desktop.Vulkan
             {
                 if (full)
                 {
+                    if (vk.PoolsAbortWithoutRoom && !vk.DeviceLocalRoom())
+                    {
+                        Relieve?.Invoke();
+                        if (!vk.DeviceLocalRoom())
+                        {
+                            RefusedPools++;
+                            return default;
+                        }
+                    }
                     var size = new VkDescriptorPoolSize { Type = VkDescriptorType.UniformBufferDynamic, DescriptorCount = 8192 };
                     uniformPools.Add(vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo
                     {

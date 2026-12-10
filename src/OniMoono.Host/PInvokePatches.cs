@@ -20,6 +20,13 @@ namespace OniMoono.Host
     /// target directly and never reach the detour: the prefix is skipped and a missing export
     /// throws. The host marks a P/Invoke it prepares for a patch as needing marshaling, so code
     /// compiled later calls its entry, as MonoMod marks other patched methods not to be inlined.
+    ///
+    /// The host installs this with its first patches. MonoMod's Detour.CreateDetour, which calls
+    /// PlatformTriple.Compile, tiers up after some 60 detours, and its tier-1 code may inline
+    /// Compile (seen on .NET 10.0.13): a finalizer added to Compile after that is never reached
+    /// from there, and the patch of a P/Invoke whose export is missing throws. Installed first,
+    /// Compile is marked not to be inlined (as Harmony marks the methods it patches) before
+    /// CreateDetour's tier-up.
     internal static class PInvokePatches
     {
         // CoreCLR 10's PInvokeMethodDesc (src/coreclr/vm/method.hpp), after the MethodDesc:

@@ -37,6 +37,22 @@ the game's build.
 - **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
+- **System's folders.** Under System's rows, each folder with its path and Open (the system's
+  file manager). A folder that doesn't exist is left out.
+  - Saves: where the game puts a new colony. That is `cloud_save_files/STEAM_ID` while the
+    game's Default to cloud saves is on (`SavesDefaultToCloud` in `kplayerprefs.yaml`), else
+    `save_files`.
+  - Mods: the game's `mods` folder.
+  - Logs and crash reports: the folder of `Player.log`, where crash reports and dumps are
+    written too.
+  - Moono settings: the `oni-moono` folder with `settings.json`, `mods-installed.json` and
+    `launcher.log`.
+  - Game files: the game's install folder.
+  - Moono: the `oni-moono` folder with Moono's installed versions (`%LOCALAPPDATA%`,
+    `~/.local/share` or `~/Library/Application Support`, or the running install's).
+
+  While Hide personal paths in the log is on (the default), paths show as `Player.log` writes
+  them: the home folder as `%USERPROFILE%` or `~`, a Steam ID as `<steam id>`.
 
 Changes apply when you press Play.
 
@@ -53,6 +69,49 @@ sandbox's broker takes them: the subscribed items, their state and download prog
 page details (title, description, preview), and the updates ("Mod updates" below).
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
+
+- **Subscriptions:** the list is `mods.json`'s mods with Steam's subscribed items
+  (GetSubscribedItems). An item subscribed but not in `mods.json` yet shows with its check box
+  disabled, and while Steam downloads it its row shows the download's progress. With Update
+  before Play on (the sync below) the launcher adds it once Steam has installed it, and Play
+  waits for those downloads (with its Play without updating); off, the game adds it, off, on its
+  next start. A mod unsubscribed while the launcher is open leaves the list. Changes made while
+  the launcher is open, in a browser or in Steam, show without a restart: Steam's subscribed, unsubscribed and item-installed
+  callbacks (1321, 1322, 3405) read the list again once they stop for 0.5 s (a collection sends
+  one an item; at most 3 s after the first), and the new items' page details (title, preview)
+  are asked for together, without Check for updates' once-a-minute limit. Should Steam not send
+  them, the window taking the focus (SDL's focus-gained event, on Windows, Linux and macOS)
+  reads the subscribed items again and the list when they changed. The launcher listens; it
+  never subscribes or unsubscribes.
+
+- **Sync (Update before Play on):** the setting is the player's "the launcher updates my
+  mods", so with it on the launcher also does the game's start-up sync of its Workshop mods
+  itself, from what Steam already has on disk, so the game finds nothing to do and never asks
+  for a restart. It runs when Steam's items or their details are read again, when the setting
+  is turned on, and before Play; never while the game runs, nor for a mod an update is busy
+  with; one log line a change. It decides as the game does (KMod.Steam.UpdateMods,
+  KMod.Manager.Subscribe, Unsubscribe and LoadModDBAndInitialize, build 766861):
+  - subscribed, no entry: once Steam has installed it, Steam's copy is copied whole to
+    `mods/Steam/ID` as KMod.Mod.Install does, and an entry added at the list's end, off, in the
+    shape the game writes (`label` with the platform, ID, the upload's `rtimeUpdated` as
+    `version` and the mod's title; `status` 1, Installed; `enabled`, `enabledForDlc`,
+    `crash_count`, `reinstall_path`). The row is then a normal one: turning it on only sets
+    its `enabledForDlc`, as the game's Mods screen does.
+  - an entry whose `label.version` isn't the upload's, whose kinds of content (ModArchive's
+    port of the game's scan: DLLs, strings, translations, animations, layerable files) differ
+    from Steam's copy's, or whose status is NotInstalled, ReinstallPending or CannotInstall:
+    Steam's copy copied over it (the update's install, which keeps the mod's config files),
+    `label.version` the upload's, Installed; on or off as it was. UninstallPending: the same,
+    turned off (the game uninstalls it, then adds it anew, off).
+  - an entry no subscribed item matches: what KMod.Manager.Unsubscribe does, `mods/Steam/ID`
+    deleted and the entry removed; when the folder can't be deleted, UninstallPending and off.
+  - Local and Dev mods, and Corrupted entries: nothing.
+
+  Steam's copy is used only when Steam says it is installed, not downloading or out of date,
+  and its install is the upload the details name, so a version and its files never disagree;
+  newer uploads stay with Update. A roll back keeps `label.version` and the kinds of content
+  (Roll back refuses another kind), so the game keeps it and so does the sync. With Update
+  before Play off the launcher writes none of this and leaves it all to the game.
 
 - **Update available:** the game's copy (`mods.json`'s `label.version`, the upload time of the
   copy the game unpacked) is older than the Workshop's upload; for a mod without that, Steam's
@@ -144,12 +203,18 @@ knew. The log has each check's query count and time.
    so the upload, Steam's copy and the game's agree and the game's start-up sync has nothing to
    copy or download again.
 5. **The game's copy,** from Steam's install or the download, as the game installs one
-   (KMod.Mod.Install): `mods/Steam/ID` replaced whole (the game deletes it, config files
-   included, on its own reinstall), made beside the old one and swapped in, with `mods.json`'s
-   `label.version` the upload's time, `status` Installed and no `reinstall_path`. The game's
-   next start then finds its copy current (KMod.Manager.Subscribe compares `label.version`)
-   and keeps it. Only while the original game isn't running: otherwise the row says Installs
+   (KMod.Mod.Install): `mods/Steam/ID` replaced, made beside the old one and swapped in,
+   with `mods.json`'s `label.version` the upload's time, `status` Installed and no
+   `reinstall_path`. The game's next start then finds its copy current
+   (KMod.Manager.Subscribe compares `label.version`) and keeps it. Only while the original game isn't running: otherwise the row says Installs
    when the game closes and the launcher installs it then.
+
+   The game deletes a mod's config files when it reinstalls one; the launcher keeps them, as
+   GitHub updates do: files only the old folder has go into the new copy, and the upload's own
+   files win. Code (`.dll`), content folders, `archived_versions` and `mod.yaml`/`mod_info.yaml`
+   are never kept. If a kept file would change the kinds of content the game finds (so the game
+   would reinstall the mod at its start), none are kept and the log says why. A failed install
+   leaves the old folder as it was.
 
 After each install the launcher records it in `oni-moono/mods-installed.json`, beside
 `settings.json`. The record holds the upload's file handle and time, and a SHA-256 of its content (each
@@ -175,7 +240,124 @@ updates (Steam is offline)"), with Retry, which has the keyboard's focus (Enter 
 Play without updating; the game starts only when the updates succeed or the player chooses.
 Pressed before the first check of the Workshop has answered, Play waits for it ("Checking for
 updates…", with Play without updating), so an early Play or Enter doesn't skip the updates.
-Local and dev mods are never touched.
+Local and dev mods are never touched by Update before Play; a local mod from GitHub updates when
+its Update is pressed (next section). A Workshop mod rolled back to a kept copy is left out of
+Update before Play: its row says Update available, and its Update (or Update all) is the
+player's.
+
+## Local mods from GitHub
+
+Many mods are also released on GitHub, and some only there. A local mod (`mods/Local`; never
+`mods/Dev`, and never another loader's folder such as `mods/SideLoaded`) can name where its
+updates come from, and the launcher then offers them. Updates are manual: the row says Update
+available, and nothing is installed until Update is pressed. There is no auto-update and no
+pinning, and these mods are not part of Update before Play.
+
+- **An update manifest.** A mod's `LauncherMetadata.json` names one, in either of the two formats
+  in use: the flat one (`UpdateIndexName`, `UpdateIndexURL`, `RepoURL`, `Author`) and the
+  nested one of ONI-ModLauncher (`ModStaticId`, `Authors`, `Updates.UpdateIndexUrl`). The
+  manifest lists `mods` with `staticID`, `version`, `minimumSupportedBuild`, `modName` and
+  `downloadURL`; it is read leniently (a trailing comma, as published, is fine). The mod's
+  entry is the one with its `mod.yaml` static ID; a copy whose ID the manifest doesn't list is
+  offered nothing. An entry without a download on GitHub shows its version only.
+- **Plain GitHub releases.** A mod added from a GitHub link records the repository, the zip's
+  name with its version and build numbers left out (`SurvivalNotRequired_1.2.6.zip` matches
+  `SurvivalNotRequired_1.2.7.zip`), its static ID, its folder in the zip and the release.
+  The update is the newest release (not a pre-release) with a zip of that name, but only once
+  the zip is opened and holds a mod with the same static ID; a zip of that name without it is
+  skipped. When no recent release has the zip, the row says Lost on GitHub. Nothing is guessed.
+
+Versions are free-form: the launcher compares them for difference only, and the newer one is the
+later release. A version whose `minimumSupportedBuild` is above the game's build is skipped, and
+the panel says which build it needs.
+
+**What it asks.** api.github.com answers 60 requests an hour without an account, so it is asked
+only on Check for updates (once a minute at most) and when adding a mod, with the last answer's
+ETag (`If-None-Match`; a 304 isn't counted). The answers are kept in
+`oni-moono/github/`, the last check's findings in `oni-moono/github-updates.json`, so a row
+says Update available across launches without asking again. When the limit is used up the page
+says until when; when GitHub can't be reached it says so, and the panel links to the release
+page and copies the download link, as the Moono updater does.
+
+**Integrity.** Every downloaded file, zip or manifest, must match the SHA-256 the API lists for
+its release asset (`"digest": "sha256:…"`); a file without one isn't fetched, and a mismatch is
+rejected with a plain error. A manifest hosted elsewhere can't be checked: its versions show, its
+downloads aren't offered.
+
+**Mirrors.** For places where github.com downloads are slow or blocked, System's Download through
+takes a mirror's address, a proxy that takes the github.com link after it
+(`https://mirror.example/https://github.com/…`). Only the files' bytes go through it: the
+release list and each file's SHA-256 still come from api.github.com, so a mirror can't swap a
+file. A pasted mirror link in Add mod (a prefix proxy embedding the github.com link, or a host
+mirror keeping GitHub's path) resolves back to the repository, and the github.com repository is
+what is stored.
+
+**Zips.** A mod's folder is the one holding `mod.yaml` (else `mod_info.yaml`) closest to the
+zip's top: files at the top, one top folder, or a bundle of several (listed, to pick one or
+more); `archived_versions/` is not a mod. The static ID is `mod.yaml`'s `staticID`, else the
+game's `<folder>.Local`, so such a mod keeps its folder's name. Version and
+`minimumSupportedBuild` come from `mod_info.yaml`. Zips and folders are untrusted: a path
+outside the mod's folder, an absolute path, a link, a repeated entry, more than 50,000 files,
+2 GB unpacked or a zip over 512 MB is refused, and nothing in them is run. .NET reads Deflate64
+(SurvivalNotRequired 1.2.6's zip uses it). .rar, .7z, .tar.gz and source-only releases aren't
+supported.
+
+**Installing.** The update is unpacked beside the mod's folder and swapped in, as the game
+installs a mod. Files only the current folder has (a mod's config, its settings folder) are
+carried over; old code (`.dll`), content folders (`anim`, `strings`, `worldgen`…),
+`archived_versions` and `mod.yaml`/`mod_info.yaml` are not. Workshop updates and the sync keep
+a mod's config files the same way. Only while the game isn't running.
+
+**Security analysis.** A GitHub mod's says Not reviewed: GitHub uploads are not reviewed by
+onimaxxing. When its DLLs are a reviewed Workshop upload's (same static ID, Compare files), the
+review shows, as for any local mod.
+
+## Kept versions and roll back
+
+When the launcher replaces a mod (a GitHub update, a Workshop update it installs, a roll back),
+it first keeps the replaced copy as a zip in `oni-moono/mod-versions/<Local|Steam>/<mod>/<content
+hash>.zip`, beside `settings.json` and outside `mods/`, so the game never loads it. The last three
+per mod are kept; older ones are deleted. Each install is recorded in
+`oni-moono/mods-installed.json` (its `installed` object, beside the Workshop records): version,
+date, the build it needs, where it came from (Workshop, GitHub, a file) and the kept copies.
+
+The panel's Versions lists the installed copy, then the kept ones, each with Roll back. Roll back
+asks "Roll back to 1.5.2?" (Cancel, Roll back), keeps the current copy, swaps the kept one in as
+an update is, and carries over the current folder's own files. The row then offers the newer
+version again: nothing is pinned.
+
+A Workshop mod's roll back must survive the game's start-up sync. KMod.Manager.Subscribe
+reinstalls a mod from Steam when its `label.version` (the upload's time) or its
+`available_content` differs from the installed one. `available_content` isn't saved: the game
+scans the installed folder for it (DLLs, strings, translations, animations, layerable files).
+So the launcher leaves `label.version` as it is and refuses a roll back whose kept copy has other
+kinds of content than the current upload ("it has other kinds of content than the Workshop's
+upload…"); a kept copy of the same kinds stays. The record marks it rolled back, so its row says
+Update available even though `label.version` is current.
+
+## Adding a mod
+
+Add mod, beside Check for updates, opens a panel in the side panel's place:
+
+- **From a file:** a mod's zip or folder, chosen with the system's picker (a zip, or a folder's
+  `mod.yaml`) or dropped on the window.
+- **From GitHub:** a release or repository link. A release with an update manifest lists its
+  mods, with a search; otherwise the release's zips (a repository link: its recent releases'
+  zips). Picking one downloads it (checked against its SHA-256) and opens it.
+
+Before Install the panel shows the version, the game build it needs (an older game can't install
+it), where it goes (`mods/Local/<static ID, else the zip's folder>`) and its security analysis:
+Not reviewed for GitHub uploads; a file whose static ID is a Workshop mod's offers Compare
+files. Install writes the folder and a `mods.json` entry as the game's KMod.Local makes one
+(`label.version`: Mono's hash of the folder's name), off: turn it on in the list. Only while
+the game isn't running. A folder that holds another mod is refused.
+
+**The same static ID twice.** The game never compares static IDs: it loads both mods, each
+with that ID as its Harmony ID, so their patches would run twice. The panel warns, naming the
+installed mod, and the new one is installed off.
+
+The panel ends with "Only use mods from authors you trust." and, while the sandbox is off, a
+line about it with a link to the Sandbox page.
 
 ## Keyboard, pointer and contrast
 
@@ -258,7 +440,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - The Mods page lists the local mods (`mods/Local`, `mods/Dev`, often Workshop mods copied by
   hand) with their own preview (`preview.png`, else a tile) and their `mod.yaml` description.
   Update, Update all, Check for updates, Update before Play, the Out of date filter, the
-  Workshop page and the release notes are left out.
+  Workshop page and the release notes are left out, except for local mods from GitHub, whose
+  Check for updates and Update work without Steam.
 - **Security analysis.** onimaxxing's public catalog names each Workshop mod's static ID, but
   not its files. A local mod whose `mod.yaml` static ID is a Workshop mod's offers Compare
   files: the launcher then reads onimaxxing's review of that mod (its `index.json` and the
@@ -341,7 +524,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
   Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
-  then the pages and the Load picker in German, Japanese and Russian, chosen in
+  then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
+  copy back); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
   Each launcher run ends after 120 s (a FAIL naming its log), and each run's `launcher.log` is
   kept in `OUT/logs/`; the macOS workflow uploads them with the captures.
@@ -355,7 +539,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
-  `type:`, `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
+  `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
   whether it has), `has:` (`*END` in place of an id: the widget whose id ends so),
   `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
@@ -363,7 +547,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
   the theme; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
-  previews or notes; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
+  previews or notes and never asks GitHub; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
 - `ONI_LAUNCHER_TRACE=1` logs a line per frame: what woke it (an event or the wait's timeout)
   and after how long, the events taken, the frame's build and present in ms, the bytes
   allocated, the texts shaped (a page's first frame shapes its own), and the time from the
@@ -371,7 +555,10 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - Test runs (`ONI_HOST_NO_DIALOG=1`) show no launcher unless `--launcher on` asks.
 - The unit tests: `LauncherTests` (the decision, the settings, the policy, the block log, the
   mods list, the catalog), `ModUpdatesTests` (each update path against a made-up Steam, the
-  details' batches and backoff), `LauncherUiTests` (the pointer and look per state, the hit
+  details' batches and backoff), `ModSourcesTests` (both `LauncherMetadata.json` formats, the
+  manifest with its trailing comma, links and mirrors, asset names, zip layouts and refused
+  paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
+  `LauncherUiTests` (the pointer and look per state, the hit
   targets, the palette's contrast).
 
 ## Not done yet

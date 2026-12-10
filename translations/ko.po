@@ -2054,6 +2054,34 @@ msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"
 msgstr "알 수 없음"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDERS"
+msgid "Folders"
+msgstr "폴더"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SAVES"
+msgid "Saves"
+msgstr "저장 파일"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_LOGS"
+msgid "Logs and crash reports"
+msgstr "로그 및 충돌 보고서"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SETTINGS"
+msgid "Moono settings"
+msgstr "Moono 설정"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_GAME"
+msgid "Game files"
+msgstr "게임 파일"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN"
+msgid "Open"
+msgstr "열기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_NAMED"
+msgid "Open {0}"
+msgstr "{0} 열기"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
 msgid "All releases on GitHub"
 msgstr "GitHub의 모든 릴리스"
@@ -2145,6 +2173,270 @@ msgstr "꺼진 DLC가 필요함"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "기본 게임 콜로니(Spaced Out 켜짐)"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_MOD"
+msgid "Add mod"
+msgstr "모드 추가"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP_GITHUB"
+msgid "Ask the Steam Workshop and GitHub for new versions of your mods"
+msgstr "Steam 창작마당과 GitHub에 모드의 새 버전을 물어봅니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_CHECK_FAILED"
+msgid "Couldn't check GitHub: {0}"
+msgstr "GitHub를 확인할 수 없음: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB_META"
+msgid "GitHub"
+msgstr "GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOST"
+msgid "Lost on GitHub"
+msgstr "GitHub에서 사라짐"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_ROLLED_BACK"
+msgid "Rolled back"
+msgstr "롤백됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION"
+msgid "Version"
+msgstr "버전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_INSTALLED"
+msgid "Installed"
+msgstr "설치됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_GITHUB"
+msgid "On GitHub"
+msgstr "GitHub 버전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_CHECKED"
+msgid "Not checked yet"
+msgstr "아직 확인 안 함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_TO"
+msgid "Update to {0}"
+msgstr "{0}(으)로 업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_ONLY_LINE"
+msgid "Only the version is listed: its download isn't offered here."
+msgstr "버전만 나와 있습니다. 여기서는 다운로드를 제공하지 않습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_LOST"
+msgid "None of its repository's recent releases has a zip with its name."
+msgstr "저장소의 최근 릴리스 중 이 이름의 zip이 있는 릴리스가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TOO_NEW"
+msgid "Needs game build {0} or later; this game is build {1}."
+msgstr "게임 빌드 {0} 이상이 필요합니다. 이 게임은 빌드 {1}입니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_PAGE"
+msgid "Release page"
+msgstr "릴리스 페이지"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
+msgid "Copy download link"
+msgstr "다운로드 링크 복사"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
+msgid "Download link copied"
+msgstr "다운로드 링크를 복사함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "버전 목록"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
+msgid "Installed {0}"
+msgstr "{0}에 설치됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK"
+msgid "Roll back"
+msgstr "롤백"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_TO"
+msgid "Roll back to {0}"
+msgstr "{0}(으)로 롤백"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_QUESTION"
+msgid "Roll back to {0}?"
+msgstr "{0}(으)로 롤백할까요?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_ROLL_BACK"
+msgid "Couldn't roll back: {0}"
+msgstr "롤백할 수 없음: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_COPY_GONE"
+msgid "the kept copy is missing"
+msgstr "보관한 사본이 없음"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_CONTENT_DIFFERS"
+msgid "it has other kinds of content than the Workshop's upload, so the game would replace it at its next start"
+msgstr "창작마당 업로드와 다른 종류의 콘텐츠가 있어 다음 시작 시 게임이 이를 교체함"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_MOD_IN_ZIP"
+msgid "the release doesn't hold this mod (static ID {0})"
+msgstr "릴리스에 이 모드가 없음(정적 ID {0})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_REVIEWED"
+msgid "GitHub uploads are not reviewed by onimaxxing."
+msgstr "GitHub 업로드는 onimaxxing이 검토하지 않습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_LOCAL_TITLE"
+msgid "Add a local mod"
+msgstr "로컬 모드 추가"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_GITHUB_TITLE"
+msgid "Add a mod from GitHub"
+msgstr "GitHub에서 모드 추가"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE"
+msgid "From a file"
+msgstr "파일에서"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE_TEXT"
+msgid "A mod's zip or folder, such as one in Downloads. You can also drop it on this window."
+msgstr "다운로드 폴더 등에 있는 모드의 zip 또는 폴더입니다. 이 창에 끌어다 놓아도 됩니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHOOSE_FILE"
+msgid "Choose zip or folder"
+msgstr "zip 또는 폴더 선택"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PICKER_FILTER"
+msgid "Mod zip or mod.yaml"
+msgstr "모드 zip 또는 mod.yaml"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_PICKER"
+msgid "No file picker here: drop the zip or folder on this window."
+msgstr "파일 선택기가 없습니다. zip이나 폴더를 이 창에 끌어다 놓으세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB"
+msgid "From GitHub"
+msgstr "GitHub에서"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK"
+msgid "Release link"
+msgstr "릴리스 링크"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK_PLACEHOLDER"
+msgid "github.com/owner/repo/releases"
+msgstr "github.com/owner/repo/releases"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FIND_MODS"
+msgid "Find mods"
+msgstr "모드 찾기"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_MODS"
+msgid "Finding mods…"
+msgstr "모드를 찾는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_BY"
+msgid "Mods by {0} · {1} mods"
+msgstr "{0}의 모드 · {1}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ZIPS_IN"
+msgid "{0} zips in {1}'s releases"
+msgstr "{1} 릴리스의 zip {0}개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPENING"
+msgid "Opening…"
+msgstr "여는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_GAME_BUILD"
+msgid "Needs game build"
+msgstr "필요한 게임 빌드"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OR_LATER"
+msgid "{0} or later"
+msgstr "{0} 이상"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLS_TO"
+msgid "Installs to"
+msgstr "설치 위치"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALL"
+msgid "Install"
+msgstr "설치"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_INTO"
+msgid "Installed into {0}. Turn it on in the list."
+msgstr "{0}에 설치했습니다. 목록에서 켜세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DUPLICATE_ID"
+msgid "{0} has the same static ID, and the game loads both. This one is installed off: turn on only one of them."
+msgstr "{0}와(과) 정적 ID가 같아 게임이 둘 다 불러옵니다. 이 모드는 꺼진 상태로 설치했습니다. 둘 중 하나만 켜세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_TAKEN"
+msgid "{0} holds another mod."
+msgstr "{0}에 다른 모드가 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_GITHUB_LINK"
+msgid "That isn't a link to a GitHub repository or release."
+msgstr "GitHub 저장소나 릴리스 링크가 아닙니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_ZIPS"
+msgid "No zips in its recent releases."
+msgstr "최근 릴리스에 zip이 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_DOWNLOAD"
+msgid "Its list gives no download on GitHub for this mod."
+msgstr "목록에 이 모드의 GitHub 다운로드가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_MOD_IN_ZIP"
+msgid "No mod in it: no mod.yaml or mod_info.yaml."
+msgstr "모드가 없습니다. mod.yaml이나 mod_info.yaml이 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_MOD_ZIP"
+msgid "Couldn't read it: {0}"
+msgstr "읽을 수 없음: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again later."
+msgstr "GitHub의 시간당 60회 확인 한도를 다 썼습니다. 나중에 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT_UNTIL"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again after {0}."
+msgstr "GitHub의 시간당 60회 확인 한도를 다 썼습니다. {0} 이후에 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub."
+msgstr "GitHub에 연결할 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_FOUND"
+msgid "GitHub has no such repository or release."
+msgstr "GitHub에 그런 저장소나 릴리스가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HASH_MISMATCH"
+msgid "The download doesn't match GitHub's SHA-256, so it was rejected."
+msgstr "다운로드한 파일이 GitHub의 SHA-256과 일치하지 않아 거부했습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST"
+msgid "Only use mods from authors you trust."
+msgstr "신뢰하는 제작자의 모드만 사용하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST_SANDBOX"
+msgid "For peace of mind, enable the security sandbox to prevent malicious mods from stealing your info or damaging your systems."
+msgstr "안심하고 쓰려면 보안 샌드박스를 켜서 악성 모드가 정보를 훔치거나 시스템을 손상하지 못하게 하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_SETTINGS"
+msgid "Sandbox settings"
+msgstr "샌드박스 설정"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH"
+msgid "Download through"
+msgstr "다운로드 경유"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_LINE"
+msgid "A mirror for local mods' GitHub downloads, which takes the github.com link after its address. The release list and each file's SHA-256 still come from api.github.com."
+msgstr "로컬 모드의 GitHub 다운로드용 미러로, 주소 뒤에 github.com 링크를 붙여 받습니다. 릴리스 목록과 각 파일의 SHA-256은 계속 api.github.com에서 가져옵니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_PLACEHOLDER"
+msgid "https://mirror.example/"
+msgstr "https://mirror.example/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
+msgid "Not a web address: downloads go to GitHub directly."
+msgstr "웹 주소가 아닙니다. 다운로드는 GitHub에서 직접 받습니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
 msgid "Async Camera"

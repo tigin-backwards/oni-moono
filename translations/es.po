@@ -2054,6 +2054,34 @@ msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"
 msgstr "Desconocido"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDERS"
+msgid "Folders"
+msgstr "Carpetas"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SAVES"
+msgid "Saves"
+msgstr "Partidas guardadas"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_LOGS"
+msgid "Logs and crash reports"
+msgstr "Registros e informes de errores"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SETTINGS"
+msgid "Moono settings"
+msgstr "Configuración de Moono"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_GAME"
+msgid "Game files"
+msgstr "Archivos del juego"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN"
+msgid "Open"
+msgstr "Abrir"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_NAMED"
+msgid "Open {0}"
+msgstr "Abrir {0}"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
 msgid "All releases on GitHub"
 msgstr "Todas las versiones en GitHub"
@@ -2145,6 +2173,270 @@ msgstr "necesita un DLC que no está activo"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "una colonia del juego base (Spaced Out está activo)"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_MOD"
+msgid "Add mod"
+msgstr "Añadir mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP_GITHUB"
+msgid "Ask the Steam Workshop and GitHub for new versions of your mods"
+msgstr "Pedir al Steam Workshop y a GitHub las nuevas versiones de tus mods"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_CHECK_FAILED"
+msgid "Couldn't check GitHub: {0}"
+msgstr "No se pudo consultar GitHub: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB_META"
+msgid "GitHub"
+msgstr "GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOST"
+msgid "Lost on GitHub"
+msgstr "Perdido en GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_ROLLED_BACK"
+msgid "Rolled back"
+msgstr "Revertido"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION"
+msgid "Version"
+msgstr "Versión"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_INSTALLED"
+msgid "Installed"
+msgstr "Instalada"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_GITHUB"
+msgid "On GitHub"
+msgstr "En GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_CHECKED"
+msgid "Not checked yet"
+msgstr "Aún sin consultar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_TO"
+msgid "Update to {0}"
+msgstr "Actualizar a {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_ONLY_LINE"
+msgid "Only the version is listed: its download isn't offered here."
+msgstr "Solo se indica la versión: su descarga no se ofrece aquí."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_LOST"
+msgid "None of its repository's recent releases has a zip with its name."
+msgstr "Ninguna versión reciente de su repositorio tiene un zip con su nombre."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TOO_NEW"
+msgid "Needs game build {0} or later; this game is build {1}."
+msgstr "Necesita la compilación {0} del juego o posterior; este juego es la compilación {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_PAGE"
+msgid "Release page"
+msgstr "Página de la versión"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
+msgid "Copy download link"
+msgstr "Copiar enlace de descarga"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
+msgid "Download link copied"
+msgstr "Enlace de descarga copiado"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "Versiones"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
+msgid "Installed {0}"
+msgstr "Instalada el {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK"
+msgid "Roll back"
+msgstr "Revertir"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_TO"
+msgid "Roll back to {0}"
+msgstr "Revertir a {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_QUESTION"
+msgid "Roll back to {0}?"
+msgstr "¿Revertir a {0}?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_ROLL_BACK"
+msgid "Couldn't roll back: {0}"
+msgstr "No se pudo revertir: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_COPY_GONE"
+msgid "the kept copy is missing"
+msgstr "falta la copia guardada"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_CONTENT_DIFFERS"
+msgid "it has other kinds of content than the Workshop's upload, so the game would replace it at its next start"
+msgstr "tiene otros tipos de contenido que la subida del Workshop, así que el juego lo reemplazaría en su próximo inicio"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_MOD_IN_ZIP"
+msgid "the release doesn't hold this mod (static ID {0})"
+msgstr "la versión no contiene este mod (ID estático {0})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_REVIEWED"
+msgid "GitHub uploads are not reviewed by onimaxxing."
+msgstr "onimaxxing no revisa las subidas de GitHub."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_LOCAL_TITLE"
+msgid "Add a local mod"
+msgstr "Añadir un mod local"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_GITHUB_TITLE"
+msgid "Add a mod from GitHub"
+msgstr "Añadir un mod desde GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE"
+msgid "From a file"
+msgstr "Desde un archivo"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE_TEXT"
+msgid "A mod's zip or folder, such as one in Downloads. You can also drop it on this window."
+msgstr "El zip o la carpeta de un mod, como uno de Descargas. También puedes soltarlo en esta ventana."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHOOSE_FILE"
+msgid "Choose zip or folder"
+msgstr "Elegir zip o carpeta"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PICKER_FILTER"
+msgid "Mod zip or mod.yaml"
+msgstr "Zip de mod o mod.yaml"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_PICKER"
+msgid "No file picker here: drop the zip or folder on this window."
+msgstr "No hay selector de archivos: suelta el zip o la carpeta en esta ventana."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB"
+msgid "From GitHub"
+msgstr "Desde GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK"
+msgid "Release link"
+msgstr "Enlace de la versión"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK_PLACEHOLDER"
+msgid "github.com/owner/repo/releases"
+msgstr "github.com/owner/repo/releases"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FIND_MODS"
+msgid "Find mods"
+msgstr "Buscar mods"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_MODS"
+msgid "Finding mods…"
+msgstr "Buscando mods…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_BY"
+msgid "Mods by {0} · {1} mods"
+msgstr "Mods de {0} · {1} mods"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ZIPS_IN"
+msgid "{0} zips in {1}'s releases"
+msgstr "{0} zips en las versiones de {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPENING"
+msgid "Opening…"
+msgstr "Abriendo…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_GAME_BUILD"
+msgid "Needs game build"
+msgstr "Necesita la compilación del juego"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OR_LATER"
+msgid "{0} or later"
+msgstr "{0} o posterior"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLS_TO"
+msgid "Installs to"
+msgstr "Se instala en"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALL"
+msgid "Install"
+msgstr "Instalar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_INTO"
+msgid "Installed into {0}. Turn it on in the list."
+msgstr "Instalado en {0}. Actívalo en la lista."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DUPLICATE_ID"
+msgid "{0} has the same static ID, and the game loads both. This one is installed off: turn on only one of them."
+msgstr "{0} tiene el mismo ID estático y el juego carga ambos. Este se instaló desactivado: activa solo uno de los dos."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_TAKEN"
+msgid "{0} holds another mod."
+msgstr "{0} contiene otro mod."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_GITHUB_LINK"
+msgid "That isn't a link to a GitHub repository or release."
+msgstr "Eso no es un enlace a un repositorio o una versión de GitHub."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_ZIPS"
+msgid "No zips in its recent releases."
+msgstr "No hay zips en sus versiones recientes."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_DOWNLOAD"
+msgid "Its list gives no download on GitHub for this mod."
+msgstr "Su lista no da ninguna descarga en GitHub para este mod."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_MOD_IN_ZIP"
+msgid "No mod in it: no mod.yaml or mod_info.yaml."
+msgstr "No contiene ningún mod: no hay mod.yaml ni mod_info.yaml."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_MOD_ZIP"
+msgid "Couldn't read it: {0}"
+msgstr "No se pudo leer: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again later."
+msgstr "Se agotó el límite de GitHub de 60 consultas por hora. Inténtalo más tarde."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT_UNTIL"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again after {0}."
+msgstr "Se agotó el límite de GitHub de 60 consultas por hora. Inténtalo de nuevo después de las {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub."
+msgstr "No se pudo conectar con GitHub."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_FOUND"
+msgid "GitHub has no such repository or release."
+msgstr "GitHub no tiene ese repositorio o versión."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HASH_MISMATCH"
+msgid "The download doesn't match GitHub's SHA-256, so it was rejected."
+msgstr "La descarga no coincide con el SHA-256 de GitHub, así que se rechazó."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST"
+msgid "Only use mods from authors you trust."
+msgstr "Usa solo mods de autores en los que confíes."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST_SANDBOX"
+msgid "For peace of mind, enable the security sandbox to prevent malicious mods from stealing your info or damaging your systems."
+msgstr "Para tu tranquilidad, activa el entorno aislado de seguridad para evitar que mods maliciosos roben tu información o dañen tus sistemas."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_SETTINGS"
+msgid "Sandbox settings"
+msgstr "Ajustes del entorno aislado"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH"
+msgid "Download through"
+msgstr "Descargar a través de"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_LINE"
+msgid "A mirror for local mods' GitHub downloads, which takes the github.com link after its address. The release list and each file's SHA-256 still come from api.github.com."
+msgstr "Un espejo para las descargas de GitHub de los mods locales, que recibe el enlace de github.com tras su dirección. La lista de versiones y el SHA-256 de cada archivo siguen viniendo de api.github.com."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_PLACEHOLDER"
+msgid "https://mirror.example/"
+msgstr "https://mirror.example/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
+msgid "Not a web address: downloads go to GitHub directly."
+msgstr "No es una dirección web: las descargas van directamente a GitHub."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
 msgid "Async Camera"

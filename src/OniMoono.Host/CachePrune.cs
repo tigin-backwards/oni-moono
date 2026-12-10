@@ -11,7 +11,8 @@ namespace OniMoono.Host
     /// The on-disk caches in the player's cache folder (`oni-moono/conversions`, the game's
     /// rewritten images; `oni-moono/mod-type-probes`, the mods' probe verdicts) are keyed by this
     /// host's build, so each update, each mod update and each game build adds entries that later
-    /// builds never read. After start-up reaches the menu, a background thread prunes them:
+    /// builds never read. After start-up reaches the menu, a background thread prunes them (the
+    /// check tools, which never reach it, prune before they exit):
     /// entries of a cache format no build reads, entries of another host build unused for a day,
     /// this build's entries unused for 30 days, then the least recently used ones over each
     /// folder's cap. An entry used this session is never deleted. Use is recorded without I/O on
@@ -151,21 +152,34 @@ namespace OniMoono.Host
         {
             if (Volatile.Read(ref started) != 0 || Interlocked.Exchange(ref started, 1) != 0) return;
             if (string.IsNullOrEmpty(EngineConfig.TemporaryCachePath)) return;
-            var thread = new Thread(Run) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Moono cache prune" };
+            var cacheFolder = EngineConfig.TemporaryCachePath;
+            var thread = new Thread(() => Run(cacheFolder)) { IsBackground = true, Priority = ThreadPriority.BelowNormal, Name = "Moono cache prune" };
             thread.Start();
         }
 
-        static void Run()
+        /// The prune, once per process, on this thread: for the check tools, which load the game's
+        /// assemblies (their conversions written to the cache) and exit without reaching a menu.
+        /// Without it the tools' entries, a host build's for each build of the game they check,
+        /// stay until a player's start-up reaches the menu with the same cache folder.
+        internal static int BeforeExit(int exitCode) => BeforeExit(exitCode, EngineConfig.TemporaryCachePath);
+
+        internal static int BeforeExit(int exitCode, string cacheFolder)
+        {
+            if (Volatile.Read(ref started) == 0 && Interlocked.Exchange(ref started, 1) == 0 && !string.IsNullOrEmpty(cacheFolder)) Run(cacheFolder);
+            return exitCode;
+        }
+
+        static void Run(string cacheFolder)
         {
             try
             {
-                var root = Path.Combine(EngineConfig.TemporaryCachePath, "oni-moono");
+                var root = Path.Combine(cacheFolder, "oni-moono");
                 var now = DateTime.UtcNow;
                 var inUse = new HashSet<string>(used.Keys, StringComparer.OrdinalIgnoreCase);
                 var conversions = Prune(Path.Combine(root, "conversions"), n => ClassifyConversion(n, HostBuild), inUse, SessionStartUtc, now, Conversions);
                 var probes = Prune(Path.Combine(root, "mod-type-probes"), n => ClassifyProbe(n, HostBuild), inUse, SessionStartUtc, now, Probes);
                 // The folder of players from before the Moono name: its images name an older host build.
-                try { Directory.Delete(Path.Combine(EngineConfig.TemporaryCachePath, "OniBrutal", "conversions"), recursive: true); }
+                try { Directory.Delete(Path.Combine(cacheFolder, "OniBrutal", "conversions"), recursive: true); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                 if (conversions.Pruned + probes.Pruned == 0) return;
                 EngineLog.Engine($"cache: pruned {Describe("conversions", conversions)}; {Describe("mod-type-probes", probes)}");

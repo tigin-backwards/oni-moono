@@ -131,7 +131,12 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/Onimaxxing.cs" Link="Host/Launcher/Onimaxxing.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/LauncherSteam.cs" Link="Host/Launcher/LauncherSteam.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModUpdates.cs" Link="Host/Launcher/ModUpdates.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/WorkshopSync.cs" Link="Host/Launcher/WorkshopSync.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModRecords.cs" Link="Host/Launcher/ModRecords.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/ModSources.cs" Link="Host/Launcher/ModSources.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/ModArchive.cs" Link="Host/Launcher/ModArchive.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/ModHistory.cs" Link="Host/Launcher/ModHistory.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/GitHubApi.cs" Link="Host/Launcher/GitHubApi.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ReleaseNotesStore.cs" Link="Host/Launcher/ReleaseNotesStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/SaveFiles.cs" Link="Host/Launcher/SaveFiles.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/UiRules.cs" Link="Host/Launcher/UiRules.cs" />
@@ -250,6 +255,8 @@
     <Compile Include="../../src/OniMoono.Host/MonoModLog.cs" Link="Host/MonoModLog.cs" />
     <!-- Methods patched before their first compile kept off tier-up (PatchedTieringTests). -->
     <Compile Include="../../src/OniMoono.Host/PatchedTiering.cs" Link="Host/PatchedTiering.cs" />
+    <!-- Room for a detour's jump before a method's unwind info (DetourRoomTests). -->
+    <Compile Include="../../src/OniMoono.Host/DetourRoom.cs" Link="Host/DetourRoom.cs" />
     <!-- MonoMod's module list read one module at a time when .NET's throws (MonoModModuleListTests). -->
     <Compile Include="../../src/OniMoono.Host/MonoModModuleList.cs" Link="Host/MonoModModuleList.cs" />
     <Compile Include="../../src/OniMoono.Host/SharedGenericsOrderCheck.cs" Link="Host/SharedGenericsOrderCheck.cs" />

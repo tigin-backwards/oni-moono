@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.IO.Enumeration;
+using System.Threading;
 using UnityEngine.TextCore.LowLevel;
 
 namespace OniMoono.Engine.Text
@@ -60,26 +63,54 @@ namespace OniMoono.Engine.Text
                 lock (gate)
                 {
                     if (paths != null) return paths;
-                    var set = new SortedSet<string>(StringComparer.Ordinal);
+                    var found = new SortedDictionary<string, FontIndexCache.Stamp>(StringComparer.Ordinal);
+                    var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
                     foreach (var dir in Directories())
                     {
                         if (!Directory.Exists(dir)) continue;
                         try
                         {
-                            foreach (var file in Directory.EnumerateFiles(dir, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }))
-                                if (IsFontFile(file)) set.Add(Path.GetFullPath(file));
+                            // Size and time of change from the directory listing, without opening
+                            // the files: what FontIndexCache keys a file's names by.
+                            var files = new FileSystemEnumerable<(string Path, FontIndexCache.Stamp Stamp)>(dir,
+                                (ref FileSystemEntry e) => (e.ToFullPath(), new FontIndexCache.Stamp(e.Length, e.LastWriteTimeUtc.UtcTicks)), options)
+                            {
+                                ShouldIncludePredicate = (ref FileSystemEntry e) => !e.IsDirectory && IsFontFile(e.FileName.ToString()),
+                            };
+                            foreach (var (path, stamp) in files) found.TryAdd(Path.GetFullPath(path), stamp);
                         }
                         catch (IOException) { }
                         catch (UnauthorizedAccessException) { }
                     }
-                    paths = new string[set.Count];
-                    set.CopyTo(paths);
+                    stamps = new Dictionary<string, FontIndexCache.Stamp>(found, StringComparer.Ordinal);
+                    paths = new string[found.Count];
+                    found.Keys.CopyTo(paths, 0);
                     return paths;
                 }
             }
         }
 
-        /// Every face of every installed font file.
+        static Dictionary<string, FontIndexCache.Stamp> stamps;
+
+        /// Where the face names of the installed fonts are kept between launches.
+        static string CacheFile => string.IsNullOrEmpty(EngineConfig.TemporaryCachePath) ? null : Path.Combine(EngineConfig.TemporaryCachePath, "oni-moono", "system-fonts.json");
+
+        /// Builds the face index (Faces, OSFontNames) on a thread-pool thread. Called at start-up,
+        /// so that the first text drawn from the OS fonts (a legacy Text or IMGUI label, whose
+        /// fallback faces on Windows are SimHei and Malgun Gothic) finds it built instead of opening
+        /// every installed font file on the main thread, which grows with the fonts installed
+        /// (crashes#2: the window stopped answering while it did).
+        public static void Prefetch() => ThreadPool.UnsafeQueueUserWorkItem(static (object _) =>
+        {
+            // A failure leaves the index unbuilt: the first lookup builds it again and meets the
+            // error on its own thread.
+            try { _ = OSFontNames; }
+            catch (Exception) { }
+        }, null, preferLocal: false);
+
+        /// Every face of every installed font file. Each file's names are read with FreeType once and
+        /// kept in the cache folder (FontIndexCache), keyed by the file's size and time of change; a
+        /// launch opens only the font files that are new or changed since.
         public static List<FontReference> Faces
         {
             get
@@ -88,23 +119,67 @@ namespace OniMoono.Engine.Text
                 lock (gate)
                 {
                     if (faces != null) return faces;
+                    var clock = Stopwatch.StartNew();
+                    var cacheFile = CacheFile;
+                    var library = IntPtr.Zero;
+                    int read = 0;
                     var list = new List<FontReference>();
                     var bits = new List<int>();
-                    foreach (var path in all)
+                    try
                     {
-                        var names = FontFace.ReadFaceNames(path);
-                        for (int i = 0; i < names.Length; i++)
-                            if (names[i].Family != null)
+                        if (FT.FT_Init_FreeType(out library) != 0) library = IntPtr.Zero;
+                        var cache = FontIndexCache.Load(cacheFile, FreeTypeVersion(library));
+                        var lastSave = clock.Elapsed;
+                        foreach (var path in all)
+                        {
+                            var stamp = stamps.GetValueOrDefault(path);
+                            if (!cache.TryGet(path, stamp, out var names))
                             {
-                                list.Add(new FontReference { familyName = names[i].Family, styleName = names[i].Style ?? "", faceIndex = i, filePath = path });
-                                bits.Add((names[i].Bold ? Bold : 0) | (names[i].Italic ? Italic : 0) | (names[i].Scalable ? 0 : NotScalable));
+                                if (library == IntPtr.Zero) continue;
+                                names = FontFace.ReadFaceNames(path, library);
+                                cache.Put(path, stamp, names);
+                                read++;
+                                // A start-up ended while it reads (the window not answering, the
+                                // game closed) keeps the files read so far.
+                                if (clock.Elapsed - lastSave > SaveEvery)
+                                {
+                                    cache.Save(cacheFile);
+                                    lastSave = clock.Elapsed;
+                                }
                             }
+                            for (int i = 0; i < names.Length; i++)
+                                if (names[i].Family != null)
+                                {
+                                    list.Add(new FontReference { familyName = names[i].Family, styleName = names[i].Style ?? "", faceIndex = i, filePath = path });
+                                    bits.Add((names[i].Bold ? Bold : 0) | (names[i].Italic ? Italic : 0) | (names[i].Scalable ? 0 : NotScalable));
+                                }
+                        }
+                        if (library != IntPtr.Zero)
+                        {
+                            cache.Keep(all);
+                            cache.Save(cacheFile);
+                        }
                     }
+                    finally
+                    {
+                        if (library != IntPtr.Zero) FT.FT_Done_FreeType(library);
+                    }
+                    EngineLog.Engine($"system fonts: {all.Length} files, {list.Count} faces in {clock.ElapsedMilliseconds} ms ({read} files read, {all.Length - read} from the cache)");
                     styleBits = bits;
                     faces = list;
                     return faces;
                 }
             }
+        }
+
+        static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(2);
+
+        /// FreeType's version, which the cached names were read with ("" without a library).
+        static string FreeTypeVersion(IntPtr library)
+        {
+            if (library == IntPtr.Zero) return "";
+            FT.FT_Library_Version(library, out int major, out int minor, out int patch);
+            return $"{major}.{minor}.{patch}";
         }
 
         /// Style bits of a face: FreeType's bold and italic flags. NotScalable marks a face

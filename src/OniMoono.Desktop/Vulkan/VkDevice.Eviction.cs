@@ -126,18 +126,19 @@ namespace OniMoono.Desktop.Vulkan
             return chosen;
         }
 
-        /// The bytes to free when `usage` is over `budget`: down to 5 % under it, at most `most`
-        /// at a time; 0 within it.
-        public static long OverBudget(long usage, long budget, long most)
-            => budget <= 0 || usage <= budget ? 0 : Math.Min(most, usage - budget + budget / 20);
+        /// The bytes to free when `usage` is less than `margin` under `budget` (or over it): down
+        /// to `margin` and 5 % under it, at most `most` at a time; 0 further under it.
+        public static long OverBudget(long usage, long budget, long most, long margin = 0)
+            => budget <= 0 || usage + margin <= budget ? 0 : Math.Min(most, usage + margin - budget + budget / 20);
     }
 
     /// Video memory over-budget handling (#162). A colony can need more texture memory than a
     /// small GPU's budget (a 4 GB GTX 1650 Ti: 3.5 GB of textures, a 3.18 GB budget). D3D11 pages
     /// the surplus out to system memory; Vulkan leaves it to VMA, whose spill into system memory
     /// can fail as well, and an image that is not made samples as unbound (black). So:
-    /// - **Eviction.** When the largest device-local heap is over its budget (checked every
-    ///   PressureEvery frames) or an image allocation runs out of device memory, the least
+    /// - **Eviction.** When the largest device-local heap is over its budget or within
+    ///   VkContext.RoomMargin of it (checked every PressureEvery frames; AMD's Windows driver
+    ///   reports a full heap's budget as its use, never less, #196) or an image allocation runs out of device memory, the least
     ///   recently used textures that no draw, upload or binding used for IdleFrames (OomIdleFrames
     ///   after a failed allocation) are copied to CPU memory (VkEvictedTexels), their images and
     ///   views destroyed, and the allocation tried again. Use is the batch stamps a texture
@@ -195,19 +196,22 @@ namespace OniMoono.Desktop.Vulkan
                                                && (vt.Image.Aspect & VkImageAspectFlags.ColorBit) != 0;
 
         /// At each present: every PressureEvery frames, the texture heap's use against its
-        /// budget (ONI_VULKAN_FAIL=device-full: the textures' allocations against 95 % of its
-        /// size). Nothing else on a GPU within its budget. An integrated GPU's device memory is
-        /// system memory already: nothing to gain there.
+        /// budget less VkContext.RoomMargin, the room descriptor pools are made in
+        /// (ONI_VULKAN_FAIL=device-full: the textures' allocations against 95 % of its size, no
+        /// margin). Nothing else on a GPU with that room. AMD's Windows driver gives a full heap
+        /// a budget equal to its use (#196: 7106 MB used of 7106 MB, the process 318 MB over
+        /// its DXGI budget), so an over-budget check alone never fires there. An integrated
+        /// GPU's device memory is system memory already: nothing to gain there.
         void PressureAtPresent()
         {
             frameAges.Present(frames.Batch);
             if (frameAges.Presented % PressureEvery != 0 || deviceLost || EvictionOff) return;
-            long usage, budget;
-            if (VkImageResource.DeviceFullBytes > 0) (usage, budget) = (VkImageResource.TextureBytes, VkImageResource.DeviceFullBytes / 20 * 19);
+            long usage, budget, margin = VkContext.RoomMargin;
+            if (VkImageResource.DeviceFullBytes > 0) (usage, budget, margin) = (VkImageResource.TextureBytes, VkImageResource.DeviceFullBytes / 20 * 19, 0);
             else if (vk.Properties.DeviceType == VkPhysicalDeviceType.IntegratedGpu) return;
             else (usage, budget) = vk.TextureHeapUse();
-            long over = VkEvictionPlan.OverBudget(usage, budget, PressureEvictAtMost);
-            if (over > 0) Evict(over, IdleFrames, null, $"video memory over budget ({usage / 1_000_000} MB used of {budget / 1_000_000} MB)");
+            long over = VkEvictionPlan.OverBudget(usage, budget, PressureEvictAtMost, margin);
+            if (over > 0) Evict(over, IdleFrames, null, $"video memory over budget or near it ({usage / 1_000_000} MB used of {budget / 1_000_000} MB)");
         }
 
         /// A texture image (VkImageResource.Create's arguments), made after evicting idle
@@ -228,6 +232,18 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
+        long relievedAt = -1;
+
+        /// A descriptor pool is needed, no spare is left and video memory has no room
+        /// (PoolReserve.Relieve, VkPrograms.Relieve): textures idle for OomIdleFrames evicted to
+        /// make some, at most once a frame.
+        void RelieveForPools()
+        {
+            if (EvictionOff || relievedAt == frameAges.Presented) return;
+            relievedAt = frameAges.Presented;
+            Evict(OomEvictAtLeast, OomIdleFrames, null, "a descriptor pool needed with no room in video memory");
+        }
+
         /// Copies the least recently used idle textures (at least `needed` bytes of their images,
         /// if there are so many) to CPU memory and destroys their images; the bytes freed.
         /// Their copies run in a command buffer of their own, submitted ahead of the batch being
@@ -239,17 +255,18 @@ namespace OniMoono.Desktop.Vulkan
             long t = System.Diagnostics.Stopwatch.GetTimestamp();
             var victims = VkEvictionPlan.Choose(liveTextures, Stamp, vt => vt.Image.Bytes, vt => vt != keep && Evictable(vt) && !InDraw(vt), frameAges.Threshold(idleFrames), needed);
             if (victims.Count == 0) return 0;
-            long freed = 0, texels = 0;
+            long freed = 0, texels = 0, chunk = ReadbackChunk;
             int count = 0;
             try
             {
                 for (int i = 0; i < victims.Count;)
                 {
                     long total = 0;
+                    int first = i;
                     var copies = new List<(VkTexture Texture, VkEvictedTexels Copy, long At)>();
                     try
                     {
-                        while (i < victims.Count && (total == 0 || total < ReadbackChunk))
+                        while (i < victims.Count && (total == 0 || total < chunk))
                         {
                             var vt = victims[i++];
                             var image = vt.Image;
@@ -258,6 +275,15 @@ namespace OniMoono.Desktop.Vulkan
                             total += copy.Size;
                         }
                         ReadBack(copies, total);
+                    }
+                    catch (Exception e) when (VkFault.IsOutOfMemory(e) && copies.Count > 1)
+                    {
+                        // No host memory for the readback buffer (#196: 64 MB refused while
+                        // device memory was out): the same textures in smaller pieces.
+                        foreach (var c in copies) c.Copy.Free();
+                        i = first;
+                        chunk = Math.Min(chunk, total) / 4;
+                        continue;
                     }
                     catch
                     {

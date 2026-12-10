@@ -115,17 +115,17 @@ namespace OniMoono.Host.Launcher
             return f;
         }
 
-        /// The account's subscribed items with their state and folder.
-        public List<WorkshopItem> Subscribed()
+        /// The account's subscribed items (GetSubscribedItems: Steam's local list, no request).
+        public HashSet<ulong> SubscribedIds()
         {
-            var items = new List<WorkshopItem>();
-            if (!Started) return items;
+            var set = new HashSet<ulong>();
+            if (!Started) return set;
             uint count = ((delegate* unmanaged<nint, uint>)F("SteamAPI_ISteamUGC_GetNumSubscribedItems"))(ugc);
-            if (count == 0) return items;
+            if (count == 0) return set;
             var ids = new ulong[count];
-            fixed (ulong* p = ids) count = ((delegate* unmanaged<nint, ulong*, uint, uint>)F("SteamAPI_ISteamUGC_GetSubscribedItems"))(ugc, p, count);
-            for (int i = 0; i < count; i++) items.Add(Item(ids[i]));
-            return items;
+            fixed (ulong* p = ids) count = ((delegate* unmanaged<nint, ulong*, uint, uint>)F("SteamAPI_ISteamUGC_GetSubscribedItems"))(ugc, p, Math.Min(count, (uint)ids.Length));
+            for (int i = 0; i < count; i++) set.Add(ids[i]);
+            return set;
         }
 
         public WorkshopItem Item(ulong id)
@@ -234,8 +234,29 @@ namespace OniMoono.Host.Launcher
             int at = Pack == 8 ? 8 : 4;
             return (BitConverter.ToUInt64(p[at..]), BitConverter.ToInt32(p[(at + 8)..]));
         }
-        /// Takes Steam's callbacks (they must be taken, manual dispatch, though none is used):
-        /// called each frame of the launcher's.
+        /// A subscription change Steam posted: RemoteStoragePublishedFileSubscribed_t (1321) and
+        /// …Unsubscribed_t (1322), the item then the app (the app's 4 bytes at 8 on either
+        /// packing), and ItemInstalled_t (3405), the app then the item (as DownloadItemResult_t).
+        /// Null for another app's.
+        internal static ulong? SubscriptionChange(int callback, ReadOnlySpan<byte> p)
+        {
+            int item = callback == 3405 ? (Pack == 8 ? 8 : 4) : 0, app = callback == 3405 ? 0 : 8;
+            if (p.Length < Math.Max(item + 8, app + 4) || BitConverter.ToUInt32(p[app..]) != 457140) return null;
+            return BitConverter.ToUInt64(p[item..]);
+        }
+
+        readonly List<(int Callback, ulong Id)> subscriptionChanges = new();
+
+        /// The subscription changes (1321, 1322, 3405 and the item) since the last call.
+        public List<(int Callback, ulong Id)> TakeSubscriptionChanges()
+        {
+            var list = new List<(int, ulong)>(subscriptionChanges);
+            subscriptionChanges.Clear();
+            return list;
+        }
+
+        /// Takes Steam's callbacks (they must be taken, manual dispatch): called each frame of the
+        /// launcher's.
         public void Pump() => Drain();
 
         /// Steam's overlay is open over the launcher's window (GameOverlayActivated_t, 331): it
@@ -254,6 +275,8 @@ namespace OniMoono.Host.Launcher
                 byte* param = (byte*)*(nint*)(msg + 8);
                 int size = *(int*)(msg + 16);
                 if (id == 331 && size >= 1) OverlayActive = param[0] != 0;
+                if (id is 1321 or 1322 or 3405 && SubscriptionChange(id, new ReadOnlySpan<byte>(param, size)) is { } changed)
+                    subscriptionChanges.Add((id, changed));
                 if (id == 3406 && size >= (Pack == 8 ? 24 : 16) && DownloadResult(new ReadOnlySpan<byte>(param, size)) is { } download)
                     downloadResults.Add(download);
                 if (id == 703 && fileCalls.Remove(*(ulong*)param, out var file))

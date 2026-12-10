@@ -47,7 +47,8 @@ namespace OniMoono.Host
             Log($"launcher: language {(language.Strings != null ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             try
             {
-                var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings, Log));
+                var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings,
+                    (options.LogPath ?? EngineConfig.ConsoleLogPath) is { Length: > 0 } playerLog ? Path.GetDirectoryName(Path.GetFullPath(playerLog)) ?? EngineConfig.PersistentDataPath : EngineConfig.PersistentDataPath, Log));
                 var outcome = Launcher.LauncherWindow.Run(model);
                 Log($"launcher: {outcome}");
                 if (outcome == Launcher.LauncherWindow.Outcome.Quit) return 0;
@@ -334,18 +335,20 @@ namespace OniMoono.Host
             EngineLog.Engine($"Preloaded {assemblies.Count} scripting assemblies");
             StartupStats.Mark("assemblies preloaded");
 
-            if (options.CheckTypes) return CheckTypes(assemblies);
+            // The tools below exit without reaching the menu, where the player prunes the caches
+            // the preload just wrote to: each prunes them before it exits.
+            if (options.CheckTypes) return CachePrune.BeforeExit(CheckTypes(assemblies));
             if (options.CheckTweaks != null)
             {
                 GameTweaks.TweakCheckTool.Installs(options.GameDir, dataDir, options.CheckTweaks, tweakCheckFailed, out tweakCheckFailed);
-                return tweakCheckFailed ? 1 : 0;
+                return CachePrune.BeforeExit(tweakCheckFailed ? 1 : 0);
             }
-            if (options.CheckAssets) return AssetCheck.Run(dataDir, options.ListDataScripts);
-            if (options.CheckBind) return BindCheck.Run(dataDir);
-            if (options.CheckShaders) return ShaderCheck.Run(dataDir, options);
-            if (options.DeviceScenes != null) return DeviceScenes.Run(dataDir, options, options.DeviceScenes);
-            if (options.DumpShader != null) return ShaderDump.Run(dataDir, options.DumpShader);
-            if (options.DumpScript != null) return AssetCheck.Dump(dataDir, options.DumpScript);
+            if (options.CheckAssets) return CachePrune.BeforeExit(AssetCheck.Run(dataDir, options.ListDataScripts));
+            if (options.CheckBind) return CachePrune.BeforeExit(BindCheck.Run(dataDir));
+            if (options.CheckShaders) return CachePrune.BeforeExit(ShaderCheck.Run(dataDir, options));
+            if (options.DeviceScenes != null) return CachePrune.BeforeExit(DeviceScenes.Run(dataDir, options, options.DeviceScenes));
+            if (options.DumpShader != null) return CachePrune.BeforeExit(ShaderDump.Run(dataDir, options.DumpShader));
+            if (options.DumpScript != null) return CachePrune.BeforeExit(AssetCheck.Dump(dataDir, options.DumpScript));
             AssemblyPolicy.PreloadPlugins();
             // Auto HDR on this executable (Windows): its registry entries before the window and
             // its swap chain are made (not for the check tools above).
@@ -384,9 +387,14 @@ namespace OniMoono.Host
                     PatchedFilters.Install();
                     // After PatchedFilters: MonoMod reads its DMD switch when it first builds a replacement.
                     MonoModLog.Install();
+                    // Before any game method compiles: its code gets room for a detour's jump,
+                    // clear of its unwind info (oni-moono-crashes#33).
+                    DetourRoom.Install();
                     // Before any patch of a game method: those patched before their first compile
                     // are kept off tier-up (#127).
                     PatchedTiering.Install();
+                    // Before MonoMod's own detour code tiers up, which may inline what it patches.
+                    PInvokePatches.Install();
                     ModVersionStamp.Install();
                     MonoValueTypeHashes.Install();
                     ModAccess.Install();
@@ -398,7 +406,6 @@ namespace OniMoono.Host
                     SharedInstantiations.Install();
                     PatchFrames.Install();
                     MonoCallingAssembly.Install();
-                    PInvokePatches.Install();
                     PatchDependents.Install();
                     // The mod loader's frames call what mods patch meanwhile (D34).
                     ModLoaderInlining.Install();
@@ -470,6 +477,9 @@ namespace OniMoono.Host
             // Before the listing below, as the player installs it at start-up: its patches then
             // precede the JIT's tier-up of Assembly.GetTypes, which may inline what they patch.
             MonoTypeOrder.Install();
+            // As the player installs it, with the first patches: later, MonoMod's detour code may
+            // have tiered up with the method it patches inlined (PInvokePatches).
+            PInvokePatches.Install();
             int failures = 0;
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
@@ -3400,6 +3410,7 @@ namespace OniMoono.Host
             Check("compact-nav-links: the hot walks' IL and the reviewed transpilers (CompactNavLinks)", GameTweaks.CompactNavLinks.SelfCheck);
             Check("paged-path-grids: the rewritten PathGrid against a model of its arrays (PagedPathGrids)", GameTweaks.PagedPathGrids.SelfCheck);
             Check("exact-worldgen: float arithmetic widened as Mono evaluates it (MonoFloatWidening)", GameTweaks.ExactWorldgen.SelfCheck);
+            Check("a patched method's code shorter than a jump keeps its unwind info (DetourRoom)", DetourRoom.SelfCheck);
             // Last: every method patched after this is kept off tier-up.
             Check("Harmony prefixes on methods patched before and after their first compile, across tier-up (PatchedTiering)", () =>
             {

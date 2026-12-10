@@ -668,8 +668,18 @@ namespace OniMoono.Engine
             // 1. Leave the active state: OnDisable for what is still enabled, deepest objects
             //    first (as Unity's player orders it when destroying).
             if (go.ActiveInHierarchy) DeactivateForDestroy(go);
-            // 2. Detach from parent or scene; the parent's child list changed (measured in the
-            //    original player, for Destroy and DestroyImmediate).
+            // 2. OnDestroy for the subtree, still under its parent: an object destroyed in a
+            //    storage keeps its world position (and cell) in OnDestroy. The original keeps it:
+            //    a colony whose fish feeders hold pearls logs "World has been destroyed before
+            //    prioritizable Pearl" in OnDestroy on ours and never on the original (#194).
+            // 3. Detach from parent or scene; the parent's child list changed (measured in the
+            //    original player, for Destroy and DestroyImmediate). Then release the subtree.
+            DestroySubtree(go, DetachDestroyed);
+        }
+
+        static void DetachDestroyed(GameObject go)
+        {
+            var t = go.Transform;
             var parent = t.Parent;
             if (parent is not null)
             {
@@ -677,8 +687,6 @@ namespace OniMoono.Engine
                 Messages.SendToComponents(parent.GameObject, s => s.OnTransformChildrenChanged);
             }
             else if (go.Scene != null) Scenes.RemoveRoot(go.Scene, go);
-            // 3. Destroy the subtree.
-            DestroySubtree(go);
         }
 
         static void DeactivateForDestroy(GameObject go) => DeactivateTree(go);
@@ -686,7 +694,7 @@ namespace OniMoono.Engine
         /// OnDestroy for every component of the subtree first, then the objects are released:
         /// while the callbacks run, every object of the subtree is still alive (OnDestroy code
         /// looks up sibling components, as in Unity).
-        static void DestroySubtree(GameObject root)
+        static void DestroySubtree(GameObject root, Action<GameObject> detach = null)
         {
             var released = ScratchList<Object>.Rent();
             void Callbacks(GameObject go)
@@ -721,6 +729,7 @@ namespace OniMoono.Engine
                                 more = true;
                             }
             }
+            detach?.Invoke(root);
             long releasing = QuitStats.On ? QuitStats.Now : 0;
             foreach (var o in added) o.Unbind();
             ScratchList<Object>.Return(added);

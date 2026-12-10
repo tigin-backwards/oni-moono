@@ -124,6 +124,8 @@ namespace OniMoono.Desktop.Vulkan
                 programs = new VkPrograms(vk);
                 pipelines = new VkPipelines(vk);
                 descriptorCache = new VkDescriptorCache(vk);
+                // A descriptor pool needed with no spare and no room: idle textures evicted first.
+                frames.RelievePools = descriptorCache.Relieve = programs.Relieve = RelieveForPools;
                 splash = GlDevice.Splash != null ? new VkSplash(vk, programs, GlDevice.Splash) : null;
                 VkContext.FailAt("device");
                 presenter = new VkPresenter(vk, platform.Window, surface, splash, platform.WindowFramebufferWidth, platform.WindowFramebufferHeight, depthFormat, programs);

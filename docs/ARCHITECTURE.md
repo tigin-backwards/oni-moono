@@ -670,7 +670,11 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   skipped, and a missing export threw. `PInvokePatches` marks a P/Invoke prepared for a patch as
   needing marshaling (CoreCLR 10's cached flag on its MethodDesc), so code compiled from then
   on, including a tier-up of a caller compiled before, calls its entry. A caller's code compiled
-  before the patch still calls past it until it is recompiled. `--check-types` patches a P/Invoke
+  before the patch still calls past it until it is recompiled. The host installs `PInvokePatches`
+  with its first patches: MonoMod's `Detour.CreateDetour` tiers up after some 60 detours and may
+  inline `PlatformTriple.Compile`, so a finalizer added to `Compile` later was skipped from there
+  and the patch threw (`--check-types`, which installed it about then, failed now and then).
+  `--check-types` patches a P/Invoke
   to a missing export and one to an export libc has, and calls each from a dynamic method
   (compiled optimized in either build); `scripts/check.sh` runs it on the release build too.
 - **D21 Patches of methods an earlier replacement calls or inlines.** Harmony compiles a patched
@@ -2092,6 +2096,28 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   static fields, `RuntimeHelpers.RunClassConstructor` runs it. A class with a static constructor
   (not beforefieldinit) is left to run patched at first use, as on Mono. `--check-types` checks
   both kinds.
+- **D74 A detour's jump over a short method's unwind info.** MonoMod detours a method by
+  writing a jump over the start of its code: 5 bytes (rel32), 6 (rel32 through a nearby slot) or
+  14 (absolute). CoreCLR keeps a method's unwind info in the code's own allocation, right after
+  the code at the next 4-byte boundary (`CEEJitInfo::allocMem`: code, read-only data, unwind
+  block). A patched method whose optimized code is shorter than the jump (an empty method's 1-byte
+  `ret`, a 4-byte getter; with `PatchedTiering` MonoMod's own compile is optimized) lost the
+  first byte of its UNWIND_INFO to the jump: version 1 became the jump's last byte. Nothing reads
+  it while the method only jumps away, until the GC suspends a thread right on that jump: the
+  runtime asks whether it is in an epilog (`IsIPInEpilog`), Windows' unwinder raises
+  STATUS_BAD_FUNCTION_TABLE, and its dispatch unwinds the same frame again until the stack is
+  gone ("Stack overflow", exit 0xC00000FF; crashes#33, a 1-byte method at its jump, the unwind
+  info's first byte 0xFF where its neighbors read 0x19). Mono keeps no unwind info beside the
+  code. **Resolved in** `DetourRoom`, installed after `MonoModLog`, before any game code
+  compiles: the allocMem slot of MonoMod's ICorJitInfo wrapper (D34) goes to a stub of machine
+  code that raises a hot code size under 14 bytes to 14 and jumps on to MonoMod's own allocMem,
+  so the unwind block follows the padding. Machine code, not a managed method: no frame between
+  the JIT and MonoMod's handler, so an exception from the runtime's allocMem passes as before.
+  x64 Windows and Linux (macOS hooks the JIT natively). Not covered: code compiled before
+  MonoMod's hook and the BCL's ReadyToRun code. Cost: up to 13 bytes of code heap a method under
+  14 bytes. `DetourRoomTests` patches an empty method and a getter and reads the unwind info
+  through the code header (without the stub: at 4 bytes past a 1-byte method, its first byte
+  0xFE).
 - **ZEROs (2337612362) patches a method only Mono's class library has.** Its OnLoad patches
   `System.Number.FormatSingle(float, string, NumberFormatInfo)` with a prefix that widens custom
   formats with a '.' ("0.0" becomes "0.0##"), and `StringBuilder.AppendFormat(string, object)`.
@@ -3638,19 +3664,23 @@ Only the work posted for resources differs (`IResourceWork`).
     then sampled black on every other frame, and liquids, gases and solids flickered while zoomed
     out. So textures that do not fit make room by eviction:
     - **When.** Every 30 frames the largest device-local heap's use is checked against its budget
-      (the driver's with `VK_EXT_memory_budget`), and an image that runs out of device memory
-      tries again after an eviction. A GPU within its budget pays one budget query every 30
+      (the driver's with `VK_EXT_memory_budget`) less 128 MB, the room descriptor pools are made
+      in, and an image that runs out of device memory tries again after an eviction. AMD's
+      Windows driver reports a full heap's budget as its use, never less (#196), so a check
+      against the budget alone never fired there. A GPU within its budget pays one budget query every 30
       frames. An integrated GPU's memory is system memory already: only failed allocations
       evict there.
     - **What.** The least recently used textures that no draw, upload or binding used for 120
-      frames (over budget, down to 5 % under it, at most 256 MB at a time), or for 3 frames (a
-      failed allocation, at least 64 MB). Use is the batch stamps textures already carry
+      frames (within 128 MB of the budget or over it, down to 128 MB and 5 % under it, at most
+      256 MB at a time), or for 3 frames (a failed allocation or a descriptor pool needed
+      without room, at least 64 MB). Use is the batch stamps textures already carry
       (`LastUsedBatch`, set where a draw binds the texture; the upload's; the storage's) against
       the batch each of the last 256 frames began with, so nothing is counted per draw. The
       pages of zoom sizes not in use, and off-screen animation batch textures, are such textures.
     - **How.** Their levels are copied into a host buffer by a command buffer of eviction's own,
       submitted ahead of the batch being recorded (which does not use them), and the queue
-      waited for. The texels go into native memory the system may page out (never host-visible
+      waited for. A host buffer that cannot be had is asked for again in quarters, down to one
+      texture at a time. The texels go into native memory the system may page out (never host-visible
       video memory), and the images and views are destroyed.
     - **Back.** A draw that samples an evicted texture makes its image again and copies the
       texels back ahead of the batch's rendering, as an upload, and frees the CPU copy. An upload
@@ -3691,8 +3721,13 @@ Only the work posted for resources differs (`IResourceWork`).
     `vkCreateDescriptorPool` when video memory is out rather than returning an error
     (oni-moono-crashes#5). The frames' and the descriptor cache's first pools are made with the
     device, each with a spare; a pool that fills takes the spare, and spares are made again at a
-    present only while every device-local heap is 128 MB or more under its budget. VMA already
-    frees an empty block when its heap is over budget, so no release of empty blocks is added.
+    present only while every device-local heap is 128 MB or more under its budget. A pool needed
+    with no spare left and no such room first evicts idle textures; the descriptor cache first
+    frees its sets that no frame in flight names (unused for 3 frames). On AMD's drivers, with
+    still no room, no pool is made (#196: the spare was gone and the next pool aborted): the draw
+    is left out, as one whose texture could not be made is, and the log says so once. Other
+    drivers make the pool and return an error if it fails. VMA already frees an empty block when
+    its heap is over budget, so no release of empty blocks is added.
   - **Batches.** A frame is submitted in batches: at present, and when the main thread needs a
     result. `ReadPixels` is one: it then waits for the queue, a band of about a million pixels at a
     time.

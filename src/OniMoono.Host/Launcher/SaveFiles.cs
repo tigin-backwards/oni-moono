@@ -71,6 +71,26 @@ namespace OniMoono.Host.Launcher
                 foreach (var user in Directory.EnumerateDirectories(cloud)) yield return user;
         }
 
+        /// Where the game puts a new colony's saves (SaveLoader: cloud_save_files/STEAM_ID while
+        /// "Default to cloud saves", kplayerprefs.yaml's SavesDefaultToCloud, isn't Disabled and
+        /// a user is signed in, else save_files). The signed-in user's folder is the one there,
+        /// the newest when there are several.
+        public static string NewColonyFolder(string gameSettings)
+        {
+            var local = Path.Combine(gameSettings, "save_files");
+            try
+            {
+                var prefs = Path.Combine(gameSettings, "kplayerprefs.yaml");
+                if (File.Exists(prefs) && System.Text.RegularExpressions.Regex.Match(File.ReadAllText(prefs), @"(?m)^\s+SavesDefaultToCloud:\s*(\S+)") is { Success: true } m && m.Groups[1].Value == "Disabled")
+                    return local;
+                var cloud = Path.Combine(gameSettings, "cloud_save_files");
+                if (Directory.Exists(cloud) && new DirectoryInfo(cloud).EnumerateDirectories().OrderByDescending(d => d.LastWriteTimeUtc).FirstOrDefault() is { } user)
+                    return user.FullName;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return local;
+        }
+
         static SaveInfo? Read(string path, DateTime written)
         {
             lock (cache)

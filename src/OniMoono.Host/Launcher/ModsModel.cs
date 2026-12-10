@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -30,6 +31,10 @@ namespace OniMoono.Host.Launcher
         public DateTime? Added, Updated;
         /// Its place in the game's mods.json (the game adds new mods at the end).
         public int ListIndex;
+        /// Subscribed on Steam but not in the game's mods.json yet: with Update before Play on the
+        /// launcher adds it (off) once Steam has installed it (ModUpdates.Add), else the game does
+        /// at its start; it can't be turned on until then.
+        public bool Pending;
         /// Steam answered for the item that it is gone from the Workshop or private.
         public bool Gone => Details is { OnWorkshop: false };
         /// Broken on this game version: onimaxxing found it broken by the update or not
@@ -40,6 +45,9 @@ namespace OniMoono.Host.Launcher
         /// For a local mod: the Workshop mod onimaxxing's catalog knows by the same static ID
         /// (mod.yaml's staticID), which a comparison of the files may match (Onimaxxing.CompareLocal).
         public ModReview? Candidate;
+        /// What the launcher knows of its versions (ModHistory), and a local mod's GitHub source.
+        public InstalledMod? History;
+        public ModSource? Source;
     }
 
     /// The Mods page's data (docs/LAUNCHER.md, "Mods"): the game's mods list (mods.json) with each
@@ -68,6 +76,9 @@ namespace OniMoono.Host.Launcher
         /// The updates started here (null without the Workshop), and whether the Play button
         /// waits for them.
         public ModUpdates? Updates;
+        GameModCopy? gameCopy;
+        /// The adds (ModUpdates.Add) the list was read again for, once each.
+        readonly HashSet<ModUpdate> addsRead = new();
         public bool PlayAfterUpdates;
 
         /// The copy's store (GameStore): only Steam's has the Workshop.
@@ -101,7 +112,7 @@ namespace OniMoono.Host.Launcher
                 var sw = Stopwatch.StartNew();
                 listTask = Task.Run(() =>
                 {
-                    var read = Build(null);
+                    var read = Build(null, null, null);
                     m.C.Log($"launcher: the mods list read ({read.Rows.Count} mods, {sw.Elapsed.TotalMilliseconds:F0} ms, in the background)");
                     return read;
                 });
@@ -111,7 +122,7 @@ namespace OniMoono.Host.Launcher
         /// The list's first read, then Steam's start (its SteamAPI_Init can take seconds) with a
         /// read that has Steam's items, off the window's thread; taken in by Tick (Loaded).
         Task<ListRead>? listTask;
-        Task<(LauncherSteam Steam, ListRead Read, int Generation)>? steamTask;
+        Task<(LauncherSteam Steam, HashSet<ulong> Subscribed, ListRead Read, int Generation)>? steamTask;
         /// The list is in (the page shows it loading until then).
         public bool ListReady => listTask == null;
         /// The list and Steam are in: checks and updates can start.
@@ -134,9 +145,10 @@ namespace OniMoono.Host.Launcher
                 steamTask = null;
                 if (start.IsCompletedSuccessfully)
                 {
-                    var (steam, read, at) = start.Result;
+                    var (steam, subs, read, at) = start.Result;
                     Steam = steam;
-                    if (steam.Started) Updates = new ModUpdates(steam, new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath)), Staging, m.C.Log);
+                    if (steam.Started) subscribed = subs;
+                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath), m.C.Log), Staging, m.C.Log);
                     // A change on the page meanwhile (a mod turned off): read again instead.
                     if (at == generation) Apply(read);
                     else Reload();
@@ -181,7 +193,8 @@ namespace OniMoono.Host.Launcher
                 var sw = Stopwatch.StartNew();
                 var steam = new LauncherSteam(library, m.C.Log);
                 m.C.Log($"launcher: Steam's start took {sw.Elapsed.TotalMilliseconds:F0} ms (in the background)");
-                return (steam, Build(steam.Started ? steam : null), at);
+                var subs = steam.SubscribedIds();
+                return (steam, subs, Build(steam.Started ? steam : null, steam.Started ? subs : null, null), at);
             });
         }
 
@@ -236,7 +249,7 @@ namespace OniMoono.Host.Launcher
         public void Reload()
         {
             generation++;
-            Apply(Build(Source));
+            Apply(Build(Source, subscribed, left));
         }
 
         /// A read of the list (Build), to take into the model (Apply).
@@ -247,10 +260,13 @@ namespace OniMoono.Host.Launcher
         int generation;
 
         /// Reads mods.json, the launcher's records and each mod's folder (tens of ms), with
-        /// `source`'s items: on any thread, writing nothing of the model's.
-        ListRead Build(IWorkshop? source)
+        /// `source`'s items: on any thread, writing nothing of the model's. `subs`: Steam's
+        /// subscribed items, those not in mods.json listed as Pending; `gone`: the Workshop mods
+        /// unsubscribed while the launcher is open, left out (the game drops them on its next start).
+        ListRead Build(IWorkshop? source, IReadOnlySet<ulong>? subs, IReadOnlySet<ulong>? gone)
         {
             var records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
+            var history = ModHistory.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
             var staleRecords = new List<(ulong Id, ulong File, uint Updated, string Source)>();
             var file = ModsFile.Read(ModsFile.PathIn(GameSettings), out var problem);
             var read = new List<ModRow>();
@@ -258,7 +274,8 @@ namespace OniMoono.Host.Launcher
                 foreach (var e in file.Entries)
                 {
                     if (e.Status == 0) continue; // not installed
-                    var row = new ModRow { Entry = e, Title = e.Title, On = e.OnFor(Dlc) };
+                    if (e.Platform == ModsFile.Steam && gone != null && ulong.TryParse(e.Id, out var goneId) && gone.Contains(goneId)) continue;
+                    var row = new ModRow { Entry = e, Title = e.Title, On = e.OnFor(Dlc), History = history.GetValueOrDefault(InstalledMod.KeyOf(e)) };
                     if (e.Platform == ModsFile.Steam && ulong.TryParse(e.Id, out var id))
                     {
                         row.WorkshopId = id;
@@ -270,6 +287,8 @@ namespace OniMoono.Host.Launcher
                             details[id] = new WorkshopDetails(id, e.Title, ModFolder.Description(row.Folder) ?? "", sampleSteam.Updated, null);
                         details.TryGetValue(id, out row.Details);
                         bool outOfDate = ModUpdates.OutOfDate(row.Item, row.Details, e.Version, records.GetValueOrDefault(id), out bool stale);
+                        // Rolled back to a kept copy: the upload is offered again.
+                        if (row.History is { RolledBack: true } && row.Details is { Updated: > 0 }) (outOfDate, stale) = (true, false);
                         row.Outdated = !row.Gone && Updates?.Of(id)?.Phase != UpdatePhase.Updated && outOfDate;
                         // Steam and the game updated it since the launcher did: recorded as it is now.
                         if (stale && row.Details is { } now && row.Item?.Folder is { } steamCopy) staleRecords.Add((id, now.File, now.Updated, steamCopy));
@@ -277,8 +296,24 @@ namespace OniMoono.Host.Launcher
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
                     row.Version = ModFolder.Version(row.Folder);
+                    row.Source = GitHubMods.SourceOf(row, row.History);
                     read.Add(row);
                 }
+            if (subs != null)
+            {
+                var listed = read.Where(r => r.WorkshopId != 0).Select(r => r.WorkshopId).ToHashSet();
+                foreach (var id in subs.Where(id => !listed.Contains(id)).Order())
+                {
+                    var item = source?.Item(id);
+                    details.TryGetValue(id, out var d);
+                    var title = d is { Title.Length: > 0 } ? d.Title : ModFolder.Title(item?.Folder) ?? id.ToString(CultureInfo.InvariantCulture);
+                    var entry = new ModsFile.Entry(new System.Text.Json.Nodes.JsonObject(), ModsFile.Steam, id.ToString(CultureInfo.InvariantCulture), title, "", 1, 0);
+                    var row = new ModRow { Entry = entry, Title = title, WorkshopId = id, Item = item, Folder = item?.Folder, Details = d, Pending = true };
+                    row.Version = ModFolder.Version(row.Folder);
+                    reviews.TryGetValue(entry.Id, out row.Review);
+                    read.Add(row);
+                }
+            }
             for (int i = 0; i < read.Count; i++)
             {
                 var row = read[i];
@@ -359,6 +394,84 @@ namespace OniMoono.Host.Launcher
             rows = Sorted(rows, sort);
         }
 
+        // ----- Subscriptions made while the launcher is open (Steam's callbacks, the window's focus) -----
+
+        /// Steam's subscribed items as the list last read them (null: Steam not started).
+        HashSet<ulong>? subscribed;
+        /// Workshop mods unsubscribed while the launcher is open: left out of the list.
+        readonly HashSet<ulong> left = new();
+        /// After a subscription callback the list is read again once they stop for this long (a
+        /// collection's subscribe sends one an item), at most this long after the first.
+        public const long SubscriptionSettleMs = 500, SubscriptionMostMs = 3000;
+        long subscriptionsDue, subscriptionsFirst;
+        /// New items' page details, asked for together once a burst settled.
+        readonly HashSet<ulong> detailsWanted = new();
+        WorkshopCheck? newDetails;
+
+        bool SubscriptionsTick(long now)
+        {
+            if (Steam is not { Started: true } s || subscribed == null || !Ready) return false;
+            bool changed = false;
+            foreach (var (callback, id) in s.TakeSubscriptionChanges())
+            {
+                m.C.Log($"launcher: Steam: Workshop {id} {callback switch { 1321 => "subscribed", 1322 => "unsubscribed", _ => "installed" }}");
+                // Installed after its add gave up (a download queued behind others): added again.
+                if (callback == 3405 && Updates?.Of(id) is { New: true, Phase: UpdatePhase.Failed }) Updates.Forget(id, out _);
+                if (subscriptionsDue == 0) subscriptionsFirst = now;
+                subscriptionsDue = Math.Min(now + SubscriptionSettleMs, subscriptionsFirst + SubscriptionMostMs);
+            }
+            if (subscriptionsDue != 0 && now >= subscriptionsDue)
+            {
+                subscriptionsDue = 0;
+                changed = Subscriptions(s, always: true);
+            }
+            if (newDetails == null && detailsWanted.Count > 0)
+            {
+                newDetails = new WorkshopCheck(s, detailsWanted.ToList(), 0, false, now, m.C.Log);
+                detailsWanted.Clear();
+            }
+            if (newDetails is { } check && (check.Tick(now) || check.Ended))
+            {
+                foreach (var d in check.Found.Values) details[d.Id] = d;
+                newDetails = null;
+                Reload();
+                Sync("details");
+                changed = true;
+            }
+            return changed;
+        }
+
+        /// Steam's subscribed items read again (GetSubscribedItems: local, no request) and the list
+        /// with them; `always`: read the list even when the items are the same (an item installed).
+        /// True when the list was read.
+        bool Subscriptions(LauncherSteam s, bool always)
+        {
+            var now = s.SubscribedIds();
+            var added = now.Where(id => !subscribed!.Contains(id)).ToList();
+            var gone = subscribed!.Where(id => !now.Contains(id)).ToList();
+            if (!always && added.Count == 0 && gone.Count == 0) return false;
+            if (added.Count + gone.Count > 0) m.C.Log($"launcher: Workshop subscriptions changed: {added.Count} added, {gone.Count} removed");
+            left.UnionWith(gone);
+            left.ExceptWith(now);
+            // An add of one unsubscribed again is dropped; its copy and entry, as any unsubscribed
+            // mod's, go in the sync below (the game's Unsubscribe at its start).
+            foreach (var id in gone) Updates?.Forget(id, out _);
+            subscribed = now;
+            if (gone.Count > 0) Sync("unsubscribed");
+            uint at = (uint)DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            foreach (var id in added)
+            {
+                subscribedAt.TryAdd(id, at);
+                if (!details.ContainsKey(id)) detailsWanted.Add(id);
+            }
+            Reload();
+            return true;
+        }
+
+        /// The launcher's window took the focus: a subscription made meanwhile (in a browser, in
+        /// Steam) shows, should Steam not have told the launcher. True when the list changed.
+        public bool FocusGained() => Ready && Steam is { Started: true } s && subscribed != null && Subscriptions(s, always: false);
+
         // ----- When Workshop mods were subscribed (EnumerateUserSubscribedFiles, 50 a page) -----
 
         readonly Dictionary<ulong, uint> subscribedAt = new();
@@ -393,6 +506,9 @@ namespace OniMoono.Host.Launcher
                 Reload();
             }
         }
+
+        /// The Workshop mod onimaxxing's catalog knows by this static ID (Add mod's Compare files).
+        public ModReview? WorkshopReview(string staticId) => staticId.Length == 0 ? null : reviews.Values.FirstOrDefault(r => r.StaticId == staticId);
 
         /// Each Workshop mod's review, and each local mod's candidate by static ID.
         void Match()
@@ -521,6 +637,7 @@ namespace OniMoono.Host.Launcher
             }
             long now = Environment.TickCount64;
             SubscribedTick(now);
+            if (SubscriptionsTick(now)) changed = true;
             if (NamesTick()) changed = true;
             if (notesStore != null && notesStore.Tick(now)) changed = true;
             if (Checking is { } check && check.Tick(now))
@@ -528,6 +645,7 @@ namespace OniMoono.Host.Launcher
                 foreach (var d in check.Found.Values) details[d.Id] = d;
                 CheckFailed = check.Failed;
                 Reload();
+                Sync("details");
                 changed = true;
             }
             foreach (var (id, c) in descriptions.ToList())
@@ -537,10 +655,23 @@ namespace OniMoono.Host.Launcher
                     longDescriptions[id] = c.Found.TryGetValue(id, out var d) ? d.Description : "";
                     changed = true;
                 }
+            if (GitHub.Tick(out bool filesChanged) | Add.Tick(out bool added)) changed = true;
+            if (filesChanged || added) Reload();
             if (Updates is { } updates && Source is { } steam)
             {
                 sampleSteam?.Tick(Environment.TickCount64);
                 if (updates.Tick(Environment.TickCount64)) changed = true;
+                // New subscriptions: each added once Steam has it (Pending until then); the list
+                // read again when one is in mods.json.
+                bool listed = false;
+                // (Update before Play turned off: adds not finished are dropped, the game's again.)
+                if (!SyncOn)
+                    foreach (var u in updates.All.Where(u => u.New && u.Phase != UpdatePhase.Updated).ToList()) updates.Forget(u.Id, out _);
+                if (Steam is { Started: true })
+                    foreach (var id in WorkshopSync.ToAdd(SyncOn, rows.Select(r => (r.WorkshopId, r.Pending)), updates)) updates.Add(id, rows.First(r => r.WorkshopId == id).Title, Environment.TickCount64);
+                foreach (var row in rows)
+                    if (row.Pending && updates.Of(row.WorkshopId) is { New: true, Phase: UpdatePhase.Updated } a && addsRead.Add(a)) listed = true;
+                if (listed) { Reload(); changed = true; }
                 foreach (var row in rows)
                     if (updates.Of(row.WorkshopId) is { } u)
                     {
@@ -565,7 +696,39 @@ namespace OniMoono.Host.Launcher
         public bool UpdatesRunning => Updates is { Running: true };
 
         /// The updates that ended without one (failed, or waiting for the game to close).
-        public List<ModUpdate> FailedUpdates => Updates?.All.Where(u => u.Phase is UpdatePhase.Failed or UpdatePhase.WaitingForGame).ToList() ?? [];
+        /// (A new subscription's add isn't one: the game adds the mod itself, off, at its start.)
+        public List<ModUpdate> FailedUpdates => Updates?.All.Where(u => !u.New && u.Phase is UpdatePhase.Failed or UpdatePhase.WaitingForGame).ToList() ?? [];
+
+        /// Update before Play: the player's "the launcher updates the mods", which the sync and
+        /// the adds of new subscriptions belong to; off, the launcher leaves them to the game.
+        public bool SyncOn => m.Settings.UpdateModsBeforePlay ?? false;
+
+        /// Steam's download of a subscribed item it hasn't installed yet (Pending): its bytes, or
+        /// null when none runs.
+        public (ulong Done, ulong Total)? SteamDownload(ModRow row)
+        {
+            if (Steam is not { Started: true } s || row.WorkshopId == 0) return null;
+            var item = s.Item(row.WorkshopId);
+            return item.Busy ? s.Progress(row.WorkshopId) : null;
+        }
+
+        /// The game's start-up sync of its Workshop mods done now, from Steam's installs
+        /// (WorkshopSync), with Update before Play on: when Steam's items or their details were
+        /// read again, when the setting is turned on, and before Play.
+        /// Never while the game runs, nor for a mod an update or add is busy with. True when
+        /// mods.json changed (the list is read again).
+        public bool Sync(string why)
+        {
+            if (Steam is not { Started: true } s || subscribed == null || gameCopy == null || Updates is not { } updates || !Ready) return false;
+            if (!SyncOn) return false;
+            m.C.Log($"launcher: sync ({why})");
+            if (!WorkshopSync.Run(SyncOn, GameSettings, gameCopy, s, subscribed, details, id => updates.Of(id) is { Active: true } or { Phase: UpdatePhase.WaitingForGame }, m.C.Log)) return false;
+            Reload();
+            return true;
+        }
+
+        /// New subscriptions being added (Steam downloading them): Play waits for them.
+        public bool Adding => SyncOn && Updates?.All.Any(u => u.New && u.Active) == true;
 
         public ModUpdate? UpdateOf(ModRow row) => row.WorkshopId == 0 ? null : Updates?.Of(row.WorkshopId);
 
@@ -621,7 +784,14 @@ namespace OniMoono.Host.Launcher
         // ----- The side panel's pictures and notes -----
 
         readonly Dictionary<string, Task<DecodedPicture?>> pictures = new();
-        static readonly HttpClient http = MakeHttp();
+        /// The launcher's HTTP client (the system's proxy), for previews, GitHub and onimaxxing.
+        internal static readonly HttpClient http = MakeHttp();
+
+        GitHubMods? github;
+        AddMods? add;
+        /// Local mods' GitHub updates, kept versions and roll backs; Add mod.
+        public GitHubMods GitHub => github ??= new GitHubMods(m.C.PersistentDataPath, GameSettings, () => m.Settings.GitHubMirror, () => m.GameBuild, http, m.C.Log);
+        public AddMods Add => add ??= new AddMods(GitHub, m.C.PersistentDataPath, GameSettings, m.C.Log);
 
         static HttpClient MakeHttp()
         {
@@ -797,7 +967,9 @@ namespace OniMoono.Host.Launcher
     internal sealed class SampleGameCopy : IGameCopy
     {
         public bool GameRunning() => false;
-        public string? Install(ulong id, string source, uint updated) => null;
+        public string? Install(ulong id, string source, uint updated, string? title = null) => null;
+        public string? Remove(ulong id) => null;
+        public string? TurnOff(ulong id) => null;
         public string? Record(ulong id, ulong file, uint updated, string source) => null;
     }
 }

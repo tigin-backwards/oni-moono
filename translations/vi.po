@@ -2053,6 +2053,34 @@ msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"
 msgstr "Không rõ"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDERS"
+msgid "Folders"
+msgstr "Thư mục"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SAVES"
+msgid "Saves"
+msgstr "Bản lưu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_LOGS"
+msgid "Logs and crash reports"
+msgstr "Nhật ký và báo cáo sự cố"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SETTINGS"
+msgid "Moono settings"
+msgstr "Cài đặt Moono"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_GAME"
+msgid "Game files"
+msgstr "Tệp trò chơi"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN"
+msgid "Open"
+msgstr "Mở"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_NAMED"
+msgid "Open {0}"
+msgstr "Mở {0}"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.ALL_RELEASES"
 msgid "All releases on GitHub"
 msgstr "Tất cả bản phát hành trên GitHub"
@@ -2144,6 +2172,270 @@ msgstr "cần DLC chưa bật"
 msgctxt "STRINGS.MOONO.LAUNCHER.SAVE_BASE_GAME"
 msgid "a base-game colony (Spaced Out is on)"
 msgstr "thuộc địa game gốc (Spaced Out đang bật)"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_MOD"
+msgid "Add mod"
+msgstr "Thêm mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP_GITHUB"
+msgid "Ask the Steam Workshop and GitHub for new versions of your mods"
+msgstr "Hỏi Steam Workshop và GitHub về phiên bản mới của các mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_CHECK_FAILED"
+msgid "Couldn't check GitHub: {0}"
+msgstr "Không kiểm tra được GitHub: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB_META"
+msgid "GitHub"
+msgstr "GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOST"
+msgid "Lost on GitHub"
+msgstr "Đã mất trên GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_ROLLED_BACK"
+msgid "Rolled back"
+msgstr "Đã quay lại bản cũ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION"
+msgid "Version"
+msgstr "Phiên bản"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_INSTALLED"
+msgid "Installed"
+msgstr "Đã cài"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_GITHUB"
+msgid "On GitHub"
+msgstr "Trên GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_CHECKED"
+msgid "Not checked yet"
+msgstr "Chưa kiểm tra"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_TO"
+msgid "Update to {0}"
+msgstr "Cập nhật lên {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_ONLY_LINE"
+msgid "Only the version is listed: its download isn't offered here."
+msgstr "Chỉ có số phiên bản: bản tải xuống không được cung cấp ở đây."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_LOST"
+msgid "None of its repository's recent releases has a zip with its name."
+msgstr "Không bản phát hành gần đây nào của kho có file zip mang tên mod này."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TOO_NEW"
+msgid "Needs game build {0} or later; this game is build {1}."
+msgstr "Cần bản dựng game {0} trở lên; game này là bản dựng {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_PAGE"
+msgid "Release page"
+msgstr "Trang phát hành"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
+msgid "Copy download link"
+msgstr "Sao chép liên kết tải"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
+msgid "Download link copied"
+msgstr "Đã sao chép liên kết tải"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "Các phiên bản"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
+msgid "Installed {0}"
+msgstr "Đã cài {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK"
+msgid "Roll back"
+msgstr "Quay lại"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_TO"
+msgid "Roll back to {0}"
+msgstr "Quay lại {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_QUESTION"
+msgid "Roll back to {0}?"
+msgstr "Quay lại {0}?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_ROLL_BACK"
+msgid "Couldn't roll back: {0}"
+msgstr "Không quay lại được: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_COPY_GONE"
+msgid "the kept copy is missing"
+msgstr "bản sao đã lưu bị thiếu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_CONTENT_DIFFERS"
+msgid "it has other kinds of content than the Workshop's upload, so the game would replace it at its next start"
+msgstr "nó có loại nội dung khác với bản tải lên Workshop, nên game sẽ thay thế nó ở lần khởi động tiếp theo"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_MOD_IN_ZIP"
+msgid "the release doesn't hold this mod (static ID {0})"
+msgstr "bản phát hành không chứa mod này (ID tĩnh {0})"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_REVIEWED"
+msgid "GitHub uploads are not reviewed by onimaxxing."
+msgstr "Bản tải lên GitHub không được onimaxxing đánh giá."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_LOCAL_TITLE"
+msgid "Add a local mod"
+msgstr "Thêm mod cục bộ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_GITHUB_TITLE"
+msgid "Add a mod from GitHub"
+msgstr "Thêm mod từ GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE"
+msgid "From a file"
+msgstr "Từ file"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE_TEXT"
+msgid "A mod's zip or folder, such as one in Downloads. You can also drop it on this window."
+msgstr "File zip hoặc thư mục của mod, chẳng hạn trong Downloads. Bạn cũng có thể thả nó vào cửa sổ này."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CHOOSE_FILE"
+msgid "Choose zip or folder"
+msgstr "Chọn zip hoặc thư mục"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PICKER_FILTER"
+msgid "Mod zip or mod.yaml"
+msgstr "Zip mod hoặc mod.yaml"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_PICKER"
+msgid "No file picker here: drop the zip or folder on this window."
+msgstr "Không có trình chọn file ở đây: hãy thả zip hoặc thư mục vào cửa sổ này."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB"
+msgid "From GitHub"
+msgstr "Từ GitHub"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK"
+msgid "Release link"
+msgstr "Liên kết phát hành"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK_PLACEHOLDER"
+msgid "github.com/owner/repo/releases"
+msgstr "github.com/owner/repo/releases"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FIND_MODS"
+msgid "Find mods"
+msgstr "Tìm mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_MODS"
+msgid "Finding mods…"
+msgstr "Đang tìm mod…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_BY"
+msgid "Mods by {0} · {1} mods"
+msgstr "Mod của {0} · {1} mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ZIPS_IN"
+msgid "{0} zips in {1}'s releases"
+msgstr "{0} file zip trong các bản phát hành của {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OPENING"
+msgid "Opening…"
+msgstr "Đang mở…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_GAME_BUILD"
+msgid "Needs game build"
+msgstr "Cần bản dựng game"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OR_LATER"
+msgid "{0} or later"
+msgstr "{0} trở lên"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLS_TO"
+msgid "Installs to"
+msgstr "Cài vào"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALL"
+msgid "Install"
+msgstr "Cài đặt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_INTO"
+msgid "Installed into {0}. Turn it on in the list."
+msgstr "Đã cài vào {0}. Hãy bật nó trong danh sách."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DUPLICATE_ID"
+msgid "{0} has the same static ID, and the game loads both. This one is installed off: turn on only one of them."
+msgstr "{0} có cùng ID tĩnh, và game tải cả hai. Mod này được cài ở trạng thái tắt: chỉ bật một trong hai."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_TAKEN"
+msgid "{0} holds another mod."
+msgstr "{0} đang chứa mod khác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_GITHUB_LINK"
+msgid "That isn't a link to a GitHub repository or release."
+msgstr "Đó không phải liên kết tới kho hoặc bản phát hành GitHub."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_ZIPS"
+msgid "No zips in its recent releases."
+msgstr "Không có file zip trong các bản phát hành gần đây."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_DOWNLOAD"
+msgid "Its list gives no download on GitHub for this mod."
+msgstr "Danh sách không có bản tải xuống trên GitHub cho mod này."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_MOD_IN_ZIP"
+msgid "No mod in it: no mod.yaml or mod_info.yaml."
+msgstr "Không có mod bên trong: không có mod.yaml hay mod_info.yaml."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_MOD_ZIP"
+msgid "Couldn't read it: {0}"
+msgstr "Không đọc được: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again later."
+msgstr "Đã dùng hết giới hạn 60 lần kiểm tra mỗi giờ của GitHub. Hãy thử lại sau."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT_UNTIL"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again after {0}."
+msgstr "Đã dùng hết giới hạn 60 lần kiểm tra mỗi giờ của GitHub. Hãy thử lại sau {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub."
+msgstr "Không kết nối được GitHub."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_FOUND"
+msgid "GitHub has no such repository or release."
+msgstr "GitHub không có kho hoặc bản phát hành đó."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HASH_MISMATCH"
+msgid "The download doesn't match GitHub's SHA-256, so it was rejected."
+msgstr "Bản tải xuống không khớp với SHA-256 của GitHub nên đã bị từ chối."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST"
+msgid "Only use mods from authors you trust."
+msgstr "Chỉ dùng mod của tác giả bạn tin tưởng."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST_SANDBOX"
+msgid "For peace of mind, enable the security sandbox to prevent malicious mods from stealing your info or damaging your systems."
+msgstr "Để yên tâm, hãy bật hộp cát bảo mật để ngăn mod độc hại đánh cắp thông tin hoặc làm hỏng hệ thống của bạn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_SETTINGS"
+msgid "Sandbox settings"
+msgstr "Cài đặt hộp cát"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH"
+msgid "Download through"
+msgstr "Tải xuống qua"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_LINE"
+msgid "A mirror for local mods' GitHub downloads, which takes the github.com link after its address. The release list and each file's SHA-256 still come from api.github.com."
+msgstr "Máy chủ gương cho các lượt tải từ GitHub của mod cục bộ, nhận liên kết github.com đặt sau địa chỉ của nó. Danh sách bản phát hành và SHA-256 của từng file vẫn lấy từ api.github.com."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_PLACEHOLDER"
+msgid "https://mirror.example/"
+msgstr "https://mirror.example/"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
+msgid "Not a web address: downloads go to GitHub directly."
+msgstr "Không phải địa chỉ web: bản tải xuống lấy trực tiếp từ GitHub."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
 msgid "Async Camera"

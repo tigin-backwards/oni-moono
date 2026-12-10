@@ -24,6 +24,7 @@ namespace OniMoono.Host
             ProjectSettings.Load();
             QualitySettings.RestoreSavedLevel();
             BundlePrefetch.Start(EngineConfig.StreamingAssetsPath);
+            OniMoono.Engine.Text.SystemFonts.Prefetch();
             if (options.Splash == "moo" && !options.Headless && !options.BatchMode)
                 OniMoono.Desktop.Gl.GlDevice.Splash = System.Threading.Tasks.Task.Run(OniMoono.Engine.Rendering.SplashArt.Load);
             PlayerLoop.Initialize();
@@ -130,6 +131,7 @@ namespace OniMoono.Host
                     .Select(b => $"{b.File}\t{b.PathId}\t{b.ClassId}\t{b.Type}\t{b.Name}"));
             var quitClock = Stopwatch.StartNew();
             EngineLog.Engine(PatchedTiering.Summary());
+            EngineLog.Engine(DetourRoom.Summary());
             QuitStats.Start();
             PlayerLoop.SendApplicationQuit();
             QuitStats.Mark("OnApplicationQuit");

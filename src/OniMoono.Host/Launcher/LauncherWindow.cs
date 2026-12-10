@@ -239,6 +239,8 @@ namespace OniMoono.Host.Launcher
                 if (frames > 2) Mods.Tick();
                 if (autoplay && frames == 3) PressPlay();
             }
+            // The game's start-up sync of its Workshop mods, done first (docs/LAUNCHER.md, "Mods").
+            if (outcome == Outcome.Play) mods?.Sync("Play");
             // The save Play goes into (Continue, Load), for the game's start (`--load-save`).
             m.SaveToLoad = outcome == Outcome.Play ? playSave : null;
             return outcome.Value;
@@ -290,6 +292,7 @@ namespace OniMoono.Host.Launcher
                 case "clipboard": m.C.Log($"launcher: script clipboard: {Sdl.Clipboard()}"); break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
                 case "type": ui.Typed.Append(arg); break;
+                case "drop": Dropped(arg); break;
                 case "key":
                     ui.Keys.Add(arg switch
                     {
@@ -430,6 +433,9 @@ namespace OniMoono.Host.Launcher
                         break;
                     case Sdl.EventWindowFocusGained or Sdl.EventWindowFocusLost:
                         access?.WindowFocus(e.Type == Sdl.EventWindowFocusGained);
+                        // Back from a browser or Steam: Workshop subscriptions made there show
+                        // (docs/LAUNCHER.md, "Mods").
+                        if (e.Type == Sdl.EventWindowFocusGained) mods?.FocusGained();
                         break;
                     case Sdl.EventWindowShown or Sdl.EventWindowMoved or Sdl.EventWindowResized:
                         TellWindowBounds();
@@ -439,6 +445,10 @@ namespace OniMoono.Host.Launcher
                         break;
                     case Sdl.EventTextInput:
                         if (*(nint*)(b + 24) is var text and not 0) ui.Typed.Append(Marshal.PtrToStringUTF8(text));
+                        break;
+                    case Sdl.EventDropFile:
+                        // A mod's zip or folder dropped on the window: Add mod opens it.
+                        if (Sdl.DroppedPath(p) is { Length: > 0 } dropped) Dropped(dropped);
                         break;
                 }
             }
@@ -498,7 +508,7 @@ namespace OniMoono.Host.Launcher
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            bool dialog = whatsNew || lowerTo != null || loadPicker;
+            bool dialog = whatsNew || lowerTo != null || loadPicker || rollBack != null;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
@@ -525,6 +535,7 @@ namespace OniMoono.Host.Launcher
                 ui.Group("dialog", AxRole.Dialog, new Box(0, 0, width, height));
                 if (loadPicker) LoadDialog();
                 else if (whatsNew) WhatsNewDialog();
+                else if (rollBack != null) RollBackDialog();
                 else LowerDialog();
                 ui.EndGroup();
             }
@@ -753,7 +764,10 @@ namespace OniMoono.Host.Launcher
             }
             else y += 4;
             var view = new Box(main.X, y, main.W, height - y);
-            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + 24;
+            var folders = group == GameTweakNames.OptionsSystem ? m.Folders : [];
+            // System ends with the launcher's own Download through (GitHub mods' mirror), then Folders.
+            bool mirror = group == GameTweakNames.OptionsSystem;
+            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + (mirror ? mirrorHeight : 0) + FoldersHeight(folders) + 24;
             float scroll = ui.Scroll("page", view, content);
             g.PushClip(view);
             float ry = y - scroll;
@@ -763,7 +777,48 @@ namespace OniMoono.Host.Launcher
                 Row(new Box(x, ry, w, h), row);
                 ry += h;
             }
+            if (mirror) { mirrorHeight = MirrorRow(x, ry, w); ry += mirrorHeight; }
+            if (folders.Count > 0) Folders(x, ry, w, folders);
             g.PopClip();
+        }
+
+        float mirrorHeight = 90;
+
+        const float FolderRowHeight = 56, FoldersTop = 62;
+
+        static float FoldersHeight(IReadOnlyList<LauncherFolder> folders) => folders.Count == 0 ? 0 : FoldersTop + folders.Count * FolderRowHeight;
+
+        /// The System page's Folders: each folder's name, its path, and Open (the system's file
+        /// manager, as the mod panel's Open folder).
+        void Folders(float x, float y, float w, IReadOnlyList<LauncherFolder> folders)
+        {
+            var t = g.T;
+            var heading = L("FOLDERS");
+            ui.Group("folders", AxRole.Group, new Box(x, y + 24, w, FoldersHeight(folders) - 24), heading);
+            ui.SelectableText("sel:folders-heading", heading, x, y + 24, Face.SemiBold, 16, t.Text);
+            y += FoldersTop;
+            g.Fill(new Box(x, y - 1, w, 1), t.Border);
+            var open = L("OPEN");
+            float ow = ui.Width(open, 64, 13), textWidth = w - ow - 16;
+            foreach (var f in folders)
+            {
+                var b = new Box(x, y, w, FolderRowHeight);
+                g.Fill(new Box(b.X, b.Bottom - 1, b.W, 1), t.Border);
+                ui.SelectableText("sel:folder-name:" + f.Id, g.Fit(f.Name, Face.Medium, 14, textWidth), b.X, b.Y + 9, Face.Medium, 14, t.Text);
+                var shown = g.FitMiddle(f.Shown, Face.Mono, 12, textWidth);
+                ui.SelectableText("sel:folder-path:" + f.Id, shown, b.X, b.Y + 31, Face.Mono, 12, t.Muted);
+                // The row's hover (the whole path, when cut) after its text, before its button.
+                bool hover = ui.Hover("folder:" + f.Id, b);
+                if (ui.Button("open:" + f.Id, new Box(b.Right - ow, b.Y + (b.H - 30) / 2, ow, 30), open, size: 13))
+                {
+                    m.C.Log($"launcher: open folder {f.Id}");
+                    Sdl.Open(new Uri(f.Path + Path.DirectorySeparatorChar).AbsoluteUri);
+                }
+                ui.Mark("open:" + f.Id, label: L("OPEN_NAMED", f.Name), description: f.Shown);
+                if (hover && ui.Hot == "folder:" + f.Id && shown != f.Shown) Tip("folder:" + f.Id, f.Shown);
+                y += FolderRowHeight;
+            }
+            ui.EndGroup();
         }
 
         /// The row's control at its right: the choices' width, or the switch's.

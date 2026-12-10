@@ -2420,6 +2420,336 @@ msgctxt "STRINGS.MOONO.LAUNCHER.REACH_MODIFIES"
 msgid "Modifies game files"
 msgstr ""
 
+#. The Mods page's button: opens the panel that adds a local mod (from a zip, a folder or GitHub)
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_MOD"
+msgid "Add mod"
+msgstr ""
+
+#. Check for updates' tooltip when local mods come from GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.CHECK_UPDATES_TIP_GITHUB"
+msgid "Ask the Steam Workshop and GitHub for new versions of your mods"
+msgstr ""
+
+#. On the Mods page beside its heading; {0}: why (GITHUB_…)
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_CHECK_FAILED"
+msgid "Couldn't check GitHub: {0}"
+msgstr ""
+
+#. In a local mod's row, after Local folder: its updates come from GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB_META"
+msgid "GitHub"
+msgstr ""
+
+#. A local mod's status: none of its GitHub repository's releases has its zip any more
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOST"
+msgid "Lost on GitHub"
+msgstr ""
+
+#. A mod's status: an older kept copy was put back
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_ROLLED_BACK"
+msgid "Rolled back"
+msgstr ""
+
+#. The mod panel's heading above the installed and GitHub versions; also a line in Add mod
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION"
+msgid "Version"
+msgstr ""
+
+#. A line under Version: the version installed; also the installed copy under Versions
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_INSTALLED"
+msgid "Installed"
+msgstr ""
+
+#. A line under Version: the newest version on GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.ON_GITHUB"
+msgid "On GitHub"
+msgstr ""
+
+#. The On GitHub line before Check for updates asked GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_CHECKED"
+msgid "Not checked yet"
+msgstr ""
+
+#. The mod panel's button; {0}: the version it installs
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_TO"
+msgid "Update to {0}"
+msgstr ""
+
+#. Under Version, when the update manifest gives no download on GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_ONLY_LINE"
+msgid "Only the version is listed: its download isn't offered here."
+msgstr ""
+
+#. Under Version, for a mod lost on GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_LOST"
+msgid "None of its repository's recent releases has a zip with its name."
+msgstr ""
+
+#. Why an update or a mod can't be installed; {0}: the build it needs, {1}: the game's
+msgctxt "STRINGS.MOONO.LAUNCHER.TOO_NEW"
+msgid "Needs game build {0} or later; this game is build {1}."
+msgstr ""
+
+#. A link: the release's page on github.com
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_PAGE"
+msgid "Release page"
+msgstr ""
+
+#. A link: copies the file's github.com download link
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
+msgid "Copy download link"
+msgstr ""
+
+#. A short message after Copy download link
+msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
+msgid "Download link copied"
+msgstr ""
+
+#. The mod panel's heading above the installed copy and the kept ones
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr ""
+
+#. Under a version in Versions; {0}: the date
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
+msgid "Installed {0}"
+msgstr ""
+
+#. A kept version's button, and the button of the question it asks
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK"
+msgid "Roll back"
+msgstr ""
+
+#. What a screen reader says for a kept version's Roll back; {0}: the version
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_TO"
+msgid "Roll back to {0}"
+msgstr ""
+
+#. The question before a roll back; {0}: the version
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_QUESTION"
+msgid "Roll back to {0}?"
+msgstr ""
+
+#. A mod's status and the panel's line; {0}: why
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_ROLL_BACK"
+msgid "Couldn't roll back: {0}"
+msgstr ""
+
+#. Why a mod couldn't roll back (in the middle of a sentence)
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_COPY_GONE"
+msgid "the kept copy is missing"
+msgstr ""
+
+#. Why a Workshop mod couldn't roll back (in the middle of a sentence)
+msgctxt "STRINGS.MOONO.LAUNCHER.ROLL_BACK_CONTENT_DIFFERS"
+msgid "it has other kinds of content than the Workshop's upload, so the game would replace it at its next start"
+msgstr ""
+
+#. Why a mod couldn't update (in the middle of a sentence); {0}: the mod's static ID
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_MOD_IN_ZIP"
+msgid "the release doesn't hold this mod (static ID {0})"
+msgstr ""
+
+#. Under Security analysis, for a mod from GitHub
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_REVIEWED"
+msgid "GitHub uploads are not reviewed by onimaxxing."
+msgstr ""
+
+#. The Add mod panel's title
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_LOCAL_TITLE"
+msgid "Add a local mod"
+msgstr ""
+
+#. The Add mod panel's title once a GitHub link was opened
+msgctxt "STRINGS.MOONO.LAUNCHER.ADD_GITHUB_TITLE"
+msgid "Add a mod from GitHub"
+msgstr ""
+
+#. A heading in Add mod
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE"
+msgid "From a file"
+msgstr ""
+
+#. Under From a file
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_FILE_TEXT"
+msgid "A mod's zip or folder, such as one in Downloads. You can also drop it on this window."
+msgstr ""
+
+#. The button under From a file: opens the system's file picker
+msgctxt "STRINGS.MOONO.LAUNCHER.CHOOSE_FILE"
+msgid "Choose zip or folder"
+msgstr ""
+
+#. The file picker's filter: a zip, or a folder's mod.yaml
+msgctxt "STRINGS.MOONO.LAUNCHER.PICKER_FILTER"
+msgid "Mod zip or mod.yaml"
+msgstr ""
+
+#. A short message when the system has no file picker
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_PICKER"
+msgid "No file picker here: drop the zip or folder on this window."
+msgstr ""
+
+#. A heading in Add mod
+msgctxt "STRINGS.MOONO.LAUNCHER.FROM_GITHUB"
+msgid "From GitHub"
+msgstr ""
+
+#. The label of the field for a GitHub repository or release link
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK"
+msgid "Release link"
+msgstr ""
+
+#. That field's placeholder (keep owner and repo as placeholders)
+msgctxt "STRINGS.MOONO.LAUNCHER.RELEASE_LINK_PLACEHOLDER"
+msgid "github.com/owner/repo/releases"
+msgstr ""
+
+#. The button beside that field: looks for mods in the link
+msgctxt "STRINGS.MOONO.LAUNCHER.FIND_MODS"
+msgid "Find mods"
+msgstr ""
+
+#. While it looks
+msgctxt "STRINGS.MOONO.LAUNCHER.FINDING_MODS"
+msgid "Finding mods…"
+msgstr ""
+
+#. Above a GitHub update manifest's mods; {0}: the repository's owner, {1}: how many
+msgctxt "STRINGS.MOONO.LAUNCHER.MODS_BY"
+msgid "Mods by {0} · {1} mods"
+msgstr ""
+
+#. Above a repository's zips; {0}: how many, {1}: owner/repository
+msgctxt "STRINGS.MOONO.LAUNCHER.ZIPS_IN"
+msgid "{0} zips in {1}'s releases"
+msgstr ""
+
+#. While a zip downloads and opens
+msgctxt "STRINGS.MOONO.LAUNCHER.OPENING"
+msgid "Opening…"
+msgstr ""
+
+#. A line in Add mod: the game build the mod needs
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_GAME_BUILD"
+msgid "Needs game build"
+msgstr ""
+
+#. That line's value; {0}: a game build number
+msgctxt "STRINGS.MOONO.LAUNCHER.OR_LATER"
+msgid "{0} or later"
+msgstr ""
+
+#. A line in Add mod: the folder the mod goes into
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLS_TO"
+msgid "Installs to"
+msgstr ""
+
+#. Add mod's button
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALL"
+msgid "Install"
+msgstr ""
+
+#. After Install; {0}: the folder(s)
+msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_INTO"
+msgid "Installed into {0}. Turn it on in the list."
+msgstr ""
+
+#. A warning in Add mod; {0}: the installed mod
+msgctxt "STRINGS.MOONO.LAUNCHER.DUPLICATE_ID"
+msgid "{0} has the same static ID, and the game loads both. This one is installed off: turn on only one of them."
+msgstr ""
+
+#. Why Install failed; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_TAKEN"
+msgid "{0} holds another mod."
+msgstr ""
+
+#. Under the Release link field
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_GITHUB_LINK"
+msgid "That isn't a link to a GitHub repository or release."
+msgstr ""
+
+#. Under the Release link field
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_ZIPS"
+msgid "No zips in its recent releases."
+msgstr ""
+
+#. Under a manifest's mods
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_DOWNLOAD"
+msgid "Its list gives no download on GitHub for this mod."
+msgstr ""
+
+#. When an opened zip or folder holds no mod
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_MOD_IN_ZIP"
+msgid "No mod in it: no mod.yaml or mod_info.yaml."
+msgstr ""
+
+#. When an opened zip can't be read; {0}: why, in English
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_MOD_ZIP"
+msgid "Couldn't read it: {0}"
+msgstr ""
+
+#. When GitHub refuses more requests
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again later."
+msgstr ""
+
+#. When GitHub refuses more requests; {0}: a time of day
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_LIMIT_UNTIL"
+msgid "GitHub's limit of 60 checks an hour is used up. Try again after {0}."
+msgstr ""
+
+#. When api.github.com or the download doesn't answer
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_UNREACHABLE"
+msgid "Couldn't reach GitHub."
+msgstr ""
+
+#. When the link's repository or release doesn't exist
+msgctxt "STRINGS.MOONO.LAUNCHER.GITHUB_NOT_FOUND"
+msgid "GitHub has no such repository or release."
+msgstr ""
+
+#. When a downloaded file isn't the one GitHub lists
+msgctxt "STRINGS.MOONO.LAUNCHER.HASH_MISMATCH"
+msgid "The download doesn't match GitHub's SHA-256, so it was rejected."
+msgstr ""
+
+#. At the bottom of Add mod
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST"
+msgid "Only use mods from authors you trust."
+msgstr ""
+
+#. After TRUST while the sandbox is off
+msgctxt "STRINGS.MOONO.LAUNCHER.TRUST_SANDBOX"
+msgid "For peace of mind, enable the security sandbox to prevent malicious mods from stealing your info or damaging your systems."
+msgstr ""
+
+#. A link after TRUST_SANDBOX: the Sandbox page
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_SETTINGS"
+msgid "Sandbox settings"
+msgstr ""
+
+#. A System row: a mirror for GitHub downloads
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH"
+msgid "Download through"
+msgstr ""
+
+#. Under Download through
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_LINE"
+msgid "A mirror for local mods' GitHub downloads, which takes the github.com link after its address. The release list and each file's SHA-256 still come from api.github.com."
+msgstr ""
+
+#. The Download through field's placeholder (an example address)
+msgctxt "STRINGS.MOONO.LAUNCHER.DOWNLOAD_THROUGH_PLACEHOLDER"
+msgid "https://mirror.example/"
+msgstr ""
+
+#. Under Download through when the field holds something else
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
+msgid "Not a web address: downloads go to GitHub directly."
+msgstr ""
+
 #. Under the Sandbox page's heading
 msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
 msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
@@ -2578,6 +2908,41 @@ msgstr ""
 #. In place of a mod's name when the sandbox couldn't tell which mod it was
 msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"
+msgstr ""
+
+#. The System page's heading above the folders it opens
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDERS"
+msgid "Folders"
+msgstr ""
+
+#. A folder on the System page: the game's saves (the colonies)
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SAVES"
+msgid "Saves"
+msgstr ""
+
+#. A folder on the System page: Player.log and the crash reports
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_LOGS"
+msgid "Logs and crash reports"
+msgstr ""
+
+#. A folder on the System page: Moono's settings and data
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_SETTINGS"
+msgid "Moono settings"
+msgstr ""
+
+#. A folder on the System page: the game's install folder
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_GAME"
+msgid "Game files"
+msgstr ""
+
+#. A folder's button on the System page: opens it in the file manager
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN"
+msgid "Open"
+msgstr ""
+
+#. What a screen reader says for that button; {0}: the folder's name (FOLDER_…, or Mods or Moono)
+msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_NAMED"
+msgid "Open {0}"
 msgstr ""
 
 #. What's new's link: the releases page

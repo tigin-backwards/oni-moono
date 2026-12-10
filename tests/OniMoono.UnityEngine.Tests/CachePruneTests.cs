@@ -143,6 +143,35 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void TheCheckToolsPruneOnceBeforeTheyExit()
+        {
+            // The check tools load the game's assemblies, so write conversions, but never reach
+            // the menu where the player starts the prune: they prune on their way out.
+            var conversions = Path.Combine(folder, "oni-moono", "conversions");
+            var probes = Path.Combine(folder, "oni-moono", "mod-type-probes");
+            Directory.CreateDirectory(conversions);
+            Directory.CreateDirectory(probes);
+            string At(string dir, string name, DateTime time)
+            {
+                var path = Path.Combine(dir, name);
+                File.WriteAllBytes(path, new byte[1]);
+                File.SetLastWriteTimeUtc(path, time);
+                return path;
+            }
+            var stale = DateTime.UtcNow.AddDays(-2);
+            var otherBuild = At(conversions, Conversion("Assembly-CSharp", 'A', Other), stale);
+            var thisBuild = At(conversions, Conversion("Assembly-CSharp", 'B', CachePrune.HostBuild), stale);
+            var otherProbe = At(probes, Other + "-" + new string('D', 64) + ".json", stale);
+            Assert.Equal(3, CachePrune.BeforeExit(3, folder));
+            Assert.False(File.Exists(otherBuild) || File.Exists(otherProbe));
+            Assert.True(File.Exists(thisBuild));
+            // Once per process: a later exit path (or the menu) prunes nothing more.
+            var later = At(conversions, Conversion("Assembly-CSharp", 'C', Other), stale);
+            Assert.Equal(0, CachePrune.BeforeExit(0, folder));
+            Assert.True(File.Exists(later));
+        }
+
+        [Fact]
         public void AMissingFolderPrunesNothing()
         {
             var result = CachePrune.Prune(Path.Combine(folder, "absent"), n => CachePrune.Kind.OldFormat, new HashSet<string>(), SessionStart, Now, Policy);

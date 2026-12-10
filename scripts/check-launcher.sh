@@ -207,6 +207,33 @@ check "Left closes it" grep -q "has \*Alpha Base Cycle 4.sav: no" "$log"
 check "the arrows reach a save" grep -qE "arrowto .*Alpha Base Cycle 4.sav: reached" "$log"
 check "Left on a save goes to its colony, Right to its first save" grep -qE "focus .*/Alpha Base/Alpha Base.sav: yes" "$log"
 check "Enter on a save loads it" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 4.sav" "$log"
+# Add mod and Roll back (docs/LAUNCHER.md, "Adding a mod", "Kept versions and roll back"): a zip
+# dropped on the window opens in Add mod's panel, and Install puts it in mods/Local, off in
+# mods.json. A newer zip of it then replaces it, keeping the first copy, and Roll back (after its
+# question) puts that one back.
+modzip() {
+    python3 - "$1" "$2" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('AddedMod/mod.yaml', 'title: Added Mod\nstaticID: me.added\n')
+    z.writestr('AddedMod/mod_info.yaml', 'version: %s\nminimumSupportedBuild: 1\n' % sys.argv[2])
+PY
+}
+modzip "$out/AddedMod_1.0.2.zip" 1.0.2
+modzip "$out/AddedMod_1.0.3.zip" 1.0.3
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:add-mod;wait:5;has:add-choose;has:add-find;drop:$out/AddedMod_1.0.2.zip;wait:60;has:add-install;capture:$out/add.png;\
+click:add-install;wait:60;drop:$out/AddedMod_1.0.3.zip;wait:60;click:add-install;wait:60;click:mod:0:me.added;wait:10;has:roll-back:0;capture:$out/versions.png;\
+click:roll-back:0;wait:5;has:roll-back-yes;capture:$out/roll-back.png;click:roll-back-yes;wait:60;quit"
+check "Add mod's panel" grep -q "has add-choose: yes" "$log"
+check "a dropped zip opens in it" grep -q "has add-install: yes" "$log"
+check "Install puts it in mods/Local" test -f "$gs/mods/Local/me.added/mod.yaml"
+check "an added mod is in mods.json, off" python3 -c 'import json, sys; m = [e for e in json.load(open(sys.argv[1]))["mods"] if e["label"]["id"] == "me.added"]; sys.exit(0 if len(m) == 1 and not m[0]["enabled"] and m[0]["staticID"] == "me.added" else 1)' "$gs/mods/mods.json"
+check "a replaced copy is kept" grep -q "has roll-back:0: yes" "$log"
+check "Roll back asks first" grep -q "has roll-back-yes: yes" "$log"
+check "Roll back puts the kept copy back" grep -q "version: 1.0.2" "$gs/mods/Local/me.added/mod_info.yaml"
+# (A local mod naming its GitHub updates: its row and panel in the languages below.)
+printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as
 # the game writes it (Russian, which the game ships; German and Japanese from translation mods,
 # whose strings.po names the language). Each page drawn, the Load picker open: every string has
@@ -223,7 +250,8 @@ for lang in de ja ru; do
     mkdir -p "$out/lang-$lang"
     : > "$log"
     run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_THEME=dark ONI_LAUNCHER_SCRIPT="page:play;wait:20;capture:$out/lang-$lang/play.png;page:mods;wait:20;click:mod:0:MyLocalMod;wait:10;capture:$out/lang-$lang/mods.png;\
-page:sandbox;wait:5;capture:$out/lang-$lang/sandbox.png;page:group:SIMULATION;wait:5;capture:$out/lang-$lang/tweaks.png;page:group:GRAPHICS;wait:5;page:group:OPTIONS_GRAPHICS;wait:5;\
+click:add-mod;wait:5;capture:$out/lang-$lang/add.png;\
+page:sandbox;wait:5;capture:$out/lang-$lang/sandbox.png;page:group:OPTIONS_SYSTEM;wait:5;page:group:SIMULATION;wait:5;capture:$out/lang-$lang/tweaks.png;page:group:GRAPHICS;wait:5;page:group:OPTIONS_GRAPHICS;wait:5;\
 page:play;wait:5;click:load;wait:10;click:*Alpha Base;wait:20;capture:$out/lang-$lang/load.png;key:escape;wait:3;key:escape;wait:3;click:whats-new;wait:10;capture:$out/lang-$lang/whats-new.png;quit"
     check "$lang: the launcher's language is the game's" grep -q "launcher: language $lang " "$log"
     # shellcheck disable=SC2016  # (expanded by the inner bash)
