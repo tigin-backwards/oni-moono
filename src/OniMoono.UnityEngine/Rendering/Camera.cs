@@ -180,7 +180,7 @@ namespace UnityEngine
             return new Vector3((s.x - r.x) / r.width, (s.y - r.y) / r.height, s.z);
         }
 
-        public Vector3 WorldToScreenPoint(Vector3 position) => Data.WorldToScreen(position);
+        public Vector3 WorldToScreenPoint(Vector3 position) => AsyncCamera.Open ? AsyncCamera.ShownPixel(this, position, Data.WorldToScreen(position)) : Data.WorldToScreen(position);
 
         /// The world point at viewport xy whose distance in front of the camera is z.
         public Vector3 ViewportToWorldPoint(Vector3 position) => Data.ScreenToWorld(ViewportToScreenPoint(position));

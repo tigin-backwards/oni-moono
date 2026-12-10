@@ -458,8 +458,21 @@ namespace OniMoono.Engine.Rendering
             var held = NativeView == null ? default : ActiveGrip(pointer.Generation);
             var (valid, x, y) = held.Button != 0 ? (true, held.X, held.Y) : WorldPoint(viewport.x, viewport.y);
             if (!valid) return pixel;
-            var screen = camera.WorldToScreenPoint(new Vector3(x, y, 0));
+            var screen = camera.Data.WorldToScreen(new Vector3(x, y, 0));
             return new Vector3(screen.x, screen.y, pixel.z);
+        }
+
+        // PickPixel's inverse, so UI placed over a world object (WorldToScreenPoint) lands where
+        // the displayed view shows it and WorldToScreenPoint(ScreenToWorldPoint(mouse)) is the
+        // mouse. The same cameras and scopes keep their native projection. `screen`: the native
+        // pixel; its depth is kept.
+        public static Vector3 ShownPixel(Camera camera, Vector3 world, Vector3 screen)
+        {
+            if (nativeProjectionDepth != 0 || !ReferenceEquals(camera, WorldCamera) || FrameRenderer.Current is not null) return screen;
+            var (version, view, _) = pointer;
+            if (!view.Valid || !Current(version)) return screen;
+            var shown = camera.ViewportToScreenPoint(new Vector3((world.x - view.Left) / view.Width, (world.y - view.Bottom) / view.Height, 0));
+            return new Vector3(shown.x, shown.y, screen.z);
         }
 
         public static (bool Valid, float X, float Y) WorldPoint(float screenX, float screenY)

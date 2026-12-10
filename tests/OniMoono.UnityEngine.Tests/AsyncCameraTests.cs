@@ -1,6 +1,7 @@
 using System;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
+using UnityEngine;
 using Xunit;
 using Area = OniMoono.Engine.Rendering.AsyncCamera.Area;
 
@@ -452,6 +453,46 @@ namespace OniMoono.Tests
         public void NeverRecordsAnEmptyOrSubpixelBlit(float x, float y)
         {
             Assert.False(VkAsyncCamera.Project(new(0, 0, 10, 10), 100, 100, new(x, y, 10, 10), 100, 100, out _));
+        }
+
+        [Fact]
+        public void WorldToScreenFollowsTheShownViewAsPickingDoes()
+        {
+            var scene = new AsyncCamera.Scene(12, 3, 0, new(40, 100, 200, 400), new(100, 150, 8), 2);
+            bool supported = AsyncCamera.Supported;
+            var previousCamera = AsyncCamera.WorldCamera;
+            var camera = new GameObject("world camera").AddComponent<Camera>();
+            var other = new GameObject("other camera").AddComponent<Camera>();
+            try
+            {
+                AsyncCamera.Supported = true;
+                AsyncCamera.WorldCamera = camera;
+                int version = AsyncCamera.Observe(scene);
+                AsyncCamera.Presented(version, new(50, 80, 20, 10));
+                AsyncCamera.LatchPointer(AsyncCamera.PointerSnapshot());
+                var native = new Vector3(3, 4, 7);
+                var shown = AsyncCamera.ShownPixel(camera, new Vector3(55, 85, 0), native);
+                var viewport = camera.ScreenToViewportPoint(shown);
+                Assert.Equal(.25f, viewport.x, 5);
+                Assert.Equal(.5f, viewport.y, 5);
+                Assert.Equal(7, shown.z);
+                Assert.Equal((true, 55f, 85f), AsyncCamera.WorldPoint(viewport.x, viewport.y));
+                // Other cameras and the game's own camera steering keep the native projection.
+                Assert.Equal(native, AsyncCamera.ShownPixel(other, new Vector3(55, 85, 0), native));
+                AsyncCamera.NativeProjection(true);
+                try { Assert.Equal(native, AsyncCamera.ShownPixel(camera, new Vector3(55, 85, 0), native)); }
+                finally { AsyncCamera.NativeProjection(false); }
+                AsyncCamera.Observe(scene with { World = 4 });
+                Assert.Equal(native, AsyncCamera.ShownPixel(camera, new Vector3(55, 85, 0), native));
+            }
+            finally
+            {
+                AsyncCamera.Observe(default);
+                AsyncCamera.Supported = supported;
+                AsyncCamera.WorldCamera = previousCamera;
+                UnityEngine.Object.DestroyImmediate(camera.gameObject);
+                UnityEngine.Object.DestroyImmediate(other.gameObject);
+            }
         }
 
         [Fact]
