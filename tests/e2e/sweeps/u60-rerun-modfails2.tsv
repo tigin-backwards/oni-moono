@@ -1,0 +1,4 @@
+# scripts/mod-sweep.py u60-rerun-modfails2: 2 mods, batches of 22, the save 2minnow, 90 s of play; commit 934939b0d, 2026-12-09
+id	rank	original	ours	note
+2798967122	2179	ok	ok	
+2337612362	2438	ok	menu	the player exits (1) while loading (the player exited with code 1); ours disables it ("Failed to load mod ...disabling"); System.NullReferenceException: Null method for ZEROs @ HarmonyLib.PatchProcessor.Patch; null Exception while loading mod ZEROs at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ HarmonyLib.PatchProcessor.Patch

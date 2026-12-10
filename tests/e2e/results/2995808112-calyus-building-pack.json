@@ -3,12 +3,12 @@
  "mods": [
   "2995808112"
  ],
- "verdict": "failed",
- "why": "a run of ours failed",
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "spec fails in ours: a TextMeshPro rebuild in the Utilities menu logs 'Mesh.vertices is too small' (TMP_MeshInfo sets a reused mesh's vertices without emptying it first; the original's empties it, cleanroom textmeshpro.md), the game's crash dialog opens; the card is now shot with the pointer on its button",
- "updated": "2026-10-29",
- "commit": "e4d3cc88",
+ "note": "Food Repurposing's buildings are listed and a song machine is built; the Utilities menu and the product card show the mod's Chinese names without the crash dialog (TMP_MeshInfo empties a reused mesh, 32d07378d)",
+ "updated": "2026-12-09",
+ "commit": "5dab729fb",
  "mod_dlls": {
   "2995808112": {
    "GravitasMemory.dll": "fae5a0bcb510cc7434cacba8089c8ac4cf1960b7e5c117353bf9f8f91f25c223"
@@ -17,57 +17,49 @@
  "runs": {
   "original": [
    {
-    "run": "20261029-112239-eed38cb6",
+    "run": "20261209-193441-fd1000a4",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-29T11:29:24",
-    "lane": 16,
+    "date": "2026-12-09T19:34:41",
+    "lane": 2,
     "signatures": 0
    },
    {
-    "run": "20261029-112239-eed38cb6",
+    "run": "20261209-193441-fd1000a4",
     "index": 2,
     "verdict": "pass",
-    "date": "2026-10-29T11:33:18",
-    "lane": 16,
+    "date": "2026-12-09T19:35:57",
+    "lane": 2,
     "signatures": 0
    }
   ],
   "ours": [
    {
-    "run": "20261029-112239-eed38cb6",
+    "run": "20261209-193441-fd1000a4",
     "index": 1,
-    "verdict": "fail",
-    "date": "2026-10-29T11:37:11",
-    "lane": 16,
-    "reasons": [
-     "step 13: no SongMachine selected at [113, 207] after 5 clicks (last: None)",
-     "shot product: 100.00% of pixels differ (> 4%)"
-    ],
-    "reference_run": "20261029-112239-eed38cb6",
+    "verdict": "pass",
+    "date": "2026-12-09T19:37:13",
+    "lane": 2,
+    "reference_run": "20261209-193441-fd1000a4",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {},
     "shots": {
-     "product": 1.0
+     "product": 0.0
     }
    },
    {
-    "run": "20261029-112239-eed38cb6",
+    "run": "20261209-193441-fd1000a4",
     "index": 2,
-    "verdict": "fail",
-    "date": "2026-10-29T11:37:11",
-    "lane": 15,
-    "reasons": [
-     "step 13: no SongMachine selected at [113, 207] after 5 clicks (last: None)",
-     "shot product: 100.00% of pixels differ (> 4%)"
-    ],
-    "reference_run": "20261029-112239-eed38cb6",
+    "verdict": "pass",
+    "date": "2026-12-09T19:37:54",
+    "lane": 2,
+    "reference_run": "20261209-193441-fd1000a4",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {},
     "shots": {
-     "product": 1.0
+     "product": 0.0
     }
    }
   ]

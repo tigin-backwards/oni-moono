@@ -3,12 +3,12 @@
  "mods": [
   "3746027329"
  ],
- "verdict": "failed",
- "why": "a run of ours failed",
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the management menu's Geysers toggle: in the original the window lists the colony's geyser by world and closes from its button; in ours no window opens (TMP lacks CreateFontAsset(family, style, size): docs/cleanroom/textmeshpro.md, Font assets from OS fonts)",
- "updated": "2026-10-23",
- "commit": "9bd4413",
+ "note": "the management menu's Geysers toggle opens the window, which lists the colony's geyser by world and closes from its button; the OS font lookup finds none of the mod's fonts, so the Refresh label keeps the game's font, as in the original",
+ "updated": "2026-12-09",
+ "commit": "5dab729fb",
  "mod_dlls": {
   "3746027329": {
    "GeyserList.dll": "3061007f702f7657ecf0a16e2b776c42d7b121a05ee7b080d4e1676e5d7861f4"
@@ -17,57 +17,51 @@
  "runs": {
   "original": [
    {
-    "run": "20261023-174012-fe7a53",
+    "run": "20261209-193557-e232b6b8",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-23T17:51:52",
-    "lane": 19,
+    "date": "2026-12-09T19:35:57",
+    "lane": 1,
     "signatures": 0
    },
    {
-    "run": "20261023-174012-fe7a53",
+    "run": "20261209-193557-e232b6b8",
     "index": 2,
     "verdict": "pass",
-    "date": "2026-10-23T17:58:06",
-    "lane": 19,
+    "date": "2026-12-09T19:36:50",
+    "lane": 1,
     "signatures": 0
    }
   ],
   "ours": [
    {
-    "run": "20261023-174012-fe7a53",
+    "run": "20261209-193557-e232b6b8",
     "index": 1,
-    "verdict": "fail",
-    "date": "2026-10-23T17:59:44",
-    "lane": 19,
-    "reasons": [
-     "ui_dump window: 1 difference(s)"
-    ],
-    "reference_run": "20261023-174012-fe7a53",
+    "verdict": "pass",
+    "date": "2026-12-09T19:37:44",
+    "lane": 1,
+    "reference_run": "20261209-193557-e232b6b8",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {
      "window": {
-      "differences": 1
+      "differences": 0
      }
     },
     "shots": {}
    },
    {
-    "run": "20261023-174012-fe7a53",
+    "run": "20261209-193557-e232b6b8",
     "index": 2,
-    "verdict": "fail",
-    "date": "2026-10-23T18:01:42",
-    "lane": 18,
-    "reasons": [
-     "ui_dump window: 1 difference(s)"
-    ],
-    "reference_run": "20261023-174012-fe7a53",
+    "verdict": "pass",
+    "date": "2026-12-09T19:38:17",
+    "lane": 1,
+    "reference_run": "20261209-193557-e232b6b8",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {
      "window": {
-      "differences": 1
+      "differences": 0
      }
     },
     "shots": {}

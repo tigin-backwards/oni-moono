@@ -6,9 +6,9 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "fails in ours: the mod's material-panel widget never comes up; ours throws 'ClosestMenuWidget did not chain to UnityEngine.Object's constructor' (Object.ConstructBound), because the widget's field initializers create ColorStyleSetting ScriptableObjects before its base constructor runs, so the panel has no selected material and no Closest button",
- "updated": "2026-10-23",
- "commit": "7eb75da",
+ "note": "with Closest on, a Tile placed in the west room asks for the granite lying there instead of the panel's sandstone",
+ "updated": "2026-12-09",
+ "commit": "5dab729fb",
  "mod_dlls": {
   "2891895988": {
    "MJCloserMaterial.dll": "15455a45974cf146229525a92cc87c1b29022d235da96031c99719c9c41ae8ec"
@@ -17,30 +17,30 @@
  "runs": {
   "original": [
    {
-    "run": "20261023-135514-3043ea",
+    "run": "20261209-193848-6348f7b6",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-23T13:55:14",
-    "lane": 10,
+    "date": "2026-12-09T19:38:48",
+    "lane": 1,
     "signatures": 0
    },
    {
-    "run": "20261023-135514-3043ea",
+    "run": "20261209-193848-6348f7b6",
     "index": 2,
     "verdict": "pass",
-    "date": "2026-10-23T13:55:15",
-    "lane": 11,
+    "date": "2026-12-09T19:39:53",
+    "lane": 1,
     "signatures": 0
    }
   ],
   "ours": [
    {
-    "run": "20261023-135514-3043ea",
+    "run": "20261209-193848-6348f7b6",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-23T14:01:05",
-    "lane": 11,
-    "reference_run": "20261023-135514-3043ea",
+    "date": "2026-12-09T19:40:56",
+    "lane": 1,
+    "reference_run": "20261209-193848-6348f7b6",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {
@@ -54,12 +54,12 @@
     "shots": {}
    },
    {
-    "run": "20261023-135514-3043ea",
+    "run": "20261209-193848-6348f7b6",
     "index": 2,
     "verdict": "pass",
-    "date": "2026-10-23T14:01:05",
-    "lane": 10,
-    "reference_run": "20261023-135514-3043ea",
+    "date": "2026-12-09T19:41:34",
+    "lane": 1,
+    "reference_run": "20261209-193848-6348f7b6",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {

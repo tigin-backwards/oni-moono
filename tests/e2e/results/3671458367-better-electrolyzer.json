@@ -6,9 +6,9 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "options set the electrolyzer's power; after Air Systems the Oxygen menu lists it and a built one is selected; the menu's shot fails in ours now and then: one of its icons (a different one each time) is drawn gray, where its button's ui_dump matches the original's",
- "updated": "2026-10-26",
- "commit": "bf85df2b",
+ "note": "options set the electrolyzer's power; after Air Systems the Oxygen menu lists it and a built one is selected; the dump waits for the menu's buttons to stop moving",
+ "updated": "2026-12-09",
+ "commit": "5dab729fb",
  "mod_dlls": {
   "3671458367": {
    "PLib.dll": "48c63fd4654b6fbb390afdac71a3d29194eeb9405eca4290cba6e4fbf60805ce",
@@ -18,30 +18,30 @@
  "runs": {
   "original": [
    {
-    "run": "20261026-224732-47e65869",
+    "run": "20261209-193848-5b5d41b2",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-26T23:07:37",
-    "lane": 32,
+    "date": "2026-12-09T19:38:48",
+    "lane": 2,
     "signatures": 0
    },
    {
-    "run": "20261026-224732-47e65869",
+    "run": "20261209-193848-5b5d41b2",
     "index": 2,
     "verdict": "pass",
-    "date": "2026-10-26T23:17:06",
-    "lane": 32,
+    "date": "2026-12-09T19:40:02",
+    "lane": 2,
     "signatures": 0
    }
   ],
   "ours": [
    {
-    "run": "20261026-224732-47e65869",
+    "run": "20261209-193848-5b5d41b2",
     "index": 1,
     "verdict": "pass",
-    "date": "2026-10-26T23:21:17",
-    "lane": 32,
-    "reference_run": "20261026-224732-47e65869",
+    "date": "2026-12-09T19:41:17",
+    "lane": 2,
+    "reference_run": "20261209-193848-5b5d41b2",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {
@@ -54,12 +54,12 @@
     }
    },
    {
-    "run": "20261026-224732-47e65869",
+    "run": "20261209-193848-5b5d41b2",
     "index": 2,
     "verdict": "pass",
-    "date": "2026-10-26T23:22:27",
-    "lane": 32,
-    "reference_run": "20261026-224732-47e65869",
+    "date": "2026-12-09T19:41:54",
+    "lane": 2,
+    "reference_run": "20261209-193848-5b5d41b2",
     "new_signatures": 0,
     "findings": [],
     "ui_dump": {
