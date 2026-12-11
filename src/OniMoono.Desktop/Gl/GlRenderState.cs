@@ -212,6 +212,21 @@ namespace OniMoono.Desktop.Gl
             if (n % 200000 == 0) OniMoono.Engine.EngineLog.Engine($"pass states: {n} kept states verified, {System.Threading.Interlocked.Read(ref wrong)} wrong");
         }
 
+        /// The state with the triangle winding turned over, for a MeshRenderer whose transform
+        /// mirrors (DrawRequest.Mirrored): its front faces are those that wind counterclockwise
+        /// on screen. Swapping Cull Front and Back, and the two faces' stencil ops, does that
+        /// with the device's front face left as the target sets it (a render texture's flip).
+        public readonly ResolvedState Mirrored()
+        {
+            var m = this;
+            if (Cull != 0) m.Cull = 3 - Cull;
+            (m.FComp, m.BComp) = (BComp, FComp);
+            (m.FPass, m.BPass) = (BPass, FPass);
+            (m.FFail, m.BFail) = (BFail, FFail);
+            (m.FZFail, m.BZFail) = (BZFail, FZFail);
+            return m;
+        }
+
         /// Equal in every field, the floats by their bits.
         public bool SameBits(in ResolvedState o) => Equals(o) && BitConverter.SingleToInt32Bits(OffsetFactor) == BitConverter.SingleToInt32Bits(o.OffsetFactor)
             && BitConverter.SingleToInt32Bits(OffsetUnits) == BitConverter.SingleToInt32Bits(o.OffsetUnits);

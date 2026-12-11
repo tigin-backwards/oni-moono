@@ -26,6 +26,18 @@ namespace OniMoono.Engine.Rendering
         /// A Graphics.DrawMesh draw: in the transparent queue, ties on distance between two of
         /// them go by material (FrameRenderer.TransparentOrder).
         public bool Queued;
+        /// A MeshRenderer whose transform mirrors (Mirrors): Unity's player turns the triangle
+        /// winding over for it, so Cull Back hides the faces it shows otherwise. A SpriteRenderer,
+        /// Graphics.DrawMesh and DrawMeshNow keep the winding whatever their matrix
+        /// (tools/UnityProbe PROBE_SCENARIO=negscale); particles and lines, whose geometry is
+        /// built here, keep it too.
+        public bool Mirrored;
+
+        /// The matrix mirrors what it draws: its 3 × 3 part (rotation and scale) has a negative
+        /// determinant, from one or three negative scale axes, through any parents (two make a
+        /// rotation). A zero scale mirrors nothing.
+        public static bool Mirrors(in Matrix4x4 m)
+            => m.m00 * (m.m11 * m.m22 - m.m12 * m.m21) - m.m01 * (m.m10 * m.m22 - m.m12 * m.m20) + m.m02 * (m.m10 * m.m21 - m.m11 * m.m20) < 0f;
 
         public void Clear()
         {
@@ -44,6 +56,7 @@ namespace OniMoono.Engine.Rendering
             WorldBounds = default;
             Sequence = 0;
             Queued = false;
+            Mirrored = false;
         }
     }
 
@@ -1847,7 +1860,9 @@ namespace OniMoono.Engine.Rendering
             {
                 var material = r.Materials[i];
                 if (!material || subMeshes == 0) continue;
-                draws.Add(Item(r, m, Math.Min(i, subMeshes - 1), material, r.PropertyBlock, bounds));
+                var item = Item(r, m, Math.Min(i, subMeshes - 1), material, r.PropertyBlock, bounds);
+                item.Mirrored = DrawItem.Mirrors(item.ObjectToWorld);
+                draws.Add(item);
             }
         }
 

@@ -1,0 +1,10 @@
+# UnityProbe's `negscale` scenario (tools/UnityProbe/NegativeScale.cs): which mirrored draws
+# (negative scales on 0 to 3 axes, through a MeshRenderer, a parent, Graphics.DrawMesh,
+# DrawMeshNow and a SpriteRenderer) a Cull Back and a Cull Off material show, on the main menu.
+# Needs SemanticsProbe.dll (built against the game's Managed) in a copy of OniMcp's mod folder,
+# E2E_ONIMCP pointing at the copy; the original needs PROBE_SCENARIO=negscale in E2E_ORIGINAL_ENV.
+# Diff the players' NS lines.
+from: main-menu
+env: {PROBE_SCENARIO: negscale}
+steps:
+  - ui_wait: {path: "**/NegativeScaleProbeDone", cond: exists, frames: 20000}

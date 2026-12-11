@@ -471,6 +471,18 @@ Dictionary with two destroyed objects. The original needs `PROBE_SCENARIO=objequ
 `E2E_ORIGINAL_ENV`; run `tests/e2e/probe-objequality.yaml` and diff the players' `OE` lines.
 `ObjectEqualityTests` encodes it.
 
+With `PROBE_SCENARIO=negscale` only the mirrored-draw probe runs (`NegativeScale.cs`, lines `NS …`,
+10 s into the main menu): a quad with one winding drawn into a 16 × 16 render texture with a Cull
+Back material (Klei/Unlit Transparent), a Cull Off one (Sprites/Default) and the dig placer's own
+material and mesh, through a MeshRenderer, a parent and child, Graphics.DrawMesh, DrawMeshNow and a
+SpriteRenderer, at scales with 0 to 3 negative axes and turned 180 degrees about y. The original
+needs `PROBE_SCENARIO=negscale` in `E2E_ORIGINAL_ENV`; run `tests/e2e/probe-negscale.yaml` and
+diff the players' `NS` lines. Measured (U60 766861, Linux): a MeshRenderer whose transform's
+determinant is negative (one or three negative axes, through its parents; z alone too) has its
+winding turned over, so Cull Back shows the faces it hides otherwise; a SpriteRenderer,
+Graphics.DrawMesh and DrawMeshNow keep the winding whatever the scale. `MirroredCullTests`
+encodes it.
+
 With `PROBE_SCENARIO=jpg` only the image-encoder probe runs (`JpgEncode.cs`, lines `JPG …`, at
 mod load): `EncodeToJPG`, `EncodeToTGA` and `EncodeToPNG` of gradient textures in each
 uncompressed, HDR and block-compressed format, an unreadable one and JPEG qualities from -5 to
