@@ -656,6 +656,9 @@ namespace OniMoono.Engine.Rendering
         int generation = -1, frame = -1;
         double lastSample;
         AsyncCamera.Scene last;
+        // The last frames' times, for the next one's after a stall (a collection every few frames).
+        readonly float[] recentTimes = new float[5];
+        int recentCount;
         public CameraTrajectory Path { get; private set; }
         public bool Moving { get; private set; }
         public double Remaining(double now) => Moving ? Math.Max(0, Path.Start + Path.Duration - now) : 0;
@@ -685,10 +688,14 @@ namespace OniMoono.Engine.Rendering
                 {
                     // Each game frame starts again from the pose it rendered, with its state.
                     // The next frame's time: this one's, continuing a steady drift (a scene
-                    // growing heavier), or the smoothed one after a stall.
+                    // growing heavier), or the last frames' usual one after a stall.
                     float frameTime = law.x;
                     float previous = number == frame + 1 && last.Law.x > 0 ? last.Law.x : 0;
+                    if (number != frame + 1 || newWorld) recentCount = 0;
+                    recentTimes[recentCount++ % recentTimes.Length] = law.x;
+                    float usual = Median(recentTimes, Math.Min(recentCount, recentTimes.Length));
                     if (law.x > 2 * law.y && law.y > 0) frameTime = law.y;
+                    else if (law.x > 1.5f * usual) frameTime = usual;
                     else if (previous > 0 && Math.Abs(law.x - previous) < .1f * law.x) frameTime = 2 * law.x - previous;
                     // ONI steps the camera by the unscaled frame time, which Unity does not cap.
                     frameTime = Math.Clamp(frameTime, 1f / 480, .5f);
@@ -715,6 +722,15 @@ namespace OniMoono.Engine.Rendering
             }
             Moving = now < Path.Start + Path.Duration;
             return Path.At(now);
+        }
+
+        static float Median(float[] values, int count)
+        {
+            Span<float> sorted = stackalloc float[5];
+            values.AsSpan(0, count).CopyTo(sorted);
+            sorted = sorted[..count];
+            sorted.Sort();
+            return sorted[count / 2];
         }
     }
 }

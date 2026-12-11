@@ -110,6 +110,7 @@ namespace OniMoono.Tests
         /// `latency` frames after its start), both in pixels, leaving out frames whose input changed; and the largest step a frame took.
         static (float Frame, float Snap, float Step) Run(Game game, int frames, Func<int, float> dt, Action<Game, int> input, double latency = .5)
         {
+            float snapSum = 0; int snapCount = 0;
             var motion = new AsyncCameraMotion();
             double time = 10;
             float first = dt(0);
@@ -134,10 +135,14 @@ namespace OniMoono.Tests
                 double arrival = time + latency * step;
                 var old = motion.Sample(1, k - 1, game.Scene(time - step, dt(k - 1)), arrival);
                 var handed = motion.Sample(1, k, game.Scene(time, step), arrival);
-                if (!changed) worstSnap = Math.Max(worstSnap, Pixels(old, handed, game.Size));
+                if (!changed) { worstSnap = Math.Max(worstSnap, Pixels(old, handed, game.Size)); snapSum += Pixels(old, handed, game.Size); snapCount++; }
             }
+            LastMean = snapSum / Math.Max(1, snapCount);
             return (worstFrame, worstSnap, largestStep);
         }
+
+        /// The mean handover jump of the last Run, in pixels.
+        static float LastMean;
 
         static Game Flight(float size = 10) => new()
         {
@@ -194,6 +199,19 @@ namespace OniMoono.Tests
             Assert.InRange(frame, 0, .5f);
             // Between frames the old and the new trajectory assume slightly different frame times.
             Assert.InRange(snap, 0, .01f * step);
+        }
+
+        [Fact]
+        public void ACollectionEveryFewFramesBarelyMovesTheHandedOverView()
+        {
+            // A held key at 60 fps with a 70 ms frame every fifth (forced collections): the
+            // display can't know a stall is coming, but after it the next frame is the usual one,
+            // not the stall's (before, a mean of 5.8 px and up to 50 px).
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12 };
+            var (frame, snap, step) = Run(game, 300, k => k % 5 == 0 ? .07f : 1f / 60, (g, k) => g.Right = k <= 250);
+            output.WriteLine($"key pan, a stall every fifth frame: frame {frame:0.0} px, snap {snap:0.0} px, mean {LastMean:0.00} px, largest step {step:0} px");
+            Assert.InRange(LastMean, 0, 2);
+            Assert.InRange(snap, 0, 30);
         }
 
         [Fact]
