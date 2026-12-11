@@ -513,6 +513,7 @@ namespace OniMoono.Engine.Rendering
                 // frame of a pending capture whole (EndFrame).
                 if (scene.Bounds.Valid && AsyncCamera.Open && (captures.Count == 0 || GraphicsDevice.Current.ComposesAsyncCameraHud))
                 {
+                    AsyncCamera.NoteScene(version, Time.frameCount, scene);
                     GraphicsDevice.Current.CaptureMapWorld(scene, version);
                     hudApart = true;
                 }

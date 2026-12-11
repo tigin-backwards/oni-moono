@@ -47,6 +47,31 @@ namespace OniMoono.Engine.Rendering
         /// world is drawn again each frame the camera moves, toward where it goes.
         public static float LeadScale;
         public const float NormalLead = 1.2f, WideLead = 1.4f;
+
+        // The trajectory the display thread got with the last game frame, kept on the game's
+        // thread from the same scenes (NoteScene), for HeldPanAt.
+        static readonly AsyncCameraMotion gameMotion = new();
+        static int notedGeneration = -1, notedFrame = -1;
+
+        /// The scene a game frame hands to the display thread (CaptureMapWorld). Game thread.
+        public static void NoteScene(int generation, int frame, Scene scene)
+        {
+            if (scene.SampleTime <= 0) return;
+            gameMotion.Sample(generation, frame, scene, scene.SampleTime);
+            (notedGeneration, notedFrame) = (generation, frame);
+        }
+
+        /// Where the display thread's rule put a held key pan at `time` (the camera's position and
+        /// the pan it has left, x, y, z, w), from the last game frame's trajectory: in the sandbox
+        /// the game lands a steady pan there (AsyncCameraView.AccountForHeldPan). Null when that
+        /// trajectory is not a held pan at a steady size. Game thread.
+        public static Vector4? HeldPanAt(double time)
+        {
+            var path = gameMotion.Path;
+            if (notedFrame < 0 || !(path.FrameTime > 0) || !float.IsPositiveInfinity(path.DriveFrames) || (path.DriveX == 0 && path.DriveY == 0) ||
+                path.Flight != 0 || path.To.Size != path.From.Size || time < path.Start || !path.StateAt(time, out var s)) return null;
+            return new Vector4(s.X, s.Y, s.PanX, s.PanY);
+        }
         /// Whether the display thread keeps a world cache of the game frames (storeCache in the
         /// native display), which fills the view's edges with pixels the game drew before.
         public static bool WorldCache;
@@ -648,6 +673,30 @@ namespace OniMoono.Engine.Rendering
             var p = Constrain(new(s.X, s.Y, s.Size));
             s.X = p.X;
             s.Y = p.Y;
+        }
+
+        /// The rule's state at `now` (position and the pan left), between steps in a straight
+        /// line, as At; false for a straight-line path.
+        public bool StateAt(double now, out State state)
+        {
+            state = default;
+            if (!(FrameTime > 0)) return false;
+            double age = Math.Max(0, now - Start);
+            if (age > Duration) age = Duration;
+            double frames = Math.Min(age / FrameTime, MaxFrames);
+            int n = (int)frames;
+            float t = (float)(frames - n);
+            var s = Begin();
+            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            state = s;
+            if (t <= 0) return true;
+            Step(ref s, n + 1 <= DriveFrames);
+            state.X += (s.X - state.X) * t;
+            state.Y += (s.Y - state.Y) * t;
+            state.Size += (s.Size - state.Size) * t;
+            state.PanX += (s.PanX - state.PanX) * t;
+            state.PanY += (s.PanY - state.PanY) * t;
+            return true;
         }
 
         public AsyncCamera.Pose At(double now)

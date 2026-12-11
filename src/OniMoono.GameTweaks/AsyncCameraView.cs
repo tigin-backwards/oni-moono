@@ -71,6 +71,8 @@ namespace OniMoono.GameTweaks
         /// The lead's scale (AsyncCamera.LeadScale; 0: off): the world drawn again a little wider
         /// than the screen, shifted toward where the camera goes, for the display thread.
         public static Func<float> LeadScale;
+        /// AsyncCamera.HeldPanAt: the display thread's held pan at a time (x, y, pan left x, y).
+        public static Func<double, Vector4?> HeldPanAt;
         static System.Action<MaterialPropertyBlock, bool, bool> markOrbitalBatch;
         static readonly AccessTools.FieldRef<OrbitalObject, OrbitalData> orbitData =
             AccessTools.FieldRefAccess<OrbitalObject, OrbitalData>("orbitData");
@@ -614,7 +616,31 @@ namespace OniMoono.GameTweaks
                 // every frame (ONI pans whole frames, and a key it takes up a frame late).
                 Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
-                c.transform.position += new Vector3(missed.x, missed.y, 0);
+                if (timed && keys == previousPanKeys && keys != 0 && c.baseCamera.orthographicSize == c.targetOrthographicSize &&
+                    HeldPanAt?.Invoke(frameStart()) is Vector4 shown)
+                {
+                    // A key held through the last frame and this one: the launcher's display thread
+                    // showed the pan by the camera's rule at its own steps; the frame lands where it
+                    // showed it, with the pan it has left (ONI's single step over a collection's
+                    // frame eases another distance than the rule's steps, and the view jumped).
+                    var p = c.transform.position;
+                    c.transform.position = new Vector3(shown.x, shown.y, p.z);
+                    var tail = remainingPan(c);
+                    remainingPan(c) = new Vector3(shown.z, shown.w, tail.z);
+                }
+                else if (timed)
+                {
+                    // As if ONI had taken it with the frame's own pan: into its eased pan, of which
+                    // this frame moves the share NormalCamUpdate moved (Lerp by smoothDt times the
+                    // easing). Moved at once, the camera jumped by a collection's pan in the frame
+                    // that took its keys and back in the next, whose frame time held the collection
+                    // (Unity's frame time lags the input's time by a frame then), which the display
+                    // thread's rule, easing the pan, could not follow.
+                    float share = Mathf.Clamp01(smoothDt(c) * c.keyPanningEasing);
+                    c.transform.position += new Vector3(missed.x * share, missed.y * share, 0);
+                    remainingPan(c) += new Vector3(missed.x * (1 - share), missed.y * (1 - share), 0);
+                }
+                else c.transform.position += new Vector3(missed.x, missed.y, 0);
             }
             (previousPanFrame, lastPanWorld, previousPan, previousPanKeys, previousSpeed) = (frame, world, velocity, keys, speed);
         }

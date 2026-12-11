@@ -215,6 +215,31 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void TheStateOfAHeldPanIsWhereTheDisplayShowsIt()
+        {
+            // The sandbox lands a held pan's frame on the display's state (AsyncCamera.HeldPanAt):
+            // its position is the shown pose's, between steps too, with the pan it has left.
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12, Right = true };
+            var motion = new AsyncCameraMotion();
+            game.SmoothDt = 1f / 60;
+            for (int k = 0; k < 5; k++)
+            {
+                game.Update(1f / 60);
+                motion.Sample(1, k, game.Scene(10 + k / 60.0, 1f / 60), 10 + k / 60.0);
+            }
+            var path = motion.Path;
+            for (double t = 0; t < .2; t += .007)
+            {
+                Assert.True(path.StateAt(path.Start + t, out var state));
+                var pose = path.At(path.Start + t);
+                Assert.Equal(pose.X, state.X, 4);
+                Assert.Equal(pose.Y, state.Y, 4);
+                Assert.Equal(pose.Size, state.Size, 4);
+                Assert.True(state.PanX > 0);
+            }
+        }
+
+        [Fact]
         public void AJitteringFrameTimeStaysWithinATenthOfAStep()
         {
             // ±15% from frame to frame: the next frame's time is not known, so the shown pose
