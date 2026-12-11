@@ -47,8 +47,7 @@ shows the terrain under it.
   its own on the same GPU, so a queue no game thread can hold, and owns the window's swapchain
   while the camera is drawn. The pointer and drag between game frames come from the X server
   (XWayland under Wayland compositors); on GLFW's Wayland backend the view follows the last
-  game frame's grip. Without the display thread (in the sandbox, on a software device such as
-  llvmpipe, a device without `VK_KHR_external_memory_fd`, or the SDK's apphost in a debug run)
+  game frame's grip. Without the display thread (on a software device such as llvmpipe, a device without `VK_KHR_external_memory_fd`, or the SDK's apphost in a debug run)
   the presenter thread moves the view, as before (`Player.log`: `async camera: no native display
   thread (…)`). On llvmpipe the layers the game renders for the thread and its passes take the
   game's cores: a test lane's frames took 350 ms in place of 160.
@@ -56,6 +55,29 @@ shows the terrain under it.
   player, `src/OniMoono.NativeHost/async-camera.cpp`) runs a display thread, so the view
   keeps moving while the game's thread is busy (a garbage collection, a slow frame).
 - macOS: Metal, moved by the presenter thread.
+
+### In the sandbox
+
+The sandbox's launcher owns the window and presents the game's pictures
+([SANDBOX.md](../SANDBOX.md), "How the game is shown"), so the display thread runs in the
+launcher, which the game's collections never stop: on Windows `OniMoonoAsyncCamera.dll` on the
+launcher's swap chain, on Linux the launcher's `OniMoono` executable on the launcher's Vulkan
+instance and window surface. The game renders the frame's layers into the texture it shares with
+the launcher (Windows: the launcher's D3D11 texture by NT handle and keyed mutex; Linux: the
+thread's handover image, its memory sent as a descriptor) and sends the frame's camera data (the
+pose it drew, the trajectory, the pointer, the sizes) over the presenter's connection. The launcher
+checks each frame before the thread takes it: sizes within the window and the texture, rectangles
+inside the picture, every number finite, the trajectory's frame time and length bounded
+(`SandboxCameraFrame.Problem`); a frame out of range ends the connection. The
+border pattern and the world's photograph come as RGBA images of at most 256 MB. The thread
+never calls into .NET, so neither process's collections stop it.
+
+The launcher sends the game the view the thread shows just before each pointer button, so a
+click and a drag's grip land where the player saw them. A right drag moves the view in the
+launcher at once (the thread reads the pointer itself); held keys and the wheel move it by the
+game's rule from the last game frame, as outside the sandbox: the game decides what a key does
+(its bindings, a text field that has the focus), and each handover starts again from the pose
+the game drew. macOS has no display thread yet, in the sandbox or out.
 
 Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
 `async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and

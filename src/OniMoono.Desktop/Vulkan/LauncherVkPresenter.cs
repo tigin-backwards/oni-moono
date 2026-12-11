@@ -343,6 +343,16 @@ namespace OniMoono.Desktop.Vulkan
             cb.PipelineBarrier2(dependency);
         }
 
+        /// The async camera's display thread takes the window's surface (its own device presents
+        /// to it): this presenter's swapchain goes, and Show makes it again after TakeSurface.
+        public (nint Instance, nint Physical, ulong Surface, int Family) GiveSurface()
+        {
+            swapchain = Retire(swapchain);
+            return (instance.Handle.VkHandle, physical.VkHandle, (ulong)surface.VkHandle, family);
+        }
+
+        public void TakeSurface() => swapchain = Retire(swapchain);
+
         VkSwapchainKHR Retire(VkSwapchainKHR old)
         {
             queue.WaitIdle();

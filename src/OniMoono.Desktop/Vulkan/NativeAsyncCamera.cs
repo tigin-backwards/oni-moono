@@ -70,6 +70,25 @@ namespace OniMoono.Desktop.Vulkan
             return IntPtr.Zero;
         }
 
+        /// The sandbox's launcher (SandboxPresentServer): the display thread on its own window and
+        /// swap chain, for the game's frames; the launcher has no AsyncCamera of its own to tell.
+        public static IntPtr StartIn(IntPtr window, void* device, void* chain, IntPtr latencyWaitable, Action<string> log)
+        {
+            try
+            {
+                var instance = camera_start(window, device, chain, sizeof(Frame), sizeof(View), latencyWaitable);
+                if (instance == IntPtr.Zero) log("sandbox: the async camera's display thread is unavailable on this swap chain");
+                return instance;
+            }
+            catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
+            {
+                log($"sandbox: the async camera's display thread is unavailable: {e.Message}");
+                return IntPtr.Zero;
+            }
+        }
+
+        public static (int, AsyncCamera.Area, AsyncCamera.Area) ReadView() => Read();
+
         static (int, AsyncCamera.Area, AsyncCamera.Area) Read()
         {
             camera_read(out var v);

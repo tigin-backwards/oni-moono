@@ -1,0 +1,83 @@
+#nullable enable
+using System;
+using System.Runtime.InteropServices;
+using OniMoono.Desktop.Vulkan;
+using OniMoono.Engine.Rendering;
+using OniMoono.Host.Sandbox;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The sandbox's launcher checks each camera frame the game sends before its display thread
+    /// takes it (SandboxCameraFrame.Problem): sizes within the window and the texture,
+    /// rectangles inside the picture, numbers finite, the trajectory bounded.
+    public class SandboxCameraFrameTests
+    {
+        const int Width = 1280, Height = 720, TextureWidth = 2 * Width, TextureHeight = 3 * Height + Height;
+
+        static NativeAsyncCamera.Frame Good() => new()
+        {
+            Generation = 3, Width = Width, Height = Height, Hz = 60, X = 100, Y = 200, Size = 12,
+            MapLeft = 0, MapBottom = 0, MapWidth = 256, MapHeight = 384, HasPointer = 1,
+            PointerLeft = 10, PointerTop = 20, PointerRight = 42, PointerBottom = 52, HasSky = 1, CleanHeight = Height,
+            Path = new CameraTrajectory(5, 1.5, new(100, 200, 12), new(140, 200, 12), 1f / 30, 1f / 30, 2, 1, 0, 0, 0, 0, 0, 0, .1f, .5f,
+                float.PositiveInfinity, new(0, 0, 256, 384), 16f / 9),
+        };
+
+        static string? Problem(NativeAsyncCamera.Frame f) => SandboxCameraFrame.Problem(f, Width, Height, TextureWidth, TextureHeight);
+
+        [Fact]
+        public void AFrameInRangeIsTaken() => Assert.Null(Problem(Good()));
+
+        [Fact]
+        public void LinuxTakesTheFrameSizeWithinTheTexture()
+        {
+            var f = Good() with { Width = 1000, Height = 600, CleanHeight = 0, PointerRight = 900, PointerBottom = 500 };
+            Assert.Null(SandboxCameraFrame.Problem(f, 0, 0, TextureWidth, TextureHeight));
+        }
+
+        static readonly System.Collections.Generic.Dictionary<string, Func<NativeAsyncCamera.Frame, NativeAsyncCamera.Frame>> Changes = new()
+        {
+            { "another size", f => f with { Width = Width + 1 } },
+            { "past the texture", f => f with { CleanHeight = Height + 1 } },
+            { "negative history", f => f with { CleanHeight = -1 } },
+            { "refresh rate", f => f with { Hz = 0 } },
+            { "drag button", f => f with { DragButton = 3 } },
+            { "pointer outside", f => f with { PointerRight = Width + 1 } },
+            { "pointer reversed", f => f with { PointerLeft = 50, PointerRight = 40 } },
+            { "pointer above", f => f with { PointerTop = -1 } },
+            { "sky kind", f => f with { HasSky = 4 } },
+            { "NaN pose", f => f with { X = float.NaN } },
+            { "infinite map", f => f with { MapWidth = float.PositiveInfinity } },
+            { "empty view", f => f with { Size = 0 } },
+            { "NaN trajectory", f => f with { Path = f.Path with { SmoothDt = float.NaN } } },
+            { "infinite target", f => f with { Path = f.Path with { To = new(float.PositiveInfinity, 0, 1) } } },
+            { "endless trajectory", f => f with { Path = f.Path with { Duration = 1e9 } } },
+            { "negative trajectory", f => f with { Path = f.Path with { Duration = -1 } } },
+            { "NaN start", f => f with { Path = f.Path with { Start = double.NaN } } },
+            { "tiny frame time", f => f with { Path = f.Path with { FrameTime = 1e-6f } } },
+            { "NaN drive", f => f with { Path = f.Path with { DriveFrames = float.NaN } } },
+            { "negative drive", f => f with { Path = f.Path with { DriveFrames = -1 } } },
+        };
+
+        public static TheoryData<string> Bad => new(Changes.Keys);
+
+        [Theory, MemberData(nameof(Bad))]
+        public void AFrameOutOfRangeIsRefused(string what) => Assert.NotNull(Problem(Changes[what](Good())));
+
+        [Fact]
+        public void RandomBytesNeverPassUnchecked()
+        {
+            // Whatever the game sends, a frame passes only with every checked field in range.
+            var random = new Random(1234);
+            var bytes = new byte[Marshal.SizeOf<NativeAsyncCamera.Frame>()];
+            for (int i = 0; i < 20000; i++)
+            {
+                random.NextBytes(bytes);
+                var f = MemoryMarshal.Read<NativeAsyncCamera.Frame>(bytes);
+                if (Problem(f) != null) continue;
+                Assert.True(f.Width == Width && f.Height == Height && float.IsFinite(f.Size) && f.Size > 0);
+            }
+        }
+    }
+}

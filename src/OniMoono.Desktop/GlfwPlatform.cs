@@ -560,6 +560,8 @@ namespace OniMoono.Desktop
         /// PROTOTYPE (Gl.RemotePresent): the hidden window's focus as the launcher's window posts
         /// it (WM_SETFOCUS, WM_KILLFOCUS); Windows' own answer (the active window) is never ours.
         bool remoteFocused;
+        // The launcher's window's latest pointer position (window points).
+        double2 remoteCursor;
 
         /// Screen.dpi (ScreenDpi): the window's logical DPI on Windows, the RandR output's
         /// physical one on X11, else the monitor's physical one.
@@ -1411,12 +1413,34 @@ namespace OniMoono.Desktop
                         var held = Modifiers();
                         var button = (GlfwMouseButton)e.A;
                         var action = (GlfwButtonAction)e.B;
-                        Report(() => OnMouseButton(button, action, held));
+                        if (AsyncCamera.Open && !scripted)
+                        {
+                            // As the window's own callback does: the grip is where the user saw
+                            // the pointer, in the view the launcher's display thread showed
+                            // (CameraView, sent just before).
+                            if ((int)button is 1 or 2)
+                            {
+                                var pixel = ToPixels(remoteCursor);
+                                AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press,
+                                    pixel.x / Math.Max(1, FramebufferWidth), pixel.y / Math.Max(1, FramebufferHeight), remoteFocused);
+                            }
+                            var view = AsyncCamera.PointerSnapshot();
+                            Report(() => { AsyncCamera.LatchPointer(view); OnMouseButton(button, action, held); });
+                        }
+                        else Report(() => OnMouseButton(button, action, held));
+                        break;
+                    }
+                    case Gl.RemoteKind.CameraView:
+                    {
+                        var (left, bottom, width, height) = Gl.RemotePresent.CameraViewOf(e);
+                        if (float.IsFinite(left) && float.IsFinite(bottom) && float.IsFinite(width) && float.IsFinite(height))
+                            Gl.RemotePresent.SetCameraView(e.A, new AsyncCamera.Area(left, bottom, width, height));
                         break;
                     }
                     case Gl.RemoteKind.CursorPos:
                     {
                         var pos = new double2(e.X, e.Y);
+                        remoteCursor = pos;
                         Report(() => feed.MouseMoved(ToPixels(pos)));
                         break;
                     }

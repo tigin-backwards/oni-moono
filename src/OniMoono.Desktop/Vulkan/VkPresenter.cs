@@ -1015,7 +1015,7 @@ namespace OniMoono.Desktop.Vulkan
                     vk.Device.DestroySwapchainKHR(swapchain, null);
                     swapchain = default;
                 }
-                nativeCamera = VkNativeCamera.Start(vk, surface, x11Window, out string why);
+                nativeCamera = VkNativeCamera.Start(vk, surface, x11Window, width, height, out string why);
                 if (nativeCamera == null)
                 {
                     nativeCameraOff = true;
@@ -1287,6 +1287,12 @@ namespace OniMoono.Desktop.Vulkan
         /// failure ends presenting (Failure): there is no window of the game's to fall back to.
         void ShowRemote(VkBackBuffer b, int interval, int width, int height)
         {
+            // The launcher's display thread shows the map (VkNativeCamera through RemotePresent).
+            if (OperatingSystem.IsLinux())
+            {
+                if (drawingMap && !nativeCameraOff && ShowNative(b, interval, width, height)) return;
+                if (nativeCamera != null) EndNative(null);
+            }
             swapInterval = interval;
             var cb = BeginSlot(out int s);
             if (!remote.Prepare(width, height, waitIdle ??= () => vk.Queue.WaitIdle()))

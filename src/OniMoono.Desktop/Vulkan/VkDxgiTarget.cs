@@ -283,7 +283,10 @@ namespace OniMoono.Desktop.Vulkan
         /// before recording a picture). `idle` is called first when the texture is made anew: no
         /// submitted work may still use the old one.
         IntPtr mapDisplay;
-        public bool NativeMap => mapDisplay != IntPtr.Zero;
+        // In the sandbox: the launcher's display thread runs the map (RemotePresent.CameraStart);
+        // refused once, the launcher presents Show's pictures for the rest of the run.
+        bool remoteCamera, remoteCameraRefused;
+        public bool NativeMap => mapDisplay != IntPtr.Zero || remoteCamera;
         public long GuardRevision { get; private set; }
 
         AsyncCamera.Overview background;
@@ -295,18 +298,30 @@ namespace OniMoono.Desktop.Vulkan
             bool terrainChanged = !ReferenceEquals(next, background);
             if (pattern.Pixels != null && (terrainChanged || !ReferenceEquals(warningPixels, pattern.Pixels)))
             {
-                fixed (byte* mask = pattern.Pixels) NativeAsyncCamera.camera_warning(mapDisplay, mask, pattern.Width, pattern.Height);
+                if (remoteCamera) RemotePresent.Presenter.CameraImage(0, pattern.Pixels, pattern.Width, pattern.Height);
+                else fixed (byte* mask = pattern.Pixels) NativeAsyncCamera.camera_warning(mapDisplay, mask, pattern.Width, pattern.Height);
                 warningPixels = pattern.Pixels;
             }
             if (!terrainChanged) return;
             var pixels = next?.Pixels;
-            fixed (byte* p = pixels)
+            if (remoteCamera) RemotePresent.Presenter.CameraImage(1, pixels, next?.Width ?? 0, next?.Height ?? 0);
+            else fixed (byte* p = pixels)
                 NativeAsyncCamera.camera_background(mapDisplay, p, next?.Width ?? 0, next?.Height ?? 0);
             background = next;
         }
         void EndMap()
         {
             if (!NativeMap) return;
+            if (remoteCamera)
+            {
+                RemotePresent.Presenter?.CameraStop();
+                remoteCamera = false;
+                GuardRevision = 0;
+                background = null;
+                warningPixels = null;
+                AsyncCamera.NativeView = null;
+                return;
+            }
             NativeAsyncCamera.camera_stop(mapDisplay);
             mapDisplay = IntPtr.Zero;
             GuardRevision = 0;
@@ -325,8 +340,28 @@ namespace OniMoono.Desktop.Vulkan
             h = Math.Max(1, h);
             if (remote)
             {
+                if (!map || w != remoteWidth || h != remoteHeight) EndMap();
                 remoteWidth = w;
                 remoteHeight = h;
+                if (map && !NativeMap && !remoteCameraRefused)
+                {
+                    if (RemotePresent.Presenter.CameraStart(w, h, out string why))
+                    {
+                        remoteCamera = true;
+                        AsyncCamera.NativeView = RemotePresent.CameraView;
+                        EngineLog.Engine("async camera: the launcher's native display thread shows the map");
+                    }
+                    else
+                    {
+                        remoteCameraRefused = true;
+                        EngineLog.Engine($"async camera: the launcher has no native display thread ({why}); the game's presenter moves the map");
+                    }
+                }
+                if (NativeMap)
+                {
+                    w *= 2;
+                    h = 3 * h + (cleanSky ? HistoryRows(h) : 0);
+                }
             }
             else
             {
@@ -370,6 +405,27 @@ namespace OniMoono.Desktop.Vulkan
         {
             if (Failure != null) return false;
             acquires++;
+            if (remote && remoteCamera)
+            {
+                // As HandOverCamera: no wait first, then for the fence on this side, so the
+                // launcher's display thread never waits on the game's GPU work.
+                int? result = RemotePresent.Presenter.CameraHandOver(in mapFrame, 0, out string why);
+                if (result == Dxgi.WaitTimedOut)
+                {
+                    var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true, (nint)MutexTimeoutMilliseconds * 1_000_000);
+                    if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (async camera snapshot)");
+                    result = RemotePresent.Presenter.CameraHandOver(in mapFrame, ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, out why);
+                }
+                if (result == Dxgi.S_OK)
+                {
+                    GuardRevision = guardRevision;
+                    if (OniMoono.Engine.PlayerLoop.FrameStats) ReportCamera();
+                    return true;
+                }
+                EndMap();
+                HandoverTimedOut = result == Dxgi.WaitTimedOut;
+                return Fail($"the launcher's camera handover failed ({(result is int r ? KeyResult(r) : why)})");
+            }
             if (remote)
             {
                 if (!RemotePresent.Presenter.Show(remoteWidth, remoteHeight, interval, out long period, out remoteLastWait, out string why)) return Fail($"the launcher's present: {why}");
@@ -407,15 +463,22 @@ namespace OniMoono.Desktop.Vulkan
         void ReportCamera()
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (cameraReported == 0) { NativeAsyncCamera.camera_stats(mapDisplay, out _); NativeAsyncCamera.camera_motion(mapDisplay, out _); cameraReported = now; return; }
+            if (cameraReported == 0) { Stats(out _, out _); cameraReported = now; return; }
             double seconds = (now - cameraReported) / (double)System.Diagnostics.Stopwatch.Frequency;
             if (seconds < 5) return;
             cameraReported = now;
-            NativeAsyncCamera.camera_stats(mapDisplay, out var s);
+            if (!Stats(out var s, out var motion)) return;
             EngineLog.Engine($"async camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
                 $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
-            NativeAsyncCamera.camera_motion(mapDisplay, out var motion);
             CameraMotion.Log(motion, seconds);
+        }
+
+        bool Stats(out NativeAsyncCamera.Stats s, out CameraMotionReport motion)
+        {
+            if (remoteCamera) return RemotePresent.Presenter.CameraStats(out s, out motion);
+            NativeAsyncCamera.camera_stats(mapDisplay, out s);
+            NativeAsyncCamera.camera_motion(mapDisplay, out motion);
+            return true;
         }
 
         int HandOverCamera(in NativeAsyncCamera.Frame frame, VkFence fence)

@@ -295,6 +295,161 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        public bool CameraStart(int width, int height, out string reason)
+        {
+            try
+            {
+                var s = Present();
+                var b = buffer.AsSpan();
+                b[0] = 6;
+                BinaryPrimitives.WriteInt32LittleEndian(b[1..], width);
+                BinaryPrimitives.WriteInt32LittleEndian(b[5..], height);
+                s.Write(b[..9]);
+                s.Flush();
+                return Status(s, out reason);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException)
+            {
+                reason = e.Message;
+                return false;
+            }
+        }
+
+        byte[]? frameBytes;
+
+        public int? CameraHandOver(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame frame, uint timeout, out string failure)
+        {
+            try
+            {
+                var s = Present();
+                int size = System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame>();
+                frameBytes ??= new byte[5 + size];
+                frameBytes[0] = 7;
+                BinaryPrimitives.WriteUInt32LittleEndian(frameBytes.AsSpan(1), timeout);
+                System.Runtime.InteropServices.MemoryMarshal.Write(frameBytes.AsSpan(5), in frame);
+                s.Write(frameBytes);
+                s.Flush();
+                if (!Status(s, out failure)) return null;
+                var b = buffer.AsSpan();
+                s.ReadExactly(b[..4]);
+                return BinaryPrimitives.ReadInt32LittleEndian(b);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException)
+            {
+                failure = e.Message;
+                return null;
+            }
+        }
+
+        public bool CameraImage(int kind, byte[] pixels, int width, int height)
+        {
+            try
+            {
+                var s = Present();
+                if (pixels == null || (long)width * height * 4 > pixels.Length) width = height = 0;
+                var b = buffer.AsSpan();
+                b[0] = 8;
+                BinaryPrimitives.WriteInt32LittleEndian(b[1..], kind);
+                BinaryPrimitives.WriteInt32LittleEndian(b[5..], width);
+                BinaryPrimitives.WriteInt32LittleEndian(b[9..], height);
+                s.Write(b[..13]);
+                if (width * height > 0) s.Write(pixels!, 0, width * height * 4);
+                s.Flush();
+                return Status(s, out _);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException)
+            {
+                return false;
+            }
+        }
+
+        public bool CameraStats(out OniMoono.Desktop.Vulkan.NativeAsyncCamera.Stats stats, out OniMoono.Desktop.Vulkan.CameraMotionReport motion)
+        {
+            stats = default;
+            motion = default;
+            try
+            {
+                var s = Present();
+                buffer[0] = 9;
+                s.Write(buffer, 0, 1);
+                s.Flush();
+                if (!Status(s, out _)) return false;
+                int statsSize = System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Stats>();
+                var answer = new byte[statsSize + System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.CameraMotionReport>()];
+                s.ReadExactly(answer);
+                stats = System.Runtime.InteropServices.MemoryMarshal.Read<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Stats>(answer);
+                motion = System.Runtime.InteropServices.MemoryMarshal.Read<OniMoono.Desktop.Vulkan.CameraMotionReport>(answer.AsSpan(statsSize));
+                return true;
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException)
+            {
+                return false;
+            }
+        }
+
+        public bool CameraTarget(int width, int height, out OniMoono.Desktop.Vulkan.CameraTarget target, out string reason)
+        {
+            target = new() { Fd = -1 };
+            try
+            {
+                var s = Present();
+                if (presentSocket == null) { reason = "not a socket"; return false; }
+                var b = buffer.AsSpan();
+                b[0] = 11;
+                BinaryPrimitives.WriteInt32LittleEndian(b[1..], width);
+                BinaryPrimitives.WriteInt32LittleEndian(b[5..], height);
+                s.Write(b[..9]);
+                s.Flush();
+                if (!Status(s, out reason)) return false;
+                s.ReadExactly(b[..25]);
+                target.Width = BinaryPrimitives.ReadInt32LittleEndian(b);
+                target.Height = BinaryPrimitives.ReadInt32LittleEndian(b[4..]);
+                target.MemoryType = BinaryPrimitives.ReadInt32LittleEndian(b[8..]);
+                target.AllocationSize = BinaryPrimitives.ReadUInt64LittleEndian(b[12..]);
+                target.Serial = BinaryPrimitives.ReadInt32LittleEndian(b[20..]);
+                if (b[24] == 1)
+                {
+                    target.Fd = (int)Steam.UnixDescriptors.Receive(presentSocket);
+                    if (target.Fd < 0) { reason = "the launcher's descriptor did not arrive"; return false; }
+                }
+                return true;
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException or System.Net.Sockets.SocketException)
+            {
+                reason = e.Message;
+                return false;
+            }
+        }
+
+        public bool CameraAcquire()
+        {
+            try
+            {
+                var s = Present();
+                buffer[0] = 12;
+                s.Write(buffer, 0, 1);
+                s.Flush();
+                return Status(s, out _);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException)
+            {
+                return false;
+            }
+        }
+
+        public void CameraStop()
+        {
+            try
+            {
+                var s = Present();
+                buffer[0] = 10;
+                s.Write(buffer, 0, 1);
+                s.Flush();
+                Status(s, out _);
+            }
+            catch (Exception e) when (e is IOException or ObjectDisposedException or EndOfStreamException) { }
+        }
+
         bool Status(Stream s, out string reason)
         {
             var b = buffer.AsSpan();
@@ -367,7 +522,7 @@ namespace OniMoono.Host.Sandbox
             }
             try
             {
-                window = new LauncherWindow(x, y, w, h, flags, title, noFocus, e => events.TryAdd(e), log) { CloseHung = CloseHung };
+                window = new LauncherWindow(x, y, w, h, flags, title, noFocus, Forward, log) { CloseHung = CloseHung };
             }
             catch (InvalidOperationException e)
             {
@@ -423,6 +578,14 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        /// A window event to the game; a pointer button goes after the view the async camera's
+        /// display thread shows at that moment, which the game picks and grips in.
+        void Forward(RemoteInput e)
+        {
+            if (e.Kind == RemoteKind.Button && CameraView() is { } view) events.TryAdd(view);
+            events.TryAdd(e);
+        }
+
         /// `present-input`: the window's events to the game until it closes the connection.
         public void ServeInput(Stream stream)
         {
@@ -467,6 +630,7 @@ namespace OniMoono.Host.Sandbox
                         if (w < 1 || h < 1 || w > capacityWidth || h > capacityHeight || interval is < 0 or > 4) { Fail(stream, "bad picture"); return; }
                         long period = 0, lastWait = 0;
                         string? why;
+                        StopCamera();
                         if (OperatingSystem.IsWindows())
                         {
                             why = Show(w, h, interval);
@@ -560,10 +724,213 @@ namespace OniMoono.Host.Sandbox
                         Steam.UnixDescriptors.Send(socket, fd);
                         break;
                     }
+                    // The async camera's display thread (docs/tweaks/async-camera.md, "In the
+                    // sandbox"): start it on the window, at the picture size.
+                    case 6:
+                    {
+                        stream.ReadExactly(b.AsSpan(0, 8));
+                        int w = BinaryPrimitives.ReadInt32LittleEndian(b), h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4));
+                        if (w < 1 || h < 1 || w > SandboxPresent.MostSide || h > SandboxPresent.MostSide) { Fail(stream, "bad size"); return; }
+                        string? why = StartCamera(w, h);
+                        if (why != null) { Fail(stream, why); continue; }
+                        Ok(stream, b, 0);
+                        break;
+                    }
+                    // A frame's layers (in the texture) and its camera data, to the display thread.
+                    case 7:
+                    {
+                        var frame = new byte[4 + CameraFrameSize];
+                        stream.ReadExactly(frame);
+                        uint timeout = Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(frame), MutexTimeoutMilliseconds);
+                        var f = System.Runtime.InteropServices.MemoryMarshal.Read<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame>(frame.AsSpan(4));
+                        string? why = CameraFrameProblem(f);
+                        if (why != null) { log($"sandbox: the game's camera frame was refused: {why}"); Fail(stream, why); return; }
+                        if (!HandOverCamera(f, timeout, out int result, out why)) { Fail(stream, why!); continue; }
+                        BinaryPrimitives.WriteInt32LittleEndian(b, 0);
+                        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), result);
+                        stream.Write(b, 0, 8);
+                        stream.Flush();
+                        break;
+                    }
+                    // The border's pattern (0) or the world's photograph (1): RGBA rows.
+                    case 8:
+                    {
+                        stream.ReadExactly(b.AsSpan(0, 12));
+                        int kind = BinaryPrimitives.ReadInt32LittleEndian(b), w = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4)), h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(8));
+                        if (kind is < 0 or > 1 || w < 0 || h < 0 || w > SandboxPresent.MostSide || h > SandboxPresent.MostSide || (long)w * h * 4 > MostCameraImage)
+                        { Fail(stream, "bad image"); return; }
+                        var pixels = w * h == 0 ? null : new byte[w * h * 4];
+                        if (pixels != null) stream.ReadExactly(pixels);
+                        CameraImage(kind, pixels, w, h);
+                        Ok(stream, b, 0);
+                        break;
+                    }
+                    // --frame-stats: the display thread's counts since the last ask.
+                    case 9:
+                    {
+                        var answer = new byte[CameraStatsSize];
+                        CameraStats(answer);
+                        BinaryPrimitives.WriteInt32LittleEndian(b, 0);
+                        stream.Write(b, 0, 4);
+                        stream.Write(answer);
+                        stream.Flush();
+                        break;
+                    }
+                    case 10:
+                        StopCamera();
+                        Ok(stream, b, 0);
+                        break;
+                    // Linux: the display thread's handover image, its memory sent as a descriptor.
+                    case 11 when OperatingSystem.IsLinux() && socket != null:
+                    {
+                        stream.ReadExactly(b.AsSpan(0, 8));
+                        int w = BinaryPrimitives.ReadInt32LittleEndian(b), h = BinaryPrimitives.ReadInt32LittleEndian(b.AsSpan(4));
+                        if (w < 1 || h < 1 || w > SandboxPresent.MostSide || h > SandboxPresent.MostSide) { Fail(stream, "bad size"); return; }
+                        if (camera == IntPtr.Zero || !OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Target(camera, w, h, out var t)) { Fail(stream, "no handover image"); continue; }
+                        (cameraTextureWidth, cameraTextureHeight) = (t.Width, t.Height);
+                        BinaryPrimitives.WriteInt32LittleEndian(b, 0);
+                        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), t.Width);
+                        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(8), t.Height);
+                        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(12), t.MemoryType);
+                        BinaryPrimitives.WriteUInt64LittleEndian(b.AsSpan(16), t.AllocationSize);
+                        BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(24), t.Serial);
+                        b[28] = (byte)(t.Fd >= 0 ? 1 : 0);
+                        stream.Write(b, 0, 29);
+                        stream.Flush();
+                        if (t.Fd >= 0)
+                        {
+                            Steam.UnixDescriptors.Send(socket, t.Fd);
+                            CloseFd(t.Fd);
+                        }
+                        break;
+                    }
+                    case 12 when OperatingSystem.IsLinux():
+                        if (camera == IntPtr.Zero || !OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Acquire(camera)) { Fail(stream, "the display thread failed"); continue; }
+                        Ok(stream, b, 0);
+                        break;
                     default:
                         return;
                 }
             }
+        }
+
+        static void Ok(Stream stream, byte[] b, int extra)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(b, 0);
+            stream.Write(b, 0, 4 + extra);
+            stream.Flush();
+        }
+
+        static readonly int CameraFrameSize = System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame>();
+        static readonly int CameraStatsSize = System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Stats>() +
+            System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.CameraMotionReport>();
+        /// The largest border pattern or world photograph taken (RGBA bytes).
+        const long MostCameraImage = 256L << 20;
+
+        // The display thread (Windows: OniMoonoAsyncCamera.dll on the launcher's swap chain).
+        IntPtr camera;
+        int cameraWidth, cameraHeight;
+        // Linux: the thread's handover image (its own, not the presenter's).
+        int cameraTextureWidth, cameraTextureHeight;
+
+        string? CameraFrameProblem(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame f) =>
+            camera == IntPtr.Zero ? "no display thread" :
+            // Linux: the thread sizes its swapchain from the window and the frame itself.
+            OperatingSystem.IsLinux() ? SandboxCameraFrame.Problem(f, 0, 0, cameraTextureWidth, cameraTextureHeight) : SandboxCameraFrame.Problem(f, cameraWidth, cameraHeight, capacityWidth, capacityHeight);
+
+        RemoteInput? CameraView()
+        {
+            if (camera == IntPtr.Zero) return null;
+            var (generation, view, _) = OperatingSystem.IsWindows() ? OniMoono.Desktop.Vulkan.NativeAsyncCamera.ReadView()
+                : OperatingSystem.IsLinux() ? OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.ReadView() : default;
+            return RemotePresent.CameraViewRecord(generation, view.Left, view.Bottom, view.Width, view.Height);
+        }
+
+        string? StartCamera(int w, int h)
+        {
+            StopCamera();
+            if (OperatingSystem.IsLinux())
+            {
+                if (vulkan == null || window == null) return "no presentation yet";
+                var (instance, physical, surface, family) = vulkan.GiveSurface();
+                camera = OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Start(instance, physical, surface, window.X11Window, family, out string why);
+                if (camera == IntPtr.Zero) { vulkan.TakeSurface(); return why; }
+                (cameraWidth, cameraHeight) = (w, h);
+                cameraTextureWidth = cameraTextureHeight = 0;
+                log($"sandbox: the async camera's display thread shows the map ({w}x{h})");
+                return null;
+            }
+            if (!OperatingSystem.IsWindows()) return "no display thread on this system";
+            if (chain == null || window == null) return "no presentation yet";
+            if (!chain.Resize(w, h)) return chain.Failure;
+            camera = OniMoono.Desktop.Vulkan.NativeAsyncCamera.StartIn(window.Hwnd, chain.Device, chain.SwapChain, chain.LatencyWaitable, log);
+            if (camera == IntPtr.Zero) return "the display thread could not start";
+            (cameraWidth, cameraHeight) = (w, h);
+            log($"sandbox: the async camera's display thread shows the map ({w}x{h})");
+            return null;
+        }
+
+        bool HandOverCamera(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame f, uint timeout, out int result, out string? why)
+        {
+            result = 0;
+            why = null;
+            if (OperatingSystem.IsLinux())
+            {
+                result = OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.HandOver(camera, in f) ? 0 : -1;
+                if (result != 0) StopCamera();
+                return true;
+            }
+            if (!OperatingSystem.IsWindows()) { why = "no display thread on this system"; return false; }
+            if (keyedMutex == null) { why = "no texture"; return false; }
+            result = OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_handover(camera, shared, keyedMutex, timeout, in f);
+            if (result != Dxgi.S_OK && result != Dxgi.WaitTimedOut) StopCamera();
+            return true;
+        }
+
+        void CameraImage(int kind, byte[]? pixels, int w, int h)
+        {
+            if (camera == IntPtr.Zero) return;
+            if (OperatingSystem.IsLinux())
+            {
+                fixed (byte* p = pixels) OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Image(camera, kind, p, w, h);
+                return;
+            }
+            if (!OperatingSystem.IsWindows()) return;
+            fixed (byte* p = pixels)
+            {
+                if (kind == 0) OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_warning(camera, p, w, h);
+                else OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_background(camera, p, w, h);
+            }
+        }
+
+        void CameraStats(byte[] answer)
+        {
+            OniMoono.Desktop.Vulkan.NativeAsyncCamera.Stats s = default;
+            OniMoono.Desktop.Vulkan.CameraMotionReport m = default;
+            if (camera != IntPtr.Zero && OperatingSystem.IsLinux()) OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Stats(camera, out s, out m);
+            else if (camera != IntPtr.Zero && OperatingSystem.IsWindows())
+            {
+                OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_stats(camera, out s);
+                OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_motion(camera, out m);
+            }
+            System.Runtime.InteropServices.MemoryMarshal.Write(answer, in s);
+            System.Runtime.InteropServices.MemoryMarshal.Write(answer.AsSpan(System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Stats>()), in m);
+        }
+
+        void StopCamera()
+        {
+            if (camera == IntPtr.Zero) return;
+            if (OperatingSystem.IsWindows())
+            {
+                OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_stop(camera);
+                chain?.ResumeAfterMap();
+            }
+            else if (OperatingSystem.IsLinux())
+            {
+                OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Stop(camera);
+                vulkan?.TakeSurface();
+            }
+            camera = IntPtr.Zero;
         }
 
         OniMoono.Desktop.Vulkan.LauncherVkPresenter? vulkan;
@@ -662,6 +1029,7 @@ namespace OniMoono.Host.Sandbox
             if (disposed) return;
             disposed = true;
             events.CompleteAdding();
+            StopCamera();
             if (OperatingSystem.IsWindows())
             {
                 Dxgi.Release(ref keyedMutex);

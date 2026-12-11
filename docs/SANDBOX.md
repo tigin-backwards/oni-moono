@@ -174,6 +174,10 @@ the measurements and the prior art: [research/sandbox-overlay.md](research/sandb
   and caret, the window's size and mode, the clipboard on Linux and macOS) come back as fixed
   records the launcher checks before it reads anything more. The launcher never reads the
   game's memory: it makes the shared images itself and only copies them on the GPU.
+- **The async camera** (Moono Tweaks) runs its display thread in the launcher on Windows and
+  Linux, so the map keeps moving while the game's collections stop it: the game sends each
+  frame's layers through the shared image and its camera data as a fixed record the launcher
+  checks ([tweaks/async-camera.md](tweaks/async-camera.md#in-the-sandbox)).
 - **Exclusive full screen** is a borderless window the monitor's size in the sandbox: no
   display mode is changed. The game's option still offers it and reports a fullscreen window.
 - **The game presents itself** (and Steam's overlay isn't available) with OpenGL, which draws

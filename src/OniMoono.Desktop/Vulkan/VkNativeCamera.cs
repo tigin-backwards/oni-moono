@@ -20,6 +20,16 @@ namespace OniMoono.Desktop.Vulkan
     /// on, then HandOver with the frame's camera data. The waits are on the CPU, as lavapipe has
     /// no external semaphores; none of them takes a lock a suspended thread could hold (the
     /// native side's mutex is only ever held inside its own calls).
+    /// The Linux display thread's handover image (moono_camera_target): its memory's descriptor
+    /// (-1: the one there still serves), size, memory type and serial.
+    [NotNative("Moono camera C API (async_camera_linux.c)"), StructLayout(LayoutKind.Sequential)]
+    internal struct CameraTarget
+    {
+        public int Fd, Width, Height, MemoryType;
+        public ulong AllocationSize;
+        public int Serial, Pad;
+    }
+
     [SupportedOSPlatform("linux")]
     internal sealed unsafe class VkNativeCamera : IDisposable
     {
@@ -33,13 +43,6 @@ namespace OniMoono.Desktop.Vulkan
             public ulong Surface, X11Window;
         }
 
-        [NotNative(Abi), StructLayout(LayoutKind.Sequential)]
-        struct Target
-        {
-            public int Fd, Width, Height, MemoryType;
-            public ulong AllocationSize;
-            public int Serial, Pad;
-        }
 
         [NotNative(Abi), StructLayout(LayoutKind.Sequential)]
         struct View
@@ -56,7 +59,7 @@ namespace OniMoono.Desktop.Vulkan
             [NotNative(Abi)] public delegate* unmanaged<StartInfo*, nint> Start;
             [NotNative(Abi)] public delegate* unmanaged<byte*> Why;
             [NotNative(Abi)] public delegate* unmanaged<nint, int> Pointer;
-            [NotNative(Abi)] public delegate* unmanaged<nint, int, int, Target*, int> Target;
+            [NotNative(Abi)] public delegate* unmanaged<nint, int, int, CameraTarget*, int> Target;
             [NotNative(Abi)] public delegate* unmanaged<nint, int> Acquire;
             [NotNative(Abi)] public delegate* unmanaged<nint, NativeAsyncCamera.Frame*, int> HandOver;
             [NotNative(Abi)] public delegate* unmanaged<nint, byte*, int, int, int> Warning;
@@ -88,7 +91,7 @@ namespace OniMoono.Desktop.Vulkan
             api = new Api
             {
                 Start = (delegate* unmanaged<StartInfo*, nint>)found[0], Why = (delegate* unmanaged<byte*>)found[1],
-                Pointer = (delegate* unmanaged<nint, int>)found[2], Target = (delegate* unmanaged<nint, int, int, Target*, int>)found[3],
+                Pointer = (delegate* unmanaged<nint, int>)found[2], Target = (delegate* unmanaged<nint, int, int, CameraTarget*, int>)found[3],
                 Acquire = (delegate* unmanaged<nint, int>)found[4], HandOver = (delegate* unmanaged<nint, NativeAsyncCamera.Frame*, int>)found[5],
                 Warning = (delegate* unmanaged<nint, byte*, int, int, int>)found[6], Background = (delegate* unmanaged<nint, byte*, int, int, int>)found[7],
                 Stop = (delegate* unmanaged<nint, void>)found[8], Failed = (delegate* unmanaged<nint, int>)found[9],
@@ -98,7 +101,54 @@ namespace OniMoono.Desktop.Vulkan
             return api;
         }
 
-        /// In the sandbox the presenter stays the managed one (the launcher-side design is later).
+        /// The sandbox's launcher (SandboxPresentServer): the display thread on the launcher's own
+        /// window, surface and instance, for the game's frames (docs/tweaks/async-camera.md, "In
+        /// the sandbox"). The game reaches it through RemotePresent; it never runs .NET code.
+        internal static class InLauncher
+        {
+            public static nint Start(nint instance, nint physical, ulong surface, ulong x11Window, int queueFamily, out string why)
+            {
+                if (Resolve(out why) is not { } a) return 0;
+                var info = new StartInfo
+                {
+                    Size = sizeof(StartInfo), FrameSize = sizeof(NativeAsyncCamera.Frame), ViewSize = sizeof(View), QueueFamily = queueFamily,
+                    Instance = instance, Physical = physical, Surface = surface, X11Window = x11Window,
+                };
+                nint h = a.Start(&info);
+                if (h == 0) why = Marshal.PtrToStringUTF8((nint)a.Why());
+                return h;
+            }
+            public static bool Target(nint h, int width, int height, out CameraTarget t)
+            {
+                CameraTarget result;
+                bool ok = api.Target(h, width, height, &result) != 0;
+                t = result;
+                return ok;
+            }
+            public static bool Acquire(nint h) => api.Acquire(h) != 0;
+            public static bool HandOver(nint h, in NativeAsyncCamera.Frame frame)
+            {
+                fixed (NativeAsyncCamera.Frame* f = &frame) return api.HandOver(h, f) != 0;
+            }
+            public static void Image(nint h, int kind, byte* pixels, int width, int height)
+            {
+                if (kind == 0) api.Warning(h, pixels, width, height);
+                else api.Background(h, pixels, width, height);
+            }
+            public static void Stats(nint h, out NativeAsyncCamera.Stats s, out CameraMotionReport m)
+            {
+                NativeAsyncCamera.Stats stats;
+                CameraMotionReport motion;
+                api.Stats(h, &stats);
+                api.Motion(h, &motion);
+                (s, m) = (stats, motion);
+            }
+            public static bool Failed(nint h) => api.Failed(h) != 0;
+            public static (int, AsyncCamera.Area, AsyncCamera.Area) ReadView() => Read();
+            public static void Stop(nint h) => api.Stop(h);
+        }
+
+        /// In the sandbox the game's own thread does not run (the launcher's does).
         static bool Sandboxed()
         {
             if (!NativeLibrary.TryGetExport(NativeLibrary.GetMainProgramHandle(), "moono_sandbox_applied", out var applied)) return false;
@@ -108,6 +158,9 @@ namespace OniMoono.Desktop.Vulkan
 
         readonly VkContext vk;
         nint handle;
+        // In the sandbox: the launcher runs the thread (RemotePresent); this side only imports
+        // its image and sends the frames.
+        bool remote, remoteFailed;
         VkImage image;
         VkDeviceMemory memory;
         int serial, capacityWidth, capacityHeight;
@@ -117,13 +170,13 @@ namespace OniMoono.Desktop.Vulkan
 
         public VkImage Image => image;
         public long GuardRevision { get; set; }
-        public bool Failed => handle == 0 || api.Failed(handle) != 0;
+        public bool Failed => remote ? remoteFailed : handle == 0 || api.Failed(handle) != 0;
 
         VkNativeCamera(VkContext vk) => this.vk = vk;
 
         /// Starts the display thread on the window's surface (the presenter has given its own
         /// swapchain up); null, with `why`, when it can't, and the presenter keeps presenting.
-        public static VkNativeCamera Start(VkContext vk, VkSurfaceKHR surface, ulong x11Window, out string why)
+        public static VkNativeCamera Start(VkContext vk, VkSurfaceKHR surface, ulong x11Window, int width, int height, out string why)
         {
             // ONI_ASYNC_CAMERA_THREAD: 0 keeps the presenter's camera, 1 starts the thread on a
             // software device too (docs/tweaks/async-camera.md, "Tests").
@@ -133,9 +186,16 @@ namespace OniMoono.Desktop.Vulkan
             // the sky; twice the draws) and its passes take the game's cores: frames took 350 ms
             // in place of 160 on a test lane.
             if (vk.Properties.DeviceType == VkPhysicalDeviceType.Cpu && forced != "1") { why = "a software device"; return null; }
-            if (Resolve(out why) is not { } a) return null;
-            if (Sandboxed()) { why = "the sandbox keeps the presenter's own swapchain"; return null; }
             if (!vk.ExternalFd) { why = "the device has no VK_KHR_external_memory_fd"; return null; }
+            if (Gl.RemotePresent.On)
+            {
+                if (!Gl.RemotePresent.Presenter.CameraStart(Math.Max(1, width), Math.Max(1, height), out why)) { why = $"the launcher's: {why}"; return null; }
+                AsyncCamera.NativeView = Gl.RemotePresent.CameraView;
+                EngineLog.Engine("async camera: the launcher's native display thread shows the map");
+                return new VkNativeCamera(vk) { remote = true };
+            }
+            if (Resolve(out why) is not { } a) return null;
+            if (Sandboxed()) { why = "the sandbox runs it in the launcher, which does not present here"; return null; }
             var info = new StartInfo
             {
                 Size = sizeof(StartInfo), FrameSize = sizeof(NativeAsyncCamera.Frame), ViewSize = sizeof(View), QueueFamily = vk.QueueFamily,
@@ -164,15 +224,22 @@ namespace OniMoono.Desktop.Vulkan
             why = null;
             if (w <= capacityWidth && h <= capacityHeight && !image.IsNull()) return true;
             idle();
-            Target t;
-            if (api.Target(handle, Math.Max(w, capacityWidth), Math.Max(h, capacityHeight), &t) == 0) { why = "the native side's handover image"; return false; }
+            CameraTarget t;
+            if (remote)
+            {
+                if (!Gl.RemotePresent.Presenter.CameraTarget(Math.Max(w, capacityWidth), Math.Max(h, capacityHeight), out t, out why))
+                { remoteFailed = true; why = $"the launcher's handover image: {why}"; return false; }
+                if (t.Width < w || t.Height < h || t.Width > 16384 || t.Height > 16384 || t.MemoryType is < 0 or > 31)
+                { if (t.Fd >= 0) CloseFd(t.Fd); remoteFailed = true; why = "the launcher's handover image is out of range"; return false; }
+            }
+            else if (api.Target(handle, Math.Max(w, capacityWidth), Math.Max(h, capacityHeight), &t) == 0) { why = "the native side's handover image"; return false; }
             if (t.Fd < 0 && t.Serial == serial && !image.IsNull()) return true;
             Release();
             try { return Import(t, out why); }
             finally { if (t.Fd >= 0) CloseFd(t.Fd); }
         }
 
-        bool Import(Target t, out string why)
+        bool Import(CameraTarget t, out string why)
         {
             why = null;
             var device = vk.Device.Handle;
@@ -211,11 +278,12 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// Before the submission that writes the handover image.
-        public bool Acquire() => api.Acquire(handle) != 0;
+        public bool Acquire() => remote ? !(remoteFailed |= !Gl.RemotePresent.Presenter.CameraAcquire()) : api.Acquire(handle) != 0;
 
         /// After that submission completed.
         public bool HandOver(in NativeAsyncCamera.Frame frame)
         {
+            if (remote) return !(remoteFailed |= Gl.RemotePresent.Presenter.CameraHandOver(in frame, 0, out _) != 0);
             fixed (NativeAsyncCamera.Frame* f = &frame) return api.HandOver(handle, f) != 0;
         }
 
@@ -226,12 +294,16 @@ namespace OniMoono.Desktop.Vulkan
             bool terrainChanged = !ReferenceEquals(next, background);
             if (pattern.Pixels != null && (terrainChanged || !ReferenceEquals(warningPixels, pattern.Pixels)))
             {
-                fixed (byte* mask = pattern.Pixels) api.Warning(handle, mask, pattern.Width, pattern.Height);
+                if (remote) Gl.RemotePresent.Presenter.CameraImage(0, pattern.Pixels, pattern.Width, pattern.Height);
+                else fixed (byte* mask = pattern.Pixels) api.Warning(handle, mask, pattern.Width, pattern.Height);
                 warningPixels = pattern.Pixels;
             }
             if (!terrainChanged) return;
             if (next?.Pixels != null)
-                fixed (byte* p = next.Pixels) api.Background(handle, p, next.Width, next.Height);
+            {
+                if (remote) Gl.RemotePresent.Presenter.CameraImage(1, next.Pixels, next.Width, next.Height);
+                else fixed (byte* p = next.Pixels) api.Background(handle, p, next.Width, next.Height);
+            }
             background = next;
         }
 
@@ -240,17 +312,25 @@ namespace OniMoono.Desktop.Vulkan
         public void Report()
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (reported == 0) { NativeAsyncCamera.Stats s0; api.Stats(handle, &s0); CameraMotionReport m0; api.Motion(handle, &m0); reported = now; return; }
+            if (reported == 0) { Counts(out _, out _); reported = now; return; }
             double seconds = (now - reported) / (double)System.Diagnostics.Stopwatch.Frequency;
             if (seconds < 5) return;
             reported = now;
-            NativeAsyncCamera.Stats s;
-            api.Stats(handle, &s);
+            if (!Counts(out var s, out var m)) return;
             EngineLog.Engine($"async camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
                 $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
-            CameraMotionReport m;
-            api.Motion(handle, &m);
             CameraMotion.Log(m, seconds);
+        }
+
+        bool Counts(out NativeAsyncCamera.Stats s, out CameraMotionReport m)
+        {
+            if (remote) return Gl.RemotePresent.Presenter.CameraStats(out s, out m);
+            NativeAsyncCamera.Stats stats;
+            CameraMotionReport motion;
+            api.Stats(handle, &stats);
+            api.Motion(handle, &motion);
+            (s, m) = (stats, motion);
+            return true;
         }
 
         void Release()
@@ -269,7 +349,8 @@ namespace OniMoono.Desktop.Vulkan
         /// waited for its queue to be idle.
         public void Dispose()
         {
-            if (handle != 0) api.Stop(handle);
+            if (remote) Gl.RemotePresent.Presenter?.CameraStop();
+            else if (handle != 0) api.Stop(handle);
             handle = 0;
             AsyncCamera.NativeView = null;
             Release();
