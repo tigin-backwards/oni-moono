@@ -271,11 +271,11 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin off (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
+                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
-                           "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin off (default)", "stall repeats on (default)",
+                           "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)",
                            "update check off (the settings file)", "gc fast (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
         }

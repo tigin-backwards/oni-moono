@@ -267,6 +267,10 @@ with another renderer the row is locked. It applies from the next start. When a 
 camera or the parts of rendering it relies on, it turns itself off for the session and
 `Player.log` says which mod. How it works: [tweaks/smooth-camera.md](tweaks/smooth-camera.md).
 
+**Smooth camera margin** (normal by default) draws some of the world past the screen's edge in
+the direction you pan, so fast pans show less blurred fill at the edges. It takes about 1 ms of
+each game frame while the smooth camera is on; off and wide are the other choices.
+
 ## The sandbox
 
 **Run in a sandbox** (experimental, off by default) runs the game in a sandbox, so mods can't
@@ -375,7 +379,7 @@ launch options:
   renderer's own presentation (Vulkan's swapchain, OpenGL's SwapBuffers) ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Presentation on
   Windows").
 - `--smooth-camera on|off`: the [smooth camera](#smooth-camera).
-- `--smooth-camera-margin off|normal|wide`: Linux and Windows, the smooth camera's margin, the world drawn past the screen's edge toward a pan ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
+- `--smooth-camera-margin off|normal|wide`: Linux and Windows, the smooth camera's margin (normal by default), the world drawn past the screen's edge toward a pan ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
 - `--smooth-camera-cache on|off`: the smooth camera's world cache (on by default), off for comparisons ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
 - `--stall-repeats on|off`: Windows, with Direct3D presentation (Vulkan or OpenGL): while no
   frame comes (an autosave, a load), the last frame is shown again 30 to 60 times a second, so

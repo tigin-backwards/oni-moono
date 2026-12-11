@@ -48,7 +48,7 @@ this order:
 Where the game frame or the cache meets the fill of 2 and 3, the two blend over 45 pixels at
 1080 lines (scaled with the window's height), so the fill's lower resolution shows no hard edge.
 
-The Smooth camera margin row (`--smooth-camera-margin off|normal|wide`, off by default) also
+The Smooth camera margin row (`--smooth-camera-margin off|normal|wide`, normal by default) also
 draws the world each game frame over a view 1.2 (normal) or 1.4 (wide) times the screen's,
 shifted toward the motion, at the screen's resolution (so about 83% and 71% of its density:
 ONI's render targets are screen-sized). It goes into the cache, ahead of where a pan goes next.
@@ -58,8 +58,8 @@ the share of each moved picture from real pixels, the game frame's or the cache'
 | | Real pixels, 15 fps | Real pixels, 30 fps | Game frame's render | Game frame's GPU time |
 |---|---|---|---|---|
 | Neither | 92.3% | 92.1% | 3.1 ms | 9.4 ms |
-| Cache (default) | 96.3% | 97.1% | 3.2 ms | 9.6 ms |
-| Cache and normal margin | 98.7% | 99.0% | 3.8 ms | 10.5 ms |
+| Cache | 96.3% | 97.1% | 3.2 ms | 9.6 ms |
+| Cache and normal margin (default) | 98.7% | 99.0% | 3.8 ms | 10.5 ms |
 
 The cache costs nothing on the game's thread; its passes run on the display thread. The margin
 takes about 0.7 to 1 ms of each game frame's render time (wide: 1.3 ms) and 40 MB at 1280x720

@@ -270,7 +270,7 @@ namespace OniMoono.Host
         /// The smooth camera's margin (AsyncCamera.LeadScale): off unless chosen.
         public static readonly string[] SmoothCameraMargins = ["off", "normal", "wide"];
         public static bool IsSmoothCameraMargin(string? value) => value is "off" or "normal" or "wide";
-        public const string DefaultSmoothCameraMargin = "off";
+        public const string DefaultSmoothCameraMargin = "normal";
         public string SmoothCameraMargin = DefaultSmoothCameraMargin;
         public OptionSource SmoothCameraMarginSource;
         /// Windows, DXGI: the last picture again while no frame comes (on unless chosen otherwise).
