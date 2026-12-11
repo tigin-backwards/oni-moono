@@ -267,11 +267,12 @@ namespace OniMoono.Engine.Rendering
             return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
         }
         static Overview Background;
-        static (int Session, int World, Area Bounds, float Aspect)? backgroundKey;
-        static (int Session, int World, Area Bounds, float Aspect)? pendingBackground;
+        // The photograph covers the world's bounds at its own aspect ratio.
+        static (int Session, int World, Area Bounds) BackgroundKey(Scene s) => (s.Session, s.World, s.Bounds);
+        static (int Session, int World, Area Bounds)? backgroundKey, pendingBackground;
         static int captureAttempts;
         public static bool NeedsBackground => Open && NativeView != null && !OverlayActive &&
-            backgroundKey != (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+            backgroundKey != BackgroundKey(scene);
 
         // A temporary loss of the world view (cluster map, timelapse) is not a scene unload.
         internal static void ReleaseBackground()
@@ -284,7 +285,7 @@ namespace OniMoono.Engine.Rendering
         public static void PrepareBackground()
         {
             if (!NeedsBackground || CaptureOverview == null) return;
-            var key = (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+            var key = BackgroundKey(scene);
             if (pendingBackground != key) { pendingBackground = key; captureAttempts = 0; }
             captureAttempts++;
             Background = null;
@@ -314,7 +315,7 @@ namespace OniMoono.Engine.Rendering
         }
 
         public static Overview CurrentBackground(Scene s) =>
-            backgroundKey == (s.Session, s.World, s.Bounds, s.Aspect) ? Background : null;
+            backgroundKey == BackgroundKey(s) ? Background : null;
 
         public static bool Requested;
         public static Func<Scene> ReadScene;

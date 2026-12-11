@@ -385,7 +385,7 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void OverlaySwitchesReuseTheUncolouredWorldPhotograph()
+        public void WorldPhotographSurvivesOverlayAndViewportChanges()
         {
             var scene = new AsyncCamera.Scene(91, 4, 0, new(0, 0, 100, 100), new(50, 75, 4), 1);
             bool supported = AsyncCamera.Supported;
@@ -402,18 +402,31 @@ namespace OniMoono.Tests
                 AsyncCamera.PrepareBackground();
                 var terrain = AsyncCamera.CurrentBackground(scene);
                 Assert.NotNull(terrain);
-                foreach (int overlay in new[] { 7, 9, 0 })
+                foreach (var view in new[] { scene with { Overlay = 7 }, scene with { Aspect = 1.75f, Overlay = 9 },
+                    scene with { Aspect = 1.75f }, scene })
                 {
-                    var changed = scene with { Overlay = overlay };
-                    AsyncCamera.Observe(changed);
+                    AsyncCamera.Observe(view);
+                    Assert.False(AsyncCamera.NeedsBackground);
                     AsyncCamera.PrepareBackground();
-                    Assert.Same(terrain, AsyncCamera.CurrentBackground(changed));
+                    Assert.Same(terrain, AsyncCamera.CurrentBackground(view));
                 }
                 Assert.Equal(2, renders);
-                Assert.Null(AsyncCamera.CurrentBackground(scene with { World = 5 }));
+                foreach (var world in new[] { scene with { World = 5 }, scene with { Session = 92 },
+                    scene with { Bounds = scene.Bounds with { Width = 101 } } })
+                {
+                    AsyncCamera.Observe(world);
+                    Assert.Null(AsyncCamera.CurrentBackground(world));
+                    Assert.True(AsyncCamera.NeedsBackground);
+                    AsyncCamera.PrepareBackground();
+                    Assert.NotNull(AsyncCamera.CurrentBackground(world));
+                    Assert.NotSame(terrain, AsyncCamera.CurrentBackground(world));
+                    AsyncCamera.Observe(scene);
+                    AsyncCamera.PrepareBackground();
+                }
             }
             finally
             {
+                AsyncCamera.ReleaseBackground();
                 AsyncCamera.CaptureOverview = capture;
                 AsyncCamera.NativeView = nativeView;
                 AsyncCamera.Observe(default);
