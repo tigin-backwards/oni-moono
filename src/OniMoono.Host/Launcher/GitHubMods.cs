@@ -308,7 +308,7 @@ namespace OniMoono.Host.Launcher
             (history.Version, history.MinBuild, history.Installed, history.Source, history.RolledBack) = (mod.Version ?? "", mod.MinBuild, ModHistory.Now(), kind, false);
             history.Sha256 = PackageHash(source, mod.Root);
             if (origin != null) history.GitHub = origin;
-            ModHistory.Write(path, all);
+            ModHistory.Put(path, history);
         }
 
         /// The SHA-256 of the mod as it came (ModRecords.ContentHash of its folder in the source).
@@ -360,7 +360,7 @@ namespace OniMoono.Host.Launcher
                     (history.Version, history.MinBuild, history.Installed, history.Sha256) = (kept.Version, kept.MinBuild, ModHistory.Now(), kept.Sha256);
                     if (kept.Source.Length > 0) history.Source = kept.Source;
                     history.RolledBack = workshop;
-                    ModHistory.Write(path, all);
+                    ModHistory.Put(path, history);
                     // A local mod: the next check offers the newer one again.
                     change.Forget = !workshop;
                     change.Phase = UpdatePhase.Updated;

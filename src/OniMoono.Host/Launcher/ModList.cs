@@ -18,6 +18,12 @@ namespace OniMoono.Host.Launcher
     internal sealed class ModsFile
     {
         public const int Local = 0, Steam = 1, Dev = 4;
+        /// Held around each read-change-write of mods.json and of the launcher's
+        /// oni-moono/mods-installed.json (ModRecords, ModHistory): the window's thread and the
+        /// launcher's file work (FileWork, GitHubMods, AddMods) write them, and a write made
+        /// between another's read and write would be lost. Held only for the read and the write,
+        /// never across a copy, so the window never waits on one.
+        public static readonly object Gate = new();
         public readonly string Path;
         public readonly JsonObject Root;
 

@@ -724,6 +724,67 @@ namespace OniMoono.Tests
             Assert.Equal(Id.ToString(), list.Entries.Single().Id);
         }
 
+        /// The game's copy made off the window's thread (FileWork): a slow copy (a mod of hundreds
+        /// of MB) leaves Tick prompt, the update Installing (Play waits) until the copy is taken
+        /// in, then Updated.
+        [Fact]
+        public void ASlowInstallLeavesTickPromptAndStaysInstallingUntilDone()
+        {
+            using var gate = new System.Threading.ManualResetEventSlim();
+            var slow = new FakeGame { Hold = gate };
+            var background = new ModUpdates(steam, slow, Path.Combine(dir, "staging"), log.Add, new FileWork());
+            var u = background.Start(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 10; i++)
+            {
+                now += 100;
+                background.Tick(now);
+            }
+            Assert.True(sw.ElapsedMilliseconds < 2000, $"ticks took {sw.ElapsedMilliseconds} ms");
+            Assert.Equal(UpdatePhase.Installing, u.Phase);
+            Assert.True(u.Active);
+            Assert.True(background.Running);
+            // (Asked again meanwhile: the running one, never a second install.)
+            Assert.Same(u, background.Start(Id, "Mod", now));
+            gate.Set();
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (u.Phase == UpdatePhase.Installing && DateTime.UtcNow < until)
+            {
+                System.Threading.Thread.Sleep(10);
+                now += 100;
+                background.Tick(now);
+            }
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+            Assert.Equal(1, slow.Installs);
+            Assert.Equal((steam.Zip, Upload), (slow.Source, slow.Version));
+            Assert.Single(slow.Records);
+        }
+
+        /// A game started while the copy waited its turn: nothing installed, WaitingForGame.
+        [Fact]
+        public void TheGameStartedBeforeTheCopyWaitsForIt()
+        {
+            using var gate = new System.Threading.ManualResetEventSlim();
+            var slow = new FakeGame { Hold = gate };
+            var background = new ModUpdates(steam, slow, Path.Combine(dir, "staging"), log.Add, new FileWork());
+            var u = background.Start(Id, "Mod", now);
+            SteamFinishes(Upload + 5);
+            now += 100;
+            background.Tick(now);
+            Assert.Equal(UpdatePhase.Installing, u.Phase);
+            slow.RunningInJob = true;
+            gate.Set();
+            var until = DateTime.UtcNow.AddSeconds(10);
+            while (u.Phase == UpdatePhase.Installing && DateTime.UtcNow < until)
+            {
+                System.Threading.Thread.Sleep(10);
+                background.Tick(now);
+            }
+            Assert.Equal(UpdatePhase.WaitingForGame, u.Phase);
+            Assert.Equal(0, slow.Installs);
+        }
+
         [Fact]
         public void ARemoveWaitsForTheGame()
         {
@@ -735,11 +796,23 @@ namespace OniMoono.Tests
             public bool Running;
             public string? Source;
             public uint Version;
-            public bool GameRunning() => Running;
+            /// Hold: each install waits for it (a slow copy). RunningInJob: the game runs as
+            /// FileWork's thread asks (it started after the window's check).
+            public System.Threading.ManualResetEventSlim? Hold;
+            public volatile bool RunningInJob;
+            public int Installs;
+            public bool GameRunning()
+            {
+                if (Hold != null && !Hold.IsSet && Environment.CurrentManagedThreadId != mainThread) Hold.Wait();
+                return Running || RunningInJob && Environment.CurrentManagedThreadId != mainThread;
+            }
+            readonly int mainThread = Environment.CurrentManagedThreadId;
             public string? Title;
             public List<ulong> Removed = new();
             public string? Install(ulong id, string source, uint updated, string? title = null)
             {
+                if (Hold != null && Environment.CurrentManagedThreadId != mainThread) Hold.Wait();
+                Installs++;
                 (Source, Version, Title) = (source, updated, title);
                 return null;
             }

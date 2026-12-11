@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace OniMoono.Host.Launcher
 {
@@ -33,6 +35,10 @@ namespace OniMoono.Host.Launcher
         public string? Source;
         /// The upload's details, asked for uncached before anything else.
         public WorkshopCheck? Details;
+        /// Installing: the copy being made off the window's thread (FileWork), taken in by Tick.
+        internal Task<InstallResult>? Work;
+        /// An add dropped (ModUpdates.Forget) while its copy was being made: taken out once made.
+        internal bool Dropped;
         /// A Workshop subscription the game hasn't listed yet (ModUpdates.Add): its first copy,
         /// made from Steam's install once Steam has downloaded it (never the direct path: the
         /// game takes a mod only from an installed item), with a new mods.json entry, off.
@@ -42,8 +48,61 @@ namespace OniMoono.Host.Launcher
         public bool Ended => !Active;
     }
 
+    /// What an install off the window's thread did (ModUpdates.InstallJob): the game was running
+    /// (nothing done), why it failed, and what to log.
+    internal sealed record InstallResult(bool GameRunning, string? Problem, List<string> Lines);
+
+    /// The launcher's disk work on the mods (the game's copies made, the sync, the records), off
+    /// the window's thread and one job at a time, in the order asked: a copy of hundreds of MB
+    /// takes seconds, and the window (and the screen reader's tree) must keep drawing meanwhile.
+    /// Inline (the tests' default): each job runs in the caller's call.
+    internal sealed class FileWork
+    {
+        readonly bool inline;
+        readonly object gate = new();
+        Task last = Task.CompletedTask;
+        int pending;
+
+        public FileWork(bool inline = false) => this.inline = inline;
+
+        /// The inline work, for the tests and the sample Workshop.
+        public static FileWork Inline => new(inline: true);
+
+        /// A job queued or running.
+        public bool Busy => Volatile.Read(ref pending) > 0;
+
+        public Task<T> Run<T>(Func<T> job)
+        {
+            if (inline)
+            {
+                try { return Task.FromResult(job()); }
+                catch (Exception e) { return Task.FromException<T>(e); }
+            }
+            lock (gate)
+            {
+                Interlocked.Increment(ref pending);
+                var t = last.ContinueWith(_ =>
+                {
+                    try { return job(); }
+                    finally { Interlocked.Decrement(ref pending); }
+                }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
+                last = t;
+                return t;
+            }
+        }
+
+        /// Waits for every job queued so far (Play, the launcher's end).
+        public void Wait()
+        {
+            Task t;
+            lock (gate) t = last;
+            try { t.Wait(); }
+            catch (AggregateException) { }
+        }
+    }
+
     /// The game's copies of Workshop mods (mods/Steam/ID and mods.json), which ModUpdates
-    /// installs as the game does.
+    /// installs as the game does. Install, Record, Remove and TurnOff run on FileWork's thread.
     internal interface IGameCopy
     {
         bool GameRunning();
@@ -223,16 +282,29 @@ namespace OniMoono.Host.Launcher
         readonly IGameCopy game;
         readonly string staging;
         readonly Action<string> log;
+        readonly FileWork work;
         readonly List<ModUpdate> all = new();
         long gameCheckedAt = long.MinValue;
         bool gameRunning;
+        bool droppedEnded;
 
-        public ModUpdates(IWorkshop steam, IGameCopy game, string staging, Action<string> log)
+        /// `work`: where the game's copies are made (default: inline, in Tick's call).
+        public ModUpdates(IWorkshop steam, IGameCopy game, string staging, Action<string> log, FileWork? work = null)
         {
             this.steam = steam;
             this.game = game;
             this.staging = staging;
             this.log = log;
+            this.work = work ?? FileWork.Inline;
+        }
+
+        /// An add dropped while its copy was made has ended since the last call (its copy and
+        /// entry may need the sync's removal).
+        public bool TakeDroppedEnded()
+        {
+            bool was = droppedEnded;
+            droppedEnded = false;
+            return was;
         }
 
         public IReadOnlyList<ModUpdate> All => all;
@@ -254,6 +326,13 @@ namespace OniMoono.Host.Launcher
         {
             dropped = Of(id);
             if (dropped is not { New: true }) return false;
+            // (Its copy being made: taken out once made, Tick.)
+            if (dropped.Work != null)
+            {
+                if (!dropped.Dropped) log($"launcher: {dropped.Title} ({id}): its add dropped once its copy is made");
+                dropped.Dropped = true;
+                return false;
+            }
             all.Remove(dropped);
             log($"launcher: {dropped.Title} ({id}): its add dropped");
             return dropped.Phase == UpdatePhase.Updated;
@@ -404,30 +483,74 @@ namespace OniMoono.Host.Launcher
             }
             if (gameRunning)
             {
-                if (u.Phase != UpdatePhase.WaitingForGame) log($"launcher: {u.Title} ({u.Id}): the game is running; installing once it closes");
-                u.Phase = UpdatePhase.WaitingForGame;
+                WaitForGame(u);
                 return;
             }
+            // The copy made off the window's thread (FileWork; it can take seconds), Installing
+            // until it is taken in (Tick), so Play waits for it as for a download.
+            u.Phase = UpdatePhase.Installing;
+            // (Steam's legacy file, asked of Steam here: Steam is the window thread's.)
+            string? steamFile = u.Direct && steam.Item(u.Id) is { Folder: { } f } ? f : null;
+            var job = (u.Id, u.Title, Source: u.Source!, u.Updated, u.File, u.Direct, u.New, Staged: StagedPath(u.Id), SteamFile: steamFile);
+            u.Work = work.Run(() => InstallJob(game, job.Id, job.Source, job.Updated, job.File, job.New ? job.Title : null, job.Direct, job.Staged, job.SteamFile));
+            if (u.Work.IsCompleted) Installed(u, now);
+        }
+
+        void WaitForGame(ModUpdate u)
+        {
+            if (u.Phase != UpdatePhase.WaitingForGame) log($"launcher: {u.Title} ({u.Id}): the game is running; installing once it closes");
+            u.Phase = UpdatePhase.WaitingForGame;
+        }
+
+        /// The install's disk work, on FileWork's thread: the game checked again (it may have
+        /// started since the window's check), Steam's legacy file replaced after a direct download,
+        /// the game's copy made, its record written and the staged zip deleted.
+        static InstallResult InstallJob(IGameCopy game, ulong id, string source, uint updated, ulong file, string? newTitle, bool direct, string staged, string? steamFile)
+        {
+            var lines = new List<string>();
+            if (game.GameRunning()) return new InstallResult(true, null, lines);
             // The upload downloaded directly: Steam's own legacy file replaced with it too, so the
             // upload, Steam's copy and the game's agree and the game's start-up sync (which
             // re-copies from Steam's file when label.version differs, and downloads again when
             // Steam's is older) has nothing to undo.
-            if (u.Direct && steam.Item(u.Id) is { Folder: { } steamFile } && System.IO.File.Exists(steamFile))
+            if (direct && steamFile != null && System.IO.File.Exists(steamFile))
+                lines.Add(ReplaceFile(source, steamFile) is { } why ? $"Steam's file not replaced: {why}" : $"Steam's file replaced with the upload ({new FileInfo(steamFile).Length} bytes)");
+            if (game.Install(id, source, updated, newTitle) is { } problem) return new InstallResult(false, problem, lines);
+            // What is installed now, for the out-of-date check and the game's verified-mod-updates.
+            if (game.Record(id, file, updated, source) is { } unrecorded) lines.Add($"not recorded: {unrecorded}");
+            if (direct) try { System.IO.File.Delete(staged); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return new InstallResult(false, null, lines);
+        }
+
+        /// The install's result taken in (on the window's thread).
+        void Installed(ModUpdate u, long now)
+        {
+            var t = u.Work!;
+            u.Work = null;
+            if (!t.IsCompletedSuccessfully)
             {
-                if (ReplaceFile(u.Source!, steamFile) is { } why) log($"launcher: {u.Title} ({u.Id}): Steam's file not replaced: {why}");
-                else
-                {
-                    var after = steam.Item(u.Id);
-                    log($"launcher: {u.Title} ({u.Id}): Steam's file replaced with the upload ({new FileInfo(steamFile).Length} bytes); Steam's install time now reads {after.InstalledAt}, its state {after.State}");
-                }
+                Fail(u, "couldn't install: " + (t.Exception?.InnerException?.Message ?? "canceled"));
+                return;
             }
-            if (game.Install(u.Id, u.Source!, u.Updated, u.New ? u.Title : null) is { } problem) { Fail(u, "couldn't install: " + problem); return; }
+            var r = t.Result;
+            if (r.GameRunning)
+            {
+                (gameRunning, gameCheckedAt) = (true, now);
+                WaitForGame(u);
+                return;
+            }
+            // (Steam's file's line first, with Steam's view of it now.)
+            if (r.Lines.Count > 0 && r.Lines[0].StartsWith("Steam's file replaced", StringComparison.Ordinal))
+            {
+                var after = steam.Item(u.Id);
+                r.Lines[0] += $"; Steam's install time now reads {after.InstalledAt}, its state {after.State}";
+            }
+            foreach (var line in r.Lines.Where(l => l.StartsWith("Steam's file", StringComparison.Ordinal))) log($"launcher: {u.Title} ({u.Id}): {line}");
+            if (r.Problem != null) { Fail(u, "couldn't install: " + r.Problem); return; }
             u.Phase = UpdatePhase.Updated;
             log(u.New ? $"launcher: {u.Title} ({u.Id}) added from Steam's install of the upload of {u.Updated}"
                 : $"launcher: {u.Title} ({u.Id}) updated to the upload of {u.Updated} ({(u.Direct ? "downloaded directly" : "Steam's install")})");
-            // What is installed now, for the out-of-date check and the game's verified-mod-updates.
-            if (game.Record(u.Id, u.File, u.Updated, u.Source!) is { } unrecorded) log($"launcher: {u.Title} ({u.Id}): not recorded: {unrecorded}");
-            if (u.Direct) try { System.IO.File.Delete(StagedPath(u.Id)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            foreach (var line in r.Lines.Where(l => !l.StartsWith("Steam's file", StringComparison.Ordinal))) log($"launcher: {u.Title} ({u.Id}): {line}");
         }
 
         /// `final` replaced by a copy of `source` as the game's SteamUGCService does it
@@ -477,6 +600,18 @@ namespace OniMoono.Host.Launcher
             }
             foreach (var u in all.ToList())
             {
+                if (u.Work is { IsCompleted: true })
+                {
+                    Installed(u, now);
+                    changed = true;
+                    if (u.Dropped)
+                    {
+                        all.Remove(u);
+                        droppedEnded = true;
+                        log($"launcher: {u.Title} ({u.Id}): its add dropped");
+                    }
+                    continue;
+                }
                 if (u.Details is { } check)
                 {
                     if (check.Tick(now) || check.Ended) { Begin(u, now); changed = true; }
@@ -561,13 +696,17 @@ namespace OniMoono.Host.Launcher
         {
             try
             {
-                var all = OniMoono.Mods.ModRecords.Read(records);
-                all[id] = new OniMoono.Mods.ModRecord
+                var record = new OniMoono.Mods.ModRecord
                 {
                     Id = id, File = file, Updated = updated, Sha256 = OniMoono.Mods.ModRecords.ContentHash(source),
                     Written = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
                 };
-                OniMoono.Mods.ModRecords.Write(records, all);
+                lock (ModsFile.Gate)
+                {
+                    var all = OniMoono.Mods.ModRecords.Read(records);
+                    all[id] = record;
+                    OniMoono.Mods.ModRecords.Write(records, all);
+                }
                 return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -580,6 +719,9 @@ namespace OniMoono.Host.Launcher
 
         public string? Install(ulong id, string source, uint updated, string? title = null)
         {
+            // Moono's own Workshop item is no mod (OwnWorkshopItem, docs/INSTALL-MODES.md): the
+            // game's copy of it is the original game's, which runs the item's loader mod from it.
+            if (Directory.Exists(source) && OniMoono.GameTweaks.MoonoItemMarker.IsMoonoItem(source)) return "Moono's own Workshop item is not a mod";
             var mods = Path.Combine(gameSettings, "mods");
             var folder = Path.Combine(mods, "Steam", id.ToString(System.Globalization.CultureInfo.InvariantCulture));
             string fresh = folder + ".moono-new", old = folder + ".moono-old";
@@ -602,8 +744,7 @@ namespace OniMoono.Host.Launcher
                 }
                 // The copy replaced is kept first (oni-moono/mod-versions), for Roll back.
                 var key = "Steam/" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                var history = ModHistory.Read(records);
-                if (!history.TryGetValue(key, out var mod)) history[key] = mod = new InstalledMod { Key = key };
+                var mod = ModHistory.Read(records).GetValueOrDefault(key) ?? new InstalledMod { Key = key };
                 if (hadFolder)
                     try { new ModVersions(Path.GetDirectoryName(Path.GetDirectoryName(records)!)!).KeepCurrent(mod, folder); }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException) { mod = null; }
@@ -611,20 +752,25 @@ namespace OniMoono.Host.Launcher
                 try { Directory.Move(fresh, folder); }
                 catch (Exception) when (hadFolder) { Directory.Move(old, folder); throw; }
                 // The new copy's version before anything that can fail (a locked old file): the
-                // content and label.version never disagree.
-                if (list.Entries.FirstOrDefault(e => e.Platform == ModsFile.Steam && e.Id == id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is { } entry)
+                // content and label.version never disagree. (mods.json read again under the gate:
+                // the window may have written it during the copy.)
+                lock (ModsFile.Gate)
                 {
-                    if (entry.Node["label"] is System.Text.Json.Nodes.JsonObject label) label["version"] = (long)updated;
-                    entry.Node["status"] = 1; // Installed
-                    entry.Node["reinstall_path"] = null;
-                    list.Write();
-                }
-                else if (title != null)
-                {
-                    // A new subscription: its entry as the game adds one (KMod.Manager.Subscribe,
-                    // at the list's end; KMod.Steam.MakeMod's label with mod.yaml's title), off.
-                    list.Add(NewEntry(id, ModFolder.Title(folder) ?? title, updated));
-                    list.Write();
+                    list = ModsFile.Read(ModsFile.PathIn(gameSettings), out problem) ?? throw new IOException(problem);
+                    if (list.Entries.FirstOrDefault(e => e.Platform == ModsFile.Steam && e.Id == id.ToString(System.Globalization.CultureInfo.InvariantCulture)) is { } entry)
+                    {
+                        if (entry.Node["label"] is System.Text.Json.Nodes.JsonObject label) label["version"] = (long)updated;
+                        entry.Node["status"] = 1; // Installed
+                        entry.Node["reinstall_path"] = null;
+                        list.Write();
+                    }
+                    else if (title != null)
+                    {
+                        // A new subscription: its entry as the game adds one (KMod.Manager.Subscribe,
+                        // at the list's end; KMod.Steam.MakeMod's label with mod.yaml's title), off.
+                        list.Add(NewEntry(id, ModFolder.Title(folder) ?? title, updated));
+                        list.Write();
+                    }
                 }
                 if (hadFolder) DeleteBestEffort(old);
                 if (mod != null)
@@ -635,7 +781,7 @@ namespace OniMoono.Host.Launcher
                     mod.MinBuild = long.TryParse(ModArchive.Field(text, "minimumSupportedBuild"), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var b) ? b : 0;
                     // (The upload as it came, as for a GitHub install: config files left out.)
                     mod.Sha256 = OniMoono.Mods.ModRecords.ContentHash(source);
-                    ModHistory.Write(records, history);
+                    ModHistory.Put(records, mod);
                 }
                 return null;
             }
@@ -691,28 +837,35 @@ namespace OniMoono.Host.Launcher
             var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             try
             {
-                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
-                if (list == null) return problem;
                 var folder = Path.Combine(gameSettings, "mods", "Steam", key);
+                // Moono's own Workshop item: its copy is the original game's (OwnWorkshopItem).
+                if (OniMoono.GameTweaks.MoonoItemMarker.IsMoonoItem(folder)) return "Moono's own Workshop item is not a mod";
+                if (ModsFile.Read(ModsFile.PathIn(gameSettings), out var unread) == null) return unread;
+                // (The folder deleted outside the gate: it can take a while.)
                 string? held = null;
                 try { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { held = e.Message; }
-                if (held != null)
+                lock (ModsFile.Gate)
                 {
-                    foreach (var e in list.Entries.Where(e => e.Platform == ModsFile.Steam && e.Id == key))
+                    var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
+                    if (list == null) return problem;
+                    if (held != null)
                     {
-                        e.Node["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray();
-                        e.Node["enabled"] = false;
-                        e.Node["status"] = WorkshopSync.UninstallPending;
+                        foreach (var e in list.Entries.Where(e => e.Platform == ModsFile.Steam && e.Id == key))
+                        {
+                            e.Node["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray();
+                            e.Node["enabled"] = false;
+                            e.Node["status"] = WorkshopSync.UninstallPending;
+                        }
+                        list.Write();
+                        return held;
                     }
-                    list.Write();
-                    return held;
+                    if (list.Remove(ModsFile.Steam, key)) list.Write();
+                    var history = ModHistory.Read(records);
+                    if (history.Remove("Steam/" + key)) ModHistory.Write(records, history);
+                    var all = OniMoono.Mods.ModRecords.Read(records);
+                    if (all.Remove(id)) OniMoono.Mods.ModRecords.Write(records, all);
                 }
-                if (list.Remove(ModsFile.Steam, key)) list.Write();
-                var history = ModHistory.Read(records);
-                if (history.Remove("Steam/" + key)) ModHistory.Write(records, history);
-                var all = OniMoono.Mods.ModRecords.Read(records);
-                if (all.Remove(id)) OniMoono.Mods.ModRecords.Write(records, all);
                 return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
@@ -727,15 +880,18 @@ namespace OniMoono.Host.Launcher
             var key = id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             try
             {
-                var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
-                if (list == null) return problem;
-                foreach (var e in list.Entries.Where(e => e.Platform == ModsFile.Steam && e.Id == key))
+                lock (ModsFile.Gate)
                 {
-                    e.Node["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray();
-                    e.Node["enabled"] = false;
+                    var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
+                    if (list == null) return problem;
+                    foreach (var e in list.Entries.Where(e => e.Platform == ModsFile.Steam && e.Id == key))
+                    {
+                        e.Node["enabledForDlc"] = new System.Text.Json.Nodes.JsonArray();
+                        e.Node["enabled"] = false;
+                    }
+                    list.Write();
+                    return null;
                 }
-                list.Write();
-                return null;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
         }

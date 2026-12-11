@@ -70,6 +70,14 @@ page details (title, description, preview), and the updates ("Mod updates" below
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
 
+Moono's own Workshop item ([INSTALL-MODES.md](INSTALL-MODES.md)) is no mod: the launcher tells
+it by its `moono.json` marker in Steam's install (else in the game's copy), never by its ID, and
+leaves it out as the game does (`OwnWorkshopItem`). It isn't listed, checked for updates,
+added, copied or removed by the sync. Its `mods.json` entry and `mods/Steam/<id>` copy stay as
+they are: the original game runs the item's loader mod from that copy. What earlier launchers
+recorded of it (its record and history in `mods-installed.json`, its kept copies in
+`mod-versions`) is dropped. An item Steam hasn't downloaded yet can't be told until it has.
+
 - **Subscriptions:** the list is `mods.json`'s mods with Steam's subscribed items
   (GetSubscribedItems). An item subscribed but not in `mods.json` yet shows with its check box
   disabled, and while Steam downloads it its row shows the download's progress. With Update
@@ -215,6 +223,13 @@ knew. The log has each check's query count and time.
    are never kept. If a kept file would change the kinds of content the game finds (so the game
    would reinstall the mod at its start), none are kept and the log says why. A failed install
    leaves the old folder as it was.
+
+   The copy (hundreds of MB for some mods) is made off the window's thread, so the window and
+   the screen reader keep working; the row says Installing until it is done, and Play waits for
+   it. The launcher's disk work on mods (these copies, Steam's replaced file, the records, the
+   sync's reinstalls and removals) runs one job at a time, and every write of `mods.json` and
+   `mods-installed.json` reads, changes and writes the file under one lock. The game is checked
+   again just before the copy; started meanwhile, the row says Installs when the game closes.
 
 After each install the launcher records it in `oni-moono/mods-installed.json`, beside
 `settings.json`. The record holds the upload's file handle and time, and a SHA-256 of its content (each

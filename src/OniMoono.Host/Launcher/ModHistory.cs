@@ -90,14 +90,41 @@ namespace OniMoono.Host.Launcher
             else File.Move(temporary, path);
         }
 
-        /// One mod's history changed and written (read, changed, written whole).
+        /// One mod's history changed and written (read, changed, written whole, under ModsFile.Gate).
         public static InstalledMod Update(string path, string key, Action<InstalledMod> change)
         {
-            var all = Read(path);
-            if (!all.TryGetValue(key, out var m)) all[key] = m = new InstalledMod { Key = key };
-            change(m);
-            Write(path, all);
-            return m;
+            lock (ModsFile.Gate)
+            {
+                var all = Read(path);
+                if (!all.TryGetValue(key, out var m)) all[key] = m = new InstalledMod { Key = key };
+                change(m);
+                Write(path, all);
+                return m;
+            }
+        }
+
+        /// One mod's history put in as it is (read, `mod` set, written whole, under
+        /// ModsFile.Gate): the others' as the file has them now, so a write made meanwhile stays.
+        public static void Put(string path, InstalledMod mod)
+        {
+            lock (ModsFile.Gate)
+            {
+                var all = Read(path);
+                all[mod.Key] = mod;
+                Write(path, all);
+            }
+        }
+
+        /// One mod's history taken out (under ModsFile.Gate); true when it had one.
+        public static bool Drop(string path, string key)
+        {
+            lock (ModsFile.Gate)
+            {
+                var all = Read(path);
+                if (!all.Remove(key)) return false;
+                Write(path, all);
+                return true;
+            }
         }
 
         static string S(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : "";
@@ -285,6 +312,11 @@ namespace OniMoono.Host.Launcher
         /// it (label.version: Mono's hash of the folder's name, ModVersionStamp's), so the game
         /// keeps it as it is at its next start. Nothing when it has one.
         public static void AddToModsFile(string gameSettings, string folderName, string title, string staticId)
+        {
+            lock (ModsFile.Gate) AddToModsFileLocked(gameSettings, folderName, title, staticId);
+        }
+
+        static void AddToModsFileLocked(string gameSettings, string folderName, string title, string staticId)
         {
             var file = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem) ?? throw new IOException(problem);
             if (file.Entries.Any(e => e.Platform == ModsFile.Local && e.Id == folderName)) return;

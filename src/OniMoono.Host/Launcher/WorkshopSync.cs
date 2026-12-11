@@ -78,7 +78,20 @@ namespace OniMoono.Host.Launcher
         /// a change. Skipped while the game runs, and for the items in `busy` (an update or an add
         /// running), and with Update before Play off (`updateBeforePlay`: the launcher then
         /// leaves it all to the game). True when something changed.
-        public static bool Run(bool updateBeforePlay, string gameSettings, IGameCopy game, IWorkshop steam, IReadOnlySet<ulong> subscribed, IReadOnlyDictionary<ulong, WorkshopDetails> details, Func<ulong, bool> busy, Action<string> log)
+        public static bool Run(bool updateBeforePlay, string gameSettings, IGameCopy game, IWorkshop steam, IReadOnlySet<ulong> subscribed, IReadOnlyDictionary<ulong, WorkshopDetails> details, Func<ulong, bool> busy, Action<string> log) =>
+            Run(updateBeforePlay, gameSettings, game, id => steam.Item(id), subscribed, details, busy, log);
+
+        /// Moono's own Workshop item (docs/INSTALL-MODES.md), which is no mod: the game's mod
+        /// manager leaves it out (OwnWorkshopItem), and so does the launcher. Told by its marker
+        /// (MoonoItemMarker) in Steam's install, else in the game's copy (`gameCopy`); an item
+        /// with neither on disk yet isn't known to be it.
+        public static bool IsMoonoItem(WorkshopItem? item, string? gameCopy) =>
+            item?.Folder is { } f && Directory.Exists(f) ? OniMoono.GameTweaks.MoonoItemMarker.IsMoonoItem(f)
+            : gameCopy != null && OniMoono.GameTweaks.MoonoItemMarker.IsMoonoItem(gameCopy);
+
+        /// The pass with Steam's items as `item` gives them (a snapshot taken on the window's
+        /// thread, for a pass on FileWork's).
+        public static bool Run(bool updateBeforePlay, string gameSettings, IGameCopy game, Func<ulong, WorkshopItem?> item, IReadOnlySet<ulong> subscribed, IReadOnlyDictionary<ulong, WorkshopDetails> details, Func<ulong, bool> busy, Action<string> log)
         {
             if (!updateBeforePlay || game.GameRunning()) return false;
             var list = ModsFile.Read(ModsFile.PathIn(gameSettings), out var problem);
@@ -91,7 +104,11 @@ namespace OniMoono.Host.Launcher
             foreach (var e in list.Entries.ToList())
             {
                 if (e.Platform != ModsFile.Steam || !ulong.TryParse(e.Id, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || busy(id)) continue;
-                var step = Decide(e, subscribed, steam.Item(id), details.GetValueOrDefault(id), Path.Combine(gameSettings, "mods", "Steam", e.Id));
+                var installPath = Path.Combine(gameSettings, "mods", "Steam", e.Id);
+                var steamItem = item(id);
+                // (Never added, copied or removed: the original game runs its loader from its copy.)
+                if (IsMoonoItem(steamItem, installPath)) continue;
+                var step = Decide(e, subscribed, steamItem, details.GetValueOrDefault(id), installPath);
                 switch (step.Kind)
                 {
                     case Kind.Reinstall:

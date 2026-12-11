@@ -146,6 +146,17 @@ check "Play without updating is there" grep -q "has play-anyway: yes" "$log"
 check "Retry has the keyboard's focus" grep -q "focus play-retry: yes" "$log"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Enter retries" bash -c '[ "$(grep -c "launcher: updating Blueprints Expanded" "$1")" -ge 2 ]' _ "$log"
+# A slow install (ONI_LAUNCHER_SAMPLE_SLOW_INSTALL: a large mod's copy takes seconds) is made off
+# the window's thread: the window keeps drawing (the script's steps go on) while the update is
+# Installing, and it ends Updated.
+steps=
+for _ in $(seq 20); do steps+="wait:60;has:update:1:3468585385;"; done
+: > "$log"
+run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_SAMPLE_SLOW_INSTALL=5000 \
+    ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:update:1:3468585385;${steps}quit" || true
+check "a slow install ends Updated" grep -q "Blueprints Expanded (3468585385) updated to the upload" "$log"
+# (Steps logged between the copy's start and its end.)
+check "the window draws while a mod installs" python3 -c 'import sys; t = open(sys.argv[1]).read(); a, b = t.find("install is current"), t.find("(3468585385) updated to the upload"); sys.exit(0 if 0 <= a < b and t.count("script has", a, b) >= 2 else 1)' "$log"
 # Selectable text: a double click selects a word of the mod panel's title, Ctrl+C copies it,
 # Ctrl+A then the whole title.
 : > "$log"
