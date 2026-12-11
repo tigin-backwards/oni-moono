@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034,SC2154  # stub, game: read by the scripts that source it; root: set by scripts/env.sh
 # Sourced by the Linux sandbox scripts that load the fixture saves: the DLC content and the
 # all-DLC Steam double (out/steamstub-dlc), as e2e's. The fixtures are Spaced Out colonies, which
 # without them load with missing prefabs, missing sound events and errors (the ambience's
