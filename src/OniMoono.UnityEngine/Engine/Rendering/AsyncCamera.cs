@@ -29,7 +29,21 @@ namespace OniMoono.Engine.Rendering
         public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
             WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
         public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
-        public sealed record Overview(byte[] Pixels, int Width, int Height, float SkyBottom);
+        public sealed class Overview
+        {
+            public byte[] Pixels { get; }
+            public int Width { get; }
+            public int Height { get; }
+            public float SkyBottom { get; }
+            // Queued or idle presenter buffers must not keep an unloaded colony alive.
+            public WeakReference<Overview> UploadReference { get; }
+
+            public Overview(byte[] pixels, int width, int height, float skyBottom)
+            {
+                (Pixels, Width, Height, SkyBottom) = (pixels, width, height, skyBottom);
+                UploadReference = new(this);
+            }
+        }
         public static Func<RenderTexture, float, bool> DrawSky;
         public static Func<RenderTexture[]> OverlayTargets;
         public static Func<bool> OverlayHistoryReady;
@@ -252,12 +266,20 @@ namespace OniMoono.Engine.Rendering
             }
             return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
         }
-        public static Overview Background;
+        static Overview Background;
         static (int Session, int World, Area Bounds, float Aspect)? backgroundKey;
         static (int Session, int World, Area Bounds, float Aspect)? pendingBackground;
         static int captureAttempts;
         public static bool NeedsBackground => Open && NativeView != null && !OverlayActive &&
             backgroundKey != (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+
+        // A temporary loss of the world view (cluster map, timelapse) is not a scene unload.
+        internal static void ReleaseBackground()
+        {
+            Background = null;
+            backgroundKey = pendingBackground = null;
+            captureAttempts = 0;
+        }
 
         public static void PrepareBackground()
         {

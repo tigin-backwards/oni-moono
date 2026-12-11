@@ -53,6 +53,7 @@ namespace OniMoono.Host
                 AsyncCamera.GuardMargin, (Func<bool>)(() => AsyncCamera.SeparateBorder),
                 (Action<UnityEngine.MaterialPropertyBlock, bool, bool>)((block, first, orbital) =>
                     block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan]);
+            OniMoono.Engine.SceneLoader.LoadStarting += _ => AsyncCamera.ReleaseBackground();
         }
 
         static bool WallClockPan() => AsyncCamera.Open && AsyncCamera.NativeView != null && UnityEngine.Application.isFocused;

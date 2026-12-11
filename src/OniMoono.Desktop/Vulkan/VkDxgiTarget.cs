@@ -286,9 +286,9 @@ namespace OniMoono.Desktop.Vulkan
         public bool NativeMap => mapDisplay != IntPtr.Zero;
         public long GuardRevision { get; private set; }
 
-        AsyncCamera.Overview background;
+        WeakReference<AsyncCamera.Overview> background;
         byte[] warningPixels;
-        public void SetBackground(AsyncCamera.Overview next)
+        public void SetBackground(WeakReference<AsyncCamera.Overview> next)
         {
             // The border artwork is available even when ONI cannot render a full-world photograph.
             var pattern = AsyncCamera.WarningPattern;
@@ -299,9 +299,11 @@ namespace OniMoono.Desktop.Vulkan
                 warningPixels = pattern.Pixels;
             }
             if (!terrainChanged) return;
-            var pixels = next?.Pixels;
+            AsyncCamera.Overview image = null;
+            next?.TryGetTarget(out image);
+            var pixels = image?.Pixels;
             fixed (byte* p = pixels)
-                NativeAsyncCamera.camera_background(mapDisplay, p, next?.Width ?? 0, next?.Height ?? 0);
+                NativeAsyncCamera.camera_background(mapDisplay, p, image?.Width ?? 0, image?.Height ?? 0);
             background = next;
         }
         void EndMap()

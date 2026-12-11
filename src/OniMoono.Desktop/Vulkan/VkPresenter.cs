@@ -30,7 +30,7 @@ namespace OniMoono.Desktop.Vulkan
         public bool HasPointer;
         public UnityEngine.Rect PointerArea;
         public UnityEngine.Vector3 Mouse;
-        public AsyncCamera.Overview Background;
+        public WeakReference<AsyncCamera.Overview> Background;
         public AsyncCamera.Scene MapScene;
         public AsyncCamera.Grip MapGrip;
         public int MapGeneration, MapFrame = -1;
@@ -413,7 +413,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             b.HasPointer = false;
             b.Mouse = mouse;
-            b.Background = background;
+            b.Background = background?.UploadReference;
             WritingMapHud = true;
             b.MapGeneration = generation;
             b.MapFrame = frame;

@@ -422,6 +422,45 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void SceneUnloadRetiresThePhotographAndAllowsTheSameWorldToBeCapturedAgain()
+        {
+            var scene = new AsyncCamera.Scene(91, 4, 0, new(0, 0, 100, 100), new(50, 75, 4), 1);
+            var supported = AsyncCamera.Supported;
+            var nativeView = AsyncCamera.NativeView;
+            var capture = AsyncCamera.CaptureOverview;
+            try
+            {
+                AsyncCamera.Supported = true;
+                AsyncCamera.NativeView = () => default;
+                AsyncCamera.CaptureOverview = () => (new byte[4], 1, 1);
+                AsyncCamera.Observe(scene);
+                AsyncCamera.PrepareBackground();
+                var first = AsyncCamera.CurrentBackground(scene);
+                Assert.NotNull(first);
+
+                AsyncCamera.Observe(default);
+                AsyncCamera.Observe(scene);
+                Assert.Same(first, AsyncCamera.CurrentBackground(scene));
+
+                AsyncCamera.ReleaseBackground();
+                Assert.Null(AsyncCamera.CurrentBackground(scene));
+                Assert.True(AsyncCamera.NeedsBackground);
+                AsyncCamera.PrepareBackground();
+                var second = AsyncCamera.CurrentBackground(scene);
+                Assert.NotNull(second);
+                Assert.NotSame(first, second);
+            }
+            finally
+            {
+                AsyncCamera.ReleaseBackground();
+                AsyncCamera.CaptureOverview = capture;
+                AsyncCamera.NativeView = nativeView;
+                AsyncCamera.Observe(default);
+                AsyncCamera.Supported = supported;
+            }
+        }
+
+        [Fact]
         public void ClippedBlitKeepsWorldCoordinatesAndTopRowFirst()
         {
             var source = new Area(100, 200, 80, 40);
