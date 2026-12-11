@@ -168,6 +168,34 @@ check "Ctrl+A selects the whole text" grep -q "script clipboard: Blueprints Expa
 run ONI_LAUNCHER_SCRIPT="page:play;wait:10;dblclick:sel:play-heading;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;quit"
 check "a page's heading can be selected and copied" grep -q "script clipboard: Oxygen$" "$log"
 check "Ctrl+A selects the whole heading" grep -q "script clipboard: Oxygen Not Included$" "$log"
+# A text field's editing (docs/LAUNCHER.md, "Keyboard, pointer and contrast"): the Sandbox page's
+# site field typed into, then undo and redo (typing undone a word at a time), a word deleted,
+# Shift with the word key selecting, cut, paste, a double click selecting a word, a triple click
+# all of it, typing over the selection, a drag and a Shift+click selecting, and a text longer
+# than the field scrolling to keep the caret in view.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:sandbox;wait:5;click:site;type:hello\\s;type:world;wait:2;value:site;key:ctrl+z;wait:2;value:site;\
+key:ctrl+shift+z;wait:2;value:site;key:word+backspace;wait:2;value:site;key:ctrl+z;wait:2;key:home;key:shift+word+right;wait:2;key:ctrl+x;wait:2;clipboard;value:site;\
+key:ctrl+z;wait:2;value:site;key:end;key:ctrl+v;wait:2;value:site;dblclick:site@14;wait:2;value:site;tripleclick:site;wait:2;value:site;\
+type:abc;wait:2;value:site;key:ctrl+z;wait:2;value:site;press:site@11;move:site@60;wait:2;release;wait:2;value:site;\
+click:site@11;wait:2;shiftclick:site@60;wait:2;value:site;key:ctrl+a;key:ctrl+c;key:end;key:ctrl+v;key:ctrl+v;key:ctrl+v;key:ctrl+v;key:ctrl+v;key:ctrl+v;wait:2;value:site;\
+key:home;wait:2;value:site;key:escape;wait:2;value:site;key:ctrl+z;wait:2;value:site;capture:$out/field.png;quit"
+check "typing goes into the field" grep -q "value site: \[hello world\] selection 11-11" "$log"
+check "Ctrl+Z undoes the last typed word" grep -q "value site: \[hello \] selection 6-6" "$log"
+check "Ctrl+Shift+Z redoes it" python3 -c 'import sys; t = open(sys.argv[1]).read(); a = t.find("value site: [hello ] selection 6-6"); sys.exit(0 if a >= 0 and "value site: [hello world]" in t[a:a + 400] else 1)' "$log"
+check "Ctrl+Shift+Right selects a word, Ctrl+X cuts it" grep -q "script clipboard: hello$" "$log"
+check "the cut leaves the rest" grep -q "value site: \[ world\] selection 0-0" "$log"
+check "Ctrl+Z puts the cut back, selected" grep -q "value site: \[hello world\] selection 0-5" "$log"
+check "Ctrl+V pastes at the caret" grep -q "value site: \[hello worldhello\] selection 16-16" "$log"
+check "a double click selects a word" grep -q "value site: \[hello worldhello\] selection 0-5 caret 5" "$log"
+check "a triple click selects all" grep -q "value site: \[hello worldhello\] selection 0-16" "$log"
+check "typing replaces the selection" grep -q "value site: \[abc\] selection 3-3" "$log"
+check "a drag and a Shift+click select" python3 -c 'import re, sys; sys.exit(0 if len(re.findall(r"value site: \[hello worldhello\] selection 0-([1-9]|1[0-5]) caret ([1-9]|1[0-5]) ", open(sys.argv[1]).read())) >= 2 else 1)' "$log"
+check "a long text scrolls to keep the caret in view" grep -qE "value site: \[(hello worldhello){7}\] selection 112-112 caret 112 scrolled yes" "$log"
+check "Home scrolls back to the start" grep -qE "value site: \[(hello worldhello){7}\] selection 0-0 caret 0 scrolled no" "$log"
+check "Escape clears the field, Ctrl+Z brings it back" python3 -c 'import sys; t = open(sys.argv[1]).read(); a = t.find("value site: [] "); sys.exit(0 if a >= 0 and "value site: [" + "hello worldhello" * 7 + "]" in t[a:] else 1)' "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "a typed but unsent site isn't allowed" bash -c '! grep -q "hello" "$1"' _ "$sb/policy.json"
 # The sort's menu: a click on an order over the rows sorts the list (kept in launcher-state.json)
 # and leaves the selected mod as it was (the rows under the open menu don't take the click).
 : > "$log"

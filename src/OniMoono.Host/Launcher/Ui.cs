@@ -171,7 +171,23 @@ namespace OniMoono.Host.Launcher
         public bool Animating;
         /// The caret blinks from the last edit.
         public long CaretStart;
-        int caret, anchor;
+        /// The modifiers held at the press (Shift: a click extends a field's selection).
+        public ushort PressMod;
+        /// An input method's text being composed (SDL's text editing events) and its cursor
+        /// (UTF-16 units in): shown at the focused field's caret until it commits as Typed.
+        public string Composition = "";
+        public int CompositionCursor;
+        /// Where the focused field shows its caret (the input method's candidates go under it):
+        /// the field's box and the caret's x from its left. Null with no field focused.
+        public (Box Field, float Cursor)? TextArea;
+        /// Each field's editing (its caret, selection and undo history), by id.
+        readonly Dictionary<string, TextEdit> edits = new();
+        /// Each field's horizontal scroll (text longer than the field), by id.
+        readonly Dictionary<string, float> fieldScroll = new();
+        /// A field Tab moved to: its text is selected at its next draw.
+        string? selectAllOn;
+        /// The field a press is dragging a selection in.
+        string? fieldDrag;
         readonly Dictionary<string, float> scrolls = new();
         /// Where each widget was drawn this frame (by id): the test script's clicks aim there.
         public readonly Dictionary<string, Box> Boxes = new();
@@ -194,6 +210,7 @@ namespace OniMoono.Host.Launcher
             Animating = false;
             ring = null;
             scrolling = null;
+            TextArea = null;
             if (Pressed) KeyboardUsed = false;
             SelectionKeys();
             Navigate();
@@ -250,7 +267,7 @@ namespace OniMoono.Host.Launcher
         public void FocusField(string id)
         {
             KeyFocus = Focus = id;
-            caret = anchor = 0;
+            Edit(id).Select(0, 0);
             CaretStart = Environment.TickCount64;
         }
 
@@ -260,7 +277,7 @@ namespace OniMoono.Host.Launcher
             KeyboardUsed = true;
             reveal = to.Id;
             Focus = to.Field ? to.Id : null;
-            if (to.Field) CaretStart = Environment.TickCount64;
+            if (to.Field) { CaretStart = Environment.TickCount64; selectAllOn = to.Id; }
         }
 
         /// A widget the keyboard can reach, in drawing order; `group` joins it to its neighbors
@@ -321,8 +338,12 @@ namespace OniMoono.Host.Launcher
             Wheel = 0;
             Keys.Clear();
             Typed.Clear();
-            if (!Down) Active = null;
+            if (!Down) { Active = null; fieldDrag = null; }
+            // The focus left the field an input method composed in: its composition goes.
+            if (Focus != composingIn) { Composition = ""; composingIn = Focus; }
         }
+
+        string? composingIn;
 
         bool Over(Box b) => b.Contains(MouseX, MouseY) && (G.Clip is not { } c || c.Contains(MouseX, MouseY))
             && (InPopup || Popup is not { } p || !p.Contains(MouseX, MouseY));
@@ -433,6 +454,7 @@ namespace OniMoono.Host.Launcher
         /// before its typing, waiting for the field's next draw.
         (string Key, string Value)? axValue;
         (string Key, int Anchor, int Caret)? axSelection;
+        (string Key, string Value)? axReplace;
         string? axCaretToEnd;
 
         /// A screen reader's action on last frame's tree, taken before this frame's widgets as the
@@ -479,7 +501,7 @@ namespace OniMoono.Host.Launcher
                     break;
                 case AccessKitAdapter.ReplaceSelectedText when n.Role == AxRole.TextInput && a.Value != null:
                     if (Focus != key) { FocusTo(key); if (Focus != key) FocusField(key); axCaretToEnd = key; }
-                    Typed.Append(a.Value);
+                    axReplace = (key, a.Value);
                     break;
                 case AccessKitAdapter.SetTextSelection when n.Role == AxRole.TextInput && a.AnchorKey == key + "#run" && a.CaretKey == key + "#run":
                     if (Focus != key) { FocusTo(key); if (Focus != key) FocusField(key); }
@@ -680,7 +702,12 @@ namespace OniMoono.Host.Launcher
             return changed;
         }
 
-        /// A one-line text field; true when its text changed. Enter submits (`submitted`).
+        /// A one-line text field; true when its text changed. Enter submits (`submitted`). Its
+        /// editing (TextEdit): the keys each system's text boxes take, undo and redo, a click
+        /// placing the caret (with Shift extending the selection), a drag selecting (scrolling
+        /// past the field's edges), a double click selecting a word, a triple click all of it; text
+        /// longer than the field scrolls to keep the caret in view; an input method's composition
+        /// shows at the caret, underlined.
         public bool Field(string id, Box b, ref string text, string placeholder, out bool submitted, float size = 14, bool search = false)
         {
             submitted = false;
@@ -688,77 +715,83 @@ namespace OniMoono.Host.Launcher
             bool over = Hover(id, b);
             if (over) Cursor = UiRules.CursorFor(UiRules.Element.Text);
             bool focused = Focus == id;
+            var e = Edit(id);
+            // Text set from outside (the owner cleared or replaced it): its history goes.
+            if (e.Text != text) e.Reset(text);
+            float tx = search ? b.X + 34 : b.X + 10, right = b.Right - 10, lh = G.LineHeight(Face.Regular, size), ty = b.Y + (b.H - lh) / 2;
+            float scroll = focused ? fieldScroll.GetValueOrDefault(id) : 0;
             if (over && Pressed)
             {
                 Active = id;
                 KeyFocus = id;
-                if (!focused) { Focus = id; focused = true; caret = anchor = text.Length; CaretStart = Environment.TickCount64; }
-                else caret = anchor = CaretAt(text, MouseX - (b.X + (search ? 34 : 10)), size);
+                bool was = focused;
+                if (!focused) { Focus = id; focused = true; }
+                CaretStart = Environment.TickCount64;
+                int at = CaretAt(text, MouseX - (tx - scroll), size);
+                fieldDrag = null;
+                if (Clicks >= 3) e.SelectAll();
+                else if (Clicks == 2) e.SelectWordAt(at);
+                else
+                {
+                    e.ClickAt(at, was && (PressMod & Sdl.ModShift) != 0);
+                    fieldDrag = id;
+                }
             }
             else if (Pressed && focused && !over) { Focus = null; focused = false; }
+            else if (fieldDrag == id && Active == id && Down && focused)
+            {
+                // Dragged past an edge: the text scrolls (up to 24 units a frame).
+                float x = Math.Clamp(MouseX, tx - 24, right + 24);
+                if (MouseX < tx || MouseX > right) Animating = true;
+                e.ClickAt(CaretAt(text, x - (tx - scroll), size), true);
+            }
+            if (selectAllOn == id) { if (focused) e.SelectAll(); selectAllOn = null; }
             string before = text;
             // A screen reader's value for it (as if typed over the whole text).
             if (axValue is { } set && set.Key == id)
             {
-                text = set.Value;
-                caret = anchor = text.Length;
+                e.SetText(set.Value);
                 axValue = null;
             }
             if (focused)
             {
-                caret = Math.Clamp(caret, 0, text.Length);
-                anchor = Math.Clamp(anchor, 0, text.Length);
                 // A screen reader's selection (its characters), or its caret at the end.
                 if (axSelection is { } sel && sel.Key == id)
                 {
-                    (anchor, caret) = (A11yTree.CharToIndex(text, sel.Anchor), A11yTree.CharToIndex(text, sel.Caret));
+                    e.Select(A11yTree.CharToIndex(e.Text, sel.Anchor), A11yTree.CharToIndex(e.Text, sel.Caret));
                     axSelection = null;
                     CaretStart = Environment.TickCount64;
                 }
-                else if (axCaretToEnd == id) { caret = anchor = text.Length; axCaretToEnd = null; }
-                if (Typed.Length > 0)
-                {
-                    DeleteSelection(ref text);
-                    var add = Typed.ToString();
-                    text = text.Insert(caret, add);
-                    caret = anchor = caret + add.Length;
-                }
-                foreach (var (key, mod) in Keys)
-                {
-                    bool word = (mod & (Sdl.ModCtrl | Sdl.ModAlt)) != 0, shift = (mod & Sdl.ModShift) != 0, command = (mod & (Sdl.ModCtrl | Sdl.ModGui)) != 0;
-                    switch (key)
-                    {
-                        case Sdl.KeyBackspace:
-                            if (caret != anchor) DeleteSelection(ref text);
-                            else if (caret > 0) { int from = word ? WordLeft(text, caret) : caret - 1; text = text.Remove(from, caret - from); caret = anchor = from; }
-                            break;
-                        case Sdl.KeyDelete:
-                            if (caret != anchor) DeleteSelection(ref text);
-                            else if (caret < text.Length) { int to = word ? WordRight(text, caret) : caret + 1; text = text.Remove(caret, to - caret); }
-                            break;
-                        case Sdl.KeyLeft: caret = word ? WordLeft(text, caret) : Math.Max(0, caret - 1); if (!shift) anchor = caret; break;
-                        case Sdl.KeyRight: caret = word ? WordRight(text, caret) : Math.Min(text.Length, caret + 1); if (!shift) anchor = caret; break;
-                        case Sdl.KeyHome: caret = 0; if (!shift) anchor = caret; break;
-                        case Sdl.KeyEnd: caret = text.Length; if (!shift) anchor = caret; break;
-                        case Sdl.KeyA when command: anchor = 0; caret = text.Length; break;
-                        case Sdl.KeyC when command: if (caret != anchor) Sdl.SetClipboard(text[Math.Min(caret, anchor)..Math.Max(caret, anchor)]); break;
-                        case Sdl.KeyX when command: if (caret != anchor) { Sdl.SetClipboard(text[Math.Min(caret, anchor)..Math.Max(caret, anchor)]); DeleteSelection(ref text); } break;
-                        case Sdl.KeyV when command:
-                            if (Sdl.Clipboard() is { } paste)
-                            {
-                                paste = paste.Replace("\r", "").Replace("\n", " ");
-                                DeleteSelection(ref text);
-                                text = text.Insert(caret, paste);
-                                caret = anchor = caret + paste.Length;
-                            }
-                            break;
-                        case Sdl.KeyReturn or Sdl.KeyKpEnter: submitted = true; break;
-                        case Sdl.KeyEscape: if (text.Length > 0) { text = ""; caret = anchor = 0; } else Focus = null; break;
-                    }
-                }
-                if (text != before || Keys.Count > 0) CaretStart = Environment.TickCount64;
+                else if (axCaretToEnd == id) { e.Select(e.Text.Length, e.Text.Length); axCaretToEnd = null; }
+                if (axReplace is { } rep && rep.Key == id) { e.Paste(rep.Value); axReplace = null; }
+                if (Typed.Length > 0) e.Type(Typed.ToString());
+                // (While an input method composes, the keys are its own.)
+                if (Composition.Length == 0)
+                    foreach (var (key, mod) in Keys)
+                        switch (e.Key(key, mod, OperatingSystem.IsMacOS(), Sdl.Clipboard, Sdl.SetClipboard))
+                        {
+                            case TextEdit.Result.Submit: submitted = true; break;
+                            case TextEdit.Result.Leave: Focus = null; break;
+                        }
+                if (e.Text != before || Keys.Count > 0 || Typed.Length > 0) CaretStart = Environment.TickCount64;
             }
-            float tx = b.X + 10, lh = G.LineHeight(Face.Regular, size), ty = b.Y + (b.H - lh) / 2;
+            text = e.Text;
+            // What shows: the text, with an input method's composition in place of the selection.
+            var (shown, compStart, caretAt) = focused ? e.Composed(Composition, CompositionCursor) : (text, 0, 0);
+            bool composing = focused && Composition.Length > 0;
+            // The caret kept in view: the text scrolled by as little as it takes.
+            float view = right - tx, full = G.Advance(shown, shown.Length, Face.Regular, size);
+            if (focused)
+            {
+                float cx = G.Advance(shown, caretAt, Face.Regular, size);
+                if (cx - scroll > view - 2) scroll = cx - view + 2;
+                if (cx < scroll) scroll = cx;
+                scroll = Math.Clamp(scroll, 0, Math.Max(0, full - view + 2));
+                fieldScroll[id] = scroll;
+                TextArea = (b, tx - b.X + cx - scroll);
+            }
+            else fieldScroll.Remove(id);
+            float x0 = tx - scroll;
             if (search)
             {
                 // A filled search field: a lighter surface, no outline at rest; its boundary the
@@ -767,39 +800,55 @@ namespace OniMoono.Host.Launcher
                 if (focused) G.Outline(b, T.Text2, 8, 1.5f);
                 else G.Fill(new Box(b.X + 8, b.Bottom - 1, b.W - 16, 1), T.Control);
                 SearchIcon(b.X + 18, b.Y + b.H / 2, T.Muted);
-                tx = b.X + 34;
             }
             else G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
-            if (Ax?.Find(id) is { } node) FieldNode(node, id, text, placeholder, focused, tx, ty, lh, size);
+            if (Ax?.Find(id) is { } node) FieldNode(node, id, e, text, placeholder, focused, x0, ty, lh, size);
             Quiet(true);
             G.PushClip(new Box(tx - 4, b.Y, b.Right - 6 - (tx - 4), b.H));
-            placeholder = G.Fit(placeholder, Face.Regular, size, b.Right - 10 - tx);
-            if (text.Length == 0 && !focused) G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
+            if (shown.Length == 0)
+            {
+                placeholder = G.Fit(placeholder, Face.Regular, size, right - tx);
+                G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
+            }
             else
             {
-                if (focused && caret != anchor)
+                if (focused && e.HasSelection && !composing)
                 {
-                    float a = G.Advance(text, Math.Min(caret, anchor), Face.Regular, size), z = G.Advance(text, Math.Max(caret, anchor), Face.Regular, size);
-                    G.Fill(new Box(tx + a, ty, z - a, lh), T.Ring.With(0.45f));
+                    float a = G.Advance(text, e.SelStart, Face.Regular, size), z = G.Advance(text, e.SelEnd, Face.Regular, size);
+                    G.Fill(new Box(x0 + a, ty, z - a, lh), T.Ring.With(0.45f));
                 }
-                if (text.Length == 0) G.Text(placeholder, tx, ty, Face.Regular, size, T.Muted);
-                else G.Text(text, tx, ty, Face.Regular, size, T.Text);
-                if (focused)
+                G.Text(shown, x0, ty, Face.Regular, size, T.Text);
+                if (composing)
                 {
-                    Animating = true;
-                    if ((Environment.TickCount64 - CaretStart) % 1000 < 550)
-                        G.Fill(new Box(tx + G.Advance(text, caret, Face.Regular, size), ty + 1, 1.5f, lh - 2), T.Text);
+                    float a = G.Advance(shown, compStart, Face.Regular, size), z = G.Advance(shown, compStart + Composition.Length, Face.Regular, size);
+                    G.Fill(new Box(x0 + a, ty + lh - 1.5f, z - a, 1.5f), T.Text);
                 }
+            }
+            if (focused)
+            {
+                Animating = true;
+                if ((Environment.TickCount64 - CaretStart) % 1000 < 550)
+                    G.Fill(new Box(x0 + G.Advance(shown, caretAt, Face.Regular, size), ty + 1, 1.5f, lh - 2), T.Text);
             }
             G.PopClip();
             Quiet(false);
             return text != before;
         }
 
+        TextEdit Edit(string id)
+        {
+            if (!edits.TryGetValue(id, out var e)) edits[id] = e = new TextEdit();
+            return e;
+        }
+
+        /// A field's text, selection and scroll as last drawn (the test script's `value:`).
+        public (string Text, int Anchor, int Caret, float Scroll)? FieldState(string id) =>
+            edits.TryGetValue(id, out var e) ? (e.Text, e.Anchor, e.Caret, fieldScroll.GetValueOrDefault(id)) : null;
+
         /// A text field's node: named by its placeholder, its text as one run (each character's
         /// place, for a screen reader's caret and word moves), the caret and selection while it
         /// has the typing.
-        void FieldNode(AxNode node, string id, string text, string placeholder, bool focused, float tx, float ty, float lh, float size)
+        void FieldNode(AxNode node, string id, TextEdit e, string text, string placeholder, bool focused, float tx, float ty, float lh, float size)
         {
             node.Role = AxRole.TextInput;
             node.Label = placeholder;
@@ -816,7 +865,7 @@ namespace OniMoono.Host.Launcher
             }
             (run.Value, run.CharLengths, run.CharPositions, run.CharWidths, run.WordStarts) =
                 (cached.Run.Value, cached.Run.CharLengths, cached.Run.CharPositions, cached.Run.CharWidths, cached.Run.WordStarts);
-            if (focused) (node.Anchor, node.Caret) = (A11yTree.IndexToChar(text, Math.Min(anchor, text.Length)), A11yTree.IndexToChar(text, Math.Min(caret, text.Length)));
+            if (focused) (node.Anchor, node.Caret) = (A11yTree.IndexToChar(text, Math.Min(e.Anchor, text.Length)), A11yTree.IndexToChar(text, Math.Min(e.Caret, text.Length)));
         }
 
         /// The text fields' runs as last measured (by the field's id).
@@ -824,33 +873,22 @@ namespace OniMoono.Host.Launcher
 
         public bool Editing => Focus != null;
 
+        /// The caret's place nearest `x` units from the text's start (on a cluster's edge).
         int CaretAt(string text, float x, float size)
         {
-            for (int i = 0; i <= text.Length; i++)
-                if (G.Advance(text, i, Face.Regular, size) > x) return Math.Max(0, i - (i > 0 && x - G.Advance(text, i - 1, Face.Regular, size) < G.Advance(text, i, Face.Regular, size) - x ? 1 : 0));
-            return text.Length;
-        }
-
-        void DeleteSelection(ref string text)
-        {
-            if (caret == anchor) return;
-            int from = Math.Min(caret, anchor), to = Math.Max(caret, anchor);
-            text = text.Remove(from, to - from);
-            caret = anchor = from;
-        }
-
-        static int WordLeft(string t, int i)
-        {
-            while (i > 0 && char.IsWhiteSpace(t[i - 1])) i--;
-            while (i > 0 && !char.IsWhiteSpace(t[i - 1])) i--;
-            return i;
-        }
-
-        static int WordRight(string t, int i)
-        {
-            while (i < t.Length && char.IsWhiteSpace(t[i])) i++;
-            while (i < t.Length && !char.IsWhiteSpace(t[i])) i++;
-            return i;
+            if (x <= 0 || text.Length == 0) return 0;
+            // The last offset at or left of x (the advance grows with the offset), then the nearer edge.
+            int lo = 0, hi = text.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (G.Advance(text, mid, Face.Regular, size) <= x) lo = mid;
+                else hi = mid - 1;
+            }
+            int left = TextEdit.Snap(text, lo), next = TextEdit.NextCluster(text, left);
+            if (left == text.Length) return left;
+            float a = G.Advance(text, left, Face.Regular, size), z = G.Advance(text, next, Face.Regular, size);
+            return x - a < z - x ? left : next;
         }
 
         /// A scrolled area: its offset for `content` high in `view`, moved by the wheel over it.

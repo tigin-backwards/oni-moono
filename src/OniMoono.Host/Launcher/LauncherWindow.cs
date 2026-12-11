@@ -255,64 +255,64 @@ namespace OniMoono.Host.Launcher
         /// shows a page (play, mods, sandbox, group:KEY), `click:ID` presses and releases the
         /// widget of that id where it was last drawn (`*…` here and in the steps that take an ID:
         /// the one whose id ends so, as `click:*early-base.sav` for a save whose path the script
-        /// can't know), `type:TEXT` types into the focused field,
-        /// `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `hover:ID` puts the pointer
+        /// can't know), `type:TEXT` types into the focused field (`\s`: a space, as steps are trimmed),
+        /// `key:NAME` (ScriptKey: `key:shift+tab`, `key:ctrl+z`, `key:word+backspace`), `hover:ID` puts the pointer
         /// over a widget (no press; an unknown ID takes it off the window), `focus:ID` logs
         /// whether the keyboard's focus is there, `tabto:ID` and `arrowto:ID` press Tab or Down
         /// until it is (logging how many), `wait:N` frames, `wheel:N` turns the wheel N notches where the pointer is (negative: down), `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
         /// window as PNG, `dblclick:` a selectable text (its id, `sel:…`) selects a word there,
-        /// `clipboard` logs what the clipboard holds, `play` and `quit`.
+        /// `tripleclick:ID` and `shiftclick:ID` (Shift held), `press:ID` (held down), `move:ID`
+        /// (the held pointer there) and `release`, each with `@X` for X units from the widget's
+        /// left; `value:ID` logs a field's text and selection, `clipboard` what the clipboard
+        /// holds, `play` and `quit`.
         void RunStep(string step, ref string? releaseNext)
         {
             int colon = step.IndexOf(':');
             var (verb, arg) = colon < 0 ? (step, "") : (step[..colon], step[(colon + 1)..]);
+            // `ID@X`: X units from the widget's left (clicks, `press`, `move`).
+            float? at = null;
+            if (verb is "click" or "dblclick" or "tripleclick" or "shiftclick" or "press" or "move" && arg.LastIndexOf('@') is var sign and > 0
+                && float.TryParse(arg[(sign + 1)..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ax))
+                (arg, at) = (arg[..sign], ax);
             m.C.Log($"launcher: script {step}");
             // `*…`: the widget drawn last frame whose id ends so.
-            if (verb is "click" or "dblclick" or "hover" or "has" or "focus" or "tabto" or "arrowto" && arg.StartsWith('*')
+            if (verb is "click" or "dblclick" or "tripleclick" or "shiftclick" or "press" or "move" or "value" or "hover" or "has" or "focus" or "tabto" or "arrowto" && arg.StartsWith('*')
                 && ui.Boxes.Keys.FirstOrDefault(k => k.EndsWith(arg[1..], StringComparison.Ordinal)) is { } whole) arg = whole;
             switch (verb)
             {
                 case "page": page = arg; break;
                 case "wait": scriptWait = int.TryParse(arg, out var n) ? n : 60; break;
-                case "click":
+                case "click" or "dblclick" or "tripleclick" or "shiftclick" or "press":
                     if (ui.Boxes.TryGetValue(arg, out var b))
                     {
-                        (ui.MouseX, ui.MouseY) = (b.X + b.W / 2, b.Y + b.H / 2);
+                        // (A click's point: the widget's middle; `@X` X units from its left; a
+                        // double click's 20 units in.)
+                        float px = at ?? (verb == "dblclick" ? Math.Min(20, b.W / 2) : b.W / 2);
+                        (ui.MouseX, ui.MouseY) = (b.X + px, b.Y + b.H / 2);
                         ui.Down = ui.Pressed = true;
-                        ui.Clicks = 1;
-                        releaseNext = arg;
+                        ui.Clicks = verb switch { "dblclick" => 2, "tripleclick" => 3, _ => 1 };
+                        ui.PressMod = verb == "shiftclick" ? Sdl.ModShift : (ushort)0;
+                        if (verb != "press") releaseNext = arg;
                     }
                     else m.C.Log($"launcher: script: no widget {arg} on this page");
                     break;
-                case "dblclick":
-                    if (ui.Boxes.TryGetValue(arg, out var db))
-                    {
-                        (ui.MouseX, ui.MouseY) = (db.X + Math.Min(20, db.W / 2), db.Y + db.H / 2);
-                        ui.Down = ui.Pressed = true;
-                        ui.Clicks = 2;
-                        releaseNext = arg;
-                    }
+                case "move":
+                    if (ui.Boxes.TryGetValue(arg, out var mb)) ui.MouseX = mb.X + (at ?? mb.W / 2);
+                    break;
+                case "release": ui.Down = false; ui.Released = true; break;
+                case "value":
+                    if (ui.FieldState(arg) is { } f)
+                        m.C.Log($"launcher: script value {arg}: [{f.Text}] selection {Math.Min(f.Anchor, f.Caret)}-{Math.Max(f.Anchor, f.Caret)} caret {f.Caret} scrolled {(f.Scroll > 0 ? "yes" : "no")}");
+                    else m.C.Log($"launcher: script value {arg}: no field");
                     break;
                 case "wheel": ui.Wheel = float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var notches) ? notches : -1; break;
                 case "clipboard": m.C.Log($"launcher: script clipboard: {Sdl.Clipboard()}"); break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
-                case "type": ui.Typed.Append(arg); break;
+                case "type": ui.Typed.Append(arg.Replace("\\s", " ")); break;
                 case "drop": Dropped(arg); break;
                 case "key":
-                    ui.Keys.Add(arg switch
-                    {
-                        "enter" => (Sdl.KeyReturn, (ushort)0),
-                        "tab" => (Sdl.KeyTab, (ushort)0),
-                        "shift+tab" => (Sdl.KeyTab, Sdl.ModShift),
-                        "space" => (Sdl.KeySpace, (ushort)0),
-                        "up" => (Sdl.KeyUp, (ushort)0),
-                        "down" => (Sdl.KeyDown, (ushort)0),
-                        "left" => (Sdl.KeyLeft, (ushort)0),
-                        "right" => (Sdl.KeyRight, (ushort)0),
-                        "ctrl+c" => (Sdl.KeyC, OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl),
-                        "ctrl+a" => (Sdl.KeyA, OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl),
-                        _ => (Sdl.KeyEscape, (ushort)0),
-                    });
+                    if (ScriptKey(arg) is { } k) ui.Keys.Add(k);
+                    else m.C.Log($"launcher: script: no key {arg}");
                     break;
                 case "hover":
                     if (ui.Boxes.TryGetValue(arg, out var hb)) (ui.MouseX, ui.MouseY) = (hb.X + hb.W / 2, hb.Y + hb.H / 2);
@@ -335,6 +335,43 @@ namespace OniMoono.Host.Launcher
                 case "play": PressPlay(); break;
                 case "quit": outcome = Outcome.Quit; break;
             }
+        }
+
+        /// A script's key: a name (enter, tab, space, escape, up, down, left, right, home, end,
+        /// backspace, delete, a letter) after modifiers: `shift+`, `ctrl+` (the command key: Cmd on
+        /// macOS), `word+` (the word key: Option on macOS, Ctrl elsewhere), `alt+`.
+        static (uint, ushort)? ScriptKey(string name)
+        {
+            bool mac = OperatingSystem.IsMacOS();
+            ushort mod = 0;
+            var parts = name.Split('+');
+            foreach (var p in parts[..^1])
+                mod |= p switch
+                {
+                    "shift" => Sdl.ModShift,
+                    "ctrl" => mac ? Sdl.ModGui : Sdl.ModCtrl,
+                    "word" => mac ? Sdl.ModAlt : Sdl.ModCtrl,
+                    "alt" => Sdl.ModAlt,
+                    _ => (ushort)0,
+                };
+            uint? key = parts[^1] switch
+            {
+                "enter" => Sdl.KeyReturn,
+                "tab" => Sdl.KeyTab,
+                "space" => Sdl.KeySpace,
+                "escape" => Sdl.KeyEscape,
+                "up" => Sdl.KeyUp,
+                "down" => Sdl.KeyDown,
+                "left" => Sdl.KeyLeft,
+                "right" => Sdl.KeyRight,
+                "home" => Sdl.KeyHome,
+                "end" => Sdl.KeyEnd,
+                "backspace" => Sdl.KeyBackspace,
+                "delete" => Sdl.KeyDelete,
+                { Length: 1 } l when l[0] is >= 'a' and <= 'z' => l[0],
+                _ => null,
+            };
+            return key is { } k ? (k, mod) : null;
         }
 
         /// Each page drawn and written to DIR as PNG (ONI_LAUNCHER_CAPTURE: screenshots for the
@@ -427,7 +464,7 @@ namespace OniMoono.Host.Launcher
                         ui.MouseX = *(float*)(b + 28) * pointScale;
                         ui.MouseY = *(float*)(b + 32) * pointScale;
                         bool down = b[25] != 0;
-                        if (down) { ui.Down = true; ui.Pressed = true; ui.Clicks = b[26]; }
+                        if (down) { ui.Down = true; ui.Pressed = true; ui.Clicks = b[26]; ui.PressMod = Sdl.GetModState(); }
                         else { ui.Down = false; ui.Released = true; }
                         break;
                     case Sdl.EventMouseWheel:
@@ -450,7 +487,18 @@ namespace OniMoono.Host.Launcher
                         break;
                     case Sdl.EventTextInput:
                         if (*(nint*)(b + 24) is var text and not 0) ui.Typed.Append(Marshal.PtrToStringUTF8(text));
+                        ui.Composition = "";
                         break;
+                    case Sdl.EventTextEditing:
+                    {
+                        // An input method's composition (SDL_TextEditingEvent: its text, and the
+                        // cursor's start in characters): shown at the field's caret until it commits.
+                        var composing = *(nint*)(b + 24) is var c and not 0 ? Marshal.PtrToStringUTF8(c) ?? "" : "";
+                        ui.Composition = composing;
+                        int start = *(int*)(b + 32);
+                        ui.CompositionCursor = start < 0 ? composing.Length : A11yTree.CharToIndex(composing, start);
+                        break;
+                    }
                     case Sdl.EventDropFile:
                         // A mod's zip or folder dropped on the window: Add mod opens it.
                         if (Sdl.DroppedPath(p) is { Length: > 0 } dropped) Dropped(dropped);
@@ -460,6 +508,8 @@ namespace OniMoono.Host.Launcher
         }
 
         bool textInput;
+        /// The text input area last given to SDL (x, y, w, h, cursor).
+        (int, int, int, int, int) textArea;
         /// The page the text selection was made on.
         string? selectionPage;
         bool selectionDialog;
@@ -549,6 +599,18 @@ namespace OniMoono.Host.Launcher
             {
                 textInput = ui.Editing;
                 if (textInput) Sdl.StartTextInput(window); else Sdl.StopTextInput(window);
+                textArea = default;
+            }
+            // The input method's candidates under the focused field's caret (in window units).
+            if (textInput && ui.TextArea is { } area)
+            {
+                var r = new Sdl.Rect { X = (int)(area.Field.X / pointScale), Y = (int)(area.Field.Y / pointScale), W = (int)(area.Field.W / pointScale), H = (int)(area.Field.H / pointScale) };
+                int cursor = (int)(area.Cursor / pointScale);
+                if ((r.X, r.Y, r.W, r.H, cursor) != textArea)
+                {
+                    textArea = (r.X, r.Y, r.W, r.H, cursor);
+                    Sdl.SetTextInputArea(window, &r, cursor);
+                }
             }
             SetCursor(ui.Cursor);
             LogTextProblems();

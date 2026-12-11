@@ -396,6 +396,21 @@ line about it with a link to the Sandbox page.
   word, a triple click a paragraph, Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in
   the crash window. The selection goes with another page or mod, or when a dialog opens or
   closes.
+- **Text fields.** The searches, the site field and the mod sources' fields edit as each system's
+  text boxes do. Windows and Linux: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, Ctrl with the
+  arrows moves by words and with Backspace or Delete deletes one, Ctrl+A, C, X and V (and
+  Ctrl+Insert, Shift+Insert and Shift+Delete) select all, copy, paste and cut; Ctrl+Alt (AltGr)
+  types characters. macOS: Cmd for the commands, Cmd+Shift+Z redoes, Option for words, Cmd with
+  the arrows for the line's start and end and with Backspace to delete to the start, Ctrl+A and
+  Ctrl+E the line's start and end. Home, End and Shift extend the selection; typing or a paste
+  replaces it, and a paste's line breaks become spaces. Typing is undone a word at a time; a
+  paste, a cut, a deleted word or selection and Escape's clear are a step each. A field keeps
+  its history until its text is replaced from outside (a site added). A click places the caret,
+  Shift+click extends the selection, a drag selects (past the field's edges the text scrolls),
+  a double click selects a word, a triple click all of it, and Tab into a field selects its
+  text. Text longer than the field scrolls to keep the caret in view. An input method's
+  composition shows underlined at the caret, its candidates under the field. There is no
+  context menu.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
   outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette).
@@ -531,6 +546,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
   Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
+  then a text field's editing (typing, undo and redo, a word deleted, Shift selecting, cut,
+  paste, double, triple and Shift clicks, a drag, a long text scrolling, Escape's clear undone);
   then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
   copy back); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
