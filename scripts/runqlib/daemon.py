@@ -506,7 +506,7 @@ class Daemon:
         env = winenv.filter_env(req.get('env') or {}, allow, req.get('env_names') or [])
         now = time.time()
         job.update(dir=job_dir, submit=now, ord=now, state='queued')
-        shim.write_json(os.path.join(job_dir, 'job.json'), dict(job, caller_env=env))
+        shim.write_json(os.path.join(job_dir, 'job.json'), dict(job, caller_env=env), private=True)
         self.store.insert({k: v for k, v in job.items()})
         if level in cfg['logged_levels']:
             line = f'{time.strftime("%Y-%m-%d %H:%M:%S")} {job_id} level {level} owner {owner}: {label}\n'
@@ -724,7 +724,7 @@ class Daemon:
         data = shim.read_json(path, {}) or {}
         data['windows_used'] = True
         data['win_temp'] = self.win_temp()
-        shim.write_json(path, data)
+        shim.write_json(path, data, private=True)
 
     def grant(self, job, g):
         """Starts a queued job, or answers a phase request, with grant G."""
@@ -756,7 +756,7 @@ class Daemon:
                 env[name] = os.environ[name]
         if g.noisy:
             env['RUNQ_NOISY'] = '1'
-        shim.write_json(os.path.join(job['dir'], 'env.json'), env)
+        shim.write_json(os.path.join(job['dir'], 'env.json'), env, private=True)
         if needs.get('windows'):
             self.mark_windows(job)
         self.write_grant(job, needs, g.lanes, 0, attempt)

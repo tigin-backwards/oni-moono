@@ -1927,8 +1927,8 @@ msgid "Modifies game files"
 msgstr "会修改游戏文件"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
-msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
-msgstr "模组无法在游戏外启动程序或读取你的文件。选择它们可以访问哪些网站。更改在你按下开始游戏时生效。"
+msgid "Mods can't start programs or read your files outside the game. Choose which websites and folders they can reach. Changes apply when you press Play."
+msgstr "模组无法在游戏外启动程序或读取你的文件。选择它们可以访问哪些网站和文件夹。更改在你按下开始游戏时生效。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
 msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
@@ -2049,6 +2049,42 @@ msgstr "请输入网站，例如 example.com。"
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
 msgid "Not a website: {0}."
 msgstr "不是网站：{0}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_FOLDERS"
+msgid "Allowed folders"
+msgstr "允许的文件夹"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_PLACEHOLDER"
+msgid "Type a folder's path, or press Add to choose one"
+msgstr "输入文件夹路径，或按添加来选择"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READ"
+msgid "Read"
+msgstr "读取"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READ_WRITE"
+msgid "Read and write"
+msgstr "读取和写入"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
+msgid "Holds a program, so mods can only read it"
+msgstr "其中有程序，因此模组只能读取"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
+msgid "Type a folder's path."
+msgstr "输入文件夹路径。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_FULL_PATH"
+msgid "Type the folder's full path, such as {0}."
+msgstr "输入文件夹的完整路径，例如 {0}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_FOLDER"
+msgid "There's no folder at {0}."
+msgstr "{0} 处没有文件夹。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_FOLDER_PICKER"
+msgid "The folder picker couldn't open ({0}). Type the folder's path instead."
+msgstr "无法打开文件夹选择器（{0}）。请改为输入文件夹路径。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"

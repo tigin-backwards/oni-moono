@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A test mod (KMod) built for a game that had a method this one lacks, as Transit Tube
+       Overlay names OverlayModes.Mode members U60 changed (tests/e2e/missing-method-tail-call.yaml,
+       `test_mods`). It is built against GameRef, a stand-in for Assembly-CSharp with the members
+       it uses and Game.MoonoTestGone, which the game does not have; the mod folder gets no copy
+       of it. OniManaged is the game's Managed folder. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <OniManaged Condition="'$(OniManaged)' == ''">$(OniGameDir)/OxygenNotIncluded_Data/Managed</OniManaged>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="GameRef/**" />
+    <ProjectReference Include="GameRef/GameRef.csproj" Private="false" />
+    <Reference Include="$(OniManaged)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="$(OniManaged)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="mod.yaml;mod_info.yaml" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

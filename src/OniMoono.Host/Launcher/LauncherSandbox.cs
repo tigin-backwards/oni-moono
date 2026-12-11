@@ -2,12 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using OniMoono.Host.Sandbox;
 
 namespace OniMoono.Host.Launcher
 {
-    /// The Sandbox page: the level, what was refused recently and the websites the player
-    /// allowed (LauncherModel's sandbox part).
+    /// The Sandbox page: the level, what was refused recently and the websites and folders the
+    /// player allowed (LauncherModel's sandbox part).
     internal sealed unsafe partial class LauncherWindow
     {
         string siteTyped = "";
@@ -145,6 +146,9 @@ namespace OniMoono.Host.Launcher
             AllowedColumn(new Box(x + col + 24, y, col, height - y - 24));
         }
 
+        /// The folder each folder or file refusal needs (it asks the disk: once a refusal).
+        readonly Dictionary<Refusal, string?> refusalFolders = new();
+
         void RefusedColumn(Box b)
         {
             var t = g.T;
@@ -166,19 +170,42 @@ namespace OniMoono.Host.Launcher
                 var row = new Box(b.X, ry, b.W, 52);
                 g.Frame(row, t.Border, t.Panel, 8);
                 bool website = r.Kind is "network" or "browser";
-                bool allowed = website && m.Allows(r);
-                float allowW = ui.Width(L("ALLOW"), 72), textW = row.W - 28 - (website ? allowW + 18 : 0);
-                ui.SelectableText("sel:sandbox-refused-who:" + i, g.Fit(r.Who, Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
+                // A folder or file: the folder it needs, shared to read.
+                string? folder = null;
+                if (!website && !refusalFolders.TryGetValue(r, out folder)) refusalFolders[r] = folder = LauncherModel.FolderOf(r);
+                bool allowable = website || folder != null;
+                bool allowed = website ? m.Allows(r) : folder != null && m.Shares(folder);
+                float allowW = ui.Width(L("ALLOW"), 72), textW = row.W - 28 - (allowable ? allowW + 18 : 0);
+                ui.SelectableText("sel:sandbox-refused-who:" + i, g.Fit(RichText.Parse(r.Who), Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
                 ui.SelectableText("sel:sandbox-refused-what:" + i, g.Fit(Tried(r), Face.Regular, 13, textW), row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
-                if (!website) continue;
+                if (!allowable) continue;
                 if (allowed) ui.SelectableText("sel:sandbox-refused-allowed:" + i, L("ALLOWED"), row.Right - 14 - g.Measure(L("ALLOWED"), Face.Regular, 13).W, row.Y + 18, Face.Regular, 13, t.Muted);
-                else if (ui.Button("allow:" + i, new Box(row.Right - 12 - allowW, row.Y + 11, allowW, 30), L("ALLOW")) && m.Allow(Host(r.Target), open: r.Kind == "browser") is { } problem)
+                else if (ui.Button("allow:" + i, new Box(row.Right - 12 - allowW, row.Y + 11, allowW, 30), L("ALLOW"))
+                         && (folder != null ? m.AllowFolder(folder) : m.Allow(Host(r.Target), open: r.Kind == "browser")) is { } problem)
                     Say(L("COULDNT_SAVE", problem));
             }
             g.PopClip();
         }
 
+        float allowedHeight;
+
+        /// The allowed websites, then the allowed folders, scrolled together.
         void AllowedColumn(Box b)
+        {
+            var view = new Box(b.X, b.Y, b.W + 12, b.Bottom - b.Y);
+            float scroll = ui.Scroll("allowed", view, allowedHeight);
+            g.PushClip(view);
+            float y = b.Y - scroll;
+            y = AllowedSites(b with { Y = y }) + 24;
+            y = AllowedFolders(b with { Y = y });
+            g.PopClip();
+            float height = y + scroll - b.Y;
+            // Its height changed (a row added or removed): drawn again with the new one.
+            if (Math.Abs(height - allowedHeight) > 0.5f) (allowedHeight, ui.Animating) = (height, true);
+        }
+
+        /// The allowed websites from b.Y; where they end.
+        float AllowedSites(Box b)
         {
             var t = g.T;
             ui.SelectableText("sel:sandbox-allowed-heading", L("ALLOWED_URLS"), b.X, b.Y, Face.SemiBold, 16, t.Text);
@@ -195,7 +222,7 @@ namespace OniMoono.Host.Launcher
             y += 44;
             if (siteProblem != null) y += ui.SelectableText("sel:sandbox-site-problem", siteProblem, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
             var sites = m.Allowed.ToList();
-            if (sites.Count == 0) { ui.SelectableText("sel:sandbox-allowed-empty", L("NONE_YET"), b.X, y + 4, Face.Regular, 14, t.Muted); return; }
+            if (sites.Count == 0) return y + 4 + ui.SelectableText("sel:sandbox-allowed-empty", L("NONE_YET"), b.X, y + 4, Face.Regular, 14, t.Muted).H;
             foreach (var site in sites)
             {
                 var row = new Box(b.X, y, b.W, 40);
@@ -205,8 +232,130 @@ namespace OniMoono.Host.Launcher
                 if (ui.Button("remove:" + site, new Box(row.Right - removeW, row.Y + 5, removeW, 30), L("REMOVE"), Ui.ButtonKind.Quiet, size: 13) && m.Remove(site) is { } problem)
                     Say(L("COULDNT_SAVE", problem));
                 y += 42;
-                if (y > b.Bottom - 40) break;
             }
+            return y;
+        }
+
+        string folderTyped = "";
+        string? folderProblem;
+        /// The folder picker's answer, from its callback (any thread): the folder, or why it
+        /// couldn't open ("" when canceled).
+        static string? picked, pickProblem;
+        static readonly object pickLock = new();
+        static bool picking;
+        /// The program check of the folders shared to write (LauncherModel.FirstProgramIn), by path.
+        readonly Dictionary<string, Task<string?>> programChecks = new();
+
+        /// The allowed folders from b.Y: each with its access (Read, Read and write) and Remove;
+        /// Add adds the typed path, or opens the folder picker when none is typed. Where they end.
+        float AllowedFolders(Box b)
+        {
+            var t = g.T;
+            TakePicked();
+            ui.SelectableText("sel:sandbox-folders-heading", L("ALLOWED_FOLDERS"), b.X, b.Y, Face.SemiBold, 16, t.Text);
+            float y = b.Y + 34;
+            float addW = ui.Width(L("ADD"), 72);
+            var field = new Box(b.X, y, b.W - addW - 10, 36);
+            bool add = ui.Button("add-folder", new Box(b.Right - addW, y, addW, 36), L("ADD"));
+            if (ui.Field("folder", field, ref folderTyped, L("FOLDER_PLACEHOLDER"), out bool submitted)) folderProblem = null;
+            if (add || submitted)
+            {
+                if (folderTyped.Trim().Length == 0) folderProblem = add ? Pick() : null;
+                else
+                {
+                    folderProblem = m.AllowFolder(folderTyped);
+                    if (folderProblem == null) folderTyped = "";
+                }
+            }
+            y += 44;
+            if (folderProblem != null) y += ui.SelectableText("sel:sandbox-folder-problem", folderProblem, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
+            var folders = m.Policy.Folders.ToList();
+            if (folders.Count == 0) return y + 4 + ui.SelectableText("sel:sandbox-folders-empty", L("NONE_YET"), b.X, y + 4, Face.Regular, 14, t.Muted).H;
+            string[] access = [L("READ"), L("READ_WRITE")];
+            float removeW = ui.Width(L("REMOVE"), 80, 13);
+            float segW = Math.Min(b.W - removeW - 10, access.Sum(a => g.Measure(a, Face.Medium, 13).W + 22) + 6);
+            foreach (var folder in folders)
+            {
+                ui.SelectableText("sel:folder:" + folder.Path, FitEnd(folder.Path, b.W), b.X, y + 8, Face.Regular, 14, t.Text2);
+                ui.Mark("sel:folder:" + folder.Path, label: folder.Path);
+                y += 32;
+                int index = folder.Write ? 1 : 0;
+                if (ui.Segments("access:" + folder.Path, new Box(b.X, y, segW, 30), access, ref index))
+                {
+                    // Checked again for programs each time it is shared to write.
+                    programChecks.Remove(folder.Path);
+                    if (m.SetFolderAccess(folder.Path, index == 1) is { } problem) Say(L("COULDNT_SAVE", problem));
+                }
+                ui.Mark("access:" + folder.Path, label: folder.Path);
+                if (ui.Button("remove-folder:" + folder.Path, new Box(b.Right - removeW, y, removeW, 30), L("REMOVE"), Ui.ButtonKind.Quiet, size: 13) && m.RemoveFolder(folder.Path) is { } removeProblem)
+                    Say(L("COULDNT_SAVE", removeProblem));
+                y += 36;
+                // Read and write on a folder that holds a program: the sandbox shares it to read.
+                if (index == 1 && ProgramIn(folder.Path) != null)
+                    y += ui.SelectableText("sel:folder-program:" + folder.Path, L("HOLDS_PROGRAM"), b.X, y, Face.Regular, 13, t.Amber, b.W).H + 6;
+                y += 4;
+                g.Fill(new Box(b.X, y - 1, b.W, 1), t.Border);
+                y += 2;
+            }
+            return y;
+        }
+
+        readonly Dictionary<(string, int), string> fitEnds = new();
+
+        /// A path cut at its start to fit `width` ("…/games/saves"): its end tells folders apart.
+        string FitEnd(string path, float width)
+        {
+            var key = (path, (int)width);
+            if (fitEnds.TryGetValue(key, out var fit)) return fit;
+            if (g.Measure(path, Face.Regular, 14).W <= width) return fitEnds[key] = path;
+            int lo = 0, hi = path.Length;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (g.Measure("…" + path[^mid..], Face.Regular, 14).W <= width) lo = mid;
+                else hi = mid - 1;
+            }
+            return fitEnds[key] = "…" + path[^lo..];
+        }
+
+        /// The program a folder shared to write holds (null: none, or not checked yet: the check
+        /// runs off this thread and draws the page again when it ends).
+        string? ProgramIn(string path)
+        {
+            if (!programChecks.TryGetValue(path, out var check))
+                programChecks[path] = check = Task.Run(() => LauncherModel.FirstProgramIn(path)).ContinueWith(c => { Wake(); return c.Result; }, TaskScheduler.Default);
+            return check.IsCompletedSuccessfully ? check.Result : null;
+        }
+
+        /// Opens the system's folder picker (its answer comes to TakePicked); why it can't, or null.
+        string? Pick()
+        {
+            lock (pickLock)
+            {
+                if (picking) return null;
+                picking = true;
+            }
+            bool shown = Sdl.PickFolder(window, (folder, problem) =>
+            {
+                lock (pickLock) (picked, pickProblem, picking) = (folder, problem, false);
+                Wake();
+            });
+            if (shown) return null;
+            lock (pickLock) picking = false;
+            return L("NO_FOLDER_PICKER", "SDL has no folder picker");
+        }
+
+        /// The picker's answer: the folder added (to read), or why the picker couldn't open.
+        void TakePicked()
+        {
+            string? folder, problem;
+            lock (pickLock)
+            {
+                (folder, problem) = (picked, pickProblem);
+                (picked, pickProblem) = (null, null);
+            }
+            if (problem != null) folderProblem = L("NO_FOLDER_PICKER", problem);
+            else if (folder != null) folderProblem = m.AllowFolder(folder);
         }
     }
 }

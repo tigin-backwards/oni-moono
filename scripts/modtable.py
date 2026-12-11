@@ -664,7 +664,7 @@ not_run_in_ours |= {
 }
 # Broken by members every U60 build lacks (761015 to 766861; docs/research/u60-763023.md, "Mods
 # broken by members U60 removed"): read from each mod's DLL references and onimaxxing's U60
-# analysis, not run on U60. Their sweeps and spec records are U59's, so on a U60 branch this note
+# analysis, or seen in a scratch run on U60. Their sweeps and spec records are U59's, so on a U60 branch this note
 # stands in for them: id -> (Loads and Colony mark, note).
 YIELD = 'it reads `Database.PlantAttributes.YieldAmount`, which U60 renamed `YieldFactor`'
 YIELD_CRASH = ('❌', f'broken on U60 (builds 761015 to 766861): {YIELD} (onimaxxing: crashes at startup; not run here on U60)')
@@ -687,6 +687,13 @@ broken_u60 = {
     '3390581599': YIELD_MAY,
     '3733686186': YIELD_MAY,
     '3648432502': ('⬜', f'may crash on U60 (builds 761015 to 766861): {YIELD} (from its DLL; not flagged by onimaxxing, not run here on U60)'),
+    '3510927460': (
+        '❌',
+        'broken on U60 (builds 761015 to 766861): its overlay calls `OverlayModes.Mode.PopulatePartition` and '
+        '`RemoveOffscreenTargets`, which U60 changed to take a `HashSet<Tag>` and a `HybridListHashSet`; picking '
+        'Transit Tube in the build menu throws a MissingMethodException every frame and opens the error dialog, '
+        'in the original as in ours',
+    ),
     '1960947963': (
         '❌',
         'broken on U60 (seen on builds 761211 and 763023): its patch on `SelectToolHoverTextCard.UpdateHoverElements` '

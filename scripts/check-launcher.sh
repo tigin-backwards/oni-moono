@@ -2,7 +2,8 @@
 # The Moono launcher's window on Linux (under a private Xvfb) or macOS (docs/LAUNCHER.md,
 # "Testing"), in a run home of its own: its pages drawn, dark and light (ONI_LAUNCHER_CAPTURE), and a script of clicks
 # (ONI_LAUNCHER_SCRIPT) whose writes are checked: a tweak's switch into settings.json, the
-# sandbox's level and an allowed website into the policy file, a mod's check box into mods.json;
+# sandbox's level, an allowed website and allowed folders into the policy file, a mod's check box
+# into mods.json;
 # and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out; then
 # the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape); the Load picker; and the
 # pages in German, Japanese and Russian (every string translated, no button label cut).
@@ -13,7 +14,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind linux-player --label "check-launcher" -- "$root/scripts/check-launcher.sh" "$@"
+runq_self_submit --kind linux-player --label "check-launcher" --env PLAYER -- "$root/scripts/check-launcher.sh" "$@"
 out="${1:-$root/out/check-launcher}"
 rm -rf "$out"; mkdir -p "$out"
 out="$(cd "$out" && pwd)"
@@ -27,14 +28,23 @@ else
     gs="$home/config/unity3d/Klei/Oxygen Not Included"
     sb="$home/data/oni-moono/sandbox"
 fi
-mkdir -p "$gs/mods/Local/MyLocalMod" "$sb"
+mkdir -p "$gs/mods/Local/MyLocalMod" "$gs/mods/Local/RichMod" "$sb"
+# (RichMod: a title in TextMeshPro's rich text, as the game's Mods screen draws it.)
 cat > "$gs/mods/mods.json" <<'JSON'
 {"version":1,"mods":[{"label":{"distribution_platform":0,"id":"MyLocalMod","title":"My Local Mod","version":1},"status":1,"enabled":false,"enabledForDlc":["","EXPANSION1_ID"],"crash_count":0,"reinstall_path":null,"staticID":"me.local"},
- {"label":{"distribution_platform":1,"id":"3468585385","title":"Blueprints Expanded","version":1},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"be"}]}
+ {"label":{"distribution_platform":1,"id":"3468585385","title":"Blueprints Expanded","version":1},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"be"},
+ {"label":{"distribution_platform":0,"id":"RichMod","title":"<color=#C7ADFF>Universal Electrolyzer</color> <b>Plus</b>","version":1},"status":1,"enabled":true,"enabledForDlc":["","EXPANSION1_ID"],"crash_count":0,"reinstall_path":null,"staticID":"me.rich"}]}
 JSON
 printf 'title: My Local Mod\ndescription: A mod of its own.\n' > "$gs/mods/Local/MyLocalMod/mod.yaml"
+printf "title: '<color=#C7ADFF>Universal Electrolyzer</color> <b>Plus</b>'\ndescription: 'Splits <color=#FF6060>any</color> liquid, <i>fast</i>.'\n" > "$gs/mods/Local/RichMod/mod.yaml"
 printf 'version: 0.3.1\n' > "$gs/mods/Local/MyLocalMod/mod_info.yaml"
 printf '{"kind":"network","target":"updates.example.net","mod":"Mod Updater","time":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sb/blocked.jsonl"
+# A file refused an hour before (the second row): Allow shares its folder. The folders typed in
+# (shared holds a program: Read and write says it is shared to read).
+mkdir -p "$home/docs" "$home/shared" "$home/kb"
+: > "$home/shared/run.sh"
+printf '{"kind":"file","target":"%s","mod":"Notes Mod","time":"%s"}\n' "$home/docs/notes.txt" \
+    "$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))')" >> "$sb/blocked.jsonl"
 # Each launcher run ends after 120 s (coreutils' timeout; on macOS, which lacks it, a wait here):
 # a run that hangs is a FAIL and the checks go on. Its log is kept in logs/ (the launcher writes
 # launcher.log anew each start). ended STATUS: the run's status, a timeout reported.
@@ -95,17 +105,24 @@ pages_light() { [ "$(find "$out/pages-light" -name '*.png' | wc -l)" -ge 10 ]; }
 # (Off for the DLC the game's Mods screen shows: the base game's, or Spaced Out's where the copy has it.)
 # shellcheck disable=SC2329  # (called through check)
 base_off() { python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 1 else 1)' "$1"; }
+# access PATH ACCESS: the policy shares PATH so (ACCESS none: not at all).
+# shellcheck disable=SC2329  # (called through check)
+access() { python3 -c 'import json, sys; f = {e["path"]: e["access"] for e in json.load(open(sys.argv[1])).get("folders", [])}; sys.exit(0 if f.get(sys.argv[2], "none") == sys.argv[3] else 1)' "$sb/policy.json" "$1" "$2"; }
 run ONI_LAUNCHER_CAPTURE="$out/pages" ONI_LAUNCHER_THEME=dark
 check "every page drawn (dark)" pages
 run ONI_LAUNCHER_CAPTURE="$out/pages-light" ONI_LAUNCHER_THEME=light
 check "every page drawn (light)" pages_light
-run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
+run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;click:allow:1;\
+click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
 settings="$gs/oni-moono/settings.json"
 check "a switch writes settings.json" grep -q '"fast-jobs": false' "$settings"
 check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher": true' "$settings"
 check "the level goes into the policy file" grep -q '"level": "strict"' "$sb/policy.json"
 check "a typed website is allowed" grep -q '"example.org"' "$sb/policy.json"
 check "Allow adds a refused website" grep -q '"updates.example.net"' "$sb/policy.json"
+check "Allow adds a refused file's folder, to read" access "$home/docs" read
+check "a typed folder is switched to read and write" access "$home/shared" read-write
+check "a folder holding a program says so" grep -q "has sel:folder-program:$home/shared: yes" "$gs/oni-moono/launcher.log"
 check "a check box turns a mod off for the DLC shown" base_off "$gs/mods/mods.json"
 log="$gs/oni-moono/launcher.log"
 check "the launcher's log" grep -q "launcher: Quit" "$log"
@@ -121,8 +138,9 @@ done
 run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;\
 tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
 tabto:nav:play;arrowto:nav:sandbox;key:enter;wait:3;tabto:level:Off;key:right;key:right;focus:level:Standard;key:enter;wait:3;\
+tabto:folder;type:$home/kb;key:enter;wait:3;tabto:access:$home/docs/0;key:right;key:space;wait:3;tabto:remove-folder:$home/kb;key:enter;wait:3;\
 tabto:nav:play;arrowto:nav:group:SIMULATION;key:enter;wait:3;tabto:switch:fast-jobs;key:space;wait:3;capture:$out/keyboard.png;quit"
-for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
+for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off folder "access:$home/docs/0" "remove-folder:$home/kb" switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
     check "the keyboard reaches $target" grep -qE "(tabto|arrowto) $target: reached" "$log"
 done
 check "Tab starts at the sidebar" grep -q "focus nav:play: yes" "$log"
@@ -130,6 +148,9 @@ check "the arrows move along the level cards" grep -q "focus level:Standard: yes
 check "Enter opens What's new, Escape closes it" grep -q "has close-notes: no" "$log"
 check "Space turns a mod back on" python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 2 else 1)' "$gs/mods/mods.json"
 check "Enter chooses a level" grep -q '"level": "standard"' "$sb/policy.json"
+check "Enter adds a typed folder" grep -q "launcher: allowed folder $home/kb (read)" "$log"
+check "the arrows and Space switch a folder's access" access "$home/docs" read-write
+check "Enter on Remove removes a folder" access "$home/kb" none
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Space flips a switch" bash -c '! grep -q "\"fast-jobs\": false" "$1"' _ "$settings"
 # Update before Play when an update fails (a sample Workshop whose Blueprints Expanded update
@@ -168,6 +189,34 @@ check "Ctrl+A selects the whole text" grep -q "script clipboard: Blueprints Expa
 run ONI_LAUNCHER_SCRIPT="page:play;wait:10;dblclick:sel:play-heading;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;quit"
 check "a page's heading can be selected and copied" grep -q "script clipboard: Oxygen$" "$log"
 check "Ctrl+A selects the whole heading" grep -q "script clipboard: Oxygen Not Included$" "$log"
+# A text field's editing (docs/LAUNCHER.md, "Keyboard, pointer and contrast"): the Sandbox page's
+# site field typed into, then undo and redo (typing undone a word at a time), a word deleted,
+# Shift with the word key selecting, cut, paste, a double click selecting a word, a triple click
+# all of it, typing over the selection, a drag and a Shift+click selecting, and a text longer
+# than the field scrolling to keep the caret in view.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:sandbox;wait:5;click:site;type:hello\\s;type:world;wait:2;value:site;key:ctrl+z;wait:2;value:site;\
+key:ctrl+shift+z;wait:2;value:site;key:word+backspace;wait:2;value:site;key:ctrl+z;wait:2;key:home;key:shift+word+right;wait:2;key:ctrl+x;wait:2;clipboard;value:site;\
+key:ctrl+z;wait:2;value:site;key:end;key:ctrl+v;wait:2;value:site;dblclick:site@14;wait:2;value:site;tripleclick:site;wait:2;value:site;\
+type:abc;wait:2;value:site;key:ctrl+z;wait:2;value:site;press:site@11;move:site@60;wait:2;release;wait:2;value:site;\
+click:site@11;wait:2;shiftclick:site@60;wait:2;value:site;key:ctrl+a;key:ctrl+c;key:end;key:ctrl+v;key:ctrl+v;key:ctrl+v;key:ctrl+v;key:ctrl+v;key:ctrl+v;wait:2;value:site;\
+key:home;wait:2;value:site;key:escape;wait:2;value:site;key:ctrl+z;wait:2;value:site;capture:$out/field.png;quit"
+check "typing goes into the field" grep -q "value site: \[hello world\] selection 11-11" "$log"
+check "Ctrl+Z undoes the last typed word" grep -q "value site: \[hello \] selection 6-6" "$log"
+check "Ctrl+Shift+Z redoes it" python3 -c 'import sys; t = open(sys.argv[1]).read(); a = t.find("value site: [hello ] selection 6-6"); sys.exit(0 if a >= 0 and "value site: [hello world]" in t[a:a + 400] else 1)' "$log"
+check "Ctrl+Shift+Right selects a word, Ctrl+X cuts it" grep -q "script clipboard: hello$" "$log"
+check "the cut leaves the rest" grep -q "value site: \[ world\] selection 0-0" "$log"
+check "Ctrl+Z puts the cut back, selected" grep -q "value site: \[hello world\] selection 0-5" "$log"
+check "Ctrl+V pastes at the caret" grep -q "value site: \[hello worldhello\] selection 16-16" "$log"
+check "a double click selects a word" grep -q "value site: \[hello worldhello\] selection 0-5 caret 5" "$log"
+check "a triple click selects all" grep -q "value site: \[hello worldhello\] selection 0-16" "$log"
+check "typing replaces the selection" grep -q "value site: \[abc\] selection 3-3" "$log"
+check "a drag and a Shift+click select" python3 -c 'import re, sys; sys.exit(0 if len(re.findall(r"value site: \[hello worldhello\] selection 0-([1-9]|1[0-5]) caret ([1-9]|1[0-5]) ", open(sys.argv[1]).read())) >= 2 else 1)' "$log"
+check "a long text scrolls to keep the caret in view" grep -qE "value site: \[(hello worldhello){7}\] selection 112-112 caret 112 scrolled yes" "$log"
+check "Home scrolls back to the start" grep -qE "value site: \[(hello worldhello){7}\] selection 0-0 caret 0 scrolled no" "$log"
+check "Escape clears the field, Ctrl+Z brings it back" python3 -c 'import sys; t = open(sys.argv[1]).read(); a = t.find("value site: [] "); sys.exit(0 if a >= 0 and "value site: [" + "hello worldhello" * 7 + "]" in t[a:] else 1)' "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "a typed but unsent site isn't allowed" bash -c '! grep -q "hello" "$1"' _ "$sb/policy.json"
 # The sort's menu: a click on an order over the rows sorts the list (kept in launcher-state.json)
 # and leaves the selected mod as it was (the rows under the open menu don't take the click).
 : > "$log"
@@ -243,6 +292,26 @@ check "an added mod is in mods.json, off" python3 -c 'import json, sys; m = [e f
 check "a replaced copy is kept" grep -q "has roll-back:0: yes" "$log"
 check "Roll back asks first" grep -q "has roll-back-yes: yes" "$log"
 check "Roll back puts the kept copy back" grep -q "version: 1.0.2" "$gs/mods/Local/me.added/mod_info.yaml"
+# Rich text (docs/LAUNCHER.md, "Mods"): a title's tags drawn, not shown; the search, a copy and
+# the log see its visible text.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod-search;type:electrolyzer plus;wait:5;has:mod:0:RichMod;has:mod:0:MyLocalMod;key:escape;wait:3;\
+click:mod:0:RichMod;wait:10;dblclick:sel:title;wait:3;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/rich-title.png;click:modon:0:RichMod;wait:5;quit"
+check "the search matches a title's visible text" grep -q "has mod:0:RichMod: yes" "$log"
+check "the search leaves out the rest" grep -q "has mod:0:MyLocalMod: no" "$log"
+check "a copy of a title is its visible text" grep -q "script clipboard: Universal Electrolyzer Plus$" "$log"
+check "the log names a mod by its visible text" grep -qE "launcher: Universal Electrolyzer Plus (on|off)" "$log"
+# Add mod's details and Install stay in sight under a long list (a sample GitHub link's 40 mods,
+# ONI_LAUNCHER_SAMPLE_GITHUB), the list scrolled to its end; the keyboard reaches Install; a
+# rich-text name installs and is logged by its visible text.
+: > "$log"
+run ONI_LAUNCHER_SAMPLE_GITHUB=40 ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:add-mod;wait:5;click:add-link;type:github.com/me/mods;key:enter;wait:30;\
+click:add-search;type:universal;wait:5;click:add-item:entry:sample.mod00;wait:60;click:add-search;key:escape;wait:5;hover:add-item:entry:sample.mod05;wheel:-40;wait:10;\
+has:add-install;visible:add-install;visible:sel:add-mod:0-title;visible:sel:add-mod:0-version;capture:$out/add-list.png;tabto:add-install;key:enter;wait:60;quit"
+check "a long list leaves Install in sight" grep -q "visible add-install: yes" "$log"
+check "and the details' title" grep -q "visible sel:add-mod:0-title: yes" "$log"
+check "the keyboard reaches Install" grep -q "tabto add-install: reached" "$log"
+check "a rich-text name installs, logged as its visible text" grep -q "launcher: Universal Electrolyzer 1.0.0 installed into" "$log"
 # (A local mod naming its GitHub updates: its row and panel in the languages below.)
 printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as

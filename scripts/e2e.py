@@ -176,6 +176,7 @@ TOP_KEYS = {
     'test_mods',
     'game_args',
     'expect_log',
+    'forbid_log',
     'allowed_signatures',
     'moono_item',
 }
@@ -212,6 +213,7 @@ TEST_MODS = (
     'LeakProbeTestMod',
     'MenuWindowTestMod',
     'SimFaultTestMod',
+    'MissingUpdateTestMod',
 )
 # `blocked_plugins`: how a plugin of the run's copy of the install is blocked (blocked_install).
 # `stray_plugins`: paths under Plugins added to that copy, `DIR/` an empty folder, else an empty
@@ -529,7 +531,7 @@ def check_spec(spec):
     game_args = spec.get('game_args', [])
     if not isinstance(game_args, list) or not all(isinstance(a, str) for a in game_args):
         problems.append('`game_args` is a list of strings')
-    for key in ('expect_log', 'allowed_signatures'):
+    for key in ('expect_log', 'forbid_log', 'allowed_signatures'):
         patterns = spec.get(key, [])
         if not isinstance(patterns, list) or not all(isinstance(x, str) for x in patterns):
             problems.append(f'`{key}` is a list of regexes')
@@ -2438,6 +2440,8 @@ class Mcp:
 
     # OniMcp from 2026-10-23 accepts only this version; earlier builds also take 2025-06-18.
     PROTOCOL = '2025-11-25'
+    # The player is local: never through a proxy of the environment (runq passes them on).
+    DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
     def __init__(self, port):
         self.port, self.url = port, f'http://127.0.0.1:{port}/mcp/'
@@ -2452,7 +2456,7 @@ class Mcp:
         if self.version:
             headers['MCP-Protocol-Version'] = self.version
         request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers)
-        with urllib.request.urlopen(request, timeout=120) as response:
+        with self.DIRECT.open(request, timeout=120) as response:
             self.session = response.headers.get('Mcp-Session-Id') or self.session
             raw = response.read().decode()
         if self.on_reply:
@@ -6495,6 +6499,9 @@ def main(argv):
         missing = [p for p, found in log_matches(result['log'], spec.get('expect_log', [])).items() if not found]
         if missing:
             reasons.append('expected log lines missing: ' + ', '.join(missing))
+        forbidden = [p for p, found in log_matches(result['log'], spec.get('forbid_log', [])).items() if found]
+        if forbidden:
+            reasons.append('forbidden log lines present: ' + ', '.join(forbidden))
         record['findings'] = checks.get('findings', [])
         record.update(verdict='fail' if reasons else 'warn' if record['findings'] else 'pass', reasons=reasons)
         if opts['bless'] and kind == 'original' and not result['outcome'] and index == 1:

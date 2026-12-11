@@ -9,7 +9,7 @@
 set -uo pipefail
 source "$(dirname "$0")/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind linux-player --label "sandbox-present-proto-linux.sh${*:+ $*}" -- "$root/scripts/sandbox-present-proto-linux.sh" "$@"
+runq_self_submit --kind linux-player --label "sandbox-present-proto-linux.sh${*:+ $*}" --env SAVE --env FRAMES --env X_HELPER -- "$root/scripts/sandbox-present-proto-linux.sh" "$@"
 [ -n "${ONI_CONTAINED:-}" ] || exec "$root/scripts/contain.sh" "$0" "$@"
 modes=("$@"); [ ${#modes[@]} -gt 0 ] || modes=(launcher-vsync local-vsync launcher-free local-free)
 player="$root/out/bin/OniMoono.Host/debug/OniMoono"

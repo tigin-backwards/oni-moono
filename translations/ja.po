@@ -1927,8 +1927,8 @@ msgid "Modifies game files"
 msgstr "ゲームファイルを変更"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
-msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
-msgstr "Mod はゲームの外でプログラムを起動したり、ファイルを読んだりできません。Mod が接続できるウェブサイトを選んでください。変更はプレイを押したときに反映されます。"
+msgid "Mods can't start programs or read your files outside the game. Choose which websites and folders they can reach. Changes apply when you press Play."
+msgstr "Mod はゲームの外でプログラムを起動したり、ファイルを読んだりできません。Mod が接続できるウェブサイトと使えるフォルダーを選んでください。変更はプレイを押したときに反映されます。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
 msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
@@ -2049,6 +2049,42 @@ msgstr "example.com のようにウェブサイトを入力してください。
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
 msgid "Not a website: {0}."
 msgstr "ウェブサイトではありません：{0}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_FOLDERS"
+msgid "Allowed folders"
+msgstr "許可したフォルダー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_PLACEHOLDER"
+msgid "Type a folder's path, or press Add to choose one"
+msgstr "フォルダーのパスを入力するか、追加を押して選んでください"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READ"
+msgid "Read"
+msgstr "読み取り"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READ_WRITE"
+msgid "Read and write"
+msgstr "読み取りと書き込み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
+msgid "Holds a program, so mods can only read it"
+msgstr "プログラムが入っているため、Mod は読み取りのみできます"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
+msgid "Type a folder's path."
+msgstr "フォルダーのパスを入力してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_FULL_PATH"
+msgid "Type the folder's full path, such as {0}."
+msgstr "{0} のように、フォルダーのフルパスを入力してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_FOLDER"
+msgid "There's no folder at {0}."
+msgstr "{0} にフォルダーがありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_FOLDER_PICKER"
+msgid "The folder picker couldn't open ({0}). Type the folder's path instead."
+msgstr "フォルダー選択を開けませんでした（{0}）。代わりにフォルダーのパスを入力してください。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"

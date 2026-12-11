@@ -1,0 +1,3 @@
+title: "Missing Update"
+description: "Moono test mod: a LateUpdate whose last call reaches a method the game lacks"
+staticID: MissingUpdateTestMod

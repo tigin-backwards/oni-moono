@@ -1,0 +1,18 @@
+# A mod built for an older game: a script's LateUpdate ends with a virtual call to an override that
+# names a method the game lacks (tools/MissingUpdateTestMod), as Transit Tube Overlay's overlay
+# mode does on U60 (OverlayScreen.LateUpdate's last call, `mode.Update()`, reaches its
+# RemoveOffscreenTargets). Both players fail the override at every call and log a
+# MissingMethodException each frame, the game running on. The original's trace starts with
+# LateUpdate's frame. Ours makes that call a tail call, which takes the frame (ARCHITECTURE D41),
+# and the trace named only the engine's frames: no frame of the game's or the mod's, and an
+# `[engine] engine fault` line after each exception. Ours names the message the exception left
+# (LogTraces.FromMessage) and calls no exception from a script's code an engine fault.
+#
+# The mod's log callback counts the first 100 exceptions and those whose trace starts with
+# LateUpdate, then logs both.
+from: early-base
+test_mods: [MissingUpdateTestMod]
+expect_log: ['MissingUpdate: 100 exceptions, 0 without the LateUpdate frame']
+forbid_log: ['engine fault']
+steps:
+  - run: {seconds: 30, speed: 1}

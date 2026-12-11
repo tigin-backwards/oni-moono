@@ -15,7 +15,7 @@ answers ok: false and holds nothing (the daemon requeues the phase).
 SIGTERM, SIGINT, SIGHUP (systemd stopping the unit signals every process in it) do not end the
 shim before its command: it waits for the command, then writes the result."""
 
-import json, os, signal, subprocess, sys, time
+import contextlib, json, os, signal, subprocess, sys, time
 
 from . import legacy, winenv
 
@@ -30,9 +30,12 @@ def read_json(path, default=None):
         return default
 
 
-def write_json(path, data):
+def write_json(path, data, private=False):
+    """PRIVATE: readable by the user alone (a job's environment: tokens, proxy credentials)."""
     temp = f'{path}.tmp{os.getpid()}'
-    with open(temp, 'w') as f:
+    with contextlib.suppress(FileNotFoundError):
+        os.unlink(temp)
+    with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600 if private else 0o666), 'w') as f:
         json.dump(data, f, indent=1)
     os.replace(temp, path)
 

@@ -32,8 +32,13 @@ the game's build.
   Update before Play. The selected mod's panel: its preview, its author (a link to their Workshop page), Open folder, its Workshop page, its
   description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
-  week (Allow adds a refused website), and the allowed URLs (a host, a `*.` wildcard host or a
-  URL prefix: Add, Remove).
+  week (Allow adds a refused website, or the folder of a refused folder or file, to read), the
+  allowed URLs (a host, a `*.` wildcard host or a URL prefix: Add, Remove), and the allowed
+  folders (docs/SANDBOX.md, "The policy file"): each with Read or Read and write, and Remove.
+  Add takes a typed full path, or with none typed opens the system's folder picker
+  (`SDL_ShowOpenFolderDialog`); a new folder is shared to read. A folder set to Read and write
+  that holds a program says so: the sandbox shares it to read (the same check, run in the
+  background). Each change is written to `policy.json` at once and applies from the next start.
 - **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
@@ -69,6 +74,19 @@ sandbox's broker takes them: the subscribed items, their state and download prog
 page details (title, description, preview), and the updates ("Mod updates" below).
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
+
+**Rich text.** Mod titles and descriptions may hold TextMeshPro's rich-text tags, which the
+game's Mods screen draws (ModsScreen.BuildDisplay sets the title on a LocText). The launcher
+draws `<color>` (with its `<#RRGGBB>` shorthand, `#RGB(A)`, `#RRGGBB(AA)` and TextMeshPro's
+named colors), `<b>` and `<i>` wherever it shows a mod's title or description (`RichText`); it
+drops the other tags TextMeshPro knows (`<size>`, `<u>`, `<sprite>`, ...), makes `<br>` a line
+break and keeps `<noparse>`'s text. What TextMeshPro wouldn't read as a tag (`<3`, an unknown
+name, an unreadable color) stays text, as in the game. Bold is struck twice a pixel or two
+apart and italic is SDL_ttf's slanted style, so a styled title takes the same room as its
+plain text. The search, sorting, screen readers, selection and copying, and the log use the
+visible text. A color is drawn as given unless it is under 4.5:1 on a surface text sits on (the
+palette's own rule, "Contrast" below); then it is mixed toward the text color just far enough,
+so its hue still shows.
 
 Moono's own Workshop item ([INSTALL-MODES.md](INSTALL-MODES.md)) is no mod: the launcher tells
 it by its `moono.json` marker in Steam's install (else in the game's copy), never by its ID, and
@@ -369,7 +387,11 @@ the game isn't running. A folder that holds another mod is refused.
 with that ID as its Harmony ID, so their patches would run twice. The panel warns, naming the
 installed mod, and the new one is installed off.
 
-The panel ends with "Only use mods from authors you trust." and, while the sandbox is off, a
+Under the sources, the opened mod's details and Install are pinned to the panel's bottom while
+the list above them scrolls, so a long list never hides Install; details taller than about half
+the panel scroll on their own. When everything fits, they follow the list.
+
+The sources end with "Only use mods from authors you trust." and, while the sandbox is off, a
 line about it with a link to the Sandbox page.
 
 ## Keyboard, pointer and contrast
@@ -396,6 +418,21 @@ line about it with a link to the Sandbox page.
   word, a triple click a paragraph, Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in
   the crash window. The selection goes with another page or mod, or when a dialog opens or
   closes.
+- **Text fields.** The searches, the site field and the mod sources' fields edit as each system's
+  text boxes do. Windows and Linux: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, Ctrl with the
+  arrows moves by words and with Backspace or Delete deletes one, Ctrl+A, C, X and V (and
+  Ctrl+Insert, Shift+Insert and Shift+Delete) select all, copy, paste and cut; Ctrl+Alt (AltGr)
+  types characters. macOS: Cmd for the commands, Cmd+Shift+Z redoes, Option for words, Cmd with
+  the arrows for the line's start and end and with Backspace to delete to the start, Ctrl+A and
+  Ctrl+E the line's start and end. Home, End and Shift extend the selection; typing or a paste
+  replaces it, and a paste's line breaks become spaces. Typing is undone a word at a time; a
+  paste, a cut, a deleted word or selection and Escape's clear are a step each. A field keeps
+  its history until its text is replaced from outside (a site added). A click places the caret,
+  Shift+click extends the selection, a drag selects (past the field's edges the text scrolls),
+  a double click selects a word, a triple click all of it, and Tab into a field selects its
+  text. Text longer than the field scrolls to keep the caret in view. An input method's
+  composition shows underlined at the caret, its candidates under the field. There is no
+  context menu.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
   outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette).
@@ -527,12 +564,19 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 
 - `scripts/check-launcher.sh` (a linux-player job): every page drawn, then a script of clicks
   whose writes it checks (a tweak's switch, the sandbox's level, a typed and an allowed website,
-  a mod's check box), then the keyboard alone: every page from the sidebar, a control on each
+  an allowed file's folder, a typed folder switched to Read and write and its program note, a
+  mod's check box), then the keyboard alone: every page from the sidebar, a control on each
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
-  Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
+  Escape closing it, a folder added by Enter, its access switched by the arrows and Space, and
+  removed by Enter; then the Load picker's search, opening a colony and loading a save, by the
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
+  then a text field's editing (typing, undo and redo, a word deleted, Shift selecting, cut,
+  paste, double, triple and Shift clicks, a drag, a long text scrolling, Escape's clear undone);
   then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
-  copy back); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
+  copy back); a mod title in rich text (the search and a copy see its visible text); Add mod's
+  Install and details in sight under a 40-mod list scrolled to its end
+  (`ONI_LAUNCHER_SAMPLE_GITHUB=N`: any GitHub link finds a sample manifest of N mods, no
+  network); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
   Each launcher run ends after 120 s (a FAIL naming its log), and each run's `launcher.log` is
   kept in `OUT/logs/`; the macOS workflow uploads them with the captures.
@@ -548,7 +592,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
   `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
-  whether it has), `has:` (`*END` in place of an id: the widget whose id ends so),
+  whether it has), `has:` (`*END` in place of an id: the widget whose id ends so), `visible:`
+  (logs whether it was drawn inside the window),
   `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
 - `ONI_LAUNCHER_CAPTURE=DIR` draws each page and writes it to `DIR/NAME.png`, then closes
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
@@ -566,7 +611,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   manifest with its trailing comma, links and mirrors, asset names, zip layouts and refused
   paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
   `LauncherUiTests` (the pointer and look per state, the hit
-  targets, the palette's contrast).
+  targets, the palette's contrast), `RichTextTests` (the tags as TextMeshPro reads them, cuts,
+  the colors' contrast).
 
 ## Not done yet
 

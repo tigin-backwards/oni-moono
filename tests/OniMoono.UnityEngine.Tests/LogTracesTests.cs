@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Text.RegularExpressions;
 using OniMoono.Engine;
 using UnityEngine;
@@ -64,6 +66,26 @@ namespace LogTraceSubjects
     public class ThrowsInUpdate : MonoBehaviour
     {
         void Update() => throw new InvalidOperationException("from update");
+    }
+
+    // As Transit Tube Overlay's overlay mode: OverlayScreen.LateUpdate's last call is
+    // `mode.Update()`, an override the host made a throw stub of (MonoMissingTypes).
+    public class Step
+    {
+        public virtual void Run() { }
+    }
+
+    public class GoneStep : Step
+    {
+        [System.Diagnostics.StackTraceHidden]
+        public override void Run() => throw new MissingMethodException("Method not found: void .Mode.RemoveOffscreenTargets()");
+    }
+
+    public static class Stub
+    {
+        // Called by the engine's code alone: the hidden frame is the script's, so no engine fault.
+        [System.Diagnostics.StackTraceHidden]
+        public static void Throw() => throw new MissingMethodException("Method not found: void .Mode.PopulatePartition()");
     }
 }
 
@@ -204,6 +226,81 @@ namespace OniMoono.Tests
             Assert.DoesNotContain(lines.Skip(at).TakeWhile(l => l != ""), l => l.Contains("OniMoono"));
             Assert.Matches(new Regex(@"\n\[engine\] memory at an OutOfMemoryException: working set [\d,]+ MB \(peak [\d,]+ MB\), private [\d,]+ MB, managed heap [\d,]+ MB \(committed [\d,]+ MB, fragmented [\d,]+ MB\), collections \d+/\d+/\d+"), text);
             Assert.Matches(new Regex(@"\n\[engine\] engine fault: System\.OutOfMemoryException: Insufficient memory to continue the execution of the program\.\n\s+at OniMoono\.Tests\.LogTracesTests\.ThrowInEngine"), text);
+        }
+
+        static Exception ThrownByHiddenScript()
+        {
+            try { Stub.Throw(); }
+            catch (Exception caught) { return caught; }
+            return null;
+        }
+
+        [System.Diagnostics.StackTraceHidden]
+        static void ThrowHiddenInEngine() => throw new InvalidOperationException("hidden engine");
+
+        static Exception ThrownHiddenInEngine()
+        {
+            try { ThrowHiddenInEngine(); }
+            catch (Exception caught) { return caught; }
+            return null;
+        }
+
+        [Fact]
+        public void AScriptsHiddenThrowStubIsNoEngineFault()
+        {
+            var e = ThrownByHiddenScript();
+            var text = LogText(() => UnityEngine.Debug.LogException(e));
+            Assert.Contains("MissingMethodException: Method not found: void .Mode.PopulatePartition()", text);
+            Assert.DoesNotContain("engine fault", text);
+        }
+
+        [Fact]
+        public void AHiddenEngineFrameIsStillAnEngineFault()
+        {
+            var e = ThrownHiddenInEngine();
+            var text = LogText(() => UnityEngine.Debug.LogException(e));
+            Assert.Contains("[engine] engine fault: System.InvalidOperationException: hidden engine", text);
+        }
+
+        /// `class TailScreen : MonoBehaviour { public Step step; void LateUpdate() => step.Run(); }`,
+        /// emitted fully optimized (this test assembly is a debug build), so the JIT makes the
+        /// call a tail call as it does in the game's tier-1 code.
+        static Type EmitTailScreen()
+        {
+            var module = AssemblyBuilder.DefineDynamicAssembly(new AssemblyName("LogTraceSubjects.Tail"), AssemblyBuilderAccess.Run)
+                .DefineDynamicModule("LogTraceSubjects.Tail");
+            var type = module.DefineType("LogTraceSubjects.TailScreen", TypeAttributes.Public, typeof(MonoBehaviour));
+            var step = type.DefineField("step", typeof(Step), FieldAttributes.Public);
+            var late = type.DefineMethod("LateUpdate", MethodAttributes.Private | MethodAttributes.HideBySig, typeof(void), Type.EmptyTypes);
+            late.SetImplementationFlags(MethodImplAttributes.AggressiveOptimization);
+            var il = late.GetILGenerator();
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Ldfld, step);
+            il.Emit(OpCodes.Callvirt, typeof(Step).GetMethod(nameof(Step.Run))!);
+            il.Emit(OpCodes.Ret);
+            return type.CreateType();
+        }
+
+        // Transit Tube Overlay on U60: the trace had no game frame, as the message's tail call
+        // took it, and every frame's exception got an engine fault line.
+        [Fact]
+        public void AMessagesTailCalledFrameIsNamedAndNoEngineFault()
+        {
+            var screen = EmitTailScreen();
+            var go = new GameObject("lt-tail");
+            var c = go.AddComponent(screen);
+            screen.GetField("step")!.SetValue(c, new GoneStep());
+            string text = null;
+            var got = Received(() => text = LogText(() => Frame()), "RemoveOffscreenTargets");
+            UnityEngine.Object.DestroyImmediate(go);
+            var (_, stack, _) = Assert.Single(got);
+            Assert.Equal("LogTraceSubjects.TailScreen.LateUpdate () (at <" + screen.Module.ModuleVersionId.ToString("N") + ">:0)\n", stack);
+            var lines = text.Replace("\r\n", "\n").Split('\n');
+            int at = Array.IndexOf(lines, "MissingMethodException: Method not found: void .Mode.RemoveOffscreenTargets()");
+            Assert.True(at >= 0, text);
+            // The call's offset, right before its ret.
+            Assert.Equal("  at LogTraceSubjects.TailScreen.LateUpdate () [0x00006] in <" + screen.Module.ModuleVersionId.ToString("N") + ">:0 ", lines[at + 1]);
+            Assert.DoesNotContain("engine fault", text);
         }
 
         [Fact]

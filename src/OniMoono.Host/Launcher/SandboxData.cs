@@ -31,6 +31,77 @@ namespace OniMoono.Host.Launcher
             return entry;
         }
 
+        /// What the player typed or chose as a folder, as a policy entry (`folders`): a full path
+        /// of this system's kind (`D:\Music`, `\\server\share`; `/home/me/Music`), quotes around it
+        /// dropped, without a separator at its end, of a folder that exists (`exists`). Null with
+        /// `problem` when it isn't one.
+        public static string? FolderEntry(string typed, bool windows, Func<string, bool> exists, out string? problem)
+        {
+            problem = null;
+            var path = typed.Trim();
+            // Explorer's Copy as path quotes it.
+            if (path.Length >= 2 && path[0] == '"' && path[^1] == '"') path = path[1..^1].Trim();
+            if (path.Length == 0) { problem = LauncherText.T("TYPE_A_FOLDER"); return null; }
+            if (!(windows ? SandboxPolicy.IsWindowsFullPath(path) : SandboxPolicy.IsUnixFullPath(path)))
+            {
+                problem = LauncherText.T("NOT_A_FULL_PATH", windows ? @"D:\Music" : "/home/me/Music");
+                return null;
+            }
+            if (windows) path = path.Replace('/', '\\');
+            if (windows == OperatingSystem.IsWindows())
+            {
+                try { path = Path.GetFullPath(path); }
+                catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+                {
+                    problem = LauncherText.T("NOT_A_FULL_PATH", windows ? @"D:\Music" : "/home/me/Music");
+                    return null;
+                }
+            }
+            path = WithoutEndSeparator(path, windows);
+            if (!exists(path)) { problem = LauncherText.T("NO_SUCH_FOLDER", path); return null; }
+            return path;
+        }
+
+        static string WithoutEndSeparator(string path, bool windows)
+        {
+            int root = windows ? (path.StartsWith(@"\\", StringComparison.Ordinal) ? 2 : 3) : 1;
+            while (path.Length > root && (path[^1] == (windows ? '\\' : '/'))) path = path[..^1];
+            return path;
+        }
+
+        /// The folder a folder or file refusal (the block log's `folder` and `file` kinds) would
+        /// need: the folder itself, or the one holding the file (`isFolder`: the target is a
+        /// folder). Null for other kinds, and for a target that isn't a full path of this
+        /// system's kind ("(path not given)").
+        public static string? FolderOf(Refusal r, bool windows, Func<string, bool> isFolder)
+        {
+            if (r.Kind is not ("folder" or "file")) return null;
+            var path = r.Target;
+            if (!(windows ? SandboxPolicy.IsWindowsFullPath(path) : SandboxPolicy.IsUnixFullPath(path))) return null;
+            if (windows) path = path.Replace('/', '\\');
+            path = WithoutEndSeparator(path, windows);
+            if (r.Kind == "folder" || isFolder(path)) return path;
+            int cut = path.LastIndexOf(windows ? '\\' : '/');
+            var parent = path[..cut];
+            // The root: `D:\`, `/`.
+            return windows ? (parent.Length == 2 && parent[1] == ':' ? parent + "\\" : parent) : parent.Length == 0 ? "/" : parent;
+        }
+
+        /// The policy's folder that shares `path` (the same folder or one above it), or null.
+        public static PolicyFolder? Sharing(IEnumerable<PolicyFolder> folders, string path, bool windows)
+        {
+            var how = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            char sep = windows ? '\\' : '/';
+            foreach (var f in folders)
+            {
+                var folder = f.Path;
+                if (string.Equals(folder, path, how)) return f;
+                var above = folder.EndsWith(sep) ? folder : folder + sep;
+                if (path.StartsWith(above, how)) return f;
+            }
+            return null;
+        }
+
         public static readonly TimeSpan RecentFor = TimeSpan.FromDays(7);
 
         /// The refusals of the last week (RecentFor), newest first: from the block log and the one

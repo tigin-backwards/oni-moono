@@ -79,6 +79,75 @@ namespace OniMoono.Tests
             Assert.NotNull(problem);
         }
 
+        [Theory]
+        [InlineData("/home/me/Music", "/home/me/Music")]
+        [InlineData("  \"/home/me/Music/\" ", "/home/me/Music")]
+        [InlineData("/", "/")]
+        public void ATypedFolderIsAPolicyEntryOnLinux(string typed, string entry) => Assert.Equal(entry, SandboxData.FolderEntry(typed, windows: false, _ => true, out _));
+
+        [Theory]
+        [InlineData(@"D:\Music\", @"D:\Music")]
+        [InlineData("D:/Music/Rock", @"D:\Music\Rock")]
+        [InlineData(@"""D:\Music""", @"D:\Music")]
+        [InlineData(@"D:\", @"D:\")]
+        [InlineData(@"\\server\share\", @"\\server\share")]
+        public void ATypedFolderIsAPolicyEntryOnWindows(string typed, string entry) => Assert.Equal(entry, SandboxData.FolderEntry(typed, windows: true, _ => true, out _));
+
+        [Theory]
+        [InlineData("", false)]
+        [InlineData("Music", false)]
+        [InlineData(@"D:\Music", false)]
+        [InlineData("/no/such/folder", true)]
+        public void NotAFolderSaysWhy(string typed, bool full)
+        {
+            Assert.Null(SandboxData.FolderEntry(typed, windows: false, _ => false, out var problem));
+            Assert.NotNull(problem);
+            if (full) Assert.Contains("/no/such/folder", problem);
+        }
+
+        [Fact]
+        public void AFolderOrFileRefusalNeedsItsFolder()
+        {
+            Refusal R(string kind, string target) => new("Mod", kind, target, 1, DateTime.UtcNow);
+            bool NoFolder(string _) => false;
+            Assert.Equal("/home/me/notes", SandboxData.FolderOf(R("file", "/home/me/notes/a.txt"), false, NoFolder));
+            Assert.Equal("/home/me/notes", SandboxData.FolderOf(R("file", "/home/me/notes"), false, p => p == "/home/me/notes"));
+            Assert.Equal("/home/me/notes", SandboxData.FolderOf(R("folder", "/home/me/notes/"), false, NoFolder));
+            Assert.Equal("/", SandboxData.FolderOf(R("file", "/a.txt"), false, NoFolder));
+            Assert.Equal(@"D:\Docs", SandboxData.FolderOf(R("file", @"D:\Docs\a.txt"), true, NoFolder));
+            Assert.Equal(@"D:\", SandboxData.FolderOf(R("file", @"D:\a.txt"), true, NoFolder));
+            Assert.Null(SandboxData.FolderOf(R("file", "(path not given)"), false, NoFolder));
+            Assert.Null(SandboxData.FolderOf(R("file", @"D:\Docs\a.txt"), false, NoFolder));
+            Assert.Null(SandboxData.FolderOf(R("network", "/home/me"), false, NoFolder));
+        }
+
+        [Fact]
+        public void AFolderIsSharedByItselfOrOneAboveIt()
+        {
+            PolicyFolder[] unix = [new("/home/me/Music", false)];
+            Assert.NotNull(SandboxData.Sharing(unix, "/home/me/Music", false));
+            Assert.NotNull(SandboxData.Sharing(unix, "/home/me/Music/Rock", false));
+            Assert.Null(SandboxData.Sharing(unix, "/home/me/MusicOld", false));
+            Assert.Null(SandboxData.Sharing(unix, "/home/me/music", false));
+            PolicyFolder[] windows = [new(@"D:\Music", true), new(@"E:\", false)];
+            Assert.True(SandboxData.Sharing(windows, @"d:\music\rock", true)?.Write);
+            Assert.False(SandboxData.Sharing(windows, @"E:\Photos", true)?.Write);
+            Assert.Null(SandboxData.Sharing(windows, @"D:\Musical", true));
+        }
+
+        [Fact]
+        public void TheLaunchersFolderEditsKeepThePolicysOtherFields()
+        {
+            var policy = SandboxPolicy.Parse("""{"version":1,"level":"strict","hosts":["a.example"],"steamPublicLobbies":true,"folders":[{"path":"/home/me/Music","access":"read"}]}""");
+            policy.Folders.Add(new PolicyFolder("/home/me/Shots", false));
+            policy.Folders[0] = policy.Folders[0] with { Write = true };
+            var again = SandboxPolicy.Parse(policy.ToJson());
+            Assert.Equal(SandboxLevel.Strict, again.Level);
+            Assert.Equal(new[] { "a.example" }, again.Hosts);
+            Assert.True(again.SteamPublicLobbies);
+            Assert.Equal(new[] { new PolicyFolder("/home/me/Music", true), new PolicyFolder("/home/me/Shots", false) }, again.Folders);
+        }
+
         [Fact]
         public void TheBlockLogIsSummedUpByModKindAndTarget()
         {

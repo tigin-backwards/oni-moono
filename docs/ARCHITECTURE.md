@@ -1278,8 +1278,16 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   both ours and Unity's copy in `Managed/` lack: Delivery Temperature Limit's copy of PLib names
   `TMPro.FaceInfo`, which TextMeshPro no longer has) gets the body Mono's compilation
   gives it, throwing Mono's exception with the token of the mod's file, and is hidden from stack
-  traces (`StackTraceHidden`), so the trace starts at its caller as Mono's does. Members
-  missing from a type that exists are D42's. Types the original's copy of an engine or class
+  traces (`StackTraceHidden`), so the trace starts at its caller as Mono's does. A caller whose
+  call is its last loses its frame to the JIT's tail call (D41): Transit Tube Overlay's overlay
+  mode on U60, called last by `OverlayScreen.LateUpdate`, logged each frame a trace with no
+  frame of the game's, where the original's names `OverlayScreen.LateUpdate`, and an `[engine]
+  engine fault` line, as the trace held the engine's frames alone. So an exception a script's
+  message (Update, LateUpdate and the others) lets out names that message after its own frames
+  when they lack it (`LogTraces.FromMessage`, at the offset of the message's call right before
+  its `ret`), and a hidden frame outside the engine and the class libraries counts as a
+  script's, so such an exception is no engine fault. A tail call deeper in the script's code
+  still takes its frame. Members missing from a type that exists are D42's. Types the original's copy of an engine or class
   library has and ours lacks are D58's. Not covered: missing nested types (D32 binds
   some of them), and assemblies not loaded yet when the mod loads; a method whose own signature
   names a missing type fails in its callers only. A mod that cannot be rewritten loads unchanged.

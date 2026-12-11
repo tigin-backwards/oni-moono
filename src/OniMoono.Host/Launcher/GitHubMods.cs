@@ -262,7 +262,7 @@ namespace OniMoono.Host.Launcher
             if (row.Source is not { } source || StateOf(row) is not { Offered: true } state || ChangeOf(row) is { Active: true }) return;
             var key = source.Key;
             var change = changes[key] = new LocalChange { Total = state.Asset!.Size };
-            string folder = row.Folder!, title = row.Title;
+            string folder = row.Folder!, title = row.Name;
             log($"launcher: updating {title} from GitHub ({state.Asset.Url})");
             running.Add(Task.Run(async () =>
             {
@@ -336,7 +336,7 @@ namespace OniMoono.Host.Launcher
             var key = InstalledMod.KeyOf(row.Entry);
             if (ChangeOf(row) is { Active: true } || row.Folder == null) return;
             var change = changes[key] = new LocalChange { Phase = UpdatePhase.Installing, IsRollBack = true };
-            string folder = row.Folder, title = row.Title;
+            string folder = row.Folder, title = row.Name;
             bool workshop = row.WorkshopId != 0;
             log($"launcher: rolling {title} back to {kept.Version} ({kept.Sha256[..12]})");
             running.Add(Task.Run(() =>

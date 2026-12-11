@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
 using OniMoono.Host;
@@ -14,6 +16,33 @@ namespace OniMoono.Tests
     /// moves their detour (src/OniMoono.Host/PatchedTiering.cs, compiled in; issue #127).
     public class PatchedTieringTests
     {
+        static readonly List<string> installLines = new();
+
+        /// Installed before any test patches, as the host installs it before its patches and the
+        /// mods'. Installed later, after other tests' patches, it can be skipped: a caller of
+        /// MonoMod's CreateDetour that tiered up in the meantime may have inlined it, and Harmony's
+        /// patches then never reach its prefix (as PInvokePatches notes of CreateDetour and Compile).
+        [ModuleInitializer]
+        internal static void InstallFirst()
+        {
+            var harmony = Path.Combine(AppContext.BaseDirectory, "0Harmony.dll");
+            if (!File.Exists(harmony) || GameInstall.IsReferenceAssembly(harmony)) return;
+            var sink = PatchedTiering.Sink;
+            PatchedTiering.Sink = l => { lock (installLines) installLines.Add(l); };
+            try
+            {
+                PatchedTiering.Install();
+            }
+            catch (Exception e) // the test reports it; every other test still runs
+            {
+                lock (installLines) installLines.Add(e.ToString());
+            }
+            finally
+            {
+                PatchedTiering.Sink = sink;
+            }
+        }
+
         /// `class Tracker { virtual void UpdateCell(int) { } virtual void CompiledFirst(int) { }
         /// static int Sum(int n) { loop } }`, emitted: this test assembly is a debug build, whose
         /// methods never tier up.
@@ -69,10 +98,8 @@ namespace OniMoono.Tests
         [Fact]
         public void MethodsPatchedBeforeTheirFirstCallNeverRecompile()
         {
-            var lines = new List<string>();
-            PatchedTiering.Sink = l => { lock (lines) lines.Add(l); };
             PatchedTiering.Install();
-            Assert.True(PatchedTiering.Available, "off: " + string.Join(" | ", lines));
+            lock (installLines) Assert.True(PatchedTiering.Available, "off: " + string.Join(" | ", installLines));
             var harmony = new Harmony("OniMoono.Tests.PatchedTiering");
             var hook = AccessTools.Method("MonoMod.Core.Platforms.PlatformTripleDetourFactory+Detour:OnMethodCompiled");
             Assert.NotNull(hook);

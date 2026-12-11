@@ -202,6 +202,7 @@ options:                         # PLib options, merged into the mod's config.js
   "2890083659": {$file: MiniBox.json, Wires: 3.0}   # a [ConfigFile] name other than config.json
 require_log: ['\[SweepByType\] options saved']   # regexes: in the original's log -> must be in ours
 expect_log: ['renderer: Vulkan']  # regexes: must be in every run's log, original or not
+forbid_log: ['engine fault']     # regexes: must be in no run's log
 allowed_signatures: []           # ours with no original's evidence (an ours-only spec): fails on any
                                  # log signature none of these regexes match ([] allows none)
 mask_text: ['\d+:\d+', 'Cycle \d+']      # masked in every ui_dump's text before the diff
