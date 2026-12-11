@@ -823,7 +823,7 @@ struct Camera
         }
     }
 };
-ENTRY Camera *camera_start(HWND h, ID3D11Device *d, IDXGISwapChain *sc, int frameSize, int viewSize, HANDLE latencyWaitable) noexcept
+ENTRY Camera *camera_start_v2(HWND h, ID3D11Device *d, IDXGISwapChain *sc, int frameSize, int viewSize, HANDLE latencyWaitable) noexcept
 {
     if (frameSize != sizeof(Frame) || viewSize != sizeof(View))
         return nullptr;
@@ -858,13 +858,21 @@ ENTRY int camera_warning(Camera *c, const BYTE *pixels, UINT width, UINT height)
     return SUCCEEDED(c->device->CreateTexture2D(&desc,&data,&texture)) &&
         SUCCEEDED(c->device->CreateShaderResourceView(texture.Get(),nullptr,&c->warning));
 }
-ENTRY int camera_background(Camera *c, const BYTE *pixels, UINT width, UINT height)
+// Owned by the presenter for the lifetime of the photograph on this D3D device.
+ENTRY Camera::RenderImage *camera_create_background(Camera *c, const BYTE *pixels, UINT width, UINT height)
 {
-    // The Vulkan presenter prepares and hands over each frame on the same thread.
-    // Creating a device resource uses no immediate context. The display thread
-    // can keep drawing the current terrain, even if the new photograph fails.
-    auto &next = c->pendingTerrain.emplace();
-    return pixels && width && height && c->makeImage(next, width, height, pixels);
+    std::unique_ptr<Camera::RenderImage> image(new (std::nothrow) Camera::RenderImage);
+    return image && pixels && width && height && c->makeImage(*image, width, height, pixels) ? image.release() : nullptr;
+}
+ENTRY void camera_bind_background(Camera *c, const Camera::RenderImage *image)
+{
+    // The next accepted handover takes its own references, including when a
+    // temporary UI screen has stopped and restarted the display thread.
+    c->pendingTerrain.emplace(image ? *image : Camera::RenderImage{});
+}
+ENTRY void camera_release_background(Camera::RenderImage *image)
+{
+    delete image;
 }
 ENTRY void camera_stop(Camera *c)
 {

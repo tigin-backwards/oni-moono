@@ -286,7 +286,11 @@ namespace OniMoono.Desktop.Vulkan
         public bool NativeMap => mapDisplay != IntPtr.Zero;
         public long GuardRevision { get; private set; }
 
+        // Only the terrain belongs to the loaded world. The native camera, guard and
+        // overlay history still end when a full-screen menu takes over the swap chain.
         WeakReference<AsyncCamera.Overview> background;
+        IntPtr terrain;
+        bool terrainBound;
         byte[] warningPixels;
         public void SetBackground(WeakReference<AsyncCamera.Overview> next)
         {
@@ -298,13 +302,29 @@ namespace OniMoono.Desktop.Vulkan
                 fixed (byte* mask = pattern.Pixels) NativeAsyncCamera.camera_warning(mapDisplay, mask, pattern.Width, pattern.Height);
                 warningPixels = pattern.Pixels;
             }
-            if (!terrainChanged) return;
-            AsyncCamera.Overview image = null;
-            next?.TryGetTarget(out image);
-            var pixels = image?.Pixels;
-            fixed (byte* p = pixels)
-                NativeAsyncCamera.camera_background(mapDisplay, p, image?.Width ?? 0, image?.Height ?? 0);
-            background = next;
+            if (terrainChanged)
+            {
+                ReleaseTerrain();
+                if (next != null && next.TryGetTarget(out var image))
+                {
+                    fixed (byte* p = image.Pixels)
+                        terrain = NativeAsyncCamera.camera_create_background(mapDisplay, p, image.Width, image.Height);
+                }
+                background = next;
+            }
+            if (!terrainBound)
+            {
+                NativeAsyncCamera.camera_bind_background(mapDisplay, terrain);
+                terrainBound = true;
+            }
+        }
+
+        void ReleaseTerrain()
+        {
+            if (terrain != IntPtr.Zero) NativeAsyncCamera.camera_release_background(terrain);
+            terrain = IntPtr.Zero;
+            background = null;
+            terrainBound = false;
         }
         void EndMap()
         {
@@ -312,7 +332,9 @@ namespace OniMoono.Desktop.Vulkan
             NativeAsyncCamera.camera_stop(mapDisplay);
             mapDisplay = IntPtr.Zero;
             GuardRevision = 0;
-            background = null;
+            // A failed allocation may be retried on the next camera start.
+            if (terrain == IntPtr.Zero) background = null;
+            terrainBound = false;
             warningPixels = null;
             AsyncCamera.NativeView = null;
             chain.ResumeAfterMap();
@@ -334,6 +356,8 @@ namespace OniMoono.Desktop.Vulkan
             }
             else
             {
+                if (!map && background != null && !ReferenceEquals(background, AsyncCamera.ActiveBackgroundReference))
+                    ReleaseTerrain();
                 if (!map || w != chain.Width || h != chain.Height) EndMap();
                 if (w != chain.Width || h != chain.Height) holdsPicture = false;
                 if (!chain.Resize(w, h)) return false;
@@ -467,6 +491,7 @@ namespace OniMoono.Desktop.Vulkan
         public void Dispose()
         {
             EndMap();
+            ReleaseTerrain();
             ReleaseShared();
             chain?.Dispose();
             chain = null;

@@ -59,8 +59,27 @@ int main()
         return key->ReleaseSync(1) == S_OK && camera_handover(&camera, shared.Get(), key.Get(), 1000, &frame) == S_OK;
     };
     auto photograph = [&](UINT colour) {
-        return camera_background(&camera, reinterpret_cast<const BYTE*>(&colour), 1, 1);
+        auto *image = camera_create_background(&camera, reinterpret_cast<const BYTE*>(&colour), 1, 1);
+        camera_bind_background(&camera, image);
+        bool uploaded = image != nullptr;
+        camera_release_background(image);
+        return uploaded;
     };
+
+    // A restarted camera borrows the same GPU image. Destroying the old
+    // camera and dropping the cache cannot invalidate the new pending handover.
+    const UINT seed = 0xffeeddcc;
+    auto *cached = camera_create_background(&camera, reinterpret_cast<const BYTE*>(&seed), 1, 1);
+    CHECK(cached);
+    auto *const cachedView = cached->view.Get();
+    {
+        Camera previous;
+        camera_bind_background(&previous, cached);
+        CHECK(previous.pendingTerrain->view.Get() == cachedView);
+    }
+    camera_bind_background(&camera, cached);
+    camera_release_background(cached);
+    CHECK(publish() && camera.terrainAtlas.view.Get() == cachedView);
 
     frame.generation = 1;
     CHECK(photograph(0xff0000ff) && publish() && !camera.guardImage.view);
@@ -86,7 +105,7 @@ int main()
     frame.generation = 3;
     frame.hasSky = frame.historyReady = frame.newGuard = 1;
     frame.guard = {16, 16, 7};
-    CHECK(!camera_background(&camera, nullptr, 0, 0));
+    camera_bind_background(&camera, nullptr);
     CHECK(camera.terrainAtlas.view.Get() == second.Get());
     CHECK(publish());
     CHECK(camera.frame.generation == 3 && !camera.terrainAtlas.view);

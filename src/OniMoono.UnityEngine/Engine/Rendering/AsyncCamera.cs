@@ -124,29 +124,34 @@ namespace OniMoono.Engine.Rendering
 
         static readonly int fogScale = Shader.PropertyToID("_FogOfWarScale");
 
+        static void ReleaseSkyLayers()
+        {
+            if (SkyLayer) UnityEngine.Object.Destroy(SkyLayer);
+            if (WhiteLayer) UnityEngine.Object.Destroy(WhiteLayer);
+            if (GuardDark) UnityEngine.Object.Destroy(GuardDark);
+            if (GuardLight) UnityEngine.Object.Destroy(GuardLight);
+            if (GuardSky) UnityEngine.Object.Destroy(GuardSky);
+            SkyLayer = WhiteLayer = GuardDark = GuardLight = GuardSky = null;
+            SkyFrame = -1;
+            Guard = default;
+        }
+
         public static void PrepareSky()
         {
             SkyFrame = -1;
             if (!Open || NativeView == null || DrawSky == null)
             {
-                if (SkyLayer) { UnityEngine.Object.Destroy(SkyLayer); SkyLayer = null; }
-                if (WhiteLayer) { UnityEngine.Object.Destroy(WhiteLayer); WhiteLayer = null; }
-                if (GuardDark) { UnityEngine.Object.Destroy(GuardDark); GuardDark = null; }
-                if (GuardLight) { UnityEngine.Object.Destroy(GuardLight); GuardLight = null; }
-                if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
                 Guard = default;
+                // The layers are scratch targets. A temporary menu invalidates
+                // their contents, but the next world frame can fill them again.
+                if (!Supported || DrawSky == null || Background == null) ReleaseSkyLayers();
                 return;
             }
             int width = Screen.width, height = Screen.height;
             if (width <= 0 || height <= 0 || !SkyVisible(scene)) return;
             if (!SkyLayer || SkyLayer.width != width || SkyLayer.height != height)
             {
-                if (SkyLayer) UnityEngine.Object.Destroy(SkyLayer);
-                if (WhiteLayer) UnityEngine.Object.Destroy(WhiteLayer);
-                if (GuardDark) UnityEngine.Object.Destroy(GuardDark);
-                if (GuardLight) UnityEngine.Object.Destroy(GuardLight);
-                if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
-                Guard = default;
+                ReleaseSkyLayers();
                 GuardDark = ColourReference(Math.Max(1, width / 2), Math.Max(1, height / 2));
                 GuardLight = ColourReference(GuardDark.width, GuardDark.height);
                 SkyLayer = ColourReference(width, height);
@@ -266,7 +271,8 @@ namespace OniMoono.Engine.Rendering
             }
             return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
         }
-        static Overview Background;
+        static volatile Overview Background;
+        public static WeakReference<Overview> ActiveBackgroundReference => Background?.UploadReference;
         // The photograph covers the world's bounds at its own aspect ratio.
         static (int Session, int World, Area Bounds) BackgroundKey(Scene s) => (s.Session, s.World, s.Bounds);
         static (int Session, int World, Area Bounds)? backgroundKey, pendingBackground;
@@ -277,6 +283,7 @@ namespace OniMoono.Engine.Rendering
         // A temporary loss of the world view (cluster map, timelapse) is not a scene unload.
         internal static void ReleaseBackground()
         {
+            ReleaseSkyLayers();
             Background = null;
             backgroundKey = pendingBackground = null;
             captureAttempts = 0;

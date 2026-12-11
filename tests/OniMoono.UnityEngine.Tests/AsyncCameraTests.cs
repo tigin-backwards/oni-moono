@@ -451,11 +451,26 @@ namespace OniMoono.Tests
                 var first = AsyncCamera.CurrentBackground(scene);
                 Assert.NotNull(first);
 
-                AsyncCamera.Observe(default);
+                AsyncCamera.SkyLayer = AsyncCamera.ColourReference(4, 4);
+                var sky = AsyncCamera.SkyLayer;
+                var draw = AsyncCamera.DrawSky;
+                try
+                {
+                    AsyncCamera.DrawSky = (_, _) => throw new InvalidOperationException("world draw inside a menu");
+                    AsyncCamera.Observe(default);
+                    AsyncCamera.PrepareSky();
+                    Assert.Same(sky, AsyncCamera.SkyLayer);
+                    Assert.Equal(-1, AsyncCamera.SkyFrame);
+                }
+                finally { AsyncCamera.DrawSky = draw; }
+
+                Assert.Same(first.UploadReference, AsyncCamera.ActiveBackgroundReference);
                 AsyncCamera.Observe(scene);
                 Assert.Same(first, AsyncCamera.CurrentBackground(scene));
 
                 AsyncCamera.ReleaseBackground();
+                Assert.Null(AsyncCamera.ActiveBackgroundReference);
+                Assert.Null(AsyncCamera.SkyLayer);
                 Assert.Null(AsyncCamera.CurrentBackground(scene));
                 Assert.True(AsyncCamera.NeedsBackground);
                 AsyncCamera.PrepareBackground();
