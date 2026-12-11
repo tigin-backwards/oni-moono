@@ -77,6 +77,8 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
 - `tests/OniMoono.UnityEngine.Tests/AsyncCameraTests.cs`: motion, picking, the stored views.
 - [`tests/e2e/async-camera.yaml`](../../tests/e2e/async-camera.yaml): pan, zoom, clicks, building,
   overlays, save and captures with it on.
+- [`tests/e2e/async-camera-stall.yaml`](../../tests/e2e/async-camera-stall.yaml): on Windows, the
+  display thread's pictures through a blocking collection and an autosave in a late-game colony.
 - [`tools/D3d11Native/async-camera-colors.cpp`](../../tools/D3d11Native/async-camera-colors.cpp):
   the Windows shaders under Direct3D WARP (paths, buildings, map edges and glass as the sky
   changes); build and run commands at the top of the file.

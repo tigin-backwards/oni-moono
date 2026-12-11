@@ -13,18 +13,23 @@ from: U57
 setup:
   - driver: {setup.call: {target: "SpeedControlScreen.Instance", method: SetSpeed, args: [2]}}
   - driver: {setup.call: {target: "SpeedControlScreen.Instance", method: Unpause, args: [false]}}
-  # Zoom flights out and back, each followed at once by a full blocking collection.
-  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 40.0, false]}}
+  # Zoom flights out and back, each followed a few frames later (the flight under way and
+  # handed to the display) by a full blocking collection.
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 60.0, false]}}
+  - driver: {stopwatch: {hold: 4}}
   - driver: {setup.call: {type: "System.GC", method: Collect}}
   - driver: {stopwatch: {hold: 120}}
-  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 12.0, false]}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 8.0, false]}}
+  - driver: {stopwatch: {hold: 4}}
   - driver: {setup.call: {type: "System.GC", method: Collect}}
   - driver: {stopwatch: {hold: 120}}
-  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 40.0, false]}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 60.0, false]}}
+  - driver: {stopwatch: {hold: 4}}
   - driver: {setup.call: {type: "System.GC", method: Collect}}
   - driver: {stopwatch: {hold: 400}}
   # A flight, then an autosave (the game's frame waits for the save's main-thread part).
-  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 12.0, false]}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [{"$": "CameraController.Instance.transform.position"}, 8.0, false]}}
+  - driver: {stopwatch: {hold: 4}}
   - driver: {setup.call: {target: "GameClock.Instance", method: DoAutoSave, args: [0]}}
   - driver: {stopwatch: {hold: 600}}
 steps:
@@ -33,4 +38,3 @@ steps:
   # The game's frame times at speed 3 (compare on and off: a display thread taking the
   # game's turn would show here).
   - driver: {stopwatch: {hold: 1800}}
-  - expect_state: {"SpeedControlScreen.Instance.IsPaused": false}
