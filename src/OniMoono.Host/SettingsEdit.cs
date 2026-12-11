@@ -18,7 +18,7 @@ namespace OniMoono.Host
         {
             var tweaks = new Dictionary<string, bool>(StringComparer.Ordinal);
             bool? asyncCamera = null, splash = null, frameStats = null, hideLogPaths = null, dxgi = null, stallRepeats = null, updateCheck = null, launcher = null;
-            string? gpu = null, renderer = null, gc = null, autoHdr = null, sandbox = null;
+            string? gpu = null, renderer = null, gc = null, autoHdr = null, sandbox = null, margin = null;
             string Choice(string id, int value) => rows.First(r => r.Id == id).Choices![value];
             for (int i = 0; i < ids.Count; i++)
             {
@@ -32,6 +32,7 @@ namespace OniMoono.Host
                     case GameTweakNames.RendererRow: renderer = Choice(id, value); break;
                     case GameTweakNames.DxgiRow: dxgi = value != 0; break;
                     case GameTweakNames.AsyncCameraRow: asyncCamera = value != 0; break;
+                    case GameTweakNames.SmoothCameraMarginRow: margin = Choice(id, value); break;
                     case GameTweakNames.StallRepeatsRow: stallRepeats = value != 0; break;
                     case GameTweakNames.UpdateCheckRow: updateCheck = value != 0; break;
                     case GameTweakNames.GcRow: gc = Choice(id, value); break;
@@ -42,7 +43,7 @@ namespace OniMoono.Host
                 }
             }
             return EffectiveOptions.Apply(file, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc,
-                stallRepeats, autoHdr, sandbox, runningSandbox, launcher, asyncCamera);
+                stallRepeats, autoHdr, sandbox, runningSandbox, launcher, asyncCamera, margin);
         }
     }
 }

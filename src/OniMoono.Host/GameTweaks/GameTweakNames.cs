@@ -51,6 +51,7 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.GpuRow => "--gpu " + string.Join("|", Choices!),
             GameTweakNames.RendererRow => "--renderer " + string.Join("|", Choices!),
             GameTweakNames.AsyncCameraRow => "--smooth-camera on|off",
+            GameTweakNames.SmoothCameraMarginRow => "--smooth-camera-margin " + string.Join("|", Choices!),
             GameTweakNames.DxgiRow => "--dxgi on|off",
             GameTweakNames.StallRepeatsRow => "--stall-repeats on|off",
             GameTweakNames.GcRow => "--gc " + string.Join("|", Choices!),
@@ -68,7 +69,7 @@ namespace OniMoono.Host.GameTweaks
     /// before the game's assemblies (Harmony among them) can be resolved, and the tests compile it in.
     internal static class GameTweakNames
     {
-        public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera",
+        public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
             UpdateCheckRow = "update-check", GcRow = "gc", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
@@ -141,6 +142,9 @@ namespace OniMoono.Host.GameTweaks
                 "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux.", IsTweak: false),
             new(AsyncCameraRow, OptionsGraphics, "Smooth camera", "Pan and zoom between game frames.",
                 "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start.", IsTweak: false, OnlyOn: ["linux", "windows", "osx"]),
+            new(SmoothCameraMarginRow, OptionsGraphics, "Smooth camera margin", "Draws some of the world past the screen's edge in the direction you pan.",
+                "Fills the screen's edges while panning fast. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start.",
+                IsTweak: false, Choices: ["off", "normal", "wide"], OnlyOn: ["linux", "windows"]),
             new(AutoHdrRow, OptionsGraphics, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
             new(LauncherRow, OptionsSystem, "Use the Moono launcher", "A window before the game for mods, updates and the sandbox.",

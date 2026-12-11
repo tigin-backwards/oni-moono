@@ -163,8 +163,10 @@ typedef struct Camera {
     VkSampler sampler, repeatSampler;
     VkDescriptorSetLayout setLayout;
     VkPipelineLayout layout;
-    VkShaderModule vertex, calibrateModule, separateModule, historyModule, guardModule, atlasModule, pixelModule;
-    VkPipeline calibrate, separate, history, guardPipeline, atlasPipeline, display;
+    VkShaderModule vertex, calibrateModule, separateModule, historyModule, guardModule, atlasModule, pixelModule, storeModule;
+    VkPipeline calibrate, separate, history, guardPipeline, atlasPipeline, display, storePipeline;
+    VkSampler nearestSampler;
+    Image dummyStamp;
     VkFormat displayFormat;
     Image dummy;
     Xcb xcb;
@@ -188,7 +190,7 @@ typedef struct Camera {
     int slot;
 
     /* async-camera.cpp's private pictures (under lock). */
-    Image texture, foreground, key, cleanForeground, guardImage, warning, terrainAtlas;
+    Image texture, foreground, key, cleanForeground, guardImage, leadImage, warning, terrainAtlas;
     Image detail[2];
     CameraPose detailPose[2];
     CapturedMap captured[2];
@@ -199,8 +201,13 @@ typedef struct Camera {
     CameraFrame cleanFrame;
     double lastAtlasUpdate;
     int newest;
-    CameraPose guard, historyAnchor;
+    CameraPose guard, lead, historyAnchor;
     CameraPhotos photos;
+    /* The world cache (async-camera.cpp's prepareCache): a wrap-around picture and its stamps. */
+    Image cacheImage, cacheStamp;
+    int cacheW, cacheH;
+    unsigned cacheEpoch;
+    float cacheDensity;
     int cachedSky;
     int textureW, textureH;
     int pointerDeltaX, pointerDeltaY;
@@ -273,11 +280,11 @@ static void destroy_image(Camera *c, Image *i)
 
 /* An RGBA8 image in GENERAL layout (the transition recorded into `cb`), for sampling, drawing
  * and copies. `exported`: its memory can be exported as an opaque descriptor. */
-static int make_image(Camera *c, VkCommandBuffer cb, Image *out, uint32_t width, uint32_t height, int exported)
+static int make_image_format(Camera *c, VkCommandBuffer cb, Image *out, uint32_t width, uint32_t height, int exported, VkFormat format)
 {
     Image next = { 0 };
     VkExternalMemoryImageCreateInfo external = { VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO, NULL, VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT };
-    VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, exported ? &external : NULL, 0, VK_IMAGE_TYPE_2D, FORMAT,
+    VkImageCreateInfo info = { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, exported ? &external : NULL, 0, VK_IMAGE_TYPE_2D, format,
         { width, height, 1 }, 1, 1, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_TILING_OPTIMAL,
         exported ? VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
                  : VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
@@ -289,7 +296,7 @@ static int make_image(Camera *c, VkCommandBuffer cb, Image *out, uint32_t width,
     VkMemoryDedicatedAllocateInfo dedicated = { VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO, NULL, next.image, VK_NULL_HANDLE };
     VkExportMemoryAllocateInfo export = { VK_STRUCTURE_TYPE_EXPORT_MEMORY_ALLOCATE_INFO, &dedicated, VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT };
     VkMemoryAllocateInfo allocate = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO, exported ? (void *)&export : NULL, req.size, (uint32_t)type };
-    VkImageViewCreateInfo view = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, NULL, 0, VK_NULL_HANDLE, VK_IMAGE_VIEW_TYPE_2D, FORMAT,
+    VkImageViewCreateInfo view = { VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, NULL, 0, VK_NULL_HANDLE, VK_IMAGE_VIEW_TYPE_2D, format,
         { 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
     if (type < 0 || !OK(c->vk.vkAllocateMemory(c->device, &allocate, NULL, &next.memory)) ||
         !OK(c->vk.vkBindImageMemory(c->device, next.image, next.memory, 0)) ||
@@ -307,6 +314,12 @@ static int make_image(Camera *c, VkCommandBuffer cb, Image *out, uint32_t width,
     destroy_image(c, out); /* the caller has made sure no submitted work still reads it */
     *out = next;
     return 1;
+}
+
+/* An RGBA8 image (make_image_format). */
+static int make_image(Camera *c, VkCommandBuffer cb, Image *out, uint32_t width, uint32_t height, int exported)
+{
+    return make_image_format(c, cb, out, width, height, exported, FORMAT);
 }
 
 static void free_buffer(Camera *c, VkBuffer *b, VkDeviceMemory *m)
@@ -402,15 +415,18 @@ static int draw_pass(Camera *c, Recording *r, VkPipeline pipeline, VkImageView t
     VkDescriptorSet set;
     VkDescriptorSetAllocateInfo alloc = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, r->pool, 1, &c->setLayout };
     if (!OK(c->vk.vkAllocateDescriptorSets(c->device, &alloc, &set))) return fail(c);
-    VkDescriptorImageInfo images[8];
-    VkWriteDescriptorSet writes[8];
-    for (int i = 0; i < 8; i++) {
-        const Image *image = bound[i] && bound[i]->view ? bound[i] : &c->dummy;
-        images[i] = (VkDescriptorImageInfo) { i == 6 ? c->repeatSampler : c->sampler, image->view, VK_IMAGE_LAYOUT_GENERAL };
+    VkDescriptorImageInfo images[10];
+    VkWriteDescriptorSet writes[10];
+    /* The world cache at 8 and 9 for the display only (the cache pass draws into it). */
+    int cache = pipeline == c->display && c->cacheW;
+    for (int i = 0; i < 10; i++) {
+        const Image *image = i < 8 ? (bound[i] && bound[i]->view ? bound[i] : &c->dummy) :
+            i == 8 ? (cache ? &c->cacheImage : &c->dummy) : (cache ? &c->cacheStamp : &c->dummyStamp);
+        images[i] = (VkDescriptorImageInfo) { i == 6 || i == 8 ? c->repeatSampler : i == 9 ? c->nearestSampler : c->sampler, image->view, VK_IMAGE_LAYOUT_GENERAL };
         writes[i] = (VkWriteDescriptorSet) { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, set, (uint32_t)i, 0, 1,
             VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &images[i], NULL, NULL };
     }
-    c->vk.vkUpdateDescriptorSets(c->device, 8, writes, 0, NULL);
+    c->vk.vkUpdateDescriptorSets(c->device, 10, writes, 0, NULL);
     VkRenderingAttachmentInfo color = { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, NULL, target, layout, 0, VK_NULL_HANDLE,
         VK_IMAGE_LAYOUT_UNDEFINED, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, { { { 0 } } } };
     int32_t left = (int32_t)floorf(x), top = (int32_t)floorf(y);
@@ -493,10 +509,15 @@ static int refresh_background(Camera *c, Recording *r, const CameraFrame *f, con
 static int resolve_foreground(Camera *c, Recording *r, const CameraFrame *f, Image *clean)
 {
     int newGuard = f->newGuard && !clean && f->width >= 2 && f->height >= 2;
+    int newLead = f->newLead && !clean && !f->overlay && f->leadRow >= 3 * f->height && f->width >= 2 && f->height >= 2;
     CameraConstants data = { 0 };
     data[3] = clean ? (float)f->cleanHeight : 0;
     data[8] = (float)f->width;
     data[9] = (float)f->height;
+    /* The guard's pass: its references from (width, height), the light one half a picture right. */
+    data[12] = (float)f->width;
+    data[13] = (float)f->height;
+    data[14] = (float)(f->width / 2);
     data[19] = (float)(f->hasSky * 2);
     const Image *bound[8] = { 0 };
     bound[0] = &c->shared;
@@ -511,6 +532,24 @@ static int resolve_foreground(Camera *c, Recording *r, const CameraFrame *f, Ima
                     (float)c->guardImage.width, (float)c->guardImage.height, bound, data)) return 0;
             c->guard = f->guard;
             camera_photographed(&c->photos, c->newest, CAMERA_GUARD_SLOT, f->guardFrame, f->gameFrame);
+        }
+    }
+    if (newLead) {
+        if (c->leadImage.view && (c->leadImage.width != (uint32_t)f->width || c->leadImage.height != (uint32_t)f->height)) {
+            c->vk.vkQueueWaitIdle(c->queue);
+            destroy_image(c, &c->leadImage);
+        }
+        if (c->leadImage.view || make_image(c, r->cb, &c->leadImage, (uint32_t)f->width, (uint32_t)f->height, 0)) {
+            /* The guard's pass at the lead's row: its dark reference, the light one a picture to the right. */
+            CameraConstants at;
+            memcpy(at, data, sizeof at);
+            at[12] = 0;
+            at[13] = (float)f->leadRow;
+            at[14] = (float)f->width;
+            if (!draw_pass(c, r, c->guardPipeline, c->leadImage.view, VK_IMAGE_LAYOUT_GENERAL, 0, 0,
+                    (float)f->width, (float)f->height, bound, at)) return 0;
+            c->lead = f->lead;
+            camera_photographed(&c->photos, c->newest, CAMERA_LEAD_SLOT, f->gameFrame, f->gameFrame);
         }
     }
     Image *destination = clean ? clean : &c->foreground;
@@ -564,6 +603,112 @@ static void select_captured_map(Camera *c, VkCommandBuffer cb, const CameraFrame
     if (f->hasSky) c->captured[c->currentMap].sky = f->hasSky;
 }
 
+/* ---- The world cache (async-camera.cpp's prepareCache and storeInCache) ---- */
+#define CACHE_SCREENS 3
+#define CACHE_BLOCK 32
+
+static void new_cache_epoch(Camera *c, VkCommandBuffer cb, float density)
+{
+    c->cacheDensity = density;
+    c->cacheEpoch = c->cacheEpoch % 255 + 1;
+    if (c->cacheEpoch == 1) {
+        /* Every epoch was used: empty the stamps for real. */
+        VkClearColorValue zero = { { 0 } };
+        VkImageSubresourceRange whole = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+        c->vk.vkCmdClearColorImage(cb, c->cacheStamp.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &whole);
+        barrier(c, cb);
+    }
+}
+
+static int prepare_cache(Camera *c, VkCommandBuffer cb, const CameraFrame *f, int contentChanged)
+{
+    if (!f->cache || f->width < 2 || f->height < 2) {
+        if (c->cacheW) {
+            c->vk.vkQueueWaitIdle(c->queue);
+            destroy_image(c, &c->cacheImage);
+            destroy_image(c, &c->cacheStamp);
+            c->cacheW = c->cacheH = 0;
+        }
+        return 0;
+    }
+    /* Past 1080 lines' pixels the cache keeps their number (112 MB) at a lower density. */
+    float scale = fminf(1.f, sqrtf(1920.f * 1080 / ((float)f->width * f->height)));
+    int w = ((int)(CACHE_SCREENS * f->width * scale) + CACHE_BLOCK - 1) / CACHE_BLOCK * CACHE_BLOCK;
+    int h = ((int)(CACHE_SCREENS * f->height * scale) + CACHE_BLOCK - 1) / CACHE_BLOCK * CACHE_BLOCK;
+    float density = f->height * scale / (2 * f->camera.size);
+    if (w != c->cacheW || h != c->cacheH) {
+        if (c->cacheW) c->vk.vkQueueWaitIdle(c->queue);
+        c->cacheW = c->cacheH = 0;
+        if (!make_image(c, cb, &c->cacheImage, (uint32_t)w, (uint32_t)h, 0) ||
+            !make_image_format(c, cb, &c->cacheStamp, (uint32_t)w, (uint32_t)h, 0, VK_FORMAT_R16_UINT)) {
+            destroy_image(c, &c->cacheImage);
+            destroy_image(c, &c->cacheStamp);
+            return 0;
+        }
+        c->cacheW = w;
+        c->cacheH = h;
+        c->cacheEpoch = 0; /* the next epoch clears */
+        new_cache_epoch(c, cb, density);
+    }
+    else if (contentChanged || density > 1.25f * c->cacheDensity || c->cacheDensity > 1.25f * density)
+        new_cache_epoch(c, cb, density);
+    return 1;
+}
+
+static float wrap_in(float v, int size) { return v - size * floorf(v / size); }
+
+/* A picture of the world at `pose` into the cache, in the up to four pieces the wrap cuts it into. */
+static int store_in_cache(Camera *c, Recording *r, const Image *picture, CameraPose pose, float aspect)
+{
+    if (!c->cacheW || !picture || !picture->view || !pose.size) return 1;
+    float u0 = (pose.x - pose.size * aspect) * c->cacheDensity, v0 = -(pose.y + pose.size) * c->cacheDensity;
+    float uw = 2 * pose.size * aspect * c->cacheDensity, vh = 2 * pose.size * c->cacheDensity;
+    if (uw >= c->cacheW || vh >= c->cacheH) return 1;
+    CameraConstants data = { 0 };
+    data[40] = u0; data[41] = v0; data[42] = uw; data[43] = vh;
+    data[44] = (float)c->cacheW; data[45] = (float)c->cacheH; data[46] = (float)c->cacheEpoch;
+    VkDescriptorSet set;
+    VkDescriptorSetAllocateInfo alloc = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, r->pool, 1, &c->setLayout };
+    if (!OK(c->vk.vkAllocateDescriptorSets(c->device, &alloc, &set))) return fail(c);
+    VkDescriptorImageInfo images[10];
+    VkWriteDescriptorSet writes[10];
+    for (int i = 0; i < 10; i++) {
+        const Image *image = i == 2 ? picture : i == 9 ? &c->dummyStamp : &c->dummy;
+        images[i] = (VkDescriptorImageInfo) { i == 6 || i == 8 ? c->repeatSampler : i == 9 ? c->nearestSampler : c->sampler, image->view, VK_IMAGE_LAYOUT_GENERAL };
+        writes[i] = (VkWriteDescriptorSet) { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, set, (uint32_t)i, 0, 1,
+            VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, &images[i], NULL, NULL };
+    }
+    c->vk.vkUpdateDescriptorSets(c->device, 10, writes, 0, NULL);
+    VkRenderingAttachmentInfo colors[2] = {
+        { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, NULL, c->cacheImage.view, VK_IMAGE_LAYOUT_GENERAL, 0, VK_NULL_HANDLE,
+          VK_IMAGE_LAYOUT_UNDEFINED, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, { { { 0 } } } },
+        { VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO, NULL, c->cacheStamp.view, VK_IMAGE_LAYOUT_GENERAL, 0, VK_NULL_HANDLE,
+          VK_IMAGE_LAYOUT_UNDEFINED, VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE, { { { 0 } } } },
+    };
+    VkRect2D all = { { 0, 0 }, { (uint32_t)c->cacheW, (uint32_t)c->cacheH } };
+    VkRenderingInfo rendering = { VK_STRUCTURE_TYPE_RENDERING_INFO, NULL, 0, all, 1, 0, 2, colors, NULL, NULL };
+    VkViewport viewport = { 0, 0, (float)c->cacheW, (float)c->cacheH, 0, 1 };
+    c->vk.vkCmdBeginRendering(r->cb, &rendering);
+    c->vk.vkCmdBindPipeline(r->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, c->storePipeline);
+    c->vk.vkCmdBindDescriptorSets(r->cb, VK_PIPELINE_BIND_POINT_GRAPHICS, c->layout, 0, 1, &set, 0, NULL);
+    c->vk.vkCmdPushConstants(r->cb, c->layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(CameraConstants), data);
+    c->vk.vkCmdSetViewport(r->cb, 0, 1, &viewport);
+    float a = wrap_in(u0, c->cacheW), b = wrap_in(v0, c->cacheH);
+    float xs[2][2] = { { a, fminf(a + uw, (float)c->cacheW) }, { 0, a + uw - c->cacheW } };
+    float ys[2][2] = { { b, fminf(b + vh, (float)c->cacheH) }, { 0, b + vh - c->cacheH } };
+    for (int i = 0; i < 2; i++)
+        for (int j = 0; j < 2; j++) {
+            if (xs[i][1] <= xs[i][0] || ys[j][1] <= ys[j][0]) continue;
+            int32_t left = (int32_t)floorf(xs[i][0]), top = (int32_t)floorf(ys[j][0]);
+            VkRect2D piece = { { left, top }, { (uint32_t)ceilf(xs[i][1]) - (uint32_t)left, (uint32_t)ceilf(ys[j][1]) - (uint32_t)top } };
+            c->vk.vkCmdSetScissor(r->cb, 0, 1, &piece);
+            c->vk.vkCmdDraw(r->cb, 3, 1, 0, 0);
+        }
+    c->vk.vkCmdEndRendering(r->cb);
+    barrier(c, r->cb);
+    return 1;
+}
+
 /* The view's jump as a game frame replaces the trajectory, while it moves (camera_motion). */
 static void count_snap(Camera *c, const CameraFrame *next, double now)
 {
@@ -590,6 +735,9 @@ static int publish(Camera *c, const CameraFrame *next)
             !make_image(c, cb, &c->key, 2, 1, 0)) return 0;
         c->guard = (CameraPose) { 0 };
         destroy_image(c, &c->guardImage);
+        c->lead = (CameraPose) { 0 };
+        c->photos.frames[CAMERA_LEAD_SLOT] = 0;
+        destroy_image(c, &c->leadImage);
         destroy_image(c, &c->detail[0]);
         destroy_image(c, &c->detail[1]);
         c->cachedSky = 0;
@@ -601,6 +749,8 @@ static int publish(Camera *c, const CameraFrame *next)
     double now = seconds();
     if (contentChanged) {
         c->guard = (CameraPose) { 0 };
+        c->lead = (CameraPose) { 0 };
+        c->photos.frames[CAMERA_LEAD_SLOT] = 0;
         c->cachedSky = 0;
         c->cleanFrame.camera = (CameraPose) { 0 };
     }
@@ -633,6 +783,13 @@ static int publish(Camera *c, const CameraFrame *next)
     barrier(c, cb);
     /* Only this handover owns the shared image: resolve its references here. */
     if (!resolve_foreground(c, r, next, NULL) || !prepare_clean_history(c, r, next)) return 0;
+    /* The cache takes the lead drawn with this frame, then the frame itself over it. */
+    if (prepare_cache(c, cb, next, contentChanged || c->first || c->frame.hasSky != next->hasSky)) {
+        float frameAspect = (float)next->width / next->height;
+        if (next->newLead && c->lead.size && c->photos.frames[CAMERA_LEAD_SLOT] == (unsigned)next->gameFrame &&
+            !store_in_cache(c, r, &c->leadImage, c->lead, frameAspect)) return 0;
+        if (!store_in_cache(c, r, history_image(c, next), next->camera, frameAspect)) return 0;
+    }
     int cleanSample = next->historyReady && next->cleanHeight > 0 && history_image(c, next);
     if (cleanSample && !remember_detail(c, cb, next)) return 0;
     int replaceTerrain = !next->overlay && c->pendingTerrain.pending;
@@ -869,8 +1026,8 @@ static int draw(Camera *c)
         VkCommandBuffer cb = r->cb;
         CameraPose photos[3];
         const Image *photoImages[3];
-        const Image *candidates[3] = { &c->detail[0], &c->detail[1], &c->guardImage };
-        const CameraPose poses[3] = { c->detailPose[0], c->detailPose[1], c->guard };
+        const Image *candidates[4] = { &c->detail[0], &c->detail[1], &c->guardImage, &c->leadImage };
+        const CameraPose poses[4] = { c->detailPose[0], c->detailPose[1], c->guard, c->lead };
         for (int i = 0; i < 3; i++) {
             int which = c->photos.order[i];
             photos[i] = candidates[which]->view ? poses[which] : (CameraPose) { 0 };
@@ -879,6 +1036,14 @@ static int draw(Camera *c)
         CameraConstants cb40;
         camera_display_constants(&c->frame, next, dx, dy, photos, atlas(c, &c->frame)->view != VK_NULL_HANDLE, c->cachedSky,
             c->warning.view != VK_NULL_HANDLE, cb40);
+        /* The cache's world pixels from the screen's; the seam 45 pixels wide at 1080 lines. */
+        cb40[40] = (next.x - next.size * aspect) * c->cacheDensity;
+        cb40[41] = -(next.y + next.size) * c->cacheDensity;
+        cb40[42] = cb40[43] = 2 * next.size / c->frame.height * c->cacheDensity;
+        cb40[44] = (float)c->cacheW;
+        cb40[45] = (float)c->cacheH;
+        cb40[46] = (float)c->cacheEpoch;
+        cb40[47] = 45.f * c->frame.height / 1080;
         const Image *bound[8] = { &c->texture, atlas(c, &c->frame), photoImages[0], photoImages[1], &c->foreground, NULL, &c->warning, photoImages[2] };
         Image target = { c->images[index], VK_NULL_HANDLE, c->views[index], c->extent.width, c->extent.height };
         transition(c, cb, target.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_QUEUE_FAMILY_IGNORED, VK_QUEUE_FAMILY_IGNORED);
@@ -963,7 +1128,7 @@ static VkShaderModule module(Camera *c, const uint32_t *code, size_t size)
     return m;
 }
 
-static VkPipeline pipeline(Camera *c, VkShaderModule fragment, VkFormat format)
+static VkPipeline pipeline_to(Camera *c, VkShaderModule fragment, const VkFormat *formats, uint32_t count)
 {
     VkPipelineShaderStageCreateInfo stages[2] = {
         { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0, VK_SHADER_STAGE_VERTEX_BIT, c->vertex, "main", NULL },
@@ -978,19 +1143,24 @@ static VkPipeline pipeline(Camera *c, VkShaderModule fragment, VkFormat format)
     raster.lineWidth = 1;
     VkPipelineMultisampleStateCreateInfo multisample = { VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO };
     multisample.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineColorBlendAttachmentState attachment = { 0 };
-    attachment.colorWriteMask = 0xF;
+    VkPipelineColorBlendAttachmentState attachments[2] = { { 0 }, { 0 } };
+    attachments[0].colorWriteMask = attachments[1].colorWriteMask = 0xF;
     VkPipelineColorBlendStateCreateInfo blend = { VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO };
-    blend.attachmentCount = 1;
-    blend.pAttachments = &attachment;
+    blend.attachmentCount = count;
+    blend.pAttachments = attachments;
     VkDynamicState states[2] = { VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR };
     VkPipelineDynamicStateCreateInfo dynamic = { VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, NULL, 0, 2, states };
-    VkPipelineRenderingCreateInfo rendering = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, NULL, 0, 1, &format, VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED };
+    VkPipelineRenderingCreateInfo rendering = { VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, NULL, 0, count, formats, VK_FORMAT_UNDEFINED, VK_FORMAT_UNDEFINED };
     VkGraphicsPipelineCreateInfo info = { VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &rendering, 0, 2, stages, &input, &assembly, NULL,
         &viewport, &raster, &multisample, NULL, &blend, &dynamic, c->layout, VK_NULL_HANDLE, 0, VK_NULL_HANDLE, -1 };
     VkPipeline p = VK_NULL_HANDLE;
     c->vk.vkCreateGraphicsPipelines(c->device, VK_NULL_HANDLE, 1, &info, NULL, &p);
     return p;
+}
+
+static VkPipeline pipeline(Camera *c, VkShaderModule fragment, VkFormat format)
+{
+    return pipeline_to(c, fragment, &format, 1);
 }
 
 static int make_display_pipeline(Camera *c, VkFormat format)
@@ -1004,7 +1174,7 @@ static int make_recording(Camera *c, Recording *r)
 {
     VkCommandBufferAllocateInfo alloc = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, c->pool, VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1 };
     VkFenceCreateInfo fence = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, NULL, 0 };
-    VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 8 * SETS_PER_POOL };
+    VkDescriptorPoolSize size = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 10 * SETS_PER_POOL };
     VkDescriptorPoolCreateInfo pool = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, NULL, 0, SETS_PER_POOL, 1, &size };
     return OK(c->vk.vkAllocateCommandBuffers(c->device, &alloc, &r->cb)) && OK(c->vk.vkCreateFence(c->device, &fence, NULL, &r->fence)) &&
         OK(c->vk.vkCreateDescriptorPool(c->device, &pool, NULL, &r->pool));
@@ -1035,8 +1205,9 @@ static void destroy(Camera *c)
         Vk *v = &c->vk;
         v->vkDeviceWaitIdle(c->device);
         destroy_swapchain(c);
-        Image *images[] = { &c->shared, &c->dummy, &c->texture, &c->foreground, &c->key, &c->cleanForeground, &c->guardImage, &c->warning,
-            &c->terrainAtlas, &c->detail[0], &c->detail[1], &c->captured[0].image, &c->captured[1].image, &c->pendingTerrain.image, &c->pendingWarning.image };
+        Image *images[] = { &c->shared, &c->dummy, &c->texture, &c->foreground, &c->key, &c->cleanForeground, &c->guardImage, &c->leadImage, &c->warning,
+            &c->terrainAtlas, &c->detail[0], &c->detail[1], &c->captured[0].image, &c->captured[1].image, &c->pendingTerrain.image, &c->pendingWarning.image,
+            &c->dummyStamp, &c->cacheImage, &c->cacheStamp };
         for (size_t i = 0; i < sizeof images / sizeof *images; i++) destroy_image(c, images[i]);
         free_buffer(c, &c->pendingTerrain.staging, &c->pendingTerrain.stagingMemory);
         free_buffer(c, &c->pendingWarning.staging, &c->pendingWarning.stagingMemory);
@@ -1047,14 +1218,15 @@ static void destroy(Camera *c)
             if (recordings[i]->pool) v->vkDestroyDescriptorPool(c->device, recordings[i]->pool, NULL);
         }
         for (int i = 0; i < SLOTS; i++) if (c->acquired[i]) v->vkDestroySemaphore(c->device, c->acquired[i], NULL);
-        VkPipeline pipelines[] = { c->calibrate, c->separate, c->history, c->guardPipeline, c->atlasPipeline, c->display };
-        for (size_t i = 0; i < 6; i++) if (pipelines[i]) v->vkDestroyPipeline(c->device, pipelines[i], NULL);
-        VkShaderModule modules[] = { c->vertex, c->calibrateModule, c->separateModule, c->historyModule, c->guardModule, c->atlasModule, c->pixelModule };
-        for (size_t i = 0; i < 7; i++) if (modules[i]) v->vkDestroyShaderModule(c->device, modules[i], NULL);
+        VkPipeline pipelines[] = { c->calibrate, c->separate, c->history, c->guardPipeline, c->atlasPipeline, c->display, c->storePipeline };
+        for (size_t i = 0; i < 7; i++) if (pipelines[i]) v->vkDestroyPipeline(c->device, pipelines[i], NULL);
+        VkShaderModule modules[] = { c->vertex, c->calibrateModule, c->separateModule, c->historyModule, c->guardModule, c->atlasModule, c->pixelModule, c->storeModule };
+        for (size_t i = 0; i < 8; i++) if (modules[i]) v->vkDestroyShaderModule(c->device, modules[i], NULL);
         if (c->layout) v->vkDestroyPipelineLayout(c->device, c->layout, NULL);
         if (c->setLayout) v->vkDestroyDescriptorSetLayout(c->device, c->setLayout, NULL);
         if (c->sampler) v->vkDestroySampler(c->device, c->sampler, NULL);
         if (c->repeatSampler) v->vkDestroySampler(c->device, c->repeatSampler, NULL);
+        if (c->nearestSampler) v->vkDestroySampler(c->device, c->nearestSampler, NULL);
         if (c->pool) v->vkDestroyCommandPool(c->device, c->pool, NULL);
         v->vkDestroyDevice(c->device, NULL);
     }
@@ -1121,13 +1293,16 @@ static int init(Camera *c, const CameraStartInfo *info)
         VK_FALSE, VK_COMPARE_OP_NEVER, 0, VK_LOD_CLAMP_NONE, VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK, VK_FALSE };
     VkSamplerCreateInfo repeat = sampler;
     repeat.addressModeU = repeat.addressModeV = VK_SAMPLER_ADDRESS_MODE_REPEAT;
-    VkDescriptorSetLayoutBinding bindings[8];
-    for (uint32_t i = 0; i < 8; i++)
+    VkSamplerCreateInfo nearest = sampler;
+    nearest.magFilter = nearest.minFilter = VK_FILTER_NEAREST;
+    VkDescriptorSetLayoutBinding bindings[10];
+    for (uint32_t i = 0; i < 10; i++)
         bindings[i] = (VkDescriptorSetLayoutBinding) { i, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, NULL };
-    VkDescriptorSetLayoutCreateInfo set = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, NULL, 0, 8, bindings };
+    VkDescriptorSetLayoutCreateInfo set = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, NULL, 0, 10, bindings };
     VkPushConstantRange range = { VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(CameraConstants) };
     if (!OK(c->vk.vkCreateCommandPool(c->device, &pool, NULL, &c->pool)) || !OK(c->vk.vkCreateSampler(c->device, &sampler, NULL, &c->sampler)) ||
         !OK(c->vk.vkCreateSampler(c->device, &repeat, NULL, &c->repeatSampler)) ||
+        !OK(c->vk.vkCreateSampler(c->device, &nearest, NULL, &c->nearestSampler)) ||
         !OK(c->vk.vkCreateDescriptorSetLayout(c->device, &set, NULL, &c->setLayout))) { snprintf(why, sizeof why, "the device's objects"); return 0; }
     VkPipelineLayoutCreateInfo layout = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, NULL, 0, 1, &c->setLayout, 1, &range };
     if (!OK(c->vk.vkCreatePipelineLayout(c->device, &layout, NULL, &c->layout))) { snprintf(why, sizeof why, "the pipeline layout"); return 0; }
@@ -1138,7 +1313,10 @@ static int init(Camera *c, const CameraStartInfo *info)
     c->guardModule = module(c, cameraGuard, sizeof cameraGuard);
     c->atlasModule = module(c, cameraAtlas, sizeof cameraAtlas);
     c->pixelModule = module(c, cameraPixel, sizeof cameraPixel);
+    c->storeModule = module(c, cameraStore, sizeof cameraStore);
+    VkFormat cacheFormats[2] = { FORMAT, VK_FORMAT_R16_UINT };
     if (!c->vertex || !c->calibrateModule || !c->separateModule || !c->historyModule || !c->guardModule || !c->atlasModule || !c->pixelModule ||
+        !c->storeModule || !(c->storePipeline = pipeline_to(c, c->storeModule, cacheFormats, 2)) ||
         !(c->calibrate = pipeline(c, c->calibrateModule, FORMAT)) || !(c->separate = pipeline(c, c->separateModule, FORMAT)) ||
         !(c->history = pipeline(c, c->historyModule, FORMAT)) || !(c->guardPipeline = pipeline(c, c->guardModule, FORMAT)) ||
         !(c->atlasPipeline = pipeline(c, c->atlasModule, FORMAT))) { snprintf(why, sizeof why, "the shaders"); return 0; }
@@ -1147,10 +1325,12 @@ static int init(Camera *c, const CameraStartInfo *info)
     for (int i = 0; i < SLOTS; i++)
         if (!OK(c->vk.vkCreateSemaphore(c->device, &semaphore, NULL, &c->acquired[i]))) { snprintf(why, sizeof why, "semaphores"); return 0; }
     /* The 1x1 picture bound where async-camera.cpp binds none. */
-    if (!begin_recording(c, &c->handover) || !make_image(c, c->handover.cb, &c->dummy, 1, 1, 0)) { snprintf(why, sizeof why, "an image"); return 0; }
+    if (!begin_recording(c, &c->handover) || !make_image(c, c->handover.cb, &c->dummy, 1, 1, 0) ||
+        !make_image_format(c, c->handover.cb, &c->dummyStamp, 1, 1, 0, VK_FORMAT_R16_UINT)) { snprintf(why, sizeof why, "an image"); return 0; }
     VkClearColorValue none = { { 0 } };
     VkImageSubresourceRange whole = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     c->vk.vkCmdClearColorImage(c->handover.cb, c->dummy.image, VK_IMAGE_LAYOUT_GENERAL, &none, 1, &whole);
+    c->vk.vkCmdClearColorImage(c->handover.cb, c->dummyStamp.image, VK_IMAGE_LAYOUT_GENERAL, &none, 1, &whole);
     VkSubmitInfo submit = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 0, NULL, NULL, 1, &c->handover.cb, 0, NULL };
     if (!OK(c->vk.vkEndCommandBuffer(c->handover.cb)) || !OK(c->vk.vkQueueSubmit(c->queue, 1, &submit, c->handover.fence))) { snprintf(why, sizeof why, "the first submission"); return 0; }
     c->handover.submitted = 1;
@@ -1176,6 +1356,7 @@ EXPORT Camera *moono_camera_start(const CameraStartInfo *info)
     c->photos.order[0] = 0;
     c->photos.order[1] = 1;
     c->photos.order[2] = CAMERA_GUARD_SLOT;
+    c->photos.order[3] = CAMERA_LEAD_SLOT;
     if (!init(c, info)) { destroy(c); return NULL; }
     if (pthread_create(&c->thread, NULL, run, c)) { snprintf(why, sizeof why, "no thread"); destroy(c); return NULL; }
     c->threadStarted = 1;

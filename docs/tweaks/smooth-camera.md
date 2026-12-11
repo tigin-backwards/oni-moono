@@ -29,11 +29,43 @@ The HUD (the overlay canvases) is drawn into a separate layer each game frame an
 moved world unmoved. On Windows the hover card is a third layer that follows the pointer.
 
 Where the moved view shows parts of the world the last frame did not draw, the presenter uses, in
-this order: a wider half-resolution view drawn around the camera on recent frames, a photograph
-of the whole colony (up to 16 megapixels, 6,144 pixels on its long side) and, when there is
-none, a map built from the views the game drew. Each map takes 16 MB of GPU memory, made on first
-use; up to two are kept for the current world, so going back to a recent overlay shows its colors
-at once. Overlay colors are prepared a little beyond the screen during a pan.
+this order:
+
+1. The world cache: a wrap-around picture three screens wide and high around the camera, in
+   world space at the game frames' pixel density. Each game frame (and the margin, below) is
+   written into it on the display thread, so ground the view panned over recently shows at full
+   resolution again. Animations there can be a frame or more behind. A new world, overlay or
+   sky, a window size change or a zoom by more than a quarter empties it. Above 1080 lines it
+   keeps 1080 lines' pixel count at a lower density, so it takes at most 112 MB of GPU memory
+   (50 MB at 1280x720).
+2. A wider half-resolution view drawn around the camera on recent frames.
+3. A photograph of the whole colony (up to 16 megapixels, 6,144 pixels on its long side) and,
+   when there is none, a map built from the views the game drew. Each map takes 16 MB of GPU
+   memory, made on first use; up to two are kept for the current world, so going back to a
+   recent overlay shows its colors at once. Overlay colors are prepared a little beyond the
+   screen during a pan.
+
+Where the game frame or the cache meets the fill of 2 and 3, the two blend over 45 pixels at
+1080 lines (scaled with the window's height), so the fill's lower resolution shows no hard edge.
+
+The Smooth camera margin row (`--smooth-camera-margin off|normal|wide`, off by default) also
+draws the world each game frame over a view 1.2 (normal) or 1.4 (wide) times the screen's,
+shifted toward the motion, at the screen's resolution (so about 83% and 71% of its density:
+ONI's render targets are screen-sized). It goes into the cache, ahead of where a pan goes next.
+Measured on Windows (RTX 3090, 1280x720, the `ac-fast-pan` flights at a 15 and a 30 fps cap,
+the share of each moved picture from real pixels, the game frame's or the cache's):
+
+| | Real pixels, 15 fps | Real pixels, 30 fps | Game frame's render | Game frame's GPU time |
+|---|---|---|---|---|
+| Neither | 92.3% | 92.1% | 3.1 ms | 9.4 ms |
+| Cache (default) | 96.3% | 97.1% | 3.2 ms | 9.6 ms |
+| Cache and normal margin | 98.7% | 99.0% | 3.8 ms | 10.5 ms |
+
+The cache costs nothing on the game's thread; its passes run on the display thread. The margin
+takes about 0.7 to 1 ms of each game frame's render time (wide: 1.3 ms) and 40 MB at 1280x720
+(90 MB at 1920x1080): its two pictures in the game, their copies for the presenter's buffers,
+the handover image's row and the display thread's own copy. `--smooth-camera-cache off` turns
+the cache off, for comparisons.
 
 The sky (stars, the shattered planet, orbiting objects) stays in screen space and the world moves
 over it. To separate the two, the world camera's frame is drawn a second time against a light

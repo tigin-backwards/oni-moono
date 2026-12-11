@@ -39,6 +39,21 @@ namespace OniMoono.Engine.Rendering
         public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
         public sealed record Overview(byte[] Pixels, int Width, int Height, float SkyBottom);
         public static Func<RenderTexture, float, bool> DrawSky;
+        /// DrawSky with the cameras centered on (x, y) (the lead).
+        public static Func<RenderTexture, float, float, float, bool> DrawLead;
+        /// The lead the game prepared this frame's geometry for: center and scale, or zero.
+        public static Func<UnityEngine.Vector3> PreparedLead;
+        /// The lead's scale (the Smooth camera margin; 0: off): how much wider than the screen the
+        /// world is drawn again each frame the camera moves, toward where it goes.
+        public static float LeadScale;
+        public const float NormalLead = 1.2f, WideLead = 1.4f;
+        /// Whether the display thread keeps a world cache of the game frames (storeCache in the
+        /// native display), which fills the view's edges with pixels the game drew before.
+        public static bool WorldCache;
+        public static RenderTexture LeadDark, LeadLight;
+        /// The lead drawn this frame: its pose (the screen's aspect) and the frame.
+        public readonly record struct LeadCapture(Pose Camera, int Frame);
+        public static LeadCapture Lead { get; private set; }
         public static Func<RenderTexture[]> OverlayTargets;
         public static Func<bool> OverlayHistoryReady;
         public static Func<float, float> PreparedGuardScale;
@@ -128,11 +143,17 @@ namespace OniMoono.Engine.Rendering
                 if (GuardDark) { UnityEngine.Object.Destroy(GuardDark); GuardDark = null; }
                 if (GuardLight) { UnityEngine.Object.Destroy(GuardLight); GuardLight = null; }
                 if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
+                if (LeadDark) { UnityEngine.Object.Destroy(LeadDark); LeadDark = null; }
+                if (LeadLight) { UnityEngine.Object.Destroy(LeadLight); LeadLight = null; }
                 Guard = default;
+                Lead = default;
                 return;
             }
             int width = Screen.width, height = Screen.height;
-            if (width <= 0 || height <= 0 || !SkyVisible(scene)) return;
+            if (width <= 0 || height <= 0) return;
+            // Underground too: the lead needs no sky.
+            CaptureLead(width, height);
+            if (!SkyVisible(scene)) return;
             if (!SkyLayer || SkyLayer.width != width || SkyLayer.height != height)
             {
                 if (SkyLayer) UnityEngine.Object.Destroy(SkyLayer);
@@ -186,6 +207,36 @@ namespace OniMoono.Engine.Rendering
             guardSource = scene.Camera;
             Guard = new(guardSource with { Size = guardSource.Size * scale }, ++guardSequence, Time.frameCount);
             return true;
+        }
+
+        // The lead: the world at screen resolution over a view LeadScale times the screen's, shifted
+        // toward the motion, against the two backdrops (as the guard without an overlay).
+        static void CaptureLead(int width, int height)
+        {
+            Lead = default;
+            var lead = LeadScale > 1 && !OverlayActive && DrawLead != null ? PreparedLead?.Invoke() ?? default : default;
+            if (lead.z <= 1)
+            {
+                if (LeadScale <= 1 && LeadDark) { UnityEngine.Object.Destroy(LeadDark); UnityEngine.Object.Destroy(LeadLight); LeadDark = LeadLight = null; }
+                return;
+            }
+            if (!LeadDark || LeadDark.width != width || LeadDark.height != height)
+            {
+                if (LeadDark) UnityEngine.Object.Destroy(LeadDark);
+                if (LeadLight) UnityEngine.Object.Destroy(LeadLight);
+                LeadDark = ColorReference(width, height);
+                LeadLight = ColorReference(width, height);
+            }
+            try
+            {
+                GuardDarkBackdrop = true;
+                if (!DrawLead(LeadDark, lead.z, lead.x, lead.y)) return;
+                GuardDarkBackdrop = false;
+                WhiteBackdrop = true;
+                if (!DrawLead(LeadLight, lead.z, lead.x, lead.y)) return;
+                Lead = new(new Pose(lead.x, lead.y, scene.Camera.Size * lead.z), Time.frameCount);
+            }
+            finally { GuardDarkBackdrop = WhiteBackdrop = false; }
         }
 
         static bool DrawReference(RenderTexture target, float scale, bool overlay)

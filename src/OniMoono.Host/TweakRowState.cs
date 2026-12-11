@@ -22,6 +22,8 @@ namespace OniMoono.Host
                 GameTweakNames.RendererRow => Choice(row, effective.Renderer, effective.RendererSource == OptionSource.CommandLine, file.Renderer, EffectiveOptions.DefaultRenderer),
                 GameTweakNames.DxgiRow => (Flag(effective.Dxgi), effective.DxgiSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultDxgi)),
                 GameTweakNames.AsyncCameraRow => (Flag(effective.AsyncCamera), effective.AsyncCameraSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultAsyncCamera)),
+                GameTweakNames.SmoothCameraMarginRow => Choice(row, effective.SmoothCameraMargin, effective.SmoothCameraMarginSource == OptionSource.CommandLine,
+                    file.SmoothCameraMargin, EffectiveOptions.DefaultSmoothCameraMargin),
                 GameTweakNames.StallRepeatsRow => (Flag(effective.StallRepeats), effective.StallRepeatsSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultStallRepeats)),
                 GameTweakNames.UpdateCheckRow => (Flag(effective.UpdateCheck), false, Flag(EffectiveOptions.DefaultUpdateCheck)),
                 GameTweakNames.GcRow => Choice(row, effective.Gc, effective.GcSource == OptionSource.CommandLine, file.Gc, EffectiveOptions.DefaultGc),

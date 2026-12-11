@@ -68,6 +68,9 @@ namespace OniMoono.GameTweaks
         static Func<bool> separateBorder;
         static Func<bool, float> planGuard;
         static float guardMargin;
+        /// The lead's scale (AsyncCamera.LeadScale; 0: off): the world drawn again a little wider
+        /// than the screen, shifted toward where the camera goes, for the display thread.
+        public static Func<float> LeadScale;
         static System.Action<MaterialPropertyBlock, bool, bool> markOrbitalBatch;
         static readonly AccessTools.FieldRef<OrbitalObject, OrbitalData> orbitData =
             AccessTools.FieldRefAccess<OrbitalObject, OrbitalData>("orbitData");
@@ -433,26 +436,76 @@ namespace OniMoono.GameTweaks
             areaFrame = Time.frameCount;
             guardStages = 0;
             guardGeometry = false;
+            leadPrepared = false;
             guardRequested = planGuard(false);
-            if (guardRequested <= 0 || !CurrentOverlay(out bool colored)) return false;
-
             var c = CameraController.Instance;
+            if (c == null || c.baseCamera == null || !CurrentOverlay(out bool colored)) return false;
+
             var camera = c.baseCamera;
             float size = camera.orthographicSize;
             float aspect = (float)Math.Max(1, Screen.width / 2) / Math.Max(1, Screen.height / 2);
             var center = camera.transform.position;
-            if (colored) guardRequested = ColoredScale(center, size, aspect, guardRequested);
-            if (guardRequested < guardMargin) return false;
-            guardWorld = ClusterManager.Instance.activeWorldId;
+            int world = ClusterManager.Instance.activeWorldId;
+            bool lead = PlanLead(world, center, size, aspect, colored);
+            if (colored && guardRequested > 0) guardRequested = ColoredScale(center, size, aspect, guardRequested);
+            bool guard = guardRequested >= guardMargin;
+            if (!guard && !lead) return false;
+            guardWorld = world;
             guardOverlay = Overlay();
             c.GetWorldCamera(out guardOrigin, out guardWorldSize);
-            var bounds = AsyncCameraCells.ClipGuard(center.x, center.y, size, aspect,
-                guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y, guardRequested);
+            var bounds = guard ? AsyncCameraCells.ClipGuard(center.x, center.y, size, aspect,
+                guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y, guardRequested) : default;
+            if (lead)
+            {
+                var ahead = AsyncCameraCells.ClipGuard(leadCenter.x, leadCenter.y, size, aspect,
+                    guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y, leadScale);
+                bounds = guard ? (Math.Min(bounds.Left, ahead.Left), Math.Min(bounds.Bottom, ahead.Bottom),
+                    Math.Max(bounds.Right, ahead.Right), Math.Max(bounds.Top, ahead.Top)) : ahead;
+            }
             guardArea.SetExtents(bounds.Left, bounds.Bottom, bounds.Right, bounds.Top);
             if (guardOverlay != 0)
                 guardHighlights = AsyncCameraCells.HighlightCells(bounds, guardOrigin.x, guardOrigin.y, guardWorldSize.x, guardWorldSize.y);
             guardGeometry = true;
             return true;
+        }
+
+        static Vector3 lastCenter;
+        static float lastSize, leadScale;
+        static int lastWorld = -1;
+        static bool leadPrepared;
+        static Vector2 leadCenter;
+        static Vector3 leadFrom;
+
+        // The lead: while the camera moves (no colored overlay), the view `LeadScale` times the
+        // screen's, its center moved toward the camera's last step by half that step, as far as
+        // it still holds the whole screen. A step of the same size the next frame then stays on
+        // real pixels to its end when it is at most 2 (scale - 1) half-screens.
+        static bool PlanLead(int world, Vector3 center, float size, float aspect, bool colored)
+        {
+            float scale = LeadScale?.Invoke() ?? 0;
+            bool moved = lastWorld == world && (center.x != lastCenter.x || center.y != lastCenter.y || size != lastSize);
+            Vector3 step = center - lastCenter;
+            lastCenter = center;
+            lastSize = size;
+            lastWorld = world;
+            if (scale <= 1 || colored || !moved || size <= 0) return false;
+            float spareX = (scale - 1) * size * aspect, spareY = (scale - 1) * size;
+            leadCenter = new Vector2(center.x + Mathf.Clamp(step.x * .5f, -spareX, spareX), center.y + Mathf.Clamp(step.y * .5f, -spareY, spareY));
+            leadScale = scale;
+            leadFrom = center;
+            leadPrepared = true;
+            return true;
+        }
+
+        /// The lead this frame's geometry was prepared for: its center and scale, or zero (none,
+        /// or the camera moved after ONI submitted the geometry).
+        public static Vector3 PreparedLead()
+        {
+            if (!leadPrepared || areaFrame != Time.frameCount || guardOverlay != 0 || guardStages != GuardStage.Geometry ||
+                ClusterManager.Instance?.activeWorldId != guardWorld) return default;
+            var camera = CameraController.Instance?.baseCamera;
+            if (camera == null || camera.transform.position != leadFrom) return default;
+            return new Vector3(leadCenter.x, leadCenter.y, leadScale);
         }
 
         static GridArea WorldArea() => RenderArea(GuardStage.Ground);
@@ -639,6 +692,29 @@ namespace OniMoono.GameTweaks
             finally
             {
                 if (scale != 1) { world.orthographicSize = size; overlay.orthographicSize = overlaySize; }
+            }
+        }
+
+        /// DrawMapSky with the cameras centered on (x, y): the lead.
+        public static bool DrawMapLead(RenderTexture target, float scale, float x, float y)
+        {
+            var c = CameraController.Instance;
+            if (!Ready(c, out _) || c.overlayCamera == null) return false;
+            var a = c.baseCamera;
+            Camera[] cameras = [a, c.overlayCamera, c.overlayNoDepthCamera, c.simOverlayCamera];
+            var saved = new Vector3[cameras.Length];
+            for (int i = 0; i < cameras.Length; i++)
+            {
+                var camera = cameras[i];
+                if (!camera || (i > 0 && camera.transform.IsChildOf(a.transform))) { cameras[i] = null; continue; }
+                saved[i] = camera.transform.position;
+                camera.transform.position = new Vector3(x, y, saved[i].z);
+            }
+            try { return DrawMapSky(target, scale); }
+            finally
+            {
+                for (int i = 0; i < cameras.Length; i++)
+                    if (cameras[i]) cameras[i].transform.position = saved[i];
             }
         }
 

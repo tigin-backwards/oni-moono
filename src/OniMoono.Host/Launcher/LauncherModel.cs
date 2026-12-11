@@ -52,7 +52,8 @@ namespace OniMoono.Host.Launcher
             var o = C.Options;
             return EffectiveOptions.Resolve(GameTweakNames.All, GameTweakNames.ChangingBehaviour, o.GameTweaks, o.Splash, o.FrameStats, file, o.LogPaths, o.Gpu,
                 o.Renderer, o.Dxgi, GameTweakNames.OffByDefault, commandLineGc: o.Gc, commandLineStallRepeats: o.StallRepeats, commandLineAutoHdr: o.AutoHdr,
-                commandLineSandbox: o.Sandbox, commandLineLauncher: o.Launcher, commandLineAsyncCamera: o.AsyncCamera);
+                commandLineSandbox: o.Sandbox, commandLineLauncher: o.Launcher, commandLineAsyncCamera: o.AsyncCamera,
+                commandLineSmoothCameraMargin: o.SmoothCameraMargin);
         }
 
         /// Where the game records the tweaks it found unavailable, for the launcher.

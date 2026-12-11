@@ -23,6 +23,9 @@ typedef struct {
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
+    int newLead, leadRow;           /* the lead (AsyncCamera.LeadCapture): its two references at leadRow */
+    CameraPose lead;
+    int cache;                      /* keep a world cache of the frames (storeCache): 0 or 1 */
     unsigned char keysWithoutFocus; /* held keys the window's focus does not let go (the e2e driver's) */
     unsigned char cameraKeys;       /* CAMERA_KEYS_*: what held pan keys and the wheel do now (the sandbox's launcher) */
     unsigned short inputSequence;   /* key and wheel events the game took before this frame, mod 65536 */
@@ -50,6 +53,8 @@ typedef struct {
     double blockedMax;
     long long dxgiPresents, dxgiRefreshes, dxgiSkipped, dxgiFailed;
     long long latePictures, lateAfterHandover;
+    long long fillPictures;
+    double fillFrame, fillLead, fillWorst, fillReal, fillRealWorst;
 } CameraStats;
 
 static inline float camera_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -77,10 +82,13 @@ static inline int camera_past_history_anchor(CameraPose camera, CameraPose ancho
 
 /* The photographs' order, newest observation first (async-camera.cpp's photographed): slots 0
  * and 1 are the two detail views, 2 the guard. */
-enum { CAMERA_GUARD_SLOT = 2 };
+/* Four photographs (the two detailed views, the guard, the lead), the three youngest bound. On
+ * the same game frame the detailed view first (inside it the frame's own picture is drawn), then
+ * the guard, then the lead. One never taken counts as taken at frame 0. */
+enum { CAMERA_GUARD_SLOT = 2, CAMERA_LEAD_SLOT = 3 };
 typedef struct {
-    unsigned frames[3];
-    int order[3];
+    unsigned frames[4];
+    int order[4];
 } CameraPhotos;
 
 static inline void camera_photographed(CameraPhotos *p, int newest, int slot, int taken, int now)
@@ -89,7 +97,8 @@ static inline void camera_photographed(CameraPhotos *p, int newest, int slot, in
     p->order[0] = newest;
     p->order[1] = newest ^ 1;
     p->order[2] = CAMERA_GUARD_SLOT;
-    for (int i = 1; i < 3; ++i)
+    p->order[3] = CAMERA_LEAD_SLOT;
+    for (int i = 1; i < 4; ++i)
         for (int j = i; j > 0 && (unsigned)now - p->frames[p->order[j]] < (unsigned)now - p->frames[p->order[j - 1]]; --j) {
             int s = p->order[j];
             p->order[j] = p->order[j - 1];
@@ -111,17 +120,17 @@ static inline double camera_tick(double now, double lastTick, double period)
 
 static inline double camera_period(int hz) { return 1.0 / camera_clampi(hz, 24, 1000); }
 
-/* The display pass's constants (the HLSL cbuffer, 40 floats): `next` the pose shown, `delta`
+/* The display pass's constants (the HLSL cbuffer, 48 floats; the world cache's last 8 are the camera's own): `next` the pose shown, `delta`
  * the pointer's movement since the game frame in pixels, `photos` the photographs' poses in
  * the shader's order (size 0: none), `sky` the cached sky mode, `colony`: a colony picture is
  * bound, `warning`: the border artwork is. */
-typedef float CameraConstants[40];
+typedef float CameraConstants[48];
 static inline void camera_display_constants(const CameraFrame *f, CameraPose next, int dx, int dy,
     const CameraPose photos[3], int colony, int sky, int warning, CameraConstants cb)
 {
     float aspect = (float)f->width / f->height;
     float scale = next.size / f->camera.size, pixels = f->height / (2 * f->camera.size);
-    for (int i = 0; i < 40; i++) cb[i] = 0;
+    for (int i = 0; i < 48; i++) cb[i] = 0;
     cb[0] = (next.x - f->camera.x) * pixels + (1 - scale) * f->width * .5f;
     cb[1] = -(next.y - f->camera.y) * pixels + (1 - scale) * f->height * .5f;
     cb[2] = scale;
@@ -193,7 +202,7 @@ static inline void camera_count_present(CameraCounters *c, int moved)
 
 static inline CameraStats camera_take_stats(CameraCounters *c)
 {
-    CameraStats s = { c->presents, c->moved, c->movedInLongestGap, c->longestGap, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+    CameraStats s = { c->presents, c->moved, c->movedInLongestGap, c->longestGap, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     c->presents = c->moved = c->movedInLongestGap = 0;
     c->longestGap = 0;
     return s;

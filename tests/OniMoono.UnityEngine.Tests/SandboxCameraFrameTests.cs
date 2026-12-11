@@ -40,8 +40,20 @@ namespace OniMoono.Tests
             Assert.Null(SandboxCameraFrame.Problem(f, 0, 0, TextureWidth, TextureHeight));
         }
 
+        // The lead's row below the three others when the frame has no clean history.
+        static NativeAsyncCamera.Frame WithLead() => Good() with { CleanHeight = 0, NewLead = 1, LeadRow = 3 * Height, LeadX = 104, LeadY = 200, LeadSize = 14.4f };
+
+        [Fact]
+        public void ALeadInItsRowIsTaken() => Assert.Null(Problem(WithLead()));
+
         static readonly System.Collections.Generic.Dictionary<string, Func<NativeAsyncCamera.Frame, NativeAsyncCamera.Frame>> Changes = new()
         {
+            { "lead past the texture", f => WithLead() with { CleanHeight = Height, LeadRow = 4 * Height } },
+            { "lead over the history", f => WithLead() with { CleanHeight = Height } },
+            { "lead flag", f => f with { NewLead = 2 } },
+            { "cache flag", f => f with { Cache = 2 } },
+            { "NaN lead", f => WithLead() with { LeadX = float.NaN } },
+            { "empty lead", f => WithLead() with { LeadSize = 0 } },
             { "another size", f => f with { Width = Width + 1 } },
             { "past the texture", f => f with { CleanHeight = Height + 1 } },
             { "negative history", f => f with { CleanHeight = -1 } },

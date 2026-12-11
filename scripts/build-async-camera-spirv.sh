@@ -21,7 +21,7 @@ out=async-camera-spirv.h
     echo '#include <stdint.h>'
 } > "$out"
 for entry in VERTEX:vert:cameraVertex CALIBRATE:frag:cameraCalibrate SEPARATE:frag:cameraSeparate HISTORY:frag:cameraHistory \
-             GUARD:frag:cameraGuard ATLAS:frag:cameraAtlas PIXEL:frag:cameraPixel; do
+             GUARD:frag:cameraGuard ATLAS:frag:cameraAtlas STORE:frag:cameraStore PIXEL:frag:cameraPixel; do
     macro=${entry%%:*}; rest=${entry#*:}; stage=${rest%%:*}; name=${rest#*:}
     glslangValidator -V --target-env vulkan1.3 -S "$stage" -D"$macro" -o part.spv async-camera.glsl > log.txt || { cat log.txt; exit 1; }
     spirv-val --target-env vulkan1.3 part.spv

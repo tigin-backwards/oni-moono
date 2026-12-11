@@ -105,14 +105,16 @@ static void drag_and_history(void)
 
 static void photographs(void)
 {
-    CameraPhotos p = { { 0 }, { 0, 1, 2 } };
+    CameraPhotos p = { { 0 }, { 0, 1, 2, 3 } };
     camera_photographed(&p, 0, 0, 10, 10);
     camera_photographed(&p, 1, 1, 12, 12);
     CHECK(p.order[0] == 1 && p.order[1] == 0 && p.order[2] == CAMERA_GUARD_SLOT);
     camera_photographed(&p, 1, CAMERA_GUARD_SLOT, 13, 13); /* a newer guard goes first */
     CHECK(p.order[0] == CAMERA_GUARD_SLOT && p.order[1] == 1 && p.order[2] == 0);
     camera_photographed(&p, 1, CAMERA_GUARD_SLOT, 5, 14); /* an old guard sent again goes last */
-    CHECK(p.order[2] == CAMERA_GUARD_SLOT);
+    CHECK(p.order[2] == CAMERA_GUARD_SLOT && p.order[3] == CAMERA_LEAD_SLOT); /* behind it the lead never taken */
+    camera_photographed(&p, 0, CAMERA_LEAD_SLOT, 15, 15); /* the lead of the latest frame is bound first */
+    CHECK(p.order[0] == CAMERA_LEAD_SLOT && p.order[3] == CAMERA_GUARD_SLOT);
 }
 
 static void ticks(void)

@@ -24,6 +24,9 @@ namespace OniMoono.Desktop.Vulkan
         public VkImageResource Composed;
         public VkImageResource MapSky, MapWhite;
         public VkGuardLayers Guard;
+        /// The lead drawn with this frame (AsyncCamera.CaptureLead), against the two backdrops.
+        public VkImageResource LeadDark, LeadLight;
+        public AsyncCamera.LeadCapture Lead;
         public (UnityEngine.Vector4 Bounds, float Strength) Warning;
         public bool WorldAnnotations, HistoryReady;
         public VkImageResource CleanWorld, CleanReference;
@@ -393,7 +396,8 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         public void CaptureMap(CommandBuffer cb, VkFrames frames, AsyncCamera.Scene scene, int generation, int frame, bool worldAnnotations, UnityEngine.Vector3 mouse, AsyncCamera.Overview background, VkImageResource sky, VkImageResource white,
-            AsyncCamera.GuardCapture guard, VkImageResource guardDark, VkImageResource guardLight, VkImageResource guardSky, (UnityEngine.Vector4 Bounds, float Strength) warning, bool skyHasMaterial, bool historyReady)
+            AsyncCamera.GuardCapture guard, VkImageResource guardDark, VkImageResource guardLight, VkImageResource guardSky, (UnityEngine.Vector4 Bounds, float Strength) warning, bool skyHasMaterial, bool historyReady,
+            AsyncCamera.LeadCapture lead = default, VkImageResource leadDark = null, VkImageResource leadLight = null)
         {
             var b = buffers[current];
             if (b.Color == null || !b.DrawnThisFrame) return;
@@ -436,6 +440,13 @@ namespace OniMoono.Desktop.Vulkan
                     layers.Capture = guard;
                 }
                 b.Guard = layers;
+            }
+            b.Lead = default;
+            if (lead.Frame != 0 && leadDark != null && leadLight != null && leadDark.Width == b.Width && leadDark.Height == b.Height)
+            {
+                CopyLayer(ref b.LeadDark, leadDark, "colony lead dark reference");
+                CopyLayer(ref b.LeadLight, leadLight, "colony lead light reference");
+                b.Lead = lead;
             }
             void CopyLayer(ref VkImageResource dest, VkImageResource src, string name)
             {
@@ -1025,7 +1036,7 @@ namespace OniMoono.Desktop.Vulkan
                 }
             }
             swapInterval = interval;
-            int rows = 3 * height + (b is { HasCleanWorld: true, HasSky: true } ? NativeAsyncCamera.HistoryRows(height) : 0);
+            int rows = NativeAsyncCamera.Rows(height, b is { HasCleanWorld: true, HasSky: true }, AsyncCamera.LeadScale > 1);
             if (!nativeCamera.Prepare(2 * width, rows, waitIdle ??= () => vk.Queue.WaitIdle(), out string failed))
                 return EndNative(failed);
             var cb = BeginSlot(out int s);
@@ -1261,6 +1272,29 @@ namespace OniMoono.Desktop.Vulkan
                 }
                 snapshot.NewGuard = 1;
             }
+            int leadRow = NativeAsyncCamera.LeadRow(height, b is { HasCleanWorld: true, HasSky: true });
+            if (b.Lead.Frame != 0 && AsyncCamera.LeadScale > 1 && leadRow + height <= 16384 &&
+                b.LeadDark?.Width == width && b.LeadDark.Height == height && b.LeadLight?.Width == width)
+            {
+                // The render textures' row zero is the bottom of the picture.
+                region.SrcOffsets[0] = new VkOffset3D(0, height, 0);
+                region.SrcOffsets[1] = new VkOffset3D(width, 0, 1);
+                for (int i = 0; i < 2; i++)
+                {
+                    var image = i == 0 ? b.LeadDark : b.LeadLight;
+                    image.ForTransferRead(cb);
+                    region.DstOffsets[0] = new VkOffset3D(i * width, leadRow, 0);
+                    region.DstOffsets[1] = new VkOffset3D((i + 1) * width, leadRow + height, 1);
+                    cb.BlitImage(image.Image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal,
+                        new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Nearest);
+                }
+                snapshot.NewLead = 1;
+                snapshot.LeadRow = leadRow;
+                snapshot.LeadX = b.Lead.Camera.X;
+                snapshot.LeadY = b.Lead.Camera.Y;
+                snapshot.LeadSize = b.Lead.Camera.Size;
+            }
+            snapshot.Cache = AsyncCamera.WorldCache ? 1 : 0;
             if (b.HasPointer)
             {
                 var box = b.PointerArea;
@@ -1672,6 +1706,8 @@ namespace OniMoono.Desktop.Vulkan
                 b.MapWhite?.Destroy(vk);
                 b.CleanWorld?.Destroy(vk);
                 b.CleanReference?.Destroy(vk);
+                b.LeadDark?.Destroy(vk);
+                b.LeadLight?.Destroy(vk);
                 b.Depth?.Destroy(vk);
                 b.Color = b.Depth = null;
             }

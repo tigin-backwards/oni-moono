@@ -24,6 +24,11 @@ namespace OniMoono.Desktop.Vulkan
             public float BorderLeft, BorderBottom, BorderRight, BorderTop, BorderStrength;
             public int ReleaseSequence, WorldAnnotations, HistoryReady, CleanHeight;
             public int GameFrame, GuardFrame;
+            // The lead (AsyncCamera.LeadCapture) in this handover: its row in the image, its pose.
+            public int NewLead, LeadRow;
+            public float LeadX, LeadY, LeadSize;
+            // Keep a world cache of the game frames on the display thread (AsyncCamera.WorldCache): 0 or 1.
+            public int Cache;
             // Keys held that the window's focus does not let go (AsyncCamera.Scene.KeysWithoutFocus).
             public byte KeysWithoutFocus;
             // What held pan keys and the wheel do now (AsyncCamera.CameraKeys), and the key and
@@ -58,6 +63,9 @@ namespace OniMoono.Desktop.Vulkan
             public double BlockedMax;
             public long DxgiPresents, DxgiRefreshes, DxgiSkipped, DxgiFailed;
             public long LatePictures, LateAfterHandover;
+            public long FillPictures;
+            // FillReal: the share of a moved picture from real pixels, the game frame's or the world cache's.
+            public double FillFrame, FillLead, FillWorst, FillReal, FillRealWorst;
         }
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stats(IntPtr instance, out Stats stats);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_motion(IntPtr instance, out CameraMotionReport report);
@@ -66,6 +74,17 @@ namespace OniMoono.Desktop.Vulkan
         // Underground the ordinary sky slot is free. D3D11 limits either dimension to 16384
         // (and Vulkan's guaranteed limit is 4096; lavapipe and desktop GPUs take 16384).
         internal static int HistoryRows(int height) => Math.Clamp(16384 - 3 * height, 0, height);
+
+        /// The handover image's rows for a picture `height` high: the three rows, the clean history
+        /// strip when the frame carries one, then the lead's row when the lead is on and it fits.
+        internal static int Rows(int height, bool cleanSky, bool lead)
+        {
+            int rows = LeadRow(height, cleanSky);
+            return lead && rows + height <= 16384 ? rows + height : rows;
+        }
+
+        /// Where the lead's row starts (its dark reference on the left, its light one beside).
+        internal static int LeadRow(int height, bool cleanSky) => 3 * height + (cleanSky ? HistoryRows(height) : 0);
 
         public static IntPtr Start(IntPtr window, void* device, void* chain, IntPtr latencyWaitable)
         {

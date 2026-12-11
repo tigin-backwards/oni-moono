@@ -1,6 +1,6 @@
 // The Linux async camera's shaders (async_camera_linux.c): async-camera.hlsl, the Windows
 // display thread's, in GLSL for Vulkan. One file; each entry point is compiled with its macro
-// (VERTEX, CALIBRATE, SEPARATE, HISTORY, GUARD, ATLAS, PIXEL) by build-async-camera-spirv.sh
+// (VERTEX, CALIBRATE, SEPARATE, HISTORY, GUARD, ATLAS, STORE, PIXEL) by build-async-camera-spirv.sh
 // into async-camera-spirv.h. Keep the two in step: the math and the constants' layout are the
 // same, binding N is HLSL's register tN, and the constants are push constants.
 #version 450
@@ -17,6 +17,7 @@ layout(push_constant) uniform Frame {
     vec2 region;
     float borderStrength, originalWorld;
     vec4 borderRect, pointer, worldUV, firstUV, secondUV, pointerBounds, thirdUV;
+    vec4 cacheRect, cacheInfo;
 };
 layout(set = 0, binding = 0) uniform sampler2D snapshot;
 layout(set = 0, binding = 1) uniform sampler2D colony;
@@ -26,6 +27,8 @@ layout(set = 0, binding = 4) uniform sampler2D foreground;
 layout(set = 0, binding = 5) uniform sampler2D currentKey;
 layout(set = 0, binding = 6) uniform sampler2D warning; // repeating
 layout(set = 0, binding = 7) uniform sampler2D thirdPhoto;
+layout(set = 0, binding = 8) uniform sampler2D cache; // repeating
+layout(set = 0, binding = 9) uniform usampler2D cacheStamp;
 layout(location = 0) out vec4 result;
 
 vec4 load(sampler2D t, ivec2 at) { return texelFetch(t, at, 0); }
@@ -109,11 +112,13 @@ void main() {
 #endif
 
 #ifdef GUARD
+// The guard's (and the lead's) two references: the dark one from borderRect.xy, the light one
+// borderRect.zw further, the isolated sky (overlays, the guard) half a picture down.
 void main() {
-    ivec2 at = ivec2(region.xy) + ivec2(gl_FragCoord.xy);
+    ivec2 at = ivec2(borderRect.xy) + ivec2(gl_FragCoord.xy);
     ivec2 size = ivec2(region.xy * .5);
     vec3 a = load(snapshot, at).rgb;
-    vec4 reference = load(snapshot, at + ivec2(size.x, 0));
+    vec4 reference = load(snapshot, at + ivec2(borderRect.zw));
     if (pointer.w < 4.) { result = coverage(a, reference.rgb); return; }
     result = overlayCoverage(a, reference, load(snapshot, at + ivec2(0, size.y)));
 }
@@ -124,6 +129,27 @@ void main() {
     vec2 pos = (gl_FragCoord.xy - worldPixels.xy) * worldPixels.zw;
     pos.y = region.y - pos.y;
     result = textureLod(foreground, clamp(pos, vec2(.5), region.xy - .5) / region.xy, 0.);
+}
+#endif
+
+uint cacheKey(vec2 at) {
+    ivec2 wrap = ivec2(floor(at / cacheInfo.xy));
+    return uint(wrap.x & 15) | uint(wrap.y & 15) << 4 | (uint(cacheInfo.z) & 255u) << 8;
+}
+bool cached(vec2 at) {
+    ivec2 t = ivec2(at - cacheInfo.xy * floor(at / cacheInfo.xy));
+    return texelFetch(cacheStamp, t, 0).r == cacheKey(at);
+}
+
+#ifdef STORE
+layout(location = 1) out uint stamp;
+void main() {
+    vec2 p = gl_FragCoord.xy;
+    vec2 at = p + cacheInfo.xy * round((cacheRect.xy + cacheRect.zw * .5 - p) / cacheInfo.xy);
+    vec2 uv = (at - cacheRect.xy) / cacheRect.zw;
+    if (any(lessThan(uv, vec2(0.))) || any(greaterThanEqual(uv, vec2(1.)))) discard;
+    result = textureLod(firstPhoto, uv, 0.);
+    stamp = cacheKey(at);
 }
 #endif
 
@@ -150,6 +176,22 @@ void main() {
         world = vec4(world.rgb + (1. - world.a) * sky_.rgb, 1.); \
     } }
 
+// The fill under real pixels: the photographs, then the colony's.
+vec4 fill(vec2 p, vec2 c, float skyMode, out bool found) {
+    ivec2 screen = ivec2(p);
+    vec2 a = firstUV.xy + p * firstUV.zw;
+    vec2 b = secondUV.xy + p * secondUV.zw;
+    vec2 third = thirdUV.xy + p * thirdUV.zw;
+    vec4 world = vec4(0.);
+    found = true;
+    if (all(greaterThanEqual(a, vec2(0.))) && all(lessThanEqual(a, vec2(1.)))) SAMPLE_WORLD(firstPhoto, a, screen, skyMode, world)
+    else if (all(greaterThanEqual(b, vec2(0.))) && all(lessThanEqual(b, vec2(1.)))) SAMPLE_WORLD(secondPhoto, b, screen, skyMode, world)
+    else if (all(greaterThanEqual(third, vec2(0.))) && all(lessThanEqual(third, vec2(1.)))) SAMPLE_WORLD(thirdPhoto, third, screen, skyMode, world)
+    else if ((int(pointer.w) & 1) != 0 && all(greaterThanEqual(c, vec2(0.))) && all(lessThanEqual(c, vec2(1.)))) SAMPLE_WORLD(colony, c, screen, skyMode, world)
+    else found = false;
+    return world;
+}
+
 void main() {
     vec2 p = gl_FragCoord.xy;
     ivec2 screen = ivec2(p);
@@ -157,18 +199,42 @@ void main() {
     vec2 c = worldUV.xy + p * worldUV.zw;
     float skyMode = c.x >= 0. && c.x <= 1. && c.y >= 0. ? pointer.w : 0.;
     vec4 world = vec4(0.);
+    float seam = cacheInfo.w;
     if (originalWorld != 0.)
         world = vec4(load(snapshot, screen).rgb, 1.);
-    else if (all(greaterThanEqual(pos, vec2(.5))) && all(lessThanEqual(pos, region.xy - .5)))
-        SAMPLE_WORLD(foreground, pos / region.xy, screen, skyMode, world)
     else {
-        vec2 a = firstUV.xy + p * firstUV.zw;
-        vec2 b = secondUV.xy + p * secondUV.zw;
-        vec2 third = thirdUV.xy + p * thirdUV.zw;
-        if (all(greaterThanEqual(a, vec2(0.))) && all(lessThanEqual(a, vec2(1.)))) SAMPLE_WORLD(firstPhoto, a, screen, skyMode, world)
-        else if (all(greaterThanEqual(b, vec2(0.))) && all(lessThanEqual(b, vec2(1.)))) SAMPLE_WORLD(secondPhoto, b, screen, skyMode, world)
-        else if (all(greaterThanEqual(third, vec2(0.))) && all(lessThanEqual(third, vec2(1.)))) SAMPLE_WORLD(thirdPhoto, third, screen, skyMode, world)
-        else if ((int(pointer.w) & 1) != 0 && all(greaterThanEqual(c, vec2(0.))) && all(lessThanEqual(c, vec2(1.)))) SAMPLE_WORLD(colony, c, screen, skyMode, world)
+        bool inFrame = all(greaterThanEqual(pos, vec2(.5))) && all(lessThanEqual(pos, region.xy - .5));
+        vec2 edges = min(pos, region.xy - pos) / worldPixels.zw;
+        float edge = inFrame ? min(edges.x, edges.y) : 0.;
+        vec4 frame = vec4(0.);
+        if (inFrame) SAMPLE_WORLD(foreground, pos / region.xy, screen, skyMode, frame)
+        if (inFrame && edge >= seam) world = frame;
+        else {
+            vec2 at = cacheRect.xy + p * cacheRect.zw;
+            bool hit = cacheInfo.x > 0. && cached(at);
+            bool found;
+            vec4 under = fill(p, c, skyMode, found);
+            vec4 behind = under;
+            if (hit) {
+                vec4 stored = textureLod(cache, at / cacheInfo.xy, 0.);
+                if (skyMode >= 6. && stored.a > 0. && stored.a < 1.) {
+                    vec4 sky = load(snapshot, screen + ivec2(int(region.x), 0));
+                    if (sky.a > 0.) stored = vec4(stored.rgb + (1. - stored.a) * sky.rgb, 1.);
+                }
+                float weight = 1.;
+                if (found && seam > 0.) {
+                    float r = seam * length(cacheRect.zw) * .7071, inside = 0.;
+                    for (int k = 0; k < 8; ++k) {
+                        float angle = float(k) * .7853982;
+                        inside += cached(at + r * vec2(cos(angle), sin(angle))) ? 1. : 0.;
+                    }
+                    weight = smoothstep(.5, 1., inside / 8.);
+                }
+                behind = mix(under, stored, weight);
+            }
+            if (inFrame) world = hit || !found ? frame : mix(behind, frame, smoothstep(0., seam, edge));
+            else world = behind;
+        }
     }
     if (skyMode >= 2. && world.a < 1.) {
         vec4 sky = load(snapshot, screen + ivec2(int(region.x), 0));

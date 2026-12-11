@@ -49,6 +49,14 @@ namespace OniMoono.Host
                 using var capture = FrameRenderer.BeginColonyCapture(target, liveStack: true);
                 return drawSky(target, scale);
             };
+            var drawLead = type.GetMethod("DrawMapLead")!.CreateDelegate<Func<UnityEngine.RenderTexture, float, float, float, bool>>();
+            AsyncCamera.DrawLead = (target, scale, x, y) =>
+            {
+                using var capture = FrameRenderer.BeginColonyCapture(target, liveStack: true);
+                return drawLead(target, scale, x, y);
+            };
+            AsyncCamera.PreparedLead = type.GetMethod("PreparedLead")!.CreateDelegate<Func<UnityEngine.Vector3>>();
+            type.GetField("LeadScale")!.SetValue(null, (Func<float>)(() => AsyncCamera.LeadScale));
             AsyncCamera.HoverRoot = type.GetMethod("HoverRoot")!.CreateDelegate<Func<UnityEngine.Transform>>();
             var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(byte[], int, int)>>();
             AsyncCamera.CaptureOverview = () =>

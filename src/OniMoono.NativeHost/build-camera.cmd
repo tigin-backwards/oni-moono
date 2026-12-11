@@ -16,5 +16,7 @@ if errorlevel 1 exit /b 1
 if errorlevel 1 exit /b 1
 "%WindowsSdkDir%bin\%WindowsSDKVersion%x64\fxc.exe" /nologo /O3 /T ps_5_0 /E separateGuard /Fh async-camera-guard.h /Vn guardPS "%src%\async-camera.hlsl"
 if errorlevel 1 exit /b 1
+"%WindowsSdkDir%bin\%WindowsSDKVersion%x64\fxc.exe" /nologo /O3 /T ps_5_0 /E storeCache /Fh async-camera-cache.h /Vn cachePS "%src%\async-camera.hlsl"
+if errorlevel 1 exit /b 1
 cl /nologo /Brepro /std:c++17 /EHsc /O2 /MT /guard:cf /I . /LD "%src%\async-camera.cpp" user32.lib avrt.lib /link /Brepro /GUARD:CF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA /out:OniMoonoAsyncCamera.dll
 exit /b %errorlevel%

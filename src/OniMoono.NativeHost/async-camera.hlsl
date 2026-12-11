@@ -5,6 +5,10 @@ cbuffer Frame : register(b0) {
     float2 region;
     float borderStrength, originalWorld;
     float4 borderRect, pointer, worldUV, firstUV, secondUV, pointerBounds, thirdUV;
+    // The world cache (storeCache, cached): cacheRect maps a pixel to the cache's world pixels
+    // (a stored picture's top-left and size there); cacheInfo is the cache's size (0: none),
+    // its epoch and the seam's width in screen pixels.
+    float4 cacheRect, cacheInfo;
 }
 Texture2D snapshot : register(t0);
 Texture2D colony : register(t1);
@@ -14,6 +18,8 @@ Texture2D foreground : register(t4);
 Texture2D currentKey : register(t5);
 Texture2D warning : register(t6);
 Texture2D thirdPhoto : register(t7);
+Texture2D cache : register(t8);
+Texture2D<uint> cacheStamp : register(t9);
 SamplerState repeatSampler : register(s1);
 SamplerState linearClamp : register(s0);
 float4 vertex(uint id : SV_VertexID) : SV_Position {
@@ -120,11 +126,13 @@ float4 separateHistory(float4 p : SV_Position) : SV_Target {
     int2 raw = int2(at.x, (int)region.y * 3 + row);
     return separateSky(at, snapshot.Load(int3(raw,0)).rgb, snapshot.Load(int3(raw+int2(region.x,0),0)));
 }
+// The guard's (and the lead's) two references: the dark one from borderRect.xy, the light one
+// borderRect.zw further, the isolated sky (overlays, the guard) half a picture down.
 float4 separateGuard(float4 p : SV_Position) : SV_Target {
-    int2 at = int2(region.xy) + int2(p.xy);
+    int2 at = int2(borderRect.xy) + int2(p.xy);
     int2 size = int2(region.xy * .5);
     float3 a = snapshot.Load(int3(at,0)).rgb;
-    float4 reference = snapshot.Load(int3(at+int2(size.x,0),0));
+    float4 reference = snapshot.Load(int3(at+int2(borderRect.zw),0));
     if (pointer.w < 4) return coverage(a,reference.rgb);
     return overlayCoverage(a,reference,snapshot.Load(int3(at+int2(0,size.y),0)));
 }
@@ -159,6 +167,42 @@ float4 sampleWorld(Texture2D photo, float2 uv, int2 screen, float skyMode) {
     }
     return world;
 }
+// The world cache: a wrap-around image a few screens wide in world space at the game
+// frames' pixel density, written by each frame (storeCache). A texel's stamp says which
+// wrap of the world it holds and in which epoch (cleared on a new world, overlay or zoom).
+uint cacheKey(float2 at) {
+    int2 wrap = int2(floor(at / cacheInfo.xy));
+    return uint(wrap.x & 15) | uint(wrap.y & 15) << 4 | (uint(cacheInfo.z) & 255) << 8;
+}
+bool cached(float2 at) {
+    int2 t = int2(at - cacheInfo.xy * floor(at / cacheInfo.xy));
+    return cacheStamp.Load(int3(t, 0)) == cacheKey(at);
+}
+struct CacheOut { float4 color : SV_Target0; uint stamp : SV_Target1; };
+CacheOut storeCache(float4 p : SV_Position) {
+    // The wrap of this texel nearest the picture, inside it or not at all.
+    float2 at = p.xy + cacheInfo.xy * round((cacheRect.xy + cacheRect.zw * .5 - p.xy) / cacheInfo.xy);
+    float2 uv = (at - cacheRect.xy) / cacheRect.zw;
+    if (any(uv < 0) || any(uv >= 1)) discard;
+    CacheOut o;
+    o.color = firstPhoto.SampleLevel(linearClamp, uv, 0);
+    o.stamp = cacheKey(at);
+    return o;
+}
+// The fill under real pixels: the photographs, then the colony's.
+float4 fill(float2 xy, float2 c, float skyMode, out bool found) {
+    float2 a = firstUV.xy + xy * firstUV.zw;
+    float2 b = secondUV.xy + xy * secondUV.zw;
+    float2 third = thirdUV.xy + xy * thirdUV.zw;
+    float4 world = 0;
+    found = true;
+    if (all(a >= 0) && all(a <= 1)) world = sampleWorld(firstPhoto,a,int2(xy),skyMode);
+    else if (all(b >= 0) && all(b <= 1)) world = sampleWorld(secondPhoto,b,int2(xy),skyMode);
+    else if (all(third >= 0) && all(third <= 1)) world = sampleWorld(thirdPhoto,third,int2(xy),skyMode);
+    else if (((int)pointer.w & 1) && all(c >= 0) && all(c <= 1)) world = sampleWorld(colony,c,int2(xy),skyMode);
+    else found = false;
+    return world;
+}
 float4 pixel(float4 p : SV_Position) : SV_Target {
     float2 pos = worldPixels.xy + p.xy * worldPixels.zw;
     float2 c = worldUV.xy + p.xy * worldUV.zw;
@@ -166,18 +210,46 @@ float4 pixel(float4 p : SV_Position) : SV_Target {
     // photographs. ONI leaves space open above the asteroid and black below and beside it.
     float skyMode = c.x >= 0 && c.x <= 1 && c.y >= 0 ? pointer.w : 0;
     float4 world = 0;
+    float seam = cacheInfo.w;
     [branch] if (originalWorld)
         world = float4(snapshot.Load(int3(int2(p.xy),0)).rgb,1);
-    else if (all(pos >= .5) && all(pos <= region.xy-.5))
-        world = sampleWorld(foreground,pos/region.xy,int2(p.xy),skyMode);
     else {
-        float2 a = firstUV.xy + p.xy * firstUV.zw;
-        float2 b = secondUV.xy + p.xy * secondUV.zw;
-        float2 third = thirdUV.xy + p.xy * thirdUV.zw;
-        if (all(a >= 0) && all(a <= 1)) { world = sampleWorld(firstPhoto,a,int2(p.xy),skyMode); }
-        else if (all(b >= 0) && all(b <= 1)) { world = sampleWorld(secondPhoto,b,int2(p.xy),skyMode); }
-        else if (all(third >= 0) && all(third <= 1)) { world = sampleWorld(thirdPhoto,third,int2(p.xy),skyMode); }
-        else if (((int)pointer.w & 1) && all(c >= 0) && all(c <= 1)) { world = sampleWorld(colony,c,int2(p.xy),skyMode); }
+        bool inFrame = all(pos >= .5) && all(pos <= region.xy-.5);
+        // Screen pixels to the game frame's edge.
+        float2 edges = min(pos, region.xy - pos) / worldPixels.zw;
+        float edge = inFrame ? min(edges.x, edges.y) : 0;
+        float4 frame = inFrame ? sampleWorld(foreground,pos/region.xy,int2(p.xy),skyMode) : 0;
+        [branch] if (inFrame && edge >= seam) world = frame;
+        else {
+            // Real pixels from the cache, else the fill; where real pixels meet the fill, they
+            // blend over the seam's width.
+            float2 at = cacheRect.xy + p.xy * cacheRect.zw;
+            bool hit = cacheInfo.x > 0 && cached(at);
+            bool found;
+            float4 under = fill(p.xy, c, skyMode, found);
+            float4 behind = under;
+            [branch] if (hit) {
+                float4 stored = cache.SampleLevel(repeatSampler, at / cacheInfo.xy, 0);
+                // As sampleWorld: a mixed edge over sky material takes the sky behind it.
+                [branch] if (skyMode >= 6 && stored.a > 0 && stored.a < 1) {
+                    float4 sky = snapshot.Load(int3(int2(p.xy)+int2(region.x,0),0));
+                    if (sky.a > 0) stored = float4(stored.rgb + (1-stored.a)*sky.rgb, 1);
+                }
+                float weight = 1;
+                [branch] if (found && seam > 0) {
+                    // The share of the cache around, at the seam's width.
+                    float r = seam * length(cacheRect.zw) * .7071, inside = 0;
+                    [unroll] for (int k = 0; k < 8; ++k) {
+                        float angle = k * .7853982;
+                        inside += cached(at + r * float2(cos(angle), sin(angle))) ? 1 : 0;
+                    }
+                    weight = smoothstep(.5, 1, inside / 8);
+                }
+                behind = lerp(under, stored, weight);
+            }
+            if (inFrame) world = hit || !found ? frame : lerp(behind, frame, smoothstep(0, seam, edge));
+            else world = behind;
+        }
     }
     if (skyMode >= 2 && world.a < 1)
     {

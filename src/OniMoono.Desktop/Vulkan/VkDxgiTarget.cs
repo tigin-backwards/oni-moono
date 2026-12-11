@@ -360,7 +360,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (NativeMap)
                 {
                     w *= 2;
-                    h = 3 * h + (cleanSky ? HistoryRows(h) : 0);
+                    h = NativeAsyncCamera.Rows(h, cleanSky, AsyncCamera.LeadScale > 1);
                 }
             }
             else
@@ -373,7 +373,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (NativeMap)
                 {
                     w *= 2;
-                    h = 3 * h + (cleanSky ? HistoryRows(h) : 0);
+                    h = NativeAsyncCamera.Rows(h, cleanSky, AsyncCamera.LeadScale > 1);
                 }
             }
             if (w > capacityWidth || h > capacityHeight)
@@ -473,7 +473,8 @@ namespace OniMoono.Desktop.Vulkan
                 $"handovers held the display {s.HandoverHeldMean * 1000:0.00} ms mean, {s.HandoverHeldMax * 1000:0.0} ms max over {s.HeldHandovers}; " +
                 $"{s.BlockedDraws} draws waited, longest {s.BlockedMax * 1000:0.0} ms; " +
                 $"DXGI {s.DxgiPresents} presents over {s.DxgiRefreshes} refreshes, {s.DxgiSkipped} reads skipped, {s.DxgiFailed} failed; " +
-                $"{s.LatePictures} moved pictures a refresh late, {s.LateAfterHandover} of them within 50 ms after a handover");
+                $"{s.LatePictures} moved pictures a refresh late, {s.LateAfterHandover} of them within 50 ms after a handover; " +
+                $"fill over {s.FillPictures} moved pictures: game frame {s.FillFrame * 100:0.0} %, lead {s.FillLead * 100:0.0} %, worst {s.FillWorst * 100:0.0} %, real pixels {s.FillReal * 100:0.0} % (worst {s.FillRealWorst * 100:0.0} %)");
             CameraMotion.Log(motion, seconds);
         }
 

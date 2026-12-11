@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <vector>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -21,6 +22,7 @@
 #include "async-camera-calibrate.h"
 #include "async-camera-ps.h"
 #include "async-camera-atlas.h"
+#include "async-camera-cache.h"
 #include "async_camera_metrics.h"
 #include "async_camera_law.h"
 using Microsoft::WRL::ComPtr;
@@ -47,6 +49,9 @@ struct Frame
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
+    int newLead, leadRow; // the lead (AsyncCamera.LeadCapture): its two references at leadRow
+    Pose lead;
+    int cache; // keep a world cache of the frames (storeCache): 0 or 1
     unsigned char keysWithoutFocus, cameraKeys;
     unsigned short inputSequence;
     Trajectory path;
@@ -92,7 +97,7 @@ struct Camera
         ComPtr<ID3D11ShaderResourceView> view;
         ComPtr<ID3D11RenderTargetView> target;
         UINT width{}, height{};
-    } terrainAtlas, guardImage;
+    } terrainAtlas, guardImage, leadImage;
     struct CapturedMap {
         RenderImage image;
         int generation{-1}, overlay{}, sky{};
@@ -104,8 +109,22 @@ struct Camera
     std::optional<RenderImage> pendingTerrain;
 
     RenderImage &atlas(const Frame &f) { return !f.overlay && terrainAtlas.view ? terrainAtlas : captured[currentMap].image; }
-    using ShaderConstants = float[40];
-    ComPtr<ID3D11PixelShader> updateAtlas, separate, calibrate, separateHistory, separateGuard;
+    using ShaderConstants = float[48];
+    ComPtr<ID3D11PixelShader> updateAtlas, separate, calibrate, separateHistory, separateGuard, storeCache;
+    // The world cache (storeCache in the shader): a wrap-around image cacheScreens screens wide
+    // and high in world space at the game frames' pixel density (cacheDensity pixels a world
+    // unit), each texel stamped with the wrap it holds and the epoch; a new epoch empties it.
+    // cacheBlocks mirrors the stamps a block at a time for the fill count.
+    static constexpr int cacheScreens = 3, cacheBlock = 32;
+    RenderImage cacheImage;
+    ComPtr<ID3D11Texture2D> cacheStampTexture;
+    ComPtr<ID3D11RenderTargetView> cacheStampTarget;
+    ComPtr<ID3D11ShaderResourceView> cacheStampView;
+    ComPtr<ID3D11RasterizerState> scissored;
+    int cacheW{}, cacheH{};
+    unsigned cacheEpoch{};
+    float cacheDensity{};
+    std::vector<uint16_t> cacheBlocks;
     ComPtr<ID3D11Texture2D> foreground;
     ComPtr<ID3D11RenderTargetView> foregroundTarget, keyTarget;
     ComPtr<ID3D11ShaderResourceView> foregroundView, keyView;
@@ -120,10 +139,11 @@ struct Camera
         Pose pose{};
     } detail[2];
     int newest = 0;
-    Pose guard{}, historyAnchor{};
-    static constexpr int guardSlot = 2;
-    unsigned photoFrames[3]{};
-    int photoOrder[3]{0, 1, guardSlot};
+    Pose guard{}, lead{}, historyAnchor{};
+    // Four photographs, the three youngest bound (the lead is from the frame it came with).
+    static constexpr int guardSlot = 2, leadSlot = 3;
+    unsigned photoFrames[4]{};
+    int photoOrder[4]{0, 1, guardSlot, leadSlot};
     int cachedSky{};
     POINT pointerDelta{};
     ComPtr<ID3D11VertexShader> vs;
@@ -160,6 +180,17 @@ struct Camera
     // them those presented within 50 ms after a handover (the game's frame on the GPU).
     long long latePictures{}, lateAfterHandover{};
     double lastMovedAt{};
+    // Fill while moving: the share of each moved picture the game frame's pixels cover, and the
+    // lead's beyond them (the rest comes from older views, the guard or the photograph).
+    long long fillPictures{};
+    double fillFrame{}, fillLead{}, fillWorst{1}, fillReal{}, fillRealWorst{1};
+
+    static double overlap(Pose a, Pose b, float aspect)
+    {
+        double w = std::min(a.x + a.size * aspect, b.x + b.size * aspect) - std::max(a.x - a.size * aspect, b.x - b.size * aspect);
+        double h = std::min(a.y + a.size, b.y + b.size) - std::max(a.y - a.size, b.y - b.size);
+        return w > 0 && h > 0 ? w * h / (4. * a.size * a.size * aspect) : 0;
+    }
     // Smoothness while moving (camera_motion, async_camera_metrics.h), under gpu. Refreshes
     // come from DXGI's frame statistics when it gives them: which presents moved, by count.
     CameraMotionTracker motion{};
@@ -202,8 +233,15 @@ struct Camera
             FAILED(d->CreatePixelShader(separatePS, sizeof(separatePS), nullptr, &separate)) ||
             FAILED(d->CreatePixelShader(guardPS, sizeof(guardPS), nullptr, &separateGuard)) ||
             FAILED(d->CreatePixelShader(calibratePS, sizeof(calibratePS), nullptr, &calibrate)) ||
-            FAILED(d->CreatePixelShader(atlasPS, sizeof(atlasPS), nullptr, &updateAtlas)))
+            FAILED(d->CreatePixelShader(atlasPS, sizeof(atlasPS), nullptr, &updateAtlas)) ||
+            FAILED(d->CreatePixelShader(cachePS, sizeof(cachePS), nullptr, &storeCache)))
             return false;
+        D3D11_RASTERIZER_DESC raster{};
+        raster.FillMode = D3D11_FILL_SOLID;
+        raster.CullMode = D3D11_CULL_NONE;
+        raster.DepthClipEnable = TRUE;
+        raster.ScissorEnable = TRUE;
+        if (FAILED(d->CreateRasterizerState(&raster, &scissored))) return false;
         D3D11_SAMPLER_DESC samp{};
         samp.Filter = D3D11_FILTER_MIN_MAG_LINEAR_MIP_POINT;
         samp.AddressU = samp.AddressV = samp.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -307,6 +345,9 @@ struct Camera
                 FAILED(device->CreateShaderResourceView(key.Get(), nullptr, &keyView))) return false;
             guard = {};
             guardImage = {};
+            lead = {};
+            photoFrames[leadSlot] = 0;
+            leadImage = {};
             cachedSky = false;
             textureW = w;
             textureH = h;
@@ -318,7 +359,7 @@ struct Camera
         bool contentChanged = next.generation != frame.generation || next.overlay != frame.overlay ||
             (cachedSky && next.hasSky && next.hasSky != cachedSky);
         double now = seconds();
-        if (contentChanged) { guard = {}; cachedSky = false; cleanFrame.camera = {}; }
+        if (contentChanged) { guard = {}; lead = {}; photoFrames[leadSlot] = 0; cachedSky = false; cleanFrame.camera = {}; }
         if (first || contentChanged || frame.width != next.width || frame.height != next.height || frame.hasSky != next.hasSky)
         {
             detail[0].pose = detail[1].pose = {};
@@ -358,6 +399,14 @@ struct Camera
         resolveForeground(next);
         prepareCleanHistory(next);
         context->PSSetShaderResources(0, 1, &none);
+        // The cache takes the lead drawn with this frame, then the frame itself over it.
+        if (prepareCache(next, contentChanged || first || frame.hasSky != next.hasSky))
+        {
+            float frameAspect = float(next.width) / next.height;
+            if (next.newLead && lead.size && photoFrames[leadSlot] == unsigned(next.gameFrame))
+                storeInCache(leadImage.view.Get(), lead, frameAspect);
+            storeInCache(historyView(next), next.camera, frameAspect);
+        }
         // A sparse pre-annotation photograph may be our last clean image at this
         // exact pose. Preserve it even if subsequent annotated frames keep moving.
         bool cleanSample = next.historyReady && next.cleanHeight > 0 && historyTexture(next);
@@ -430,31 +479,34 @@ struct Camera
 
     // The guard covers a wider area than the two detailed views. In their overlap
     // use the most recent observation, even when an old guard is sent again.
-    // On the same game frame the full-resolution image has the better samples.
+    // On the same game frame the full-resolution image has the better samples. A photograph
+    // never taken counts as taken at frame 0.
     void photographed(int slot, int taken, int now)
     {
         photoFrames[slot] = unsigned(taken);
         photoOrder[0] = newest;
         photoOrder[1] = newest ^ 1;
         photoOrder[2] = guardSlot;
+        photoOrder[3] = leadSlot;
         auto age = [&](int i) { return unsigned(now) - photoFrames[i]; };
-        for (int i = 1; i < 3; ++i)
+        for (int i = 1; i < 4; ++i)
             for (int j = i; j > 0 && age(photoOrder[j]) < age(photoOrder[j-1]); --j)
                 std::swap(photoOrder[j], photoOrder[j-1]);
     }
 
     void unbindPhotographs()
     {
-        // The display shader may have read this image at t2, t3 or t7.
-        ID3D11ShaderResourceView *empty[6]{};
-        context->PSSetShaderResources(2, 6, empty);
+        // The display shader may have read this image at t2, t3 or t7, the cache at t8 and t9.
+        ID3D11ShaderResourceView *empty[8]{};
+        context->PSSetShaderResources(2, 8, empty);
     }
 
     void projectPhotographs(Pose next, float aspect, ShaderConstants &cb, ID3D11ShaderResourceView *(&views)[3]) const
     {
         struct Photo { Pose pose; ID3D11ShaderResourceView *view; };
         const Photo photos[] = {
-            {detail[0].pose, detail[0].view.Get()}, {detail[1].pose, detail[1].view.Get()}, {guard, guardImage.view.Get()}
+            {detail[0].pose, detail[0].view.Get()}, {detail[1].pose, detail[1].view.Get()}, {guard, guardImage.view.Get()},
+            {lead, leadImage.view.Get()}
         };
         float *transforms[] = {cb + 24, cb + 28, cb + 36};
         for (int i = 0; i < 3; ++i)
@@ -530,7 +582,8 @@ struct Camera
     {
         ID3D11ShaderResourceView *empty = nullptr;
         bool newGuard = f.newGuard && !clean && f.width >= 2 && f.height >= 2;
-        if (newGuard) unbindPhotographs();
+        bool newLead = f.newLead && !clean && !f.overlay && f.leadRow >= 3 * f.height && f.width >= 2 && f.height >= 2;
+        if (newGuard || newLead) unbindPhotographs();
         else context->PSSetShaderResources(4, 1, &empty);
         context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context->VSSetShader(vs.Get(), nullptr, 0);
@@ -539,6 +592,11 @@ struct Camera
         data[8] = float(f.width);
         data[9] = float(f.height);
         data[19] = float(f.hasSky * 2);
+        // The guard's pass: its references from (width, height), the light one half a picture right.
+        data[12] = float(f.width);
+        data[13] = float(f.height);
+        data[14] = float(f.width / 2);
+        data[15] = 0;
         context->UpdateSubresource(constants.Get(), 0, nullptr, data, 0, 0);
         context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
         if (f.hasSky == 1 && !clean)
@@ -568,6 +626,26 @@ struct Camera
                 photographed(guardSlot, f.guardFrame, f.gameFrame);
             }
         }
+        if (newLead &&
+            (leadImage.target && leadImage.width == UINT(f.width) && leadImage.height == UINT(f.height) || makeImage(leadImage, f.width, f.height, nullptr)))
+        {
+            // The guard's pass at the lead's row: its dark reference, the light one a picture to the right.
+            ShaderConstants at{};
+            std::copy(std::begin(data), std::end(data), at);
+            at[12] = 0;
+            at[13] = float(f.leadRow);
+            at[14] = float(f.width);
+            at[15] = 0;
+            context->UpdateSubresource(constants.Get(), 0, nullptr, at, 0, 0);
+            D3D11_VIEWPORT leadViewport{0, 0, float(f.width), float(f.height), 0, 1};
+            context->RSSetViewports(1, &leadViewport);
+            context->OMSetRenderTargets(1, leadImage.target.GetAddressOf(), nullptr);
+            context->PSSetShader(separateGuard.Get(), nullptr, 0);
+            context->Draw(3, 0);
+            context->UpdateSubresource(constants.Get(), 0, nullptr, data, 0, 0);
+            lead = f.lead;
+            photographed(leadSlot, f.gameFrame, f.gameFrame);
+        }
         D3D11_VIEWPORT viewport{0, 0, float(f.width), float(f.height), 0, 1};
         context->RSSetViewports(1, &viewport);
         auto *destination = clean ? clean : foregroundTarget.Get();
@@ -576,6 +654,141 @@ struct Camera
         context->Draw(3, 0);
         context->OMSetRenderTargets(0, nullptr, nullptr);
         context->PSSetShaderResources(4, 1, foregroundView.GetAddressOf());
+    }
+
+    static uint16_t cacheKey(int wrapX, int wrapY, unsigned epoch)
+    {
+        return uint16_t((wrapX & 15) | (wrapY & 15) << 4 | (epoch & 255) << 8);
+    }
+    static int floorDiv(float v, int size) { return int(std::floor(v / size)); }
+    static float wrapIn(float v, int size) { return v - size * std::floor(v / size); }
+
+    void newCacheEpoch(float density)
+    {
+        cacheDensity = density;
+        cacheEpoch = cacheEpoch % 255 + 1;
+        if (cacheEpoch == 1)
+        {
+            // Every epoch was used: empty the stamps for real.
+            const float zero[4]{};
+            context->ClearRenderTargetView(cacheStampTarget.Get(), zero);
+            std::fill(cacheBlocks.begin(), cacheBlocks.end(), uint16_t(0));
+        }
+    }
+
+    // The cache for this frame: made or dropped as the frame asks, emptied for a new world,
+    // overlay, sky or size, or a zoom by more than a quarter (a pixel then stands for
+    // another area than the cache's).
+    bool prepareCache(const Frame &f, bool contentChanged)
+    {
+        if (!f.cache || f.width < 2 || f.height < 2)
+        {
+            if (cacheW) { unbindPhotographs(); cacheImage = {}; cacheStampTexture.Reset(); cacheStampTarget.Reset(); cacheStampView.Reset(); cacheBlocks.clear(); cacheW = cacheH = 0; }
+            return false;
+        }
+        // Past 1080 lines' pixels the cache keeps their number (112 MB) at a lower density.
+        float scale = std::min(1.f, std::sqrt(1920.f * 1080 / (float(f.width) * f.height)));
+        int w = (int(cacheScreens * f.width * scale) + cacheBlock - 1) / cacheBlock * cacheBlock;
+        int h = (int(cacheScreens * f.height * scale) + cacheBlock - 1) / cacheBlock * cacheBlock;
+        float density = f.height * scale / (2 * f.camera.size);
+        if (w != cacheW || h != cacheH)
+        {
+            unbindPhotographs();
+            cacheW = cacheH = 0;
+            D3D11_TEXTURE2D_DESC desc{};
+            desc.Width = UINT(w);
+            desc.Height = UINT(h);
+            desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
+            desc.Format = DXGI_FORMAT_R16_UINT;
+            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+            cacheStampTexture.Reset(); cacheStampTarget.Reset(); cacheStampView.Reset();
+            if (!makeImage(cacheImage, UINT(w), UINT(h), nullptr) ||
+                FAILED(device->CreateTexture2D(&desc, nullptr, &cacheStampTexture)) ||
+                FAILED(device->CreateRenderTargetView(cacheStampTexture.Get(), nullptr, &cacheStampTarget)) ||
+                FAILED(device->CreateShaderResourceView(cacheStampTexture.Get(), nullptr, &cacheStampView)))
+            {
+                cacheImage = {};
+                return false;
+            }
+            cacheW = w;
+            cacheH = h;
+            cacheBlocks.assign(size_t(w / cacheBlock) * (h / cacheBlock), 0);
+            cacheEpoch = 0; // the next epoch clears
+            newCacheEpoch(density);
+        }
+        else if (contentChanged || density > 1.25f * cacheDensity || cacheDensity > 1.25f * density)
+            newCacheEpoch(density);
+        return true;
+    }
+
+    // Writes a picture of the world at `pose` (the frame's aspect) into the cache, in the up to
+    // four pieces the wrap cuts it into, and stamps the cache's blocks it covers whole.
+    void storeInCache(ID3D11ShaderResourceView *picture, Pose pose, float aspect)
+    {
+        if (!cacheW || !picture || !pose.size) return;
+        float u0 = (pose.x - pose.size * aspect) * cacheDensity, v0 = -(pose.y + pose.size) * cacheDensity;
+        float uw = 2 * pose.size * aspect * cacheDensity, vh = 2 * pose.size * cacheDensity;
+        if (uw >= cacheW || vh >= cacheH) return;
+        unbindPhotographs();
+        ShaderConstants data{};
+        data[40] = u0; data[41] = v0; data[42] = uw; data[43] = vh;
+        data[44] = float(cacheW); data[45] = float(cacheH); data[46] = float(cacheEpoch);
+        context->UpdateSubresource(constants.Get(), 0, nullptr, data, 0, 0);
+        context->PSSetConstantBuffers(0, 1, constants.GetAddressOf());
+        context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(vs.Get(), nullptr, 0);
+        context->PSSetShader(storeCache.Get(), nullptr, 0);
+        context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+        context->PSSetShaderResources(2, 1, &picture);
+        D3D11_VIEWPORT viewport{0, 0, float(cacheW), float(cacheH), 0, 1};
+        context->RSSetViewports(1, &viewport);
+        ID3D11RenderTargetView *targets[] = {cacheImage.target.Get(), cacheStampTarget.Get()};
+        context->OMSetRenderTargets(2, targets, nullptr);
+        context->RSSetState(scissored.Get());
+        float a = wrapIn(u0, cacheW), b = wrapIn(v0, cacheH);
+        float xs[2][2] = {{a, std::min(a + uw, float(cacheW))}, {0, a + uw - cacheW}};
+        float ys[2][2] = {{b, std::min(b + vh, float(cacheH))}, {0, b + vh - cacheH}};
+        for (auto &x : xs)
+            for (auto &y : ys)
+            {
+                if (x[1] <= x[0] || y[1] <= y[0]) continue;
+                D3D11_RECT r{LONG(std::floor(x[0])), LONG(std::floor(y[0])), LONG(std::ceil(x[1])), LONG(std::ceil(y[1]))};
+                context->RSSetScissorRects(1, &r);
+                context->Draw(3, 0);
+            }
+        context->RSSetState(nullptr);
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        ID3D11ShaderResourceView *none = nullptr;
+        context->PSSetShaderResources(2, 1, &none);
+        int columns = cacheW / cacheBlock;
+        for (float v = std::ceil(v0 / cacheBlock) * cacheBlock; v + cacheBlock <= v0 + vh; v += cacheBlock)
+            for (float u = std::ceil(u0 / cacheBlock) * cacheBlock; u + cacheBlock <= u0 + uw; u += cacheBlock)
+                cacheBlocks[size_t(int(wrapIn(v, cacheH)) / cacheBlock) * columns + int(wrapIn(u, cacheW)) / cacheBlock] =
+                    cacheKey(floorDiv(u, cacheW), floorDiv(v, cacheH), cacheEpoch);
+    }
+
+    // The share of the view at `next` the game frame or the cache covers, on a grid of points.
+    double realShare(Pose next, float aspect) const
+    {
+        const int step = 32;
+        int inside = 0, all = 0;
+        float perPixel = 2 * next.size / frame.height;
+        float left = next.x - next.size * aspect, top = next.y + next.size;
+        float fl = frame.camera.x - frame.camera.size * frame.width / float(frame.height), fr = 2 * frame.camera.x - fl;
+        float fb = frame.camera.y - frame.camera.size, ft = frame.camera.y + frame.camera.size;
+        int columns = cacheW / cacheBlock;
+        for (int py = step / 2; py < frame.height; py += step)
+            for (int px = step / 2; px < frame.width; px += step)
+            {
+                float x = left + px * perPixel, y = top - py * perPixel;
+                all++;
+                if (x >= fl && x <= fr && y >= fb && y <= ft) { inside++; continue; }
+                if (!cacheW) continue;
+                float u = x * cacheDensity, v = -y * cacheDensity;
+                size_t block = size_t(int(wrapIn(v, cacheH)) / cacheBlock) * columns + int(wrapIn(u, cacheW)) / cacheBlock;
+                if (block < cacheBlocks.size() && cacheBlocks[block] == cacheKey(floorDiv(u, cacheW), floorDiv(v, cacheH), cacheEpoch)) inside++;
+            }
+        return all ? double(inside) / all : 0;
     }
 
     bool makeImage(RenderImage &out, UINT width, UINT height, const BYTE *pixels)
@@ -747,6 +960,15 @@ struct Camera
         cb[23] = -2 * next.size / (frame.height * frame.mapHeight);
         ID3D11ShaderResourceView *photos[3];
         projectPhotographs(next, aspect, cb, photos);
+        // The cache's world pixels from the screen's; the seam 45 pixels wide at 1080 lines.
+        float perPixel = 2 * next.size / frame.height * cacheDensity;
+        cb[40] = (next.x - next.size * aspect) * cacheDensity;
+        cb[41] = -(next.y + next.size) * cacheDensity;
+        cb[42] = cb[43] = perPixel;
+        cb[44] = float(cacheW);
+        cb[45] = float(cacheH);
+        cb[46] = float(cacheEpoch);
+        cb[47] = 45.f * frame.height / 1080;
         context->UpdateSubresource(constants.Get(), 0, nullptr, cb, 0, 0);
         D3D11_VIEWPORT viewport{0, 0, float(frame.width), float(frame.height), 0, 1};
         context->RSSetViewports(1, &viewport);
@@ -758,8 +980,8 @@ struct Camera
         context->PSSetSamplers(0, 1, sampler.GetAddressOf());
         ID3D11ShaderResourceView *images[] = {source.Get(), atlas(frame).view.Get(), photos[0], photos[1], foregroundView.Get()};
         context->PSSetShaderResources(0, 5, images);
-        ID3D11ShaderResourceView *edges[] = {warning.Get(), photos[2]};
-        context->PSSetShaderResources(6, 2, edges);
+        ID3D11ShaderResourceView *edges[] = {warning.Get(), photos[2], cacheImage.view.Get(), cacheStampView.Get()};
+        context->PSSetShaderResources(6, 4, edges);
         context->PSSetSamplers(1, 1, repeatSampler.GetAddressOf());
         context->Draw(3, 0);
         // One camera picture per available refresh. Interval zero can replace a pending
@@ -783,6 +1005,18 @@ struct Camera
             movedSinceHandover++;
         }
         double shown = seconds();
+        if (movedPicture && next.size > 0)
+        {
+            double fromFrame = overlap(next, frame.camera, aspect);
+            double fromLead = lead.size && photoFrames[leadSlot] == unsigned(frame.gameFrame) ? std::max(0., overlap(next, lead, aspect) - fromFrame) : 0;
+            fillPictures++;
+            fillFrame += fromFrame;
+            fillLead += fromLead;
+            fillWorst = std::min(fillWorst, fromFrame + fromLead);
+            double real = realShare(next, aspect);
+            fillReal += real;
+            fillRealWorst = std::min(fillRealWorst, real);
+        }
         if (movedPicture)
         {
             if (lastMovedAt && shown - lastMovedAt > 1.5 * period && shown - lastMovedAt < 4 * period)
@@ -959,6 +1193,8 @@ struct Stats
     double blockedMax;
     long long dxgiPresents, dxgiRefreshes, dxgiSkipped, dxgiFailed;
     long long latePictures, lateAfterHandover;
+    long long fillPictures;
+    double fillFrame, fillLead, fillWorst, fillReal, fillRealWorst;
 };
 // Since the last call: pictures presented, those that moved, and the longest wait between
 // game pictures (handovers) with the moved pictures presented while it lasted.
@@ -967,7 +1203,13 @@ ENTRY void camera_stats(Camera *c, Stats *out)
     std::lock_guard lock(c->gpu);
     *out = {c->presents, c->moved, c->movedInLongestGap, c->longestGap, c->heldHandovers,
             c->heldHandovers ? c->handoverHeld / c->heldHandovers : 0, c->handoverHeldMax, c->blockedDraws, c->blockedMax,
-            c->dxgiPresents, c->dxgiRefreshes, c->dxgiSkipped, c->dxgiFailed, c->latePictures, c->lateAfterHandover};
+            c->dxgiPresents, c->dxgiRefreshes, c->dxgiSkipped, c->dxgiFailed, c->latePictures, c->lateAfterHandover,
+            c->fillPictures, c->fillPictures ? c->fillFrame / c->fillPictures : 0, c->fillPictures ? c->fillLead / c->fillPictures : 0,
+            c->fillPictures ? c->fillWorst : 0, c->fillPictures ? c->fillReal / c->fillPictures : 0,
+            c->fillPictures ? c->fillRealWorst : 0};
+    c->fillPictures = 0;
+    c->fillFrame = c->fillLead = c->fillReal = 0;
+    c->fillWorst = c->fillRealWorst = 1;
     c->dxgiPresents = c->dxgiRefreshes = c->dxgiSkipped = c->dxgiFailed = c->latePictures = c->lateAfterHandover = 0;
     c->presents = c->moved = c->movedInLongestGap = c->heldHandovers = c->blockedDraws = 0;
     c->longestGap = c->handoverHeld = c->handoverHeldMax = c->blockedMax = 0;

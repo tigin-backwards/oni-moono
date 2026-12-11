@@ -2465,3 +2465,27 @@ msgstr "Vulkan が必要"
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
 msgid "Needs Direct3D presentation"
 msgstr "Direct3D による表示が必要"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.TITLE"
+msgid "Smooth camera margin"
+msgstr "スムーズカメラの余白"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.EFFECT"
+msgid "Draws some of the world past the screen's edge in the direction you pan."
+msgstr "スクロールする方向に、画面の端の外側のワールドも描画します。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
+msgid "Fills the screen's edges while panning fast. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
+msgstr "速くスクロールしたときに画面の端を埋めます。標準は画面の幅と高さの1.2倍、広いは1.4倍を描画し、ゲームの各フレームが約1 ms長くなります。次回の起動から有効です。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
+msgid "off"
+msgstr "オフ"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.NORMAL"
+msgid "normal"
+msgstr "標準"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.WIDE"
+msgid "wide"
+msgstr "広い"
