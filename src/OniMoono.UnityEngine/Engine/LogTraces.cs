@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Text;
 
 namespace OniMoono.Engine
@@ -73,6 +74,15 @@ namespace OniMoono.Engine
                     string file = frames[f].GetFileName();
                     string location = file != null ? file + ":" + frames[f].GetFileLineNumber() : "<" + ModuleId(method) + ">:0";
                     int il = Math.Max(0, frames[f].GetILOffset());
+                    log.Append("  at ").Append(name).Append(" [0x").Append(il.ToString("x5")).Append("] in ").Append(location).Append(" \n");
+                    callback.Append(name).Append(" (at ").Append(location).Append(")\n");
+                }
+                // The script's message the exception left, when a tail call took its frame.
+                if (i == chain.Count - 1 && MissingMessage(e, frames, end) is { } message)
+                {
+                    string name = MonoMethod(message);
+                    string location = "<" + ModuleId(message) + ">:0";
+                    int il = TailCallOffset(message, end > 0 ? frames[end - 1].GetMethod() : null);
                     log.Append("  at ").Append(name).Append(" [0x").Append(il.ToString("x5")).Append("] in ").Append(location).Append(" \n");
                     callback.Append(name).Append(" (at ").Append(location).Append(")\n");
                 }
@@ -210,10 +220,16 @@ namespace OniMoono.Engine
                     foreach (var f in frames)
                     {
                         var m = f.GetMethod();
-                        if (m == null || Hidden(m)) continue;
+                        if (m == null) continue;
+                        // A hidden frame counts when it is a script's: a mod's method that throws as
+                        // Mono's compilation of it would (the host's MonoMissingTypes) is where the
+                        // exception comes from. The class libraries' throw helpers are hidden too.
+                        if (Hidden(m) && (IsEngine(m) || IsClassLibrary(m))) continue;
                         shown++;
                         if (IsEngine(m)) ours++;
                     }
+                    // The script's message the exception left, when a tail call took its frame.
+                    if (MissingMessage(e, frames, frames.Length) != null) shown++;
                     engine |= shown > 0 && ours == shown;
                 }
                 if (outOfMemory)
@@ -253,6 +269,97 @@ namespace OniMoono.Engine
             if (machine.RamTotal > 0) text.Append($"; the system: RAM {machine.RamAvailable / 1_000_000:N0} MB of {machine.RamTotal / 1_000_000:N0} MB free");
             if (machine.CommitLimit > 0) text.Append($", committed {machine.Committed / 1_000_000:N0} MB of a {machine.CommitLimit / 1_000_000:N0} MB limit");
             return text.ToString();
+        }
+
+        /// The script message the engine called when an exception left it (Lifecycle's catch,
+        /// while it logs the exception), on this thread.
+        [ThreadStatic] static Exception messageException;
+        [ThreadStatic] static MethodBase messageMethod;
+
+        /// Says that EXCEPTION left the script's MESSAGE (null: none), until the next call.
+        internal static void FromMessage(Exception exception, MethodBase message)
+        {
+            messageException = exception;
+            messageMethod = message;
+        }
+
+        /// The script message that E left, when the first END of its FRAMES (those above the
+        /// engine's) lack it: the JIT made the message's last call a tail call, which Mono never
+        /// does (D41), so its frame is gone. Null otherwise.
+        static MethodBase MissingMessage(Exception e, StackFrame[] frames, int end)
+        {
+            if (messageMethod is not { } message || !ReferenceEquals(e, messageException) || IsEngine(message)) return null;
+            for (int f = 0; f < end; f++)
+                if (frames[f].GetMethod() is { } m && m.MetadataToken == message.MetadataToken && m.Module == message.Module) return null;
+            return message;
+        }
+
+        /// The IL offset of METHOD's call in tail position (followed by `ret`) to CALLEE, which an
+        /// override of it is enough for; else of its only call in tail position; else 0.
+        internal static int TailCallOffset(MethodBase method, MethodBase callee)
+        {
+            try
+            {
+                var il = method.GetMethodBody()?.GetILAsByteArray();
+                if (il == null) return 0;
+                int found = -1, only = -1, count = 0;
+                var calleeBase = (callee as MethodInfo)?.GetBaseDefinition() ?? callee;
+                for (int at = 0; at < il.Length;)
+                {
+                    int start = at;
+                    var op = il[at] == 0xFE && at + 1 < il.Length ? Ops.TwoByte[il[at + 1]] : Ops.OneByte[il[at]];
+                    if (op.Size == 0) return 0; // not an opcode: leave it unknown
+                    at += op.Size + OperandSize(op.OperandType, il, at + op.Size);
+                    if ((op.Value == OpCodes.Call.Value || op.Value == OpCodes.Callvirt.Value) && at < il.Length && il[at] == OpCodes.Ret.Value)
+                    {
+                        count++;
+                        only = start;
+                        if (calleeBase != null && found < 0)
+                        {
+                            int token = BitConverter.ToInt32(il, start + op.Size);
+                            var target = method.Module.ResolveMethod(token, method.DeclaringType?.GetGenericArguments(), method.IsGenericMethod ? method.GetGenericArguments() : null);
+                            if (target != null && target.Module == calleeBase.Module && target.MetadataToken == calleeBase.MetadataToken) found = start;
+                        }
+                    }
+                }
+                return found >= 0 ? found : count == 1 ? only : 0;
+            }
+            catch (Exception)
+            {
+                return 0; // a body reflection cannot read or resolve: the offset stays unknown
+            }
+        }
+
+        /// The IL opcodes by their (last) byte, built when a trace first needs them.
+        static class Ops
+        {
+            internal static readonly OpCode[] OneByte = new OpCode[256], TwoByte = new OpCode[256];
+
+            static Ops()
+            {
+                foreach (var field in typeof(OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+                {
+                    var op = (OpCode)field.GetValue(null)!;
+                    if (op.Size == 1) OneByte[(byte)op.Value] = op;
+                    else TwoByte[(byte)(op.Value & 0xFF)] = op;
+                }
+            }
+        }
+
+        static int OperandSize(OperandType type, byte[] il, int at) => type switch
+        {
+            OperandType.InlineNone => 0,
+            OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
+            OperandType.InlineVar => 2,
+            OperandType.InlineI8 or OperandType.InlineR => 8,
+            OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(il, at),
+            _ => 4,
+        };
+
+        static bool IsClassLibrary(MethodBase m)
+        {
+            var name = m.Module.Assembly.GetName().Name;
+            return name is "System" or "mscorlib" or "netstandard" || name.StartsWith("System.", StringComparison.Ordinal);
         }
 
         static bool Hidden(MethodBase m) =>

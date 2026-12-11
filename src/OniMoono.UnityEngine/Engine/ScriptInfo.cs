@@ -135,8 +135,17 @@ namespace OniMoono.Engine
         {
             var declaring = method.DeclaringType!;
             var factory = typeof(Thunks).GetMethod(thunk, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!.MakeGenericMethod(declaring);
-            return (TDelegate)factory.Invoke(null, [method])!;
+            var bound = (TDelegate)factory.Invoke(null, [method])!;
+            messages.AddOrUpdate(bound, method);
+            return bound;
         }
+
+        /// The script's method each message delegate calls (Bind), for the frame of it that a
+        /// logged exception's own trace lacks (LogTraces.FromMessage).
+        static readonly ConditionalWeakTable<Delegate, MethodInfo> messages = new();
+
+        /// The script's method MESSAGE (a delegate of this type's) calls, or null.
+        public static MethodInfo MethodOf(Delegate message) => message != null && messages.TryGetValue(message, out var m) ? m : null;
 
         // The thunks are compiled without profile-guided optimization (AggressiveOptimization), so
         // the JIT never inlines a script's message into them: its frame stays in the stack traces

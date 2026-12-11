@@ -460,8 +460,18 @@ namespace OniMoono.Engine
             }
             catch (Exception e)
             {
-                Debug.LogException(e, target);
+                LogFromMessage(e, message, target);
             }
+        }
+
+        /// Logs an exception that left a script's message. Its trace may lack the message's
+        /// frame: the JIT makes a call right before `ret` a tail call (D41), which Mono never
+        /// does, so the trace names the message for it (LogTraces.FromMessage).
+        static void LogFromMessage(Exception e, Delegate message, MonoBehaviour target)
+        {
+            LogTraces.FromMessage(e, ScriptInfo.MethodOf(message));
+            try { Debug.LogException(e, target); }
+            finally { LogTraces.FromMessage(null, null); }
         }
 
         /// Invoke for a message with two arguments (OnRenderImage), without a closure around them.
@@ -487,7 +497,7 @@ namespace OniMoono.Engine
             }
             catch (Exception e)
             {
-                Debug.LogException(e, target);
+                LogFromMessage(e, message, target);
                 return false;
             }
         }

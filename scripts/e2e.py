@@ -176,6 +176,7 @@ TOP_KEYS = {
     'test_mods',
     'game_args',
     'expect_log',
+    'forbid_log',
     'allowed_signatures',
     'moono_item',
 }
@@ -212,6 +213,7 @@ TEST_MODS = (
     'LeakProbeTestMod',
     'MenuWindowTestMod',
     'SimFaultTestMod',
+    'MissingUpdateTestMod',
 )
 # `blocked_plugins`: how a plugin of the run's copy of the install is blocked (blocked_install).
 # `stray_plugins`: paths under Plugins added to that copy, `DIR/` an empty folder, else an empty
@@ -529,7 +531,7 @@ def check_spec(spec):
     game_args = spec.get('game_args', [])
     if not isinstance(game_args, list) or not all(isinstance(a, str) for a in game_args):
         problems.append('`game_args` is a list of strings')
-    for key in ('expect_log', 'allowed_signatures'):
+    for key in ('expect_log', 'forbid_log', 'allowed_signatures'):
         patterns = spec.get(key, [])
         if not isinstance(patterns, list) or not all(isinstance(x, str) for x in patterns):
             problems.append(f'`{key}` is a list of regexes')
@@ -6495,6 +6497,9 @@ def main(argv):
         missing = [p for p, found in log_matches(result['log'], spec.get('expect_log', [])).items() if not found]
         if missing:
             reasons.append('expected log lines missing: ' + ', '.join(missing))
+        forbidden = [p for p, found in log_matches(result['log'], spec.get('forbid_log', [])).items() if found]
+        if forbidden:
+            reasons.append('forbidden log lines present: ' + ', '.join(forbidden))
         record['findings'] = checks.get('findings', [])
         record.update(verdict='fail' if reasons else 'warn' if record['findings'] else 'pass', reasons=reasons)
         if opts['bless'] and kind == 'original' and not result['outcome'] and index == 1:
