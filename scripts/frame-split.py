@@ -165,7 +165,9 @@ def camera(parsed):
     mean = sum(w.get('interval mean', 0) * w.get('moving', 0) for w in windows) / moving if moving else 0
     coverage = lambda w: 100 * (1 - w.get('missed', 0) / w['refreshes']) if w.get('refreshes') else 100  # noqa: E731
     return {
-        'moving s': moving, 'refreshes': refreshes, 'missed': missed,
+        'moving s': moving,
+        'refreshes': refreshes,
+        'missed': missed,
         'coverage %': 100 * (1 - missed / refreshes) if refreshes else 100,
         'interval mean ms': mean,
         'p99 ms (worst window)': max((w.get('p99', 0) for w in windows), default=0),
