@@ -8,8 +8,10 @@
 # again, which ends the running one with ThreadedHttps.End, which aborts the HTTP thread after
 # a 2 s join. Mono aborts it and play goes on; CoreCLR threw PlatformNotSupportedException from
 # Global.Update and the game went to the crash reporter. A new thread then posts the new
-# session, and gives up after its own retries.
+# session, and gives up after its own retries. KleiAccount and KleiMetrics run only with the Data
+# Collection option on, which e2e.py turns off unless the spec asks.
 from: early-base
+data_collection: true
 steps:
   - run: {seconds: 300, speed: 1}
   - expect: {duplicants: 3}
