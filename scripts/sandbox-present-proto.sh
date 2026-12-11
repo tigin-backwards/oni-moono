@@ -10,7 +10,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "sandbox-present-proto.sh${*:+ $*}" -- "$root/scripts/sandbox-present-proto.sh" "$@"
+runq_self_submit --kind windows --label "sandbox-present-proto.sh${*:+ $*}" --env SAVE -- "$root/scripts/sandbox-present-proto.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host"; exit 1; }
 modes=("$@"); [ ${#modes[@]} -gt 0 ] || modes=(local-vsync launcher-vsync local-free launcher-free)
 cd /mnt/c

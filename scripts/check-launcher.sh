@@ -13,7 +13,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind linux-player --label "check-launcher" -- "$root/scripts/check-launcher.sh" "$@"
+runq_self_submit --kind linux-player --label "check-launcher" --env PLAYER -- "$root/scripts/check-launcher.sh" "$@"
 out="${1:-$root/out/check-launcher}"
 rm -rf "$out"; mkdir -p "$out"
 out="$(cd "$out" && pwd)"

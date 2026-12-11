@@ -47,6 +47,23 @@ class Environment(unittest.TestCase):
         self.assertEqual(env['RUNQ_LANES'], '3')
         self.assertEqual((env['E2E_MEMORY_GB'], env['E2E_MAX_PLAYERS']), ('6', '1'))
 
+    def test_proxies_reach_the_job(self):
+        # scripts/e2e-klei-unreachable.sh points every proxy variable at a closed port.
+        names = ('http_proxy', 'https_proxy', 'all_proxy', 'no_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY')
+        caller = {n: 'http://u:secret@127.0.0.1:9' for n in names}
+        caller['ftp_proxy_x'] = 'dropped'
+        j = job('linux-player')
+        env = winenv.job_env(winenv.filter_env(caller, CFG['env_allow']), j, {'lanes': [3], 'needs': j['needs']}, CFG, TEMP)
+        self.assertEqual({n: env.get(n) for n in names}, {n: caller[n] for n in names})
+        self.assertNotIn('ftp_proxy_x', env)
+
+    def test_job_environment_files_are_private(self):
+        with tempfile.TemporaryDirectory() as d:
+            shim.write_json(os.path.join(d, 'env.json'), {'https_proxy': 'http://u:secret@proxy:3128'}, private=True)
+            self.assertEqual(os.stat(os.path.join(d, 'env.json')).st_mode & 0o777, 0o600)
+            shim.write_json(os.path.join(d, 'env.json'), {}, private=True)  # a rewrite stays private
+            self.assertEqual(os.stat(os.path.join(d, 'env.json')).st_mode & 0o777, 0o600)
+
     def test_wsl_path(self):
         self.assertEqual(winenv.wsl_path('C:\\Users\\u\\x'), '/mnt/c/Users/u/x')
         with self.assertRaises(ValueError):

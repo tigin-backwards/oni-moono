@@ -150,7 +150,9 @@ More is refused with exit 75 and the forecast; ask the user, then pass `--budget
   slice's memory cap). The daemon starts the command, not the caller's shell. The command runs
   in the caller's working folder with the caller's environment filtered:
   - These stay: `PATH`, `HOME`, `LANG`, `DOTNET_*`, `E2E_*`, `QA_*`, `ONI_*`, `ALLOC_*`,
-    `MESA_*`, `GALLIUM_DRIVER`, `WSLENV` and a few more.
+    `MESA_*`, `GALLIUM_DRIVER`, `WSLENV`, the proxy variables (`http_proxy`, `HTTPS_PROXY`,
+    `no_proxy` and the rest) and a few more. `job.json` and `env.json` hold their values, so
+    runq writes them readable by the user alone.
   - These go: `DISPLAY`, `WAYLAND_DISPLAY`, `PULSE_SERVER` and SSH agents.
   - `--env NAME` keeps another.
 - `RUNQ_JOB`, `RUNQ_DIR`, `RUNQ_OUT`, `RUNQ_OWNER`, `RUNQ_LEVEL`, `RUNQ_KIND`, `RUNQ_LANES` (the

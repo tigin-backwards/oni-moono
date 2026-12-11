@@ -111,7 +111,9 @@ DEFAULTS = {
     # A qa.sh outside runq counts as a player of this many GB (e2e.py's QA_GB).
     'legacy_qa_gb': 15,
     'legacy_player_cpu': 3,
-    # The environment a job keeps from its caller (names, or prefixes ending in *).
+    # The environment a job keeps from its caller (names, or prefixes ending in *). Its values,
+    # tokens and proxy credentials included, go to the job folder's job.json and env.json, which
+    # runq writes readable by the user alone.
     'env_allow': [
         'PATH',
         'HOME',
@@ -144,6 +146,16 @@ DEFAULTS = {
         'RUNQ_LEVEL',
         'RUNQ_OWNER',
         'PYTHONUNBUFFERED',
+        # Proxies (scripts/e2e-klei-unreachable.sh points them at a closed port). The match is
+        # by name or prefix, so each spelling is listed.
+        'http_proxy',
+        'https_proxy',
+        'all_proxy',
+        'no_proxy',
+        'HTTP_PROXY',
+        'HTTPS_PROXY',
+        'ALL_PROXY',
+        'NO_PROXY',
     ],
 }
 

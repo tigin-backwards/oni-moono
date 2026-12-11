@@ -77,7 +77,7 @@
 set -euo pipefail
 source "$(dirname "$0")/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "sandbox-check-windows.sh${*:+ $*}" -- "$root/scripts/sandbox-check-windows.sh" "$@"
+runq_self_submit --kind windows --label "sandbox-check-windows.sh${*:+ $*}" --env CLOUD_LEVEL -- "$root/scripts/sandbox-check-windows.sh" "$@"
 which="${1:-all}"
 ok=0; bad=0
 pass() { echo "ok   $1"; ok=$((ok + 1)); }
