@@ -24,7 +24,7 @@ namespace OniMoono.Host.Launcher
         /// Rounded squares (and rings) at the exact pixel radius they are drawn at (Shape): sharp
         /// at any display scale, no texture shrunk from a large one.
         readonly Dictionary<(int Radius, int Ring), nint> shapes = new();
-        readonly Dictionary<(Face, int), nint> fonts = new();
+        readonly Dictionary<(Face, int, bool Italic), nint> fonts = new();
         readonly Dictionary<Face, (nint Data, int Length)> faceData = new();
         readonly List<(nint Data, int Length)> fallbacks = new();
         readonly Dictionary<(nint Font, string Text, int Wrap), TextEntry> texts = new();
@@ -283,28 +283,34 @@ namespace OniMoono.Host.Launcher
 
         public Box? Clip => clips.Count > 0 ? clips.Peek() : null;
 
-        nint Font(Face face, float size)
+        /// The face at `size` (italic: SDL_ttf's slanted style, whose advances are the upright's).
+        nint Font(Face face, float size, bool italic = false)
         {
             int px = (int)MathF.Round(size * Scale);
-            if (fonts.TryGetValue((face, px), out var font)) return font;
+            if (fonts.TryGetValue((face, px, italic), out var font)) return font;
             var (data, length) = faceData[face];
             font = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)data, (nuint)length), 1, px);
             if (font != 0)
+            {
+                if (italic) Sdl.TtfSetFontStyle(font, 0x02);
                 foreach (var (fd, fl) in fallbacks)
                 {
                     var fb = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)fd, (nuint)fl), 1, px);
-                    if (fb != 0) Sdl.TtfAddFallbackFont(font, fb);
+                    if (fb == 0) continue;
+                    if (italic) Sdl.TtfSetFontStyle(fb, 0x02);
+                    Sdl.TtfAddFallbackFont(font, fb);
                 }
-            fonts[(face, px)] = font;
+            }
+            fonts[(face, px, italic)] = font;
             return font;
         }
 
         /// Texts made (shaped) so far (ONI_LAUNCHER_TRACE).
         public int TextsMade;
 
-        TextEntry Entry(string text, Face face, float size, float wrap)
+        TextEntry Entry(string text, Face face, float size, float wrap, bool italic = false)
         {
-            var font = Font(face, size);
+            var font = Font(face, size, italic);
             int wrapPx = wrap > 0 ? Math.Max(1, (int)(wrap * Scale)) : 0;
             if (!texts.TryGetValue((font, text, wrapPx), out var e))
             {
@@ -352,6 +358,58 @@ namespace OniMoono.Host.Launcher
             }
             Ax?.Text(text, new Box(x, y, e.W / Scale, e.H / Scale), size);
             return (e.W / Scale, e.H / Scale);
+        }
+
+        /// Rich text (RichText: a mod's title or description) drawn with its top left at (x, y); its
+        /// size. Laid out as its plain text is (the same wrapping, measuring and selection), then
+        /// each styled run drawn over its pieces of that layout, a line's piece at a time: its color
+        /// (RichText.Readable), italic in SDL_ttf's slanted style, bold struck twice a pixel or two
+        /// apart (SDL_ttf's bold is wider, and would overrun the next run).
+        public (float W, float H) Text(RichString rich, float x, float y, Face face, float size, Rgba color, float wrap = 0)
+        {
+            if (!rich.Styled) return Text(rich.Plain, x, y, face, size, color, wrap);
+            if (rich.Plain.Length == 0) return (0, LineHeight(face, size));
+            var e = Entry(rich.Plain, face, size, wrap);
+            if (e.Text != 0)
+            {
+                var bytes = Sdl.Utf8(rich.Plain);
+                float ox = MathF.Round(x * Scale), oy = MathF.Round(y * Scale);
+                float bolden = Math.Max(1, MathF.Round(size * Scale / 16));
+                foreach (var (start, end, style) in rich.Runs)
+                {
+                    if (end <= start) continue;
+                    int from = System.Text.Encoding.UTF8.GetByteCount(rich.Plain.AsSpan(0, start)), length = System.Text.Encoding.UTF8.GetByteCount(rich.Plain.AsSpan(start, end - start));
+                    int count;
+                    var subs = Sdl.TtfGetTextSubStringsForRange(e.Text, from, length, &count);
+                    if (subs == null) continue;
+                    var c = style.Color is { } given ? RichText.Readable(given, T) with { A = color.A } : color;
+                    for (int i = 0; i < count; i++)
+                    {
+                        var sub = *subs[i];
+                        // (A line's piece without its line break or the spaces it ends with.)
+                        int n = sub.Length;
+                        while (n > 0 && bytes[sub.Offset + n - 1] is (byte)'\n' or (byte)'\r' or (byte)' ') n--;
+                        if (n <= 0) continue;
+                        var piece = System.Text.Encoding.UTF8.GetString(bytes, sub.Offset, n);
+                        var pe = Entry(piece, face, size, 0, style.Italic);
+                        if (pe.Text == 0) continue;
+                        Sdl.TtfSetTextColorFloat(pe.Text, c.R, c.G, c.B, c.A);
+                        Sdl.TtfDrawRendererText(pe.Text, ox + sub.Rect.X, oy + sub.Rect.Y);
+                        if (style.Bold) Sdl.TtfDrawRendererText(pe.Text, ox + sub.Rect.X + bolden, oy + sub.Rect.Y);
+                    }
+                    Sdl.Free(subs);
+                }
+            }
+            Ax?.Text(rich.Plain, new Box(x, y, e.W / Scale, e.H / Scale), size);
+            return (e.W / Scale, e.H / Scale);
+        }
+
+        /// Rich text cut to `width` with an ellipsis (Fit's cut, its styles kept).
+        public RichString Fit(RichString rich, Face face, float size, float width)
+        {
+            var fit = Fit(rich.Plain, face, size, width);
+            if (fit == rich.Plain) return rich;
+            return rich.Styled ? rich.Cut(fit.Length - 1) : new RichString(fit, [(0, fit.Length, default)]);
         }
 
         /// The byte offset (UTF-8) in `text`, as drawn with these settings, nearest the point (x, y)

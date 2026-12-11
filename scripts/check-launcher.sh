@@ -27,12 +27,15 @@ else
     gs="$home/config/unity3d/Klei/Oxygen Not Included"
     sb="$home/data/oni-moono/sandbox"
 fi
-mkdir -p "$gs/mods/Local/MyLocalMod" "$sb"
+mkdir -p "$gs/mods/Local/MyLocalMod" "$gs/mods/Local/RichMod" "$sb"
+# (RichMod: a title in TextMeshPro's rich text, as the game's Mods screen draws it.)
 cat > "$gs/mods/mods.json" <<'JSON'
 {"version":1,"mods":[{"label":{"distribution_platform":0,"id":"MyLocalMod","title":"My Local Mod","version":1},"status":1,"enabled":false,"enabledForDlc":["","EXPANSION1_ID"],"crash_count":0,"reinstall_path":null,"staticID":"me.local"},
- {"label":{"distribution_platform":1,"id":"3468585385","title":"Blueprints Expanded","version":1},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"be"}]}
+ {"label":{"distribution_platform":1,"id":"3468585385","title":"Blueprints Expanded","version":1},"status":1,"enabled":false,"enabledForDlc":[""],"crash_count":0,"reinstall_path":null,"staticID":"be"},
+ {"label":{"distribution_platform":0,"id":"RichMod","title":"<color=#C7ADFF>Universal Electrolyzer</color> <b>Plus</b>","version":1},"status":1,"enabled":true,"enabledForDlc":["","EXPANSION1_ID"],"crash_count":0,"reinstall_path":null,"staticID":"me.rich"}]}
 JSON
 printf 'title: My Local Mod\ndescription: A mod of its own.\n' > "$gs/mods/Local/MyLocalMod/mod.yaml"
+printf "title: '<color=#C7ADFF>Universal Electrolyzer</color> <b>Plus</b>'\ndescription: 'Splits <color=#FF6060>any</color> liquid, <i>fast</i>.'\n" > "$gs/mods/Local/RichMod/mod.yaml"
 printf 'version: 0.3.1\n' > "$gs/mods/Local/MyLocalMod/mod_info.yaml"
 printf '{"kind":"network","target":"updates.example.net","mod":"Mod Updater","time":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sb/blocked.jsonl"
 # Each launcher run ends after 120 s (coreutils' timeout; on macOS, which lacks it, a wait here):
@@ -271,6 +274,26 @@ check "an added mod is in mods.json, off" python3 -c 'import json, sys; m = [e f
 check "a replaced copy is kept" grep -q "has roll-back:0: yes" "$log"
 check "Roll back asks first" grep -q "has roll-back-yes: yes" "$log"
 check "Roll back puts the kept copy back" grep -q "version: 1.0.2" "$gs/mods/Local/me.added/mod_info.yaml"
+# Rich text (docs/LAUNCHER.md, "Mods"): a title's tags drawn, not shown; the search, a copy and
+# the log see its visible text.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod-search;type:electrolyzer plus;wait:5;has:mod:0:RichMod;has:mod:0:MyLocalMod;key:escape;wait:3;\
+click:mod:0:RichMod;wait:10;dblclick:sel:title;wait:3;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/rich-title.png;click:modon:0:RichMod;wait:5;quit"
+check "the search matches a title's visible text" grep -q "has mod:0:RichMod: yes" "$log"
+check "the search leaves out the rest" grep -q "has mod:0:MyLocalMod: no" "$log"
+check "a copy of a title is its visible text" grep -q "script clipboard: Universal Electrolyzer Plus$" "$log"
+check "the log names a mod by its visible text" grep -qE "launcher: Universal Electrolyzer Plus (on|off)" "$log"
+# Add mod's details and Install stay in sight under a long list (a sample GitHub link's 40 mods,
+# ONI_LAUNCHER_SAMPLE_GITHUB), the list scrolled to its end; the keyboard reaches Install; a
+# rich-text name installs and is logged by its visible text.
+: > "$log"
+run ONI_LAUNCHER_SAMPLE_GITHUB=40 ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:add-mod;wait:5;click:add-link;type:github.com/me/mods;key:enter;wait:30;\
+click:add-search;type:universal;wait:5;click:add-item:entry:sample.mod00;wait:60;click:add-search;key:escape;wait:5;hover:add-item:entry:sample.mod05;wheel:-40;wait:10;\
+has:add-install;visible:add-install;visible:sel:add-mod:0-title;visible:sel:add-mod:0-version;capture:$out/add-list.png;tabto:add-install;key:enter;wait:60;quit"
+check "a long list leaves Install in sight" grep -q "visible add-install: yes" "$log"
+check "and the details' title" grep -q "visible sel:add-mod:0-title: yes" "$log"
+check "the keyboard reaches Install" grep -q "tabto add-install: reached" "$log"
+check "a rich-text name installs, logged as its visible text" grep -q "launcher: Universal Electrolyzer 1.0.0 installed into" "$log"
 # (A local mod naming its GitHub updates: its row and panel in the languages below.)
 printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as

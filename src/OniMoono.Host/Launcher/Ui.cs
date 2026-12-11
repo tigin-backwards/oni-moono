@@ -61,8 +61,17 @@ namespace OniMoono.Host.Launcher
 
         /// Read-only text that can be selected and copied: drawn as G.Text draws it, with the
         /// I-beam over it. Not in the Tab order; Ctrl+C (Cmd+C) copies, Ctrl+A selects the block.
-        public (float W, float H) SelectableText(string id, string text, float x, float y, Face face, float size, Rgba color, float wrap = 0)
+        /// `rich`: the text's rich-text tags drawn (RichText: a mod's title or description); its
+        /// visible text is what is selected, copied and read.
+        public (float W, float H) SelectableText(string id, string text, float x, float y, Face face, float size, Rgba color, float wrap = 0, bool rich = false) =>
+            SelectableText(id, rich ? RichText.Parse(text) : null, text, x, y, face, size, color, wrap);
+
+        public (float W, float H) SelectableText(string id, RichString text, float x, float y, Face face, float size, Rgba color, float wrap = 0) =>
+            SelectableText(id, text, text.Plain, x, y, face, size, color, wrap);
+
+        (float W, float H) SelectableText(string id, RichString? styled, string text, float x, float y, Face face, float size, Rgba color, float wrap)
         {
+            if (styled != null) text = styled.Plain;
             if (text.Length == 0) return G.Text(text, x, y, face, size, color, wrap);
             var (w, h) = G.Measure(text, face, size, wrap);
             var box = new Box(x, y, w, h);
@@ -97,7 +106,7 @@ namespace OniMoono.Host.Launcher
                     G.FillRange(text, face, size, wrap, Math.Min(selAnchor, selCaret), Math.Max(selAnchor, selCaret), x, y, T.Ring.With(0.5f));
             }
             Quiet(true);
-            var drawn = G.Text(text, x, y, face, size, color, wrap);
+            var drawn = styled != null ? G.Text(styled, x, y, face, size, color, wrap) : G.Text(text, x, y, face, size, color, wrap);
             Quiet(false);
             return drawn;
         }
@@ -593,9 +602,11 @@ namespace OniMoono.Host.Launcher
             return clicked;
         }
 
-        /// A check box (18 px) with its label right of it; true when it changed `on`.
-        public bool Check(string id, float x, float y, ref bool on, string label = "", bool enabled = true, float size = 14, bool focusable = true)
+        /// A check box (18 px) with its label right of it; true when it changed `on`. `rich`: a
+        /// label with rich text (a mod's title), drawn styled, named by its visible text.
+        public bool Check(string id, float x, float y, ref bool on, string label = "", bool enabled = true, float size = 14, bool focusable = true, RichString? rich = null)
         {
+            if (rich != null) label = rich.Plain;
             var (lw, lh) = label.Length > 0 ? G.Measure(label, Face.Regular, size) : (0f, 18f);
             float h = Math.Max(18, lh);
             var b = new Box(x, y, 18 + (label.Length > 0 ? 8 + lw : 0), h);
@@ -613,7 +624,8 @@ namespace OniMoono.Host.Launcher
             else G.Frame(box, look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2, look == UiRules.Look.Disabled ? T.Panel : T.Field, 4, 1.5f);
             if (on) CheckMark(box, T.PrimaryText);
             Quiet(true);
-            if (label.Length > 0) G.Text(label, x + 26, y + (h - lh) / 2, Face.Regular, size, enabled ? T.Text2 : T.Muted);
+            if (rich != null) G.Text(rich, x + 26, y + (h - lh) / 2, Face.Regular, size, enabled ? T.Text2 : T.Muted);
+            else if (label.Length > 0) G.Text(label, x + 26, y + (h - lh) / 2, Face.Regular, size, enabled ? T.Text2 : T.Muted);
             Quiet(false);
             return clicked;
         }

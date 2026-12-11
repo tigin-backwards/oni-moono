@@ -168,7 +168,7 @@ namespace OniMoono.Host.Launcher
                 bool website = r.Kind is "network" or "browser";
                 bool allowed = website && m.Allows(r);
                 float allowW = ui.Width(L("ALLOW"), 72), textW = row.W - 28 - (website ? allowW + 18 : 0);
-                ui.SelectableText("sel:sandbox-refused-who:" + i, g.Fit(r.Who, Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
+                ui.SelectableText("sel:sandbox-refused-who:" + i, g.Fit(RichText.Parse(r.Who), Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
                 ui.SelectableText("sel:sandbox-refused-what:" + i, g.Fit(Tried(r), Face.Regular, 13, textW), row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
                 if (!website) continue;
                 if (allowed) ui.SelectableText("sel:sandbox-refused-allowed:" + i, L("ALLOWED"), row.Right - 14 - g.Measure(L("ALLOWED"), Face.Regular, 13).W, row.Y + 18, Face.Regular, 13, t.Muted);

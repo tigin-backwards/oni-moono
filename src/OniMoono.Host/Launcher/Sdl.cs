@@ -117,6 +117,7 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, int> TtfGetFontAscent;
         public static delegate* unmanaged<nint, byte*, nuint, int*, int*, byte> TtfGetStringSize;
         public static delegate* unmanaged<nint, int, void> TtfSetFontHinting;
+        public static delegate* unmanaged<nint, uint, void> TtfSetFontStyle;
         public static delegate* unmanaged<nint, nint> TtfCreateRendererTextEngine;
         public static delegate* unmanaged<nint, void> TtfDestroyRendererTextEngine;
         public static delegate* unmanaged<nint, nint, byte*, nuint, nint> TtfCreateText;
@@ -215,6 +216,7 @@ namespace OniMoono.Host.Launcher
                 TtfGetFontAscent = (delegate* unmanaged<nint, int>)T("TTF_GetFontAscent");
                 TtfGetStringSize = (delegate* unmanaged<nint, byte*, nuint, int*, int*, byte>)T("TTF_GetStringSize");
                 TtfSetFontHinting = (delegate* unmanaged<nint, int, void>)T("TTF_SetFontHinting");
+                TtfSetFontStyle = (delegate* unmanaged<nint, uint, void>)T("TTF_SetFontStyle");
                 TtfCreateRendererTextEngine = (delegate* unmanaged<nint, nint>)T("TTF_CreateRendererTextEngine");
                 TtfDestroyRendererTextEngine = (delegate* unmanaged<nint, void>)T("TTF_DestroyRendererTextEngine");
                 TtfCreateText = (delegate* unmanaged<nint, nint, byte*, nuint, nint>)T("TTF_CreateText");

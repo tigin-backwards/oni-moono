@@ -212,6 +212,7 @@ def main():
         parent = row.prop(ACC, 'Parent')
         check('the list item is in a list', Node(bus, str(parent[0]), str(parent[1])).role() == 'list')
     check('the Mods list holds the second mod too', find(window, ('list item',), 'Blueprints Expanded') is not None)
+    check("a rich-text title reads as its visible text", find(window, ('list item',), 'Universal Electrolyzer Plus') is not None)
     if box is not None:
         before = 'checked' in box.states()
         mods = os.path.join(gs, 'mods', 'mods.json')

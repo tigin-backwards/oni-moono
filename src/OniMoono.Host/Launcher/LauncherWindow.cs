@@ -259,7 +259,7 @@ namespace OniMoono.Host.Launcher
         /// `key:NAME` (ScriptKey: `key:shift+tab`, `key:ctrl+z`, `key:word+backspace`), `hover:ID` puts the pointer
         /// over a widget (no press; an unknown ID takes it off the window), `focus:ID` logs
         /// whether the keyboard's focus is there, `tabto:ID` and `arrowto:ID` press Tab or Down
-        /// until it is (logging how many), `wait:N` frames, `wheel:N` turns the wheel N notches where the pointer is (negative: down), `has:ID` logs whether that widget was drawn, `capture:FILE` writes the
+        /// until it is (logging how many), `wait:N` frames, `wheel:N` turns the wheel N notches where the pointer is (negative: down), `has:ID` logs whether that widget was drawn, `visible:ID` whether it was drawn inside the window, `capture:FILE` writes the
         /// window as PNG, `dblclick:` a selectable text (its id, `sel:…`) selects a word there,
         /// `tripleclick:ID` and `shiftclick:ID` (Shift held), `press:ID` (held down), `move:ID`
         /// (the held pointer there) and `release`, each with `@X` for X units from the widget's
@@ -308,6 +308,9 @@ namespace OniMoono.Host.Launcher
                 case "wheel": ui.Wheel = float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var notches) ? notches : -1; break;
                 case "clipboard": m.C.Log($"launcher: script clipboard: {Sdl.Clipboard()}"); break;
                 case "has": m.C.Log($"launcher: script has {arg}: {(ui.Boxes.ContainsKey(arg) ? "yes" : "no")}"); break;
+                case "visible":
+                    m.C.Log($"launcher: script visible {arg}: {(ui.Boxes.TryGetValue(arg, out var vb) && vb.Y >= 0 && vb.Bottom <= height && vb.X >= 0 && vb.Right <= width ? "yes" : "no")}");
+                    break;
                 case "type": ui.Typed.Append(arg.Replace("\\s", " ")); break;
                 case "drop": Dropped(arg); break;
                 case "key":

@@ -70,6 +70,19 @@ page details (title, description, preview), and the updates ("Mod updates" below
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
 
+**Rich text.** Mod titles and descriptions may hold TextMeshPro's rich-text tags, which the
+game's Mods screen draws (ModsScreen.BuildDisplay sets the title on a LocText). The launcher
+draws `<color>` (with its `<#RRGGBB>` shorthand, `#RGB(A)`, `#RRGGBB(AA)` and TextMeshPro's
+named colors), `<b>` and `<i>` wherever it shows a mod's title or description (`RichText`); it
+drops the other tags TextMeshPro knows (`<size>`, `<u>`, `<sprite>`, ...), makes `<br>` a line
+break and keeps `<noparse>`'s text. What TextMeshPro wouldn't read as a tag (`<3`, an unknown
+name, an unreadable color) stays text, as in the game. Bold is struck twice a pixel or two
+apart and italic is SDL_ttf's slanted style, so a styled title takes the same room as its
+plain text. The search, sorting, screen readers, selection and copying, and the log use the
+visible text. A color is drawn as given unless it is under 4.5:1 on a surface text sits on (the
+palette's own rule, "Contrast" below); then it is mixed toward the text color just far enough,
+so its hue still shows.
+
 Moono's own Workshop item ([INSTALL-MODES.md](INSTALL-MODES.md)) is no mod: the launcher tells
 it by its `moono.json` marker in Steam's install (else in the game's copy), never by its ID, and
 leaves it out as the game does (`OwnWorkshopItem`). It isn't listed, checked for updates,
@@ -369,7 +382,11 @@ the game isn't running. A folder that holds another mod is refused.
 with that ID as its Harmony ID, so their patches would run twice. The panel warns, naming the
 installed mod, and the new one is installed off.
 
-The panel ends with "Only use mods from authors you trust." and, while the sandbox is off, a
+Under the sources, the opened mod's details and Install are pinned to the panel's bottom while
+the list above them scrolls, so a long list never hides Install; details taller than about half
+the panel scroll on their own. When everything fits, they follow the list.
+
+The sources end with "Only use mods from authors you trust." and, while the sandbox is off, a
 line about it with a link to the Sandbox page.
 
 ## Keyboard, pointer and contrast
@@ -549,7 +566,10 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   then a text field's editing (typing, undo and redo, a word deleted, Shift selecting, cut,
   paste, double, triple and Shift clicks, a drag, a long text scrolling, Escape's clear undone);
   then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
-  copy back); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
+  copy back); a mod title in rich text (the search and a copy see its visible text); Add mod's
+  Install and details in sight under a 40-mod list scrolled to its end
+  (`ONI_LAUNCHER_SAMPLE_GITHUB=N`: any GitHub link finds a sample manifest of N mods, no
+  network); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
   Each launcher run ends after 120 s (a FAIL naming its log), and each run's `launcher.log` is
   kept in `OUT/logs/`; the macOS workflow uploads them with the captures.
@@ -565,7 +585,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
   `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
-  whether it has), `has:` (`*END` in place of an id: the widget whose id ends so),
+  whether it has), `has:` (`*END` in place of an id: the widget whose id ends so), `visible:`
+  (logs whether it was drawn inside the window),
   `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
 - `ONI_LAUNCHER_CAPTURE=DIR` draws each page and writes it to `DIR/NAME.png`, then closes
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
@@ -583,7 +604,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   manifest with its trailing comma, links and mirrors, asset names, zip layouts and refused
   paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
   `LauncherUiTests` (the pointer and look per state, the hit
-  targets, the palette's contrast).
+  targets, the palette's contrast), `RichTextTests` (the tags as TextMeshPro reads them, cuts,
+  the colors' contrast).
 
 ## Not done yet
 

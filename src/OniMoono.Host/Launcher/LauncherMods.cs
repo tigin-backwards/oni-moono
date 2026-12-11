@@ -36,7 +36,7 @@ namespace OniMoono.Host.Launcher
                 yield return new Card(outdated.Count == 1 ? L("CARD_UPDATES_ONE") : L("CARD_UPDATES_MANY", outdated.Count), Names(outdated), "mods:outdated", false);
         }
 
-        static string Names(List<ModRow> rows) => LauncherText.List(rows.Select(r => r.Title), rows.Count);
+        static string Names(List<ModRow> rows) => LauncherText.List(rows.Select(r => r.Name), rows.Count);
 
         bool UpdateBeforePlay => m.Settings.UpdateModsBeforePlay ?? false;
 
@@ -306,7 +306,7 @@ namespace OniMoono.Host.Launcher
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
             var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => HasUpdate(r), "attention" => r.Broken, _ => true })
-                .Where(r => modSearch.Trim().Length == 0 || r.Title.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                .Where(r => modSearch.Trim().Length == 0 || r.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
                     || r.Author?.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) == true).ToList();
             if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
             // The list's scrollbar inside its own column (its right edge meets the panel), the
@@ -432,7 +432,7 @@ namespace OniMoono.Host.Launcher
             if (toggle) click = false;
             // For screen readers: a list item named by the mod (its line and status describe it),
             // selected when the panel shows it, its check box and Update inside it.
-            ui.Mark(rid, AxRole.ListItem, label: row.Title, selected: selected, pos: pos, size: count);
+            ui.Mark(rid, AxRole.ListItem, label: row.Name, selected: selected, pos: pos, size: count);
             var look = UiRules.LookFor(true, ui.Hot == rid || ui.Hot?.StartsWith("modon:" + row.Entry.Key) == true, ui.Held(rid));
             if (selected || look == UiRules.Look.Pressed) g.Fill(b, t.Selected, 8);
             else if (look == UiRules.Look.Hover) g.Fill(b, t.Hover, 8);
@@ -440,7 +440,7 @@ namespace OniMoono.Host.Launcher
             // The check box: the pointer's (the keyboard reaches it through its row's Space).
             // (A mod not added yet, Steam still downloading it, can't be turned on: Pending.)
             bool changed = ui.Check("modon:" + row.Entry.Key, b.X + 4, b.Y + (b.H - 18) / 2, ref on, enabled: !row.Pending, focusable: false);
-            ui.Mark("modon:" + row.Entry.Key, label: row.Title);
+            ui.Mark("modon:" + row.Entry.Key, label: row.Name);
             if (toggle && !row.Pending) (on, changed) = (!on, true);
             if (changed)
                 modsProblem = Mods.SetOn(row, on) is { } p ? L("COULDNT_CHANGE", p) : null;
@@ -461,14 +461,14 @@ namespace OniMoono.Host.Launcher
             else
             {
                 g.Fill(thumb, t.Panel, 6);
-                var initials = Initials(row.Title);
+                var initials = Initials(row.Name);
                 var (iw, ih) = g.Measure(initials, Face.SemiBold, 12);
                 ui.Quiet(true);
                 g.Text(initials, thumb.X + (36 - iw) / 2, thumb.Y + (36 - ih) / 2, Face.SemiBold, 12, t.Muted);
                 ui.Quiet(false);
             }
             float nameW = statusX - (b.X + 88) - 12;
-            g.Text(g.Fit(row.Title, Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);
+            g.Text(g.Fit(RichText.Parse(row.Title), Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);
             // "9.4.1 · Workshop · by Sgt_Imalas": the author's name is cut first, so the version shows.
             var meta = Meta(row);
             var (metaW, _) = g.Measure(meta, Face.Regular, 12);
@@ -600,7 +600,7 @@ namespace OniMoono.Host.Launcher
             }
             y += picBox.H + 14;
             // The panel's text can be selected and copied (not the controls' labels).
-            y += ui.SelectableText("sel:title", row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w).H + 2;
+            y += ui.SelectableText("sel:title", row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w, rich: true).H + 2;
             // The author, a link to their Workshop page.
             if (row.Author is { } author)
             {
@@ -636,7 +636,9 @@ namespace OniMoono.Host.Launcher
             }
             if (description.Length > 0)
             {
-                var cut = description.Length > 700 ? description[..700].TrimEnd() + "…" : description;
+                // (Cut in its visible text, so no tag is cut in half.)
+                var rich = RichText.Parse(description);
+                var cut = rich.Plain.Length > 700 ? rich.Cut(rich.Plain[..700].TrimEnd().Length) : rich;
                 y += ui.SelectableText("sel:description", cut, x, y, Face.Regular, 13, t.Text2, w).H + 18;
             }
             // Release notes: the Workshop's newest change notes; for an update, what's available.

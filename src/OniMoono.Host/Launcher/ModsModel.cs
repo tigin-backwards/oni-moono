@@ -15,7 +15,10 @@ namespace OniMoono.Host.Launcher
     {
         public required ModsFile.Entry Entry;
         public ulong WorkshopId;
+        /// Its title as mods.json or the Workshop has it: rich text, drawn styled (RichText).
         public string Title = "";
+        /// The title's visible text, its tags gone: search, sorting, screen readers, logs.
+        public string Name => RichText.Strip(Title);
         public string? Version, Folder;
         public WorkshopItem? Item;
         public WorkshopDetails? Details;
@@ -430,11 +433,11 @@ namespace OniMoono.Host.Launcher
             var byName = StringComparer.CurrentCultureIgnoreCase;
             return sort switch
             {
-                ModSort.NameDescending => rows.OrderByDescending(r => r.Title, byName).ToList(),
+                ModSort.NameDescending => rows.OrderByDescending(r => r.Name, byName).ToList(),
                 ModSort.Added => rows.OrderByDescending(r => r.Added ?? DateTime.MinValue).ThenByDescending(r => r.ListIndex).ToList(),
-                ModSort.Updated => rows.OrderByDescending(r => r.Updated ?? DateTime.MinValue).ThenBy(r => r.Title, byName).ToList(),
-                ModSort.Enabled => rows.OrderByDescending(r => r.On).ThenBy(r => r.Title, byName).ToList(),
-                _ => rows.OrderBy(r => r.Title, byName).ToList(),
+                ModSort.Updated => rows.OrderByDescending(r => r.Updated ?? DateTime.MinValue).ThenBy(r => r.Name, byName).ToList(),
+                ModSort.Enabled => rows.OrderByDescending(r => r.On).ThenBy(r => r.Name, byName).ToList(),
+                _ => rows.OrderBy(r => r.Name, byName).ToList(),
             };
         }
 
@@ -690,7 +693,7 @@ namespace OniMoono.Host.Launcher
                 if (!SyncOn)
                     foreach (var u in updates.All.Where(u => u.New && u.Phase != UpdatePhase.Updated).ToList()) updates.Forget(u.Id, out _);
                 if (Steam is { Started: true })
-                    foreach (var id in WorkshopSync.ToAdd(SyncOn, rows.Select(r => (r.WorkshopId, r.Pending)), updates)) updates.Add(id, rows.First(r => r.WorkshopId == id).Title, Environment.TickCount64);
+                    foreach (var id in WorkshopSync.ToAdd(SyncOn, rows.Select(r => (r.WorkshopId, r.Pending)), updates)) updates.Add(id, rows.First(r => r.WorkshopId == id).Name, Environment.TickCount64);
                 foreach (var row in rows)
                     if (row.Pending && updates.Of(row.WorkshopId) is { New: true, Phase: UpdatePhase.Updated } a && addsRead.Add(a)) listed = true;
                 if (listed) { Reload(); changed = true; }
@@ -802,7 +805,7 @@ namespace OniMoono.Host.Launcher
         public void Update(ModRow row)
         {
             if (Updates == null || row.WorkshopId == 0) return;
-            Updates.Start(row.WorkshopId, row.Title, Environment.TickCount64);
+            Updates.Start(row.WorkshopId, row.Name, Environment.TickCount64);
             Reload();
         }
 
@@ -846,7 +849,7 @@ namespace OniMoono.Host.Launcher
                     return e.Message;
                 }
             }
-            m.C.Log($"launcher: {row.Title} {(on ? "on" : "off")}{(Dlc.Length > 0 ? " (" + Dlc + ")" : "")}");
+            m.C.Log($"launcher: {row.Name} {(on ? "on" : "off")}{(Dlc.Length > 0 ? " (" + Dlc + ")" : "")}");
             Reload();
             return null;
         }

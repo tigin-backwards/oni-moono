@@ -112,15 +112,15 @@ namespace OniMoono.Host.Launcher
                 switch (step.Kind)
                 {
                     case Kind.Reinstall:
-                        if (game.Install(id, step.Source!, step.Details!.Updated) is { } why) { log($"launcher: sync: {e.Title} ({id}) not reinstalled ({step.Why}): {why}"); continue; }
-                        if (step.Off && game.TurnOff(id) is { } stillOn) log($"launcher: sync: {e.Title} ({id}): not turned off: {stillOn}");
-                        if (game.Record(id, step.Details.File, step.Details.Updated, step.Source!) is { } unrecorded) log($"launcher: sync: {e.Title} ({id}): not recorded: {unrecorded}");
-                        log($"launcher: sync: {e.Title} ({id}) reinstalled from Steam's install ({step.Why})");
+                        if (game.Install(id, step.Source!, step.Details!.Updated) is { } why) { log($"launcher: sync: {RichText.Strip(e.Title)} ({id}) not reinstalled ({step.Why}): {why}"); continue; }
+                        if (step.Off && game.TurnOff(id) is { } stillOn) log($"launcher: sync: {RichText.Strip(e.Title)} ({id}): not turned off: {stillOn}");
+                        if (game.Record(id, step.Details.File, step.Details.Updated, step.Source!) is { } unrecorded) log($"launcher: sync: {RichText.Strip(e.Title)} ({id}): not recorded: {unrecorded}");
+                        log($"launcher: sync: {RichText.Strip(e.Title)} ({id}) reinstalled from Steam's install ({step.Why})");
                         changed = true;
                         break;
                     case Kind.Remove:
-                        if (game.Remove(id) is { } not) { log($"launcher: sync: {e.Title} ({id}) not removed ({step.Why}): {not}"); continue; }
-                        log($"launcher: sync: {e.Title} ({id}) removed ({step.Why})");
+                        if (game.Remove(id) is { } not) { log($"launcher: sync: {RichText.Strip(e.Title)} ({id}) not removed ({step.Why}): {not}"); continue; }
+                        log($"launcher: sync: {RichText.Strip(e.Title)} ({id}) removed ({step.Why})");
                         changed = true;
                         break;
                 }

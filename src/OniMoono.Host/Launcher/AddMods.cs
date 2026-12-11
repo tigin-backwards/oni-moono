@@ -72,6 +72,7 @@ namespace OniMoono.Host.Launcher
             Reset();
             if (GitHubLinks.Resolve(link) is not { } repo) { Problem = LauncherText.T("NOT_A_GITHUB_LINK"); return; }
             log($"launcher: finding mods in {repo.Full}{(repo.Tag != null ? " " + repo.Tag : "")}");
+            if (Sample(repo) is { } sample) { Finding = Task.FromResult(sample); return; }
             Finding = Task.Run(async () =>
             {
                 using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(5));
@@ -83,7 +84,7 @@ namespace OniMoono.Host.Launcher
                     if (r.Assets.FirstOrDefault(a => ModManifest.IsManifestName(a.Name)) is { } m)
                     {
                         var (entries, verified) = await github.Manifest(m.Url, tags, cancel.Token);
-                        if (entries is { Count: > 0 }) return new FoundOnGitHub(repo, m.Url, entries.OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), verified, [], tags);
+                        if (entries is { Count: > 0 }) return new FoundOnGitHub(repo, m.Url, entries.OrderBy(e => RichText.Strip(e.Name), StringComparer.CurrentCultureIgnoreCase).ToList(), verified, [], tags);
                     }
                 var zips = releases.Where(r => !r.Prerelease || repo.Tag != null)
                     .SelectMany(r => r.Assets.Where(a => AssetNames.IsZip(a.Name) && (repo.Asset == null || a.Name == repo.Asset)).Select(a => (r, a))).ToList();
@@ -97,6 +98,14 @@ namespace OniMoono.Host.Launcher
             if (Busy || Found is not { } found) return;
             ClearOpened();
             Problem = null;
+            if (found.ManifestUrl == SampleManifest)
+            {
+                // (Its source recorded as a made-up release's zip.)
+                var release = new GitHubRelease("v" + entry.Version, entry.Version, DateTime.UtcNow, false, []);
+                var asset = new ReleaseAsset(entry.StaticId + ".zip", $"https://github.com/{found.Repo.Full}/releases/download/v{entry.Version}/{entry.StaticId}.zip", 1, new string('0', 64));
+                Opening = Task.Run(() => Stage(SampleMod(entry), InstalledMod.FromManifest, found.Repo, asset, release, found.ManifestUrl, null));
+                return;
+            }
             if (entry.DownloadUrl == null || GitHubLinks.Asset(entry.DownloadUrl) is not { } at || !found.ManifestVerified)
             {
                 Problem = LauncherText.T("NO_DOWNLOAD");
@@ -134,6 +143,29 @@ namespace OniMoono.Host.Launcher
             // A manifest's mod: the one with its static ID.
             if (staticId != null && opened.Mods.Where(m => m.GameStaticId == staticId).ToList() is { Count: > 0 } mine) return opened with { Mods = mine };
             return opened;
+        }
+
+        const string SampleManifest = "sample:manifest";
+
+        /// ONI_LAUNCHER_SAMPLE_GITHUB=N (the launcher's checks, offline): any GitHub link finds a
+        /// manifest of N mods, the first ones' names in rich text, and a mod picked opens from a
+        /// folder made for it (its name its title), with no download.
+        FoundOnGitHub? Sample(GitHubRepo repo)
+        {
+            if (!int.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SAMPLE_GITHUB"), out var count) || count <= 0) return null;
+            string[] rich = ["<color=#C7ADFF>Universal Electrolyzer</color>", "<b>Bold</b> Pipes", "<i>Italic</i> Vents", "<color=#1A1A1A>Dim</color> Lamps"];
+            var entries = Enumerable.Range(0, count).Select(i => new ManifestEntry("sample.mod" + i.ToString("00", CultureInfo.InvariantCulture), "1.0." + i.ToString(CultureInfo.InvariantCulture), 1,
+                i < rich.Length ? rich[i] : "Sample Mod " + i.ToString("00", CultureInfo.InvariantCulture), "A sample <color=#FF6060>mod</color>.", null)).ToList();
+            return new FoundOnGitHub(repo, SampleManifest, entries.OrderBy(e => RichText.Strip(e.Name), StringComparer.CurrentCultureIgnoreCase).ToList(), true, [], new());
+        }
+
+        string SampleMod(ManifestEntry entry)
+        {
+            var dir = Path.Combine(staging, "sample", entry.StaticId);
+            Directory.CreateDirectory(dir);
+            File.WriteAllText(Path.Combine(dir, "mod.yaml"), $"title: '{entry.Name.Replace("'", "''", StringComparison.Ordinal)}'\ndescription: '{entry.Description}'\nstaticID: {entry.StaticId}\n");
+            File.WriteAllText(Path.Combine(dir, "mod_info.yaml"), $"version: {entry.Version}\nminimumSupportedBuild: 1\n");
+            return dir;
         }
 
         /// A zip or a folder from the disk (Choose zip or folder, or dropped on the window).
@@ -182,7 +214,7 @@ namespace OniMoono.Host.Launcher
                     var staged = Path.Combine(opened.Staged, mod.Root.TrimEnd('/'));
                     github.Install("Local/" + folderName, folder, staged, mod with { Root = "" }, opened.Kind, origin);
                     ModVersions.AddToModsFile(gameSettings, folderName, mod.Title, mod.GameStaticId);
-                    log($"launcher: {mod.Title} {mod.Version} installed into mods/Local/{folderName} ({opened.Kind})");
+                    log($"launcher: {RichText.Strip(mod.Title)} {mod.Version} installed into mods/Local/{folderName} ({opened.Kind})");
                     done.Add(folderName);
                 }
                 return done;

@@ -233,6 +233,10 @@ namespace OniMoono.Host.Launcher
 
         // ----- Add mod's panel -----
 
+        /// Add mod's panel: its sources and what a link found scroll; the opened mod's details and
+        /// Install are pinned under them (the details scroll themselves when they are tall), so
+        /// a long list never pushes Install out of sight. When everything fits, the details
+        /// follow the list.
         void AddPanel(Box p)
         {
             var t = g.T;
@@ -246,8 +250,23 @@ namespace OniMoono.Host.Launcher
             if (add.Busy) ui.Animating = true;
             g.Frame(p, t.Border, t.Panel, 10);
             float x = p.X + 18, w = p.W - 36;
-            var view = new Box(p.X + 1, p.Y + 1, p.W - 2, p.H - 2);
-            float scroll = ui.Scroll("panel:add", view, panelHeights.GetValueOrDefault("add", view.H));
+            var inner = new Box(p.X + 1, p.Y + 1, p.W - 2, p.H - 2);
+            // The pinned part's heights as last drawn: the details' content, the action's row.
+            var opened = add.Opened;
+            // Another mod opened: its details from their top.
+            if (opened != addShown) { ui.ResetScroll("panel:add-details"); addShown = opened; }
+            float upperH = panelHeights.GetValueOrDefault("add", inner.H);
+            float detailsH = 0, viewH = inner.H;
+            if (opened != null)
+            {
+                float detailsContent = panelHeights.GetValueOrDefault("add-details", 0);
+                float actionH = add.Installing != null ? 44 : 64;
+                // The details get what the list leaves, at least 45 % of the panel.
+                detailsH = Math.Min(detailsContent, Math.Max(inner.H * 0.45f, inner.H - actionH - upperH));
+                viewH = Math.Min(upperH, inner.H - actionH - detailsH);
+            }
+            var view = inner with { H = viewH };
+            float scroll = ui.Scroll("panel:add", view, upperH);
             g.PushClip(view);
             float y = p.Y + 18 - scroll, top = y;
             bool fromGitHub = add.Found != null || add.Opened?.Repo != null;
@@ -293,7 +312,6 @@ namespace OniMoono.Host.Launcher
                 if (add.GitHubProblem != null && add.Found?.Repo is { } repo) y = PageLinks("add", repo.Page, null, x, y);
                 y += 6;
             }
-            if (add.Opened is { } opened) y = AddDetails(opened, x, y, w);
             if (add.Installed is { Count: > 0 } done)
                 y += ui.SelectableText("sel:add-installed", L("INSTALLED_INTO", string.Join(", ", done.Select(f => "mods/Local/" + f))), x, y, Face.Regular, 13, t.Green, w).H + 14;
             // Trust, and the sandbox's settings when it is off.
@@ -303,8 +321,32 @@ namespace OniMoono.Host.Launcher
             y += ui.SelectableText("sel:add-trust", sandboxed ? L("TRUST") : L("TRUST") + " " + L("TRUST_SANDBOX"), x, y, Face.Regular, 13, t.Text2, w).H + 6;
             if (!sandboxed && ui.Link("add-sandbox", x, y, L("SANDBOX_SETTINGS"), 13)) { page = "sandbox"; ui.ResetScroll("page"); }
             y += 28;
-            panelHeights["add"] = y - top + 36;
+            Measured("add", y - top + 18);
             g.PopClip();
+            if (opened == null) return;
+            // The opened mod: its details (scrolling in their own view when capped), a line above
+            // them while the list scrolls under, then Install.
+            var details = new Box(inner.X, view.Bottom, inner.W, detailsH);
+            if (upperH > view.H + 0.5f) g.Fill(new Box(inner.X, details.Y, inner.W, 1), t.Border);
+            float detailsScroll = ui.Scroll("panel:add-details", details, panelHeights.GetValueOrDefault("add-details", details.H));
+            g.PushClip(details);
+            float dy = details.Y + 14 - detailsScroll, dtop = dy;
+            dy = AddDetails(opened, x, dy, w, out bool installable);
+            Measured("add-details", dy - dtop + 14);
+            g.PopClip();
+            if (panelHeights["add-details"] > details.H + 0.5f) g.Fill(new Box(inner.X, details.Bottom, inner.W, 1), t.Border);
+            AddAction(opened, x, details.Bottom + 16, w, installable);
+        }
+
+        /// The opened mods the details showed last frame.
+        OpenedMods? addShown;
+
+        /// A part's height as drawn, for the next frame's layout: drawn again at once when it
+        /// changed (the pinned details' first frame).
+        void Measured(string key, float h)
+        {
+            if (Math.Abs(panelHeights.GetValueOrDefault(key, -1) - h) > 0.5f) ui.Animating = true;
+            panelHeights[key] = h;
         }
 
         /// What a link holds: a manifest's mods (with a search), or its releases' zips; a click
@@ -318,7 +360,7 @@ namespace OniMoono.Host.Launcher
                 y += ui.SelectableText("sel:add-list-heading", L("MODS_BY", found.Repo.Owner, entries.Count), x, y, Face.Regular, 12, t.Muted, w).H + 8;
                 ui.Field("add-search", new Box(x, y, w, 32), ref addSearch, L("SEARCH_MODS", entries.Count), out _, size: 13, search: true);
                 y += 40;
-                var shown = entries.Where(e => addSearch.Trim().Length == 0 || e.Name.Contains(addSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
+                var shown = entries.Where(e => addSearch.Trim().Length == 0 || RichText.Strip(e.Name).Contains(addSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
                     || e.StaticId.Contains(addSearch.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
                 return ListRows(shown.Select(e => ("entry:" + e.StaticId, e.Name, e.Version, (Action)(() => add.OpenEntry(e)))).ToList(), x, y, w);
             }
@@ -340,13 +382,13 @@ namespace OniMoono.Host.Launcher
                 var wid = "add-item:" + id;
                 bool picked = addPicked == id;
                 if (ui.Clicked(wid, b, group: "add-list", radius: 6) && !Mods.Add.Busy) { addPicked = id; open(); }
-                ui.Mark(wid, AxRole.ListItem, label: name + ", " + right, selected: picked, pos: i + 1, size: rows.Count);
+                ui.Mark(wid, AxRole.ListItem, label: RichText.Strip(name) + ", " + right, selected: picked, pos: i + 1, size: rows.Count);
                 var look = UiRules.LookFor(true, ui.Hot == wid, ui.Held(wid));
                 if (picked || look == UiRules.Look.Pressed) g.Fill(b, t.Selected, 6);
                 else if (look == UiRules.Look.Hover) g.Fill(b, t.Hover, 6);
                 var (rw, _) = g.Measure(right, Face.Regular, 13);
                 float lh = g.LineHeight(Face.Regular, 13);
-                g.Text(g.Fit(name, Face.Regular, 13, w - Math.Min(rw, w / 2) - 12), x, y + (rh - lh) / 2, Face.Regular, 13, t.Text);
+                g.Text(g.Fit(RichText.Parse(name), Face.Regular, 13, w - Math.Min(rw, w / 2) - 12), x, y + (rh - lh) / 2, Face.Regular, 13, t.Text);
                 g.Text(g.Fit(right, Face.Regular, 13, w / 2), x + w - Math.Min(rw, w / 2), y + (rh - lh) / 2, Face.Regular, 13, t.Muted);
                 y += rh;
             }
@@ -355,8 +397,9 @@ namespace OniMoono.Host.Launcher
         }
 
         /// The opened zip's mod (a bundle's: each with a check box): version, the game build it
-        /// needs, where it installs, its security analysis, a same-ID warning; then Install.
-        float AddDetails(OpenedMods opened, float x, float y, float w)
+        /// needs, where it installs, its security analysis, a same-ID warning. `installable`: no
+        /// picked mod needs a newer game.
+        float AddDetails(OpenedMods opened, float x, float y, float w, out bool installable)
         {
             var t = g.T;
             var add = Mods.Add;
@@ -369,11 +412,11 @@ namespace OniMoono.Host.Launcher
                 if (bundle)
                 {
                     bool on = add.Picked.Contains(mod.Root);
-                    if (ui.Check(id, x, y, ref on, g.Fit(mod.Title, Face.Regular, 14, w - 30), size: 14))
+                    if (ui.Check(id, x, y, ref on, size: 14, rich: g.Fit(RichText.Parse(mod.Title), Face.Regular, 14, w - 30)))
                         if (on) add.Picked.Add(mod.Root); else add.Picked.Remove(mod.Root);
                     y += 28;
                 }
-                else y += ui.SelectableText("sel:" + id + "-title", mod.Title, x, y, Face.SemiBold, 15, t.Text, w).H + 8;
+                else y += ui.SelectableText("sel:" + id + "-title", mod.Title, x, y, Face.SemiBold, 15, t.Text, w, rich: true).H + 8;
                 if (bundle && !add.Picked.Contains(mod.Root)) continue;
                 y += Pair(id + "-version", L("VERSION"), mod.Version ?? "?", x, y, w, t.Text);
                 if (mod.MinBuild > 0) y += Pair(id + "-build", L("NEEDS_GAME_BUILD"), L("OR_LATER", mod.MinBuild), x, y, w, m.GameBuild is { } b && mod.MinBuild > b ? t.Amber : t.Text);
@@ -388,20 +431,29 @@ namespace OniMoono.Host.Launcher
                 // static IDs), so this one goes in off.
                 var twin = Mods.Rows.FirstOrDefault(r => r.Entry.Platform != ModsFile.Dev && !(r.Entry.Platform == ModsFile.Local && r.Entry.Id == mod.InstallFolder)
                     && (r.WorkshopId != 0 ? r.Entry.StaticId : GitHubMods.StaticIdOf(r)) == mod.GameStaticId);
-                if (twin != null) y += ui.SelectableText("sel:" + id + "-twin", L("DUPLICATE_ID", twin.Title), x, y, Face.Regular, 13, t.Amber, w).H + 8;
+                if (twin != null) y += ui.SelectableText("sel:" + id + "-twin", L("DUPLICATE_ID", twin.Name), x, y, Face.Regular, 13, t.Amber, w).H + 8;
                 y += 6;
             }
+            installable = !blocked;
+            return y;
+        }
+
+        /// Install (the picked mods), or that they are installing.
+        void AddAction(OpenedMods opened, float x, float y, float w, bool installable)
+        {
+            var t = g.T;
+            var add = Mods.Add;
+            bool bundle = opened.Mods.Count > 1;
             var picked = opened.Mods.Where(md => !bundle || add.Picked.Contains(md.Root)).ToList();
             if (add.Installing != null)
             {
-                y += ui.SelectableText("sel:add-installing", L("STATUS_INSTALLING"), x, y, Face.Regular, 13, t.Text).H + 14;
-                return y;
+                ui.SelectableText("sel:add-installing", L("STATUS_INSTALLING"), x, y, Face.Regular, 13, t.Text);
+                return;
             }
             var label = L("INSTALL");
             float bw = Math.Min(w, ui.Width(label, 0, 13, Face.SemiBold));
-            if (ui.Button("add-install", new Box(x, y, bw, 32), label, Ui.ButtonKind.Primary, enabled: picked.Count > 0 && !blocked && !add.Busy, size: 13, face: Face.SemiBold))
+            if (ui.Button("add-install", new Box(x, y, bw, 32), label, Ui.ButtonKind.Primary, enabled: picked.Count > 0 && installable && !add.Busy, size: 13, face: Face.SemiBold))
                 add.Install(picked, ModsModel.GameRunning);
-            return y + 32 + 18;
         }
 
         /// The Add panel's security analysis: not reviewed (onimaxxing reviews Workshop uploads).
