@@ -136,7 +136,7 @@ namespace OniMoono.Tests
 
         static Game Zoom() => new() { Position = new(120, 160, 0), Size = 8, TargetSize = 40, Mouse = new(.8f, .3f) };
 
-        public static IEnumerable<object[]> Rates => [[15], [30], [60]];
+        public static IEnumerable<object[]> Rates => [[3], [5], [15], [30], [60]];
 
         [Theory, MemberData(nameof(Rates))]
         public void AFlightLandsOnEachGameFrame(int fps)

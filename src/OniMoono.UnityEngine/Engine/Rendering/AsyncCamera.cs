@@ -673,7 +673,8 @@ namespace OniMoono.Engine.Rendering
                     float previous = number == frame + 1 && last.Law.x > 0 ? last.Law.x : 0;
                     if (law.x > 2 * law.y && law.y > 0) frameTime = law.y;
                     else if (previous > 0 && Math.Abs(law.x - previous) < .1f * law.x) frameTime = 2 * law.x - previous;
-                    frameTime = Math.Clamp(frameTime, 1f / 480, .1f);
+                    // ONI steps the camera by the unscaled frame time, which Unity does not cap.
+                    frameTime = Math.Clamp(frameTime, 1f / 480, .5f);
                     var pan = scene.KeyPan;
                     float driveX = scene.PanX, driveY = scene.PanY;
                     float driveFrames = driveX == 0 && driveY == 0 ? 0 :
