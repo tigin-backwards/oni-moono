@@ -20,6 +20,10 @@ if [ "${MOONO_TEST_HOOKS:-}" = 0 ]; then
     exports=exports_release.list
 fi
 if [ "${SDL_CHECK:-}" = 1 ]; then $cc $flags -fsyntax-only sdl_min_check.c; $cc $flags -fsyntax-only -DCURL_CHECK crash_upload.c; fi
-$cc $flags -pie -o OniMoono host_linux.c crash_linux.c crash_common.c crash_report.c crash_window.c crash_upload.c crash_window_linux.c crash_a11y_linux.c sandbox_linux.c fonts_linux.S \
+# The async camera's display model and motion metrics (async_camera_test.c): a failure fails the build.
+$cc $flags -pie -o async_camera_test async_camera_test.c -lm
+./async_camera_test
+rm -f async_camera_test
+$cc $flags -pie -o OniMoono host_linux.c crash_linux.c crash_common.c crash_report.c crash_window.c crash_upload.c crash_window_linux.c crash_a11y_linux.c sandbox_linux.c async_camera_linux.c fonts_linux.S \
     -Wl,--dynamic-list=$exports -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--build-id=sha1 -Wl,--as-needed \
     -static-libgcc -ldl -lpthread -lm

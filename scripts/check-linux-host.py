@@ -4,7 +4,7 @@ from its ELF file alone: an x86-64 position-independent executable for /lib64/ld
 its newest glibc symbol version at most 2.31 (the Steam Runtime's sniper, so it can always say
 why something else fails), no C++ runtime, no RPATH or RUNPATH, only libc's own libraries needed,
 immediate binding and a non-executable stack; and the exports the player looks up
-(NativeCrashes.cs, Sandbox/SandboxLinux.cs) in its dynamic symbol table, and nothing else exported.
+(NativeCrashes.cs, Sandbox/SandboxLinux.cs, Vulkan/VkNativeCamera.cs) in its dynamic symbol table, and nothing else exported.
 With --no-test-hooks (a release build, MOONO_NO_TEST_HOOKS), the test hooks' moono_crash_test is
 not exported; else it is.
 
@@ -22,6 +22,21 @@ EXPORTS = (
     "moono_crash_exiting",
     "moono_sandbox_applied",
     "moono_sandbox_support",
+    # The async camera's display thread (async_camera_linux.c, VkNativeCamera.cs).
+    "moono_camera_start",
+    "moono_camera_why",
+    "moono_camera_pointer",
+    "moono_camera_target",
+    "moono_camera_acquire",
+    "moono_camera_handover",
+    "moono_camera_warning",
+    "moono_camera_background",
+    "moono_camera_stop",
+    "moono_camera_failed",
+    "moono_camera_stats",
+    "moono_camera_read",
+    "moono_camera_motion",
+    "moono_camera_display_timed",
 )
 # The test hooks' (NativeCrashTest), which release builds leave out.
 TEST_EXPORTS = ("moono_crash_test",)

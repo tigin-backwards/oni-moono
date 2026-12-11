@@ -1,4 +1,4 @@
-/* What OniMoono exports to the player (NativeCrashes.cs), found through
+/* What OniMoono exports to the player (NativeCrashes.cs, VkNativeCamera.cs), found through
  * NativeLibrary.GetMainProgramHandle; nothing else of it is in its dynamic symbol table. */
 {
     moono_crash_install;
@@ -7,4 +7,18 @@
     moono_crash_test;
     moono_sandbox_applied;
     moono_sandbox_support;
+    moono_camera_start;
+    moono_camera_why;
+    moono_camera_pointer;
+    moono_camera_target;
+    moono_camera_acquire;
+    moono_camera_handover;
+    moono_camera_warning;
+    moono_camera_background;
+    moono_camera_stop;
+    moono_camera_failed;
+    moono_camera_stats;
+    moono_camera_read;
+    moono_camera_motion;
+    moono_camera_display_timed;
 };

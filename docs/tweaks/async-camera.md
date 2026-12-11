@@ -30,11 +30,42 @@ shows the terrain under it.
 
 ## Where it runs
 
-- Linux: Vulkan.
+- Linux: Vulkan. Moono's own `OniMoono` executable runs a display thread
+  (`src/OniMoono.NativeHost/async_camera_linux.c`), so the view keeps moving while the game's
+  threads are stopped (a garbage collection, a slow frame, an autosave). It has a Vulkan device of
+  its own on the same GPU, so a queue no game thread can hold, and owns the window's swapchain
+  while the camera is drawn. The pointer and drag between game frames come from the X server
+  (XWayland under Wayland compositors); on GLFW's Wayland backend the view follows the last
+  game frame's grip. Without the display thread (in the sandbox, on a software device such as
+  llvmpipe, a device without `VK_KHR_external_memory_fd`, or the SDK's apphost in a debug run)
+  the presenter thread moves the view, as before (`Player.log`: `async camera: no native display
+  thread (…)`). On llvmpipe the layers the game renders for the thread and its passes take the
+  game's cores: a test lane's frames took 350 ms in place of 160.
 - Windows: Vulkan with Present through Direct3D on. `OniMoonoAsyncCamera.dll` (beside the
   player, `src/OniMoono.NativeHost/async-camera.cpp`) runs a display thread, so the view
   keeps moving while the game's thread is busy (a garbage collection, a slow frame).
-- macOS: Metal.
+- macOS: Metal, moved by the presenter thread.
+
+Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
+`async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and
+the trajectory, the frame handed over and the pass's constants are the same
+(`async_camera_model.h`).
+
+### Smoothness while moving
+
+With `--frame-stats`, each display thread logs every 5 s its pictures
+(`async camera: native display, …`) and, when the camera moved, how smooth that was, counting
+only pictures shown during motion (`async_camera_metrics.h`):
+
+- `coverage`: the share of display refreshes during motion that got a new moved picture;
+  `missed` the refreshes that showed the last one again. Refreshes come from DXGI's frame
+  statistics on Windows and `VK_GOOGLE_display_timing` on Linux where the driver has it, else
+  from the present times over the refresh period.
+- `interval mean`, `p99`, `longest`: time between moved pictures.
+- `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
+
+One `async camera: motion burst: …` line follows for each motion that ended (four refreshes
+without a moved picture). `scripts/frame-split.py` sums them into a table per log.
 
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
 and the option does nothing (`Player.log`: `async camera: off (…)`).
@@ -77,8 +108,12 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
 - `tests/OniMoono.UnityEngine.Tests/AsyncCameraTests.cs`: motion, picking, the stored views.
 - [`tests/e2e/async-camera.yaml`](../../tests/e2e/async-camera.yaml): pan, zoom, clicks, building,
   overlays, save and captures with it on.
-- [`tests/e2e/async-camera-stall.yaml`](../../tests/e2e/async-camera-stall.yaml): on Windows, the
-  display thread's pictures through a blocking collection and an autosave in a late-game colony.
+- [`tests/e2e/async-camera-stall.yaml`](../../tests/e2e/async-camera-stall.yaml): the display
+  thread's pictures through a blocking collection and an autosave in a late-game colony.
+- `src/OniMoono.NativeHost/async_camera_test.c`: the display model and the motion metrics, run by
+  the Linux executable's build.
+- `ONI_ASYNC_CAMERA_THREAD=1` starts the Linux display thread on a software device too (the
+  lavapipe test lanes), `0` keeps the presenter's camera for a comparison.
 - [`tools/D3d11Native/async-camera-colors.cpp`](../../tools/D3d11Native/async-camera-colors.cpp):
   the Windows shaders under Direct3D WARP (paths, buildings, map edges and glass as the sky
   changes); build and run commands at the top of the file.

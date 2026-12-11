@@ -404,8 +404,11 @@ namespace OniMoono.Desktop.Vulkan
                 Win32KeyedMutex = Physical.SupportsExtension("VK_KHR_win32_keyed_mutex"u8);
                 ExternalSemaphoreWin32 = Physical.SupportsExtension("VK_KHR_external_semaphore_win32"u8);
             }
-            ExternalFd = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On && Physical.SupportsExtension("VK_KHR_external_memory_fd"u8);
-            ExternalSemaphoreFd = ExternalFd && Physical.SupportsExtension("VK_KHR_external_semaphore_fd"u8);
+            // Linux: the sandbox launcher's image (VkRemoteTarget), or the async camera's handover
+            // image, made by the display thread's own device (VkNativeCamera).
+            ExternalFd = OperatingSystem.IsLinux() && (OniMoono.Desktop.Gl.RemotePresent.On || OniMoono.Engine.Rendering.AsyncCamera.Requested)
+                         && Physical.SupportsExtension("VK_KHR_external_memory_fd"u8);
+            ExternalSemaphoreFd = ExternalFd && OniMoono.Desktop.Gl.RemotePresent.On && Physical.SupportsExtension("VK_KHR_external_semaphore_fd"u8);
             DxgiInterop = OperatingSystem.IsWindows() && (OniMoono.Desktop.Gl.DxgiSwapChain.Enabled || OniMoono.Desktop.Gl.RemotePresent.On)
                           && VkDxgiSupport.MissingExtensions(ExternalMemoryWin32, Win32KeyedMutex) == null;
             DriverInfo = DriverDescription(out int driverId);
