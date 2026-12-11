@@ -803,11 +803,9 @@ static int draw(Camera *c)
     /* Without the window system's answer (Wayland, an X error) the window counts as focused and
      * the pointer as where the game frame left it. */
     int foreground = !pointer.known || pointer.focused;
-    /* A held pan can outlive a managed frame; relinquish it on focus loss. */
-    if (!foreground && isinf(c->frame.path.driveTime)) {
-        c->frame.path.from = c->frame.path.to = c->current;
-        c->frame.path.duration = c->frame.path.driveTime = 0;
-    }
+    /* A held pan can outlive a managed frame. Losing the focus releases the keys: the game's
+     * next frame eases out what they added. */
+    if (!foreground) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
     CameraPose next = camera_at(&c->frame.path, tick + period);
     float aspect = (float)c->frame.width / c->frame.height;
     int drag = pointer.known && foreground && c->frame.dragButton && (pointer.mask & x11_button(c->frame.dragButton));

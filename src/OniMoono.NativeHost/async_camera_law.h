@@ -1,0 +1,162 @@
+/* The async camera's motion between game frames: ONI's own per-frame camera rule
+ * (CameraController.NormalCamUpdate and ConstrainToWorld, U60 766861), stepped at the game's
+ * frame time from the pose the game rendered and interpolated between steps. At the next game
+ * frame's time it lands on the pose that frame renders, given the same input and frame time.
+ * C and C++ (async-camera.cpp, async_camera_model.h); the managed copy is CameraTrajectory in
+ * AsyncCamera.cs, which also computes `duration` (camera_law_settle). Keep the three in step. */
+#ifndef ASYNC_CAMERA_LAW_H
+#define ASYNC_CAMERA_LAW_H
+
+#include <math.h>
+
+typedef struct { float x, y, size; } CameraPose;
+
+/* A trajectory on the display clock (QueryPerformanceCounter seconds on Windows,
+ * CLOCK_MONOTONIC on Linux: the managed Stopwatch's). frameTime > 0: ONI's rule from `from`, the
+ * pose the game rendered at `start`, until `duration` (it settles); frameTime 0: from `from` to
+ * `to` in a straight line over `duration` (a released drag, a still camera). */
+typedef struct CameraTrajectory {
+    double start, duration;
+    CameraPose from, to;          /* to: the flight's target position and the target zoom */
+    float frameTime, smoothDt;    /* the game's frame time and its smoothDt after `from` */
+    float zoomRate, flight;       /* zoomSpeed (or its override); 1: isTargetPosSet */
+    float anchorX, anchorY;       /* the zoom's point under the cursor: (u - .5) * 2 * aspect, (v - .5) * 2 */
+    float panX, panY;             /* keyPanDelta */
+    float driveX, driveY;         /* held pan keys, -1, 0 or 1 */
+    float panSpeed, easing;       /* keyPanningSpeed / 20, keyPanningEasing */
+    float driveFrames;            /* frames the held keys are assumed held for (INFINITY: until the next frame) */
+    float left, bottom, width, height, aspect; /* ConstrainToWorld's limits (width 0: none) */
+} CameraTrajectory;
+
+typedef struct { float x, y, size, smooth, panX, panY; int flight; } CameraLawState;
+
+/* Enough for a minute at 60 Hz; later the pose holds. */
+#define CAMERA_LAW_MAX_FRAMES 3600
+
+static inline float camera_law_clamp01(float t) { return t < 0 ? 0 : t > 1 ? 1 : t; }
+static inline float camera_law_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* ConstrainToWorld: the inner 34% of the view stays in the world, whose top admits ten percent
+ * more; a view wider or taller than the world is not moved. */
+static inline CameraPose camera_law_constrain(const CameraTrajectory *t, CameraPose v)
+{
+    float my = .34f * v.size, mx = my * t->aspect;
+    if (t->width > 0 && t->height > 0 && 2 * mx <= t->width && 2 * my <= t->height) {
+        v.x = camera_law_clampf(v.x, t->left + mx, t->left + t->width - mx);
+        v.y = camera_law_clampf(v.y, t->bottom + my, (t->bottom + t->height) * 1.1f - my);
+    }
+    return v;
+}
+
+/* One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held. */
+static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s, int drive)
+{
+    float dt = t->frameTime;
+    s->smooth = s->smooth * 2.f / 3.f + dt / 3.f;
+    float key = t->panSpeed * s->size * fminf(dt / 0.016666666f, 10.f);
+    float size = s->size + (t->to.size - s->size) * camera_law_clamp01(t->zoomRate * fminf(s->smooth, .3f));
+    float dx, dy;
+    if (s->flight) {
+        float k = camera_law_clamp01(t->zoomRate * s->smooth);
+        dx = (s->x + (t->to.x - s->x) * k) - s->x;
+        dy = (s->y + (t->to.y - s->y) * k) - s->y;
+        if (sqrtf(dx * dx + dy * dy) < .001f) {
+            s->flight = 0;
+            dx = t->to.x - s->x;
+            dy = t->to.y - s->y;
+        }
+    } else {
+        /* The point under the cursor stays put as the size changes. */
+        dx = t->anchorX * (s->size - size);
+        dy = t->anchorY * (s->size - size);
+    }
+    float x = s->x + dx, y = s->y + dy;
+    if (drive && (t->driveX != 0 || t->driveY != 0)) {
+        s->panX += t->driveX * key;
+        s->panY += t->driveY * key;
+        s->flight = 0;
+    }
+    float e = camera_law_clamp01(s->smooth * t->easing);
+    float px = s->panX * e, py = s->panY * e;
+    s->panX -= px;
+    s->panY -= py;
+    x += px;
+    y += py;
+    s->size = size;
+    if (sqrtf((x - s->x) * (x - s->x) + (y - s->y) * (y - s->y)) > .001f) {
+        s->x = x;
+        s->y = y;
+    }
+    CameraPose p = { s->x, s->y, s->size };
+    p = camera_law_constrain(t, p);
+    s->x = p.x;
+    s->y = p.y;
+}
+
+static inline CameraLawState camera_law_begin(const CameraTrajectory *t)
+{
+    CameraLawState s = { t->from.x, t->from.y, t->from.size, t->smoothDt, t->panX, t->panY, t->flight != 0 };
+    return s;
+}
+
+static inline CameraPose camera_law_at(const CameraTrajectory *t, double now)
+{
+    double age = now - t->start;
+    if (age < 0) age = 0;
+    if (!(t->frameTime > 0)) {
+        CameraPose p = t->to;
+        if (t->duration > 0 && age < t->duration) {
+            float r = (float)(age / t->duration);
+            p.x = t->from.x + (t->to.x - t->from.x) * r;
+            p.y = t->from.y + (t->to.y - t->from.y) * r;
+            p.size = t->from.size + (t->to.size - t->from.size) * r;
+        }
+        return camera_law_constrain(t, p);
+    }
+    if (age > t->duration) age = t->duration;
+    double frames = age / t->frameTime;
+    if (frames > CAMERA_LAW_MAX_FRAMES) frames = CAMERA_LAW_MAX_FRAMES;
+    int n = (int)frames;
+    float r = (float)(frames - n);
+    CameraLawState s = camera_law_begin(t);
+    for (int i = 1; i <= n; i++) camera_law_step(t, &s, i <= t->driveFrames);
+    CameraPose a = { s.x, s.y, s.size };
+    if (r <= 0) return a;
+    camera_law_step(t, &s, n + 1 <= t->driveFrames);
+    CameraPose p = { a.x + (s.x - a.x) * r, a.y + (s.y - a.y) * r, a.size + (s.size - a.size) * r };
+    return p;
+}
+
+/* Seconds after `start` until the rule moves the view less than `epsilon` (world units) a
+ * frame with no key held; INFINITY while keys are held for good. */
+static inline double camera_law_settle(const CameraTrajectory *t, float epsilon)
+{
+    if (!(t->frameTime > 0)) return t->duration;
+    if (isinf(t->driveFrames) && (t->driveX != 0 || t->driveY != 0)) return INFINITY;
+    CameraLawState s = camera_law_begin(t);
+    for (int i = 1; i <= CAMERA_LAW_MAX_FRAMES; i++) {
+        int drive = i <= t->driveFrames;
+        CameraLawState was = s;
+        camera_law_step(t, &s, drive);
+        /* A flight or pan held at the world's edge goes on in the game's state but not on screen. */
+        int still = fabsf(s.x - was.x) < epsilon && fabsf(s.y - was.y) < epsilon && fabsf(s.size - was.size) < epsilon;
+        if (still && !(drive && (t->driveX != 0 || t->driveY != 0))) return (i - 1) * (double)t->frameTime;
+    }
+    return CAMERA_LAW_MAX_FRAMES * (double)t->frameTime;
+}
+
+/* The keys let go at `now` (the window lost the focus, which releases them): the frames up to
+ * now, and the one being shown on the way to, keep them (the view does not jump back); the rest
+ * ease out what they added. `epsilon` as camera_law_settle's. */
+static inline void camera_law_release(CameraTrajectory *t, double now, float epsilon)
+{
+    if (!(t->frameTime > 0) || !isinf(t->driveFrames)) return;
+    double age = now - t->start;
+    t->driveFrames = age > 0 ? (float)ceil(age / t->frameTime) : 0;
+    t->duration = camera_law_settle(t, epsilon);
+}
+
+/* camera_law_settle's epsilon: 1/256 of a screen pixel, so what it leaves out stays far below one. */
+static inline float camera_law_epsilon(float size, int height) { return 2 * size / (256.f * (height > 0 ? height : 1440)); }
+
+#endif

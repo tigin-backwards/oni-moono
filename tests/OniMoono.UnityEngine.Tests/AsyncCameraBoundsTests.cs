@@ -30,8 +30,8 @@ namespace OniMoono.Tests
         static Vector2 Shown(Vector2 at, Vector4 limits)
         {
             var pose = new AsyncCamera.Pose(at.x, at.y, Size);
-            var path = new CameraTrajectory(0, 0, pose, pose, 0, 0, 0, 0, 0, 0, 0,
-                new AsyncCamera.Area(limits.x, limits.y, limits.z, limits.w), Aspect, 0);
+            var path = new CameraTrajectory(0, 0, pose, pose, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                new AsyncCamera.Area(limits.x, limits.y, limits.z, limits.w), Aspect);
             var shown = path.At(0);
             return new(shown.X, shown.Y);
         }

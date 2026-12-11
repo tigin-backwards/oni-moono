@@ -1,5 +1,5 @@
 /* Tests of the async camera's display model and motion metrics (async_camera_model.h,
- * async_camera_metrics.h), built and run by build-linux.sh: a failure fails the build. */
+ * async_camera_metrics.h, async_camera_law.h), built and run by build-linux.sh: a failure fails the build. */
 #include <stdio.h>
 #include <stdlib.h>
 #include "async_camera_model.h"
@@ -9,26 +9,77 @@ static int failures;
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "async_camera_test:%d: %s\n", __LINE__, #cond); failures++; } } while (0)
 #define NEAR(a, b, eps) CHECK(fabs((double)(a) - (double)(b)) <= (eps))
 
+/* A flight as SetTargetPos starts it: zoomSpeed 5 at 60 Hz, from (0, 0, 8) toward (10, 20, 16). */
+static CameraTrajectory flight(void)
+{
+    CameraTrajectory t = { 0 };
+    t.start = 10;
+    t.duration = INFINITY;
+    t.from = (CameraPose) { 0, 0, 8 };
+    t.to = (CameraPose) { 10, 20, 16 };
+    t.frameTime = 1 / 60.f;
+    t.smoothDt = 1 / 60.f;
+    t.zoomRate = 5;
+    t.flight = 1;
+    t.aspect = 1.5f;
+    return t;
+}
+
 static void trajectory(void)
 {
-    CameraTrajectory t = { 10, 1, { 0, 0, 8 }, { 10, 20, 16 }, 5, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1.5f, 0 };
+    CameraTrajectory t = flight();
     CameraPose p = camera_at(&t, 9);
     CHECK(p.x == 0 && p.y == 0 && p.size == 8); /* before the start: where it started */
-    p = camera_at(&t, 11.5);
-    CHECK(p.x == 10 && p.y == 20 && p.size == 16); /* after the end: the destination */
-    /* Exponential approach: 1 - e^(-rate * age). */
-    p = camera_at(&t, 10.2);
-    double k = 1 - exp(-5 * .2);
-    NEAR(p.x, 10 * k, 1e-4);
-    NEAR(p.size, 8 + 8 * k, 1e-4);
-    /* Linear without rates. */
-    CameraTrajectory linear = { 0, 2, { 0, 0, 8 }, { 4, 0, 8 }, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0 };
+    /* At each frame's time, the game's step: Lerp(pos, target, zoomSpeed * smoothDt). */
+    CameraLawState s = camera_law_begin(&t);
+    for (int i = 1; i <= 30; i++) {
+        float smooth = s.smooth * 2.f / 3.f + t.frameTime / 3.f;
+        float k = t.zoomRate * smooth;
+        float x = s.x + (t.to.x - s.x) * k, size = s.size + (t.to.size - s.size) * t.zoomRate * smooth;
+        camera_law_step(&t, &s, 1);
+        NEAR(s.x, x, 1e-5);
+        NEAR(s.size, size, 1e-5);
+        p = camera_at(&t, t.start + i * (double)t.frameTime);
+        NEAR(p.x, s.x, 1e-4);
+    }
+    /* Between frames: a straight line from one frame's pose to the next. */
+    CameraPose a = camera_at(&t, t.start + t.frameTime), b = camera_at(&t, t.start + 2 * t.frameTime);
+    p = camera_at(&t, t.start + 1.25 * t.frameTime);
+    NEAR(p.x, a.x + (b.x - a.x) * .25f, 1e-4);
+    /* It settles, and holds there. */
+    t.duration = camera_law_settle(&t, camera_law_epsilon(8, 1080));
+    CHECK(t.duration > .1 && t.duration < 5);
+    p = camera_at(&t, t.start + 100);
+    NEAR(p.x, 10, .01);
+    NEAR(p.size, 16, .01);
+    /* Linear without a frame time. */
+    CameraTrajectory linear = { 0 };
+    linear.duration = 2;
+    linear.from = (CameraPose) { 0, 0, 8 };
+    linear.to = (CameraPose) { 4, 0, 8 };
     NEAR(camera_at(&linear, 1).x, 2, 1e-6);
-    /* A held key drives on past the easing. */
-    CameraTrajectory drive = { 0, 1, { 0, 0, 8 }, { 0, 0, 8 }, 4, 0, 3, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0 };
+    /* A held key pans on until released; then the rest eases out. */
+    CameraTrajectory drive = { 0 };
+    drive.duration = INFINITY;
+    drive.from = drive.to = (CameraPose) { 0, 0, 8 };
+    drive.frameTime = drive.smoothDt = 1 / 60.f;
+    drive.zoomRate = 5;
+    drive.driveX = 1;
+    drive.panSpeed = 2;
+    drive.easing = 9;
+    drive.driveFrames = INFINITY;
+    drive.aspect = 1;
+    CHECK(isinf(camera_law_settle(&drive, .001f)));
     CHECK(camera_at(&drive, .5).x > 0 && camera_at(&drive, .9).x > camera_at(&drive, .5).x);
+    float held = camera_at(&drive, .5).x;
+    camera_law_release(&drive, .5, .001f);
+    CHECK(drive.driveFrames == 30 && isfinite(drive.duration));
+    NEAR(camera_at(&drive, .5).x, held, 1e-5);
+    CHECK(camera_at(&drive, 5).x > held);
     /* ONI's world limits: x within the bounds less the margin, y up to 1.1 x the top. */
-    CameraTrajectory bounded = { 0, 0, { 0, 0, 10 }, { 0, 0, 10 }, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100, 100, 1, 0 };
+    CameraTrajectory bounded = { 0 };
+    bounded.width = bounded.height = 100;
+    bounded.aspect = 1;
     CameraPose clamped = camera_constrained(&bounded, (CameraPose) { -50, 500, 10 });
     NEAR(clamped.x, 3.4, 1e-5);
     NEAR(clamped.y, 110 - 3.4, 1e-4);

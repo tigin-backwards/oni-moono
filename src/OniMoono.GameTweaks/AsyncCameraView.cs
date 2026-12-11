@@ -43,8 +43,6 @@ namespace OniMoono.GameTweaks
         static bool foreignBounds, probing;
         static int originalBoundsFrame = -1, calledBoundsFrame = -1;
         static Vector3? beforeBounds;
-        static int clippedFrame;
-        static Vector2 clipCorrection;
         static Func<Vector2?> takeRelease;
         static System.Action acceptRelease;
         static Func<bool> wallClockPan;
@@ -549,8 +547,7 @@ namespace OniMoono.GameTweaks
             originalBoundsFrame = __runOriginal ? Time.frameCount : -1;
             if (beforeBounds is not Vector3 before) return;
             Vector3 after = __instance.transform.position;
-            clipCorrection = new Vector2(after.x - before.x, after.y - before.y);
-            clippedFrame = Time.frameCount;
+            var clipCorrection = new Vector2(after.x - before.x, after.y - before.y);
             if (__instance.panning && (clipCorrection.x != 0 || clipCorrection.y != 0))
                 constrained(clipCorrection.x, clipCorrection.y);
         }
@@ -749,6 +746,7 @@ namespace OniMoono.GameTweaks
         }
 
         static readonly AccessTools.FieldRef<CameraController, float> overrideSpeed = AccessTools.FieldRefAccess<CameraController, float>("overrideZoomSpeed");
+        static readonly AccessTools.FieldRef<CameraController, float> smoothDt = AccessTools.FieldRefAccess<CameraController, float>("smoothDt");
         static readonly AccessTools.FieldRef<CameraController, int> cinemaSpeed = AccessTools.FieldRefAccess<CameraController, int>("cinemaZoomSpeed");
 
         /// The limits ConstrainToWorld keeps the camera in this frame (AsyncCameraBounds), or
@@ -799,7 +797,7 @@ namespace OniMoono.GameTweaks
 
         static int Overlay() => OverlayScreen.Instance == null ? 0 : OverlayScreen.Instance.GetMode().GetHashCode();
 
-        public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool) Read()
+        public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool, Vector4, Vector4) Read()
         {
             // Read once or twice a frame: the stand-down check at each colony's first read (the
             // mods have loaded by then) and every 256th.
@@ -815,24 +813,28 @@ namespace OniMoono.GameTweaks
             var p = cam.transform.position;
             var offset = world.WorldOffset;
             var size = world.WorldSize;
+            // NormalCamUpdate's state after this frame, as its next frame starts from it
+            // (CameraTrajectory steps the same rule). ConstrainToWorld clips the position, not
+            // keyPanDelta: the game carries on with both, and so does the rule.
             Vector3 tail = remainingPan(c);
             int panX = (c.panRight ? 1 : 0) - (c.panLeft ? 1 : 0);
             int panY = (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0);
-            if (clippedFrame == Time.frameCount)
+            bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled) && !c.DisableUserCameraControl;
+            var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, c.keyPanningSpeed / 20f) : default;
+            float zoomOverride = overrideSpeed(c);
+            var law = default(Vector4);
+            if (normalPan)
             {
-                if (clipCorrection.x * tail.x < 0) tail.x = 0;
-                if (clipCorrection.y * tail.y < 0) tail.y = 0;
-                if (clipCorrection.x * panX < 0) panX = 0;
-                if (clipCorrection.y * panY < 0) panY = 0;
+                // The zoom keeps the point under the cursor (the screen's center with an override).
+                var anchor = zoomOverride != 0 ? new Vector3(.5f, .5f) : cam.ScreenToViewportPoint(KInputManager.GetMousePos());
+                law = new Vector4(Time.unscaledDeltaTime, smoothDt(c), (anchor.x - .5f) * 2 * cam.aspect, (anchor.y - .5f) * 2);
             }
-            bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled);
-            // NormalCamUpdate adds keyPanningSpeed * size / 20 for each 1/60 s of input.
-            var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, 3f * c.keyPanningSpeed * cam.orthographicSize) : default;
+            var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, zoomOverride != 0 ? zoomOverride : c.zoomSpeed) : default;
             var limits = Limits(c, cam, world);
             return (Game.Instance.GetInstanceID(), world.id, Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
                 c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
-                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet);
+                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget);
         }
 
     }

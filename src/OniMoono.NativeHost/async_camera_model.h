@@ -1,5 +1,5 @@
 /* The async camera's display model in C (async_camera_linux.c; the test in
- * async_camera_test.c): the camera trajectory, the frame handed over each game frame, and the
+ * async_camera_test.c): the camera trajectory (async_camera_law.h), the frame handed over each game frame, and the
  * display pass's constants. A port of async-camera.cpp's (the Windows display thread's), whose
  * structures and arithmetic it keeps; NativeAsyncCamera.Frame and CameraTrajectory are the
  * managed side of the same layout. Nothing here touches Vulkan, the window or the clock. */
@@ -9,15 +9,7 @@
 #include <math.h>
 #include <stdint.h>
 
-typedef struct { float x, y, size; } CameraPose;
-
-/* A trajectory in CLOCK_MONOTONIC seconds (the managed Stopwatch's clock on Linux). */
-typedef struct {
-    double start, duration;
-    CameraPose from, to;
-    float panRate, zoomRate, driveX, driveY, driveTime, zoomAnchorX, zoomAnchorY;
-    float left, bottom, width, height, aspect, zoomBias;
-} CameraTrajectory;
+#include "async_camera_law.h"
 
 typedef struct {
     int generation, overlay, width, height, dragButton, hz;
@@ -49,42 +41,8 @@ static inline float camera_clampf(float v, float lo, float hi) { return v < lo ?
 static inline double camera_clampd(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
 static inline int camera_clampi(int v, int lo, int hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-/* ONI's world limits (ConstrainToWorld) as the trajectory carries them. */
-static inline CameraPose camera_constrained(const CameraTrajectory *t, CameraPose view)
-{
-    float my = .34f * view.size, mx = my * t->aspect;
-    if (t->width > 0 && t->height > 0 && 2 * mx <= t->width && 2 * my <= t->height) {
-        view.x = camera_clampf(view.x, t->left + mx, t->left + t->width - mx);
-        view.y = camera_clampf(view.y, t->bottom + my, (t->bottom + t->height) * 1.1f - my);
-    }
-    return view;
-}
-
-static inline CameraPose camera_at(const CameraTrajectory *t, double now)
-{
-    double age = now - t->start;
-    if (age < 0) age = 0;
-    if (age <= 0 && t->duration > 0) return t->from;
-    double pan = 1, zoom = 1, travel = t->driveTime;
-    if (age < t->duration) {
-        double linear = age / t->duration;
-        zoom = t->zoomRate > 0 ? -expm1(-t->zoomRate * age) : linear;
-        pan = t->panRate == t->zoomRate ? zoom : t->panRate > 0 ? -expm1(-t->panRate * age) : linear;
-        if (t->driveTime > 0)
-            travel = age <= t->driveTime ? age - pan / t->panRate :
-                t->driveTime - (exp(-t->panRate * (age - t->driveTime)) - (1 - pan)) / t->panRate;
-    }
-    double size = t->from.size + (t->to.size - t->from.size) * zoom;
-    if (t->zoomBias != 0 && age < t->duration)
-        size += t->zoomBias * (1 - zoom) * -expm1(-50 * age) / 50;
-    double anchored = (t->from.size - size) - (t->from.size - t->to.size) * pan;
-    CameraPose p = {
-        (float)(t->from.x + (t->to.x - t->from.x) * pan + t->driveX * travel + t->zoomAnchorX * anchored),
-        (float)(t->from.y + (t->to.y - t->from.y) * pan + t->driveY * travel + t->zoomAnchorY * anchored),
-        (float)size,
-    };
-    return camera_constrained(t, p);
-}
+static inline CameraPose camera_constrained(const CameraTrajectory *t, CameraPose view) { return camera_law_constrain(t, view); }
+static inline CameraPose camera_at(const CameraTrajectory *t, double now) { return camera_law_at(t, now); }
 
 /* The pose under a held drag: the pointer (u, v in 0..1, v up) is newer than the game frame. */
 static inline CameraPose camera_dragged(const CameraFrame *f, float u, float v, float size, float aspect)

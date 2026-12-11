@@ -12,6 +12,17 @@ Panning (drag, held keys) and wheel zoom follow ONI's rules: its zoom target, cu
 easing speed, key pan speed, camera bounds and bookmarks. The game still handles every click,
 selection, menu, key binding and tool on its next frame.
 
+Between game frames the view moves by the game's own camera rule
+(`CameraController.NormalCamUpdate` and `ConstrainToWorld`): from the pose each game frame
+rendered, with the game's camera state after it (its smoothed frame time, the held keys and the
+pan they have left, the flight or zoom target), the presenter steps the rule at the game's frame
+time and moves in a straight line from one step to the next. At the next game frame's time the
+view is where that frame puts the camera, so a new frame changes nothing on screen when the
+input and the frame time stayed the same. A key pressed or let go, a wheel detent or a new
+flight shows from the frame that sees it; a frame that comes earlier or later than the last ones
+moves the view by the difference (a tenth of a frame's step for a frame 15% late). The rule is
+`CameraTrajectory` in `AsyncCamera.cs` and `async_camera_law.h` for the display threads.
+
 The HUD (the overlay canvases) is drawn into a separate layer each game frame and put over the
 moved world unmoved. On Windows the hover card is a third layer that follows the pointer.
 

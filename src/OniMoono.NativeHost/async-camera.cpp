@@ -22,56 +22,17 @@
 #include "async-camera-ps.h"
 #include "async-camera-atlas.h"
 #include "async_camera_metrics.h"
+#include "async_camera_law.h"
 using Microsoft::WRL::ComPtr;
 #define ENTRY extern "C" __declspec(dllexport)
 
-struct Pose
+using Pose = CameraPose;
+// The presenter receives a trajectory expressed in QueryPerformanceCounter seconds: ONI's camera
+// rule (async_camera_law.h).
+struct Trajectory : CameraTrajectory
 {
-    float x, y, size;
-};
-// The presenter receives a trajectory expressed in QueryPerformanceCounter seconds.
-struct CameraTrajectory
-{
-    double start, duration;
-    Pose from, to;
-    float panRate, zoomRate, driveX, driveY, driveTime, zoomAnchorX, zoomAnchorY;
-    float left, bottom, width, height, aspect, zoomBias;
-
-    Pose at(double now) const
-    {
-        double age = std::max(0., now - start);
-        if (age <= 0 && duration > 0) return from;
-        double pan = 1, zoom = 1, travel = driveTime;
-        if (age < duration)
-        {
-            double linear = age / duration;
-            zoom = zoomRate > 0 ? -std::expm1(-zoomRate * age) : linear;
-            pan = panRate == zoomRate ? zoom : panRate > 0 ? -std::expm1(-panRate * age) : linear;
-            if (driveTime > 0)
-            {
-                travel = age <= driveTime ? age - pan / panRate :
-                    driveTime - (std::exp(-panRate * (age - driveTime)) - (1 - pan)) / panRate;
-            }
-        }
-        double size = from.size + (to.size - from.size) * zoom;
-        if (zoomBias && age < duration)
-            size += zoomBias * (1 - zoom) * -std::expm1(-50 * age) / 50;
-        double anchored = (from.size - size) - (from.size - to.size) * pan;
-        float x = float(from.x + (to.x - from.x) * pan + driveX * travel + zoomAnchorX * anchored);
-        float y = float(from.y + (to.y - from.y) * pan + driveY * travel + zoomAnchorY * anchored);
-        return constrained({x, y, float(size)});
-    }
-
-    Pose constrained(Pose view) const
-    {
-        float my = .34f * view.size, mx = my * aspect;
-        if (width > 0 && height > 0 && 2 * mx <= width && 2 * my <= height)
-        {
-            view.x = std::clamp(view.x, left + mx, left + width - mx);
-            view.y = std::clamp(view.y, bottom + my, (bottom + height) * 1.1f - my);
-        }
-        return view;
-    }
+    Pose at(double now) const { return camera_law_at(this, now); }
+    Pose constrained(Pose view) const { return camera_law_constrain(this, view); }
 };
 struct Frame
 {
@@ -86,7 +47,7 @@ struct Frame
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
-    CameraTrajectory path;
+    Trajectory path;
 
     Pose dragged(float u, float v, float size, float aspect) const
     {
@@ -678,13 +639,9 @@ struct Camera
             tick = std::max(lastDisplayTick, nominal + std::clamp(now - nominal, -.5 * period, .5 * period) / 32);
         }
         bool foreground = GetForegroundWindow() == window;
-        // A held pan can outlive a managed frame. Relinquish it on focus loss,
-        // even if the game thread cannot publish the focus change yet.
-        if (!foreground && std::isinf(frame.path.driveTime))
-        {
-            frame.path.from = frame.path.to = current;
-            frame.path.duration = frame.path.driveTime = 0;
-        }
+        // A held pan can outlive a managed frame. Losing the focus releases the keys (even if
+        // the game thread cannot publish it yet): the game's next frame eases out what they added.
+        if (!foreground) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
         Pose next = frame.path.at(tick + period);
         float aspect = float(frame.width) / frame.height;
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);

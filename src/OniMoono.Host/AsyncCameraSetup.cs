@@ -33,7 +33,7 @@ namespace OniMoono.Host
         internal static void Bind(Harmony harmony)
         {
             var type = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.AsyncCameraView", true)!;
-            var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool)>>();
+            var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool, UnityEngine.Vector4, UnityEngine.Vector4)>>();
             AsyncCamera.OverlayHistoryReady = type.GetMethod("OverlayHistoryReady")!.CreateDelegate<Func<bool>>();
             AsyncCamera.PreparedGuardScale = type.GetMethod("PreparedGuardScale")!.CreateDelegate<Func<float, float>>();
             AsyncCamera.OverlayTargets = type.GetMethod("ColoredOverlayTargets")!.CreateDelegate<Func<UnityEngine.RenderTexture[]>>();
@@ -56,12 +56,12 @@ namespace OniMoono.Host
             };
             AsyncCamera.ReadScene = () =>
             {
-                var (session, world, overlay, x, y, width, height, cx, cy, size, aspect, camera, panning, panX, panY, flight, pan, limits, wheel) = read();
+                var (session, world, overlay, x, y, width, height, cx, cy, size, aspect, camera, panning, panX, panY, flight, pan, limits, wheel, law, lawTarget) = read();
                 AsyncCamera.WorldCamera = camera;
                 double sampleTime = (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
                 return new(session, world, overlay, new(x, y, width, height), new(cx, cy, size), aspect, panning, panX, panY,
                     new(flight.x, flight.y, flight.z), flight.w, sampleTime, AsyncCamera.ReleaseSequence, pan,
-                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan());
+                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan(), law, lawTarget);
             };
             type.GetMethod("Install")!.Invoke(null, [harmony, (Action<string>)AsyncCamera.StandDown, (Action<bool>)AsyncCamera.NativeProjection, (Action<float, float>)AsyncCamera.ConstrainGrip, (Func<UnityEngine.Vector2?>)AsyncCamera.TakeRelease, (Action)AsyncCamera.AcceptRelease,
                 (Func<bool>)(() => AsyncCamera.NeedsBackground), (Func<bool, float>)(colors => AsyncCamera.Open &&

@@ -18,7 +18,13 @@ namespace OniMoono.Engine.Rendering
             public Area View(float aspect) => new(X - Size * aspect, Y - Size, 2 * Size * aspect, 2 * Size);
         }
 
-        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false);
+        // ONI's camera state after the frame, for CameraTrajectory's rule: KeyPan is keyPanDelta
+        // (x, y), keyPanningEasing and keyPanningSpeed / 20 (default: not NormalCamUpdate's
+        // camera); Law the frame's unscaledDeltaTime, smoothDt and the zoom's point under the
+        // cursor ((u - .5) * 2 * aspect, (v - .5) * 2); LawTarget targetPos (x, y),
+        // targetOrthographicSize and the zoom speed; WheelZoom is !isTargetPosSet. FlightTarget is
+        // where the motion ends (PlanGuard's).
+        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false, Vector4 Law = default, Vector4 LawTarget = default);
 
         public static Func<Transform> HoverRoot;
         public static Func<(byte[] Pixels, int Width, int Height)> BorderTexture;
@@ -485,66 +491,154 @@ namespace OniMoono.Engine.Rendering
     }
 
     // A render snapshot supplies one trajectory on the monotonic display clock. Native
-    // presentation evaluates these same coefficients during GC, without entering managed code.
+    // presentation evaluates the same rule during GC, without entering managed code:
+    // src/OniMoono.NativeHost/async_camera_law.h is this struct and its arithmetic in C; keep
+    // the two in step. FrameTime > 0: ONI's camera rule (CameraController.NormalCamUpdate and
+    // ConstrainToWorld, U60 766861), stepped at the game's frame time from the pose the game
+    // rendered at Start and interpolated between steps, until Duration (it settles). At the
+    // next game frame's time it lands on the pose that frame renders, given the same input
+    // and frame time. FrameTime 0: From to To in a straight line over Duration.
     [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
     internal readonly record struct CameraTrajectory(double Start, double Duration, AsyncCamera.Pose From,
-        AsyncCamera.Pose To, float PanRate, float ZoomRate, float DriveX, float DriveY, float DriveTime,
-        float ZoomAnchorX, float ZoomAnchorY, AsyncCamera.Area Limits, float Aspect, float ZoomBias)
+        AsyncCamera.Pose To, float FrameTime, float SmoothDt, float ZoomRate, float Flight, float AnchorX, float AnchorY,
+        float PanX, float PanY, float DriveX, float DriveY, float PanSpeed, float Easing, float DriveFrames,
+        AsyncCamera.Area Limits, float Aspect)
     {
-        // A fresh wheel detent changes the destination immediately. Carry the incoming velocity
-        // across the change, then converge to the usual ONI curve with a 20 ms time constant.
-        // Analytic integration makes the transition independent of game or screen cadence.
-        internal const double WheelBlendRate = 50;
+        // A minute at 60 Hz; later the pose holds.
+        internal const int MaxFrames = 3600;
 
-        public float WheelBiasAt(double now) => ZoomBias == 0 || now >= Start + Duration ? 0 :
-            (float)(ZoomBias * Math.Exp(-(ZoomRate + WheelBlendRate) * Math.Max(0, now - Start)));
+        internal struct State
+        {
+            public float X, Y, Size, Smooth, PanX, PanY;
+            public bool Flight;
+        }
+
+        internal State Begin() => new() { X = From.X, Y = From.Y, Size = From.Size, Smooth = SmoothDt, PanX = PanX, PanY = PanY, Flight = Flight != 0 };
+
+        static float Clamp01(float t) => t < 0 ? 0 : t > 1 ? 1 : t;
+
+        // ConstrainToWorld uses the inner 34% of the viewport and admits the top ten percent
+        // beyond the world's upper Y coordinate; a view larger than the world stays.
+        public AsyncCamera.Pose Constrain(AsyncCamera.Pose view)
+        {
+            float my = .34f * view.Size, mx = my * Aspect;
+            if (Limits.Valid && 2 * mx <= Limits.Width && 2 * my <= Limits.Height)
+            {
+                float x = view.X < Limits.Left + mx ? Limits.Left + mx : view.X > Limits.Left + Limits.Width - mx ? Limits.Left + Limits.Width - mx : view.X;
+                float top = (Limits.Bottom + Limits.Height) * 1.1f - my;
+                float y = view.Y < Limits.Bottom + my ? Limits.Bottom + my : view.Y > top ? top : view.Y;
+                return new(x, y, view.Size);
+            }
+            return view;
+        }
+
+        // One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held.
+        internal void Step(ref State s, bool drive)
+        {
+            float dt = FrameTime;
+            s.Smooth = s.Smooth * 2f / 3f + dt / 3f;
+            float key = PanSpeed * s.Size * Math.Min(dt / 0.016666666f, 10f);
+            float size = s.Size + (To.Size - s.Size) * Clamp01(ZoomRate * Math.Min(s.Smooth, .3f));
+            float dx, dy;
+            if (s.Flight)
+            {
+                float k = Clamp01(ZoomRate * s.Smooth);
+                dx = (s.X + (To.X - s.X) * k) - s.X;
+                dy = (s.Y + (To.Y - s.Y) * k) - s.Y;
+                if (MathF.Sqrt(dx * dx + dy * dy) < .001f)
+                {
+                    s.Flight = false;
+                    dx = To.X - s.X;
+                    dy = To.Y - s.Y;
+                }
+            }
+            else
+            {
+                // The point under the cursor stays put as the size changes.
+                dx = AnchorX * (s.Size - size);
+                dy = AnchorY * (s.Size - size);
+            }
+            float x = s.X + dx, y = s.Y + dy;
+            if (drive && (DriveX != 0 || DriveY != 0))
+            {
+                s.PanX += DriveX * key;
+                s.PanY += DriveY * key;
+                s.Flight = false;
+            }
+            float e = Clamp01(s.Smooth * Easing);
+            float px = s.PanX * e, py = s.PanY * e;
+            s.PanX -= px;
+            s.PanY -= py;
+            x += px;
+            y += py;
+            s.Size = size;
+            if (MathF.Sqrt((x - s.X) * (x - s.X) + (y - s.Y) * (y - s.Y)) > .001f)
+            {
+                s.X = x;
+                s.Y = y;
+            }
+            var p = Constrain(new(s.X, s.Y, s.Size));
+            s.X = p.X;
+            s.Y = p.Y;
+        }
 
         public AsyncCamera.Pose At(double now)
         {
             double age = Math.Max(0, now - Start);
-            if (age <= 0 && Duration > 0) return From;
-            double pan = 1, zoom = 1, travel = DriveTime;
-            if (age < Duration)
+            if (!(FrameTime > 0))
             {
-                double linear = age / Duration;
-                zoom = ZoomRate > 0 ? 1 - Math.Exp(-ZoomRate * age) : linear;
-                pan = PanRate == ZoomRate ? zoom : PanRate > 0 ? 1 - Math.Exp(-PanRate * age) : linear;
-                if (DriveTime > 0)
+                var p = To;
+                if (Duration > 0 && age < Duration)
                 {
-                    // ONI's unspent keyPanDelta is a moving destination while the key is held.
-                    // Integrate dx/dt = rate * (destination + speed*t - x). Once the input
-                    // budget is spent, follow its finite endpoint just like a released key.
-                    travel = age <= DriveTime ? age - pan / PanRate :
-                        DriveTime - (Math.Exp(-PanRate * (age - DriveTime)) - (1 - pan)) / PanRate;
+                    float r = (float)(age / Duration);
+                    p = new(From.X + (To.X - From.X) * r, From.Y + (To.Y - From.Y) * r, From.Size + (To.Size - From.Size) * r);
                 }
+                return Constrain(p);
             }
-            double size = From.Size + (To.Size - From.Size) * zoom;
-            if (ZoomBias != 0 && age < Duration)
-                size += ZoomBias * (1 - zoom) * (1 - Math.Exp(-WheelBlendRate * age)) / WheelBlendRate;
-            double anchored = (From.Size - size) - (From.Size - To.Size) * pan;
-            float x = (float)(From.X + (To.X - From.X) * pan + DriveX * travel + ZoomAnchorX * anchored);
-            float y = (float)(From.Y + (To.Y - From.Y) * pan + DriveY * travel + ZoomAnchorY * anchored);
-            float my = .34f * (float)size, mx = my * Aspect;
-            if (Limits.Valid && 2 * mx <= Limits.Width && 2 * my <= Limits.Height)
-            {
-                // CameraController.ConstrainToWorld uses the inner 34% of the viewport
-                // and admits the top ten percent beyond the world's upper Y coordinate.
-                x = Math.Clamp(x, Limits.Left + mx, Limits.Left + Limits.Width - mx);
-                y = Math.Clamp(y, Limits.Bottom + my, (Limits.Bottom + Limits.Height) * 1.1f - my);
-            }
-            return new(x, y, (float)size);
+            if (age > Duration) age = Duration;
+            double frames = Math.Min(age / FrameTime, MaxFrames);
+            int n = (int)frames;
+            float t = (float)(frames - n);
+            var s = Begin();
+            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            var a = new AsyncCamera.Pose(s.X, s.Y, s.Size);
+            if (t <= 0) return a;
+            Step(ref s, n + 1 <= DriveFrames);
+            return new(a.X + (s.X - a.X) * t, a.Y + (s.Y - a.Y) * t, a.Size + (s.Size - a.Size) * t);
         }
+
+        // Seconds after Start until the rule moves the view less than `epsilon` (world units) a
+        // frame with no key held; infinity while keys are held for good.
+        public double Settle(float epsilon)
+        {
+            if (!(FrameTime > 0)) return Duration;
+            bool keys = DriveX != 0 || DriveY != 0;
+            if (float.IsPositiveInfinity(DriveFrames) && keys) return double.PositiveInfinity;
+            var s = Begin();
+            for (int i = 1; i <= MaxFrames; i++)
+            {
+                bool drive = i <= DriveFrames;
+                var was = s;
+                Step(ref s, drive);
+                // A flight or pan held at the world's edge goes on in the game's state but not on screen.
+                bool still = Math.Abs(s.X - was.X) < epsilon && Math.Abs(s.Y - was.Y) < epsilon && Math.Abs(s.Size - was.Size) < epsilon;
+                if (still && !(drive && keys)) return (i - 1) * (double)FrameTime;
+            }
+            return MaxFrames * (double)FrameTime;
+        }
+
+        // 1/256 of a screen pixel, so what Settle leaves out stays far below one.
+        internal static float Epsilon(float size, int height) => 2 * size / (256f * (height > 0 ? height : 1440));
     }
 
     internal sealed class AsyncCameraMotion
     {
-        // NormalCamUpdate accepts at most ten 60 Hz input steps in a single update. A held key
-        // may advance during a missing frame only as far as the game can subsequently accept.
+        // NormalCamUpdate accepts at most ten 60 Hz input steps in a single update. Unfocused, a
+        // held key is predicted no further than that past the game's frame.
         const float MaximumDriveTime = 10f / 60;
         int generation = -1, frame = -1;
         double lastSample;
         AsyncCamera.Scene last;
-        bool wasKeyboard;
         public CameraTrajectory Path { get; private set; }
         public bool Moving { get; private set; }
         public double Remaining(double now) => Moving ? Math.Max(0, Path.Start + Path.Duration - now) : 0;
@@ -558,89 +652,51 @@ namespace OniMoono.Engine.Rendering
             if (version != generation || frame != number)
             {
                 bool newWorld = version != generation || frame < 0;
-                bool flight = scene.FlightTarget.Size > 0 && scene.FlightSpeed > 0;
-                bool wasFlying = last.FlightTarget.Size > 0 && last.FlightSpeed > 0;
                 double stamp = scene.SampleTime > 0 ? scene.SampleTime : now;
-                bool movedFar = Math.Abs(camera.X - last.Camera.X) > camera.Size || Math.Abs(camera.Y - last.Camera.Y) > camera.Size;
-                if (movedFar && !newWorld && last.WallClockPan && (last.PanX != 0 || last.PanY != 0))
-                {
-                    var expected = Path.At(stamp);
-                    movedFar = Math.Abs(camera.X - expected.X) > camera.Size || Math.Abs(camera.Y - expected.Y) > camera.Size;
-                }
-                bool cut = newWorld || (!flight && !wasFlying &&
-                    (movedFar ||
-                    camera.Size > 1.5f * last.Camera.Size || last.Camera.Size > 1.5f * camera.Size));
                 bool released = !newWorld && (scene.ReleaseSequence != last.ReleaseSequence || last.Panning && !scene.Panning);
-                var pan = scene.KeyPan;
-                // Below 1/32 of an output pixel, snap to the endpoint and let the display sleep.
-                double epsilon = 2 * camera.Size / (32d * (scene.PixelHeight > 0 ? scene.PixelHeight : 1440));
-                bool keyboard = !scene.Panning && !released && pan.z > 0 &&
-                    (scene.PanX != 0 || scene.PanY != 0 || Math.Abs(pan.x) + Math.Abs(pan.y) > epsilon);
-                bool controlled = keyboard || flight;
-                if (cut || released || controlled || camera != last.Camera || last.Panning != scene.Panning ||
-                    (scene.Panning && scene.PanLimits != last.PanLimits) || wasFlying || keyboard != wasKeyboard)
+                var limits = scene.PanLimits;
+                var law = scene.Law;
+                if (released)
                 {
-                    var origin = cut ? camera : Path.At(now);
-                    if (released && AsyncCamera.NativeView?.Invoke() is { } view && view.Generation == version && view.View.Valid)
+                    // The display showed the drag at the live pointer, ahead of the game's frame.
+                    var origin = Path.At(now);
+                    if (AsyncCamera.NativeView?.Invoke() is { } view && view.Generation == version && view.View.Valid)
                         origin = new(view.View.Left + view.View.Width * .5f, view.View.Bottom + view.View.Height * .5f, view.View.Height * .5f);
-                    var target = flight ? scene.FlightTarget : camera;
-                    // If ONI reaches the destination first, finish the outstanding fraction
-                    // of a zoom on its original curve instead of jumping to an idle frame.
-                    bool settlingZoom = !flight && !cut && !released && !scene.Panning && Path.ZoomRate > 0 &&
-                        Math.Abs(target.Size - Path.To.Size) < camera.Size * .0002f;
-                    float zoomRate = flight ? scene.FlightSpeed : settlingZoom ? Path.ZoomRate : 0;
-                    float panRate = keyboard ? pan.z : zoomRate;
-                    float vx = keyboard ? scene.PanX * pan.w : 0, vy = keyboard ? scene.PanY * pan.w : 0;
-                    float driveTime = 0, anchorX = 0, anchorY = 0, bias = 0;
-                    if (flight && (scene.WheelZoom || keyboard) && Math.Abs(camera.Size - target.Size) > camera.Size * .00001f)
-                    {
-                        anchorX = (target.X - camera.X) / (camera.Size - target.Size);
-                        anchorY = (target.Y - camera.Y) / (camera.Size - target.Size);
-                    }
-                    if (flight && scene.WheelZoom && last.WheelZoom && wasFlying && !cut)
-                    {
-                        float delta = target.Size - origin.Size;
-                        bias = Path.WheelBiasAt(now);
-                        if (target.Size != Path.To.Size || zoomRate != Path.ZoomRate)
-                        {
-                            float speed = Path.ZoomRate * (Path.To.Size - origin.Size) + bias;
-                            // A reversal starts toward the new destination without running past
-                            // the point where it was requested. A retarget cannot overshoot it.
-                            float maxSpeed = (float)(zoomRate + CameraTrajectory.WheelBlendRate) * Math.Abs(delta);
-                            speed = Math.Sign(delta) * Math.Clamp(speed * Math.Sign(delta), 0, maxSpeed);
-                            bias = speed - zoomRate * delta;
-                        }
-                        if (Math.Abs(bias) < epsilon * CameraTrajectory.WheelBlendRate) bias = 0;
-                    }
-                    if (keyboard)
-                    {
-                        float horizon = scene.WallClockPan ? float.PositiveInfinity : MaximumDriveTime;
-                        float lead = (float)Math.Clamp(now - stamp, 0, horizon);
-                        driveTime = vx == 0 && vy == 0 ? 0 : horizon - lead;
-                        target = target with { X = target.X + pan.x + vx * lead, Y = target.Y + pan.y + vy * lead };
-                    }
-                    double duration = Math.Clamp(stamp - lastSample, 1.0 / 240, .1);
-                    if (panRate > 0 || zoomRate > 0)
-                    {
-                        double sizeDistance = Math.Abs(target.Size - origin.Size) + Math.Abs(bias) / CameraTrajectory.WheelBlendRate;
-                        double panDistance = Math.Max(Math.Abs(target.X - origin.X), Math.Abs(target.Y - origin.Y)) +
-                            (Math.Max(Math.Abs(vx), Math.Abs(vy)) * driveTime) + sizeDistance * Math.Max(Math.Abs(anchorX), Math.Abs(anchorY));
-                        double panEnd = panRate > 0 ? driveTime + DecayTime(panDistance, panRate, epsilon) : 0;
-                        double zoomEnd = zoomRate > 0 ? DecayTime(sizeDistance * Math.Max(1, scene.Aspect), zoomRate, epsilon) : 0;
-                        duration = Math.Max(panEnd, zoomEnd);
-                    }
-                    if (origin == target && driveTime == 0) duration = 0;
-                    Path = new(now, duration, origin, target, panRate, zoomRate, vx, vy, driveTime, anchorX, anchorY,
-                        controlled || scene.Panning ? scene.PanLimits : default, scene.Aspect, bias);
+                    Path = new(now, Math.Clamp(stamp - lastSample, 1.0 / 240, .1), origin, camera, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, limits, scene.Aspect);
+                }
+                else if (!scene.Panning && law.x > 0 && scene.LawTarget.w > 0)
+                {
+                    // Each game frame starts again from the pose it rendered, with its state.
+                    // The next frame's time: this one's, continuing a steady drift (a scene
+                    // growing heavier), or the smoothed one after a stall.
+                    float frameTime = law.x;
+                    float previous = number == frame + 1 && last.Law.x > 0 ? last.Law.x : 0;
+                    if (law.x > 2 * law.y && law.y > 0) frameTime = law.y;
+                    else if (previous > 0 && Math.Abs(law.x - previous) < .1f * law.x) frameTime = 2 * law.x - previous;
+                    frameTime = Math.Clamp(frameTime, 1f / 480, .1f);
+                    var pan = scene.KeyPan;
+                    float driveX = scene.PanX, driveY = scene.PanY;
+                    float driveFrames = driveX == 0 && driveY == 0 ? 0 :
+                        scene.WallClockPan ? float.PositiveInfinity : MathF.Ceiling(MaximumDriveTime / frameTime);
+                    var target = scene.LawTarget;
+                    Path = new(stamp, 0, camera, new(target.x, target.y, target.z), frameTime, law.y, target.w, scene.WheelZoom ? 0 : 1,
+                        law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
+                    Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
+                }
+                else
+                {
+                    // A drag (the display follows the pointer), a follow target or the cinema
+                    // camera: from the shown pose to the game's in a frame's time; a jump cuts.
+                    bool cut = newWorld || Math.Abs(camera.X - last.Camera.X) > camera.Size || Math.Abs(camera.Y - last.Camera.Y) > camera.Size ||
+                        camera.Size > 1.5f * last.Camera.Size || last.Camera.Size > 1.5f * camera.Size;
+                    var origin = cut ? camera : Path.At(now);
+                    double duration = origin == camera ? 0 : Math.Clamp(stamp - lastSample, 1.0 / 240, .1);
+                    Path = new(now, duration, origin, camera, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, limits, scene.Aspect);
                 }
                 (generation, frame, lastSample, last) = (version, number, stamp, scene);
-                wasKeyboard = keyboard;
             }
             Moving = now < Path.Start + Path.Duration;
             return Path.At(now);
         }
-
-        static double DecayTime(double distance, float rate, double epsilon) =>
-            distance <= epsilon ? 0 : Math.Log(distance / epsilon) / rate;
     }
 }
