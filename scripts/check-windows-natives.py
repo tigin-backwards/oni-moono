@@ -67,7 +67,17 @@ def main():
     if camera not in lower:
         failures.append("OniMoonoAsyncCamera.dll missing")
     else:
-        expected = {"camera_start", "camera_warning", "camera_background", "camera_handover", "camera_stop", "camera_read", "camera_stats", "camera_motion"}
+        expected = {
+            "camera_start",
+            "camera_warning",
+            "camera_background",
+            "camera_handover",
+            "camera_steer",
+            "camera_stop",
+            "camera_read",
+            "camera_stats",
+            "camera_motion",
+        }
         exports = set(host.Pe(os.path.join(folder, lower[camera])).exports())
         if exports != expected:
             failures.append(f"{lower[camera]} exports differ: {sorted(exports ^ expected)}")

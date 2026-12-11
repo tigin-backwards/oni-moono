@@ -1,0 +1,215 @@
+#nullable enable
+using System;
+using OniMoono.Desktop.Vulkan;
+using OniMoono.Engine.Rendering;
+using OniMoono.Host.Sandbox;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The sandbox's launcher moves the view on pan keys and the wheel itself, by the game's
+    /// bindings and ONI's camera rule, until a frame says the game took the event
+    /// (SandboxCameraSteer).
+    public class SandboxCameraSteerTests
+    {
+        const int W = 119, A = 97, LeftShift = 304;
+        const float Factor = 1.2f, MinSize = 4, MaxSize = 20, ZoomSpeed = 10;
+
+        static int[] Bindings(params (int Action, int Key, int Modifier)[] list)
+        {
+            var data = new int[1 + 3 * list.Length + 4];
+            data[0] = list.Length;
+            for (int i = 0; i < list.Length; i++) (data[1 + 3 * i], data[2 + 3 * i], data[3 + 3 * i]) = list[i];
+            int z = 1 + 3 * list.Length;
+            data[z] = BitConverter.SingleToInt32Bits(Factor);
+            data[z + 1] = BitConverter.SingleToInt32Bits(MinSize);
+            data[z + 2] = BitConverter.SingleToInt32Bits(MaxSize);
+            data[z + 3] = BitConverter.SingleToInt32Bits(ZoomSpeed);
+            return data;
+        }
+
+        static readonly int[] Default = Bindings((SandboxCameraSteer.PanUp, W, 0), (SandboxCameraSteer.PanLeft, A, 0),
+            (SandboxCameraSteer.ZoomIn, SandboxCameraSteer.ScrollUp, 0), (SandboxCameraSteer.ZoomOut, SandboxCameraSteer.ScrollDown, 0));
+
+        static SandboxCameraSteer Steer()
+        {
+            var s = new SandboxCameraSteer();
+            Assert.Null(s.SetBindings(Default));
+            s.Pointer(.5, .5);
+            return s;
+        }
+
+        // A still camera at the game's frame (time 10, 60 fps), keys and the wheel free.
+        static NativeAsyncCamera.Frame Frame(ushort taken = 0, byte keys = 3) => new()
+        {
+            Width = 1600, Height = 900, Size = 10, CameraKeys = keys, InputSequence = taken,
+            Path = new CameraTrajectory(10, 0, new(100, 100, 10), new(100, 100, 10), 1f / 60, 1f / 60, ZoomSpeed, 0, 0, 0, 0, 0, 0, 0,
+                1f / 20, 6, 0, default, 16f / 9),
+        };
+
+        [Fact]
+        public void BindingsOutOfRangeAreRefused()
+        {
+            var s = new SandboxCameraSteer();
+            Assert.NotNull(s.SetBindings([]));
+            Assert.NotNull(s.SetBindings(Bindings((6, W, 0))));
+            Assert.NotNull(s.SetBindings(Bindings((0, W, 32))));
+            var bad = Bindings((0, W, 0));
+            bad[^4] = BitConverter.SingleToInt32Bits(float.NaN);
+            Assert.NotNull(s.SetBindings(bad));
+            var many = new int[1 + 3 * 65 + 4];
+            many[0] = 65;
+            Assert.NotNull(s.SetBindings(many));
+        }
+
+        [Fact]
+        public void APanKeyMovesTheViewFromItsTime()
+        {
+            var s = Steer();
+            Assert.True(s.Key(W, 1, 10.5, out ushort n));
+            Assert.Equal(1, n);
+            var p = s.Steer(Frame(), out bool changed, out _).Path;
+            Assert.True(changed);
+            Assert.Equal(1, p.DriveY);
+            Assert.True(float.IsPositiveInfinity(p.DriveFrames) && double.IsPositiveInfinity(p.Duration));
+            // Held here: it pans on without the window's focus, until the window's own key up.
+            Assert.Equal(1, s.Steer(Frame(), out _, out _).KeysWithoutFocus);
+            // Before the key's step nothing moves; from it the view goes up (within that step by
+            // a part of one step's pan), and on.
+            Assert.Equal(100, p.At(10.45).Y, 3);
+            Assert.InRange(p.At(10.5).Y - 100, 0, .1);
+            float a = p.At(10.6).Y, b = p.At(11).Y;
+            Assert.True(a > 100 && b > a);
+            Assert.Equal(100, p.At(11).X, 3);
+        }
+
+        [Fact]
+        public void AKeyWithOtherModifiersDoesNotPan()
+        {
+            var s = Steer();
+            Assert.False(s.Key(LeftShift, 1, 10.1, out _));
+            Assert.False(s.Key(W, 1, 10.2, out _));
+            var p = s.Steer(Frame(), out bool changed, out _).Path;
+            Assert.False(changed);
+            Assert.Equal(0, p.DriveY);
+            // Its key up still lets the key definition go; Shift's up changes nothing either.
+            Assert.False(s.Key(W, 0, 10.3, out _));
+            Assert.False(s.Key(LeftShift, 0, 10.4, out _));
+        }
+
+        [Fact]
+        public void TheKeyUpEasesOut()
+        {
+            var s = Steer();
+            s.Key(A, 1, 10.1, out _);
+            s.Key(A, 0, 10.3, out _);
+            var steered = s.Steer(Frame(), out _, out _);
+            var p = steered.Path;
+            Assert.Equal(0, p.DriveX);
+            Assert.Equal(0, steered.KeysWithoutFocus);
+            Assert.True(double.IsFinite(p.Duration));
+            float stopped = p.At(p.Start + p.Duration).X;
+            Assert.True(stopped < p.At(10.3).X);
+            Assert.Equal(stopped, p.At(p.Start + p.Duration + 5).X, 4);
+        }
+
+        [Fact]
+        public void EventsTheFrameTookAreLetGo()
+        {
+            var s = Steer();
+            s.Key(W, 1, 10.1, out ushort n);
+            var f = Frame(taken: n);
+            var p = s.Steer(f, out bool changed, out _).Path;
+            Assert.False(changed);
+            Assert.Equal(f.Path, p);
+            // Let go for good: an older frame does not bring it back.
+            s.Steer(Frame(taken: 0), out changed, out _);
+            Assert.False(changed);
+        }
+
+        [Fact]
+        public void NumbersWrapAround()
+        {
+            var s = Steer();
+            for (int i = 0; i < 65535; i++) s.Key(W, 2, 10, out _);
+            s.Key(W, 1, 10.1, out ushort n);
+            Assert.Equal(0, n);
+            // The frame took 65535 (the repeat before it), not the press numbered 0 after it.
+            s.Steer(Frame(taken: 65535), out bool changed, out _);
+            Assert.True(changed);
+            s.Steer(Frame(taken: 0), out changed, out _);
+            Assert.False(changed);
+        }
+
+        [Fact]
+        public void NothingMovesWhileTheGameTakesTheKeys()
+        {
+            var s = Steer();
+            s.Key(W, 1, 10.1, out _);
+            s.Scroll(1, 10.2, out _);
+            var f = Frame(keys: 0);
+            Assert.Equal(f.Path, s.Steer(f, out bool changed, out _).Path);
+            Assert.False(changed);
+        }
+
+        [Fact]
+        public void WheelTurnsBeforeAFrameAreOneStep()
+        {
+            var s = Steer();
+            Assert.True(s.Scroll(1, 10.1, out _));
+            s.Scroll(1, 10.11, out _);
+            var p = s.Steer(Frame(), out _, out _).Path;
+            Assert.Equal(10 / Factor, p.To.Size, 4);
+            Assert.Equal(0, p.Flight);
+            Assert.True(p.At(10.5).Size < 10);
+            // A turn back: the sum is nothing, so the target is the frame's again.
+            s.Scroll(-1, 10.2, out _);
+            s.Scroll(-1, 10.21, out _);
+            p = s.Steer(Frame(), out _, out _).Path;
+            Assert.Equal(10, p.To.Size, 4);
+            // The wheel off the window, or a panel's, does nothing.
+            var off = Steer();
+            off.Pointer(1.5, .5);
+            Assert.False(off.Scroll(1, 10.1, out _));
+            var panel = Steer();
+            panel.Scroll(1, 10.1, out _);
+            Assert.Equal(10, panel.Steer(Frame(keys: 1), out _, out _).Path.To.Size);
+        }
+
+        [Fact]
+        public void TheZoomKeepsThePointsUnderThePointer()
+        {
+            var s = Steer();
+            s.Pointer(1, 0); // the top right corner
+            s.Scroll(1, 10.1, out _);
+            var p = s.Steer(Frame(), out _, out _).Path;
+            var later = p.At(12);
+            // Zooming in towards the top right: the center moves up and right.
+            Assert.True(later.X > 100 && later.Y > 100);
+        }
+
+        [Fact]
+        public void ARebaseWithoutChangeKeepsTheMotion()
+        {
+            var f = Frame();
+            var p = f.Path with { DriveX = 1, DriveFrames = float.PositiveInfinity, Duration = double.PositiveInfinity, PanX = .3f };
+            var q = SandboxCameraSteer.Rebase(p, 10.123, f.Height, x => x);
+            foreach (double t in new[] { 10.2, 10.5, 11.0 })
+            {
+                Assert.Equal(p.At(t).X, q.At(t).X, 3);
+                Assert.Equal(p.At(t).Y, q.At(t).Y, 3);
+            }
+        }
+
+        [Fact]
+        public void RepeatsAreNumberedButChangeNothing()
+        {
+            var s = Steer();
+            s.Key(W, 1, 10.1, out _);
+            Assert.False(s.Key(W, 2, 10.2, out ushort n));
+            Assert.Equal(2, n);
+            Assert.False(s.Scroll(0, 10.3, out n));
+            Assert.Equal(3, n);
+        }
+    }
+}

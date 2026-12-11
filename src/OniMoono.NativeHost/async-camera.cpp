@@ -47,7 +47,8 @@ struct Frame
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
-    int keysWithoutFocus;
+    unsigned char keysWithoutFocus, cameraKeys;
+    unsigned short inputSequence;
     Trajectory path;
 
     Pose dragged(float u, float v, float size, float aspect) const
@@ -141,6 +142,8 @@ struct Camera
     Pose current{};
     int heldButton{};
     bool dirty{}, first = true, active{};
+    // Handovers so far: camera_steer's frame is the one shown (the sandbox's launcher counts them).
+    unsigned handovers{};
     // Diagnostics (camera_stats), under gpu: pictures presented, those whose pose moved, and
     // the longest wait between two handovers with the moved pictures presented during it.
     long long presents{}, moved{}, movedSinceHandover{}, movedInLongestGap{};
@@ -217,6 +220,7 @@ struct Camera
     HRESULT handover(ID3D11Texture2D *shared, IDXGIKeyedMutex *key, DWORD timeout, const Frame &next)
     {
         std::lock_guard lock(gpu);
+        handovers++;
         double now = seconds();
         if (lastHandover && now - lastHandover > longestGap)
         {
@@ -851,6 +855,19 @@ ENTRY Camera *camera_start(HWND h, ID3D11Device *d, IDXGISwapChain *sc, int fram
 ENTRY HRESULT camera_handover(Camera *c, ID3D11Texture2D *tex, IDXGIKeyedMutex *key, DWORD timeout, const Frame *f)
 {
     return c->handover(tex, key, timeout, *f);
+}
+// The sandbox's launcher: `steered`'s trajectory for the frame handed over last (`handovers` of
+// them so far, else nothing changes), moved by a pan key or the wheel at `eventTime` (0: not timed).
+ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, double eventTime)
+{
+    std::lock_guard lock(c->gpu);
+    if (c->first || c->handovers != handovers) return 0;
+    c->frame.path = steered->path;
+    c->frame.keysWithoutFocus = steered->keysWithoutFocus;
+    camera_motion_steer(&c->motion, eventTime, c->lastHandover);
+    c->dirty = c->active = true;
+    SetEvent(c->wake);
+    return 1;
 }
 ENTRY int camera_warning(Camera *c, const BYTE *pixels, UINT width, UINT height)
 {

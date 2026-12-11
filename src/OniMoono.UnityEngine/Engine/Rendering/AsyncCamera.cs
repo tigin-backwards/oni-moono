@@ -23,8 +23,10 @@ namespace OniMoono.Engine.Rendering
         // camera); Law the frame's unscaledDeltaTime, smoothDt and the zoom's point under the
         // cursor ((u - .5) * 2 * aspect, (v - .5) * 2); LawTarget targetPos (x, y),
         // targetOrthographicSize and the zoom speed; WheelZoom is !isTargetPosSet. FlightTarget is
-        // where the motion ends (PlanGuard's).
-        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false, Vector4 Law = default, Vector4 LawTarget = default, bool KeysWithoutFocus = false);
+        // where the motion ends (PlanGuard's). CameraKeys: held pan keys move the camera (1), the
+        // wheel zooms it (2); InputSequence: the sandbox launcher's number of the last key or wheel
+        // event taken (RemotePresent.InputSequence).
+        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false, Vector4 Law = default, Vector4 LawTarget = default, bool KeysWithoutFocus = false, int CameraKeys = 0, int InputSequence = 0);
 
         public static Func<Transform> HoverRoot;
         public static Func<(byte[] Pixels, int Width, int Height)> BorderTexture;
@@ -389,6 +391,11 @@ namespace OniMoono.Engine.Rendering
             }
         }
         public static Func<(int Generation, Area View, Area Source)> NativeView;
+
+        /// The game's camera bindings and zoom limits for the sandbox's launcher
+        /// (AsyncCameraView.CameraBindings, SandboxCameraSteer.SetBindings): a version, then the
+        /// list; a new array when they change. Null outside the game's camera tweak.
+        public static Func<int[]> CameraBindings;
 
         public static void GripButton(int button, bool down, float u, float v, bool focused = true)
         {

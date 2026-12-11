@@ -20,7 +20,7 @@ namespace OniMoono.Host
     /// steps at the pointer), `text:STRING`, `burst:POS[,N]` (N clicks delivered before one frame,
     /// the last held a frame), `resize:W,H[,MODE]` (Screen.SetResolution, windowed unless MODE is exclusive, borderless
     /// or maximized), `vsync:N` (QualitySettings.vSyncCount), `minimize` / `restore` (Windows: the
-    /// window, activating none), `stall:MS` (the main thread held up MS milliseconds), `gc` (a full blocking collection), `fly:X,Y,SIZE[,SPEED]` (the camera flies there), `focus` / `focusother` (Windows: the
+    /// window, activating none), `stall:MS` (the main thread held up MS milliseconds), `gc` (a full blocking collection, logged with its span on the Stopwatch clock), `fly:X,Y,SIZE[,SPEED]` (the camera flies there), `focus` / `focusother` (Windows: the
     /// window, or a small one of the process's own, asks for the foreground), `allowforeground` (any
     /// process may take the foreground from this one), `monitor:N` (a windowed window centered on
     /// monitor N by its own position, nothing activated). POS is X,Y or a UI element. A run
@@ -143,7 +143,16 @@ namespace OniMoono.Host
                 case "stall": At(frame, () => System.Threading.Thread.Sleep(int.Parse(arg))); break;
                 // A full blocking collection before the frame, every managed thread suspended for
                 // it (the async camera's display threads keep moving the view; test runs).
-                case "gc": At(frame, () => System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true, compacting: true)); break;
+                case "gc":
+                    At(frame, () =>
+                    {
+                        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true, compacting: true);
+                        long end = System.Diagnostics.Stopwatch.GetTimestamp();
+                        double f = System.Diagnostics.Stopwatch.Frequency;
+                        OniMoono.Engine.EngineLog.Engine(FormattableString.Invariant($"input f{frame} gc: {start / f:0.000} s to {end / f:0.000} s"));
+                    });
+                    break;
                 // The camera flies to X,Y at zoom SIZE (CameraController.SetTargetPos, as a
                 // notification's click does), at zoom speed SPEED if given (SetOverrideZoomSpeed;
                 // the async camera's tests on slow devices, where the default arrives in a frame).

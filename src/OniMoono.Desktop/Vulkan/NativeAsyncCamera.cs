@@ -25,7 +25,12 @@ namespace OniMoono.Desktop.Vulkan
             public int ReleaseSequence, WorldAnnotations, HistoryReady, CleanHeight;
             public int GameFrame, GuardFrame;
             // Keys held that the window's focus does not let go (AsyncCamera.Scene.KeysWithoutFocus).
-            public int KeysWithoutFocus;
+            public byte KeysWithoutFocus;
+            // What held pan keys and the wheel do now (AsyncCamera.CameraKeys), and the key and
+            // wheel events the game took before this frame: the sandbox's launcher moves the view
+            // on the later ones itself (SandboxCameraSteer).
+            public byte CameraKeys;
+            public ushort InputSequence;
             public CameraTrajectory Path;
         }
         [NotNative("Moono camera C API; camera_start checks the size"), StructLayout(LayoutKind.Sequential)]
@@ -40,6 +45,7 @@ namespace OniMoono.Desktop.Vulkan
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_background(IntPtr instance, byte* pixels, int width, int height);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_handover(IntPtr instance, void* texture, void* keyedMutex, uint timeout, in Frame frame);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stop(IntPtr instance);
+        [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_steer(IntPtr instance, uint handovers, in Frame steered, double eventTime);
         [NotNative(CameraAbi), DllImport(Library)] static extern void camera_read(out View view);
         [NotNative("Moono camera C API, diagnostics"), StructLayout(LayoutKind.Sequential)]
         internal struct Stats

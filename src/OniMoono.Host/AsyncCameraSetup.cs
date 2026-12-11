@@ -25,6 +25,7 @@ namespace OniMoono.Host
             if (!Installed)
             {
                 AsyncCamera.ReadScene = null;
+                AsyncCamera.CameraBindings = null;
                 AsyncCamera.Supported = false;
             }
         }
@@ -33,7 +34,8 @@ namespace OniMoono.Host
         internal static void Bind(Harmony harmony)
         {
             var type = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.AsyncCameraView", true)!;
-            var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool, UnityEngine.Vector4, UnityEngine.Vector4)>>();
+            var read = type.GetMethod("Read")!.CreateDelegate<Func<(int, int, int, int, int, int, int, float, float, float, float, UnityEngine.Camera, bool, int, int, UnityEngine.Vector4, UnityEngine.Vector4, UnityEngine.Vector4, bool, UnityEngine.Vector4, UnityEngine.Vector4, int)>>();
+            AsyncCamera.CameraBindings = type.GetMethod("CameraBindings")!.CreateDelegate<Func<int[]>>();
             AsyncCamera.OverlayHistoryReady = type.GetMethod("OverlayHistoryReady")!.CreateDelegate<Func<bool>>();
             AsyncCamera.PreparedGuardScale = type.GetMethod("PreparedGuardScale")!.CreateDelegate<Func<float, float>>();
             AsyncCamera.OverlayTargets = type.GetMethod("ColoredOverlayTargets")!.CreateDelegate<Func<UnityEngine.RenderTexture[]>>();
@@ -56,7 +58,7 @@ namespace OniMoono.Host
             };
             AsyncCamera.ReadScene = () =>
             {
-                var (session, world, overlay, x, y, width, height, cx, cy, size, aspect, camera, panning, panX, panY, flight, pan, limits, wheel, law, lawTarget) = read();
+                var (session, world, overlay, x, y, width, height, cx, cy, size, aspect, camera, panning, panX, panY, flight, pan, limits, wheel, law, lawTarget, keys) = read();
                 AsyncCamera.WorldCamera = camera;
                 // A held key the game hears while its window has no focus comes from input that
                 // does not go through the window (the e2e driver's): the window system lets real
@@ -65,14 +67,17 @@ namespace OniMoono.Host
                 double sampleTime = (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
                 return new(session, world, overlay, new(x, y, width, height), new(cx, cy, size), aspect, panning, panX, panY,
                     new(flight.x, flight.y, flight.z), flight.w, sampleTime, AsyncCamera.ReleaseSequence, pan,
-                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan(), law, lawTarget, keysWithoutFocus);
+                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan(), law, lawTarget, keysWithoutFocus,
+                    keys, OniMoono.Desktop.Gl.RemotePresent.InputSequence);
             };
             type.GetMethod("Install")!.Invoke(null, [harmony, (Action<string>)AsyncCamera.StandDown, (Action<bool>)AsyncCamera.NativeProjection, (Action<float, float>)AsyncCamera.ConstrainGrip, (Func<UnityEngine.Vector2?>)AsyncCamera.TakeRelease, (Action)AsyncCamera.AcceptRelease,
                 (Func<bool>)(() => AsyncCamera.NeedsBackground), (Func<bool, float>)(colors => AsyncCamera.Open &&
                     AsyncCamera.NativeView != null ? AsyncCamera.PlanGuard(AsyncCamera.ReadScene(), colors) : 0),
                 AsyncCamera.GuardMargin, (Func<bool>)(() => AsyncCamera.SeparateBorder),
                 (Action<UnityEngine.MaterialPropertyBlock, bool, bool>)((block, first, orbital) =>
-                    block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan]);
+                    block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan,
+                (Func<int, (double, double)>)OniMoono.Desktop.Gl.RemotePresent.KeyTimes,
+                (Func<double>)(() => (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency)]);
         }
 
         static bool keysWithoutFocus;

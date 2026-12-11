@@ -13,9 +13,10 @@ namespace OniMoono.Tests
         [Fact]
         public void LayoutsAreTheCSides()
         {
-            // 4 long long + 6 double; the report: a summary, two ints, eight summaries.
-            Assert.Equal(80, Unsafe.SizeOf<CameraMotionSummary>());
-            Assert.Equal(80 + 8 + 8 * 80, Unsafe.SizeOf<CameraMotionReport>());
+            // 4 long long + 6 double + the steers and the stalled ones (a long long, two doubles
+            // each); the report: a summary, two ints, eight summaries.
+            Assert.Equal(128, Unsafe.SizeOf<CameraMotionSummary>());
+            Assert.Equal(128 + 8 + 8 * 128, Unsafe.SizeOf<CameraMotionReport>());
             // CameraFrame: 152 bytes of ints, floats and poses, then the trajectory (two doubles,
             // two poses, 18 floats): sizeof(CameraFrame) with gcc on x86-64.
             Assert.Equal(272, Unsafe.SizeOf<NativeAsyncCamera.Frame>());

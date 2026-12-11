@@ -136,6 +136,32 @@ namespace OniMoono.Desktop.Gl
                 BitConverter.UInt32BitsToSingle((uint)y), BitConverter.UInt32BitsToSingle((uint)(y >> 32)));
         }
 
+        /// The launcher's number of the last key or wheel event the game took (RemoteKind.Key's Y,
+        /// Scroll's A), mod 65536: each frame tells the launcher's display thread which of the
+        /// keys and wheel turns it saw first are in the frame (SandboxCameraSteer). Game thread.
+        public static int InputSequence;
+
+        // When each key (Unity's KeyCode) last went down and up in the launcher's window, on the
+        // Stopwatch clock in seconds (NaN: not since the start). Game thread.
+        static readonly double[] keyDown = Unknown(), keyUp = Unknown();
+        static double[] Unknown()
+        {
+            var a = new double[512];
+            Array.Fill(a, double.NaN);
+            return a;
+        }
+
+        internal static void KeyAt(int key, bool down, double time)
+        {
+            if ((uint)key < (uint)keyDown.Length && double.IsFinite(time)) (down ? keyDown : keyUp)[key] = time;
+        }
+
+        /// When the key last went down and up in the launcher's window (Stopwatch seconds; NaN
+        /// when not since the start, or outside the sandbox): the game carries a pan key's time
+        /// held during a long frame as the launcher's display thread showed it.
+        public static (double Down, double Up) KeyTimes(int key) =>
+            (uint)key < (uint)keyDown.Length ? (keyDown[key], keyUp[key]) : (double.NaN, double.NaN);
+
         /// The game presents its pictures itself from here on (GiveUp): its window is shown.
         public static event Action Ended;
 
@@ -163,11 +189,11 @@ namespace OniMoono.Desktop.Gl
 
     internal enum RemoteKind
     {
-        Key = 1,        // A key, B scancode, C action, D mods
+        Key = 1,        // A key, B scancode, C action, D mods, X when (Stopwatch seconds), Y its input number (InputSequence)
         Char = 2,       // A code point, D mods
         Button = 3,     // A button, B action, D mods
         CursorPos = 4,  // X, Y (window points)
-        Scroll = 5,     // X, Y
+        Scroll = 5,     // X, Y; A its input number (InputSequence)
         Focus = 6,      // A 1 focused, 0 not
         Size = 7,       // A width, B height (the window's, points)
         Close = 8,

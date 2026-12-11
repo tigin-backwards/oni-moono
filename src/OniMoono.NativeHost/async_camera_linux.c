@@ -213,6 +213,7 @@ typedef struct Camera {
     CameraFrame frame;
     CameraPose current;
     int heldButton, dirty, first, active;
+    unsigned handovers; /* so far: moono_camera_steer's frame is the one shown */
     double lastDisplayTick;
     CameraCounters counters;
     CameraMotionTracker motion;
@@ -1233,6 +1234,7 @@ EXPORT int moono_camera_acquire(Camera *c)
 EXPORT int moono_camera_handover(Camera *c, const CameraFrame *f)
 {
     pthread_mutex_lock(&c->lock);
+    c->handovers++;
     camera_count_handover(&c->counters, seconds());
     int ok = !atomic_load(&c->failed) && c->shared.image && begin_recording(c, &c->handover);
     /* The last handover's uploads are done (its fence): their staging buffers can go. */
@@ -1247,6 +1249,25 @@ EXPORT int moono_camera_handover(Camera *c, const CameraFrame *f)
     if (!ok) fail(c);
     c->woken = 1;
     pthread_cond_signal(&c->wake);
+    pthread_mutex_unlock(&c->lock);
+    return ok;
+}
+
+/* The sandbox's launcher: `steered`'s trajectory for the frame handed over last (`handovers` of
+ * them so far, else nothing changes), moved by a pan key or the wheel at `eventTime` (0: not timed). */
+EXPORT int moono_camera_steer(Camera *c, unsigned handovers, const CameraFrame *steered, double eventTime)
+{
+    pthread_mutex_lock(&c->lock);
+    int ok = !c->first && c->handovers == handovers;
+    if (ok) {
+        c->frame.path = steered->path;
+        c->frame.keysWithoutFocus = steered->keysWithoutFocus;
+        camera_motion_steer(&c->motion, eventTime, c->counters.lastHandover);
+        c->dirty = 1;
+        c->active = 1;
+        c->woken = 1;
+        pthread_cond_signal(&c->wake);
+    }
     pthread_mutex_unlock(&c->lock);
     return ok;
 }

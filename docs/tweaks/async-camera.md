@@ -74,10 +74,36 @@ never calls into .NET, so neither process's collections stop it.
 
 The launcher sends the game the view the thread shows just before each pointer button, so a
 click and a drag's grip land where the player saw them. A right drag moves the view in the
-launcher at once (the thread reads the pointer itself); held keys and the wheel move it by the
-game's rule from the last game frame, as outside the sandbox: the game decides what a key does
-(its bindings, a text field that has the focus), and each handover starts again from the pose
-the game drew. macOS has no display thread yet, in the sandbox or out.
+launcher at once (the thread reads the pointer itself).
+
+Pan keys and the wheel move the view in the launcher at once too, also while the game is
+stopped (`SandboxCameraSteer`). The key or wheel turn still goes to the game. To know what it
+does, the launcher keeps:
+
+- The game's camera bindings: pan up, down, left and right, zoom in and out, with their keys
+  and modifiers, rebinds included, and the zoom's step and limits. The game sends them at the
+  start and when they change, not each frame.
+- One flag per frame (`CameraKeys`): whether held pan keys and the wheel move the camera now.
+  It is off while a text field has the focus, a dialog or an editing screen takes the keys, the
+  camera's input is off (a sequence, the starmap) or follows something, or a drag is under way.
+  The wheel is also off while the pointer is over a panel that takes it. These are the checks
+  `CameraController.OnKeyDown` and the screens make.
+
+A key follows the game's input rules: it goes down only with exactly its binding's modifiers
+held, and the first camera action of the key is taken, zoom before the pans. The wheel turns
+until the next frame make one zoom step, by the sign of their sum, as `KInputController` reads
+the wheel once a frame.
+
+From each event's time, the launcher applies it to the last frame's trajectory by the same
+camera rule. Each frame carries the number of the last key or wheel event the game took. The
+launcher applies the later ones to that frame's trajectory before the thread takes it, so each
+handover still starts from the pose the game drew. In the game, the frame after a stop carries
+each pan key's held time from when the launcher received it, not from the frame's start, so the
+game's next frame lands where the launcher shows the view. A key the game gives to something
+else within one frame of the flag (a text field opened just then) moves the view until that
+frame corrects it.
+
+macOS has no display thread yet, in the sandbox or out.
 
 Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
 `async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and
@@ -96,6 +122,9 @@ only pictures shown during motion (`async_camera_metrics.h`):
   from the present times over the refresh period.
 - `interval mean`, `p99`, `longest`: time between moved pictures.
 - `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
+- `steers` (the sandbox's launcher): pan key and wheel events that moved the view, and the time
+  from each event to the first moved picture after it; `stalled steers` are those that came
+  while the game had sent no frame for 100 ms (a collection, a slow frame).
 
 One `async camera: motion burst: …` line follows for each motion that ended (four refreshes
 without a moved picture). `scripts/frame-split.py` sums them into a table per log.
@@ -118,6 +147,7 @@ and the option does nothing (`Player.log`: `async camera: off (…)`).
 ## Mods
 
 The async camera patches `CameraController.Update`, `ConstrainToWorld` and `OnKeyUp`,
+`KInputController.Bind` (a postfix that notes changed bindings),
 `PlayerController.UpdateDrag`, `KAnimBatch.Register`, `LightBufferCompositor.OnRenderImage`,
 `PropertyTextures.GetVisibleCellRange`, `Grid.GetVisibleExtents` and `SimDebugView.UpdateData`,
 rewrites calls in `World.LateUpdate`, `KBatchedAnimUpdater.UpdateVisibility`,
@@ -145,6 +175,9 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
   thread's pictures through a blocking collection and an autosave in a late-game colony.
 - `src/OniMoono.NativeHost/async_camera_test.c`: the display model and the motion metrics, run by
   the Linux executable's build.
+- `tests/OniMoono.UnityEngine.Tests/SandboxCameraSteerTests.cs` and
+  `SandboxCameraFrameTests.cs`: the sandbox launcher's key and wheel steering and its checks of
+  the game's frames.
 - `ONI_ASYNC_CAMERA_THREAD=1` starts the Linux display thread on a software device too (the
   lavapipe test lanes), `0` keeps the presenter's camera for a comparison.
 - [`tools/D3d11Native/async-camera-colors.cpp`](../../tools/D3d11Native/async-camera-colors.cpp):

@@ -1396,6 +1396,8 @@ namespace OniMoono.Desktop
                     {
                         var key = (GlfwKey)e.A;
                         var action = (GlfwKeyAction)e.C;
+                        Gl.RemotePresent.InputSequence = (ushort)e.Y;
+                        if (action != GlfwKeyAction.Repeat) Gl.RemotePresent.KeyAt((int)KeyMap.ToUnity(key), action == GlfwKeyAction.Press, e.X);
                         if (action == GlfwKeyAction.Press) remoteKeys.Add(key);
                         else if (action == GlfwKeyAction.Release) remoteKeys.Remove(key);
                         KeyEvent(key, e.B, action, (GlfwModifier)e.D);
@@ -1446,6 +1448,7 @@ namespace OniMoono.Desktop
                     }
                     case Gl.RemoteKind.Scroll:
                     {
+                        Gl.RemotePresent.InputSequence = (ushort)e.A;
                         var offset = new Vector2((float)e.X, (float)e.Y);
                         Report(() => feed.Scrolled(offset, MouseGuiPosition()));
                         break;

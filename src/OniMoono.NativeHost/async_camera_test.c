@@ -224,6 +224,23 @@ static void motion(void)
     }
     camera_motion_take(&t, 200, &r);
     CHECK(r.bursts == CAMERA_MOTION_BURSTS && r.droppedBursts == 3);
+    /* A steer: timed to the first moved picture after it, once; a second steer before that
+     * picture keeps the first one's time. */
+    camera_motion_steer(&t, 300, 299.8); /* 200 ms after a frame: stalled */
+    camera_motion_steer(&t, 300.002, 300.001);
+    camera_motion_picture(&t, 300.010, 0, period);
+    camera_motion_picture(&t, 300.020, 1, period);
+    camera_motion_picture(&t, 300.020 + period, 1, period);
+    camera_motion_take(&t, 300.2, &r);
+    CHECK(r.window.steers == 1);
+    NEAR(r.window.steerMean, .020, 1e-9);
+    NEAR(r.window.steerMax, .020, 1e-9);
+    CHECK(r.window.stalledSteers == 1 && r.bursts == 1 && r.burst[0].steers == 1);
+    NEAR(r.window.stalledSteerMax, .020, 1e-9);
+    camera_motion_steer(&t, 400, 399.95);
+    camera_motion_picture(&t, 400.005, 1, period);
+    camera_motion_take(&t, 401, &r);
+    CHECK(r.window.steers == 1 && r.window.stalledSteers == 0);
     NEAR(camera_motion_jump(0, 0, 3, 4, 8, 900), 5 * 900 / 16.0, 1e-9);
     CHECK(camera_motion_refreshes(period * .4, period) == 1 && camera_motion_refreshes(period * 2.4, period) == 2);
 }

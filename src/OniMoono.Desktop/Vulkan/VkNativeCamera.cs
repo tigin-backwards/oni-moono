@@ -70,6 +70,7 @@ namespace OniMoono.Desktop.Vulkan
             [NotNative(Abi)] public delegate* unmanaged<nint, CameraMotionReport*, void> Motion;
             [NotNative(Abi)] public delegate* unmanaged<nint, int> DisplayTimed;
             [NotNative(Abi)] public delegate* unmanaged<View*, void> Read;
+            [NotNative(Abi)] public delegate* unmanaged<nint, uint, NativeAsyncCamera.Frame*, double, int> Steer;
         }
 
         static Api api;
@@ -84,7 +85,7 @@ namespace OniMoono.Desktop.Vulkan
             nint Get(string name) => NativeLibrary.TryGetExport(exe, name, out var p) ? p : 0;
             string[] names = ["moono_camera_start", "moono_camera_why", "moono_camera_pointer", "moono_camera_target", "moono_camera_acquire",
                 "moono_camera_handover", "moono_camera_warning", "moono_camera_background", "moono_camera_stop", "moono_camera_failed",
-                "moono_camera_stats", "moono_camera_motion", "moono_camera_display_timed", "moono_camera_read"];
+                "moono_camera_stats", "moono_camera_motion", "moono_camera_display_timed", "moono_camera_read", "moono_camera_steer"];
             var found = new nint[names.Length];
             for (int i = 0; i < names.Length; i++)
                 if ((found[i] = Get(names[i])) == 0) { why = "this OniMoono has no display thread (not Moono's own executable)"; return null; }
@@ -97,6 +98,7 @@ namespace OniMoono.Desktop.Vulkan
                 Stop = (delegate* unmanaged<nint, void>)found[8], Failed = (delegate* unmanaged<nint, int>)found[9],
                 Stats = (delegate* unmanaged<nint, NativeAsyncCamera.Stats*, void>)found[10], Motion = (delegate* unmanaged<nint, CameraMotionReport*, void>)found[11],
                 DisplayTimed = (delegate* unmanaged<nint, int>)found[12], Read = (delegate* unmanaged<View*, void>)found[13],
+                Steer = (delegate* unmanaged<nint, uint, NativeAsyncCamera.Frame*, double, int>)found[14],
             };
             return api;
         }
@@ -144,6 +146,11 @@ namespace OniMoono.Desktop.Vulkan
                 (s, m) = (stats, motion);
             }
             public static bool Failed(nint h) => api.Failed(h) != 0;
+            /// `steered`'s trajectory for the frame handed over last, if `handovers` were (moono_camera_steer).
+            public static bool Steer(nint h, uint handovers, in NativeAsyncCamera.Frame steered, double eventTime)
+            {
+                fixed (NativeAsyncCamera.Frame* f = &steered) return api.Steer(h, handovers, f, eventTime) != 0;
+            }
             public static (int, AsyncCamera.Area, AsyncCamera.Area) ReadView() => Read();
             public static void Stop(nint h) => api.Stop(h);
         }

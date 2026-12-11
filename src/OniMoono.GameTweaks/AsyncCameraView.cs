@@ -30,6 +30,12 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Uses, "System.Single CameraController::overrideZoomSpeed")]
     [GameMember(GameUse.Uses, "System.Single CameraController::smoothDt")]
     [GameMember(GameUse.Uses, "System.Int32 CameraController::cinemaZoomSpeed")]
+    [GameMember(GameUse.Uses, "System.Single CameraController::maxOrthographicSize")]
+    [GameMember(GameUse.Uses, "System.Boolean CameraController::WithinInputField()")]
+    [GameMember(GameUse.Postfix, "System.Void KInputController::Bind(KKeyCode,Modifier,Action)")]
+    [GameMember(GameUse.Uses, "System.Collections.Generic.List`1<KInputBinding> KInputController::mBindings")]
+    [GameMember(GameUse.Uses, "System.Collections.Generic.List`1<KScreen> KScreenManager::screenStack")]
+    [GameMember(GameUse.Uses, "System.Boolean KScreen::get_isEditing()")]
     [GameMember(GameUse.Uses, "OrbitalData OrbitalObject::orbitData")]
     [GameMember(GameUse.Mirrors, "System.Void CameraController::RenderCameraForTimelapse(UnityEngine.Camera,UnityEngine.RenderTexture&,UnityEngine.LayerMask,System.Single)", "dccdf57307fd4f12 linux-766087 win-766087 linux-766861 win-766861", "80ddb7d2861897f5 linux-763612 win-763612")]
     [GameMember(GameUse.Mirrors, "System.Void Game::LateUpdate()", "bdbe1dabc919677f linux-766087 win-766087 linux-766861 win-766861", "ddef0e828352db67 linux-763612 win-763612")]
@@ -47,6 +53,9 @@ namespace OniMoono.GameTweaks
         static Func<Vector2?> takeRelease;
         static System.Action acceptRelease;
         static Func<bool> wallClockPan;
+        static Func<int, (double Down, double Up)> keyTimes;
+        static Func<double> frameStart;
+        static int previousPanKeys;
         static WorldContainer lastPanWorld;
         static Vector2 previousPan;
         static int previousPanFrame = -1;
@@ -179,10 +188,13 @@ namespace OniMoono.GameTweaks
         }
 
         static int worldPrepared = -1, tilesPrepared = -1;
-        public static void Install(Harmony harmony, System.Action<string> stoodDown, System.Action<bool> scope, System.Action<float, float> clamp, Func<Vector2?> release, System.Action accept, Func<bool> needs, Func<bool, float> guard, float margin, Func<bool> border, System.Action<MaterialPropertyBlock, bool, bool> orbitalBatch, Func<bool> wallClock)
+        public static void Install(Harmony harmony, System.Action<string> stoodDown, System.Action<bool> scope, System.Action<float, float> clamp, Func<Vector2?> release, System.Action accept, Func<bool> needs, Func<bool, float> guard, float margin, Func<bool> border, System.Action<MaterialPropertyBlock, bool, bool> orbitalBatch, Func<bool> wallClock,
+            Func<int, (double, double)> keyTime, Func<double> frameStarted)
         {
             needsBackground = needs;
             wallClockPan = wallClock;
+            keyTimes = keyTime;
+            frameStart = frameStarted;
             planGuard = guard;
             guardMargin = margin;
             separateBorder = border;
@@ -211,6 +223,8 @@ namespace OniMoono.GameTweaks
             acceptRelease = accept;
             harmony.Patch(AccessTools.Method(typeof(CameraController), nameof(CameraController.OnKeyUp)),
                 prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeKeyUp)));
+            harmony.Patch(AccessTools.Method(typeof(KInputController), nameof(KInputController.Bind)),
+                postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(Rebound)));
             worldConstraint = AccessTools.Method(typeof(CameraController), "ConstrainToWorld");
             harmony.Patch(worldConstraint,
                 prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeBounds)) { priority = Priority.First },
@@ -530,16 +544,47 @@ namespace OniMoono.GameTweaks
             }
             int frame = Time.frameCount;
             if (previousPanFrame == frame) return;
+            int keys = (c.panLeft ? 1 : 0) | (c.panRight ? 2 : 0) | (c.panUp ? 4 : 0) | (c.panDown ? 8 : 0);
+            float speed = 3f * c.keyPanningSpeed * c.baseCamera.orthographicSize;
             var velocity = new Vector2((c.panRight ? 1 : 0) - (c.panLeft ? 1 : 0),
-                (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0)) * (3f * c.keyPanningSpeed * c.baseCamera.orthographicSize);
+                (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0)) * speed;
             const float vanillaBudget = 10f / 60;
-            if (Time.unscaledDeltaTime > vanillaBudget && previousPanFrame == frame - 1 &&
-                ReferenceEquals(world, lastPanWorld) && previousPan.sqrMagnitude > 0)
+            float dt = Time.unscaledDeltaTime;
+            if (dt > vanillaBudget && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld))
             {
-                Vector2 missed = previousPan * Time.unscaledDeltaTime - velocity * vanillaBudget;
+                // In the sandbox the launcher's display thread moved the view from each key's own
+                // time (SandboxCameraSteer): the keys' times say how long each pan was held.
+                Vector2 missed = HeldByTime(keys, dt, speed, out var held) ? held - velocity * vanillaBudget :
+                    previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
                 c.transform.position += new Vector3(missed.x, missed.y, 0);
             }
-            (previousPanFrame, lastPanWorld, previousPan) = (frame, world, velocity);
+            (previousPanFrame, lastPanWorld, previousPan, previousPanKeys) = (frame, world, velocity, keys);
+        }
+
+        // The distance the pans held during the frame cover at `speed` per second, from the
+        // times their keys (the first binding of each) went down and up in the sandbox's launcher
+        // window; false without those times (outside the sandbox).
+        static bool HeldByTime(int keys, float dt, float speed, out Vector2 held)
+        {
+            held = default;
+            if (panKeys == null) return false;
+            double end = frameStart(), start = end - dt;
+            bool timed = false;
+            for (int d = 0; d < 4; d++)
+            {
+                int bit = 1 << d;
+                bool was = (previousPanKeys & bit) != 0, isHeld = (keys & bit) != 0;
+                if (!was && !isHeld) continue;
+                var (down, up) = keyTimes(panKeys[d]);
+                double seconds;
+                if (isHeld) seconds = was ? dt : double.IsNaN(down) ? double.NaN : end - Math.Max(down, start);
+                else seconds = double.IsNaN(up) ? double.NaN : up - start;
+                if (double.IsNaN(seconds)) return false;
+                timed = true;
+                float h = (float)Math.Clamp(seconds, 0, dt) * speed;
+                held += d switch { 0 => new Vector2(-h, 0), 1 => new Vector2(h, 0), 2 => new Vector2(0, h), _ => new Vector2(0, -h) };
+            }
+            return timed;
         }
 
         static void AfterBounds(CameraController __instance, bool __runOriginal)
@@ -749,6 +794,87 @@ namespace OniMoono.GameTweaks
         static readonly AccessTools.FieldRef<CameraController, float> overrideSpeed = AccessTools.FieldRefAccess<CameraController, float>("overrideZoomSpeed");
         static readonly AccessTools.FieldRef<CameraController, float> smoothDt = AccessTools.FieldRefAccess<CameraController, float>("smoothDt");
         static readonly AccessTools.FieldRef<CameraController, int> cinemaSpeed = AccessTools.FieldRefAccess<CameraController, int>("cinemaZoomSpeed");
+        static readonly AccessTools.FieldRef<CameraController, float> maxSize = AccessTools.FieldRefAccess<CameraController, float>("maxOrthographicSize");
+        static readonly Func<bool> withinInputField = AccessTools.MethodDelegate<Func<bool>>(AccessTools.Method(typeof(CameraController), "WithinInputField"));
+        static readonly AccessTools.FieldRef<KInputController, List<KInputBinding>> controllerBindings =
+            AccessTools.FieldRefAccess<KInputController, List<KInputBinding>>("mBindings");
+        static readonly AccessTools.FieldRef<KScreenManager, List<KScreen>> screenStack = AccessTools.FieldRefAccess<KScreenManager, List<KScreen>>("screenStack");
+        static readonly Func<KScreen, bool> isEditing = AccessTools.MethodDelegate<Func<KScreen, bool>>(AccessTools.PropertyGetter(typeof(KScreen), "isEditing"));
+
+        // The sandbox's launcher moves the view on pan keys and the wheel itself
+        // (SandboxCameraSteer): the keyboard controller's camera bindings and the zoom's limits,
+        // sent when they change, and whether keys and the wheel move the camera now, each frame.
+        static bool bindingsDirty = true;
+        static int bindingsVersion;
+        static int[] cameraBindings;
+        static int[] panKeys;
+        static Vector4 zoomLimits;
+
+        static void Rebound() => bindingsDirty = true;
+
+        /// A version, the count, (action, key, modifier) for each camera binding (actions: pan
+        /// up, down, left, right, zoom in, out), then zoomFactor, the smallest and largest size
+        /// and zoomSpeed as float bits; a new array when any of it changes.
+        public static int[] CameraBindings() => cameraBindings;
+
+        static void UpdateBindings(CameraController c)
+        {
+            float max = c.FreeCameraEnabled ? TuningData<CameraController.Tuning>.Get().maxOrthographicSizeDebug : maxSize(c);
+            var limits = new Vector4(c.zoomFactor, c.minOrthographicSize, max, c.zoomSpeed);
+            if (!bindingsDirty && limits == zoomLimits) return;
+            var controller = Global.GetInputManager()?.GetDefaultController();
+            if (controller == null) return;
+            bindingsDirty = false;
+            zoomLimits = limits;
+            var list = new List<int> { 0, 0 };
+            var keys = new int[4];
+            foreach (var b in controllerBindings(controller))
+            {
+                int action = b.mAction switch
+                {
+                    Action.PanUp => 0,
+                    Action.PanDown => 1,
+                    Action.PanLeft => 2,
+                    Action.PanRight => 3,
+                    Action.ZoomIn => 4,
+                    Action.ZoomOut => 5,
+                    _ => -1,
+                };
+                if (action < 0 || list[1] == 64) continue;
+                list.Add(action);
+                list.Add((int)b.mKeyCode);
+                list.Add((int)b.mModifier);
+                list[1]++;
+                // HeldByTime's order: left, right, up, down.
+                int slot = action switch { 2 => 0, 3 => 1, 0 => 2, 1 => 3, _ => -1 };
+                if (slot >= 0 && keys[slot] == 0) keys[slot] = (int)b.mKeyCode;
+            }
+            list.Add(BitConverter.SingleToInt32Bits(limits.x));
+            list.Add(BitConverter.SingleToInt32Bits(limits.y));
+            list.Add(BitConverter.SingleToInt32Bits(limits.z));
+            list.Add(BitConverter.SingleToInt32Bits(limits.w));
+            list[0] = ++bindingsVersion;
+            panKeys = keys;
+            cameraBindings = list.ToArray();
+        }
+
+        // CameraController.OnKeyDown's checks: held pan keys move the camera (1) unless its input
+        // is off, a text field has the focus or a dialog or an editing screen takes the keys
+        // (KScreenManager gives them to the screens first); the wheel zooms it (2) with the
+        // pointer over the game's window and not over a screen that takes the wheel (KScreen.OnKeyDown).
+        static int CameraKeys(CameraController c, bool normalPan)
+        {
+            if (!normalPan || c.panning || !KInputManager.isFocused || withinInputField()) return 0;
+            bool wheel = CameraController.IsMouseOverGameWindow;
+            if (KScreenManager.Instance is { } manager)
+                foreach (var screen in screenStack(manager))
+                {
+                    if (screen == null || !screen.IsScreenActive()) continue;
+                    if (screen.IsModal() || isEditing(screen)) return 0;
+                    if (screen.GetMouseOver && screen.ConsumeMouseScroll) wheel = false;
+                }
+            return 1 | (wheel ? 2 : 0);
+        }
 
         /// The limits ConstrainToWorld keeps the camera in this frame (AsyncCameraBounds), or
         /// none when it didn't run. ONI's own: the active world's bounds. Patched by another
@@ -798,7 +924,7 @@ namespace OniMoono.GameTweaks
 
         static int Overlay() => OverlayScreen.Instance == null ? 0 : OverlayScreen.Instance.GetMode().GetHashCode();
 
-        public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool, Vector4, Vector4) Read()
+        public static (int, int, int, int, int, int, int, float, float, float, float, Camera, bool, int, int, Vector4, Vector4, Vector4, bool, Vector4, Vector4, int) Read()
         {
             // Read once or twice a frame: the stand-down check at each colony's first read (the
             // mods have loaded by then) and every 256th.
@@ -832,10 +958,11 @@ namespace OniMoono.GameTweaks
             }
             var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, zoomOverride != 0 ? zoomOverride : c.zoomSpeed) : default;
             var limits = Limits(c, cam, world);
+            UpdateBindings(c);
             return (Game.Instance.GetInstanceID(), world.id, Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
                 c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
-                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget);
+                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, CameraKeys(c, normalPan));
         }
 
     }

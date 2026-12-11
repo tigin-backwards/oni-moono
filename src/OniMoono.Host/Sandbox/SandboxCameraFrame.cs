@@ -15,7 +15,8 @@ namespace OniMoono.Host.Sandbox
             if (width > 0 && (f.Width != width || f.Height != height)) return "another size than the window's";
             if (f.Width < 1 || f.Height < 1) return "an empty picture";
             if (2L * f.Width > textureWidth || 3L * f.Height + f.CleanHeight > textureHeight || f.CleanHeight < 0 || f.CleanHeight > f.Height) return "larger than the texture";
-            if (f.Hz is < 1 or > 1000 || f.DragButton is not (0 or 1 or 2 or 4) || f.HasPointer is not (0 or 1) || f.HasSky is < 0 or > 3) return "a value out of range";
+            if (f.Hz is < 1 or > 1000 || f.DragButton is not (0 or 1 or 2 or 4) || f.HasPointer is not (0 or 1) || f.HasSky is < 0 or > 3 ||
+                f.KeysWithoutFocus > 1 || f.CameraKeys > 3) return "a value out of range";
             if (f.HasPointer == 1 && (f.PointerLeft < 0 || f.PointerLeft > f.PointerRight || f.PointerRight > f.Width || f.PointerTop < 0 || f.PointerTop > f.PointerBottom || f.PointerBottom > f.Height))
                 return "the pointer outside the picture";
             ReadOnlySpan<float> floats = [f.X, f.Y, f.Size, f.AnchorX, f.AnchorY, f.MapLeft, f.MapBottom, f.MapWidth, f.MapHeight, f.MouseX, f.MouseY,
@@ -26,7 +27,9 @@ namespace OniMoono.Host.Sandbox
             ReadOnlySpan<float> path = [p.From.X, p.From.Y, p.From.Size, p.To.X, p.To.Y, p.To.Size, p.FrameTime, p.SmoothDt, p.ZoomRate, p.Flight,
                 p.AnchorX, p.AnchorY, p.PanX, p.PanY, p.DriveX, p.DriveY, p.PanSpeed, p.Easing, p.Limits.Left, p.Limits.Bottom, p.Limits.Width, p.Limits.Height, p.Aspect];
             foreach (float v in path) if (!float.IsFinite(v)) return "a number not finite";
-            if (!double.IsFinite(p.Start) || !double.IsFinite(p.Duration) || p.Duration is < 0 or > 600) return "a trajectory out of range";
+            // Held keys: no end until the next frame (infinity).
+            if (!double.IsFinite(p.Start) || double.IsNaN(p.Duration) || p.Duration < 0 || (p.Duration > 600 && !double.IsPositiveInfinity(p.Duration)))
+                return "a trajectory out of range";
             if (p.FrameTime != 0 && p.FrameTime is < 1f / 1000 or > 1) return "a frame time out of range";
             if (float.IsNaN(p.DriveFrames) || p.DriveFrames < 0) return "a trajectory out of range";
             return null;

@@ -10,6 +10,9 @@
  *   percentile (the "1% low"), longest.
  * - Correction snap: at each game frame handed over during motion, how far the view jumps (the
  *   old trajectory's pose against the new one's at that moment), in screen pixels.
+ * - Steer latency (the sandbox's launcher, which moves the view on a pan key or the wheel
+ *   itself): from the input event to the first moved picture presented after it; of them, those
+ *   that came while the game sent no frame for CAMERA_MOTION_STALL (a collection, a long frame).
  *
  * A motion burst runs from the first moved picture until four refresh periods pass without one;
  * each completed burst is reported with its own summary. */
@@ -23,10 +26,15 @@
 #define CAMERA_MOTION_BUCKETS 401
 #define CAMERA_MOTION_BUCKET 0.00025
 #define CAMERA_MOTION_BURSTS 8
+#define CAMERA_MOTION_STALL 0.1
 
 typedef struct {
     long long pictures, refreshes, missed, snaps;
     double seconds, meanInterval, p99Interval, longestInterval, snapMean, snapMax;
+    long long steers;
+    double steerMean, steerMax;
+    long long stalledSteers;
+    double stalledSteerMean, stalledSteerMax;
 } CameraMotionSummary;
 
 /* What camera_motion hands the presenter: the window since the last call, and the bursts that
@@ -38,8 +46,8 @@ typedef struct {
 } CameraMotionReport;
 
 typedef struct {
-    long long pictures, refreshes, missed, snaps, intervals;
-    double seconds, intervalSum, longest, snapSum, snapMax;
+    long long pictures, refreshes, missed, snaps, intervals, steers, stalledSteers;
+    double seconds, intervalSum, longest, snapSum, snapMax, steerSum, steerMax, stalledSteerSum, stalledSteerMax;
     unsigned histogram[CAMERA_MOTION_BUCKETS];
 } CameraMotionAccumulator;
 
@@ -47,6 +55,8 @@ typedef struct {
     CameraMotionAccumulator window, burst;
     int inBurst, displayTimed;
     double lastMoved, period;
+    double steeredAt; /* the oldest input event not yet shown moving (0: none) */
+    int steeredStalled; /* it came while the game sent no frame */
     CameraMotionReport pending;
 } CameraMotionTracker;
 
@@ -80,6 +90,12 @@ static inline CameraMotionSummary camera_motion_summary(const CameraMotionAccumu
     s.longestInterval = a->longest;
     s.snapMean = a->snaps > 0 ? a->snapSum / a->snaps : 0;
     s.snapMax = a->snapMax;
+    s.steers = a->steers;
+    s.steerMean = a->steers > 0 ? a->steerSum / a->steers : 0;
+    s.steerMax = a->steerMax;
+    s.stalledSteers = a->stalledSteers;
+    s.stalledSteerMean = a->stalledSteers > 0 ? a->stalledSteerSum / a->stalledSteers : 0;
+    s.stalledSteerMax = a->stalledSteerMax;
     return s;
 }
 
@@ -138,6 +154,20 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
         camera_motion_interval(&t->window, interval, refreshes, !t->displayTimed);
         camera_motion_interval(&t->burst, interval, refreshes, !t->displayTimed);
     }
+    if (t->steeredAt > 0) {
+        double latency = time - t->steeredAt;
+        CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
+        for (int i = 0; i < 2; i++) {
+            both[i]->steers++;
+            both[i]->steerSum += latency;
+            if (latency > both[i]->steerMax) both[i]->steerMax = latency;
+            if (!t->steeredStalled) continue;
+            both[i]->stalledSteers++;
+            both[i]->stalledSteerSum += latency;
+            if (latency > both[i]->stalledSteerMax) both[i]->stalledSteerMax = latency;
+        }
+        t->steeredAt = 0;
+    }
     t->window.pictures++;
     t->burst.pictures++;
     t->lastMoved = time;
@@ -168,6 +198,15 @@ static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int
         both[i]->snapSum += pixels;
         if (pixels > both[i]->snapMax) both[i]->snapMax = pixels;
     }
+}
+
+/* An input event at `time` that moves the view (camera_steer): timed to the next moved picture.
+ * `lastHandover`: when the game's last frame came. */
+static inline void camera_motion_steer(CameraMotionTracker *t, double time, double lastHandover)
+{
+    if (!(time > 0) || t->steeredAt > 0) return;
+    t->steeredAt = time;
+    t->steeredStalled = lastHandover > 0 && time - lastHandover > CAMERA_MOTION_STALL;
 }
 
 /* The report since the last call (`now`: a burst idle for four periods has ended). */

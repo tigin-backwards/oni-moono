@@ -30,6 +30,10 @@ namespace OniMoono.Tests
         public void AFrameInRangeIsTaken() => Assert.Null(Problem(Good()));
 
         [Fact]
+        public void HeldKeysTrajectoryHasNoEnd() =>
+            Assert.Null(Problem(Good() with { CameraKeys = 3, InputSequence = 65535, Path = Good().Path with { DriveX = 1, Duration = double.PositiveInfinity } }));
+
+        [Fact]
         public void LinuxTakesTheFrameSizeWithinTheTexture()
         {
             var f = Good() with { Width = 1000, Height = 600, CleanHeight = 0, PointerRight = 900, PointerBottom = 500 };
@@ -58,6 +62,9 @@ namespace OniMoono.Tests
             { "tiny frame time", f => f with { Path = f.Path with { FrameTime = 1e-6f } } },
             { "NaN drive", f => f with { Path = f.Path with { DriveFrames = float.NaN } } },
             { "negative drive", f => f with { Path = f.Path with { DriveFrames = -1 } } },
+            { "focus flag", f => f with { KeysWithoutFocus = 2 } },
+            { "camera keys", f => f with { CameraKeys = 4 } },
+            { "NaN length", f => f with { Path = f.Path with { Duration = double.NaN } } },
         };
 
         public static TheoryData<string> Bad => new(Changes.Keys);

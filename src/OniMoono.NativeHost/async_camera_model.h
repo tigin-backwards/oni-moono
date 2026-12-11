@@ -23,9 +23,15 @@ typedef struct {
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
-    int keysWithoutFocus; /* held keys the window's focus does not let go (the e2e driver's) */
+    unsigned char keysWithoutFocus; /* held keys the window's focus does not let go (the e2e driver's) */
+    unsigned char cameraKeys;       /* CAMERA_KEYS_*: what held pan keys and the wheel do now (the sandbox's launcher) */
+    unsigned short inputSequence;   /* key and wheel events the game took before this frame, mod 65536 */
     CameraTrajectory path;
 } CameraFrame;
+
+/* CameraFrame.cameraKeys: held pan keys move the camera; the wheel zooms it (the pointer is
+ * over the map, no panel takes the wheel). */
+enum { CAMERA_KEYS_PAN = 1, CAMERA_KEYS_WHEEL = 2 };
 
 typedef struct {
     int generation;

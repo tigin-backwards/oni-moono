@@ -29,6 +29,7 @@ EXPORTS = (
     "moono_camera_target",
     "moono_camera_acquire",
     "moono_camera_handover",
+    "moono_camera_steer",
     "moono_camera_warning",
     "moono_camera_background",
     "moono_camera_stop",

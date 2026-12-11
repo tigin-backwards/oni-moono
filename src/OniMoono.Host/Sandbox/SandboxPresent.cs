@@ -316,12 +316,23 @@ namespace OniMoono.Host.Sandbox
         }
 
         byte[]? frameBytes;
+        int sentBindings = -1;
 
         public int? CameraHandOver(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame frame, uint timeout, out string failure)
         {
             try
             {
                 var s = Present();
+                // The camera bindings, when they changed: the launcher reads them before the frame.
+                if (OniMoono.Engine.Rendering.AsyncCamera.CameraBindings?.Invoke() is { Length: > 1 } bindings && bindings[0] != sentBindings)
+                {
+                    var head = new byte[5 + 4 * (bindings.Length - 1)];
+                    head[0] = 13;
+                    BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(1), bindings.Length - 1);
+                    for (int i = 1; i < bindings.Length; i++) BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(1 + 4 * i), bindings[i]);
+                    s.Write(head);
+                    sentBindings = bindings[0];
+                }
                 int size = System.Runtime.CompilerServices.Unsafe.SizeOf<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame>();
                 frameBytes ??= new byte[5 + size];
                 frameBytes[0] = 7;
@@ -583,7 +594,49 @@ namespace OniMoono.Host.Sandbox
         void Forward(RemoteInput e)
         {
             if (e.Kind == RemoteKind.Button && CameraView() is { } view) events.TryAdd(view);
+            // Pan keys and the wheel move the view here at once (SandboxCameraSteer); the game
+            // still gets them, numbered, and each frame says which it took.
+            double now = (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+            bool steers = false;
+            switch (e.Kind)
+            {
+                case RemoteKind.Key:
+                    steers = steer.Key((int)OniMoono.Desktop.KeyMap.ToUnity((Brutal.GlfwApi.GlfwKey)e.A), e.C, now, out ushort key);
+                    (e.X, e.Y) = (now, key);
+                    break;
+                case RemoteKind.Scroll:
+                    steers = steer.Scroll(e.Y, now, out ushort turn);
+                    e.A = turn;
+                    break;
+                case RemoteKind.CursorPos when window is { Width: > 0, Height: > 0 } w:
+                    steer.Pointer(e.X / w.Width, e.Y / w.Height);
+                    break;
+            }
             events.TryAdd(e);
+            if (steers) SteerCamera(now);
+        }
+
+        readonly SandboxCameraSteer steer = new();
+        // The display thread's last frame as the game sent it, and the handovers so far
+        // (camera_steer's check that the frame is the one shown); under steerGate, as `camera`
+        // is when it changes.
+        readonly object steerGate = new();
+        OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame steerFrame;
+        bool steerReady;
+        uint handovers;
+
+        /// The thread's trajectory again from the last frame and the events it did not take
+        /// (`time`: the event's, for the latency count; 0 after a handover).
+        void SteerCamera(double time)
+        {
+            lock (steerGate)
+            {
+                if (camera == IntPtr.Zero || !steerReady) return;
+                var f = steer.Steer(steerFrame, out bool changed, out _);
+                if (!changed && time > 0) return;
+                if (OperatingSystem.IsLinux()) OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Steer(camera, handovers, f, time);
+                else if (OperatingSystem.IsWindows()) OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_steer(camera, handovers, f, time);
+            }
         }
 
         /// `present-input`: the window's events to the game until it closes the connection.
@@ -804,6 +857,21 @@ namespace OniMoono.Host.Sandbox
                         }
                         break;
                     }
+                    // The game's camera bindings and zoom limits (at the start and when they change):
+                    // what keys and wheel turns the launcher's display thread follows. No answer.
+                    case 13:
+                    {
+                        stream.ReadExactly(b.AsSpan(0, 4));
+                        int n = BinaryPrimitives.ReadInt32LittleEndian(b);
+                        if (n is < 5 or > 5 + 3 * SandboxCameraSteer.MostBindings) { log("sandbox: the game's camera bindings were refused: a list out of range"); return; }
+                        var bytes = new byte[4 * n];
+                        stream.ReadExactly(bytes);
+                        var data = new int[n];
+                        for (int i = 0; i < n; i++) data[i] = BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(4 * i));
+                        string? why = steer.SetBindings(data);
+                        if (why != null) { log($"sandbox: the game's camera bindings were refused: {why}"); return; }
+                        break;
+                    }
                     case 12 when OperatingSystem.IsLinux():
                         if (camera == IntPtr.Zero || !OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Acquire(camera)) { Fail(stream, "the display thread failed"); continue; }
                         Ok(stream, b, 0);
@@ -848,7 +916,16 @@ namespace OniMoono.Host.Sandbox
 
         string? StartCamera(int w, int h)
         {
-            StopCamera();
+            lock (steerGate)
+            {
+                StopCameraLocked();
+                steer.Reset();
+                return StartCameraLocked(w, h);
+            }
+        }
+
+        string? StartCameraLocked(int w, int h)
+        {
             if (OperatingSystem.IsLinux())
             {
                 if (vulkan == null || window == null) return "no presentation yet";
@@ -870,20 +947,33 @@ namespace OniMoono.Host.Sandbox
             return null;
         }
 
-        bool HandOverCamera(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame f, uint timeout, out int result, out string? why)
+        bool HandOverCamera(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame sent, uint timeout, out int result, out string? why)
         {
             result = 0;
             why = null;
+            if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) { why = "no display thread on this system"; return false; }
+            if (OperatingSystem.IsWindows() && keyedMutex == null) { why = "no texture"; return false; }
+            // The keys and wheel turns the frame did not take move it as they moved the view.
+            var f = sent;
+            int version;
+            lock (steerGate)
+            {
+                (steerFrame, steerReady) = (sent, true);
+                handovers++;
+                f = steer.Steer(sent, out _, out version);
+            }
             if (OperatingSystem.IsLinux())
             {
                 result = OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.HandOver(camera, in f) ? 0 : -1;
                 if (result != 0) StopCamera();
-                return true;
             }
-            if (!OperatingSystem.IsWindows()) { why = "no display thread on this system"; return false; }
-            if (keyedMutex == null) { why = "no texture"; return false; }
-            result = OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_handover(camera, shared, keyedMutex, timeout, in f);
-            if (result != Dxgi.S_OK && result != Dxgi.WaitTimedOut) StopCamera();
+            else
+            {
+                result = OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_handover(camera, shared, keyedMutex, timeout, in f);
+                if (result != Dxgi.S_OK && result != Dxgi.WaitTimedOut) StopCamera();
+            }
+            // An event while it was handed over was steered against the thread's frame before.
+            if (camera != IntPtr.Zero && steer.Version != version) SteerCamera(0);
             return true;
         }
 
@@ -919,6 +1009,12 @@ namespace OniMoono.Host.Sandbox
 
         void StopCamera()
         {
+            lock (steerGate) StopCameraLocked();
+        }
+
+        void StopCameraLocked()
+        {
+            steerReady = false;
             if (camera == IntPtr.Zero) return;
             if (OperatingSystem.IsWindows())
             {

@@ -14,6 +14,13 @@ namespace OniMoono.Desktop.Vulkan
     {
         public long Pictures, Refreshes, Missed, Snaps;
         public double Seconds, MeanInterval, P99Interval, LongestInterval, SnapMean, SnapMax;
+        // The sandbox's launcher: input events that moved the view, and the time from each to
+        // the first moved picture after it.
+        public long Steers;
+        public double SteerMean, SteerMax;
+        // Of them, those that came while the game sent no frame for 100 ms (a collection).
+        public long StalledSteers;
+        public double StalledSteerMean, StalledSteerMax;
 
         /// Refreshes that got a new moved picture, of those that passed during motion.
         public double Coverage => Refreshes > 0 ? (double)(Refreshes - Missed) / Refreshes : 1;
@@ -39,7 +46,9 @@ namespace OniMoono.Desktop.Vulkan
         internal static string Describe(in CameraMotionSummary s) =>
             $"moving {s.Seconds:0.00} s, refreshes {s.Refreshes}, missed {s.Missed}, coverage {100 * s.Coverage:0.0} %, " +
             $"interval mean {s.MeanInterval * 1000:0.0} ms, p99 {s.P99Interval * 1000:0.0} ms, longest {s.LongestInterval * 1000:0.0} ms, " +
-            $"snaps {s.Snaps}, snap mean {s.SnapMean:0.0} px, snap max {s.SnapMax:0.0} px";
+            $"snaps {s.Snaps}, snap mean {s.SnapMean:0.0} px, snap max {s.SnapMax:0.0} px" +
+            (s.Steers > 0 ? $", steers {s.Steers}, steer mean {s.SteerMean * 1000:0.0} ms, steer max {s.SteerMax * 1000:0.0} ms" : "") +
+            (s.StalledSteers > 0 ? $", stalled steers {s.StalledSteers}, stalled steer mean {s.StalledSteerMean * 1000:0.0} ms, stalled steer max {s.StalledSteerMax * 1000:0.0} ms" : "");
 
         /// The lines for one report: the window's when the camera moved, then each ended burst's.
         internal static string[] Lines(in CameraMotionReport m, double seconds)
