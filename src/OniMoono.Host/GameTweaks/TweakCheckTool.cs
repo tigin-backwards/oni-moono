@@ -138,7 +138,7 @@ namespace OniMoono.Host.GameTweaks
             var problems = new List<string>();
             // A tweak's patches over its installs (fast-load-screen has two).
             var made = new Dictionary<string, Dictionary<string, GameUse>>(StringComparer.Ordinal);
-            // The async camera too, as it installs with --async-camera on (AsyncCameraSetup), on
+            // The async camera too, as it installs with --smooth-camera on (AsyncCameraSetup), on
             // the builds whose bodies it was reviewed against (its fingerprints; on the others it
             // stays off, as in play).
             var installers = GameTweaks.Installers(TweakInstall.Available);

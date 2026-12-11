@@ -1,9 +1,9 @@
 # The smooth camera's cost (docs/tweaks/smooth-camera.md): frame times with it on and off, in a
 # mid-game colony at speed 3, idle and while a held key pans the camera. A measurement, not a
 # check. Ours only, on Windows with Vulkan and DXGI, as a win-perf job (High priority, unfocused):
-#   RUNQ_KIND=win-perf E2E_PLAYER_ARGS='--dxgi on --vsync-count 0 --async-camera on' \
+#   RUNQ_KIND=win-perf E2E_PLAYER_ARGS='--dxgi on --vsync-count 0 --smooth-camera on' \
 #     scripts/e2e-windows/run.py --player ours async-camera-perf
-# and the same with `--async-camera off`. Each `stopwatch` hold logs its frames' mean and longest
+# and the same with `--smooth-camera off`. Each `stopwatch` hold logs its frames' mean and longest
 # time (`E2E stopwatch hold N frames`); the memory line a minute after the load gives the GPU's
 # memory (`memory: ... GPU ...`).
 from: 2minnow

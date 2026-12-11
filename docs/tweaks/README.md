@@ -7,7 +7,7 @@ players, the tweaks and their options are in [TWEAKS.md](../TWEAKS.md).
 
 Notes on how a tweak works and how it differs from the original, one file a tweak:
 
-- [The smooth camera](smooth-camera.md) (an option: `--async-camera`)
+- [The smooth camera](smooth-camera.md) (an option: `--smooth-camera`)
 - [The colony summary a save writes](background-save.md) (`background-save`)
 - [Past days' report entries](compact-report-entries.md) (`compact-report-entries`)
 - [The report history in a save](compact-report-history.md) (`compact-report-history`)

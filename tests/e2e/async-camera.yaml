@@ -3,8 +3,8 @@
 # placed after a pan, an overlay switched on and off, a save with its colony preview, and screen
 # captures (OniMcp's frame and the game's 1x debug screenshot) with the HUD in them. Ours only, on
 # Vulkan, with it on and off:
-#   E2E_PLAYER_ARGS='--renderer vulkan --async-camera on'  scripts/e2e.py --player ours async-camera
-#   E2E_PLAYER_ARGS='--renderer vulkan --async-camera off' scripts/e2e.py --player ours async-camera
+#   E2E_PLAYER_ARGS='--renderer vulkan --smooth-camera on'  scripts/e2e.py --player ours async-camera
+#   E2E_PLAYER_ARGS='--renderer vulkan --smooth-camera off' scripts/e2e.py --player ours async-camera
 # Pans go by distance, not by frames: a key is held until the camera has moved so many cells
 # (wait_state, in wall time), so a slow frame rate can't send the camera off the world. The
 # Ration Box of early-base stands at (121, 207); cells 110-118, 207-209 are dug out.

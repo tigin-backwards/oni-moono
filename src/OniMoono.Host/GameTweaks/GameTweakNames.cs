@@ -50,7 +50,7 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.LogPathsRow => "--log-paths hidden",
             GameTweakNames.GpuRow => "--gpu " + string.Join("|", Choices!),
             GameTweakNames.RendererRow => "--renderer " + string.Join("|", Choices!),
-            GameTweakNames.AsyncCameraRow => "--async-camera on|off",
+            GameTweakNames.AsyncCameraRow => "--smooth-camera on|off",
             GameTweakNames.DxgiRow => "--dxgi on|off",
             GameTweakNames.StallRepeatsRow => "--stall-repeats on|off",
             GameTweakNames.GcRow => "--gc " + string.Join("|", Choices!),

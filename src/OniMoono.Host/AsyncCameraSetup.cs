@@ -30,7 +30,7 @@ namespace OniMoono.Host
             }
         }
 
-        /// Also the check tool's install of it (TweakCheckTool.Installs), as with --async-camera on.
+        /// Also the check tool's install of it (TweakCheckTool.Installs), as with --smooth-camera on.
         internal static void Bind(Harmony harmony)
         {
             var type = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.AsyncCameraView", true)!;

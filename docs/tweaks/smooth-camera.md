@@ -1,7 +1,7 @@
 # The smooth camera
 
 How the smooth camera ([TWEAKS.md](../TWEAKS.md#smooth-camera)) moves the view between game
-frames. It is an option, not a tweak: off by default, `--async-camera on|off` or the Smooth camera
+frames. It is an option, not a tweak: off by default, `--smooth-camera on|off` or the Smooth camera
 row under Graphics.
 
 ## What it does
