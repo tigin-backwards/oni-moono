@@ -21,6 +21,7 @@
 #include "async-camera-calibrate.h"
 #include "async-camera-ps.h"
 #include "async-camera-atlas.h"
+#include "async_camera_metrics.h"
 using Microsoft::WRL::ComPtr;
 #define ENTRY extern "C" __declspec(dllexport)
 
@@ -182,6 +183,11 @@ struct Camera
     // the longest wait between two handovers with the moved pictures presented during it.
     long long presents{}, moved{}, movedSinceHandover{}, movedInLongestGap{};
     double lastHandover{}, longestGap{};
+    // Smoothness while moving (camera_motion, async_camera_metrics.h), under gpu. Refreshes
+    // come from DXGI's frame statistics when it gives them: which presents moved, by count.
+    CameraMotionTracker motion{};
+    unsigned char movedById[64]{};
+    UINT statsPresent{}, statsRefresh{};
 
     ~Camera()
     {
@@ -383,12 +389,38 @@ struct Camera
         }
         if (first || frame.generation != next.generation || frame.releaseSequence != next.releaseSequence)
             heldButton = 0;
+        countSnap(next, now);
         frame = next;
         dirty = true;
         first = false;
         SetEvent(wake);
         return true;
     }
+    // The view's jump as a game frame replaces the trajectory, while it moves (camera_motion).
+    void countSnap(const Frame &next, double now)
+    {
+        if (first || next.generation != frame.generation || next.width != frame.width || next.height != frame.height) return;
+        bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
+        Pose was = frame.path.at(now), is = next.path.at(now);
+        camera_motion_snap(&motion, camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height), moving);
+    }
+
+    // DXGI's count of the refreshes the moved pictures took (GetFrameStatistics: the latest
+    // present that reached the screen and its refresh). A run of presents that all moved counts.
+    void readFrameStatistics()
+    {
+        DXGI_FRAME_STATISTICS stats{};
+        if (FAILED(chain->GetFrameStatistics(&stats)) || stats.PresentCount <= statsPresent) return;
+        if (statsPresent && stats.PresentCount - statsPresent < 64 && stats.PresentRefreshCount > statsRefresh)
+        {
+            bool allMoved = true;
+            for (UINT id = statsPresent + 1; id <= stats.PresentCount && allMoved; ++id) allMoved = movedById[id % 64] && movedById[(id - 1) % 64];
+            if (allMoved) camera_motion_displayed(&motion, stats.PresentCount - statsPresent, stats.PresentRefreshCount - statsRefresh);
+        }
+        statsPresent = stats.PresentCount;
+        statsRefresh = stats.PresentRefreshCount;
+    }
+
     static bool pastHistoryAnchor(Pose camera, Pose anchor)
     {
         return !anchor.size || std::abs(camera.x - anchor.x) > .35f * anchor.size ||
@@ -741,11 +773,16 @@ struct Camera
         if (presented != S_OK) return true;
         queued = true;
         presents++;
-        if (next.x != current.x || next.y != current.y || next.size != current.size)
+        bool movedPicture = next.x != current.x || next.y != current.y || next.size != current.size;
+        if (movedPicture)
         {
             moved++;
             movedSinceHandover++;
         }
+        camera_motion_picture(&motion, seconds(), movedPicture, period);
+        UINT id = 0;
+        if (SUCCEEDED(chain->GetLastPresentCount(&id))) movedById[id % 64] = movedPicture;
+        readFrameStatistics();
         lastDisplayTick = tick;
         pointerDelta = delta;
         dirty = false;
@@ -899,6 +936,12 @@ ENTRY void camera_stats(Camera *c, Stats *out)
     *out = {c->presents, c->moved, c->movedInLongestGap, c->longestGap};
     c->presents = c->moved = c->movedInLongestGap = 0;
     c->longestGap = 0;
+}
+// Smoothness while moving since the last call (async_camera_metrics.h).
+ENTRY void camera_motion(Camera *c, CameraMotionReport *out)
+{
+    std::lock_guard lock(c->gpu);
+    camera_motion_take(&c->motion, seconds(), out);
 }
 ENTRY void camera_read(View *out)
 {

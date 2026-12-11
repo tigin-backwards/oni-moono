@@ -2,7 +2,9 @@
 """Where a frame's time goes, from a player's frame stats lines (`--frame-stats`, docs/PERFORMANCE.md
 "Frame stats in a player's log"): the main thread's phases, the device thread's parts and its
 waits, the GPU's time and the main thread's waits, each the median over the run's windows, to set
-renderers side by side (docs/research/macos-metal.md §15).
+renderers side by side (docs/research/macos-metal.md §15). With the async camera's native display
+thread, a second table: its smoothness while the camera moves (the `async camera: motion` lines,
+docs/tweaks/async-camera.md), summed over the run.
 
     frame-split.py [--skip N] [--json OUT] [--label NAME] LOG...
 
@@ -77,6 +79,10 @@ def parse(path):
                     m = re.search(r'frame-latency wait (\d+(?:\.\d+)?)', rest)
                     if m:
                         add('device', {'frame-latency wait': float(m.group(1))})
+            elif t.startswith('async camera: motion, last ') or t.startswith('async camera: motion burst: '):
+                # `async camera: motion, last 5.0 s: moving 1.82 s, refreshes 108, ...`
+                values = pairs(t.split(': ', 2)[2])
+                out.setdefault('camera bursts' if 'burst' in t.split(': ', 2)[1] else 'camera windows', []).append(values)
             elif t.startswith('main thread waits (ms/frame over'):
                 body = t.split(':', 1)[1]
                 w = {}
@@ -90,6 +96,8 @@ def parse(path):
 def medians(parsed, skip):
     result = {}
     for section, values in parsed.items():
+        if section.startswith('camera'):
+            continue
         cut = skip if section != 'waits' else 1
         result[section] = {k: statistics.median(v[cut:] if len(v) > cut else v) for k, v in values.items() if v}
     return result
@@ -145,6 +153,44 @@ def table(columns, labels):
     return '\n'.join(lines)
 
 
+def camera(parsed):
+    """The async camera's motion over a run: windows summed (coverage of all their refreshes,
+    intervals' mean weighted by time moving, the worst p99 and longest), and its bursts' count
+    and worst coverage. None without motion lines."""
+    windows, bursts = parsed.get('camera windows', []), parsed.get('camera bursts', [])
+    if not windows and not bursts:
+        return None
+    total = lambda k: sum(w.get(k, 0) for w in windows)  # noqa: E731
+    moving, refreshes, missed, snaps = total('moving'), total('refreshes'), total('missed'), total('snaps')
+    mean = sum(w.get('interval mean', 0) * w.get('moving', 0) for w in windows) / moving if moving else 0
+    coverage = lambda w: 100 * (1 - w.get('missed', 0) / w['refreshes']) if w.get('refreshes') else 100  # noqa: E731
+    return {
+        'moving s': moving, 'refreshes': refreshes, 'missed': missed,
+        'coverage %': 100 * (1 - missed / refreshes) if refreshes else 100,
+        'interval mean ms': mean,
+        'p99 ms (worst window)': max((w.get('p99', 0) for w in windows), default=0),
+        'longest ms': max((w.get('longest', 0) for w in windows + bursts), default=0),
+        'snaps': snaps,
+        'snap mean px': sum(w.get('snap mean', 0) * w.get('snaps', 0) for w in windows) / snaps if snaps else 0,
+        'snap max px': max((w.get('snap max', 0) for w in windows), default=0),
+        'bursts': len(bursts),
+        'worst burst coverage %': min((coverage(b) for b in bursts), default=100),
+    }
+
+
+def camera_table(columns, labels):
+    rows = [k for c in columns if c for k in c]
+    rows = list(dict.fromkeys(rows))
+    lines = ['| async camera, moving | ' + ' | '.join(labels) + ' |', '|---|' + '---|' * len(labels)]
+    for name in rows:
+        cells = []
+        for c in columns:
+            v = c.get(name) if c else None
+            cells.append('' if v is None else f'{v:.0f}' if name in ('refreshes', 'missed', 'snaps', 'bursts') else f'{v:.1f}')
+        lines.append(f'| {name} | ' + ' | '.join(cells) + ' |')
+    return '\n'.join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('logs', nargs='+')
@@ -153,8 +199,16 @@ def main():
     parser.add_argument('--json')
     args = parser.parse_args()
     labels = args.label or args.logs
-    columns = [medians(parse(p), args.skip) for p in args.logs]
+    parsed = [parse(p) for p in args.logs]
+    columns = [medians(p, args.skip) for p in parsed]
     print(table(columns, labels))
+    cameras = [camera(p) for p in parsed]
+    if any(cameras):
+        print()
+        print(camera_table(cameras, labels))
+        for label, c in zip(labels, cameras):
+            if c:
+                columns[labels.index(label)]['camera'] = c
     if args.json:
         with open(args.json, 'w') as f:
             json.dump(dict(zip(labels, columns)), f, indent=1)

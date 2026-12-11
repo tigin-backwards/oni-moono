@@ -46,6 +46,12 @@ namespace OniMoono.Desktop.Vulkan
             public double LongestGap;
         }
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stats(IntPtr instance, out Stats stats);
+        [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_motion(IntPtr instance, out CameraMotionReport report);
+
+        // A clean capture with sky transfers its two inputs in an additional strip.
+        // Underground the ordinary sky slot is free. D3D11 limits either dimension to 16384
+        // (and Vulkan's guaranteed limit is 4096; lavapipe and desktop GPUs take 16384).
+        internal static int HistoryRows(int height) => Math.Clamp(16384 - 3 * height, 0, height);
 
         public static IntPtr Start(IntPtr window, void* device, void* chain, IntPtr latencyWaitable)
         {

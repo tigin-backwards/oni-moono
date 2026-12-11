@@ -1,0 +1,60 @@
+using System.Runtime.CompilerServices;
+using OniMoono.Desktop.Vulkan;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The async camera's native display threads' reports (CameraMotion.cs, NativeAsyncCamera.cs):
+    /// the structures' layouts the C side shares (async_camera_model.h, async_camera_metrics.h;
+    /// their arithmetic is tested by async_camera_test.c, run by the Linux host's build), and the
+    /// --frame-stats lines scripts/frame-split.py reads.
+    public class CameraMotionTests
+    {
+        [Fact]
+        public void LayoutsAreTheCSides()
+        {
+            // 4 long long + 6 double; the report: a summary, two ints, eight summaries.
+            Assert.Equal(80, Unsafe.SizeOf<CameraMotionSummary>());
+            Assert.Equal(80 + 8 + 8 * 80, Unsafe.SizeOf<CameraMotionReport>());
+            // CameraFrame: 152 bytes of ints, floats and poses, then the trajectory (two doubles,
+            // two poses, 13 floats, padded to 8): sizeof(CameraFrame) with gcc on x86-64.
+            Assert.Equal(248, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
+        }
+
+        static CameraMotionSummary Summary(long refreshes, long missed) => new()
+        {
+            Pictures = 10, Refreshes = refreshes, Missed = missed, Snaps = 3, Seconds = 1.25,
+            MeanInterval = .0175, P99Interval = .0333, LongestInterval = .05, SnapMean = 1.5, SnapMax = 4,
+        };
+
+        [Fact]
+        public void CoverageIsTheRefreshesThatGotAPicture()
+        {
+            Assert.Equal(.95, Summary(120, 6).Coverage, 9);
+            Assert.Equal(1, Summary(0, 0).Coverage);
+        }
+
+        [Fact]
+        public void LinesForTheWindowAndEachBurst()
+        {
+            var report = new CameraMotionReport { Window = Summary(120, 6), Bursts = 2 };
+            report.Burst[0] = Summary(30, 3);
+            report.Burst[1] = Summary(60, 0);
+            var lines = CameraMotion.Lines(report, 5);
+            Assert.Equal(3, lines.Length);
+            Assert.Equal("async camera: motion, last 5.0 s: moving 1.25 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, " +
+                "p99 33.3 ms, longest 50.0 ms, snaps 3, snap mean 1.5 px, snap max 4.0 px", lines[0]);
+            Assert.StartsWith("async camera: motion burst: moving 1.25 s, refreshes 30, missed 3, coverage 90.0 %", lines[1]);
+        }
+
+        [Fact]
+        public void NothingWithoutMotion()
+        {
+            Assert.Empty(CameraMotion.Lines(default, 5));
+            // One moved picture (a game frame's step) and its snap: no interval, no motion.
+            Assert.Empty(CameraMotion.Lines(new CameraMotionReport { Window = new() { Pictures = 1, Snaps = 1 } }, 5));
+            var dropped = new CameraMotionReport { DroppedBursts = 4 };
+            Assert.Equal(["async camera: motion, 4 more bursts not listed"], CameraMotion.Lines(dropped, 5));
+        }
+    }
+}

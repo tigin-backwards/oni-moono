@@ -57,6 +57,29 @@ class FrameSplitTests(unittest.TestCase):
         self.assertIn('| device: drawable | 1.10 |  |', text)
         self.assertIn('| main: update | 5.00 (31%) | 5.00 (31%) |', text)
 
+    def test_async_camera_motion(self):
+        path = os.path.join(self.dir, 'camera.log')
+        with open(path, 'w') as f:
+            f.write(MAIN.format(u=5.0))
+            f.write('[engine] async camera: motion, last 5.0 s: moving 2.00 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, '
+                    'p99 33.3 ms, longest 50.0 ms, snaps 10, snap mean 1.0 px, snap max 4.0 px\n')
+            f.write('[engine] async camera: motion burst: moving 0.50 s, refreshes 30, missed 3, coverage 90.0 %, interval mean 18.3 ms, '
+                    'p99 33.3 ms, longest 66.7 ms, snaps 2, snap mean 0.5 px, snap max 1.0 px\n')
+            f.write('[engine] async camera: motion, last 5.0 s: moving 1.00 s, refreshes 60, missed 0, coverage 100.0 %, interval mean 16.7 ms, '
+                    'p99 16.8 ms, longest 17.0 ms, snaps 10, snap mean 3.0 px, snap max 9.0 px\n')
+        parsed = fs.parse(path)
+        self.assertNotIn('camera windows', fs.medians(parsed, skip=0))
+        c = fs.camera(parsed)
+        self.assertEqual((c['moving s'], c['refreshes'], c['missed'], c['bursts']), (3.0, 180, 6, 1))
+        self.assertAlmostEqual(c['coverage %'], 100 * 174 / 180)
+        self.assertAlmostEqual(c['interval mean ms'], (17.5 * 2 + 16.7) / 3)
+        self.assertEqual((c['p99 ms (worst window)'], c['longest ms'], c['snap max px']), (33.3, 66.7, 9.0))
+        self.assertAlmostEqual(c['snap mean px'], 2.0)
+        self.assertAlmostEqual(c['worst burst coverage %'], 90.0)
+        text = fs.camera_table([c, None], ['on', 'off'])
+        self.assertIn('| refreshes | 180 |  |', text)
+        self.assertIsNone(fs.camera(fs.parse(self.log(VULKAN, [5.0]))))
+
 
 if __name__ == '__main__':
     unittest.main()

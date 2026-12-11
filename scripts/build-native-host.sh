@@ -38,7 +38,7 @@ else
 fi
 rm -rf "$stage"; mkdir -p "$stage"
 trap 'rm -rf "$stage"' EXIT
-cp "$root/src/OniMoono.NativeHost/"{stub.c,stub.rc,build-stub.cmd,host.c,sandbox_blocks.c,sandbox_blocks.h,crash.c,crash.h,crash_wer.h,wer_helper.c,crash_common.c,crash_common.h,crash_window.c,crash_window.h,crash_upload.c,crash_upload.h,crash_dialog.cpp,crash_dialog.h,dxbc_check.cpp,build-camera.cmd,async-camera.cpp,async-camera.hlsl,host.rc,OniMoono.exe.manifest,crash_dialog.manifest,build.cmd} \
+cp "$root/src/OniMoono.NativeHost/"{stub.c,stub.rc,build-stub.cmd,host.c,sandbox_blocks.c,sandbox_blocks.h,crash.c,crash.h,crash_wer.h,wer_helper.c,crash_common.c,crash_common.h,crash_window.c,crash_window.h,crash_upload.c,crash_upload.h,crash_dialog.cpp,crash_dialog.h,dxbc_check.cpp,build-camera.cmd,async-camera.cpp,async-camera.hlsl,async_camera_metrics.h,host.rc,OniMoono.exe.manifest,crash_dialog.manifest,build.cmd} \
    "$root/src/ThirdParty/DirectX-Headers/D3D12TokenizedProgramFormat.hpp" \
    "$root/src/OniMoono.NativeHost/fonts/"*.ttf "$root/src/OniMoono.NativeHost/crash-moo.png" "$root/src/OniMoono.Host/Moo.ico" \
    "$pack/"{nethost.h,hostfxr.h,libnethost.lib} "$stage/"

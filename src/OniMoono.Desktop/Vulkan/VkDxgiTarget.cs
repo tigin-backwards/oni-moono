@@ -316,9 +316,7 @@ namespace OniMoono.Desktop.Vulkan
             chain.ResumeAfterMap();
         }
 
-        // A clean capture with sky transfers its two inputs in an additional strip.
-        // Underground the ordinary sky slot is free. D3D11 limits either dimension to 16384.
-        internal static int HistoryRows(int height) => Math.Clamp(16384 - 3 * height, 0, height);
+        internal static int HistoryRows(int height) => NativeAsyncCamera.HistoryRows(height);
 
         public bool Prepare(int w, int h, Action idle, bool map = false, bool cleanSky = false)
         {
@@ -409,13 +407,15 @@ namespace OniMoono.Desktop.Vulkan
         void ReportCamera()
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if (cameraReported == 0) { NativeAsyncCamera.camera_stats(mapDisplay, out _); cameraReported = now; return; }
+            if (cameraReported == 0) { NativeAsyncCamera.camera_stats(mapDisplay, out _); NativeAsyncCamera.camera_motion(mapDisplay, out _); cameraReported = now; return; }
             double seconds = (now - cameraReported) / (double)System.Diagnostics.Stopwatch.Frequency;
             if (seconds < 5) return;
             cameraReported = now;
             NativeAsyncCamera.camera_stats(mapDisplay, out var s);
             EngineLog.Engine($"async camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
                 $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
+            NativeAsyncCamera.camera_motion(mapDisplay, out var motion);
+            CameraMotion.Log(motion, seconds);
         }
 
         int HandOverCamera(in NativeAsyncCamera.Frame frame, VkFence fence)
