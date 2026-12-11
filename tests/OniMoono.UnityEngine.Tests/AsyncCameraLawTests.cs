@@ -27,6 +27,7 @@ namespace OniMoono.Tests
             public float Size, SmoothDt, TargetSize = -1;
             public Vector3 KeyPanDelta, TargetPos;
             public bool TargetPosSet, Left, Right, Up, Down;
+            Vector2 previousPan; // AsyncCameraView.AccountForHeldPan: the last frame's velocity
             public Vector2 Mouse = new(.5f, .5f); // the cursor's viewport point
 
             Vector3 ViewportToWorld(Vector3 v) => Position + new Vector3((v.x - .5f) * 2 * Size * Aspect, (v.y - .5f) * 2 * Size, 0);
@@ -62,6 +63,15 @@ namespace OniMoono.Tests
                 vector38.x += vector39.x;
                 vector38.y += vector39.y;
                 if ((vector38 - Position).magnitude > 0.001) Position = vector38;
+                // AsyncCameraView.AccountForHeldPan (the scene's WallClockPan): a frame over ten
+                // 60 Hz steps pans by the last frame's velocity over the whole frame.
+                var velocity = new Vector2((Right ? 1 : 0) - (Left ? 1 : 0), (Up ? 1 : 0) - (Down ? 1 : 0)) * (3f * KeyPanningSpeed * Size);
+                if (unscaledDeltaTime > 10f / 60)
+                {
+                    var missed = previousPan * unscaledDeltaTime - velocity * (10f / 60);
+                    Position += new Vector3(missed.x, missed.y, 0);
+                }
+                previousPan = velocity;
                 ConstrainToWorld();
             }
 

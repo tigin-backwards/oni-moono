@@ -20,7 +20,9 @@ time and moves in a straight line from one step to the next. At the next game fr
 view is where that frame puts the camera, so a new frame changes nothing on screen when the
 input and the frame time stayed the same. A key pressed or let go, a wheel detent or a new
 flight shows from the frame that sees it; a frame that comes earlier or later than the last ones
-moves the view by the difference (a tenth of a frame's step for a frame 15% late). The rule is
+moves the view by the difference (a tenth of a frame's step for a frame 15% late). Held keys pan
+by the clock: ONI pans at most ten 60 Hz steps a frame, and the async camera adds the rest of a
+longer frame in the game, so the rule adds it in each step too. The rule is
 `CameraTrajectory` in `AsyncCamera.cs` and `async_camera_law.h` for the display threads.
 
 The HUD (the overlay canvases) is drawn into a separate layer each game frame and put over the
@@ -97,11 +99,19 @@ the wheel once a frame.
 From each event's time, the launcher applies it to the last frame's trajectory by the same
 camera rule. Each frame carries the number of the last key or wheel event the game took. The
 launcher applies the later ones to that frame's trajectory before the thread takes it, so each
-handover still starts from the pose the game drew. In the game, the frame after a stop carries
-each pan key's held time from when the launcher received it, not from the frame's start, so the
-game's next frame lands where the launcher shows the view. A key the game gives to something
-else within one frame of the flag (a text field opened just then) moves the view until that
-frame corrects it.
+handover still starts from the pose the game drew. So that the game's next frame lands where
+the launcher shows the view, in the sandbox:
+
+- A frame's camera stands for the moment the game took the launcher's input, not the frame's
+  start, which can come long before it (the frame's first work).
+- Each frame pans by the times the launcher received the pan keys, from the last frame's moment
+  to this one's, not by ONI's whole frames. That includes a key ONI takes up one frame late, and
+  a key pressed and let go between two frames that ONI never sees held.
+
+A key the game gives to something else within one frame of the flag (a text field opened just
+then) moves the view until that frame corrects it. A key pressed while the last frame had the
+flag off (a dialog closing) moves the view only from the next frame, which then jumps to where
+the game is.
 
 macOS has no display thread yet, in the sandbox or out.
 

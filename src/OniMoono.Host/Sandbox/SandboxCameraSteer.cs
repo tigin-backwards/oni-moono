@@ -245,21 +245,26 @@ namespace OniMoono.Host.Sandbox
         /// on an input event.
         internal static CameraTrajectory Rebase(CameraTrajectory p, double time, int height, Func<CameraTrajectory, CameraTrajectory> change)
         {
-            // A settled trajectory (past its length) goes on by the rule too, by less than its
-            // epsilon a step; past MaxFrames the pose holds, and the change starts at `time`.
+            // From the state at `time`, between two steps as At shows it, so the view does not
+            // jump; a settled trajectory (past its length) goes on by the rule too, by less than
+            // its epsilon a step; past MaxFrames the pose holds.
             double frames = Math.Max(0, time - p.Start) / p.FrameTime;
             int n = (int)Math.Min(Math.Floor(frames), CameraTrajectory.MaxFrames);
+            float t = frames >= CameraTrajectory.MaxFrames ? 0 : (float)(frames - n);
             var s = p.Begin();
             for (int i = 1; i <= n; i++) p.Step(ref s, i <= p.DriveFrames);
+            var a = s;
+            if (t > 0) p.Step(ref s, n + 1 <= p.DriveFrames);
+            static float Mix(float from, float to, float t) => from + (to - from) * t;
             var q = p with
             {
-                Start = frames > CameraTrajectory.MaxFrames ? time : p.Start + n * (double)p.FrameTime,
-                From = new(s.X, s.Y, s.Size),
-                SmoothDt = s.Smooth,
-                PanX = s.PanX,
-                PanY = s.PanY,
-                Flight = s.Flight ? 1 : 0,
-                DriveFrames = Math.Max(0, p.DriveFrames - n),
+                Start = time,
+                From = new(Mix(a.X, s.X, t), Mix(a.Y, s.Y, t), Mix(a.Size, s.Size, t)),
+                SmoothDt = Mix(a.Smooth, s.Smooth, t),
+                PanX = Mix(a.PanX, s.PanX, t),
+                PanY = Mix(a.PanY, s.PanY, t),
+                Flight = (t > 0 ? s.Flight : a.Flight) ? 1 : 0,
+                DriveFrames = (float)Math.Max(0, p.DriveFrames - n - t),
             };
             q = change(q);
             return q with { Duration = q.Settle(CameraTrajectory.Epsilon(q.From.Size, height)) };

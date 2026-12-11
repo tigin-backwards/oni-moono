@@ -1388,6 +1388,7 @@ namespace OniMoono.Desktop
 
         void DrainRemote()
         {
+            Gl.RemotePresent.InputTakenAt = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
             while (remoteEvents.TryDequeue(out var e))
             {
                 switch (e.Kind)

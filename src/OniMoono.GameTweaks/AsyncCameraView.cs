@@ -56,6 +56,9 @@ namespace OniMoono.GameTweaks
         static Func<int, (double Down, double Up)> keyTimes;
         static Func<double> frameStart;
         static int previousPanKeys;
+        static float previousSpeed;
+        static double lastCameraTime;
+        static int lastCameraKeys; // the last frame's CameraKeys
         static WorldContainer lastPanWorld;
         static Vector2 previousPan;
         static int previousPanFrame = -1;
@@ -550,38 +553,46 @@ namespace OniMoono.GameTweaks
                 (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0)) * speed;
             const float vanillaBudget = 10f / 60;
             float dt = Time.unscaledDeltaTime;
-            if (dt > vanillaBudget && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld))
+            bool timed = HeldByTime(keys, dt, previousSpeed, out var held);
+            if ((dt > vanillaBudget || timed) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld))
             {
                 // In the sandbox the launcher's display thread moved the view from each key's own
-                // time (SandboxCameraSteer): the keys' times say how long each pan was held.
-                Vector2 missed = HeldByTime(keys, dt, speed, out var held) ? held - velocity * vanillaBudget :
+                // time (SandboxCameraSteer): the keys' times say how long each pan was held, in
+                // every frame (ONI pans whole frames, and a key it takes up a frame late).
+                Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
                 c.transform.position += new Vector3(missed.x, missed.y, 0);
             }
-            (previousPanFrame, lastPanWorld, previousPan, previousPanKeys) = (frame, world, velocity, keys);
+            (previousPanFrame, lastPanWorld, previousPan, previousPanKeys, previousSpeed) = (frame, world, velocity, keys, speed);
         }
 
-        // The distance the pans held during the frame cover at `speed` per second, from the
-        // times their keys (the first binding of each) went down and up in the sandbox's launcher
-        // window; false without those times (outside the sandbox).
+        // The distance the pans flagged during the frame or the last one cover at `speed` per
+        // second, from the times their keys (the first binding of each) went down and up in the
+        // sandbox's launcher window; false without those times (outside the sandbox).
         static bool HeldByTime(int keys, float dt, float speed, out Vector2 held)
         {
             held = default;
             if (panKeys == null) return false;
-            double end = frameStart(), start = end - dt;
+            // From the last frame's time: in the sandbox, when each frame took its input.
+            double end = frameStart(), start = lastCameraTime > 0 && lastCameraTime < end ? lastCameraTime : end - dt;
+            lastCameraTime = end;
             bool timed = false;
             for (int d = 0; d < 4; d++)
             {
                 int bit = 1 << d;
                 bool was = (previousPanKeys & bit) != 0, isHeld = (keys & bit) != 0;
-                if (!was && !isHeld) continue;
+                // From the times alone: ONI takes a key up after the camera's update, so the
+                // frame that drains it still pans with the key flagged; a key that went down and
+                // up between two frames never is, but the launcher panned while it was held (the
+                // last frame let pans through).
                 var (down, up) = keyTimes(panKeys[d]);
-                double seconds;
-                if (isHeld) seconds = was ? dt : double.IsNaN(down) ? double.NaN : end - Math.Max(down, start);
-                else seconds = double.IsNaN(up) ? double.NaN : up - start;
-                if (double.IsNaN(seconds)) return false;
+                bool tapped = (lastCameraKeys & 1) != 0 && down > start && down <= end;
+                if (!was && !isHeld && !tapped) continue;
+                if (double.IsNaN(down)) return false;
+                double to = !double.IsNaN(up) && up >= down ? Math.Min(up, end) : end;
+                double seconds = to - Math.Max(down, start);
                 timed = true;
-                float h = (float)Math.Clamp(seconds, 0, dt) * speed;
+                float h = (float)Math.Clamp(seconds, 0, end - start) * speed;
                 held += d switch { 0 => new Vector2(-h, 0), 1 => new Vector2(h, 0), 2 => new Vector2(0, h), _ => new Vector2(0, -h) };
             }
             return timed;
@@ -962,7 +973,7 @@ namespace OniMoono.GameTweaks
             return (Game.Instance.GetInstanceID(), world.id, Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
                 c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
-                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, CameraKeys(c, normalPan));
+                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, lastCameraKeys = CameraKeys(c, normalPan));
         }
 
     }

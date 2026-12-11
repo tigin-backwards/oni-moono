@@ -578,11 +578,21 @@ namespace OniMoono.Engine.Rendering
             s.PanY -= py;
             x += px;
             y += py;
+            float before = s.Size;
             s.Size = size;
             if (MathF.Sqrt((x - s.X) * (x - s.X) + (y - s.Y) * (y - s.Y)) > .001f)
             {
                 s.X = x;
                 s.Y = y;
+            }
+            // Wall-clock pan (DriveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame
+            // over ten 60 Hz steps also moves the camera by the last frame's pan speed over the
+            // frame time, less the ten steps ONI added at the new size.
+            if (drive && float.IsPositiveInfinity(DriveFrames) && dt > 10 * 0.016666666f)
+            {
+                float rest = PanSpeed * (before * dt / 0.016666666f - size * 10f);
+                s.X += DriveX * rest;
+                s.Y += DriveY * rest;
             }
             var p = Constrain(new(s.X, s.Y, s.Size));
             s.X = p.X;

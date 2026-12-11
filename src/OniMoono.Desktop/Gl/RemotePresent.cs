@@ -141,6 +141,16 @@ namespace OniMoono.Desktop.Gl
         /// keys and wheel turns it saw first are in the frame (SandboxCameraSteer). Game thread.
         public static int InputSequence;
 
+        /// When the game last took the launcher's input (Stopwatch seconds; 0: never), on the
+        /// clock of the event times: the moment the frame's camera stands for in the sandbox,
+        /// as its keys are those up to then. Game thread.
+        public static double InputTakenAt;
+
+        /// The frame's time for the camera: when its input was taken in the sandbox, else the
+        /// frame's start.
+        public static double CameraTime() => On && InputTakenAt > 0 ? InputTakenAt :
+            (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
+
         // When each key (Unity's KeyCode) last went down and up in the launcher's window, on the
         // Stopwatch clock in seconds (NaN: not since the start). Game thread.
         static readonly double[] keyDown = Unknown(), keyUp = Unknown();

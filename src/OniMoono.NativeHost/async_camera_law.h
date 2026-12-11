@@ -82,10 +82,19 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
     s->panY -= py;
     x += px;
     y += py;
+    float before = s->size;
     s->size = size;
     if (sqrtf((x - s->x) * (x - s->x) + (y - s->y) * (y - s->y)) > .001f) {
         s->x = x;
         s->y = y;
+    }
+    /* Wall-clock pan (driveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame over ten
+     * 60 Hz steps also moves the camera by the last frame's pan speed over the frame time, less
+     * the ten steps ONI added at the new size. */
+    if (drive && isinf(t->driveFrames) && dt > 10 * 0.016666666f) {
+        float rest = t->panSpeed * (before * dt / 0.016666666f - size * 10.f);
+        s->x += t->driveX * rest;
+        s->y += t->driveY * rest;
     }
     CameraPose p = { s->x, s->y, s->size };
     p = camera_law_constrain(t, p);

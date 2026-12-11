@@ -194,10 +194,14 @@ namespace OniMoono.Tests
             var f = Frame();
             var p = f.Path with { DriveX = 1, DriveFrames = float.PositiveInfinity, Duration = double.PositiveInfinity, PanX = .3f };
             var q = SandboxCameraSteer.Rebase(p, 10.123, f.Height, x => x);
+            // The same pose at its time (no jump); after it, steps from that time, as close as
+            // stepping between frames allows.
+            Assert.Equal(p.At(10.123).X, q.At(10.123).X, 4);
+            Assert.Equal(p.At(10.123).Y, q.At(10.123).Y, 4);
             foreach (double t in new[] { 10.2, 10.5, 11.0 })
             {
-                Assert.Equal(p.At(t).X, q.At(t).X, 3);
-                Assert.Equal(p.At(t).Y, q.At(t).Y, 3);
+                Assert.Equal(p.At(t).X, q.At(t).X, 1);
+                Assert.Equal(p.At(t).Y, q.At(t).Y, 1);
             }
         }
 

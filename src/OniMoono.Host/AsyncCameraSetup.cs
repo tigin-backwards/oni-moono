@@ -64,7 +64,7 @@ namespace OniMoono.Host
                 // does not go through the window (the e2e driver's): the window system lets real
                 // keys go when the focus leaves, so only those keep panning.
                 keysWithoutFocus = !UnityEngine.Application.isFocused && (panX != 0 || panY != 0);
-                double sampleTime = (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
+                double sampleTime = OniMoono.Desktop.Gl.RemotePresent.CameraTime();
                 return new(session, world, overlay, new(x, y, width, height), new(cx, cy, size), aspect, panning, panX, panY,
                     new(flight.x, flight.y, flight.z), flight.w, sampleTime, AsyncCamera.ReleaseSequence, pan,
                     new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan(), law, lawTarget, keysWithoutFocus,
@@ -77,7 +77,7 @@ namespace OniMoono.Host
                 (Action<UnityEngine.MaterialPropertyBlock, bool, bool>)((block, first, orbital) =>
                     block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan,
                 (Func<int, (double, double)>)OniMoono.Desktop.Gl.RemotePresent.KeyTimes,
-                (Func<double>)(() => (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency)]);
+                (Func<double>)OniMoono.Desktop.Gl.RemotePresent.CameraTime]);
         }
 
         static bool keysWithoutFocus;
