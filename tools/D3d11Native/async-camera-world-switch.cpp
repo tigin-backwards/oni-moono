@@ -35,6 +35,9 @@ int main()
     Frame frame{};
     frame.width = 16;
     frame.height = 8;
+    // Square world projection stretched over a 2:1 output.
+    frame.path.aspect = 1;
+    frame.renderHeight = 8;
     frame.hz = 60;
     frame.mapWidth = frame.mapHeight = 32;
     frame.camera = {16, 16, 4};
@@ -113,7 +116,8 @@ int main()
         auto &atlas = camera.atlas(frame);
         return pixelIs(atlas.view.Get(), UINT(u * atlas.width), atlas.height / 2, expected);
     };
-    CHECK(atlasPixel(.4f, rock) && atlasPixel(.6f, 0) && atlasPixel(.1f, 0));
+    CHECK(atlasPixel(.4f, rock) && atlasPixel(.6f, 0) && atlasPixel(.32f, 0));
+    frame.path.aspect = float(frame.width) / frame.height;
     // Nothing from the first world or the previous overlay may survive a change.
     // A frame with a live annotation has no clean pixels to seed the new view.
     frame.worldAnnotations = 1;

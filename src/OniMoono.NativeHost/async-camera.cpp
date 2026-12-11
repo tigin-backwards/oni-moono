@@ -86,6 +86,7 @@ struct Frame
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
     CameraTrajectory path;
+    int renderHeight; // Unity cursor coordinates count rows in the render target.
 
     Pose dragged(float u, float v, float size, float aspect) const
     {
@@ -592,7 +593,7 @@ struct Camera
     {
         auto &cache = atlas(f);
         UINT backgroundW = cache.width, backgroundH = cache.height;
-        float height = 2 * f.camera.size, width = height * f.width / f.height;
+        float height = 2 * f.camera.size, width = height * f.path.aspect;
         float x = (f.camera.x - width * .5f - f.mapLeft) * backgroundW / f.mapWidth;
         float y = (f.camera.y - height * .5f - f.mapBottom) * backgroundH / f.mapHeight;
         float w = width * backgroundW / f.mapWidth, h = height * backgroundH / f.mapHeight;
@@ -642,7 +643,9 @@ struct Camera
             frame.path.duration = frame.path.driveTime = 0;
         }
         Pose next = frame.path.at(tick + period);
-        float aspect = float(frame.width) / frame.height;
+        // ONI's world projection belongs to the source camera. DXGI can stretch
+        // that picture to an output with a different aspect ratio.
+        const float aspect = frame.path.aspect;
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
         POINT point{};
         RECT bounds{};
@@ -655,7 +658,7 @@ struct Camera
         if (drag && cursor)
         {
             float u = float(point.x) / bounds.right;
-            float v = 1.f - float(point.y) / bounds.bottom - 1.f / frame.height;
+            float v = 1.f - float(point.y) / bounds.bottom - 1.f / frame.renderHeight;
             next = frame.dragged(u, v, next.size, aspect);
         }
         // A game frame still carrying the old grip may arrive after the physical release.
@@ -671,9 +674,10 @@ struct Camera
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
             return true;
-        const float scale = next.size / frame.camera.size, pixels = frame.height / (2 * frame.camera.size);
-        ShaderConstants cb = {(next.x - frame.camera.x) * pixels + (1 - scale) * frame.width * .5f,
-                        -(next.y - frame.camera.y) * pixels + (1 - scale) * frame.height * .5f,
+        const float scale = next.size / frame.camera.size;
+        const float pixelsX = frame.width / (2 * frame.camera.size * aspect), pixelsY = frame.height / (2 * frame.camera.size);
+        ShaderConstants cb = {(next.x - frame.camera.x) * pixelsX + (1 - scale) * frame.width * .5f,
+                        -(next.y - frame.camera.y) * pixelsY + (1 - scale) * frame.height * .5f,
                         scale,
                         scale,
                         float(frame.width),
@@ -684,9 +688,9 @@ struct Camera
                         float(frame.height)};
         cb[10] = warning && frame.hasSky == 1 ? frame.borderStrength : 0;
         cb[11] = frame.hasSky && next.x == frame.camera.x && next.y == frame.camera.y && next.size == frame.camera.size;
-        cb[12] = (frame.borderLeft - next.x + next.size*aspect) * frame.height / (2*next.size);
+        cb[12] = (frame.borderLeft - next.x + next.size*aspect) * frame.width / (2*next.size*aspect);
         cb[13] = (next.y + next.size - frame.borderTop) * frame.height / (2*next.size);
-        cb[14] = (frame.borderRight - next.x + next.size*aspect) * frame.height / (2*next.size);
+        cb[14] = (frame.borderRight - next.x + next.size*aspect) * frame.width / (2*next.size*aspect);
         cb[15] = (next.y + next.size - frame.borderBottom) * frame.height / (2*next.size);
         cb[16] = float(delta.x);
         cb[17] = float(delta.y);
@@ -696,7 +700,7 @@ struct Camera
         cb[34] = float(frame.pointerRight); cb[35] = float(frame.pointerBottom);
         cb[20] = (next.x - next.size * aspect - frame.mapLeft) / frame.mapWidth;
         cb[21] = (next.y + next.size - frame.mapBottom) / frame.mapHeight;
-        cb[22] = 2 * next.size / (frame.height * frame.mapWidth);
+        cb[22] = 2 * next.size * aspect / (frame.width * frame.mapWidth);
         cb[23] = -2 * next.size / (frame.height * frame.mapHeight);
         ID3D11ShaderResourceView *photos[3];
         projectPhotographs(next, aspect, cb, photos);

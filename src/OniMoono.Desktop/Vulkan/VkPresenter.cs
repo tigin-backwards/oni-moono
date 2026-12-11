@@ -740,7 +740,7 @@ namespace OniMoono.Desktop.Vulkan
                 long now = GlTimings.Now;
                 long frequency = System.Diagnostics.Stopwatch.Frequency;
                 mapView = mapMotion.Sample(b.MapGeneration, b.MapFrame, b.MapScene, now / (double)frequency)
-                    .View((float)width / Math.Max(1, height));
+                    .View(b.MapScene.Aspect);
                 drawingMap = true;
                 long period = frequency / AsyncCamera.RefreshHz;
                 if (nextMapPicture <= now) nextMapPicture = now + period - (now - nextMapPicture) % period;
@@ -1000,7 +1000,9 @@ namespace OniMoono.Desktop.Vulkan
                     GameFrame = b.MapFrame, GuardFrame = guard.Frame,
                     HasSky = !b.HasSky ? 0 : b.SkyHasMaterial ? 3 : scene.Overlay != 0 ? 2 : 1,
                     Generation = b.MapGeneration, Overlay = scene.Overlay, Width = width, Height = height,
-                    HasPointer = b.HasPointer ? 1 : 0, MouseX = b.Mouse.x, MouseY = height - 1 - b.Mouse.y,
+                    HasPointer = b.HasPointer ? 1 : 0, RenderHeight = b.Height,
+                    MouseX = b.Mouse.x * ((float)width / b.Width),
+                    MouseY = (b.Height - 1 - b.Mouse.y) * ((float)height / b.Height),
                     X = scene.Camera.X, Y = scene.Camera.Y, Size = scene.Camera.Size, DragButton = grip.Button,
                     Path = mapMotion.Path, AnchorX = grip.X, AnchorY = grip.Y, Hz = AsyncCamera.RefreshHz,
                     ReleaseSequence = scene.ReleaseSequence, WorldAnnotations = b.WorldAnnotations ? 1 : 0, HistoryReady = b.HistoryReady ? 1 : 0,

@@ -25,6 +25,7 @@ namespace OniMoono.Desktop.Vulkan
             public int ReleaseSequence, WorldAnnotations, HistoryReady, CleanHeight;
             public int GameFrame, GuardFrame;
             public CameraTrajectory Path;
+            public int RenderHeight;
         }
         [NotNative("Moono camera C API; camera_start checks the size"), StructLayout(LayoutKind.Sequential)]
         struct View
