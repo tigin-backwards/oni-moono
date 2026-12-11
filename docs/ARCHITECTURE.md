@@ -2841,6 +2841,11 @@ the same (`GlWorker`):
 
 Presenting:
 
+- **The smooth camera** (an option, off by default) moves the view between game frames: on
+  Linux and Windows a native display thread (`async_camera_linux.c`, `OniMoonoAsyncCamera.dll`;
+  in the sandbox, in the launcher) draws it from layers each game frame renders; on macOS the
+  managed presenter thread moves it. Off, none of this runs
+  ([tweaks/smooth-camera.md](tweaks/smooth-camera.md)).
 - **The presenter thread.** The GL thread renders into an offscreen back buffer (color texture
   + depth-stencil). At present it fences the frame and hands it to a presenter thread current
   on the window's context. That thread waits for the fence itself (neither context's GPU queue

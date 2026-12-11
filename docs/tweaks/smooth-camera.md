@@ -88,7 +88,7 @@ shows the terrain under it.
 - Windows: Vulkan with Present through Direct3D on. `OniMoonoAsyncCamera.dll` (beside the
   player, `src/OniMoono.NativeHost/async-camera.cpp`) runs a display thread, so the view
   keeps moving while the game's thread is busy (a garbage collection, a slow frame).
-- macOS: Metal, moved by the presenter thread.
+- macOS: Metal, moved by the managed presenter thread (no native display thread).
 
 ### In the sandbox
 

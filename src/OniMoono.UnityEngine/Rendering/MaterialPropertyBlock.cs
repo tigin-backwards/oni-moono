@@ -6,12 +6,13 @@ namespace UnityEngine
     /// Per-renderer overrides of material properties.
     public partial class MaterialPropertyBlock
     {
+        internal bool ColonyOrbitalBackdrop;
+
         /// The block's values. Graphics.DrawMesh queues a draw with this sheet itself rather than
         /// a copy and marks it shared until the frame renders (PropertySheet.SharedEpoch); a change
         /// to the block before then moves the block to a copy (Writable), so the queued draw keeps
         /// the values it was given, as Unity's copy at DrawMesh does. ONI draws every animation
         /// batch through DrawMesh with a block it sets each frame before drawing.
-        internal bool ColonyOrbitalBackdrop;
         internal PropertySheet Sheet { get; private set; } = new(PropertySheet.BlockTextureCapacity);
 
         /// The sheet, made the block's own first if a queued draw still shares it. The sheet the
