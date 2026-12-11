@@ -92,7 +92,11 @@ namespace OniMoono.Host
                 typeof(MoonoTweaksMenu).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
                     .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion);
 
-            var install = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.MoonoTweaksMenu", throwOnError: true)!.GetMethod("Install")!;
+            var menu = GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.MoonoTweaksMenu", throwOnError: true)!;
+            // #181: with Epic's one-time login a restart quits, so the apply button says Close.
+            menu.GetField("RestartCloses", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)!
+                .SetValue(null, RestartOnce.OneTimeEpicLogin(RestartOnce.Arguments()));
+            var install = menu.GetMethod("Install")!;
             install.Invoke(null, [harmony,
                 rows.Select(r => r.Id).ToArray(), rows.Select(r => TweakStrings.GroupKey(r.Group)).ToArray(),
                 rows.Select(r => TweakStrings.RowKey(r, "TITLE")).ToArray(), rows.Select(r => TweakStrings.RowKey(r, "EFFECT")).ToArray(),

@@ -88,20 +88,10 @@ no_game_errors() {
 player="$root/out/bin/OniMoono.Host/debug/OniMoono"
 [ -x "$player" ] || { echo "no $player (dotnet build src/OniMoono.Host)"; exit 1; }
 grep -qa moono_sandbox_support "$player" || { echo "$player is not Moono's own OniMoono (scripts/build-native-host-linux.sh out/native/linux/OniMoono, then build)"; exit 1; }
-# The DLC content and the all-DLC Steam double (out/steamstub-dlc), as e2e's: the fixture is a
-# Spaced Out colony, which without them loads with missing prefabs and errors (the mods' error
-# dialog with the test mods). The double lists the DLCs too (GetDLCCount), the apps the broker
-# allows the game to ask about.
+# The DLC content and the all-DLC Steam double (scripts/sandbox-dlc-game.sh).
+source "$root/scripts/sandbox-dlc-game.sh"
 main="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/.."
-dlc_game=""
-if [ -z "${ONI_GAME_DIR:-}" ]; then
-    for c in "$root" "$main"; do
-        [ -f "$c/out/local-tools/qa.env" ] || continue
-        dlc_game=$(bash -c 'root=$1; source "$root/out/local-tools/qa.env" > /dev/null; echo "${QA_U57_GAME:-}"' _ "$c")
-        break
-    done
-fi
-stub=$("$root/tools/SteamStub/build.sh" --dlc)
+sandbox_dlc_stub
 # The fixture save (not in git): this checkout's, else the main checkout's.
 save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || save="$main/tests/e2e/fixtures/early-base.sav"
@@ -120,15 +110,7 @@ for _ in $(seq 10); do
     kill "$xvfb" 2> /dev/null || true; xvfb=""
 done
 [ -n "$xvfb" ] || { echo "Xvfb did not start"; exit 1; }
-# e2e's folder links its files to the game's and the DLC's downloads, which the sandbox doesn't
-# follow, and holds a Steam double as the game's libsteam_api: a folder of hard links (no copy)
-# to the game's files, with Valve's library, and e2e's content (StreamingAssets) stands in.
-if [ -n "$dlc_game" ]; then
-    { cp -rL --link "$game" "$work/game" && cp -rL --update=none --link "$dlc_game/OxygenNotIncluded_Data/StreamingAssets/." "$work/game/OxygenNotIncluded_Data/StreamingAssets/"; } \
-        || { echo "$dlc_game: no hard links of it in $work (another file system?): set ONI_GAME_DIR"; exit 1; }
-    game="$work/game"
-fi
-[ -e "$game/OxygenNotIncluded_Data/StreamingAssets/expansion1_bundle" ] || echo "note: $game has no DLC content (out/local-tools/qa.env's QA_U57_GAME, or ONI_GAME_DIR)"
+sandbox_dlc_game "$work" || exit 1
 export DISPLAY="$display" ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_CRASH_DIALOG=off ONI_MOONO_SANDBOX_NO_OPEN=1 ONI_UPDATE_RELEASES_URL=none
 unset WAYLAND_DISPLAY
 

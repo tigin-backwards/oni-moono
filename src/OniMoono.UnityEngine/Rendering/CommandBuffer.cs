@@ -267,7 +267,7 @@ namespace OniMoono.Engine.Rendering
             foreach (var d in draws)
             {
                 if (d.SubMesh != Math.Min(subMesh, Math.Max(0, d.Mesh.SubMeshes.Count - 1))) continue;
-                GraphicsDevice.Current.Draw(new DrawRequest(d.Mesh, d.SubMesh, d.ObjectToWorld, material, pass, d.Properties));
+                GraphicsDevice.Current.Draw(new DrawRequest(d.Mesh, d.SubMesh, d.ObjectToWorld, material, pass, d.Properties, Mirrored: d.Mirrored));
                 break;
             }
         }

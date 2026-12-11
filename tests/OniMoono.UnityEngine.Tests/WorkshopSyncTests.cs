@@ -251,6 +251,34 @@ namespace OniMoono.Tests
             Assert.Equal(before, File.ReadAllText(ModsFile.PathIn(settings)));
         }
 
+        /// Moono's own Workshop item (its moono.json marker) is never a mod: the sync neither
+        /// reinstalls it from Steam's install nor removes the game's copy (the original game's,
+        /// which runs its loader), and GameModCopy refuses to install it.
+        [Fact]
+        public void MoonosOwnItemIsNeverSynced()
+        {
+            Game(version: Upload - 1000, copy: "rolled back");
+            Write(steamFolder, "moono.json", "{\"workshopItem\": \"oni-moono\"}");
+            Write(InstallPath(Id), "moono.json", "{\"workshopItem\": \"oni-moono\"}");
+            Assert.True(WorkshopSync.IsMoonoItem(steam.Item(Id), InstallPath(Id)));
+            var before = File.ReadAllText(ModsFile.PathIn(settings));
+            Assert.False(Run());
+            // Unsubscribed, with Steam's install gone: the game's copy still tells it.
+            steam.Items.Remove(Id);
+            Assert.True(WorkshopSync.IsMoonoItem(steam.Item(Id), InstallPath(Id)));
+            Assert.False(Run(subscribed: []));
+            Assert.Equal(before, File.ReadAllText(ModsFile.PathIn(settings)));
+            Assert.Equal("older, same kinds", File.ReadAllText(Path.Combine(InstallPath(Id), "ShowRange.dll")));
+            Assert.Empty(log);
+            Assert.NotNull(new GameModCopy(settings, () => false, records).Install(Id, steamFolder, Upload, "Moono"));
+            Assert.NotNull(new GameModCopy(settings, () => false, records).Remove(Id));
+            Assert.Equal(before, File.ReadAllText(ModsFile.PathIn(settings)));
+            // Any other item: not Moono's, the marker missing or another item's.
+            Write(steamFolder, "moono.json", "{\"workshopItem\": \"something-else\"}");
+            Assert.False(WorkshopSync.IsMoonoItem(new WorkshopItem(Id, WorkshopItem.Installed, steamFolder, 0, 0), null));
+            Assert.False(WorkshopSync.IsMoonoItem(new WorkshopItem(Id, 0, null, 0, 0), null));
+        }
+
         [Fact]
         public void NewSubscriptionsAreAddedWithUpdateBeforePlayOnly()
         {

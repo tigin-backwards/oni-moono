@@ -4,9 +4,9 @@ using System.Runtime.CompilerServices;
 namespace OniMoono.Engine
 {
     /// The searches of List and Array by reference, for engine records and facades
-    /// (IdentityAnalyzer, MOONO005): a facade's Equals is Unity's, under which every destroyed
-    /// object equals every other. Each finds the same item as its List or Array counterpart would
-    /// with reference equality.
+    /// (IdentityAnalyzer, MOONO005): a facade's Equals is Unity's, under which a destroyed object
+    /// equals null. Each finds the same item as its List
+    /// or Array counterpart would with reference equality.
     internal static class ByReference
     {
         public static int IndexOf<T>(List<T> list, T item) where T : class

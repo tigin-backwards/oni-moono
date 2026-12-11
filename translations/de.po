@@ -22,6 +22,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESTART_TO_APPLY"
 msgid "RESTART TO APPLY"
 msgstr "NEU STARTEN"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CLOSE_TO_APPLY"
+msgid "CLOSE TO APPLY"
+msgstr "SCHLIESSEN"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGES_GAMEPLAY_NOTE"
 msgid "These trade a little exactness for speed. Most are off by default."
 msgstr "Diese tauschen etwas Genauigkeit gegen Tempo. Die meisten sind standardmäßig aus."
@@ -179,8 +183,36 @@ msgid "Updating Moono to {0}…"
 msgstr "Moono wird auf {0} aktualisiert…"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_PROGRESS"
-msgid "{0} of {1} MB"
-msgstr "{0} von {1} MB"
+msgid "Downloading {0} of {1}"
+msgstr "{0} von {1} werden heruntergeladen"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DOWNLOADED"
+msgid "Downloaded {0}"
+msgstr "{0} heruntergeladen"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_COPYING"
+msgid "Copying the files you already have…"
+msgstr "Vorhandene Dateien werden kopiert…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_UNPACKING"
+msgid "Unpacking…"
+msgstr "Wird entpackt…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_INSTALLING"
+msgid "Installing…"
+msgstr "Wird installiert…"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_KB"
+msgid "{0} KB"
+msgstr "{0} KB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_MB"
+msgid "{0} MB"
+msgstr "{0} MB"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_GB"
+msgid "{0} GB"
+msgstr "{0} GB"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_CANCEL"
 msgid "CANCEL"
@@ -189,6 +221,10 @@ msgstr "ABBRECHEN"
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_RESTARTING"
 msgid "Moono {0} is ready. The game restarts now."
 msgstr "Moono {0} ist bereit. Das Spiel startet jetzt neu."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_READY"
+msgid "Moono {0} is ready."
+msgstr "Moono {0} ist bereit."
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_FAILED_TITLE"
 msgid "COULDN'T UPDATE MOONO"
@@ -1298,6 +1334,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono läuft bereits in seiner Sandbox. Schließe es, bevor du es erneut startest."
 
+msgctxt "STRINGS.MOONO.START.EPIC_RESTART"
+msgid "Please restart the game."
+msgstr "Bitte starte das Spiel neu."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr "{0} liegt auf einem {1}-Laufwerk, das keine Windows-Berechtigungen unterstützt, daher kann die Sandbox damit nicht verwendet werden. Um die Sandbox zu nutzen, verschiebe den Ordner auf ein NTFS-Laufwerk."
@@ -1770,57 +1810,17 @@ msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
 msgid "Security analysis"
 msgstr "Sicherheitsanalyse"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
-msgid "The same files as {0} on the Workshop."
-msgstr "Dieselben Dateien wie {0} im Workshop."
-
 msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
 msgid "Full analysis on onimaxxing.com"
 msgstr "Vollständige Analyse auf onimaxxing.com"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
-msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
-msgstr "Dieselbe ID wie {0} im Workshop. Vergleiche ihre Dateien mit der Prüfung dieser Mod durch onimaxxing (dazu wird onimaxxing.com gefragt)."
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
-msgid "Compare files"
-msgstr "Dateien vergleichen"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
-msgid "Comparing…"
-msgstr "Wird verglichen…"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
-msgid "Not reviewed: {0}."
-msgstr "Nicht geprüft: {0}."
-
-msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
-msgid "{0} on onimaxxing.com"
-msgstr "{0} auf onimaxxing.com"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
-msgid "onimaxxing has no upload of it to compare with"
-msgstr "onimaxxing hat keinen Upload davon zum Vergleichen"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
-msgid "its files differ from the Workshop upload onimaxxing reviewed"
-msgstr "ihre Dateien unterscheiden sich vom Workshop-Upload, den onimaxxing geprüft hat"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
-msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
-msgstr "onimaxxing hat den Workshop-Upload mit diesen Dateien noch nicht geprüft"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
-msgid "onimaxxing couldn't be reached"
-msgstr "onimaxxing war nicht erreichbar"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
 msgid "onimaxxing.com couldn't be reached."
 msgstr "onimaxxing.com war nicht erreichbar."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
-msgid "onimaxxing has no review of a Workshop mod with its ID."
-msgstr "onimaxxing hat keine Prüfung einer Workshop-Mod mit dieser ID."
+msgid "Local mods aren't analyzed."
+msgstr "Lokale Mods werden nicht analysiert."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
 msgid "onimaxxing.com hasn't analyzed this mod."

@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -40,6 +41,19 @@ namespace OniMoono.Host
         /// Starts a process: Process.Start, or a test's stand-in.
         internal static Action<ProcessStartInfo> Start = info => Process.Start(info)?.Dispose();
 
+        /// The game's command line (a test's stand-in).
+        internal static Func<string[]> Arguments = Environment.GetCommandLineArgs;
+
+        /// Shows the player a message once the game's window has left the screen at the quit
+        /// (PlayerLoop.QuitError), or a test's stand-in.
+        internal static Action<string> TellAtQuit = message => PlayerLoop.RequestQuit(0, message);
+
+        /// Whether the game was started with Epic's login code for one use
+        /// (`-AUTH_TYPE=exchangecode`, as the Epic Games Launcher and Legendary pass it), which a
+        /// restart can't use again (#181).
+        internal static bool OneTimeEpicLogin(IEnumerable<string> arguments) =>
+            arguments.Any(a => a.Equals("-AUTH_TYPE=exchangecode", StringComparison.OrdinalIgnoreCase));
+
         /// ONI_MOONO_OWN_RESTART=1: Moono's App.Restart on a Steam copy too (check-restart.sh).
         public const string OwnVariable = "ONI_MOONO_OWN_RESTART";
 
@@ -59,6 +73,72 @@ namespace OniMoono.Host
             own = ownRestart;
             var app = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp-firstpass")?.GetType("App");
             if (app == null || !Patch(app)) EngineLog.Engine("restart once: App.Restart or App.Quit not found; each call starts a Restarter");
+            if (OneTimeEpicLogin(Arguments())) InstallCloseLabels();
+        }
+
+        /// The game's labels of buttons that call App.Restart (U60-766861): the Mods screen's and
+        /// KMod.Manager's restart dialogs (MOD_DIALOGS.RESTART.OK, which Moono's own restart
+        /// dialogs use too: Moono Tweaks' and the GitHub update's), the language screens'
+        /// (TRANSLATIONS_SCREEN.RESTART) and the data-collection options' (METRICS_OPTIONS_SCREEN
+        /// .RESTART_BUTTON). The DLC toggles' buttons say OK.
+        internal static readonly (string Type, string Field)[] RestartLabels =
+        [
+            ("STRINGS.UI+FRONTEND+MOD_DIALOGS+RESTART", "OK"),
+            ("STRINGS.UI+FRONTEND+TRANSLATIONS_SCREEN", "RESTART"),
+            ("STRINGS.UI+FRONTEND+METRICS_OPTIONS_SCREEN", "RESTART_BUTTON"),
+        ];
+
+        /// The game's "CLOSE" (the mod errors screen's button), in the game's language.
+        internal static readonly (string Type, string Field) CloseLabel = ("STRINGS.UI+FRONTEND+MOD_ERRORS", "CLOSE");
+
+        /// #181: with Epic's one-time login a restart quits (Prefix), so the buttons that restart
+        /// say Close: each RestartLabels LocString becomes CloseLabel's text (its key kept), at
+        /// install and after each Localization.OverloadStrings (the game's language, and a
+        /// translation mod's, replace the LocStrings).
+        static void InstallCloseLabels()
+        {
+            var game = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
+            if (game == null) return;
+            labelsAssembly = game;
+            int swapped = SwapRestartLabels(game.GetType);
+            var overload = game.GetType("Localization")?.GetMethod("OverloadStrings", BindingFlags.Public | BindingFlags.Static, [typeof(Dictionary<string, string>)]);
+            if (overload != null)
+                new Harmony("OniMoono.Host.RestartOnce").Patch(overload, postfix: new HarmonyMethod(typeof(RestartOnce), nameof(OverloadStringsPostfix)));
+            EngineLog.Engine($"restart once: Epic's one-time login: {swapped} of {RestartLabels.Length} restart buttons say Close"
+                + (overload == null ? " (Localization.OverloadStrings not found: a language load puts Restart back)" : ""));
+        }
+
+        static Assembly? labelsAssembly;
+
+        static void OverloadStringsPostfix()
+        {
+            if (labelsAssembly != null) SwapRestartLabels(labelsAssembly.GetType);
+        }
+
+        /// Sets each RestartLabels field to a new LocString (the type of the field) with
+        /// CloseLabel's text and the field's key; how many it set (RestartOnceTests, on stand-ins).
+        internal static int SwapRestartLabels(Func<string, Type?> type)
+        {
+            var close = type(CloseLabel.Type)?.GetField(CloseLabel.Field, BindingFlags.Public | BindingFlags.Static);
+            var text = close?.GetValue(null) is { } closeString ? Text(closeString) : null;
+            if (string.IsNullOrEmpty(text)) return 0;
+            int swapped = 0;
+            foreach (var (typeName, fieldName) in RestartLabels)
+            {
+                var field = type(typeName)?.GetField(fieldName, BindingFlags.Public | BindingFlags.Static);
+                if (field?.GetValue(null) is not { } current) continue;
+                var locString = field.FieldType;
+                var replacement = locString.GetConstructor([typeof(string)])?.Invoke([text]);
+                var key = locString.GetProperty("key")?.GetValue(current);
+                var setKey = key == null ? null : locString.GetMethod("SetKey", [key.GetType()]);
+                if (replacement == null) continue;
+                setKey?.Invoke(replacement, [key]);
+                field.SetValue(null, replacement);
+                swapped++;
+            }
+            return swapped;
+
+            static string? Text(object locString) => locString.GetType().GetProperty("text")?.GetValue(locString) as string;
         }
 
         /// Patches `app`'s instance Restart() to start once, its static Quit() quitting for the
@@ -82,6 +162,15 @@ namespace OniMoono.Host
 
         static bool Prefix()
         {
+            if (First() && OneTimeEpicLogin(Arguments()))
+            {
+                EngineLog.Engine($"restart once: App.Restart from {Caller()}: not started again, as Epic's login code (-AUTH_TYPE=exchangecode) "
+                    + "works for one start and the game would start without its DLC (#181); the game quits and the player is told to start it again");
+                Started();
+                TellAtQuit(Launch.StartText.Text(Launch.StartText.EpicRestart));
+                quit!.Invoke(null, null);
+                return false;
+            }
             if (First())
             {
                 EngineLog.Engine($"restart once: App.Restart from {Caller()}: the game starts again once this one exits"

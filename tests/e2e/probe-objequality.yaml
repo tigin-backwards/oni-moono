@@ -1,0 +1,8 @@
+# UnityProbe's `objequality` scenario (tools/UnityProbe/ObjectEquality.cs): UnityEngine.Object's
+# ==, Equals and GetHashCode for live, pending-destroy, destroyed and never-created objects, on
+# the main menu. Needs SemanticsProbe.dll (built against the game's Managed) in a copy of OniMcp's
+# mod folder, E2E_ONIMCP pointing at the copy. Read the "OE" lines.
+from: main-menu
+env: {PROBE_SCENARIO: objequality}
+steps:
+  - ui_wait: {path: "**/ObjectEqualityProbeDone", cond: exists, frames: 20000}

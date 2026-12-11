@@ -8,12 +8,12 @@ namespace OniMoono.GameTweaks
     /// The GitHub install's dialogs (docs/INSTALL-MODES.md, "GitHub install"; the host's
     /// OniMoono.Host.GitHubUpdate does the work, or asks the sandbox's launcher to): the update
     /// dialog the main menu's update badge opens (the notes, UPDATE, OTHER VERSIONS…, CLOSE), the
-    /// progress while Moono downloads and installs a version (CANCEL), the error when that fails
-    /// (the reason, the details, TRY AGAIN where it can help, CLOSE; the current version stays),
-    /// and the versions dialog (a release or an installed version to use, BACK TO LATEST). All
-    /// are the game's own info dialog (InfoDialogScreen), as UpdatedDialog. A finished update or
-    /// switch restarts the game into the version (App.Restart). Shown on GitHub installs only:
-    /// Install is called for them alone.
+    /// progress while Moono downloads and installs a version (a bar, the step and its size,
+    /// CANCEL), the error when that fails (the reason, the details, TRY AGAIN where it can help,
+    /// CLOSE; the current version stays), and the versions dialog (a release or an installed
+    /// version to use, BACK TO LATEST). All are the game's own info dialog (InfoDialogScreen), as
+    /// UpdatedDialog. A finished update or switch restarts the game into the version
+    /// (App.Restart). Shown on GitHub installs only: Install is called for them alone.
     internal static class GitHubDialogs
     {
         /// The host's: a request (op, version) and the status after it; the status alone; the
@@ -82,6 +82,12 @@ namespace OniMoono.GameTweaks
             line.name = "Progress";
             var text = line.GetComponentInChildren<LocText>(true);
             text.text = MoonoTweaksMenu.Ui("GITHUB_CHECKING");
+            dialog.AddSpacer(4f);
+            var fill = AddProgressBar(dialog);
+            dialog.AddUI(dialog.GetPlainTextPrefab(), out var detailLine);
+            detailLine.name = "ProgressDetail";
+            var detail = detailLine.GetComponentInChildren<LocText>(true);
+            detail.text = "\u00A0";
             dialog.AddOption(false, out var cancel, out var cancelText);
             cancelText.text = MoonoTweaksMenu.Ui("GITHUB_CANCEL");
             cancel.onClick += () =>
@@ -91,7 +97,7 @@ namespace OniMoono.GameTweaks
             };
             dialog.escapeCloses = false;
             var watch = dialog.gameObject.AddComponent<ProgressWatch>();
-            watch.Init(text, answer, finished =>
+            watch.Init(text, detail, fill, answer, finished =>
             {
                 dialog.Deactivate();
                 if (finished[0] == "done") Restart(parent, finished[6]);
@@ -99,16 +105,66 @@ namespace OniMoono.GameTweaks
             });
         }
 
-        /// The progress line's text for a status.
-        internal static string ProgressText(string[] s)
+        /// The bar under the progress dialog's first line, in the style of Moono's start-up and
+        /// load-screen bars: a thin fill inside a 2-pixel track. The fill is anchored to the share
+        /// done; ProgressWatch moves it.
+        static RectTransform AddProgressBar(InfoDialogScreen dialog)
         {
-            if (s[1].Length == 0) return MoonoTweaksMenu.Ui("GITHUB_CHECKING");
-            var head = string.Format(MoonoTweaksMenu.Ui("GITHUB_UPDATING"), "<noparse>" + s[1] + "</noparse>");
-            if (!long.TryParse(s[2], out var done) || !long.TryParse(s[3], out var total) || total <= 0) return head;
-            return head + "\n" + string.Format(MoonoTweaksMenu.Ui("GITHUB_PROGRESS"), Mb(done), Mb(total));
+            var track = new GameObject("ProgressBar", typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+            track.transform.SetParent(dialog.contentContainer.transform, worldPositionStays: false);
+            var size = track.GetComponent<LayoutElement>();
+            size.minHeight = size.preferredHeight = 10f;
+            size.flexibleHeight = 0f;
+            size.flexibleWidth = 1f;
+            var back = track.GetComponent<Image>();
+            back.color = BarTrack;
+            back.raycastTarget = false;
+            var area = new GameObject("FillArea", typeof(RectTransform)).GetComponent<RectTransform>();
+            area.SetParent(track.transform, worldPositionStays: false);
+            area.anchorMin = Vector2.zero;
+            area.anchorMax = Vector2.one;
+            area.offsetMin = new Vector2(2f, 2f);
+            area.offsetMax = new Vector2(-2f, -2f);
+            var fill = new GameObject("Fill", typeof(RectTransform), typeof(Image)).GetComponent<RectTransform>();
+            fill.SetParent(area, worldPositionStays: false);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = new Vector2(0f, 1f);
+            fill.offsetMin = fill.offsetMax = Vector2.zero;
+            var image = fill.GetComponent<Image>();
+            image.color = BarFill;
+            image.raycastTarget = false;
+            return fill;
         }
 
-        static string Mb(long bytes) => (bytes / 1e6).ToString("0.0", System.Globalization.CultureInfo.CurrentCulture);
+        /// The bar's colors, as OniMoono.Desktop's SplashRain (Track, Fill) and the renderers' load
+        /// animations draw theirs: from the game's menus, its dark purple panels and pink highlights.
+        static readonly Color BarTrack = new(0.20f, 0.18f, 0.27f, 1f), BarFill = new(0.83f, 0.35f, 0.55f, 1f);
+
+        /// The progress dialog's first line for a status: the version once it is known.
+        internal static string ProgressText(string[] s) => s[1].Length == 0 ? MoonoTweaksMenu.Ui("GITHUB_CHECKING")
+            : string.Format(MoonoTweaksMenu.Ui("GITHUB_UPDATING"), "<noparse>" + s[1] + "</noparse>");
+
+        /// The line under the bar for a status's step (GitHubUpdate.Status), and the bar's share
+        /// (null: not known, an indeterminate bar).
+        internal static (string Text, float? Share) ProgressDetail(string[] s)
+        {
+            var step = s.Length > 7 ? s[7] : "";
+            long.TryParse(s[2], out var done);
+            long.TryParse(s[3], out var total);
+            switch (step)
+            {
+                case "downloading":
+                    if (total > 0) return (string.Format(MoonoTweaksMenu.Ui("GITHUB_PROGRESS"), Size(done), Size(total)), DownloadSize.Fraction(done, total));
+                    return (done > 0 ? string.Format(MoonoTweaksMenu.Ui("GITHUB_DOWNLOADED"), Size(done)) : "", null);
+                case "copying": return (MoonoTweaksMenu.Ui("GITHUB_COPYING"), DownloadSize.Fraction(done, total));
+                case "unpacking": return (MoonoTweaksMenu.Ui("GITHUB_UNPACKING"), DownloadSize.Fraction(done, total));
+                case "installing": return (MoonoTweaksMenu.Ui("GITHUB_INSTALLING"), 1f);
+                default: return ("", null);
+            }
+        }
+
+        static string Size(long bytes) => DownloadSize.Format(bytes, MoonoTweaksMenu.Ui("GITHUB_KB"), MoonoTweaksMenu.Ui("GITHUB_MB"), MoonoTweaksMenu.Ui("GITHUB_GB"),
+            System.Globalization.CultureInfo.CurrentCulture);
 
         /// The version is installed: the game restarts into it.
         static void Restart(GameObject parent, string version)
@@ -117,7 +173,7 @@ namespace OniMoono.GameTweaks
             var dialog = Util.KInstantiateUI<InfoDialogScreen>(ScreenPrefabs.Instance.InfoDialogScreen.gameObject, parent, force_active: true);
             dialog.name = "MoonoUpdateRestart";
             dialog.SetHeader(MoonoTweaksMenu.Ui("GITHUB_TITLE"));
-            dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui("GITHUB_RESTARTING"), "<noparse>" + version + "</noparse>"));
+            dialog.AddPlainText(string.Format(MoonoTweaksMenu.Ui(MoonoTweaksMenu.RestartCloses ? "GITHUB_READY" : "GITHUB_RESTARTING"), "<noparse>" + version + "</noparse>"));
             dialog.AddOption(STRINGS.UI.FRONTEND.MOD_DIALOGS.RESTART.OK, d =>
             {
                 Debug.Log($"[Moono] github: restarting into {version}");
@@ -548,33 +604,60 @@ namespace OniMoono.GameTweaks
         }
     }
 
-    /// Polls the host while a request runs: the progress line, then the end (done or failed),
-    /// which it hands over once.
+    /// Polls the host while a request runs (4 times a second: the host counts the bytes as they
+    /// arrive): the progress lines and the bar, then the end (done or failed), which it hands
+    /// over once. Each frame the bar's fill eases toward the share polled, or, while the size
+    /// isn't known, a short segment sweeps across it.
     sealed class ProgressWatch : MonoBehaviour
     {
-        LocText text;
+        LocText text, detail;
+        RectTransform fill;
         Action<string[]> ended;
-        float next;
+        float next, shown;
+        float? share;
         bool over;
 
-        internal void Init(LocText text, string[] first, Action<string[]> ended)
+        internal void Init(LocText text, LocText detail, RectTransform fill, string[] first, Action<string[]> ended)
         {
             this.text = text;
+            this.detail = detail;
+            this.fill = fill;
             this.ended = ended;
             Show(first);
         }
 
         void Update()
         {
+            Animate();
             if (over || Time.unscaledTime < next) return;
             next = Time.unscaledTime + 0.25f;
             Show(GitHubDialogs.Poll());
+        }
+
+        void Animate()
+        {
+            if (fill == null) return;
+            if (share is not { } target)
+            {
+                float at = Mathf.PingPong(Time.unscaledTime * 0.8f, 1f) * 0.75f;
+                fill.anchorMin = new Vector2(at, 0f);
+                fill.anchorMax = new Vector2(at + 0.25f, 1f);
+                shown = 0f;
+                return;
+            }
+            // Back at once (a new step), forward over about a poll.
+            shown = target < shown ? target : Mathf.MoveTowards(shown, target, Mathf.Max(target - shown, 0.02f) * Time.unscaledDeltaTime * 6f);
+            fill.anchorMin = Vector2.zero;
+            fill.anchorMax = new Vector2(shown, 1f);
         }
 
         void Show(string[] s)
         {
             if (over || s == null || s.Length < 7) return;
             text.text = GitHubDialogs.ProgressText(s);
+            var (line, part) = GitHubDialogs.ProgressDetail(s);
+            detail.text = line.Length > 0 ? line : "\u00A0";
+            share = part;
             if (s[0] == "done" || s[0] == "failed")
             {
                 over = true;

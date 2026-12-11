@@ -375,7 +375,8 @@ Each category lists what the merge has to handle:
 - **The hazard: equality.**
   - Today the engine compares records with `==`, which is reference equality.
   - Retyped to facades, every `x == null`, `x != null` and `a == b` would call Unity's
-    `op_Equality`, which treats destroyed objects as null and as equal to each other. The parent
+    `op_Equality`, which treats destroyed objects as null (but not as equal to each other: see
+    UnityProbe's `objequality`, `ObjectEqualityTests`). The parent
     walks (`for (var p = Parent; p != null; …)`) would stop at a destroyed parent and pay the
     handle read too.
   - The probe build found **105 such sites in 21 files**: CanvasSystem 34, Hierarchy 17,
@@ -383,9 +384,9 @@ Each category lists what the merge has to handle:
     rest 1–3 each.
   - All need `is null`, `is not null` or `ReferenceEquals`.
 - **The same hazard in collections:**
-  - Default comparers call the facade's `Equals`, under which two destroyed objects are equal.
-    Hash codes stay by reference, so a collision is rare, but when it happens one destroyed
-    entry can stand for another.
+  - Default comparers call the facade's `Equals`, under which a destroyed object equals null.
+    (This said two destroyed objects were equal to each other, which the engine did until
+    2026-12-10; Unity measured otherwise, UnityProbe's `objequality`.)
   - **11 hashed collections** would be keyed by merged types:
     - BehaviourManager's `pendingAddAt`, `members` and `pendingRemove`
       (`BehaviourManager.cs:102`–104);

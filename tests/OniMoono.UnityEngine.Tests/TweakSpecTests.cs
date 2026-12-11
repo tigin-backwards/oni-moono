@@ -278,6 +278,10 @@ namespace OniMoono.Tests
             ("github-update-damaged.yaml", "COPY DOWNLOAD LINK", s => Ui(s)("GITHUB_COPY_LINK")),
             ("github-update-damaged.yaml", "LINK COPIED", s => Ui(s)("GITHUB_LINK_COPIED")),
             ("github-update.yaml", "~Release page", s => Ui(s)("GITHUB_RELEASE_PAGE")),
+            ("github-update-progress.yaml", "UPDATE", s => Ui(s)("GITHUB_UPDATE")),
+            ("github-update-progress.yaml", "~Updating Moono to", s => Ui(s)("GITHUB_UPDATING")),
+            ("github-update-progress.yaml", "~MB of 3.", s => Downloading(s, "1.0", "3.1")),
+            ("github-update-progress.yaml", "~Downloading 1.", s => Downloading(s, "1.0", "3.1")),
             ("updated-badge.yaml", "Moo! Moono was updated", s => Ui(s)("UPDATED_HEADLINE")),
             ("updated-badge-zh.yaml", "哞！Moono 已更新", s => Ui(s)("UPDATED_HEADLINE")),
             ("updated-badge.yaml", "GOT IT", s => Ui(s)("UPDATED_GOT_IT")),
@@ -338,6 +342,10 @@ namespace OniMoono.Tests
             ("workshop-loader-errors-zh.yaml", "退出游戏", s => Loader(s, "CLOSE_GAME")),
             ("workshop-loader-errors-zh.yaml", "1. Moono 已安装，启动选项已复制。", s => "1. " + Loader(s, "INSTALLED")),
         ];
+
+        /// The GitHub update's progress line for megabytes `done` of `total`.
+        static string Downloading(Func<string, string> s, string done, string total) =>
+            string.Format(Ui(s)("GITHUB_PROGRESS"), string.Format(Ui(s)("GITHUB_MB"), done), string.Format(Ui(s)("GITHUB_MB"), total));
 
         /// The double-quoted YAML scalars of a spec, as YAML reads them, with where each starts.
         static IEnumerable<(string Value, int Index)> Scalars(string text)

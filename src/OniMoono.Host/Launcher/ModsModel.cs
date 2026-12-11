@@ -42,9 +42,6 @@ namespace OniMoono.Host.Launcher
         public bool Broken => Review is { } r && (r.Broken || r.NotLoading);
         /// onimaxxing hasn't reviewed the upload Steam has.
         public bool Unreviewed => !Local && (Review == null || !Review.Reviewed);
-        /// For a local mod: the Workshop mod onimaxxing's catalog knows by the same static ID
-        /// (mod.yaml's staticID), which a comparison of the files may match (Onimaxxing.CompareLocal).
-        public ModReview? Candidate;
         /// What the launcher knows of its versions (ModHistory), and a local mod's GitHub source.
         public InstalledMod? History;
         public ModSource? Source;
@@ -77,6 +74,9 @@ namespace OniMoono.Host.Launcher
         /// waits for them.
         public ModUpdates? Updates;
         GameModCopy? gameCopy;
+        /// The disk work on the mods (the game's copies, the sync, the records), off the window's
+        /// thread one job at a time.
+        readonly FileWork files = new();
         /// The adds (ModUpdates.Add) the list was read again for, once each.
         readonly HashSet<ModUpdate> addsRead = new();
         public bool PlayAfterUpdates;
@@ -148,7 +148,8 @@ namespace OniMoono.Host.Launcher
                     var (steam, subs, read, at) = start.Result;
                     Steam = steam;
                     if (steam.Started) subscribed = subs;
-                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath), m.C.Log), Staging, m.C.Log);
+                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath), m.C.Log), Staging, m.C.Log, files);
+                    if (steam.Started) ForgetMoonoItem(steam, subs);
                     // A change on the page meanwhile (a mod turned off): read again instead.
                     if (at == generation) Apply(read);
                     else Reload();
@@ -173,7 +174,7 @@ namespace OniMoono.Host.Launcher
             {
                 m.C.Log("launcher: a sample Workshop (ONI_LAUNCHER_SAMPLE_WORKSHOP)");
                 sampleSteam = new SampleWorkshop(sample.Split(',').Select(id => ulong.TryParse(id, out var n) ? n : 0));
-                Updates = new ModUpdates(sampleSteam, new SampleGameCopy(), Staging, m.C.Log);
+                Updates = new ModUpdates(sampleSteam, new SampleGameCopy(), Staging, m.C.Log, files);
                 Reload();
                 return;
             }
@@ -241,10 +242,6 @@ namespace OniMoono.Host.Launcher
             return null;
         }
 
-        /// The launcher's record of the mods it installed (OniMoono.Mods.ModRecords), read again
-        /// with the list.
-        Dictionary<ulong, OniMoono.Mods.ModRecord> records = new();
-
         /// The list read again, on the window's thread.
         public void Reload()
         {
@@ -275,6 +272,8 @@ namespace OniMoono.Host.Launcher
                 {
                     if (e.Status == 0) continue; // not installed
                     if (e.Platform == ModsFile.Steam && gone != null && ulong.TryParse(e.Id, out var goneId) && gone.Contains(goneId)) continue;
+                    // Moono's own Workshop item is no mod (WorkshopSync.IsMoonoItem).
+                    if (e.Platform == ModsFile.Steam && ulong.TryParse(e.Id, out var ownId) && WorkshopSync.IsMoonoItem(source?.Item(ownId), Path.Combine(GameSettings, "mods", "Steam", e.Id))) continue;
                     var row = new ModRow { Entry = e, Title = e.Title, On = e.OnFor(Dlc), History = history.GetValueOrDefault(InstalledMod.KeyOf(e)) };
                     if (e.Platform == ModsFile.Steam && ulong.TryParse(e.Id, out var id))
                     {
@@ -305,6 +304,7 @@ namespace OniMoono.Host.Launcher
                 foreach (var id in subs.Where(id => !listed.Contains(id)).Order())
                 {
                     var item = source?.Item(id);
+                    if (WorkshopSync.IsMoonoItem(item, Path.Combine(GameSettings, "mods", "Steam", id.ToString(CultureInfo.InvariantCulture)))) continue;
                     details.TryGetValue(id, out var d);
                     var title = d is { Title.Length: > 0 } ? d.Title : ModFolder.Title(item?.Folder) ?? id.ToString(CultureInfo.InvariantCulture);
                     var entry = new ModsFile.Entry(new System.Text.Json.Nodes.JsonObject(), ModsFile.Steam, id.ToString(CultureInfo.InvariantCulture), title, "", 1, 0);
@@ -335,34 +335,86 @@ namespace OniMoono.Host.Launcher
         /// Takes a read into the model (on the window's thread).
         void Apply(ListRead r)
         {
-            (records, File, Problem, rows) = (r.Records, r.File, r.Problem, r.Rows);
+            (File, Problem, rows) = (r.File, r.Problem, r.Rows);
             if (r.Stale.Count > 0) RewriteRecords(r.Stale);
             Match();
         }
 
         /// Records of uploads Steam and the game installed since the launcher's: written again from
-        /// Steam's current install (dropped when it can't be read).
+        /// Steam's current install (dropped when it can't be read), on FileWork's thread (a hash
+        /// of each copy).
         void RewriteRecords(List<(ulong Id, ulong File, uint Updated, string Source)> stale)
         {
             var path = OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath);
-            foreach (var (id, file, updated, source) in stale)
+            var log = m.C.Log;
+            files.Run(() =>
             {
+                var made = new Dictionary<ulong, OniMoono.Mods.ModRecord?>();
+                foreach (var (id, file, updated, source) in stale)
+                {
+                    try
+                    {
+                        made[id] = new OniMoono.Mods.ModRecord
+                        {
+                            Id = id, File = file, Updated = updated, Sha256 = OniMoono.Mods.ModRecords.ContentHash(source),
+                            Written = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
+                        };
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+                    {
+                        made[id] = null;
+                    }
+                    log($"launcher: Workshop {id}: updated by Steam and the game since the launcher's install; recorded as it is now");
+                }
                 try
                 {
-                    records[id] = new OniMoono.Mods.ModRecord
+                    lock (ModsFile.Gate)
                     {
-                        Id = id, File = file, Updated = updated, Sha256 = OniMoono.Mods.ModRecords.ContentHash(source),
-                        Written = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture),
-                    };
+                        var all = OniMoono.Mods.ModRecords.Read(path);
+                        foreach (var (id, r) in made)
+                            if (r != null) all[id] = r;
+                            else all.Remove(id);
+                        OniMoono.Mods.ModRecords.Write(path, all);
+                    }
                 }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"launcher: the mods' record not written: {e.Message}"); }
+                return true;
+            });
+        }
+
+        /// Moono's own Workshop item among the subscriptions (WorkshopSync.IsMoonoItem): what
+        /// earlier launchers recorded of it when they installed it as a mod (its record, its
+        /// history and the copies kept in oni-moono/mod-versions) dropped, on FileWork's thread.
+        /// Its entry in mods.json and the game's copy stay: they are the original game's, which
+        /// runs the item's loader mod from that copy (Moono's game leaves both alone too).
+        void ForgetMoonoItem(LauncherSteam steam, IReadOnlySet<ulong> subs)
+        {
+            var path = OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath);
+            var versions = new ModVersions(m.C.PersistentDataPath);
+            var items = subs.Select(id => steam.Item(id)).ToList();
+            var log = m.C.Log;
+            files.Run(() =>
+            {
+                foreach (var item in items)
                 {
-                    records.Remove(id);
+                    if (item.Folder is not { } f || !Directory.Exists(f) || !OniMoono.GameTweaks.MoonoItemMarker.IsMoonoItem(f)) continue;
+                    var key = "Steam/" + item.Id.ToString(CultureInfo.InvariantCulture);
+                    try
+                    {
+                        bool had = ModHistory.Drop(path, key);
+                        lock (ModsFile.Gate)
+                        {
+                            var all = OniMoono.Mods.ModRecords.Read(path);
+                            if (all.Remove(item.Id)) { OniMoono.Mods.ModRecords.Write(path, all); had = true; }
+                        }
+                        var kept = versions.FolderOf(key);
+                        if (Directory.Exists(kept)) { ModVersions.DeleteBestEffort(kept); had = true; }
+                        if (had) log($"launcher: Workshop {item.Id} is Moono's own item, not a mod: the launcher's record and kept copies of it dropped");
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"launcher: Workshop {item.Id} (Moono's own item): its record not dropped: {e.Message}"); }
                 }
-                m.C.Log($"launcher: Workshop {id}: updated by Steam and the game since the launcher's install; recorded as it is now");
-            }
-            try { OniMoono.Mods.ModRecords.Write(path, records); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { m.C.Log($"launcher: the mods' record not written: {e.Message}"); }
+                return true;
+            });
         }
 
         /// The list's order (the Mods page's sort control, kept in LauncherState).
@@ -507,28 +559,15 @@ namespace OniMoono.Host.Launcher
             }
         }
 
-        /// The Workshop mod onimaxxing's catalog knows by this static ID (Add mod's Compare files).
-        public ModReview? WorkshopReview(string staticId) => staticId.Length == 0 ? null : reviews.Values.FirstOrDefault(r => r.StaticId == staticId);
-
-        /// Each Workshop mod's review, and each local mod's candidate by static ID.
+        /// Each Workshop mod's review.
         void Match()
         {
-            var byStatic = new Dictionary<string, ModReview>(StringComparer.Ordinal);
-            foreach (var r in reviews.Values)
-                if (r.StaticId.Length > 0) byStatic.TryAdd(r.StaticId, r);
             foreach (var row in rows)
-            {
                 if (row.WorkshopId != 0)
                 {
                     reviews.TryGetValue(row.Entry.Id, out row.Review);
                     row.Author = AuthorOf(row);
                 }
-                else
-                {
-                    var staticId = row.Entry.StaticId.Length > 0 ? row.Entry.StaticId : ModFolder.StaticId(row.Folder) ?? "";
-                    row.Candidate = staticId.Length > 0 ? byStatic.GetValueOrDefault(staticId) : null;
-                }
-            }
         }
 
         // ----- Authors: onimaxxing's catalog (the mod's, else its owner's other mods'), else the
@@ -599,27 +638,6 @@ namespace OniMoono.Host.Launcher
             return true;
         }
 
-        readonly Dictionary<string, Task<(bool Same, string Why)>> comparisons = new();
-
-        /// A local mod's files against its candidate's reviewed upload: null before the player
-        /// asked (Compare), then the task.
-        public Task<(bool Same, string Why)>? Comparison(ModRow row) => comparisons.GetValueOrDefault(row.Entry.Key);
-
-        public void Compare(ModRow row)
-        {
-            if (row.Candidate is not { } c || row.Folder == null || comparisons.ContainsKey(row.Entry.Key)) return;
-            var folder = row.Folder;
-            m.C.Log($"launcher: comparing {row.Title} with onimaxxing's review of Workshop {c.Id}");
-            comparisons[row.Entry.Key] = Task.Run(async () =>
-            {
-                try { return await Onimaxxing.CompareLocal(c.Id, Onimaxxing.LoadedBuild, folder); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-                {
-                    return (false, LauncherText.T("COMPARE_UNREACHABLE"));
-                }
-            });
-        }
-
         /// Each frame: Steam's callbacks, onimaxxing's catalog once it came, and the updates'
         /// progress. True when something changed.
         public bool Tick()
@@ -661,6 +679,10 @@ namespace OniMoono.Host.Launcher
             {
                 sampleSteam?.Tick(Environment.TickCount64);
                 if (updates.Tick(Environment.TickCount64)) changed = true;
+                if (SyncEnded()) changed = true;
+                // (An add dropped while its copy was made: its copy and entry go as any
+                // unsubscribed mod's.)
+                if (updates.TakeDroppedEnded()) Sync("unsubscribed");
                 // New subscriptions: each added once Steam has it (Pending until then); the list
                 // read again when one is in mods.json.
                 bool listed = false;
@@ -721,10 +743,54 @@ namespace OniMoono.Host.Launcher
         {
             if (Steam is not { Started: true } s || subscribed == null || gameCopy == null || Updates is not { } updates || !Ready) return false;
             if (!SyncOn) return false;
+            // One pass at a time; asked again meanwhile: once more after it.
+            if (syncTask != null) { syncAgain ??= why; return false; }
             m.C.Log($"launcher: sync ({why})");
-            if (!WorkshopSync.Run(SyncOn, GameSettings, gameCopy, s, subscribed, details, id => updates.Of(id) is { Active: true } or { Phase: UpdatePhase.WaitingForGame }, m.C.Log)) return false;
-            Reload();
+            // What the pass needs of the window's state, taken now: Steam's items (Steam is the
+            // window thread's), the details, and the mods an update or add is busy with.
+            var subs = subscribed.ToHashSet();
+            var known = new Dictionary<ulong, WorkshopDetails>(details);
+            var items = new Dictionary<ulong, WorkshopItem>();
+            foreach (var id in subs.Concat(rows.Select(r => r.WorkshopId)).Where(id => id != 0)) items[id] = s.Item(id);
+            var busy = updates.All.Where(u => u.Active || u.Phase == UpdatePhase.WaitingForGame).Select(u => u.Id).ToHashSet();
+            bool on = SyncOn;
+            var copy = gameCopy;
+            var log = m.C.Log;
+            syncTask = files.Run(() => WorkshopSync.Run(on, GameSettings, copy, id => items.GetValueOrDefault(id), subs, known, busy.Contains, log));
+            SyncEnded();
             return true;
+        }
+
+        Task<bool>? syncTask;
+        string? syncAgain;
+
+        /// The sync's pass taken in once done: the list read again when mods.json changed.
+        bool SyncEnded()
+        {
+            if (syncTask is not { IsCompleted: true } t) return false;
+            syncTask = null;
+            if (t.IsCompletedSuccessfully && t.Result) Reload();
+            else if (!t.IsCompletedSuccessfully) m.C.Log($"launcher: sync failed: {t.Exception?.InnerException?.Message}");
+            if (syncAgain is { } again)
+            {
+                syncAgain = null;
+                Sync(again);
+            }
+            return true;
+        }
+
+        /// The launcher's disk work on the mods is queued or running (FileWork).
+        public bool FilesBusy => files.Busy;
+
+        /// Waits for the disk work queued so far (Play: the game starts after it), the sync's
+        /// passes taken in. (No update is started here: Play without updating leaves them.)
+        public void WaitForFiles()
+        {
+            do
+            {
+                files.Wait();
+                SyncEnded();
+            } while (syncTask != null);
         }
 
         /// New subscriptions being added (Steam downloading them): Play waits for them.
@@ -762,19 +828,23 @@ namespace OniMoono.Host.Launcher
         {
             if (File == null) return Problem;
             if (GameRunning()) return LauncherText.T("GAME_IS_RUNNING");
-            // Read again: what the game last wrote, with this one change.
-            var fresh = ModsFile.Read(File.Path, out var problem);
-            if (fresh == null) return problem;
-            var entry = fresh.Entries.FirstOrDefault(e => e.Key == row.Entry.Key);
-            if (entry == null) return LauncherText.T("MOD_GONE");
-            ModsFile.Set(entry, Dlc, on);
-            try
+            // Read again: what the game last wrote, with this one change. (Under the gate: a copy
+            // being made writes mods.json too.)
+            lock (ModsFile.Gate)
             {
-                fresh.Write();
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                return e.Message;
+                var fresh = ModsFile.Read(File.Path, out var problem);
+                if (fresh == null) return problem;
+                var entry = fresh.Entries.FirstOrDefault(e => e.Key == row.Entry.Key);
+                if (entry == null) return LauncherText.T("MOD_GONE");
+                ModsFile.Set(entry, Dlc, on);
+                try
+                {
+                    fresh.Write();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    return e.Message;
+                }
             }
             m.C.Log($"launcher: {row.Title} {(on ? "on" : "off")}{(Dlc.Length > 0 ? " (" + Dlc + ")" : "")}");
             Reload();
@@ -863,6 +933,8 @@ namespace OniMoono.Host.Launcher
 
         public void Dispose()
         {
+            // (A copy being made ends first: the process's end would cut it.)
+            files.Wait();
             // (Play during Steam's start: it ends first, then lets Steam go.)
             try { steamTask?.Wait(); }
             catch (AggregateException) { }
@@ -964,10 +1036,17 @@ namespace OniMoono.Host.Launcher
     }
 
     /// The sample Workshop's game copies: installed without touching a file.
+    /// ONI_LAUNCHER_SAMPLE_SLOW_INSTALL=MS: each install takes that long (as a large mod's copy),
+    /// for the check that the window keeps drawing meanwhile.
     internal sealed class SampleGameCopy : IGameCopy
     {
+        readonly int slow = int.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SAMPLE_SLOW_INSTALL"), out var ms) ? ms : 0;
         public bool GameRunning() => false;
-        public string? Install(ulong id, string source, uint updated, string? title = null) => null;
+        public string? Install(ulong id, string source, uint updated, string? title = null)
+        {
+            if (slow > 0) System.Threading.Thread.Sleep(slow);
+            return null;
+        }
         public string? Remove(ulong id) => null;
         public string? TurnOff(ulong id) => null;
         public string? Record(ulong id, ulong file, uint updated, string source) => null;

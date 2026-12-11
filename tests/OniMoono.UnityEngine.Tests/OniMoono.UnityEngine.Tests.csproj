@@ -113,6 +113,8 @@
     <Compile Include="../../src/OniMoono.Host/Launch/*.cs" Link="Host/Launch/%(Filename)%(Extension)" />
     <Compile Include="../../src/OniMoono.Host/Install/*.cs" Link="Host/Install/%(Filename)%(Extension)" />
     <Compile Include="../../src/OniMoono.GameTweaks/MoonoItemMarker.cs" Link="GameTweaks/MoonoItemMarker.cs" />
+    <!-- The GitHub updater dialog's sizes (GitHubUpdaterTests). -->
+    <Compile Include="../../src/OniMoono.GameTweaks/DownloadSize.cs" Link="GameTweaks/DownloadSize.cs" />
     <!-- The Workshop loader mod's install, without the game (LoaderTests). -->
     <Compile Include="../../src/MoonoLoader/ItemInstall.cs" Link="MoonoLoader/ItemInstall.cs" />
     <Compile Include="../../src/MoonoLoader/LoaderStrings.cs" Link="MoonoLoader/LoaderStrings.cs" />

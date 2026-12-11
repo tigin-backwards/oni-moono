@@ -17,9 +17,9 @@ namespace OniMoono.GameTweaks
     /// same index by comparing references and removes it with RemoveAt, as List.Remove does.
     /// Everything else runs as in the game, in the game's order: the onUnregister event (behind
     /// the game's check of onRegister), the list lookup (which makes a missing list), and
-    /// for a destroyed root the game's List.Remove (whose Equals then matches the first
-    /// destroyed root instead). With ONI_TWEAK_VERIFY=1 every index is checked against
-    /// List.IndexOf and the counts logged every 4,096 removals.
+    /// for a destroyed root the game's List.Remove (which finds the same root: Object.Equals
+    /// matches a destroyed object only to itself). With ONI_TWEAK_VERIFY=1 every
+    /// index is checked against List.IndexOf and the counts logged every 4,096 removals.
     ///
     /// Off for the session once another Harmony owner patches SaveManager.Unregister (checked at
     /// the first call, then every 4,096).
@@ -72,7 +72,7 @@ namespace OniMoono.GameTweaks
                 if (off = Foreign()) return true;
                 if (verify && calls > 1) global::Debug.Log($"{Name}: {Removals} removals, {Wrong} wrong");
             }
-            // A destroyed root (or none): the game's method, whose Equals differs from a reference test.
+            // A destroyed root (or none): the game's method, which `root == null` stands for.
             if (root == null) return true;
             if (onRegister(__instance) != null) onUnregister(__instance)(root);
             var list = listOf(__instance, root);

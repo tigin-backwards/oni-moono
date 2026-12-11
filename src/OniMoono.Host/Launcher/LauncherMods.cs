@@ -683,18 +683,12 @@ namespace OniMoono.Host.Launcher
             return y + 34;
         }
 
-        /// Security analysis: onimaxxing's review. A local mod's only when its files are those of
-        /// the Workshop upload onimaxxing reviewed, compared when the player asks.
+        /// Security analysis: onimaxxing's review of a Workshop mod. Local mods aren't analyzed.
         float Analysis(ModRow row, float x, float y, float w)
         {
             var t = g.T;
-            if (row.Local && row.Review == null && Mods.Comparison(row) is { IsCompletedSuccessfully: true } done && done.Result.Same) row.Review = row.Candidate;
-            // A GitHub mod: not reviewed; the same files as a reviewed Workshop upload stay a bonus.
-            if (row.Source != null && row.Review == null)
-            {
-                y = GitHubAnalysis(row, x, y, w);
-                return Mods.Reviews != false && row.Candidate is { } same ? CompareBlock(row, same, x, y, w) : y + 20;
-            }
+            // A GitHub mod: not reviewed.
+            if (row.Source != null && row.Review == null) return GitHubAnalysis(row, x, y, w) + 20;
             ui.SelectableText("sel:mods-analysis-heading", L("SECURITY"), x, y, Face.SemiBold, 15, t.Text);
             var (verdict, color) = Verdict(row);
             var (vw, _) = g.Measure(verdict, Face.Medium, 12);
@@ -708,38 +702,12 @@ namespace OniMoono.Host.Launcher
                     y += Math.Max(Math.Max(ui.SelectableText("sel:analysis:" + id, v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, kh), 18) + 6;
                 }
                 y += 4;
-            }
-            if (row.Review != null)
-            {
-                var id = row.Local ? row.Review.Id : row.Entry.Id;
-                if (row.Local) y += ui.SelectableText("sel:mods-analysis-same", L("SAME_FILES", row.Review.Title), x, y, Face.Regular, 13, t.Text2, w).H + 8;
-                if (ui.Link("analysis", x, y, L("FULL_ANALYSIS"), 13)) Sdl.Open(Onimaxxing.Page(id));
+                if (ui.Link("analysis", x, y, L("FULL_ANALYSIS"), 13)) Sdl.Open(Onimaxxing.Page(row.Entry.Id));
                 return y + 30;
             }
-            if (row.Local && Mods.Reviews != false && row.Candidate is { } c) return CompareBlock(row, c, x, y, w);
             string line = Mods.Reviews == false ? L("ONIMAXXING_UNREACHABLE") : row.Local ? L("NO_REVIEW_LOCAL") : L("NOT_ANALYZED");
             ui.SelectableText("sel:mods-analysis-none", line, x, y, Face.Regular, 13, t.Muted, w);
             return y + 30;
-        }
-
-        /// A local mod with a Workshop mod's static ID: Compare files, then what it found.
-        float CompareBlock(ModRow row, ModReview c, float x, float y, float w)
-        {
-            var t = g.T;
-            {
-                var comparison = Mods.Comparison(row);
-                if (comparison == null)
-                {
-                    y += ui.SelectableText("sel:mods-analysis-candidate", L("SAME_ID", c.Title),
-                        x, y, Face.Regular, 13, t.Text2, w).H + 10;
-                    if (ui.Button("compare", new Box(x, y, ui.Width(L("COMPARE"), 150, 13), 32), L("COMPARE"), Ui.ButtonKind.Tonal, size: 13)) Mods.Compare(row);
-                    return y + 44;
-                }
-                if (!comparison.IsCompleted) { ui.Animating = true; ui.SelectableText("sel:mods-analysis-comparing", L("COMPARING"), x, y, Face.Regular, 13, t.Muted); return y + 30; }
-                y += ui.SelectableText("sel:mods-analysis-not-reviewed", L("NOT_REVIEWED_WHY", comparison.Result.Why), x, y, Face.Regular, 13, t.Muted, w).H + 8;
-                if (ui.Link("analysis", x, y, L("ON_ONIMAXXING", c.Title), 13)) Sdl.Open(Onimaxxing.Page(c.Id));
-                return y + 30;
-            }
         }
 
         readonly Dictionary<string, float> panelHeights = new();

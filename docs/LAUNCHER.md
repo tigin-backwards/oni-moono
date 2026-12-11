@@ -70,6 +70,14 @@ page details (title, description, preview), and the updates ("Mod updates" below
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
 
+Moono's own Workshop item ([INSTALL-MODES.md](INSTALL-MODES.md)) is no mod: the launcher tells
+it by its `moono.json` marker in Steam's install (else in the game's copy), never by its ID, and
+leaves it out as the game does (`OwnWorkshopItem`). It isn't listed, checked for updates,
+added, copied or removed by the sync. Its `mods.json` entry and `mods/Steam/<id>` copy stay as
+they are: the original game runs the item's loader mod from that copy. What earlier launchers
+recorded of it (its record and history in `mods-installed.json`, its kept copies in
+`mod-versions`) is dropped. An item Steam hasn't downloaded yet can't be told until it has.
+
 - **Subscriptions:** the list is `mods.json`'s mods with Steam's subscribed items
   (GetSubscribedItems). An item subscribed but not in `mods.json` yet shows with its check box
   disabled, and while Steam downloads it its row shows the download's progress. With Update
@@ -216,6 +224,13 @@ knew. The log has each check's query count and time.
    would reinstall the mod at its start), none are kept and the log says why. A failed install
    leaves the old folder as it was.
 
+   The copy (hundreds of MB for some mods) is made off the window's thread, so the window and
+   the screen reader keep working; the row says Installing until it is done, and Play waits for
+   it. The launcher's disk work on mods (these copies, Steam's replaced file, the records, the
+   sync's reinstalls and removals) runs one job at a time, and every write of `mods.json` and
+   `mods-installed.json` reads, changes and writes the file under one lock. The game is checked
+   again just before the copy; started meanwhile, the row says Installs when the game closes.
+
 After each install the launcher records it in `oni-moono/mods-installed.json`, beside
 `settings.json`. The record holds the upload's file handle and time, and a SHA-256 of its content (each
 file's path and bytes, in order: the same for the zip and for it unpacked). The file is written
@@ -309,8 +324,7 @@ carried over; old code (`.dll`), content folders (`anim`, `strings`, `worldgen`â
 a mod's config files the same way. Only while the game isn't running.
 
 **Security analysis.** A GitHub mod's says Not reviewed: GitHub uploads are not reviewed by
-onimaxxing. When its DLLs are a reviewed Workshop upload's (same static ID, Compare files), the
-review shows, as for any local mod.
+onimaxxing.
 
 ## Kept versions and roll back
 
@@ -347,8 +361,7 @@ Add mod, beside Check for updates, opens a panel in the side panel's place:
 
 Before Install the panel shows the version, the game build it needs (an older game can't install
 it), where it goes (`mods/Local/<static ID, else the zip's folder>`) and its security analysis:
-Not reviewed for GitHub uploads; a file whose static ID is a Workshop mod's offers Compare
-files. Install writes the folder and a `mods.json` entry as the game's KMod.Local makes one
+Not reviewed. Install writes the folder and a `mods.json` entry as the game's KMod.Local makes one
 (`label.version`: Mono's hash of the folder's name), off: turn it on in the list. Only while
 the game isn't running. A folder that holds another mod is refused.
 
@@ -442,13 +455,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   Update, Update all, Check for updates, Update before Play, the Out of date filter, the
   Workshop page and the release notes are left out, except for local mods from GitHub, whose
   Check for updates and Update work without Steam.
-- **Security analysis.** onimaxxing's public catalog names each Workshop mod's static ID, but
-  not its files. A local mod whose `mod.yaml` static ID is a Workshop mod's offers Compare
-  files: the launcher then reads onimaxxing's review of that mod (its `index.json` and the
-  current upload's facts, the requests `scripts/mod-gate.py` makes, naming that one mod) and
-  compares the SHA-256 of the mod's DLLs (old versions in `archived_versions` aside) with the
-  DLLs the review lists. The same files show the review; others, or no such Workshop mod, say
-  "Not reviewed" plainly.
+- **Security analysis.** onimaxxing reviews Workshop uploads; local mods aren't analyzed.
 - **The sandbox.** It is set up without Steam's broker: the broker finds no `steam_api` (or no
   Steam), says so, and the game runs without Steam. Measured on Linux with a Steam copy and no
   Steam client, the closest stand-in (no Epic copy was at hand): the sandbox came up at

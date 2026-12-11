@@ -76,7 +76,7 @@ namespace OniMoono.Engine.Mecanim
         }
 
         // Animation.RemoveClip(clip): Unity's equality, as the facade's caller compares (a destroyed
-        // clip matches the states whose clip was destroyed).
+        // clip matches its own states and those whose clip is null).
 #pragma warning disable MOONO002
         public void RemoveClip(AnimationClip clip) => States.RemoveAll(s => s.clip == clip);
 #pragma warning restore MOONO002

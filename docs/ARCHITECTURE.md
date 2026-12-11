@@ -4588,6 +4588,19 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
   `App` separately, and an Epic player's restart started Epic's Oxygen Not Included without
   Moono (issue #181). An Epic copy was not at hand to read its `App.Restart`.
   `ONI_MOONO_OWN_RESTART=1` uses Moono's on a Steam copy too (`check-restart.sh`).
+- **A start with Epic's login code** (`-AUTH_TYPE=exchangecode`: Legendary's `--wrapper`) is not
+  started again (`RestartOnce.OneTimeEpicLogin`): the code works for one start, and a restart
+  with the same command line failed Epic's login (`AuthExchangeCodeNotFound`) and started the
+  game with every DLC off (#181). The game quits, and once its window has left the screen the
+  player is told to start it again (`StartText.EpicRestart`, through `PlayerLoop.QuitError`).
+  The buttons that restart say Close: `RestartOnce.SwapRestartLabels` gives the game's
+  `MOD_DIALOGS.RESTART.OK` (the mod dialogs', and Moono's update and Moono Tweaks dialogs'),
+  `TRANSLATIONS_SCREEN.RESTART` and `METRICS_OPTIONS_SCREEN.RESTART_BUTTON` the text of
+  `MOD_ERRORS.CLOSE` in the game's language, at install and after each
+  `Localization.OverloadStrings`; Moono Tweaks' apply button says `CLOSE_TO_APPLY`, and the GitHub update's ready dialog
+  `GITHUB_READY` (no "The game restarts now").
+  The game's Epic layer (Klei's, in the Epic build only) was not at hand to see whether it takes
+  another credential, such as EOS's `PersistentAuth`.
 - **Test.** `ONI_TEST_APP_RESTART=FRAME` calls the game's `App.Restart` at the first frame from
   FRAME with `App.instance`; the host clears it, so the restarted player plays on.
   The log's `restart:` line names what a restart starts and the recorded arguments.
