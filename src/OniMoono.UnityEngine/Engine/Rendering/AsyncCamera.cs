@@ -292,10 +292,10 @@ namespace OniMoono.Engine.Rendering
                     // A mod can replace one of the world's rendering passes. Never
                     // request expensive full-world geometry every frame in that case.
                     backgroundKey = key;
-                    EngineLog.Engine("async camera: full-world geometry unavailable; using captured views");
+                    EngineLog.Engine("smooth camera: full-world geometry unavailable; using captured views");
                 }
             }
-            catch (Exception e) { backgroundKey = key; EngineLog.Engine($"async camera: overview capture unavailable: {e.Message}"); }
+            catch (Exception e) { backgroundKey = key; EngineLog.Engine($"smooth camera: overview capture unavailable: {e.Message}"); }
             finally { CapturingAtlas = WhiteBackdrop = false; }
         }
 
@@ -314,7 +314,7 @@ namespace OniMoono.Engine.Rendering
         {
             if (!Supported) return;
             Supported = false;
-            EngineLog.Engine($"async camera: off ({why})");
+            EngineLog.Engine($"smooth camera: off ({why})");
         }
         public static volatile bool Supported;
         public static bool Open => Supported && inColony;

@@ -2438,15 +2438,15 @@ msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
 msgid "Not a web address: downloads go to GitHub directly."
 msgstr "Это не веб-адрес: загрузки идут напрямую с GitHub."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
-msgid "Async camera"
-msgstr "Асинхронная камера"
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.TITLE"
+msgid "Smooth camera"
+msgstr "Плавная камера"
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
 msgid "Pan and zoom between game frames."
 msgstr "Перемещайте камеру и меняйте масштаб между кадрами игры."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr "На macOS используется Metal, а на Linux и Windows — Vulkan. В Windows включите вывод через Direct3D. Вступает в силу после перезапуска."
 
@@ -2454,7 +2454,7 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"
 msgstr "НЕ С ЭТИМ РЕНДЕРЕРОМ"
 
-msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SMOOTH_CAMERA_RENDERER_TIP"
 msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
 msgstr "Нужен Vulkan в Linux и Windows (в Windows с выводом через Direct3D) или Metal в macOS."
 

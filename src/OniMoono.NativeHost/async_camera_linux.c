@@ -1,4 +1,4 @@
-/* The Linux async camera's display thread (docs/tweaks/async-camera.md): async-camera.cpp's, the
+/* The Linux async camera's display thread (docs/tweaks/smooth-camera.md): async-camera.cpp's, the
  * Windows one's, on Vulkan. It never enters .NET: the game's managed threads can all be
  * suspended (a blocking collection, a long frame, an autosave) and the view keeps moving.
  *

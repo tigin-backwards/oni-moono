@@ -62,15 +62,15 @@ class FrameSplitTests(unittest.TestCase):
         with open(path, 'w') as f:
             f.write(MAIN.format(u=5.0))
             f.write(
-                '[engine] async camera: motion, last 5.0 s: moving 2.00 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, '
+                '[engine] smooth camera: motion, last 5.0 s: moving 2.00 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, '
                 'p99 33.3 ms, longest 50.0 ms, snaps 10, snap mean 1.0 px, snap max 4.0 px\n'
             )
             f.write(
-                '[engine] async camera: motion burst: moving 0.50 s, refreshes 30, missed 3, coverage 90.0 %, interval mean 18.3 ms, '
+                '[engine] smooth camera: motion burst: moving 0.50 s, refreshes 30, missed 3, coverage 90.0 %, interval mean 18.3 ms, '
                 'p99 33.3 ms, longest 66.7 ms, snaps 2, snap mean 0.5 px, snap max 1.0 px\n'
             )
             f.write(
-                '[engine] async camera: motion, last 5.0 s: moving 1.00 s, refreshes 60, missed 0, coverage 100.0 %, interval mean 16.7 ms, '
+                '[engine] smooth camera: motion, last 5.0 s: moving 1.00 s, refreshes 60, missed 0, coverage 100.0 %, interval mean 16.7 ms, '
                 'p99 16.8 ms, longest 17.0 ms, snaps 10, snap mean 3.0 px, snap max 9.0 px\n'
             )
         parsed = fs.parse(path)

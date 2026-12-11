@@ -2437,15 +2437,15 @@ msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
 msgid "Not a web address: downloads go to GitHub directly."
 msgstr "Không phải địa chỉ web: bản tải xuống lấy trực tiếp từ GitHub."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
-msgid "Async camera"
-msgstr "Camera bất đồng bộ"
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.TITLE"
+msgid "Smooth camera"
+msgstr "Camera mượt"
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
 msgid "Pan and zoom between game frames."
 msgstr "Di chuyển và thu phóng giữa các khung hình của trò chơi."
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr "Dùng Metal trên macOS và Vulkan trên Linux và Windows. Trên Windows, hãy bật đầu ra Direct3D. Có hiệu lực từ lần khởi động tiếp theo."
 
@@ -2453,7 +2453,7 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"
 msgstr "KHÔNG DÙNG ĐƯỢC VỚI TRÌNH KẾT XUẤT NÀY"
 
-msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SMOOTH_CAMERA_RENDERER_TIP"
 msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
 msgstr "Cần Vulkan trên Linux và Windows (trên Windows cần hiển thị qua Direct3D), hoặc Metal trên macOS."
 

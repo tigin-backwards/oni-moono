@@ -12,7 +12,7 @@ namespace OniMoono.Desktop.Vulkan
     /// Linux: the async camera's display thread (src/OniMoono.NativeHost/async_camera_linux.c,
     /// in Moono's own OniMoono executable): a Vulkan device of its own on the game's GPU, which
     /// owns the window's swapchain while it runs and shows every picture, moved between game
-    /// frames even while the game's managed threads are suspended (docs/tweaks/async-camera.md).
+    /// frames even while the game's managed threads are suspended (docs/tweaks/smooth-camera.md).
     ///
     /// Each game frame the presenter copies the frame's layers into the handover image (made by
     /// the native side, imported here by opaque descriptor, as VkRemoteTarget imports the
@@ -104,7 +104,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The sandbox's launcher (SandboxPresentServer): the display thread on the launcher's own
-        /// window, surface and instance, for the game's frames (docs/tweaks/async-camera.md, "In
+        /// window, surface and instance, for the game's frames (docs/tweaks/smooth-camera.md, "In
         /// the sandbox"). The game reaches it through RemotePresent; it never runs .NET code.
         internal static class InLauncher
         {
@@ -186,7 +186,7 @@ namespace OniMoono.Desktop.Vulkan
         public static VkNativeCamera Start(VkContext vk, VkSurfaceKHR surface, ulong x11Window, int width, int height, out string why)
         {
             // ONI_ASYNC_CAMERA_THREAD: 0 keeps the presenter's camera, 1 starts the thread on a
-            // software device too (docs/tweaks/async-camera.md, "Tests").
+            // software device too (docs/tweaks/smooth-camera.md, "Tests").
             string forced = Environment.GetEnvironmentVariable("ONI_ASYNC_CAMERA_THREAD");
             if (forced == "0") { why = "ONI_ASYNC_CAMERA_THREAD=0"; return null; }
             // On llvmpipe the layers the game renders for the thread (the clean world, the HUD,
@@ -198,7 +198,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 if (!Gl.RemotePresent.Presenter.CameraStart(Math.Max(1, width), Math.Max(1, height), out why)) { why = $"the launcher's: {why}"; return null; }
                 AsyncCamera.NativeView = Gl.RemotePresent.CameraView;
-                EngineLog.Engine("async camera: the launcher's native display thread shows the map");
+                EngineLog.Engine("smooth camera: the launcher's native display thread shows the map");
                 return new VkNativeCamera(vk) { remote = true };
             }
             if (Resolve(out why) is not { } a) return null;
@@ -212,7 +212,7 @@ namespace OniMoono.Desktop.Vulkan
             if (h == 0) { why = Marshal.PtrToStringUTF8((nint)a.Why()); return null; }
             var camera = new VkNativeCamera(vk) { handle = h };
             AsyncCamera.NativeView = Read;
-            EngineLog.Engine($"async camera: native display thread (a Vulkan device of its own; pointer {(a.Pointer(h) != 0 ? "from X11" : "from game frames only")}; " +
+            EngineLog.Engine($"smooth camera: native display thread (a Vulkan device of its own; pointer {(a.Pointer(h) != 0 ? "from X11" : "from game frames only")}; " +
                 $"refreshes {(a.DisplayTimed(h) != 0 ? "from VK_GOOGLE_display_timing" : "from present times")})");
             return camera;
         }
@@ -324,7 +324,7 @@ namespace OniMoono.Desktop.Vulkan
             if (seconds < 5) return;
             reported = now;
             if (!Counts(out var s, out var m)) return;
-            EngineLog.Engine($"async camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
+            EngineLog.Engine($"smooth camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
                 $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
             CameraMotion.Log(m, seconds);
         }

@@ -2,9 +2,9 @@
 """Where a frame's time goes, from a player's frame stats lines (`--frame-stats`, docs/PERFORMANCE.md
 "Frame stats in a player's log"): the main thread's phases, the device thread's parts and its
 waits, the GPU's time and the main thread's waits, each the median over the run's windows, to set
-renderers side by side (docs/research/macos-metal.md §15). With the async camera's native display
-thread, a second table: its smoothness while the camera moves (the `async camera: motion` lines,
-docs/tweaks/async-camera.md), summed over the run.
+renderers side by side (docs/research/macos-metal.md §15). With the smooth camera's native display
+thread, a second table: its smoothness while the camera moves (the `smooth camera: motion` lines,
+docs/tweaks/smooth-camera.md), summed over the run.
 
     frame-split.py [--skip N] [--json OUT] [--label NAME] LOG...
 
@@ -79,8 +79,8 @@ def parse(path):
                     m = re.search(r'frame-latency wait (\d+(?:\.\d+)?)', rest)
                     if m:
                         add('device', {'frame-latency wait': float(m.group(1))})
-            elif t.startswith('async camera: motion, last ') or t.startswith('async camera: motion burst: '):
-                # `async camera: motion, last 5.0 s: moving 1.82 s, refreshes 108, ...`
+            elif t.startswith('smooth camera: motion, last ') or t.startswith('smooth camera: motion burst: '):
+                # `smooth camera: motion, last 5.0 s: moving 1.82 s, refreshes 108, ...`
                 values = pairs(t.split(': ', 2)[2])
                 out.setdefault('camera bursts' if 'burst' in t.split(': ', 2)[1] else 'camera windows', []).append(values)
             elif t.startswith('main thread waits (ms/frame over'):
@@ -154,7 +154,7 @@ def table(columns, labels):
 
 
 def camera(parsed):
-    """The async camera's motion over a run: windows summed (coverage of all their refreshes,
+    """The smooth camera's motion over a run: windows summed (coverage of all their refreshes,
     intervals' mean weighted by time moving, the worst p99 and longest), and its bursts' count
     and worst coverage. None without motion lines."""
     windows, bursts = parsed.get('camera windows', []), parsed.get('camera bursts', [])
@@ -183,7 +183,7 @@ def camera(parsed):
 def camera_table(columns, labels):
     rows = [k for c in columns if c for k in c]
     rows = list(dict.fromkeys(rows))
-    lines = ['| async camera, moving | ' + ' | '.join(labels) + ' |', '|---|' + '---|' * len(labels)]
+    lines = ['| smooth camera, moving | ' + ' | '.join(labels) + ' |', '|---|' + '---|' * len(labels)]
     for name in rows:
         cells = []
         for c in columns:

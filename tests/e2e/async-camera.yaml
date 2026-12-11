@@ -1,4 +1,4 @@
-# The async camera (docs/tweaks/async-camera.md) with real input: wheel zoom, a held-key pan, a
+# The smooth camera (docs/tweaks/smooth-camera.md) with real input: wheel zoom, a held-key pan, a
 # right-button drag, clicks on a building after the camera moved and while it moves, a building
 # placed after a pan, an overlay switched on and off, a save with its colony preview, and screen
 # captures (OniMcp's frame and the game's 1x debug screenshot) with the HUD in them. Ours only, on

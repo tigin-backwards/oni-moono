@@ -1,4 +1,4 @@
-# Recording only (not a test): fast pans and zooms in a mid-game colony for the async camera's
+# Recording only (not a test): fast pans and zooms in a mid-game colony for the smooth camera's
 # side-by-side video. Flights (SetTargetPos) are the camera's own flight path; key pans, wheel
 # zooms and right drags go through E2eDriver's synthetic input.
 from: 2minnow

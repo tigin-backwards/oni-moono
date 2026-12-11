@@ -68,10 +68,10 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var instance = camera_start(window, device, chain, sizeof(Frame), sizeof(View), latencyWaitable);
                 if (instance != IntPtr.Zero) { AsyncCamera.NativeView = Read; return instance; }
-                EngineLog.Engine("async camera: native presentation unavailable on this swap chain");
+                EngineLog.Engine("smooth camera: native presentation unavailable on this swap chain");
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
-            { EngineLog.Engine($"async camera: native presentation unavailable: {e.Message}"); }
+            { EngineLog.Engine($"smooth camera: native presentation unavailable: {e.Message}"); }
             unavailable = true;
             return IntPtr.Zero;
         }
@@ -83,12 +83,12 @@ namespace OniMoono.Desktop.Vulkan
             try
             {
                 var instance = camera_start(window, device, chain, sizeof(Frame), sizeof(View), latencyWaitable);
-                if (instance == IntPtr.Zero) log("sandbox: the async camera's display thread is unavailable on this swap chain");
+                if (instance == IntPtr.Zero) log("sandbox: the smooth camera's display thread is unavailable on this swap chain");
                 return instance;
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
             {
-                log($"sandbox: the async camera's display thread is unavailable: {e.Message}");
+                log($"sandbox: the smooth camera's display thread is unavailable: {e.Message}");
                 return IntPtr.Zero;
             }
         }

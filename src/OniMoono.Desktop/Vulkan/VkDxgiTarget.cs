@@ -349,12 +349,12 @@ namespace OniMoono.Desktop.Vulkan
                     {
                         remoteCamera = true;
                         AsyncCamera.NativeView = RemotePresent.CameraView;
-                        EngineLog.Engine("async camera: the launcher's native display thread shows the map");
+                        EngineLog.Engine("smooth camera: the launcher's native display thread shows the map");
                     }
                     else
                     {
                         remoteCameraRefused = true;
-                        EngineLog.Engine($"async camera: the launcher has no native display thread ({why}); the game's presenter moves the map");
+                        EngineLog.Engine($"smooth camera: the launcher has no native display thread ({why}); the game's presenter moves the map");
                     }
                 }
                 if (NativeMap)
@@ -413,7 +413,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (result == Dxgi.WaitTimedOut)
                 {
                     var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true, (nint)MutexTimeoutMilliseconds * 1_000_000);
-                    if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (async camera snapshot)");
+                    if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
                     result = RemotePresent.Presenter.CameraHandOver(in mapFrame, ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, out why);
                 }
                 if (result == Dxgi.S_OK)
@@ -468,7 +468,7 @@ namespace OniMoono.Desktop.Vulkan
             if (seconds < 5) return;
             cameraReported = now;
             if (!Stats(out var s, out var motion)) return;
-            EngineLog.Engine($"async camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
+            EngineLog.Engine($"smooth camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
                 $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
             CameraMotion.Log(motion, seconds);
         }
@@ -491,7 +491,7 @@ namespace OniMoono.Desktop.Vulkan
             // Leave the D3D context free to display the last frame while Vulkan is busy.
             var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true,
                 (nint)MutexTimeoutMilliseconds * 1_000_000);
-            if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (async camera snapshot)");
+            if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
             return NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex,
                 ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, in frame);
         }

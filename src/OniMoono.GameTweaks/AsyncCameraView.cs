@@ -41,7 +41,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Mirrors, "System.Void Game::LateUpdate()", "bdbe1dabc919677f linux-766087 win-766087 linux-766861 win-766861", "ddef0e828352db67 linux-763612 win-763612")]
     public static class AsyncCameraView
     {
-        public const string Name = "async-camera";
+        public const string Name = "smooth-camera";
         static System.Action<bool> nativeProjection;
 
         static System.Action<float, float> constrained;

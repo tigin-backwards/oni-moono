@@ -1,7 +1,7 @@
-# The async camera
+# The smooth camera
 
-How the async camera ([TWEAKS.md](../TWEAKS.md#async-camera)) moves the view between game
-frames. It is an option, not a tweak: off by default, `--async-camera on|off` or the Async camera
+How the smooth camera ([TWEAKS.md](../TWEAKS.md#smooth-camera)) moves the view between game
+frames. It is an option, not a tweak: off by default, `--async-camera on|off` or the Smooth camera
 row under Graphics.
 
 ## What it does
@@ -21,7 +21,7 @@ view is where that frame puts the camera, so a new frame changes nothing on scre
 input and the frame time stayed the same. A key pressed or let go, a wheel detent or a new
 flight shows from the frame that sees it; a frame that comes earlier or later than the last ones
 moves the view by the difference (a tenth of a frame's step for a frame 15% late). Held keys pan
-by the clock: ONI pans at most ten 60 Hz steps a frame, and the async camera adds the rest of a
+by the clock: ONI pans at most ten 60 Hz steps a frame, and the smooth camera adds the rest of a
 longer frame in the game, so the rule adds it in each step too. The rule is
 `CameraTrajectory` in `AsyncCamera.cs` and `async_camera_law.h` for the display threads.
 
@@ -50,7 +50,7 @@ shows the terrain under it.
   while the camera is drawn. The pointer and drag between game frames come from the X server
   (XWayland under Wayland compositors); on GLFW's Wayland backend the view follows the last
   game frame's grip. Without the display thread (on a software device such as llvmpipe, a device without `VK_KHR_external_memory_fd`, or the SDK's apphost in a debug run)
-  the presenter thread moves the view, as before (`Player.log`: `async camera: no native display
+  the presenter thread moves the view, as before (`Player.log`: `smooth camera: no native display
   thread (…)`). On llvmpipe the layers the game renders for the thread and its passes take the
   game's cores: a test lane's frames took 350 ms in place of 160.
 - Windows: Vulkan with Present through Direct3D on. `OniMoonoAsyncCamera.dll` (beside the
@@ -123,7 +123,7 @@ the trajectory, the frame handed over and the pass's constants are the same
 ### Smoothness while moving
 
 With `--frame-stats`, each display thread logs every 5 s its pictures
-(`async camera: native display, …`) and, when the camera moved, how smooth that was, counting
+(`smooth camera: native display, …`) and, when the camera moved, how smooth that was, counting
 only pictures shown during motion (`async_camera_metrics.h`):
 
 - `coverage`: the share of display refreshes during motion that got a new moved picture;
@@ -136,11 +136,11 @@ only pictures shown during motion (`async_camera_metrics.h`):
   from each event to the first moved picture after it; `stalled steers` are those that came
   while the game had sent no frame for 100 ms (a collection, a slow frame).
 
-One `async camera: motion burst: …` line follows for each motion that ended (four refreshes
+One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
 without a moved picture). `scripts/frame-split.py` sums them into a table per log.
 
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
-and the option does nothing (`Player.log`: `async camera: off (…)`).
+and the option does nothing (`Player.log`: `smooth camera: off (…)`).
 
 ## What stays as in the game
 
@@ -156,7 +156,7 @@ and the option does nothing (`Player.log`: `async camera: off (…)`).
 
 ## Mods
 
-The async camera patches `CameraController.Update`, `ConstrainToWorld` and `OnKeyUp`,
+The smooth camera patches `CameraController.Update`, `ConstrainToWorld` and `OnKeyUp`,
 `KInputController.Bind` (a postfix that notes changed bindings),
 `PlayerController.UpdateDrag`, `KAnimBatch.Register`, `LightBufferCompositor.OnRenderImage`,
 `PropertyTextures.GetVisibleCellRange`, `Grid.GetVisibleExtents` and `SimDebugView.UpdateData`,
@@ -168,12 +168,12 @@ nothing).
 
 Between game frames the camera keeps to the limits `ConstrainToWorld` has that frame: the active
 world's bounds, or, when another mod patches the method, the limits measured by running the patched
-method on the camera pushed past each edge (position restored, the async camera's own hooks out of
+method on the camera pushed past each edge (position restored, the smooth camera's own hooks out of
 the way). A clamp a mod skips has none (Bigger Camera Zoom Out, FreeCamera); a probe that throws
-turns the async camera off. When another mod patches one of the others (any
+turns the smooth camera off. When another mod patches one of the others (any
 patch on the camera's input methods, a prefix, transpiler or finalizer on the rest), the async
 camera turns itself off for the session, with
-one `async camera: off (MOD patches Type.Method)` line, and the Tweaks screen lists the overlap on
+one `smooth camera: off (MOD patches Type.Method)` line, and the Tweaks screen lists the overlap on
 its row. Its rewrites never throw when a mod's transpiler ran first: the method is left as it is.
 
 ## Tests

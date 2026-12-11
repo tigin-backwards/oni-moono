@@ -58,9 +58,9 @@ namespace OniMoono.Desktop.Vulkan
             bool moved = m.Window.Refreshes > 0;
             var lines = new string[(moved ? 1 : 0) + bursts + (m.DroppedBursts > 0 ? 1 : 0)];
             int n = 0;
-            if (moved) lines[n++] = $"async camera: motion, last {seconds:0.0} s: {Describe(m.Window)}";
-            for (int i = 0; i < bursts; i++) lines[n++] = $"async camera: motion burst: {Describe(m.Burst[i])}";
-            if (m.DroppedBursts > 0) lines[n] = $"async camera: motion, {m.DroppedBursts} more bursts not listed";
+            if (moved) lines[n++] = $"smooth camera: motion, last {seconds:0.0} s: {Describe(m.Window)}";
+            for (int i = 0; i < bursts; i++) lines[n++] = $"smooth camera: motion burst: {Describe(m.Burst[i])}";
+            if (m.DroppedBursts > 0) lines[n] = $"smooth camera: motion, {m.DroppedBursts} more bursts not listed";
             return lines;
         }
 

@@ -80,7 +80,7 @@ namespace OniMoono.Host
         /// --sandbox-present-game: in the sandbox the game presents its pictures itself, not the
         /// launcher (Sandbox/SandboxPresent; for diagnosis, docs/SANDBOX.md).
         public bool SandboxPresentGame;
-        /// --async-camera [on|off]: the async camera (docs/tweaks/async-camera.md); null when not given.
+        /// --async-camera [on|off]: the async camera (docs/tweaks/smooth-camera.md); null when not given.
         public bool? AsyncCamera;
         /// --splash moo|none: the player's own loading splash (Gassy Moos falling while it loads),
         /// over the Moono Tweaks settings; null when not given (then the effective value).

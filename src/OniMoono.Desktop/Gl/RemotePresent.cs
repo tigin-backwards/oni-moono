@@ -59,7 +59,7 @@ namespace OniMoono.Desktop.Gl
         /// unknown); `lastWait`: the launcher's wait after the present.
         bool Show(int width, int height, int interval, out long period, out long lastWait, out string failure);
 
-        /// The async camera's display thread in the launcher (docs/tweaks/async-camera.md, "In
+        /// The async camera's display thread in the launcher (docs/tweaks/smooth-camera.md, "In
         /// the sandbox"): started on the launcher's window and presentation for the map, after
         /// which the texture carries the frame's layers (twice as wide, three times as tall and
         /// the history rows) and HandOver replaces Show. False, with the reason, when the launcher

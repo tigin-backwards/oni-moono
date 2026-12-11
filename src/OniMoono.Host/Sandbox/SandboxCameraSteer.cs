@@ -8,7 +8,7 @@ namespace OniMoono.Host.Sandbox
 {
     /// The sandbox's launcher moves the view on a pan key or a wheel turn itself, from the moment
     /// its window gets the event, while the game may be stopped by a collection
-    /// (docs/tweaks/async-camera.md, "In the sandbox"). The key still goes to the game; each frame
+    /// (docs/tweaks/smooth-camera.md, "In the sandbox"). The key still goes to the game; each frame
     /// says which of the launcher's events it took (Frame.InputSequence), and the launcher applies
     /// the later ones to the frame's trajectory by ONI's camera rule (CameraTrajectory) from each
     /// event's time, so the next frame lands where the launcher is.

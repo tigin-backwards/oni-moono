@@ -777,7 +777,7 @@ namespace OniMoono.Host.Sandbox
                         Steam.UnixDescriptors.Send(socket, fd);
                         break;
                     }
-                    // The async camera's display thread (docs/tweaks/async-camera.md, "In the
+                    // The async camera's display thread (docs/tweaks/smooth-camera.md, "In the
                     // sandbox"): start it on the window, at the picture size.
                     case 6:
                     {
@@ -934,7 +934,7 @@ namespace OniMoono.Host.Sandbox
                 if (camera == IntPtr.Zero) { vulkan.TakeSurface(); return why; }
                 (cameraWidth, cameraHeight) = (w, h);
                 cameraTextureWidth = cameraTextureHeight = 0;
-                log($"sandbox: the async camera's display thread shows the map ({w}x{h})");
+                log($"sandbox: the smooth camera's display thread shows the map ({w}x{h})");
                 return null;
             }
             if (!OperatingSystem.IsWindows()) return "no display thread on this system";
@@ -943,7 +943,7 @@ namespace OniMoono.Host.Sandbox
             camera = OniMoono.Desktop.Vulkan.NativeAsyncCamera.StartIn(window.Hwnd, chain.Device, chain.SwapChain, chain.LatencyWaitable, log);
             if (camera == IntPtr.Zero) return "the display thread could not start";
             (cameraWidth, cameraHeight) = (w, h);
-            log($"sandbox: the async camera's display thread shows the map ({w}x{h})");
+            log($"sandbox: the smooth camera's display thread shows the map ({w}x{h})");
             return null;
         }
 

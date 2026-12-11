@@ -5,7 +5,7 @@ using OniMoono.Desktop.Vulkan;
 namespace OniMoono.Host.Sandbox
 {
     /// The sandbox's launcher, before its async camera display thread takes a frame the game sent
-    /// (SandboxPresentServer, op 7; docs/tweaks/async-camera.md, "In the sandbox").
+    /// (SandboxPresentServer, op 7; docs/tweaks/smooth-camera.md, "In the sandbox").
     internal static class SandboxCameraFrame
     {
         /// What would make the game's frame unsafe or meaningless for the display thread: sizes

@@ -66,7 +66,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (layers == null) return pool[i] = new();
                 if (CanWrite(layers)) return layers;
             }
-            throw new InvalidOperationException("No free async camera guard for the current back buffer");
+            throw new InvalidOperationException("No free smooth camera guard for the current back buffer");
 
             bool CanWrite(VkGuardLayers layers)
             {
@@ -307,7 +307,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var previous = b.Composed;
                 b.Composed = VkImageResource.Create(vk, b.Color.Format, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
-                    VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: "async camera capture", kind: "presenter");
+                    VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: "smooth camera capture", kind: "presenter");
                 if (previous != null) frames.Retire(() => previous.Destroy(vk));
             }
             var c = b.Composed;
@@ -350,7 +350,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var previous = b.MapPointer;
                 b.MapPointer = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
-                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "async camera pointer", kind: "presenter");
+                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "smooth camera pointer", kind: "presenter");
                 if (previous != null) frames.Retire(() => previous.Destroy(vk));
             }
             b.MapPointer.ForTransferWrite(cb);
@@ -401,7 +401,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var previous = b.MapHud;
                 b.MapHud = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, b.Width, b.Height, 1, 1, 1,
-                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "async camera HUD", kind: "presenter");
+                    VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit, name: "smooth camera HUD", kind: "presenter");
                 if (previous != null) frames.Retire(() => previous.Destroy(vk));
             }
             b.MapHud.ForTransferWrite(cb);
@@ -1020,7 +1020,7 @@ namespace OniMoono.Desktop.Vulkan
                 {
                     nativeCameraOff = true;
                     outOfDate = true;
-                    EngineLog.Engine($"async camera: no native display thread ({why}); the presenter draws the camera between frames");
+                    EngineLog.Engine($"smooth camera: no native display thread ({why}); the presenter draws the camera between frames");
                     return false;
                 }
             }
@@ -1069,7 +1069,7 @@ namespace OniMoono.Desktop.Vulkan
             if (why != null)
             {
                 nativeCameraOff = true;
-                EngineLog.Engine($"async camera: the native display thread stopped ({why}); the presenter draws the camera between frames");
+                EngineLog.Engine($"smooth camera: the native display thread stopped ({why}); the presenter draws the camera between frames");
             }
             return false;
         }

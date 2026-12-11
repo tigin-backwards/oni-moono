@@ -100,13 +100,13 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION"
 msgid "LAUNCH OPTION"
 msgstr ""
 
-#. Beside the Async camera row while the running renderer can't show it (one line)
+#. Beside the Smooth camera row while the running renderer can't show it (one line)
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"
 msgstr ""
 
-#. The Async camera row's tooltip, first line, while the running renderer can't show it
-msgctxt "STRINGS.MOONO.TWEAKS.UI.ASYNC_CAMERA_RENDERER_TIP"
+#. The Smooth camera row's tooltip, first line, while the running renderer can't show it
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SMOOTH_CAMERA_RENDERER_TIP"
 msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
 msgstr ""
 
@@ -570,18 +570,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DXGI.DETAIL"
 msgid "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux."
 msgstr ""
 
-#. Row title (async-camera)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.TITLE"
-msgid "Async camera"
+#. Row title (smooth-camera)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.TITLE"
+msgid "Smooth camera"
 msgstr ""
 
-#. The line under the title (async-camera)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.EFFECT"
+#. The line under the title (smooth-camera)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
 msgid "Pan and zoom between game frames."
 msgstr ""
 
-#. Tooltip: how it works (async-camera)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.ASYNC_CAMERA.DETAIL"
+#. Tooltip: how it works (smooth-camera)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
 msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr ""
 
@@ -1985,12 +1985,12 @@ msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_NEEDS_IT"
 msgid "The sandbox needs it"
 msgstr ""
 
-#. Beside the Async camera row's switch while the Renderer row is OpenGL or Direct3D 11
+#. Beside the Smooth camera row's switch while the Renderer row is OpenGL or Direct3D 11
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
 msgid "Needs Vulkan"
 msgstr ""
 
-#. Beside the Async camera row's switch on Windows while Present through Direct3D on Windows is off
+#. Beside the Smooth camera row's switch on Windows while Present through Direct3D on Windows is off
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
 msgid "Needs Direct3D presentation"
 msgstr ""

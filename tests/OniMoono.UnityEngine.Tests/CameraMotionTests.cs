@@ -43,9 +43,9 @@ namespace OniMoono.Tests
             report.Burst[1] = Summary(60, 0);
             var lines = CameraMotion.Lines(report, 5);
             Assert.Equal(3, lines.Length);
-            Assert.Equal("async camera: motion, last 5.0 s: moving 1.25 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, " +
+            Assert.Equal("smooth camera: motion, last 5.0 s: moving 1.25 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, " +
                 "p99 33.3 ms, longest 50.0 ms, snaps 3, snap mean 1.5 px, snap max 4.0 px", lines[0]);
-            Assert.StartsWith("async camera: motion burst: moving 1.25 s, refreshes 30, missed 3, coverage 90.0 %", lines[1]);
+            Assert.StartsWith("smooth camera: motion burst: moving 1.25 s, refreshes 30, missed 3, coverage 90.0 %", lines[1]);
         }
 
         [Fact]
@@ -55,7 +55,7 @@ namespace OniMoono.Tests
             // One moved picture (a game frame's step) and its snap: no interval, no motion.
             Assert.Empty(CameraMotion.Lines(new CameraMotionReport { Window = new() { Pictures = 1, Snaps = 1 } }, 5));
             var dropped = new CameraMotionReport { DroppedBursts = 4 };
-            Assert.Equal(["async camera: motion, 4 more bursts not listed"], CameraMotion.Lines(dropped, 5));
+            Assert.Equal(["smooth camera: motion, 4 more bursts not listed"], CameraMotion.Lines(dropped, 5));
         }
     }
 }

@@ -5,7 +5,7 @@ using OniMoono.Engine.Rendering;
 
 namespace OniMoono.Host
 {
-    /// The async camera's game side (OniMoono.GameTweaks.AsyncCameraView, docs/tweaks/async-camera.md):
+    /// The async camera's game side (OniMoono.GameTweaks.AsyncCameraView, docs/tweaks/smooth-camera.md):
     /// checked and installed as a tweak is (TweakInstall, GameTweakNames.AsyncCamera) when it was
     /// asked for and the renderer runs it. Off, the engine's AsyncCamera stays closed.
     internal static class AsyncCameraSetup
@@ -18,7 +18,7 @@ namespace OniMoono.Host
             if (!AsyncCamera.Requested) return;
             if (!AsyncCamera.Supported)
             {
-                OniMoono.Engine.EngineLog.Engine("async camera: off (it needs Vulkan on Linux, Vulkan with DXGI on Windows, or Metal on macOS)");
+                OniMoono.Engine.EngineLog.Engine("smooth camera: off (it needs Vulkan on Linux, Vulkan with DXGI on Windows, or Metal on macOS)");
                 return;
             }
             Installed = TweakInstall.Guarded(GameTweakNames.AsyncCamera, Bind, () => GameTweaks.GameTweaks.TypedAssembly);

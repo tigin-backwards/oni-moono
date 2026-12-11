@@ -941,7 +941,7 @@ namespace OniMoono.GameTweaks
             "launcher" => MoonoTweaksMenu.Ui("SANDBOX_IN_LAUNCHER_TIP"),
             "needs-launcher" => MoonoTweaksMenu.Ui("SANDBOX_NEEDS_LAUNCHER_TIP"),
             "sandbox" => MoonoTweaksMenu.Ui("LAUNCHER_FOR_SANDBOX_TIP"),
-            "renderer" => MoonoTweaksMenu.Ui("ASYNC_CAMERA_RENDERER_TIP"),
+            "renderer" => MoonoTweaksMenu.Ui("SMOOTH_CAMERA_RENDERER_TIP"),
             _ => null,
         };
 

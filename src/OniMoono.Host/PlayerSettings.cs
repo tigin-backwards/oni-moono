@@ -139,7 +139,7 @@ namespace OniMoono.Host
                     : throw new FormatException($"renderer \"{value}\" is not one of: {string.Join(", ", OniMoono.Desktop.Renderers.SettingsChoices)}");
             }
             if (root["dxgi"] is JsonNode dxgi) settings.Dxgi = dxgi.GetValue<bool>();
-            if (root["asyncCamera"] is JsonNode asyncCamera) settings.AsyncCamera = asyncCamera.GetValue<bool>();
+            if (root["smoothCamera"] is JsonNode asyncCamera) settings.AsyncCamera = asyncCamera.GetValue<bool>();
             if (root["stallRepeats"] is JsonNode stallRepeats) settings.StallRepeats = stallRepeats.GetValue<bool>();
             if (root["updateCheck"] is JsonNode updateCheck) settings.UpdateCheck = updateCheck.GetValue<bool>();
             if (root["gc"] is JsonNode gc)
@@ -185,7 +185,7 @@ namespace OniMoono.Host
             if (Gpu != null) root["gpu"] = Gpu;
             if (Renderer != null) root["renderer"] = Renderer;
             if (Dxgi != null) root["dxgi"] = Dxgi;
-            if (AsyncCamera != null) root["asyncCamera"] = AsyncCamera;
+            if (AsyncCamera != null) root["smoothCamera"] = AsyncCamera;
             if (StallRepeats != null) root["stallRepeats"] = StallRepeats;
             if (UpdateCheck != null) root["updateCheck"] = UpdateCheck;
             if (Gc != null) root["gc"] = Gc;
@@ -254,7 +254,7 @@ namespace OniMoono.Host
         public const bool DefaultDxgi = true;
         public bool Dxgi = DefaultDxgi;
         public OptionSource DxgiSource;
-        /// The async camera (docs/tweaks/async-camera.md; off unless chosen).
+        /// The async camera (docs/tweaks/smooth-camera.md; off unless chosen).
         public const bool DefaultAsyncCamera = false;
         public bool AsyncCamera = DefaultAsyncCamera;
         public OptionSource AsyncCameraSource;
@@ -420,7 +420,7 @@ namespace OniMoono.Host
             yield return $"gpu {Gpu} ({From(GpuSource)})";
             yield return $"renderer {Renderer} ({From(RendererSource)})";
             yield return $"dxgi {(Dxgi ? "on" : "off")} ({From(DxgiSource)})";
-            yield return $"async camera {(AsyncCamera ? "on" : "off")} ({From(AsyncCameraSource)})";
+            yield return $"smooth camera {(AsyncCamera ? "on" : "off")} ({From(AsyncCameraSource)})";
             yield return $"stall repeats {(StallRepeats ? "on" : "off")} ({From(StallRepeatsSource)})";
             yield return $"update check {(UpdateCheck ? "on" : "off")} ({From(UpdateCheckSource)})";
             yield return $"gc {Gc} ({From(GcSource)})";
