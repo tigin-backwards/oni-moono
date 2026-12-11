@@ -128,8 +128,11 @@ only pictures shown during motion (`async_camera_metrics.h`):
 
 - `coverage`: the share of display refreshes during motion that got a new moved picture;
   `missed` the refreshes that showed the last one again. Refreshes come from DXGI's frame
-  statistics on Windows and `VK_GOOGLE_display_timing` on Linux where the driver has it, else
-  from the present times over the refresh period.
+  statistics on Windows and `VK_GOOGLE_display_timing` on Linux when they cover at least 90 % of
+  the moved pictures in that window or motion, else from the present times over the refresh
+  period. DXGI gives no statistics for long stretches in a window, so the estimate is the usual
+  source on Windows. The native display line shows DXGI's raw counts, how long handovers held
+  the display thread, and the draws that waited for one.
 - `interval mean`, `p99`, `longest`: time between moved pictures.
 - `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
 - `steers` (the sandbox's launcher): pan key and wheel events that moved the view, and the time

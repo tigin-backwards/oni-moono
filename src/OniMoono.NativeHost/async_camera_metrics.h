@@ -4,8 +4,10 @@
  *
  * - Refresh coverage: moved pictures over the display refreshes that passed between them. A
  *   refresh with no new picture is a missed one. Refreshes come from the display's own counts
- *   where the platform gives them (camera_motion_displayed: DXGI's frame statistics), else from
- *   the CPU's present times over the refresh period.
+ *   where the platform gives them for (nearly) all the moved pictures of a window or burst
+ *   (camera_motion_displayed: DXGI's frame statistics, Vulkan's past presentation timing), else
+ *   from the CPU's present times over the refresh period. The display's counts can stop coming
+ *   (DXGI gives none for long stretches on some setups), so the CPU's estimate is always kept.
  * - Present intervals during motion (CPU time from one moved picture to the next): mean, 99th
  *   percentile (the "1% low"), longest.
  * - Correction snap: at each game frame handed over during motion, how far the view jumps (the
@@ -47,13 +49,15 @@ typedef struct {
 
 typedef struct {
     long long pictures, refreshes, missed, snaps, intervals, steers, stalledSteers;
+    /* The display's counts: the moved pictures they covered, their refreshes and missed ones. */
+    long long displayedPictures, displayedRefreshes, displayedMissed;
     double seconds, intervalSum, longest, snapSum, snapMax, steerSum, steerMax, stalledSteerSum, stalledSteerMax;
     unsigned histogram[CAMERA_MOTION_BUCKETS];
 } CameraMotionAccumulator;
 
 typedef struct {
     CameraMotionAccumulator window, burst;
-    int inBurst, displayTimed;
+    int inBurst;
     double lastMoved, period;
     double steeredAt; /* the oldest input event not yet shown moving (0: none) */
     int steeredStalled; /* it came while the game sent no frame */
@@ -81,8 +85,10 @@ static inline CameraMotionSummary camera_motion_summary(const CameraMotionAccumu
 {
     CameraMotionSummary s;
     s.pictures = a->pictures;
-    s.refreshes = a->refreshes;
-    s.missed = a->missed;
+    /* The display's counts when they covered at least 90 % of the intervals between moved pictures. */
+    int displayed = a->displayedPictures > 0 && a->displayedPictures * 10 >= a->intervals * 9;
+    s.refreshes = displayed ? a->displayedRefreshes : a->refreshes;
+    s.missed = displayed ? a->displayedMissed : a->missed;
     s.snaps = a->snaps;
     s.seconds = a->seconds;
     s.meanInterval = a->intervals > 0 ? a->intervalSum / a->intervals : 0;
@@ -114,7 +120,7 @@ static inline void camera_motion_end_burst(CameraMotionTracker *t)
     r->burst[r->bursts++] = camera_motion_summary(&t->burst);
 }
 
-static inline void camera_motion_interval(CameraMotionAccumulator *a, double interval, long long refreshes, int estimated)
+static inline void camera_motion_interval(CameraMotionAccumulator *a, double interval, long long refreshes)
 {
     a->intervals++;
     a->intervalSum += interval;
@@ -124,10 +130,8 @@ static inline void camera_motion_interval(CameraMotionAccumulator *a, double int
     if (bucket < 0) bucket = 0;
     if (bucket >= CAMERA_MOTION_BUCKETS) bucket = CAMERA_MOTION_BUCKETS - 1;
     a->histogram[bucket]++;
-    if (estimated) {
-        a->refreshes += refreshes;
-        a->missed += refreshes - 1;
-    }
+    a->refreshes += refreshes;
+    a->missed += refreshes - 1;
 }
 
 /* Refreshes a CPU interval spans: at least one. */
@@ -151,8 +155,8 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
     else {
         double interval = time - t->lastMoved;
         long long refreshes = camera_motion_refreshes(interval, period);
-        camera_motion_interval(&t->window, interval, refreshes, !t->displayTimed);
-        camera_motion_interval(&t->burst, interval, refreshes, !t->displayTimed);
+        camera_motion_interval(&t->window, interval, refreshes);
+        camera_motion_interval(&t->burst, interval, refreshes);
     }
     if (t->steeredAt > 0) {
         double latency = time - t->steeredAt;
@@ -174,17 +178,16 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
 }
 
 /* The display's own count for a run of moved pictures: `pictures` new ones went out over
- * `refreshes` refreshes. From the first such count on, refreshes come only from these. */
+ * `refreshes` refreshes. They replace the CPU's estimate where they cover the moved pictures. */
 static inline void camera_motion_displayed(CameraMotionTracker *t, long long pictures, long long refreshes)
 {
     if (pictures <= 0 || refreshes <= 0) return;
-    t->displayTimed = 1;
     long long missed = refreshes > pictures ? refreshes - pictures : 0;
-    t->window.refreshes += refreshes;
-    t->window.missed += missed;
-    if (t->inBurst) {
-        t->burst.refreshes += refreshes;
-        t->burst.missed += missed;
+    CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
+    for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {
+        both[i]->displayedPictures += pictures;
+        both[i]->displayedRefreshes += refreshes;
+        both[i]->displayedMissed += missed;
     }
 }
 

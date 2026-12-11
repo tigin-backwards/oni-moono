@@ -42,6 +42,14 @@ typedef struct {
 typedef struct {
     long long presents, moved, movedInLongestGap;
     double longestGap;
+    /* Windows only (async-camera.cpp's Stats): how long handovers held the display, the draws
+     * that waited for them, and DXGI's raw frame statistics. Zero here. */
+    long long heldHandovers;
+    double handoverHeldMean, handoverHeldMax;
+    long long blockedDraws;
+    double blockedMax;
+    long long dxgiPresents, dxgiRefreshes, dxgiSkipped, dxgiFailed;
+    long long latePictures, lateAfterHandover;
 } CameraStats;
 
 static inline float camera_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
@@ -185,7 +193,7 @@ static inline void camera_count_present(CameraCounters *c, int moved)
 
 static inline CameraStats camera_take_stats(CameraCounters *c)
 {
-    CameraStats s = { c->presents, c->moved, c->movedInLongestGap, c->longestGap };
+    CameraStats s = { c->presents, c->moved, c->movedInLongestGap, c->longestGap, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
     c->presents = c->moved = c->movedInLongestGap = 0;
     c->longestGap = 0;
     return s;

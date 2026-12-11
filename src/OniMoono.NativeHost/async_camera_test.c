@@ -208,15 +208,23 @@ static void motion(void)
     camera_motion_picture(&t, 12, 1, period);
     camera_motion_take(&t, 13, &r);
     CHECK(r.window.pictures == 1 && r.bursts == 0);
-    /* The display's own counts replace the CPU estimate from the first one on. */
+    /* The display's own counts replace the CPU estimate where they cover the moved pictures
+     * (the first picture of a burst has no interval: two counted of three is enough). */
     camera_motion_picture(&t, 20, 1, period);
     camera_motion_picture(&t, 20 + period, 1, period);
     camera_motion_displayed(&t, 1, 2);
     camera_motion_picture(&t, 20 + 2 * period, 1, period);
     camera_motion_displayed(&t, 1, 1);
     camera_motion_take(&t, 30, &r);
-    CHECK(r.window.refreshes == 4 && r.window.missed == 1); /* the first interval's estimate, then 2 + 1 counted */
-    CHECK(r.bursts == 1);
+    CHECK(r.window.refreshes == 3 && r.window.missed == 1);
+    CHECK(r.bursts == 1 && r.burst[0].refreshes == 3 && r.burst[0].missed == 1);
+    /* Counts that stop coming: the CPU's estimate stays (a long stretch without DXGI's). */
+    camera_motion_picture(&t, 40, 1, period);
+    camera_motion_picture(&t, 40 + period, 1, period);
+    camera_motion_displayed(&t, 1, 1);
+    for (int i = 2; i < 20; i++) camera_motion_picture(&t, 40 + i * period + (i == 10 ? period : 0), 1, period);
+    camera_motion_take(&t, 50, &r);
+    CHECK(r.window.refreshes == 20 && r.window.missed == 1);
     /* More bursts than the report holds: the oldest go. */
     for (int b = 0; b < CAMERA_MOTION_BURSTS + 3; b++) {
         camera_motion_picture(&t, 100 + b, 1, period);

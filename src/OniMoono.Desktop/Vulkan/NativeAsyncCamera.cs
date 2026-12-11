@@ -52,6 +52,12 @@ namespace OniMoono.Desktop.Vulkan
         {
             public long Presents, Moved, MovedInLongestGap;
             public double LongestGap;
+            public long HeldHandovers;
+            public double HandoverHeldMean, HandoverHeldMax;
+            public long BlockedDraws;
+            public double BlockedMax;
+            public long DxgiPresents, DxgiRefreshes, DxgiSkipped, DxgiFailed;
+            public long LatePictures, LateAfterHandover;
         }
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stats(IntPtr instance, out Stats stats);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_motion(IntPtr instance, out CameraMotionReport report);

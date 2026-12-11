@@ -469,7 +469,11 @@ namespace OniMoono.Desktop.Vulkan
             cameraReported = now;
             if (!Stats(out var s, out var motion)) return;
             EngineLog.Engine($"smooth camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
-                $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
+                $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it; " +
+                $"handovers held the display {s.HandoverHeldMean * 1000:0.00} ms mean, {s.HandoverHeldMax * 1000:0.0} ms max over {s.HeldHandovers}; " +
+                $"{s.BlockedDraws} draws waited, longest {s.BlockedMax * 1000:0.0} ms; " +
+                $"DXGI {s.DxgiPresents} presents over {s.DxgiRefreshes} refreshes, {s.DxgiSkipped} reads skipped, {s.DxgiFailed} failed; " +
+                $"{s.LatePictures} moved pictures a refresh late, {s.LateAfterHandover} of them within 50 ms after a handover");
             CameraMotion.Log(motion, seconds);
         }
 

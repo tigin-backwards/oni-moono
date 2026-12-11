@@ -148,6 +148,18 @@ struct Camera
     // the longest wait between two handovers with the moved pictures presented during it.
     long long presents{}, moved{}, movedSinceHandover{}, movedInLongestGap{};
     double lastHandover{}, longestGap{};
+    // How long handovers held the lock, and the draws that waited for it (more than 1 ms) and
+    // the longest wait: a draw held past a vblank shows the last picture again.
+    long long heldHandovers{}, blockedDraws{};
+    double handoverHeld{}, handoverHeldMax{}, blockedMax{};
+    // Raw frame statistics since the last camera_stats: presents and refreshes DXGI counted
+    // (all pictures, moved or not), the reads that could not be attributed (gap or reset), and
+    // those that failed (DXGI_ERROR_FRAME_STATISTICS_DISJOINT and the like).
+    long long dxgiPresents{}, dxgiRefreshes{}, dxgiSkipped{}, dxgiFailed{};
+    // Moved pictures that came a refresh or more late (CPU interval over 1.5 periods), and of
+    // them those presented within 50 ms after a handover (the game's frame on the GPU).
+    long long latePictures{}, lateAfterHandover{};
+    double lastMovedAt{};
     // Smoothness while moving (camera_motion, async_camera_metrics.h), under gpu. Refreshes
     // come from DXGI's frame statistics when it gives them: which presents moved, by count.
     CameraMotionTracker motion{};
@@ -220,8 +232,21 @@ struct Camera
     HRESULT handover(ID3D11Texture2D *shared, IDXGIKeyedMutex *key, DWORD timeout, const Frame &next)
     {
         std::lock_guard lock(gpu);
+        double locked = seconds();
+        struct Held
+        {
+            Camera *c;
+            double since;
+            ~Held()
+            {
+                double d = seconds() - since;
+                c->heldHandovers++;
+                c->handoverHeld += d;
+                c->handoverHeldMax = std::max(c->handoverHeldMax, d);
+            }
+        } held{this, locked};
         handovers++;
-        double now = seconds();
+        double now = locked;
         if (lastHandover && now - lastHandover > longestGap)
         {
             longestGap = now - lastHandover;
@@ -376,13 +401,22 @@ struct Camera
     void readFrameStatistics()
     {
         DXGI_FRAME_STATISTICS stats{};
-        if (FAILED(chain->GetFrameStatistics(&stats)) || stats.PresentCount <= statsPresent) return;
+        if (FAILED(chain->GetFrameStatistics(&stats)))
+        {
+            dxgiFailed++;
+            return;
+        }
+        if (stats.PresentCount <= statsPresent) return;
         if (statsPresent && stats.PresentCount - statsPresent < 64 && stats.PresentRefreshCount > statsRefresh)
         {
+            dxgiPresents += stats.PresentCount - statsPresent;
+            dxgiRefreshes += stats.PresentRefreshCount - statsRefresh;
             bool allMoved = true;
             for (UINT id = statsPresent + 1; id <= stats.PresentCount && allMoved; ++id) allMoved = movedById[id % 64] && movedById[(id - 1) % 64];
             if (allMoved) camera_motion_displayed(&motion, stats.PresentCount - statsPresent, stats.PresentRefreshCount - statsRefresh);
         }
+        else if (statsPresent)
+            dxgiSkipped++;
         statsPresent = stats.PresentCount;
         statsRefresh = stats.PresentRefreshCount;
     }
@@ -628,7 +662,13 @@ struct Camera
 
     bool draw()
     {
+        double asked = seconds();
         std::lock_guard lock(gpu);
+        if (double waited = seconds() - asked; waited > .001)
+        {
+            blockedDraws++;
+            blockedMax = std::max(blockedMax, waited);
+        }
         if (first)
             return true;
         double now = seconds();
@@ -742,7 +782,17 @@ struct Camera
             moved++;
             movedSinceHandover++;
         }
-        camera_motion_picture(&motion, seconds(), movedPicture, period);
+        double shown = seconds();
+        if (movedPicture)
+        {
+            if (lastMovedAt && shown - lastMovedAt > 1.5 * period && shown - lastMovedAt < 4 * period)
+            {
+                latePictures++;
+                if (shown - lastHandover < .05) lateAfterHandover++;
+            }
+            lastMovedAt = shown;
+        }
+        camera_motion_picture(&motion, shown, movedPicture, period);
         UINT id = 0;
         if (SUCCEEDED(chain->GetLastPresentCount(&id))) movedById[id % 64] = movedPicture;
         readFrameStatistics();
@@ -903,15 +953,24 @@ struct Stats
 {
     long long presents, moved, movedInLongestGap;
     double longestGap;
+    long long heldHandovers;
+    double handoverHeldMean, handoverHeldMax;
+    long long blockedDraws;
+    double blockedMax;
+    long long dxgiPresents, dxgiRefreshes, dxgiSkipped, dxgiFailed;
+    long long latePictures, lateAfterHandover;
 };
 // Since the last call: pictures presented, those that moved, and the longest wait between
 // game pictures (handovers) with the moved pictures presented while it lasted.
 ENTRY void camera_stats(Camera *c, Stats *out)
 {
     std::lock_guard lock(c->gpu);
-    *out = {c->presents, c->moved, c->movedInLongestGap, c->longestGap};
-    c->presents = c->moved = c->movedInLongestGap = 0;
-    c->longestGap = 0;
+    *out = {c->presents, c->moved, c->movedInLongestGap, c->longestGap, c->heldHandovers,
+            c->heldHandovers ? c->handoverHeld / c->heldHandovers : 0, c->handoverHeldMax, c->blockedDraws, c->blockedMax,
+            c->dxgiPresents, c->dxgiRefreshes, c->dxgiSkipped, c->dxgiFailed, c->latePictures, c->lateAfterHandover};
+    c->dxgiPresents = c->dxgiRefreshes = c->dxgiSkipped = c->dxgiFailed = c->latePictures = c->lateAfterHandover = 0;
+    c->presents = c->moved = c->movedInLongestGap = c->heldHandovers = c->blockedDraws = 0;
+    c->longestGap = c->handoverHeld = c->handoverHeldMax = c->blockedMax = 0;
 }
 // Smoothness while moving since the last call (async_camera_metrics.h).
 ENTRY void camera_motion(Camera *c, CameraMotionReport *out)
