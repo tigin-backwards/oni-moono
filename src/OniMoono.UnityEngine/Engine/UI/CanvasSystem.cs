@@ -1268,7 +1268,7 @@ namespace OniMoono.Engine.UI
         /// canvas's draws are first put in the order that lets the most of them merge without
         /// changing a pixel (CanvasLayering; OrderFor); a camera's canvas keeps its hierarchy
         /// order.
-        static List<DrawItem> Batched(CanvasBatch b, bool overlay)
+        static List<DrawItem> Batched(CanvasBatch b, bool overlay, Transform hover = null, List<DrawItem> pointer = null)
         {
             var items = FrameRenderer.NewDrawList();
             // The run list is this call's (a call from inside it, none expected, takes its own).
@@ -1287,12 +1287,13 @@ namespace OniMoono.Engine.UI
             if (stats) statsLayerTicks += System.Diagnostics.Stopwatch.GetTimestamp() - layerStart;
             UiDrawState runState = default;
             CanvasNative runSpace = null;
+            bool pointerRun = false;
             nestedDraws.Clear();
             void Flush()
             {
                 if (run.Count == 0) return;
                 var item = run.Count == 1 ? run[0].Item : Merge(run);
-                items.Add(item);
+                (pointerRun ? pointer : items).Add(item);
                 if (runSpace is not null) nestedDraws.Add((runSpace, item));
                 run.Clear();
             }
@@ -1302,6 +1303,9 @@ namespace OniMoono.Engine.UI
                 var item = g.Items[i];
                 ref readonly var state = ref g.States[i];
                 var space = g.Spaces[i];
+                bool followsPointer = hover is not null && g.Renderers[i].GameObject.Transform.IsChildOf(hover);
+                if (pointerRun != followsPointer) Flush();
+                pointerRun = followsPointer;
                 // Elements baked in different spaces (a nested canvas's, the root's) draw apart.
                 if (run.Count > 0 && (!SameState(run[0].Item, runState, item, state) || !ReferenceEquals(runSpace, space))) Flush();
                 if (run.Count == 0)
@@ -2029,6 +2033,9 @@ namespace OniMoono.Engine.UI
             var device = GraphicsDevice.Current;
             var size = ScreenSize;
             bool bound = false;
+            var hover = AsyncCamera.Open && AsyncCamera.NativeView != null && !FrameRenderer.RenderingCapture
+                ? AsyncCamera.HoverRoot?.Invoke() : null;
+            var pointer = hover is null ? null : FrameRenderer.NewDrawList();
             foreach (var b in batches)
             {
                 if (!IsOverlay(b.Root) || b.Draws.Count == 0) continue;
@@ -2045,11 +2052,37 @@ namespace OniMoono.Engine.UI
                 // Canvas items name no pass (-1).
                 Rendering.RenderSplit.Enter(Rendering.RenderSplit.Part.OverlayBatch);
                 Rendering.RenderSplit.OverlayBatches++;
-                var batched = Batched(b, overlay: true);
+                pointer?.Clear();
+                var batched = Batched(b, overlay: true, hover, pointer);
                 Rendering.RenderSplit.Exit();
                 FrameRenderer.DrawQueue(device, batched);
+                if (pointer is { Count: > 0 })
+                {
+                    device.MapPointerTarget(true, PointerBounds(pointer, size));
+                    FrameRenderer.DrawQueue(device, pointer);
+                    device.MapPointerTarget(false);
+                }
             }
             if (verifyPixels && bound && Reorder && !FrameRenderer.RenderingCapture && ++pixelFrames % 120 == 0) VerifyPixels(device, size);
+        }
+
+        // Normalized top-first bounds of the widgets actually drawn. Keep a pixel of
+        // rasterization margin and fall back to the full layer for unknown bounds.
+        static Rect PointerBounds(List<DrawItem> draws, Vector2 size)
+        {
+            double left = size.x, bottom = size.y, right = 0, top = 0;
+            foreach (var item in draws)
+            {
+                var b = item.Mesh.Bounds;
+                if (!ScreenRect(item.ObjectToWorld, b.center, b.extents, out var l, out var d, out var r, out var u))
+                    return new Rect(0, 0, 1, 1);
+                left = Math.Min(left, l); bottom = Math.Min(bottom, d);
+                right = Math.Max(right, r); top = Math.Max(top, u);
+            }
+            return Rect.MinMaxRect(Math.Clamp((float)(left - 1) / size.x, 0, 1),
+                Math.Clamp(1 - (float)(top + 1) / size.y, 0, 1),
+                Math.Clamp((float)(right + 1) / size.x, 0, 1),
+                Math.Clamp(1 - (float)(bottom - 1) / size.y, 0, 1));
         }
 
         /// The overlay canvases as the last frame drew them, again, into `tile` of `target`:

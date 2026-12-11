@@ -2473,3 +2473,55 @@ msgstr "https://mirror.example/"
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AN_ADDRESS"
 msgid "Not a web address: downloads go to GitHub directly."
 msgstr "Keine Webadresse: Downloads laufen direkt über GitHub."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.TITLE"
+msgid "Smooth camera"
+msgstr "Flüssige Kamera"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
+msgid "Pan and zoom between game frames."
+msgstr "Kamera zwischen Spielbildern bewegen und zoomen."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
+msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgstr "Verwendet Metal unter macOS und Vulkan unter Linux und Windows. Unter Windows muss die Direct3D-Bildausgabe aktiviert sein. Gilt ab dem nächsten Start."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
+msgid "NOT WITH THIS RENDERER"
+msgstr "NICHT MIT DIESEM RENDERER"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SMOOTH_CAMERA_RENDERER_TIP"
+msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgstr "Braucht Vulkan unter Linux und Windows (unter Windows mit Direct3D-Bildausgabe) oder Metal unter macOS."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_VULKAN"
+msgid "Needs Vulkan"
+msgstr "Braucht Vulkan"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
+msgid "Needs Direct3D presentation"
+msgstr "Braucht Direct3D-Bildausgabe"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.TITLE"
+msgid "Smooth camera margin"
+msgstr "Rand der flüssigen Kamera"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.EFFECT"
+msgid "Draws some of the world past the screen's edge in the direction you pan."
+msgstr "Zeichnet etwas Welt über den Bildschirmrand hinaus in die Richtung, in die du schwenkst."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
+msgid "Fills the screen's edges while panning fast. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
+msgstr "Füllt beim schnellen Schwenken die Bildschirmränder. Normal zeichnet das 1,2-Fache der Breite und Höhe des Bildschirms, breit das 1,4-Fache; jedes Spielbild dauert dann etwa 1 ms länger. Gilt ab dem nächsten Start."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
+msgid "off"
+msgstr "aus"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.NORMAL"
+msgid "normal"
+msgstr "normal"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.WIDE"
+msgid "wide"
+msgstr "breit"

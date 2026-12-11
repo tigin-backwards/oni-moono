@@ -94,7 +94,7 @@ namespace UnityEngine.Rendering
                 copy = new PropertySheet();
                 copy.CopyFrom(properties.Sheet);
             }
-            Commands.Add(new DrawMeshCommand(mesh, matrix, material, submeshIndex, shaderPass, copy));
+            Commands.Add(new DrawMeshCommand(mesh, matrix, material, submeshIndex, shaderPass, copy, properties?.ColonyOrbitalBackdrop == true));
         }
 
         public void ClearRenderTarget(bool clearDepth, bool clearColor, Color backgroundColor) => ClearRenderTarget(clearDepth, clearColor, backgroundColor, 1f);
@@ -228,13 +228,13 @@ namespace OniMoono.Engine.Rendering
         public override void Execute(Camera camera) => GraphicsDevice.Current.SetScissor(pixels);
     }
 
-    sealed class DrawMeshCommand(Mesh mesh, Matrix4x4 matrix, Material material, int subMesh, int pass, PropertySheet properties) : RenderCommand
+    sealed class DrawMeshCommand(Mesh mesh, Matrix4x4 matrix, Material material, int subMesh, int pass, PropertySheet properties, bool orbital) : RenderCommand
     {
         public override void Execute(Camera camera)
         {
             if (!mesh || !material) return;
             var m = (MeshNative)mesh.NativeOrThrow;
-            if (subMesh >= m.SubMeshes.Count) return;
+            if (subMesh >= m.SubMeshes.Count || (AsyncCamera.CapturingSky && !FrameRenderer.VisibleInColonySky(m, orbital))) return;
             GraphicsDevice.Current.Draw(new DrawRequest(m, subMesh, matrix, material, pass, properties));
         }
     }
@@ -259,7 +259,9 @@ namespace OniMoono.Engine.Rendering
     {
         public override void Execute(Camera camera)
         {
-            if (!renderer || !material || renderer.EngineState is not RendererNative r) return;
+            // Recorded renderers bypass camera culling. Their geometry belongs to the
+            // world even when a command buffer submits it between the sky's target copies.
+            if (AsyncCamera.CapturingSky || !renderer || !material || renderer.EngineState is not RendererNative r) return;
             var draws = new List<DrawItem>();
             RendererDraws.Collect(r, camera, draws);
             foreach (var d in draws)

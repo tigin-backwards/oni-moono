@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using OniMoono.Engine.Rendering;
+using UnityEngine;
+using Xunit;
+
+namespace OniMoono.Tests
+{
+    /// The async camera's motion between game frames (CameraTrajectory, AsyncCameraMotion;
+    /// async_camera_law.h is the same in C) against ONI's camera as CameraController.NormalCamUpdate
+    /// and ConstrainToWorld (U60 766861) move it, written out here from the decompiled source with
+    /// the orthographic camera's matrices: at each game frame the shown pose is the game's, and a
+    /// handover changes nothing on screen.
+    public class AsyncCameraLawTests
+    {
+        readonly ITestOutputHelper output;
+        public AsyncCameraLawTests(ITestOutputHelper output) => this.output = output;
+
+        const float Aspect = 16f / 9, ZoomSpeed = 5, KeyPanningSpeed = 1.5f, KeyPanningEasing = 9;
+        const int Height = 1080;
+        static readonly Vector2 WorldMin = new(0, 0), WorldMax = new(256, 384);
+
+        /// ONI's camera, one NormalCamUpdate and ConstrainToWorld a frame.
+        sealed class Game
+        {
+            public Vector3 Position;
+            public float Size, SmoothDt, TargetSize = -1;
+            public Vector3 KeyPanDelta, TargetPos;
+            public bool TargetPosSet, Left, Right, Up, Down;
+            Vector2 previousPan; // AsyncCameraView.AccountForHeldPan: the last frame's velocity
+            public Vector2 Mouse = new(.5f, .5f); // the cursor's viewport point
+
+            Vector3 ViewportToWorld(Vector3 v) => Position + new Vector3((v.x - .5f) * 2 * Size * Aspect, (v.y - .5f) * 2 * Size, 0);
+            Vector3 WorldToViewport(Vector3 w) => new((w.x - Position.x) / (2 * Size * Aspect) + .5f, (w.y - Position.y) / (2 * Size) + .5f, 0);
+
+            public void Update(float unscaledDeltaTime)
+            {
+                SmoothDt = SmoothDt * 2f / 3f + unscaledDeltaTime / 3f;
+                float num = ZoomSpeed;
+                Vector3 vector3 = Position;
+                Vector3 vector34 = Mouse;
+                Vector3 vector33 = ViewportToWorld(vector34);
+                float num2 = KeyPanningSpeed / 20f * Size * Mathf.Min(unscaledDeltaTime / 0.016666666f, 10f);
+                Size = Mathf.Lerp(Size, TargetSize, num * Mathf.Min(SmoothDt, 0.3f));
+                Vector3 vector35 = WorldToViewport(vector33);
+                Vector3 vector36 = ViewportToWorld(vector35) - ViewportToWorld(vector34);
+                if (TargetPosSet)
+                {
+                    vector36 = Vector3.Lerp(vector3, TargetPos, num * SmoothDt) - vector3;
+                    if (vector36.magnitude < 0.001f)
+                    {
+                        TargetPosSet = false;
+                        vector36 = TargetPos - vector3;
+                    }
+                }
+                Vector3 vector38 = vector3 + vector36;
+                if (Left) { KeyPanDelta.x -= num2; TargetPosSet = false; }
+                if (Right) { KeyPanDelta.x += num2; TargetPosSet = false; }
+                if (Up) { KeyPanDelta.y += num2; TargetPosSet = false; }
+                if (Down) { KeyPanDelta.y -= num2; TargetPosSet = false; }
+                Vector3 vector39 = new(Mathf.Lerp(0f, KeyPanDelta.x, SmoothDt * KeyPanningEasing), Mathf.Lerp(0f, KeyPanDelta.y, SmoothDt * KeyPanningEasing), 0f);
+                KeyPanDelta -= vector39;
+                vector38.x += vector39.x;
+                vector38.y += vector39.y;
+                if ((vector38 - Position).magnitude > 0.001) Position = vector38;
+                // AsyncCameraView.AccountForHeldPan (the scene's WallClockPan): a frame over ten
+                // 60 Hz steps pans by the last frame's velocity over the whole frame.
+                var velocity = new Vector2((Right ? 1 : 0) - (Left ? 1 : 0), (Up ? 1 : 0) - (Down ? 1 : 0)) * (3f * KeyPanningSpeed * Size);
+                if (unscaledDeltaTime > 10f / 60)
+                {
+                    var missed = previousPan * unscaledDeltaTime - velocity * (10f / 60);
+                    Position += new Vector3(missed.x, missed.y, 0);
+                }
+                previousPan = velocity;
+                ConstrainToWorld();
+            }
+
+            void ConstrainToWorld()
+            {
+                Vector3 a = ViewportToWorld(Vector3.one * 0.33f), b = ViewportToWorld(Vector3.one - Vector3.one * 0.33f);
+                Vector2 size = WorldMax - WorldMin;
+                if (b.x - a.x > size.x || b.y - a.y > size.y) return;
+                Vector3 offset = Position - a;
+                Position = new Vector3(Mathf.Max(WorldMin.x, a.x), Mathf.Max(WorldMin.y, a.y), 0) + offset;
+                offset = Position - b;
+                Position = new Vector3(Mathf.Min(WorldMax.x, b.x), Mathf.Min(WorldMax.y * 1.1f, b.y), 0) + offset;
+            }
+
+            public AsyncCamera.Pose Pose => new(Position.x, Position.y, Size);
+
+            /// What the render snapshot reads after the frame (AsyncCameraView.Read, AsyncCameraSetup).
+            public AsyncCamera.Scene Scene(double frameStart, float dt) => new(1, 1, 0, new(WorldMin.x, WorldMin.y, WorldMax.x - WorldMin.x, WorldMax.y - WorldMin.y),
+                Pose, Aspect, PanX: (Right ? 1 : 0) - (Left ? 1 : 0), PanY: (Up ? 1 : 0) - (Down ? 1 : 0), SampleTime: frameStart,
+                KeyPan: new Vector4(KeyPanDelta.x, KeyPanDelta.y, KeyPanningEasing, KeyPanningSpeed / 20f),
+                PanLimits: new(WorldMin.x, WorldMin.y, WorldMax.x - WorldMin.x, WorldMax.y - WorldMin.y), WheelZoom: !TargetPosSet,
+                PixelHeight: Height, WallClockPan: true,
+                Law: new Vector4(dt, SmoothDt, (Mouse.x - .5f) * 2 * Aspect, (Mouse.y - .5f) * 2),
+                LawTarget: new Vector4(TargetPos.x, TargetPos.y, TargetSize, ZoomSpeed));
+        }
+
+        static float Pixels(AsyncCamera.Pose a, AsyncCamera.Pose b, float size)
+        {
+            float scale = Height / (2 * size);
+            return Math.Max(Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) * scale, Math.Abs(a.Size - b.Size) * scale * Aspect);
+        }
+
+        /// Runs `frames` game frames of `dt(k)` with `input(game, k)` before each, the display
+        /// sampling between them; returns the worst difference at a game frame's time between the
+        /// shown pose and the game's, and the worst jump at a handover (a frame's picture arriving
+        /// `latency` frames after its start), both in pixels, leaving out frames whose input changed; and the largest step a frame took.
+        static (float Frame, float Snap, float Step) Run(Game game, int frames, Func<int, float> dt, Action<Game, int> input, double latency = .5)
+        {
+            float snapSum = 0; int snapCount = 0;
+            var motion = new AsyncCameraMotion();
+            double time = 10;
+            float first = dt(0);
+            game.SmoothDt = first;
+            motion.Sample(1, 0, game.Scene(time, first), time);
+            float worstFrame = 0, worstSnap = 0, largestStep = 0;
+            for (int k = 1; k <= frames; k++)
+            {
+                var held = (game.Left, game.Right, game.Up, game.Down, game.TargetPosSet, game.TargetPos, game.TargetSize);
+                input(game, k);
+                // A key pressed or let go, or a new flight: input the display cannot know of
+                // before the game's frame. The frame after it is measured again.
+                bool changed = held != (game.Left, game.Right, game.Up, game.Down, game.TargetPosSet, game.TargetPos, game.TargetSize);
+                float step = dt(k);
+                time += step;
+                // The display at the next frame's start, before its picture arrives.
+                var shown = motion.Sample(1, k - 1, game.Scene(time - step, dt(k - 1)), time);
+                var before = game.Pose;
+                game.Update(step);
+                largestStep = Math.Max(largestStep, Pixels(before, game.Pose, game.Size));
+                if (!changed) worstFrame = Math.Max(worstFrame, Pixels(shown, game.Pose, game.Size));
+                double arrival = time + latency * step;
+                var old = motion.Sample(1, k - 1, game.Scene(time - step, dt(k - 1)), arrival);
+                var handed = motion.Sample(1, k, game.Scene(time, step), arrival);
+                if (!changed) { worstSnap = Math.Max(worstSnap, Pixels(old, handed, game.Size)); snapSum += Pixels(old, handed, game.Size); snapCount++; }
+            }
+            LastMean = snapSum / Math.Max(1, snapCount);
+            return (worstFrame, worstSnap, largestStep);
+        }
+
+        /// The mean handover jump of the last Run, in pixels.
+        static float LastMean;
+
+        static Game Flight(float size = 10) => new()
+        {
+            Position = new(60, 80, 0), Size = size, TargetSize = 24, TargetPos = new(180, 260, 0), TargetPosSet = true,
+        };
+
+        static Game Zoom() => new() { Position = new(120, 160, 0), Size = 8, TargetSize = 40, Mouse = new(.8f, .3f) };
+
+        public static IEnumerable<object[]> Rates => [[3], [5], [15], [30], [60]];
+
+        [Theory, MemberData(nameof(Rates))]
+        public void AFlightLandsOnEachGameFrame(int fps)
+        {
+            var (frame, snap, step) = Run(Flight(), 4 * fps, _ => 1f / fps, (_, _) => { });
+            output.WriteLine($"flight at {fps} fps: frame {frame:0.000} px, snap {snap:0.000} px");
+            Assert.InRange(frame, 0, .5f);
+            Assert.InRange(snap, 0, .5f);
+        }
+
+        [Theory, MemberData(nameof(Rates))]
+        public void AWheelZoomKeepsThePointUnderTheCursor(int fps)
+        {
+            var (frame, snap, step) = Run(Zoom(), 3 * fps, _ => 1f / fps, (_, _) => { });
+            output.WriteLine($"zoom at {fps} fps: frame {frame:0.000} px, snap {snap:0.000} px");
+            Assert.InRange(frame, 0, .5f);
+            Assert.InRange(snap, 0, .5f);
+        }
+
+        [Theory, MemberData(nameof(Rates))]
+        public void AHeldKeyPansAndEasesOutAtTheGamesSpeed(int fps)
+        {
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12 };
+            // Held for two seconds, then let go; the world's right edge stops the pan.
+            var (frame, snap, step) = Run(game, 5 * fps, _ => 1f / fps, (g, k) => g.Right = k <= 2 * fps);
+            output.WriteLine($"key pan at {fps} fps: frame {frame:0.000} px, snap {snap:0.000} px");
+            Assert.InRange(frame, 0, .5f);
+            Assert.InRange(snap, 0, .5f);
+        }
+
+        [Fact]
+        public void PanZoomAndFlightTogetherAtAVaryingFrameTime()
+        {
+            // The frame time drifts between 1/60 and 1/20 s, as a heavy scene coming into view.
+            Func<int, float> dt = k => 1f / 60 + (1f / 20 - 1f / 60) * .5f * (1 - MathF.Cos(k * .05f));
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 20, Mouse = new(.3f, .6f) };
+            var (frame, snap, step) = Run(game, 240, dt, (g, k) =>
+            {
+                g.Up = k is > 20 and < 120;
+                g.Left = k is > 60 and < 100;
+                g.Down = k is > 125 and < 140;
+                if (k == 150) (g.TargetPos, g.TargetPosSet, g.TargetSize) = (new(200, 100, 0), true, 9);
+            });
+            output.WriteLine($"mixed, drifting frame time: frame {frame:0.000} px, snap {snap:0.000} px, largest step {step:0} px");
+            Assert.InRange(frame, 0, .5f);
+            // Between frames the old and the new trajectory assume slightly different frame times.
+            Assert.InRange(snap, 0, .01f * step);
+        }
+
+        [Fact]
+        public void ACollectionEveryFewFramesBarelyMovesTheHandedOverView()
+        {
+            // A held key at 60 fps with a 70 ms frame every fifth (forced collections): the
+            // display can't know a stall is coming, but after it the next frame is the usual one,
+            // not the stall's (before, a mean of 5.8 px and up to 50 px).
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12 };
+            var (frame, snap, step) = Run(game, 300, k => k % 5 == 0 ? .07f : 1f / 60, (g, k) => g.Right = k <= 250);
+            output.WriteLine($"key pan, a stall every fifth frame: frame {frame:0.0} px, snap {snap:0.0} px, mean {LastMean:0.00} px, largest step {step:0} px");
+            Assert.InRange(LastMean, 0, 2);
+            Assert.InRange(snap, 0, 30);
+        }
+
+        [Fact]
+        public void TheStateOfAHeldPanIsWhereTheDisplayShowsIt()
+        {
+            // The sandbox lands a held pan's frame on the display's state (AsyncCamera.HeldPanAt):
+            // its position is the shown pose's, between steps too, with the pan it has left.
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12, Right = true };
+            var motion = new AsyncCameraMotion();
+            game.SmoothDt = 1f / 60;
+            for (int k = 0; k < 5; k++)
+            {
+                game.Update(1f / 60);
+                motion.Sample(1, k, game.Scene(10 + k / 60.0, 1f / 60), 10 + k / 60.0);
+            }
+            var path = motion.Path;
+            for (double t = 0; t < .2; t += .007)
+            {
+                Assert.True(path.StateAt(path.Start + t, out var state));
+                var pose = path.At(path.Start + t);
+                Assert.Equal(pose.X, state.X, 4);
+                Assert.Equal(pose.Y, state.Y, 4);
+                Assert.Equal(pose.Size, state.Size, 4);
+                Assert.True(state.PanX > 0);
+            }
+        }
+
+        [Fact]
+        public void AJitteringFrameTimeStaysWithinATenthOfAStep()
+        {
+            // ±15% from frame to frame: the next frame's time is not known, so the shown pose
+            // can differ from the game's by what the difference in time moves it.
+            var random = new System.Random(7);
+            var times = new float[200];
+            for (int i = 0; i < times.Length; i++) times[i] = 1f / 30 * (1 + .15f * (2 * (float)random.NextDouble() - 1));
+            var (frame, snap, step) = Run(Flight(), 150, k => times[k], (_, _) => { });
+            output.WriteLine($"flight, jittering frame time: frame {frame:0.000} px, snap {snap:0.000} px, largest step {step:0} px");
+            // A frame 15% late moves about 5% further (smoothDt takes a third of the change),
+            // the display 15%: a tenth of a step, at most.
+            Assert.InRange(frame, 0, .12f * step);
+            Assert.InRange(snap, 0, .12f * step);
+        }
+
+        [Fact]
+        public void TheCSideIsTheSameStructure()
+        {
+            // async_camera_law.h's CameraTrajectory: two doubles, two poses, 18 floats.
+            Assert.Equal(112, System.Runtime.CompilerServices.Unsafe.SizeOf<CameraTrajectory>());
+        }
+    }
+}

@@ -1,3 +1,4 @@
+using OniMoono.Engine.Rendering;
 using System;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Win32;
@@ -281,20 +282,99 @@ namespace OniMoono.Desktop.Vulkan
         /// Makes the swap chain `w` x `h` and the shared texture at least that (presenter thread,
         /// before recording a picture). `idle` is called first when the texture is made anew: no
         /// submitted work may still use the old one.
-        public bool Prepare(int w, int h, Action idle)
+        IntPtr mapDisplay;
+        // In the sandbox: the launcher's display thread runs the map (RemotePresent.CameraStart);
+        // refused once, the launcher presents Show's pictures for the rest of the run.
+        bool remoteCamera, remoteCameraRefused;
+        public bool NativeMap => mapDisplay != IntPtr.Zero || remoteCamera;
+        public long GuardRevision { get; private set; }
+
+        AsyncCamera.Overview background;
+        byte[] warningPixels;
+        public void SetBackground(AsyncCamera.Overview next)
+        {
+            // The border artwork is available even when ONI cannot render a full-world photograph.
+            var pattern = AsyncCamera.WarningPattern;
+            bool terrainChanged = !ReferenceEquals(next, background);
+            if (pattern.Pixels != null && (terrainChanged || !ReferenceEquals(warningPixels, pattern.Pixels)))
+            {
+                if (remoteCamera) RemotePresent.Presenter.CameraImage(0, pattern.Pixels, pattern.Width, pattern.Height);
+                else fixed (byte* mask = pattern.Pixels) NativeAsyncCamera.camera_warning(mapDisplay, mask, pattern.Width, pattern.Height);
+                warningPixels = pattern.Pixels;
+            }
+            if (!terrainChanged) return;
+            var pixels = next?.Pixels;
+            if (remoteCamera) RemotePresent.Presenter.CameraImage(1, pixels, next?.Width ?? 0, next?.Height ?? 0);
+            else fixed (byte* p = pixels)
+                NativeAsyncCamera.camera_background(mapDisplay, p, next?.Width ?? 0, next?.Height ?? 0);
+            background = next;
+        }
+        void EndMap()
+        {
+            if (!NativeMap) return;
+            if (remoteCamera)
+            {
+                RemotePresent.Presenter?.CameraStop();
+                remoteCamera = false;
+                GuardRevision = 0;
+                background = null;
+                warningPixels = null;
+                AsyncCamera.NativeView = null;
+                return;
+            }
+            NativeAsyncCamera.camera_stop(mapDisplay);
+            mapDisplay = IntPtr.Zero;
+            GuardRevision = 0;
+            background = null;
+            warningPixels = null;
+            AsyncCamera.NativeView = null;
+            chain.ResumeAfterMap();
+        }
+
+        internal static int HistoryRows(int height) => NativeAsyncCamera.HistoryRows(height);
+
+        public bool Prepare(int w, int h, Action idle, bool map = false, bool cleanSky = false)
         {
             if (Failure != null) return false;
             w = Math.Max(1, w);
             h = Math.Max(1, h);
             if (remote)
             {
+                if (!map || w != remoteWidth || h != remoteHeight) EndMap();
                 remoteWidth = w;
                 remoteHeight = h;
+                if (map && !NativeMap && !remoteCameraRefused)
+                {
+                    if (RemotePresent.Presenter.CameraStart(w, h, out string why))
+                    {
+                        remoteCamera = true;
+                        AsyncCamera.NativeView = RemotePresent.CameraView;
+                        EngineLog.Engine("smooth camera: the launcher's native display thread shows the map");
+                    }
+                    else
+                    {
+                        remoteCameraRefused = true;
+                        EngineLog.Engine($"smooth camera: the launcher has no native display thread ({why}); the game's presenter moves the map");
+                    }
+                }
+                if (NativeMap)
+                {
+                    w *= 2;
+                    h = NativeAsyncCamera.Rows(h, cleanSky, AsyncCamera.LeadScale > 1);
+                }
             }
             else
             {
+                if (!map || w != chain.Width || h != chain.Height) EndMap();
                 if (w != chain.Width || h != chain.Height) holdsPicture = false;
                 if (!chain.Resize(w, h)) return false;
+                if (map && !NativeMap)
+                    mapDisplay = NativeAsyncCamera.Start(hwnd, chain.Device, chain.SwapChain, chain.LatencyWaitable);
+                if (NativeMap)
+                {
+                    w *= 2;
+                    h = NativeAsyncCamera.Rows(h, cleanSky, AsyncCamera.LeadScale > 1);
+                }
             }
             if (w > capacityWidth || h > capacityHeight)
             {
@@ -321,10 +401,31 @@ namespace OniMoono.Desktop.Vulkan
 
         /// After the submission that filled the texture: D3D11 takes it (key 1), copies it into
         /// the swap chain's back buffer, gives it back (key 0) and presents.
-        public bool Show(int interval)
+        public bool Show(int interval, in NativeAsyncCamera.Frame mapFrame, VkFence fence, long guardRevision)
         {
             if (Failure != null) return false;
             acquires++;
+            if (remote && remoteCamera)
+            {
+                // As HandOverCamera: no wait first, then for the fence on this side, so the
+                // launcher's display thread never waits on the game's GPU work.
+                int? result = RemotePresent.Presenter.CameraHandOver(in mapFrame, 0, out string why);
+                if (result == Dxgi.WaitTimedOut)
+                {
+                    var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true, (nint)MutexTimeoutMilliseconds * 1_000_000);
+                    if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
+                    result = RemotePresent.Presenter.CameraHandOver(in mapFrame, ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, out why);
+                }
+                if (result == Dxgi.S_OK)
+                {
+                    GuardRevision = guardRevision;
+                    if (OniMoono.Engine.PlayerLoop.FrameStats) ReportCamera();
+                    return true;
+                }
+                EndMap();
+                HandoverTimedOut = result == Dxgi.WaitTimedOut;
+                return Fail($"the launcher's camera handover failed ({(result is int r ? KeyResult(r) : why)})");
+            }
             if (remote)
             {
                 if (!RemotePresent.Presenter.Show(remoteWidth, remoteHeight, interval, out long period, out remoteLastWait, out string why)) return Fail($"the launcher's present: {why}");
@@ -332,7 +433,21 @@ namespace OniMoono.Desktop.Vulkan
                 else FramePacing.PacedPresent(period);
                 return true;
             }
-            int hr = DxgiSwapChain.Faulty("lock", acquires) ? Dxgi.WaitTimedOut : Dxgi.AcquireSync(keyedMutex, 1, MutexTimeoutMilliseconds);
+            bool fault = DxgiSwapChain.Faulty("lock", acquires);
+            if (NativeMap)
+            {
+                int result = fault ? Dxgi.WaitTimedOut : HandOverCamera(in mapFrame, fence);
+                if (result == Dxgi.S_OK)
+                {
+                    GuardRevision = guardRevision;
+                    if (OniMoono.Engine.PlayerLoop.FrameStats) ReportCamera();
+                    return true;
+                }
+                EndMap(); // Stop all native DXGI calls before probing or recovering the shared texture.
+                HandoverTimedOut = result == Dxgi.WaitTimedOut;
+                return Fail($"native camera texture handover failed ({KeyResult(result)})");
+            }
+            int hr = fault ? Dxgi.WaitTimedOut : Dxgi.AcquireSync(keyedMutex, 1, MutexTimeoutMilliseconds);
             HandoverTimedOut = hr == Dxgi.WaitTimedOut;
             if (hr != Dxgi.S_OK) return Fail($"IDXGIKeyedMutex::AcquireSync(1) failed ({(hr == Dxgi.WaitTimedOut ? "timed out" : hr == Dxgi.WaitAbandoned ? "abandoned" : Dxgi.Hr(hr))})");
             chain.CopyToBackBuffer(shared);
@@ -340,6 +455,50 @@ namespace OniMoono.Desktop.Vulkan
             if (Dxgi.Failed(hr)) return Fail($"IDXGIKeyedMutex::ReleaseSync(0) failed ({Dxgi.Hr(hr)})");
             holdsPicture = chain.PresentCopied(interval);
             return holdsPicture;
+        }
+
+        long cameraReported;
+        /// With --frame-stats, every 5 s: the native display thread's pictures, and how many moved
+        /// while the game gave none (a GC or a save holding the game's frame).
+        void ReportCamera()
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (cameraReported == 0) { Stats(out _, out _); cameraReported = now; return; }
+            double seconds = (now - cameraReported) / (double)System.Diagnostics.Stopwatch.Frequency;
+            if (seconds < 5) return;
+            cameraReported = now;
+            if (!Stats(out var s, out var motion)) return;
+            EngineLog.Engine($"smooth camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
+                $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it; " +
+                $"handovers held the display {s.HandoverHeldMean * 1000:0.00} ms mean, {s.HandoverHeldMax * 1000:0.0} ms max over {s.HeldHandovers}; " +
+                $"{s.BlockedDraws} draws waited, longest {s.BlockedMax * 1000:0.0} ms; " +
+                $"DXGI {s.DxgiPresents} presents over {s.DxgiRefreshes} refreshes, {s.DxgiSkipped} reads skipped, {s.DxgiFailed} failed; " +
+                $"{s.LatePictures} moved pictures a refresh late, {s.LateAfterHandover} of them within 50 ms after a handover; " +
+                $"fill over {s.FillPictures} moved pictures: game frame {s.FillFrame * 100:0.0} %, lead {s.FillLead * 100:0.0} %, worst {s.FillWorst * 100:0.0} %, real pixels {s.FillReal * 100:0.0} % (worst {s.FillRealWorst * 100:0.0} %)");
+            CameraMotion.Log(motion, seconds);
+        }
+
+        bool Stats(out NativeAsyncCamera.Stats s, out CameraMotionReport motion)
+        {
+            if (remoteCamera) return RemotePresent.Presenter.CameraStats(out s, out motion);
+            NativeAsyncCamera.camera_stats(mapDisplay, out s);
+            NativeAsyncCamera.camera_motion(mapDisplay, out motion);
+            return true;
+        }
+
+        int HandOverCamera(in NativeAsyncCamera.Frame frame, VkFence fence)
+        {
+            // Acquiring key 1 already orders the camera's reads after Vulkan's writes.
+            // Some drivers hand it over well before they wake a CPU waiting on the fence.
+            int result = NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex, 0, in frame);
+            if (result != Dxgi.WaitTimedOut) return result;
+
+            // Leave the D3D context free to display the last frame while Vulkan is busy.
+            var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true,
+                (nint)MutexTimeoutMilliseconds * 1_000_000);
+            if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
+            return NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex,
+                ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, in frame);
         }
 
         /// After a handover timeout: what AcquireSync with a zero timeout gives for key 1 and for
@@ -368,7 +527,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// Whether a repeat may go now: the shared texture holds the last picture and the display
         /// has taken it (DxgiSwapChain.LastPictureRetired).
-        public bool MayRepeat() => !remote && Failure == null && holdsPicture && chain.LastPictureRetired();
+        public bool MayRepeat() => !remote && !NativeMap && Failure == null && holdsPicture && chain.LastPictureRetired();
 
         /// Presents the last picture again (StallRepeats, DxgiSwapChain.PresentRepeat) from the
         /// shared texture, which still holds it: D3D11 alone, no Vulkan work. Show left the
@@ -389,6 +548,7 @@ namespace OniMoono.Desktop.Vulkan
         /// The caller has waited for the queue to be idle. Safe more than once.
         public void Dispose()
         {
+            EndMap();
             ReleaseShared();
             chain?.Dispose();
             chain = null;

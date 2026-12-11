@@ -6,7 +6,8 @@ machine has (#126: vma.dll's std::mutex faulted under an MSVCP140.dll older than
 and shaderc_shared.dll (scripts/build-native-libs.sh) export exactly the C API that BRUTAL's
 packages' builds do (src/OniMoono.NativeLibs/*.exports); OniMoonoWer.dll, Windows Error Reporting's
 helper (src/OniMoono.NativeHost/wer_helper.c), is there with its three callbacks, importing
-KERNEL32.dll alone; and SPIRV-Tools-shared.dll, which the player never loads, is not there.
+KERNEL32.dll alone; OniMoonoAsyncCamera.dll, the async camera's display thread
+(src/OniMoono.NativeHost/async-camera.cpp), is there with its seven exports; and SPIRV-Tools-shared.dll, which the player never loads, is not there.
 
     scripts/check-windows-natives.py out/win/host
 
@@ -62,6 +63,24 @@ def main():
         if exports != expected:
             missing, extra = sorted(expected - exports), sorted(exports - expected)
             failures.append(f"{name} exports differ: missing {missing or 'none'}, extra {extra or 'none'}")
+    camera = "onimoonoasynccamera.dll"
+    if camera not in lower:
+        failures.append("OniMoonoAsyncCamera.dll missing")
+    else:
+        expected = {
+            "camera_start",
+            "camera_warning",
+            "camera_background",
+            "camera_handover",
+            "camera_steer",
+            "camera_stop",
+            "camera_read",
+            "camera_stats",
+            "camera_motion",
+        }
+        exports = set(host.Pe(os.path.join(folder, lower[camera])).exports())
+        if exports != expected:
+            failures.append(f"{lower[camera]} exports differ: {sorted(exports ^ expected)}")
     if WER_HELPER not in lower:
         failures.append("OniMoonoWer.dll missing")
     else:

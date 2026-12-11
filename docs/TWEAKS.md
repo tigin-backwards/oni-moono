@@ -256,6 +256,21 @@ page's) as it is. `Player.log` has an `auto hdr:` line saying what was done: for
 set, removed, not set, or left alone and why. Test runs (`--run-home`) leave the registry alone
 unless the command line gives `--auto-hdr`.
 
+## Smooth camera
+
+**Smooth camera** (off by default) pans and zooms the view between game frames, so the camera
+moves at the display's refresh rate when the game runs slower. The game still handles clicks,
+tools and menus on its frames, and screen captures show the screen as it looks.
+
+It needs Vulkan on Linux, Vulkan with Present through Direct3D on Windows, or Metal on macOS;
+with another renderer the row is locked. It applies from the next start. When a mod patches the
+camera or the parts of rendering it relies on, it turns itself off for the session and
+`Player.log` says which mod. How it works: [tweaks/smooth-camera.md](tweaks/smooth-camera.md).
+
+**Smooth camera margin** (normal by default) draws some of the world past the screen's edge in
+the direction you pan, so fast pans show less blurred fill at the edges. It takes about 1 ms of
+each game frame while the smooth camera is on; off and wide are the other choices.
+
 ## The sandbox
 
 **Run in a sandbox** (experimental, off by default) runs the game in a sandbox, so mods can't
@@ -363,6 +378,9 @@ launch options:
 - `--dxgi on|off`: Windows, frames shown through a Direct3D 11 swap chain or through the
   renderer's own presentation (Vulkan's swapchain, OpenGL's SwapBuffers) ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Presentation on
   Windows").
+- `--smooth-camera on|off`: the [smooth camera](#smooth-camera).
+- `--smooth-camera-margin off|normal|wide`: Linux and Windows, the smooth camera's margin (normal by default), the world drawn past the screen's edge toward a pan ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
+- `--smooth-camera-cache on|off`: the smooth camera's world cache (on by default), off for comparisons ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
 - `--stall-repeats on|off`: Windows, with Direct3D presentation (Vulkan or OpenGL): while no
   frame comes (an autosave, a load), the last frame is shown again 30 to 60 times a second, so
   G-Sync and FreeSync monitors keep their refresh rate instead of flickering

@@ -97,9 +97,9 @@ namespace OniMoono.Desktop.Vulkan
             if (toBackBuffer)
             {
                 var bb = presenter.BackBuffer(t.BackBufferWidth, t.BackBufferHeight, frames);
-                bb.Color.ForAttachment(cb);
-                colors[0] = Attachment(bb.Color, clearColor);
-                firstColor = bb.Color;
+                firstColor = presenter.WritingMapPointer ? bb.MapPointer : presenter.WritingMapHud ? bb.MapHud : bb.Color;
+                firstColor.ForAttachment(cb);
+                colors[0] = Attachment(firstColor, clearColor);
                 formats[0] = bb.Color.Format;
                 count = 1;
                 depth = bb.Depth;
@@ -159,7 +159,8 @@ namespace OniMoono.Desktop.Vulkan
             renderWidth = width;
             renderHeight = height;
             bool stencil = depth != null && VkImageResource.HasStencil(depth.Format);
-            targetFormats = VkTargetFormats.Of(formats[..count], depth?.Format ?? VkFormat.Undefined, stencil ? depth.Format : VkFormat.Undefined, samples, flipped: !topFirst);
+            targetFormats = VkTargetFormats.Of(formats[..count], depth?.Format ?? VkFormat.Undefined, stencil ? depth.Format : VkFormat.Undefined, samples,
+                flipped: !topFirst, mapHud: toBackBuffer && presenter.WritingMapHud);
             if (frames.Profile != null)
             {
                 frames.ProfileMark("outside passes");
@@ -725,7 +726,7 @@ namespace OniMoono.Desktop.Vulkan
                 PrepareForSampling(cb, vt, autoMips);
                 image = vt.Image;
             }
-            else image = presenter.ReadBuffer(fbWidth, fbHeight, frames).Color;
+            else image = presenter.ScreenImage(cb, fbWidth, fbHeight, frames);
             if (image.Format is not (VkFormat.R8G8B8A8UNorm or VkFormat.B8G8R8A8UNorm)) return false;
             int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(image.Width, x + w), y1 = Math.Min(image.Height, y + h);
             if (x1 <= x0 || y1 <= y0) return true;
@@ -785,7 +786,7 @@ namespace OniMoono.Desktop.Vulkan
                 PrepareForSampling(cb, vt, autoMips);
                 image = vt.Image;
             }
-            else image = presenter.ReadBuffer(fbWidth, fbHeight, frames).Color;
+            else image = presenter.ScreenImage(cb, fbWidth, fbHeight, frames);
             int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(image.Width, x + w), y1 = Math.Min(image.Height, y + h);
             if (x1 <= x0 || y1 <= y0) return read;
             int texel = VkFormats.TexelBytes(image.Format);

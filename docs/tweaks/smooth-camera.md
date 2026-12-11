@@ -1,0 +1,230 @@
+# The smooth camera
+
+How the smooth camera ([TWEAKS.md](../TWEAKS.md#smooth-camera)) moves the view between game
+frames. It is an option, not a tweak: off by default, `--smooth-camera on|off` or the Smooth camera
+row under Graphics.
+
+## What it does
+
+The game draws a frame with the camera where the game put it. The presenter then shows that frame
+moved and scaled to where the camera is at each display refresh, until the next game frame comes.
+Panning (drag, held keys) and wheel zoom follow ONI's rules: its zoom target, cursor anchor,
+easing speed, key pan speed, camera bounds and bookmarks. The game still handles every click,
+selection, menu, key binding and tool on its next frame.
+
+Between game frames the view moves by the game's own camera rule
+(`CameraController.NormalCamUpdate` and `ConstrainToWorld`): from the pose each game frame
+rendered, with the game's camera state after it (its smoothed frame time, the held keys and the
+pan they have left, the flight or zoom target), the presenter steps the rule at the game's frame
+time and moves in a straight line from one step to the next. At the next game frame's time the
+view is where that frame puts the camera, so a new frame changes nothing on screen when the
+input and the frame time stayed the same. A key pressed or let go, a wheel detent or a new
+flight shows from the frame that sees it; a frame that comes earlier or later than the last ones
+moves the view by the difference (a tenth of a frame's step for a frame 15% late). Held keys pan
+by the clock: ONI pans at most ten 60 Hz steps a frame, and the smooth camera adds the rest of a
+longer frame in the game, so the rule adds it in each step too. The rule is
+`CameraTrajectory` in `AsyncCamera.cs` and `async_camera_law.h` for the display threads.
+
+The HUD (the overlay canvases) is drawn into a separate layer each game frame and put over the
+moved world unmoved. On Windows the hover card is a third layer that follows the pointer.
+
+Where the moved view shows parts of the world the last frame did not draw, the presenter uses, in
+this order:
+
+1. The world cache: a wrap-around picture three screens wide and high around the camera, in
+   world space at the game frames' pixel density. Each game frame (and the margin, below) is
+   written into it on the display thread, so ground the view panned over recently shows at full
+   resolution again. Animations there can be a frame or more behind. A new world, overlay or
+   sky, a window size change or a zoom by more than a quarter empties it. Above 1080 lines it
+   keeps 1080 lines' pixel count at a lower density, so it takes at most 112 MB of GPU memory
+   (50 MB at 1280x720).
+2. A wider half-resolution view drawn around the camera on recent frames.
+3. A photograph of the whole colony (up to 16 megapixels, 6,144 pixels on its long side) and,
+   when there is none, a map built from the views the game drew. Each map takes 16 MB of GPU
+   memory, made on first use; up to two are kept for the current world, so going back to a
+   recent overlay shows its colors at once. Overlay colors are prepared a little beyond the
+   screen during a pan.
+
+Where the game frame or the cache meets the fill of 2 and 3, the two blend over 45 pixels at
+1080 lines (scaled with the window's height), so the fill's lower resolution shows no hard edge.
+
+The Smooth camera margin row (`--smooth-camera-margin off|normal|wide`, normal by default) also
+draws the world each game frame over a view 1.2 (normal) or 1.4 (wide) times the screen's,
+shifted toward the motion, at the screen's resolution (so about 83% and 71% of its density:
+ONI's render targets are screen-sized). It goes into the cache, ahead of where a pan goes next.
+Measured on Windows (RTX 3090, 1280x720, the `ac-fast-pan` flights at a 15 and a 30 fps cap,
+the share of each moved picture from real pixels, the game frame's or the cache's):
+
+| | Real pixels, 15 fps | Real pixels, 30 fps | Game frame's render | Game frame's GPU time |
+|---|---|---|---|---|
+| Neither | 92.3% | 92.1% | 3.1 ms | 9.4 ms |
+| Cache | 96.3% | 97.1% | 3.2 ms | 9.6 ms |
+| Cache and normal margin (default) | 98.7% | 99.0% | 3.8 ms | 10.5 ms |
+
+The cache costs nothing on the game's thread; its passes run on the display thread. The margin
+takes about 0.7 to 1 ms of each game frame's render time (wide: 1.3 ms) and 40 MB at 1280x720
+(90 MB at 1920x1080): its two pictures in the game, their copies for the presenter's buffers,
+the handover image's row and the display thread's own copy. `--smooth-camera-cache off` turns
+the cache off, for comparisons.
+
+The sky (stars, the shattered planet, orbiting objects) stays in screen space and the world moves
+over it. To separate the two, the world camera's frame is drawn a second time against a light
+backdrop and the difference gives how much sky shows through each pixel. Paths, building ranges
+and placement guides drawn on the world camera are kept apart from the terrain so turning one off
+shows the terrain under it.
+
+## Where it runs
+
+- Linux: Vulkan. Moono's own `OniMoono` executable runs a display thread
+  (`src/OniMoono.NativeHost/async_camera_linux.c`), so the view keeps moving while the game's
+  threads are stopped (a garbage collection, a slow frame, an autosave). It has a Vulkan device of
+  its own on the same GPU, so a queue no game thread can hold, and owns the window's swapchain
+  while the camera is drawn. The pointer and drag between game frames come from the X server
+  (XWayland under Wayland compositors); on GLFW's Wayland backend the view follows the last
+  game frame's grip. Without the display thread (on a software device such as llvmpipe, a device without `VK_KHR_external_memory_fd`, or the SDK's apphost in a debug run)
+  the presenter thread moves the view, as before (`Player.log`: `smooth camera: no native display
+  thread (…)`). On llvmpipe the layers the game renders for the thread and its passes take the
+  game's cores: a test lane's frames took 350 ms in place of 160.
+- Windows: Vulkan with Present through Direct3D on. `OniMoonoAsyncCamera.dll` (beside the
+  player, `src/OniMoono.NativeHost/async-camera.cpp`) runs a display thread, so the view
+  keeps moving while the game's thread is busy (a garbage collection, a slow frame).
+- macOS: Metal, moved by the managed presenter thread (no native display thread).
+
+### In the sandbox
+
+The sandbox's launcher owns the window and presents the game's pictures
+([SANDBOX.md](../SANDBOX.md), "How the game is shown"), so the display thread runs in the
+launcher, which the game's collections never stop: on Windows `OniMoonoAsyncCamera.dll` on the
+launcher's swap chain, on Linux the launcher's `OniMoono` executable on the launcher's Vulkan
+instance and window surface. The game renders the frame's layers into the texture it shares with
+the launcher (Windows: the launcher's D3D11 texture by NT handle and keyed mutex; Linux: the
+thread's handover image, its memory sent as a descriptor) and sends the frame's camera data (the
+pose it drew, the trajectory, the pointer, the sizes) over the presenter's connection. The launcher
+checks each frame before the thread takes it: sizes within the window and the texture, rectangles
+inside the picture, every number finite, the trajectory's frame time and length bounded
+(`SandboxCameraFrame.Problem`); a frame out of range ends the connection. The
+border pattern and the world's photograph come as RGBA images of at most 256 MB. The thread
+never calls into .NET, so neither process's collections stop it.
+
+The launcher sends the game the view the thread shows just before each pointer button, so a
+click and a drag's grip land where the player saw them. A right drag moves the view in the
+launcher at once (the thread reads the pointer itself).
+
+Pan keys and the wheel move the view in the launcher at once too, also while the game is
+stopped (`SandboxCameraSteer`). The key or wheel turn still goes to the game. To know what it
+does, the launcher keeps:
+
+- The game's camera bindings: pan up, down, left and right, zoom in and out, with their keys
+  and modifiers, rebinds included, and the zoom's step and limits. The game sends them at the
+  start and when they change, not each frame.
+- One flag per frame (`CameraKeys`): whether held pan keys and the wheel move the camera now.
+  It is off while a text field has the focus, a dialog or an editing screen takes the keys, the
+  camera's input is off (a sequence, the starmap) or follows something, or a drag is under way.
+  The wheel is also off while the pointer is over a panel that takes it. These are the checks
+  `CameraController.OnKeyDown` and the screens make.
+
+A key follows the game's input rules: it goes down only with exactly its binding's modifiers
+held, and the first camera action of the key is taken, zoom before the pans. The wheel turns
+until the next frame make one zoom step, by the sign of their sum, as `KInputController` reads
+the wheel once a frame.
+
+From each event's time, the launcher applies it to the last frame's trajectory by the same
+camera rule. Each frame carries the number of the last key or wheel event the game took. The
+launcher applies the later ones to that frame's trajectory before the thread takes it, so each
+handover still starts from the pose the game drew. So that the game's next frame lands where
+the launcher shows the view, in the sandbox:
+
+- A frame's camera stands for the moment the game took the launcher's input, not the frame's
+  start, which can come long before it (the frame's first work).
+- Each frame pans by the times the launcher received the pan keys, from the last frame's moment
+  to this one's, not by ONI's whole frames. That includes a key ONI takes up one frame late, and
+  a key pressed and let go between two frames that ONI never sees held.
+
+A key the game gives to something else within one frame of the flag (a text field opened just
+then) moves the view until that frame corrects it. A key pressed while the last frame had the
+flag off (a dialog closing) moves the view only from the next frame, which then jumps to where
+the game is.
+
+macOS has no display thread yet, in the sandbox or out.
+
+Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
+`async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and
+the trajectory, the frame handed over and the pass's constants are the same
+(`async_camera_model.h`).
+
+### Smoothness while moving
+
+With `--frame-stats`, each display thread logs every 5 s its pictures
+(`smooth camera: native display, …`) and, when the camera moved, how smooth that was, counting
+only pictures shown during motion (`async_camera_metrics.h`):
+
+- `coverage`: the share of display refreshes during motion that got a new moved picture;
+  `missed` the refreshes that showed the last one again. Refreshes come from DXGI's frame
+  statistics on Windows and `VK_GOOGLE_display_timing` on Linux when they cover at least 90 % of
+  the moved pictures in that window or motion, else from the present times over the refresh
+  period. DXGI gives no statistics for long stretches in a window, so the estimate is the usual
+  source on Windows. The native display line shows DXGI's raw counts, how long handovers held
+  the display thread, and the draws that waited for one.
+- `interval mean`, `p99`, `longest`: time between moved pictures.
+- `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
+- `steers` (the sandbox's launcher): pan key and wheel events that moved the view, and the time
+  from each event to the first moved picture after it; `stalled steers` are those that came
+  while the game had sent no frame for 100 ms (a collection, a slow frame).
+
+One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
+without a moved picture). `scripts/frame-split.py` sums them into a table per log.
+
+With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
+and the option does nothing (`Player.log`: `smooth camera: off (…)`).
+
+## What stays as in the game
+
+- Clicks and the pointer's world position: the world camera's `ScreenToWorldPoint` and
+  `ScreenPointToRay` of the mouse position give the world point shown under the pointer, and its
+  `WorldToScreenPoint` gives where a world point is shown, so UI placed over world objects lines
+  up. Other cameras, other screen points, and the game's camera code (`CameraController.Update`,
+  `PlayerController.UpdateDrag`) keep the game's projection.
+- Screen captures (`ScreenCapture`, the debug screenshot keys, the timelapse's freeze frame, test
+  captures): the screen as shown, HUD included. Vulkan draws the HUD back into the read; on Metal a
+  capture asked for after the HUD was drawn apart is taken on the next frame, drawn whole.
+- Save previews and the timelapse are drawn by the game's cameras, as without it.
+
+## Mods
+
+The smooth camera patches `CameraController.Update`, `ConstrainToWorld` and `OnKeyUp`,
+`KInputController.Bind` (a postfix that notes changed bindings),
+`PlayerController.UpdateDrag`, `KAnimBatch.Register`, `LightBufferCompositor.OnRenderImage`,
+`PropertyTextures.GetVisibleCellRange`, `Grid.GetVisibleExtents` and `SimDebugView.UpdateData`,
+rewrites calls in `World.LateUpdate`, `KBatchedAnimUpdater.UpdateVisibility`,
+`BlockTileRenderer.Render`, `PropertyTextures.LateUpdate`, `SimDebugView.UpdateData` and
+`OverlayScreen.LateUpdate`, and mirrors `CameraController.RenderCameraForTimelapse` and
+`Game.LateUpdate`. It is checked and installed as a tweak is (fingerprints, rewrite counts, all or
+nothing).
+
+Between game frames the camera keeps to the limits `ConstrainToWorld` has that frame: the active
+world's bounds, or, when another mod patches the method, the limits measured by running the patched
+method on the camera pushed past each edge (position restored, the smooth camera's own hooks out of
+the way). A clamp a mod skips has none (Bigger Camera Zoom Out, FreeCamera); a probe that throws
+turns the smooth camera off. When another mod patches one of the others (any
+patch on the camera's input methods, a prefix, transpiler or finalizer on the rest), the async
+camera turns itself off for the session, with
+one `smooth camera: off (MOD patches Type.Method)` line, and the Tweaks screen lists the overlap on
+its row. Its rewrites never throw when a mod's transpiler ran first: the method is left as it is.
+
+## Tests
+
+- `tests/OniMoono.UnityEngine.Tests/AsyncCameraTests.cs`: motion, picking, the stored views.
+- [`tests/e2e/async-camera.yaml`](../../tests/e2e/async-camera.yaml): pan, zoom, clicks, building,
+  overlays, save and captures with it on.
+- [`tests/e2e/async-camera-stall.yaml`](../../tests/e2e/async-camera-stall.yaml): the display
+  thread's pictures through a blocking collection and an autosave in a late-game colony.
+- `src/OniMoono.NativeHost/async_camera_test.c`: the display model and the motion metrics, run by
+  the Linux executable's build.
+- `tests/OniMoono.UnityEngine.Tests/SandboxCameraSteerTests.cs` and
+  `SandboxCameraFrameTests.cs`: the sandbox launcher's key and wheel steering and its checks of
+  the game's frames.
+- `ONI_ASYNC_CAMERA_THREAD=1` starts the Linux display thread on a software device too (the
+  lavapipe test lanes), `0` keeps the presenter's camera for a comparison.
+- [`tools/D3d11Native/async-camera-colors.cpp`](../../tools/D3d11Native/async-camera-colors.cpp):
+  the Windows shaders under Direct3D WARP (paths, buildings, map edges and glass as the sky
+  changes); build and run commands at the top of the file.

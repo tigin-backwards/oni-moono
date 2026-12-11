@@ -1,5 +1,6 @@
 using UnityEngine;
 using Xunit;
+using OniMoono.Engine.Rendering;
 
 namespace OniMoono.Tests
 {
@@ -7,6 +8,152 @@ namespace OniMoono.Tests
     // SetTargetBuffers (the game's world MRT camera), else the screen.
     public class CameraTargetTests : EngineTest
     {
+        public sealed class PhotoEffect : MonoBehaviour
+        {
+            public RenderTexture Input, Output;
+            public Camera Nested;
+
+            void OnRenderImage(RenderTexture source, RenderTexture destination)
+            {
+                (Input, Output) = (source, destination);
+                if (Nested) Nested.Render();
+            }
+        }
+
+        [Fact]
+        public void UncoloredPhotoCamerasKeepTheirInputAcrossBothPassesAndTheirOutputSeparate()
+        {
+            OniMoono.Engine.Assets.AssetSystem.Initialize(GameInstall.DataDir);
+            OniMoono.Engine.Assets.ProjectSettings.Load();
+            FrameRenderer.Install();
+            var previous = GraphicsDevice.Current;
+            var scene = AsyncCamera.RenderedScene;
+            var photo = RenderTexture.GetTemporary(64, 36, 24);
+            var separate = new RenderTexture(64, 36, 24);
+            try
+            {
+                var device = new RecordingDevice();
+                GraphicsDevice.Install(device);
+                AsyncCamera.Observe(default);
+                var first = new GameObject("photo base").AddComponent<Camera>();
+                var last = new GameObject("photo overlay").AddComponent<Camera>();
+                var nested = new GameObject("independent camera").AddComponent<Camera>();
+                first.targetTexture = last.targetTexture = photo;
+                first.clearFlags = CameraClearFlags.SolidColor;
+                last.clearFlags = CameraClearFlags.Nothing;
+                nested.targetTexture = separate;
+                var a = first.gameObject.AddComponent<PhotoEffect>();
+                var b = first.gameObject.AddComponent<PhotoEffect>();
+                var c = last.gameObject.AddComponent<PhotoEffect>();
+                var d = last.gameObject.AddComponent<PhotoEffect>();
+                var unrelated = nested.gameObject.AddComponent<PhotoEffect>();
+                a.Nested = nested;
+
+                using (FrameRenderer.BeginColonyCapture())
+                {
+                    first.Render();
+                    var thumbnail = RenderTexture.GetTemporary(64, 36, 24);
+                    Assert.NotSame(a.Input, thumbnail);
+                    RenderTexture.ReleaseTemporary(thumbnail);
+                    last.Render();
+                }
+                Assert.NotSame(photo, a.Input);
+                Assert.Same(a.Output, b.Input);
+                Assert.Same(photo, b.Output);
+                Assert.Same(a.Input, c.Input);
+                Assert.Same(c.Output, d.Input);
+                Assert.Same(photo, d.Output);
+                Assert.NotSame(separate, unrelated.Input);
+                Assert.NotSame(a.Input, unrelated.Input);
+                Assert.Same(separate, unrelated.Output);
+                Assert.True(((RenderTextureNative)photo.NativeOrThrow).TemporaryInUse);
+                Assert.False(((RenderTextureNative)a.Input.NativeOrThrow).TemporaryInUse);
+                Assert.Empty(device.MeshDraws);
+
+                // A single effect still reads a separate input, with no full-screen copy.
+                d.enabled = false;
+                using (FrameRenderer.BeginColonyCapture())
+                {
+                    first.Render();
+                    last.Render();
+                }
+                Assert.NotSame(photo, c.Input);
+                Assert.Same(a.Input, c.Input);
+                Assert.Same(photo, c.Output);
+                Assert.Empty(device.MeshDraws);
+                Assert.False(((RenderTextureNative)c.Input.NativeOrThrow).TemporaryInUse);
+                Assert.True(((RenderTextureNative)photo.NativeOrThrow).TemporaryInUse);
+
+                d.enabled = true;
+                last.Render();
+                Assert.NotSame(photo, c.Input);
+                Assert.Same(photo, d.Output);
+            }
+            finally
+            {
+                RenderTexture.ReleaseTemporary(photo);
+                Object.DestroyImmediate(separate);
+                AsyncCamera.Observe(scene);
+                GraphicsDevice.Install(previous);
+            }
+        }
+
+        [Fact]
+        public void ReferenceGeometrySharesDepthWithinOnePhotographAndEffectsOnlySeeItsColor()
+        {
+            OniMoono.Engine.Assets.AssetSystem.Initialize(GameInstall.DataDir);
+            OniMoono.Engine.Assets.ProjectSettings.Load();
+            FrameRenderer.Install();
+            var previous = GraphicsDevice.Current;
+            var scene = AsyncCamera.RenderedScene;
+            var output = AsyncCamera.ColorReference(64, 36);
+            var color = (RenderTextureNative)output.NativeOrThrow;
+            var device = new RecordingDevice();
+            RenderTextureNative boundDepth = null;
+            device.OnBind = target =>
+            {
+                if (target.Colors is { Length: 1 } colors && colors[0] == color)
+                    boundDepth = target.Depth;
+            };
+            try
+            {
+                GraphicsDevice.Install(device);
+                var camera = new GameObject("reference camera").AddComponent<Camera>();
+                camera.targetTexture = output;
+                camera.clearFlags = CameraClearFlags.Nothing;
+                AsyncCamera.Observe(scene with { Overlay = 1 });
+                Assert.Equal(0, output.depth);
+                RenderTextureNative geometry;
+                using (FrameRenderer.BeginColonyCapture(output))
+                {
+                    camera.Render();
+                    geometry = boundDepth;
+                    Assert.NotNull(geometry);
+                    Assert.Equal(24, geometry.DepthBits);
+                    Assert.True(geometry.TemporaryInUse);
+                    camera.Render();
+                    Assert.Same(geometry, boundDepth);
+                    Assert.Single(device.DepthClears, clear => clear.Target == color);
+                    camera.gameObject.AddComponent<PhotoEffect>();
+                    camera.Render();
+                    Assert.Same(color, boundDepth);
+                }
+                Assert.False(geometry.TemporaryInUse);
+                AsyncCamera.Observe(scene with { Overlay = 0 });
+                using (FrameRenderer.BeginColonyCapture(output))
+                {
+                    camera.Render();
+                    Assert.Same(color, boundDepth);
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(output);
+                AsyncCamera.Observe(scene);
+                GraphicsDevice.Install(previous);
+            }
+        }
+
         [Fact]
         public void TargetBuffersSizeTheCamera()
         {

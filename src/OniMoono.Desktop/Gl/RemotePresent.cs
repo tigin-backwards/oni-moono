@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Brutal.GlfwApi;
 using Brutal.GlfwApi.Win32;
+using Brutal.GlfwApi.X11;
 using Brutal.Numerics;
 using static Brutal.GlfwApi.Glfw.Constants;
 
@@ -57,6 +58,36 @@ namespace OniMoono.Desktop.Gl
         /// the reason, on failure. `period`: the display's refresh period (Stopwatch ticks, 0
         /// unknown); `lastWait`: the launcher's wait after the present.
         bool Show(int width, int height, int interval, out long period, out long lastWait, out string failure);
+
+        /// The async camera's display thread in the launcher (docs/tweaks/smooth-camera.md, "In
+        /// the sandbox"): started on the launcher's window and presentation for the map, after
+        /// which the texture carries the frame's layers (twice as wide, three times as tall and
+        /// the history rows) and HandOver replaces Show. False, with the reason, when the launcher
+        /// has none.
+        bool CameraStart(int width, int height, out string reason);
+
+        /// The frame's layers in the texture and its camera data to the launcher's display
+        /// thread, which waits up to `timeout` ms for the texture: the thread's result (an
+        /// HRESULT on Windows, 0 on success) or null, with the failure, when the launcher could
+        /// not be reached or refused it.
+        int? CameraHandOver(in Vulkan.NativeAsyncCamera.Frame frame, uint timeout, out string failure);
+
+        /// The border's pattern (kind 0) or the world's photograph (kind 1), RGBA rows.
+        bool CameraImage(int kind, byte[] pixels, int width, int height);
+
+        /// The display thread's counts since the last call (--frame-stats).
+        bool CameraStats(out Vulkan.NativeAsyncCamera.Stats stats, out Vulkan.CameraMotionReport motion);
+
+        /// The map is over: the launcher's presentation shows Show's pictures again.
+        void CameraStop();
+
+        /// Linux: the display thread's handover image, at least `width` x `height`: its memory as
+        /// a descriptor in this process when made anew (Fd -1 when the one there still serves).
+        bool CameraTarget(int width, int height, out Vulkan.CameraTarget target, out string reason);
+
+        /// Linux: before the submission that writes the handover image (the thread's reads of it
+        /// are done).
+        bool CameraAcquire();
     }
 
     /// The launcher's image and semaphores, Linux (IRemotePresenter.TextureFd).
@@ -72,6 +103,74 @@ namespace OniMoono.Desktop.Gl
         public static IRemotePresenter Presenter;
 
         public static bool On => Presenter != null;
+
+        /// The view the launcher's display thread showed when it sent its latest pointer button
+        /// (RemoteKind.CameraView) or took the latest frame; the game's NativeView while the
+        /// launcher's thread runs.
+        static (int Generation, OniMoono.Engine.Rendering.AsyncCamera.Area View, OniMoono.Engine.Rendering.AsyncCamera.Area Source) cameraView;
+        static readonly object cameraViewGate = new();
+
+        public static void SetCameraView(int generation, OniMoono.Engine.Rendering.AsyncCamera.Area view)
+        {
+            lock (cameraViewGate) cameraView = (generation, view, default);
+        }
+
+        public static (int, OniMoono.Engine.Rendering.AsyncCamera.Area, OniMoono.Engine.Rendering.AsyncCamera.Area) CameraView()
+        {
+            lock (cameraViewGate) return cameraView;
+        }
+
+        /// A view as a CameraView record: the generation in A, the left and bottom, width and
+        /// height as float pairs in X and Y.
+        public static RemoteInput CameraViewRecord(int generation, float left, float bottom, float width, float height) => new()
+        {
+            Kind = RemoteKind.CameraView, A = generation,
+            X = BitConverter.Int64BitsToDouble((long)BitConverter.SingleToUInt32Bits(bottom) << 32 | BitConverter.SingleToUInt32Bits(left)),
+            Y = BitConverter.Int64BitsToDouble((long)BitConverter.SingleToUInt32Bits(height) << 32 | BitConverter.SingleToUInt32Bits(width)),
+        };
+
+        public static (float Left, float Bottom, float Width, float Height) CameraViewOf(in RemoteInput e)
+        {
+            long x = BitConverter.DoubleToInt64Bits(e.X), y = BitConverter.DoubleToInt64Bits(e.Y);
+            return (BitConverter.UInt32BitsToSingle((uint)x), BitConverter.UInt32BitsToSingle((uint)(x >> 32)),
+                BitConverter.UInt32BitsToSingle((uint)y), BitConverter.UInt32BitsToSingle((uint)(y >> 32)));
+        }
+
+        /// The launcher's number of the last key or wheel event the game took (RemoteKind.Key's Y,
+        /// Scroll's A), mod 65536: each frame tells the launcher's display thread which of the
+        /// keys and wheel turns it saw first are in the frame (SandboxCameraSteer). Game thread.
+        public static int InputSequence;
+
+        /// When the game last took the launcher's input (Stopwatch seconds; 0: never), on the
+        /// clock of the event times: the moment the frame's camera stands for in the sandbox,
+        /// as its keys are those up to then. Game thread.
+        public static double InputTakenAt;
+
+        /// The frame's time for the camera: when its input was taken in the sandbox, else the
+        /// frame's start.
+        public static double CameraTime() => On && InputTakenAt > 0 ? InputTakenAt :
+            (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
+
+        // When each key (Unity's KeyCode) last went down and up in the launcher's window, on the
+        // Stopwatch clock in seconds (NaN: not since the start). Game thread.
+        static readonly double[] keyDown = Unknown(), keyUp = Unknown();
+        static double[] Unknown()
+        {
+            var a = new double[512];
+            Array.Fill(a, double.NaN);
+            return a;
+        }
+
+        internal static void KeyAt(int key, bool down, double time)
+        {
+            if ((uint)key < (uint)keyDown.Length && double.IsFinite(time)) (down ? keyDown : keyUp)[key] = time;
+        }
+
+        /// When the key last went down and up in the launcher's window (Stopwatch seconds; NaN
+        /// when not since the start, or outside the sandbox): the game carries a pan key's time
+        /// held during a long frame as the launcher's display thread showed it.
+        public static (double Down, double Up) KeyTimes(int key) =>
+            (uint)key < (uint)keyDown.Length ? (keyDown[key], keyUp[key]) : (double.NaN, double.NaN);
 
         /// The game presents its pictures itself from here on (GiveUp): its window is shown.
         public static event Action Ended;
@@ -100,11 +199,11 @@ namespace OniMoono.Desktop.Gl
 
     internal enum RemoteKind
     {
-        Key = 1,        // A key, B scancode, C action, D mods
+        Key = 1,        // A key, B scancode, C action, D mods, X when (Stopwatch seconds), Y its input number (InputSequence)
         Char = 2,       // A code point, D mods
         Button = 3,     // A button, B action, D mods
         CursorPos = 4,  // X, Y (window points)
-        Scroll = 5,     // X, Y
+        Scroll = 5,     // X, Y; A its input number (InputSequence)
         Focus = 6,      // A 1 focused, 0 not
         Size = 7,       // A width, B height (the window's, points)
         Close = 8,
@@ -113,6 +212,8 @@ namespace OniMoono.Desktop.Gl
         Position = 11,  // A x, B y (the window's client area, screen points)
         Maximize = 12,  // A 1 maximized, 0 restored
         Composition = 13, // E bytes of UTF-16 follow: the IME's composition ("" when it ends)
+        CameraView = 14, // A generation, X and Y float pairs (RemotePresent.CameraViewRecord): the
+                         // view the launcher's async camera showed as the next button event came
     }
 
     /// One GLFW event of the launcher's window, as sent to the game: 40 bytes, and E bytes after
@@ -249,6 +350,8 @@ namespace OniMoono.Desktop.Gl
         public IntPtr Hwnd { get; private set; }
         /// The window itself (the Linux presenter makes its surface on it).
         public GlfwWindow Native => window;
+        /// Linux: the window's X11 id (0 on another window system), for the async camera's thread.
+        public ulong X11Window => OperatingSystem.IsLinux() && Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11 ? window.GetX11Window() : 0;
         public int Width { get; private set; }
         public int Height { get; private set; }
         /// The window's close button: true when the launcher handled it (the game did not answer

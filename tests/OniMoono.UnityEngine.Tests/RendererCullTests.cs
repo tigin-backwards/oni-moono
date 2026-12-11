@@ -267,6 +267,58 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void ReferenceCamerasKeepTheirSubmittedDrawsInsideTheirOwnStack()
+        {
+            using var s = new RenderScope();
+            s.SetUpCamera();
+            var pose = Matrix4x4.Translate(new Vector3(4, 4, 0));
+            Graphics.DrawMesh(s.Quad, pose, s.MaterialA, 0);
+
+            using (FrameRenderer.BeginColonyCapture())
+            {
+                Graphics.DrawMesh(s.Quad, pose, s.MaterialB, 3);
+                s.Camera.cullingMask = 1 << 3;
+                s.Camera.Render();
+                Assert.Same(s.MaterialB, Assert.Single(s.Device.MeshDraws).Material);
+                void FailedReference()
+                {
+                    using var nested = FrameRenderer.BeginColonyCapture();
+                    Graphics.DrawMesh(s.Quad, pose, s.MaterialA, 3);
+                    throw new System.InvalidOperationException();
+                }
+                Assert.Throws<System.InvalidOperationException>(FailedReference);
+                Assert.True(FrameRenderer.InColonyCapture);
+                s.Device.MeshDraws.Clear();
+                s.Camera.Render();
+                Assert.Same(s.MaterialB, Assert.Single(s.Device.MeshDraws).Material);
+            }
+
+            Assert.False(FrameRenderer.InColonyCapture);
+            s.Camera.cullingMask = ~0;
+            Assert.Equal("A", s.Drawn());
+        }
+
+        [Fact]
+        public void ReferenceCamerasDoNotChangeGameplayVisibility()
+        {
+            using var s = new RenderScope();
+            s.SetUpCamera();
+            var renderer = s.Quadr("marker", s.MaterialA);
+            int calls = 0;
+            renderer.gameObject.AddComponent<VisibleHook>().Visible = () => calls++;
+            using (FrameRenderer.BeginColonyCapture())
+            {
+                s.Camera.Render();
+                Assert.Single(s.Device.MeshDraws);
+            }
+            Assert.False(renderer.isVisible);
+            Assert.Equal(0, calls);
+            Assert.Equal("A", s.Drawn());
+            Assert.True(renderer.isVisible);
+            Assert.Equal(1, calls);
+        }
+
+        [Fact]
         public void RenderersTiedOnDepthDrawInTheOrderTheyWereEnabled()
         {
             using var s = new RenderScope();

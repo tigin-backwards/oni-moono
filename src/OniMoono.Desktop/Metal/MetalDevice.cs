@@ -175,6 +175,12 @@ namespace OniMoono.Desktop.Metal
                 Conventions = new RenderConventions(Vulkan: true, Flipped: false),
             };
             if (platform != null) platform.Closing += Shutdown;
+            if (RemotePresent.On && mapHudPipeline != 0)
+            {
+                worker.HasIdleWork = () => RemoteMapWait() == 0;
+                worker.IdleWaitMs = RemoteMapWait;
+                worker.IdleWork = RepeatRemoteMap;
+            }
             GlBackgroundUploads.Start(worker, this);
             refusals.Started = true;
         }

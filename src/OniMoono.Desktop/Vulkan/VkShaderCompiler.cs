@@ -44,6 +44,12 @@ namespace OniMoono.Desktop.Vulkan
             };
         }
 
+        public byte[] CompileStage(string source, ShaderKind kind, string name)
+        {
+            using var options = Options();
+            return Spirv(source, kind, name, options);
+        }
+
         string Preprocess(string source, ShaderKind kind, string name, CompileOptions options)
         {
             using var result = Run(source, kind, name, options, preprocess: true);

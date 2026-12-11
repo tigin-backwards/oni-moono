@@ -51,10 +51,14 @@ namespace OniMoono.Tests
         /// The color target of each SetRenderTarget (null: the back buffer), and each viewport
         /// and color clear, in order.
         public readonly List<OniMoono.Engine.Rendering.RenderTextureNative> Targets = new();
+        public Action<OniMoono.Engine.Rendering.RenderTargetBinding> OnBind;
         public readonly List<Rect> Viewports = new();
         public readonly List<(OniMoono.Engine.Rendering.RenderTextureNative Target, Color Color)> Clears = new();
         public override void SetRenderTarget(in OniMoono.Engine.Rendering.RenderTargetBinding target)
-            => Targets.Add(target.Colors is { Length: > 0 } c ? c[0] : null);
+        {
+            Targets.Add(target.Colors is { Length: > 0 } c ? c[0] : null);
+            OnBind?.Invoke(target);
+        }
         public override void SetViewport(Rect pixels) => Viewports.Add(pixels);
         public override void SetScissor(Rect? pixels) { }
         /// Each depth clear: its target, its value and how many mesh draws came before it.

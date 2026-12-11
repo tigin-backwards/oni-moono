@@ -1,0 +1,836 @@
+using System;
+using UnityEngine;
+
+namespace OniMoono.Engine.Rendering
+{
+    // ONI owns the world camera. Only the game thread touches Unity objects.
+    internal static class AsyncCamera
+    {
+        public readonly record struct Area(float Left, float Bottom, float Width, float Height)
+        {
+            public bool Valid => Width > 0 && Height > 0;
+            public bool Covers(Area other) => Valid && other.Valid && Left <= other.Left && Bottom <= other.Bottom &&
+                Left + Width >= other.Left + other.Width && Bottom + Height >= other.Bottom + other.Height;
+        }
+
+        public readonly record struct Pose(float X, float Y, float Size)
+        {
+            public Area View(float aspect) => new(X - Size * aspect, Y - Size, 2 * Size * aspect, 2 * Size);
+        }
+
+        // ONI's camera state after the frame, for CameraTrajectory's rule: KeyPan is keyPanDelta
+        // (x, y), keyPanningEasing and keyPanningSpeed / 20 (default: not NormalCamUpdate's
+        // camera); Law the frame's unscaledDeltaTime, smoothDt and the zoom's point under the
+        // cursor ((u - .5) * 2 * aspect, (v - .5) * 2); LawTarget targetPos (x, y),
+        // targetOrthographicSize and the zoom speed; WheelZoom is !isTargetPosSet. FlightTarget is
+        // where the motion ends (PlanGuard's). CameraKeys: held pan keys move the camera (1), the
+        // wheel zooms it (2); InputSequence: the sandbox launcher's number of the last key or wheel
+        // event taken (RemotePresent.InputSequence).
+        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false, Vector4 Law = default, Vector4 LawTarget = default, bool KeysWithoutFocus = false, int CameraKeys = 0, int InputSequence = 0);
+
+        public static Func<Transform> HoverRoot;
+        public static Func<(byte[] Pixels, int Width, int Height)> BorderTexture;
+        public static Func<(Vector4 Bounds, float Strength)> BorderParameters;
+        public static (byte[] Pixels, int Width, int Height) WarningPattern;
+        public static bool OverlayActive => scene.Overlay != 0;
+        // An overlay also colors the map-edge hatching. Keep its final color in the world image.
+        public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
+            WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
+        public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
+        public sealed record Overview(byte[] Pixels, int Width, int Height, float SkyBottom);
+        public static Func<RenderTexture, float, bool> DrawSky;
+        /// DrawSky with the cameras centered on (x, y) (the lead).
+        public static Func<RenderTexture, float, float, float, bool> DrawLead;
+        /// The lead the game prepared this frame's geometry for: center and scale, or zero.
+        public static Func<UnityEngine.Vector3> PreparedLead;
+        /// The lead's scale (the Smooth camera margin; 0: off): how much wider than the screen the
+        /// world is drawn again each frame the camera moves, toward where it goes.
+        public static float LeadScale;
+        public const float NormalLead = 1.2f, WideLead = 1.4f;
+
+        // The trajectory the display thread got with the last game frame, kept on the game's
+        // thread from the same scenes (NoteScene), for HeldPanAt.
+        static readonly AsyncCameraMotion gameMotion = new();
+        static int notedGeneration = -1, notedFrame = -1;
+
+        /// The scene a game frame hands to the display thread (CaptureMapWorld). Game thread.
+        public static void NoteScene(int generation, int frame, Scene scene)
+        {
+            if (scene.SampleTime <= 0) return;
+            gameMotion.Sample(generation, frame, scene, scene.SampleTime);
+            (notedGeneration, notedFrame) = (generation, frame);
+        }
+
+        /// Where the display thread's rule put a held key pan at `time` (the camera's position and
+        /// the pan it has left, x, y, z, w), from the last game frame's trajectory: in the sandbox
+        /// the game lands a steady pan there (AsyncCameraView.AccountForHeldPan). Null when that
+        /// trajectory is not a held pan at a steady size. Game thread.
+        public static Vector4? HeldPanAt(double time)
+        {
+            var path = gameMotion.Path;
+            if (notedFrame < 0 || !(path.FrameTime > 0) || !float.IsPositiveInfinity(path.DriveFrames) || (path.DriveX == 0 && path.DriveY == 0) ||
+                path.Flight != 0 || path.To.Size != path.From.Size || time < path.Start || !path.StateAt(time, out var s)) return null;
+            return new Vector4(s.X, s.Y, s.PanX, s.PanY);
+        }
+        /// Whether the display thread keeps a world cache of the game frames (storeCache in the
+        /// native display), which fills the view's edges with pixels the game drew before.
+        public static bool WorldCache;
+        public static RenderTexture LeadDark, LeadLight;
+        /// The lead drawn this frame: its pose (the screen's aspect) and the frame.
+        public readonly record struct LeadCapture(Pose Camera, int Frame);
+        public static LeadCapture Lead { get; private set; }
+        public static Func<RenderTexture[]> OverlayTargets;
+        public static Func<bool> OverlayHistoryReady;
+        public static Func<float, float> PreparedGuardScale;
+        public static bool HistoryReady => OverlayHistoryReady?.Invoke() ?? true;
+        public static bool SkyHasMaterialMask { get; private set; }
+        public static bool CapturingSky { get; private set; }
+        public static bool CapturingAtlas { get; private set; }
+        public static RenderTexture SkyLayer, WhiteLayer, GuardDark, GuardLight, GuardSky;
+        // A new photograph can have the same camera and different pixels. Only a
+        // complete set of references gets a revision that the presenter can reuse.
+        public readonly record struct GuardCapture(Pose Camera, long Revision, int Frame);
+        public static GuardCapture Guard { get; private set; }
+        static long guardSequence;
+        internal const float GuardMargin = 1.28f, FullGuardScale = 1.65f;
+        static Pose guardSource, lastColorCamera;
+        static bool guardHasMaterialMask;
+        public static bool GuardDarkBackdrop { get; private set; }
+        public static bool WhiteBackdrop { get; private set; }
+        public static int SkyFrame = -1;
+        public static bool SeparateWorld => Open && !CapturingSky && NativeView != null && SkyFrame == Time.frameCount;
+
+        // Bound how far ahead to prepare while retaining the same pixel budget.
+        internal static float GuardTravel(Pose camera, Pose previous, Pose target, float aspect)
+        {
+            // A zoom moves the camera to hold its cursor anchor. A discontinuous jump also
+            // says nothing about where the next pan will go.
+            if (previous.Size != camera.Size || camera.Size <= 0 || aspect <= 0 ||
+                Math.Abs(camera.X - previous.X) > camera.Size * aspect || Math.Abs(camera.Y - previous.Y) > camera.Size)
+                return 0;
+            float dx = target.Size > 0 ? target.X - camera.X : camera.X - previous.X;
+            float dy = target.Size > 0 ? target.Y - camera.Y : camera.Y - previous.Y;
+            return Math.Min(FullGuardScale - GuardMargin, Math.Max(Math.Abs(dx) / aspect, Math.Abs(dy)) / camera.Size);
+        }
+
+        public static float PlanGuard(Scene next, bool prepareColors)
+        {
+            if (!next.Bounds.Valid || !SkyVisible(next)) return 0;
+            bool current = Guard.Revision != 0 && scene.Session == next.Session &&
+                scene.World == next.World && scene.Bounds == next.Bounds && scene.Aspect == next.Aspect && scene.Overlay == next.Overlay;
+            var previousColor = prepareColors ? lastColorCamera : default;
+            if (prepareColors) lastColorCamera = next.Camera;
+            return current ? PlanGuard(next.Camera, guardSource, Guard.Camera, next.FlightTarget, next.Aspect, previousColor) : FullGuardScale;
+        }
+
+        internal static float PlanGuard(Pose camera, Pose source, Pose photograph, Pose flightTarget, float aspect, Pose previousColor = default)
+        {
+            // ONI updates overlay colors before moving the camera. Keep a margin of valid
+            // cells during travel, without changing animation visibility just to paint them.
+            if (previousColor.Size > 0 && previousColor != camera)
+            {
+                float travel = GuardTravel(camera, previousColor, default, aspect);
+                if (travel > 0) return FullGuardScale + travel;
+            }
+            float flight = flightTarget.Size > 0 ? GuardTravel(camera, source, flightTarget, aspect) : 0;
+            float requested = FullGuardScale + flight, margin = GuardMargin + flight;
+            var stored = photograph.View(aspect);
+            if (!stored.Covers((camera with { Size = camera.Size * margin }).View(aspect)) ||
+                photograph.Size > 2.4f * camera.Size) return requested;
+            if (flight > 0)
+            {
+                var target = flightTarget.View(aspect);
+                var next = (camera with { Size = camera.Size * requested }).View(aspect);
+                if (!stored.Covers(target) && next.Covers(target))
+                    return requested;
+            }
+            return 0;
+        }
+
+        static bool SkyVisible(Scene next)
+        {
+            var view = next.Camera.View(next.Aspect);
+            return !next.Bounds.Covers(view) || CurrentBackground(next) is not { } terrain ||
+                view.Bottom + view.Height >= terrain.SkyBottom;
+        }
+
+        public static Type WorldCoverEffect, WorldGridEffect;
+
+        static readonly int fogScale = Shader.PropertyToID("_FogOfWarScale");
+
+        public static void PrepareSky()
+        {
+            SkyFrame = -1;
+            if (!Open || NativeView == null || DrawSky == null)
+            {
+                if (SkyLayer) { UnityEngine.Object.Destroy(SkyLayer); SkyLayer = null; }
+                if (WhiteLayer) { UnityEngine.Object.Destroy(WhiteLayer); WhiteLayer = null; }
+                if (GuardDark) { UnityEngine.Object.Destroy(GuardDark); GuardDark = null; }
+                if (GuardLight) { UnityEngine.Object.Destroy(GuardLight); GuardLight = null; }
+                if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
+                if (LeadDark) { UnityEngine.Object.Destroy(LeadDark); LeadDark = null; }
+                if (LeadLight) { UnityEngine.Object.Destroy(LeadLight); LeadLight = null; }
+                Guard = default;
+                Lead = default;
+                return;
+            }
+            int width = Screen.width, height = Screen.height;
+            if (width <= 0 || height <= 0) return;
+            // Underground too: the lead needs no sky.
+            CaptureLead(width, height);
+            if (!SkyVisible(scene)) return;
+            if (!SkyLayer || SkyLayer.width != width || SkyLayer.height != height)
+            {
+                if (SkyLayer) UnityEngine.Object.Destroy(SkyLayer);
+                if (WhiteLayer) UnityEngine.Object.Destroy(WhiteLayer);
+                if (GuardDark) UnityEngine.Object.Destroy(GuardDark);
+                if (GuardLight) UnityEngine.Object.Destroy(GuardLight);
+                if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
+                Guard = default;
+                GuardDark = ColorReference(Math.Max(1, width / 2), Math.Max(1, height / 2));
+                GuardLight = ColorReference(GuardDark.width, GuardDark.height);
+                SkyLayer = ColorReference(width, height);
+                WhiteLayer = ColorReference(width, height);
+            }
+            try
+            {
+                // Keep a wider local photograph around the viewport for short pans beyond the last
+                // frame, including the warning band above the colony and the biome silhouette.
+                // A late camera move can invalidate the geometry ONI submitted for this frame.
+                // Conversely, a finished submission can be photographed immediately.
+                float scale = PreparedGuardScale?.Invoke((float)GuardDark.width / GuardDark.height) ?? 0;
+                if (scale >= GuardMargin && !CaptureGuard(scale)) return;
+                bool overlay = OverlayActive;
+                if (!DrawReference(WhiteLayer, 1, overlay)) return;
+                GuardDarkBackdrop = WhiteBackdrop = false;
+                if (DrawIsolatedSky(SkyLayer, 1))
+                {
+                    if (overlay && guardHasMaterialMask != SkyHasMaterialMask) Guard = default;
+                    SkyFrame = Time.frameCount;
+                }
+            }
+            finally { GuardDarkBackdrop = CapturingSky = WhiteBackdrop = false; }
+        }
+
+        // Full-screen effects write here after geometry has been rendered. A new picture
+        // must be able to replace every pixel, including a preceding overlay's silhouettes.
+        internal static RenderTexture ColorReference(int width, int height) =>
+            new(width, height, 0, RenderTextureFormat.ARGB32);
+
+        static bool CaptureGuard(float scale)
+        {
+            Guard = default;
+            GuardDarkBackdrop = !OverlayActive;
+            if (!DrawSky(GuardDark, scale)) return false;
+            if (!DrawReference(GuardLight, scale, OverlayActive)) return false;
+            GuardDarkBackdrop = WhiteBackdrop = false;
+            if (OverlayActive)
+            {
+                if (!GuardSky) GuardSky = ColorReference(GuardDark.width, GuardDark.height);
+                if (!DrawIsolatedSky(GuardSky, scale)) return false;
+            }
+            guardSource = scene.Camera;
+            Guard = new(guardSource with { Size = guardSource.Size * scale }, ++guardSequence, Time.frameCount);
+            return true;
+        }
+
+        // The lead: the world at screen resolution over a view LeadScale times the screen's, shifted
+        // toward the motion, against the two backdrops (as the guard without an overlay).
+        static void CaptureLead(int width, int height)
+        {
+            Lead = default;
+            var lead = LeadScale > 1 && !OverlayActive && DrawLead != null ? PreparedLead?.Invoke() ?? default : default;
+            if (lead.z <= 1)
+            {
+                if (LeadScale <= 1 && LeadDark) { UnityEngine.Object.Destroy(LeadDark); UnityEngine.Object.Destroy(LeadLight); LeadDark = LeadLight = null; }
+                return;
+            }
+            if (!LeadDark || LeadDark.width != width || LeadDark.height != height)
+            {
+                if (LeadDark) UnityEngine.Object.Destroy(LeadDark);
+                if (LeadLight) UnityEngine.Object.Destroy(LeadLight);
+                LeadDark = ColorReference(width, height);
+                LeadLight = ColorReference(width, height);
+            }
+            try
+            {
+                GuardDarkBackdrop = true;
+                if (!DrawLead(LeadDark, lead.z, lead.x, lead.y)) return;
+                GuardDarkBackdrop = false;
+                WhiteBackdrop = true;
+                if (!DrawLead(LeadLight, lead.z, lead.x, lead.y)) return;
+                Lead = new(new Pose(lead.x, lead.y, scene.Camera.Size * lead.z), Time.frameCount);
+            }
+            finally { GuardDarkBackdrop = WhiteBackdrop = false; }
+        }
+
+        static bool DrawReference(RenderTexture target, float scale, bool overlay)
+        {
+            WhiteBackdrop = !overlay;
+            GuardDarkBackdrop = overlay;
+            if (!DrawSky(target, scale)) return false;
+            // ONI's final overlay is opaque. Preserve the world camera's own alpha
+            // before the isolated sky reuses its attachments.
+            if (overlay && OverlayTargets?.Invoke() is { } targets)
+                GraphicsDevice.Current.CaptureColonyMask(target, targets[0], worldCoverage: true);
+            return true;
+        }
+
+        // Geometry and the world-space visibility mask are in the foreground references.
+        // The actual color-graded sky must also cover newly exposed screen pixels.
+        internal static bool DrawIsolatedSky(RenderTexture target, float scale)
+        {
+            float fog = Shader.GetGlobalFloat(fogScale);
+            try
+            {
+                CapturingSky = true;
+                Shader.SetGlobalFloat(fogScale, 1);
+                if (!DrawSky(target, scale)) return false;
+                var material = OverlayActive ? OverlayTargets?.Invoke()?[2] : null;
+                if (material)
+                    GraphicsDevice.Current.CaptureColonyMask(target, material, worldCoverage: false);
+                if (scale == 1) SkyHasMaterialMask = material;
+                else guardHasMaterialMask = material;
+                return true;
+            }
+            finally { CapturingSky = false; Shader.SetGlobalFloat(fogScale, fog); }
+        }
+
+        static int Rgb(byte[] image, int i) => image[i] | image[i + 1] << 8 | image[i + 2] << 16;
+
+        // Two renders with identical foreground and different backdrops give the fraction
+        // of background transmitted by each pixel, including glass, gas and the map edge.
+        internal static Overview BuildOverview(byte[] dark, byte[] light, int w, int h, Area bounds)
+        {
+            var votes = new System.Collections.Generic.Dictionary<long, int>();
+            long reference = 0;
+            int count = 0;
+            for (int i = 0; i < dark.Length; i += 4 * 149)
+            {
+                if (light[i] - dark[i] < 80 || light[i + 1] - dark[i + 1] < 80 || light[i + 2] - dark[i + 2] < 80) continue;
+                long key = ((long)Rgb(light, i) << 24) | (uint)Rgb(dark, i);
+                votes.TryGetValue(key, out int seen);
+                votes[key] = ++seen;
+                if (seen > count) { count = seen; reference = key; }
+            }
+            int black = (int)(reference & 0xffffff), white = count == 0 ? 0xffffff : (int)(reference >> 24);
+            int br = black & 255, bg = (black >> 8) & 255, bb = black >> 16;
+            int dr = (white & 255) - br, dg = ((white >> 8) & 255) - bg, db = (white >> 16) - bb;
+            float inverse = 1f / (dr * dr + dg * dg + db * db);
+            // Calibration accepts only positive contrast in all three channels.
+            // The GPU uses the same two-code-value rounding allowance.
+            float invR = 1f / dr, invG = 1f / dg, invB = 1f / db;
+            int first = h;
+            for (int i = 0; i < dark.Length; i += 4)
+            {
+                int r = light[i] - dark[i], g = light[i + 1] - dark[i + 1], b = light[i + 2] - dark[i + 2];
+                float t = Math.Min((r * dr + g * dg + b * db) * inverse,
+                    Math.Min((r + 2) * invR, Math.Min((g + 2) * invG, (b + 2) * invB)));
+                if (t <= .012f) { dark[i + 3] = 255; continue; }
+                if (first == h) first = i / (4 * w);
+                if (t >= .988f) { dark[i] = dark[i + 1] = dark[i + 2] = dark[i + 3] = 0; continue; }
+                dark[i] = (byte)Math.Clamp(MathF.Round(dark[i] - br * t), 0, 255);
+                dark[i + 1] = (byte)Math.Clamp(MathF.Round(dark[i + 1] - bg * t), 0, 255);
+                dark[i + 2] = (byte)Math.Clamp(MathF.Round(dark[i + 2] - bb * t), 0, 255);
+                dark[i + 3] = (byte)MathF.Round(255 * (1 - t));
+            }
+            return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
+        }
+        public static Overview Background;
+        static (int Session, int World, Area Bounds, float Aspect)? backgroundKey;
+        static (int Session, int World, Area Bounds, float Aspect)? pendingBackground;
+        static int captureAttempts;
+        public static bool NeedsBackground => Open && NativeView != null && !OverlayActive &&
+            backgroundKey != (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+
+        public static void PrepareBackground()
+        {
+            if (!NeedsBackground || CaptureOverview == null) return;
+            var key = (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+            if (pendingBackground != key) { pendingBackground = key; captureAttempts = 0; }
+            captureAttempts++;
+            Background = null;
+            try
+            {
+                if (WarningPattern.Pixels == null && BorderTexture != null) WarningPattern = BorderTexture();
+                CapturingAtlas = true;
+                var (pixels, w, h) = CaptureOverview();
+                if (pixels != null && pixels.Length == (long)w * h * 4)
+                {
+                    WhiteBackdrop = true;
+                    var (white, sw, sh) = CaptureOverview();
+                    if (sw == w && sh == h && white?.Length == pixels.Length)
+                        Background = BuildOverview(pixels, white, w, h, scene.Bounds);
+                    backgroundKey = key;
+                }
+                else if (captureAttempts >= 3)
+                {
+                    // A mod can replace one of the world's rendering passes. Never
+                    // request expensive full-world geometry every frame in that case.
+                    backgroundKey = key;
+                    EngineLog.Engine("smooth camera: full-world geometry unavailable; using captured views");
+                }
+            }
+            catch (Exception e) { backgroundKey = key; EngineLog.Engine($"smooth camera: overview capture unavailable: {e.Message}"); }
+            finally { CapturingAtlas = WhiteBackdrop = false; }
+        }
+
+        public static Overview CurrentBackground(Scene s) =>
+            backgroundKey == (s.Session, s.World, s.Bounds, s.Aspect) ? Background : null;
+
+        public static bool Requested;
+        /// The running renderer's presenter can show the async camera, asked for or not (the
+        /// Tweaks screen locks its row otherwise): Vulkan on Linux, Vulkan through DXGI on
+        /// Windows, Metal.
+        public static bool Capable;
+        public static Func<Scene> ReadScene;
+
+        /// Off for the rest of the session (a mod patches what it relies on): logged once.
+        public static void StandDown(string why)
+        {
+            if (!Supported) return;
+            Supported = false;
+            EngineLog.Engine($"smooth camera: off ({why})");
+        }
+        public static volatile bool Supported;
+        public static bool Open => Supported && inColony;
+        static volatile bool inColony;
+        public static volatile int RefreshHz = 60;
+        static readonly object gate = new();
+        static Scene scene;
+        internal static ref readonly Scene RenderedScene => ref scene;
+        internal static int RenderGeneration => generation;
+        static int generation;
+        static Area presented, arrival;
+        static double arrivalStart, arrivalDuration;
+        // Only the input thread uses this snapshot, from one poll through the game update.
+        static (int Generation, Area View, Area Source) pointer;
+
+        public static int Observe(Scene next)
+        {
+            lock (gate)
+            {
+                bool changedView = scene.Session != next.Session || scene.World != next.World ||
+                    scene.Bounds != next.Bounds || scene.Aspect != next.Aspect;
+                if (changedView || scene.Overlay != next.Overlay)
+                    Guard = default;
+                // Changing the coloring of a tile does not move it under the cursor.
+                // The old complete picture remains presentable until the new one arrives.
+                if (changedView)
+                {
+                    generation++;
+                    grip = default;
+                    releasePending = false;
+                    releaseCenter = null;
+                    presented = default;
+                }
+                scene = next;
+                inColony = next.Bounds.Valid;
+                return generation;
+            }
+        }
+
+        public static bool Current(int version)
+        {
+            lock (gate) return Open && version == generation;
+        }
+
+        public static void Presented(int version, Area view, Area target = default, double start = 0, double duration = 0)
+        {
+            lock (gate)
+                if (Open && version == generation)
+                    (presented, arrival, arrivalStart, arrivalDuration) = (view, target, start, duration);
+        }
+
+        public readonly record struct Grip(int Button, float X, float Y);
+        static Grip grip;
+        static Vector2? releaseCenter;
+        static bool releasePending, releaseAccepted;
+
+        public static void AcceptRelease()
+        {
+            if (!Open) return;
+            lock (gate) if (releasePending) releaseAccepted = true;
+        }
+        public static int ReleaseSequence { get; private set; }
+
+        public static Vector2? TakeRelease()
+        {
+            if (!Open) return null;
+            lock (gate)
+            {
+                var center = releaseAccepted ? releaseCenter : null;
+                releaseCenter = null;
+                if (releasePending) ReleaseSequence++;
+                releasePending = false;
+                return center;
+            }
+        }
+        public static Func<(int Generation, Area View, Area Source)> NativeView;
+
+        /// The game's camera bindings and zoom limits for the sandbox's launcher
+        /// (AsyncCameraView.CameraBindings, SandboxCameraSteer.SetBindings): a version, then the
+        /// list; a new array when they change. Null outside the game's camera tweak.
+        public static Func<int[]> CameraBindings;
+
+        public static void GripButton(int button, bool down, float u, float v, bool focused = true)
+        {
+            var snap = PointerSnapshot();
+            lock (gate)
+            {
+                if (!down)
+                {
+                    if (grip.Button == button)
+                    {
+                        releasePending = true;
+                        releaseAccepted = scene.Panning;
+                        if (focused && Open && snap.Generation == generation && snap.View.Valid && NativeView != null)
+                            releaseCenter = new(grip.X - (u - .5f) * snap.View.Width, grip.Y - (v - .5f) * snap.View.Height);
+                        grip = default;
+                    }
+                    return;
+                }
+                if (!focused || snap.Generation != generation || !snap.View.Valid) return;
+                grip = new(button, snap.View.Left + u * snap.View.Width, snap.View.Bottom + v * snap.View.Height);
+            }
+        }
+
+        public static void ConstrainGrip(float dx, float dy)
+        {
+            if (!Open) return;
+            lock (gate)
+                if (grip.Button != 0) grip = grip with { X = grip.X + dx, Y = grip.Y + dy };
+        }
+
+        public static Grip ActiveGrip(int version)
+        {
+            lock (gate) return generation == version && scene.Panning ? grip : default;
+        }
+
+        public static (int Generation, Area View, Area Source) PointerSnapshot()
+        {
+            var native = NativeView?.Invoke();
+            lock (gate)
+            {
+                if (native is { } n && n.Generation == generation && n.View.Valid) return n;
+                if (arrivalDuration <= 0 || !presented.Valid) return (generation, presented, default);
+                double now = (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+                return (generation, CompositedView(presented, arrival, (now - arrivalStart) / arrivalDuration), arrival);
+            }
+        }
+
+        // The window server interpolates screen translation and scale. For a zoom,
+        // their inverse projection is not a linear interpolation of the world rect.
+        internal static Area CompositedView(Area from, Area target, double progress)
+        {
+            if (progress <= 0) return from;
+            if (progress >= 1) return target;
+            float t = (float)(progress * from.Height / ((1 - progress) * target.Height + progress * from.Height));
+            return new(from.Left + (target.Left - from.Left) * t, from.Bottom + (target.Bottom - from.Bottom) * t,
+                from.Width + (target.Width - from.Width) * t, from.Height + (target.Height - from.Height) * t);
+        }
+
+        public static void LatchPointer((int Generation, Area View, Area Source) snapshot) => pointer = snapshot;
+
+        public static Camera WorldCamera;
+        [ThreadStatic] static int nativeProjectionDepth;
+        public static void NativeProjection(bool enter) => nativeProjectionDepth += enter ? 1 : -1;
+
+        // Only the world camera's cursor queries use the displayed view. UI cameras, off-cursor
+        // geometry, and the game's own camera steering keep their native projection.
+        public static Vector3 PickPixel(Camera camera, Vector3 pixel)
+        {
+            if (nativeProjectionDepth != 0 || !ReferenceEquals(camera, WorldCamera) || FrameRenderer.Current is not null) return pixel;
+            var mouse = Input.mousePosition;
+            if (mouse.x != pixel.x || mouse.y != pixel.y) return pixel;
+            var viewport = camera.ScreenToViewportPoint(pixel);
+            var held = NativeView == null ? default : ActiveGrip(pointer.Generation);
+            var (valid, x, y) = held.Button != 0 ? (true, held.X, held.Y) : WorldPoint(viewport.x, viewport.y);
+            if (!valid) return pixel;
+            var screen = camera.Data.WorldToScreen(new Vector3(x, y, 0));
+            return new Vector3(screen.x, screen.y, pixel.z);
+        }
+
+        // PickPixel's inverse, so UI placed over a world object (WorldToScreenPoint) lands where
+        // the displayed view shows it and WorldToScreenPoint(ScreenToWorldPoint(mouse)) is the
+        // mouse. The same cameras and scopes keep their native projection. `screen`: the native
+        // pixel; its depth is kept.
+        public static Vector3 ShownPixel(Camera camera, Vector3 world, Vector3 screen)
+        {
+            if (nativeProjectionDepth != 0 || !ReferenceEquals(camera, WorldCamera) || FrameRenderer.Current is not null) return screen;
+            var (version, view, _) = pointer;
+            if (!view.Valid || !Current(version)) return screen;
+            var shown = camera.ViewportToScreenPoint(new Vector3((world.x - view.Left) / view.Width, (world.y - view.Bottom) / view.Height, 0));
+            return new Vector3(shown.x, shown.y, screen.z);
+        }
+
+        public static (bool Valid, float X, float Y) WorldPoint(float screenX, float screenY)
+        {
+            var (version, view, _) = pointer;
+            if (!Open || !view.Valid || !Current(version)) return default;
+            float x = view.Left + screenX * view.Width, y = view.Bottom + screenY * view.Height;
+            return (true, x, y);
+        }
+    }
+
+    // A render snapshot supplies one trajectory on the monotonic display clock. Native
+    // presentation evaluates the same rule during GC, without entering managed code:
+    // src/OniMoono.NativeHost/async_camera_law.h is this struct and its arithmetic in C; keep
+    // the two in step. FrameTime > 0: ONI's camera rule (CameraController.NormalCamUpdate and
+    // ConstrainToWorld, U60 766861), stepped at the game's frame time from the pose the game
+    // rendered at Start and interpolated between steps, until Duration (it settles). At the
+    // next game frame's time it lands on the pose that frame renders, given the same input
+    // and frame time. FrameTime 0: From to To in a straight line over Duration.
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    internal readonly record struct CameraTrajectory(double Start, double Duration, AsyncCamera.Pose From,
+        AsyncCamera.Pose To, float FrameTime, float SmoothDt, float ZoomRate, float Flight, float AnchorX, float AnchorY,
+        float PanX, float PanY, float DriveX, float DriveY, float PanSpeed, float Easing, float DriveFrames,
+        AsyncCamera.Area Limits, float Aspect)
+    {
+        // A minute at 60 Hz; later the pose holds.
+        internal const int MaxFrames = 3600;
+
+        internal struct State
+        {
+            public float X, Y, Size, Smooth, PanX, PanY;
+            public bool Flight;
+        }
+
+        internal State Begin() => new() { X = From.X, Y = From.Y, Size = From.Size, Smooth = SmoothDt, PanX = PanX, PanY = PanY, Flight = Flight != 0 };
+
+        static float Clamp01(float t) => t < 0 ? 0 : t > 1 ? 1 : t;
+
+        // ConstrainToWorld uses the inner 34% of the viewport and admits the top ten percent
+        // beyond the world's upper Y coordinate; a view larger than the world stays.
+        public AsyncCamera.Pose Constrain(AsyncCamera.Pose view)
+        {
+            float my = .34f * view.Size, mx = my * Aspect;
+            if (Limits.Valid && 2 * mx <= Limits.Width && 2 * my <= Limits.Height)
+            {
+                float x = view.X < Limits.Left + mx ? Limits.Left + mx : view.X > Limits.Left + Limits.Width - mx ? Limits.Left + Limits.Width - mx : view.X;
+                float top = (Limits.Bottom + Limits.Height) * 1.1f - my;
+                float y = view.Y < Limits.Bottom + my ? Limits.Bottom + my : view.Y > top ? top : view.Y;
+                return new(x, y, view.Size);
+            }
+            return view;
+        }
+
+        // One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held.
+        internal void Step(ref State s, bool drive)
+        {
+            float dt = FrameTime;
+            s.Smooth = s.Smooth * 2f / 3f + dt / 3f;
+            float key = PanSpeed * s.Size * Math.Min(dt / 0.016666666f, 10f);
+            float size = s.Size + (To.Size - s.Size) * Clamp01(ZoomRate * Math.Min(s.Smooth, .3f));
+            float dx, dy;
+            if (s.Flight)
+            {
+                float k = Clamp01(ZoomRate * s.Smooth);
+                dx = (s.X + (To.X - s.X) * k) - s.X;
+                dy = (s.Y + (To.Y - s.Y) * k) - s.Y;
+                if (MathF.Sqrt(dx * dx + dy * dy) < .001f)
+                {
+                    s.Flight = false;
+                    dx = To.X - s.X;
+                    dy = To.Y - s.Y;
+                }
+            }
+            else
+            {
+                // The point under the cursor stays put as the size changes.
+                dx = AnchorX * (s.Size - size);
+                dy = AnchorY * (s.Size - size);
+            }
+            float x = s.X + dx, y = s.Y + dy;
+            if (drive && (DriveX != 0 || DriveY != 0))
+            {
+                s.PanX += DriveX * key;
+                s.PanY += DriveY * key;
+                s.Flight = false;
+            }
+            float e = Clamp01(s.Smooth * Easing);
+            float px = s.PanX * e, py = s.PanY * e;
+            s.PanX -= px;
+            s.PanY -= py;
+            x += px;
+            y += py;
+            float before = s.Size;
+            s.Size = size;
+            if (MathF.Sqrt((x - s.X) * (x - s.X) + (y - s.Y) * (y - s.Y)) > .001f)
+            {
+                s.X = x;
+                s.Y = y;
+            }
+            // Wall-clock pan (DriveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame
+            // over ten 60 Hz steps also moves the camera by the last frame's pan speed over the
+            // frame time, less the ten steps ONI added at the new size.
+            if (drive && float.IsPositiveInfinity(DriveFrames) && dt > 10 * 0.016666666f)
+            {
+                float rest = PanSpeed * (before * dt / 0.016666666f - size * 10f);
+                s.X += DriveX * rest;
+                s.Y += DriveY * rest;
+            }
+            var p = Constrain(new(s.X, s.Y, s.Size));
+            s.X = p.X;
+            s.Y = p.Y;
+        }
+
+        /// The rule's state at `now` (position and the pan left), between steps in a straight
+        /// line, as At; false for a straight-line path.
+        public bool StateAt(double now, out State state)
+        {
+            state = default;
+            if (!(FrameTime > 0)) return false;
+            double age = Math.Max(0, now - Start);
+            if (age > Duration) age = Duration;
+            double frames = Math.Min(age / FrameTime, MaxFrames);
+            int n = (int)frames;
+            float t = (float)(frames - n);
+            var s = Begin();
+            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            state = s;
+            if (t <= 0) return true;
+            Step(ref s, n + 1 <= DriveFrames);
+            state.X += (s.X - state.X) * t;
+            state.Y += (s.Y - state.Y) * t;
+            state.Size += (s.Size - state.Size) * t;
+            state.PanX += (s.PanX - state.PanX) * t;
+            state.PanY += (s.PanY - state.PanY) * t;
+            return true;
+        }
+
+        public AsyncCamera.Pose At(double now)
+        {
+            double age = Math.Max(0, now - Start);
+            if (!(FrameTime > 0))
+            {
+                var p = To;
+                if (Duration > 0 && age < Duration)
+                {
+                    float r = (float)(age / Duration);
+                    p = new(From.X + (To.X - From.X) * r, From.Y + (To.Y - From.Y) * r, From.Size + (To.Size - From.Size) * r);
+                }
+                return Constrain(p);
+            }
+            if (age > Duration) age = Duration;
+            double frames = Math.Min(age / FrameTime, MaxFrames);
+            int n = (int)frames;
+            float t = (float)(frames - n);
+            var s = Begin();
+            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            var a = new AsyncCamera.Pose(s.X, s.Y, s.Size);
+            if (t <= 0) return a;
+            Step(ref s, n + 1 <= DriveFrames);
+            return new(a.X + (s.X - a.X) * t, a.Y + (s.Y - a.Y) * t, a.Size + (s.Size - a.Size) * t);
+        }
+
+        // Seconds after Start until the rule moves the view less than `epsilon` (world units) a
+        // frame with no key held; infinity while keys are held for good.
+        public double Settle(float epsilon)
+        {
+            if (!(FrameTime > 0)) return Duration;
+            bool keys = DriveX != 0 || DriveY != 0;
+            if (float.IsPositiveInfinity(DriveFrames) && keys) return double.PositiveInfinity;
+            var s = Begin();
+            for (int i = 1; i <= MaxFrames; i++)
+            {
+                bool drive = i <= DriveFrames;
+                var was = s;
+                Step(ref s, drive);
+                // A flight or pan held at the world's edge goes on in the game's state but not on screen.
+                bool still = Math.Abs(s.X - was.X) < epsilon && Math.Abs(s.Y - was.Y) < epsilon && Math.Abs(s.Size - was.Size) < epsilon;
+                if (still && !(drive && keys)) return (i - 1) * (double)FrameTime;
+            }
+            return MaxFrames * (double)FrameTime;
+        }
+
+        // 1/256 of a screen pixel, so what Settle leaves out stays far below one.
+        internal static float Epsilon(float size, int height) => 2 * size / (256f * (height > 0 ? height : 1440));
+    }
+
+    internal sealed class AsyncCameraMotion
+    {
+        // NormalCamUpdate accepts at most ten 60 Hz input steps in a single update. Unfocused, a
+        // held key is predicted no further than that past the game's frame.
+        const float MaximumDriveTime = 10f / 60;
+        int generation = -1, frame = -1;
+        double lastSample;
+        AsyncCamera.Scene last;
+        // The last frames' times, for the next one's after a stall (a collection every few frames).
+        readonly float[] recentTimes = new float[5];
+        int recentCount;
+        public CameraTrajectory Path { get; private set; }
+        public bool Moving { get; private set; }
+        public double Remaining(double now) => Moving ? Math.Max(0, Path.Start + Path.Duration - now) : 0;
+
+        public AsyncCamera.Pose Sample(int version, int number, AsyncCamera.Pose camera, double now) =>
+            Sample(version, number, new AsyncCamera.Scene(0, 0, 0, default, camera, 1), now);
+
+        public AsyncCamera.Pose Sample(int version, int number, AsyncCamera.Scene scene, double now)
+        {
+            var camera = scene.Camera;
+            if (version != generation || frame != number)
+            {
+                bool newWorld = version != generation || frame < 0;
+                double stamp = scene.SampleTime > 0 ? scene.SampleTime : now;
+                bool released = !newWorld && (scene.ReleaseSequence != last.ReleaseSequence || last.Panning && !scene.Panning);
+                var limits = scene.PanLimits;
+                var law = scene.Law;
+                if (released)
+                {
+                    // The display showed the drag at the live pointer, ahead of the game's frame.
+                    var origin = Path.At(now);
+                    if (AsyncCamera.NativeView?.Invoke() is { } view && view.Generation == version && view.View.Valid)
+                        origin = new(view.View.Left + view.View.Width * .5f, view.View.Bottom + view.View.Height * .5f, view.View.Height * .5f);
+                    Path = new(now, Math.Clamp(stamp - lastSample, 1.0 / 240, .1), origin, camera, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, limits, scene.Aspect);
+                }
+                else if (!scene.Panning && law.x > 0 && scene.LawTarget.w > 0)
+                {
+                    // Each game frame starts again from the pose it rendered, with its state.
+                    // The next frame's time: this one's, continuing a steady drift (a scene
+                    // growing heavier), or the last frames' usual one after a stall.
+                    float frameTime = law.x;
+                    float previous = number == frame + 1 && last.Law.x > 0 ? last.Law.x : 0;
+                    if (number != frame + 1 || newWorld) recentCount = 0;
+                    recentTimes[recentCount++ % recentTimes.Length] = law.x;
+                    float usual = Median(recentTimes, Math.Min(recentCount, recentTimes.Length));
+                    if (law.x > 2 * law.y && law.y > 0) frameTime = law.y;
+                    else if (law.x > 1.5f * usual) frameTime = usual;
+                    else if (previous > 0 && Math.Abs(law.x - previous) < .1f * law.x) frameTime = 2 * law.x - previous;
+                    // ONI steps the camera by the unscaled frame time, which Unity does not cap.
+                    frameTime = Math.Clamp(frameTime, 1f / 480, .5f);
+                    var pan = scene.KeyPan;
+                    float driveX = scene.PanX, driveY = scene.PanY;
+                    float driveFrames = driveX == 0 && driveY == 0 ? 0 :
+                        scene.WallClockPan ? float.PositiveInfinity : MathF.Ceiling(MaximumDriveTime / frameTime);
+                    var target = scene.LawTarget;
+                    Path = new(stamp, 0, camera, new(target.x, target.y, target.z), frameTime, law.y, target.w, scene.WheelZoom ? 0 : 1,
+                        law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
+                    Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
+                }
+                else
+                {
+                    // A drag (the display follows the pointer), a follow target or the cinema
+                    // camera: from the shown pose to the game's in a frame's time; a jump cuts.
+                    bool cut = newWorld || Math.Abs(camera.X - last.Camera.X) > camera.Size || Math.Abs(camera.Y - last.Camera.Y) > camera.Size ||
+                        camera.Size > 1.5f * last.Camera.Size || last.Camera.Size > 1.5f * camera.Size;
+                    var origin = cut ? camera : Path.At(now);
+                    double duration = origin == camera ? 0 : Math.Clamp(stamp - lastSample, 1.0 / 240, .1);
+                    Path = new(now, duration, origin, camera, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, limits, scene.Aspect);
+                }
+                (generation, frame, lastSample, last) = (version, number, stamp, scene);
+            }
+            Moving = now < Path.Start + Path.Duration;
+            return Path.At(now);
+        }
+
+        static float Median(float[] values, int count)
+        {
+            Span<float> sorted = stackalloc float[5];
+            values.AsSpan(0, count).CopyTo(sorted);
+            sorted = sorted[..count];
+            sorted.Sort();
+            return sorted[count / 2];
+        }
+    }
+}

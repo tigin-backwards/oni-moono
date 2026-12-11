@@ -60,7 +60,7 @@ namespace OniMoono.GameTweaks
         /// The rows whose tweak this game version can't run (also Locked: not changeable, not saved).
         internal static bool[] Unavailable;
         /// Why a row is locked beside the launch options (OniMoono.Host.TweakRowState.LockedBy):
-        /// "launcher", "needs-launcher", "sandbox" or "".
+        /// "launcher", "needs-launcher", "sandbox", "renderer" or "".
         internal static string[] LockedBy;
         /// The player's options (not tweaks): their sections come first, above TWEAKS.
         internal static bool[] Options;
@@ -941,6 +941,7 @@ namespace OniMoono.GameTweaks
             "launcher" => MoonoTweaksMenu.Ui("SANDBOX_IN_LAUNCHER_TIP"),
             "needs-launcher" => MoonoTweaksMenu.Ui("SANDBOX_NEEDS_LAUNCHER_TIP"),
             "sandbox" => MoonoTweaksMenu.Ui("LAUNCHER_FOR_SANDBOX_TIP"),
+            "renderer" => MoonoTweaksMenu.Ui("SMOOTH_CAMERA_RENDERER_TIP"),
             _ => null,
         };
 
@@ -950,6 +951,7 @@ namespace OniMoono.GameTweaks
             {
                 "launcher" or "needs-launcher" => MoonoTweaksMenu.Ui("IN_LAUNCHER"),
                 "sandbox" => MoonoTweaksMenu.Ui("SANDBOX_ON"),
+                "renderer" => MoonoTweaksMenu.Ui("NOT_THIS_RENDERER"),
                 _ => MoonoTweaksMenu.Ui("LAUNCH_OPTION"),
             };
 

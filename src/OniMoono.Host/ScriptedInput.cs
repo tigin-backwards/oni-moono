@@ -20,7 +20,7 @@ namespace OniMoono.Host
     /// steps at the pointer), `text:STRING`, `burst:POS[,N]` (N clicks delivered before one frame,
     /// the last held a frame), `resize:W,H[,MODE]` (Screen.SetResolution, windowed unless MODE is exclusive, borderless
     /// or maximized), `vsync:N` (QualitySettings.vSyncCount), `minimize` / `restore` (Windows: the
-    /// window, activating none), `stall:MS` (the main thread held up MS milliseconds), `focus` / `focusother` (Windows: the
+    /// window, activating none), `stall:MS` (the main thread held up MS milliseconds), `gc` (a full blocking collection, logged with its span on the Stopwatch clock), `fly:X,Y,SIZE[,SPEED]` (the camera flies there), `focus` / `focusother` (Windows: the
     /// window, or a small one of the process's own, asks for the foreground), `allowforeground` (any
     /// process may take the foreground from this one), `monitor:N` (a windowed window centered on
     /// monitor N by its own position, nothing activated). POS is X,Y or a UI element. A run
@@ -141,6 +141,34 @@ namespace OniMoono.Host
                 // The main thread held up for MS milliseconds before the frame, as an autosave or
                 // a load hitch holds it (repeats and the presenters' pacing; test runs).
                 case "stall": At(frame, () => System.Threading.Thread.Sleep(int.Parse(arg))); break;
+                // A full blocking collection before the frame, every managed thread suspended for
+                // it (the async camera's display threads keep moving the view; test runs).
+                case "gc":
+                    At(frame, () =>
+                    {
+                        long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                        System.GC.Collect(2, System.GCCollectionMode.Forced, blocking: true, compacting: true);
+                        long end = System.Diagnostics.Stopwatch.GetTimestamp();
+                        double f = System.Diagnostics.Stopwatch.Frequency;
+                        OniMoono.Engine.EngineLog.Engine(FormattableString.Invariant($"input f{frame} gc: {start / f:0.000} s to {end / f:0.000} s"));
+                    });
+                    break;
+                // The camera flies to X,Y at zoom SIZE (CameraController.SetTargetPos, as a
+                // notification's click does), at zoom speed SPEED if given (SetOverrideZoomSpeed;
+                // the async camera's tests on slow devices, where the default arrives in a frame).
+                case "fly":
+                {
+                    var v = Array.ConvertAll(arg.Split(','), a => float.Parse(a, CultureInfo.InvariantCulture));
+                    At(frame, () =>
+                    {
+                        var type = HarmonyLib.AccessTools.TypeByName("CameraController");
+                        var instance = HarmonyLib.AccessTools.Property(type, "Instance")?.GetValue(null);
+                        if (v.Length > 3) HarmonyLib.AccessTools.Method(type, "SetOverrideZoomSpeed", [typeof(float)])?.Invoke(instance, [v[3]]);
+                        HarmonyLib.AccessTools.Method(type, "SetTargetPos", [typeof(Vector3), typeof(float), typeof(bool)])
+                            ?.Invoke(instance, [new Vector3(v[0], v[1], -100f), v[2], false]);
+                    });
+                    break;
+                }
                 // The window asks for the foreground, or a window of this process's own takes it
                 // (Windows; the D3D11 plan's M4 desktop runs). No key is sent, the pointer not moved.
                 // The window moved to monitor N, windowed, by its own position (test runs).

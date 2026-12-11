@@ -67,3 +67,5 @@ rem OniMoonoWer.dll (wer_helper.c): Windows Error Reporting's helper, which WerF
 rem when the game crashes past its own handlers; the static C runtime too, and nothing but kernel32.
 cl /nologo /Brepro /O2 /W4 /WX /MT /GS /guard:cf /DUNICODE /D_UNICODE /c wer_helper.c || exit /b 1
 link /nologo /Brepro /DLL /OUT:OniMoonoWer.dll /GUARD:CF /DYNAMICBASE /NXCOMPAT /HIGHENTROPYVA wer_helper.obj || exit /b 1
+call "%~dp0build-camera.cmd"
+exit /b %errorlevel%

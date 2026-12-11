@@ -1,0 +1,94 @@
+# Recording only (not a test): fast pans and zooms in a mid-game colony for the smooth camera's
+# side-by-side video. Flights (SetTargetPos) are the camera's own flight path; key pans, wheel
+# zooms and right drags go through E2eDriver's synthetic input.
+from: 2minnow
+setup:
+  # The colony reaches a victory imperative as it loads (d3d11-scenes-mid.yaml): its
+  # StoryMessageScreen takes every key and the camera control is off until it goes.
+  - wait_state: {state: {"count:all:StoryMessageScreen::[*] if .isActiveAndEnabled == true": ">= 1"}, seconds: 60}
+  # Its panel fades the view to half black (CameraController.FadeOut(0.5) in ExpandPanel) and,
+  # with restoreInterfaceOnClose false, only PROCEED's sequence fades it back: FadeIn here.
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "all:StoryMessageScreen::[0]", method: Deactivate}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: FadeIn, args: [0.0, 10.0]}}
+  - driver: {setup.call: {type: StoryMessageScreen, method: HideInterface, args: [false]}}
+  - driver: {setup.call: {target: "HoverTextScreen.Instance", method: Show, args: [true]}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetWorldInteractive, args: [true]}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: set_DisableUserCameraControl, args: [false]}}
+  # Running at speed 3 through the recording, so Duplicants, gas and liquids move under the pans.
+  - driver: {setup.call: {target: "SpeedControlScreen.Instance", method: SetSpeed, args: [2]}}
+  # The load and the victory message each hold a pause (pause count 2-3); Unpause takes one.
+  - driver: {setup.call: {target: "SpeedControlScreen.Instance", method: Unpause, args: [false]}}
+  - driver: {setup.call: {target: "SpeedControlScreen.Instance", method: Unpause, args: [false]}}
+  - driver: {setup.call: {target: "SpeedControlScreen.Instance", method: Unpause, args: [false]}}
+  - wait_state: {state: {"SpeedControlScreen.Instance.IsPaused": false}, seconds: 30}
+  - driver: {setup.set: {target: "CameraController.Instance", member: keyPanningSpeed, value: 2.0}}
+  - driver: {camera.set: {pos: [80, 222], ortho: 16}}
+  - driver: {stopwatch: {hold: 30}}
+  # the recorder starts on the hold line above; slack for ffmpeg to come up
+  - driver: {stopwatch: {hold: 60}}
+  # fast horizontal flights
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[132, 222, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 25}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[28, 222, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[132, 222, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 222, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  # fast vertical flights (sky at the top, base below)
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 150, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 240, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 150, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 222, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  # quick zoom flights
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 210, -100], 45.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 222, -100], 9.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {setup.call: {target: "CameraController.Instance", method: SetTargetPos, args: [[80, 222, -100], 16.0, false]}}
+  - driver: {stopwatch: {hold: 30}}
+steps:
+  - expect_state: {"SpeedControlScreen.Instance.IsPaused": false, "SpeedControlScreen.Instance.GetSpeed()": 2}
+  # held-key pans (about 96 cells/s at this zoom): right, left, right, up, down, up
+  - key: {code: D, down: true}
+  - driver: {stopwatch: {hold: 6}}
+  - key: {code: D, up: true}
+  - driver: {stopwatch: {hold: 15}}
+  - key: {code: A, down: true}
+  - driver: {stopwatch: {hold: 12}}
+  - key: {code: A, up: true}
+  - driver: {stopwatch: {hold: 15}}
+  - key: {code: D, down: true}
+  - driver: {stopwatch: {hold: 6}}
+  - key: {code: D, up: true}
+  - driver: {stopwatch: {hold: 15}}
+  - key: {code: W, down: true}
+  - driver: {stopwatch: {hold: 4}}
+  - key: {code: W, up: true}
+  - driver: {stopwatch: {hold: 15}}
+  - key: {code: S, down: true}
+  - driver: {stopwatch: {hold: 12}}
+  - key: {code: S, up: true}
+  - driver: {stopwatch: {hold: 15}}
+  - key: {code: W, down: true}
+  - driver: {stopwatch: {hold: 8}}
+  - key: {code: W, up: true}
+  - driver: {stopwatch: {hold: 15}}
+  # fast right-button drags, horizontal then vertical
+  - driver: {camera.set: {pos: [80, 222], ortho: 16}}
+  - drag: {from: [98, 222], to: [62, 222], button: right, steps: 6}
+  - driver: {camera.set: {pos: [80, 222], ortho: 16}}
+  - drag: {from: [62, 222], to: [98, 222], button: right, steps: 6}
+  - driver: {camera.set: {pos: [80, 222], ortho: 16}}
+  - drag: {from: [80, 209], to: [80, 235], button: right, steps: 5}
+  - driver: {camera.set: {pos: [80, 222], ortho: 16}}
+  - drag: {from: [80, 235], to: [80, 209], button: right, steps: 5}
+  - driver: {stopwatch: {hold: 30}}
+  - driver: {camera.set: {pos: [80, 222], ortho: 16}}
+  - driver: {stopwatch: {hold: 15}}
+  - expect_state: {"SpeedControlScreen.Instance.IsPaused": false, "SpeedControlScreen.Instance.GetSpeed()": 2}

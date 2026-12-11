@@ -205,7 +205,8 @@ namespace OniMoono.Host
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
-                commandLineAutoHdr: options.AutoHdr, commandLineSandbox: options.Sandbox);
+                commandLineAutoHdr: options.AutoHdr, commandLineSandbox: options.Sandbox, commandLineAsyncCamera: options.AsyncCamera,
+                commandLineSmoothCameraMargin: options.SmoothCameraMargin);
             // In the sandbox, the screen shows the level it runs at (a request in the settings
             // file was answered by the launcher, which cleared it).
             if (sandboxChild != null && effective.SandboxSource != OptionSource.CommandLine)
@@ -272,6 +273,14 @@ namespace OniMoono.Host
             options.Gpu = effective.Gpu;
             options.Dxgi = effective.Dxgi;
             options.StallRepeats = effective.StallRepeats;
+            OniMoono.Engine.Rendering.AsyncCamera.Requested = effective.AsyncCamera;
+            OniMoono.Engine.Rendering.AsyncCamera.LeadScale = effective.SmoothCameraMargin switch
+            {
+                "normal" => OniMoono.Engine.Rendering.AsyncCamera.NormalLead,
+                "wide" => OniMoono.Engine.Rendering.AsyncCamera.WideLead,
+                _ => 0,
+            };
+            OniMoono.Engine.Rendering.AsyncCamera.WorldCache = options.SmoothCameraCache ?? true;
             OniMoono.Engine.PlayerLoop.FrameStats = effective.FrameStats;
             // The GPU for laptops with two: before anything loads the OpenGL driver (the window,
             // in Player.Run), whose GPU drivers read the choice as it loads.
@@ -455,6 +464,7 @@ namespace OniMoono.Host
                     tweaksOn.Add(GameTweaks.GameTweakNames.LoadSaveAtStart);
                 }
                 GameTweaks.GameTweaks.Install(tweaksOn);
+                AsyncCameraSetup.Install();
                 if (effective.FrameStats) GameTweaks.GameTweaks.InstallFrameStats();
                 GameTweaks.GameTweaks.InstallMemoryLine();
                 if (!options.NoTweaksMenu) MoonoTweaksMenu.Install(effective, settings, settingsPath);
