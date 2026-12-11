@@ -154,9 +154,6 @@ namespace OniMoono.Host.Launcher
             return new OpenedMods(dir, mods, kind, repo, asset, release, manifest, file);
         }
 
-        /// The staged copy of one mod (for Compare files).
-        public string? StagedFolder(FoundMod mod) => Opened is { } o ? Path.Combine(o.Staged, mod.Root.TrimEnd('/')) : null;
-
         /// Install: each picked mod (a single mod: it) into mods/Local, its source recorded, off
         /// in mods.json until it is turned on. Refused while the game runs, and into a folder
         /// that holds another mod.
@@ -256,15 +253,5 @@ namespace OniMoono.Host.Launcher
             };
             log($"launcher: add mod: {inner?.GetType().Name}: {inner?.Message}");
         }
-
-        /// Compare files for a staged mod: its DLLs against onimaxxing's review of a Workshop mod.
-        public static Task<(bool Same, string Why)> Compare(string id, string folder, string unreachable) => Task.Run(async () =>
-        {
-            try { return await Onimaxxing.CompareLocal(id, Onimaxxing.LoadedBuild, folder); }
-            catch (Exception e) when (e is System.Net.Http.HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            {
-                return (false, unreachable);
-            }
-        });
     }
 }

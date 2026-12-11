@@ -1810,57 +1810,17 @@ msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
 msgid "Security analysis"
 msgstr "安全分析"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
-msgid "The same files as {0} on the Workshop."
-msgstr "与创意工坊上的 {0} 文件相同。"
-
 msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
 msgid "Full analysis on onimaxxing.com"
 msgstr "在 onimaxxing.com 查看完整分析"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
-msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
-msgstr "与创意工坊上的 {0} ID 相同。将其文件与 onimaxxing 对该模组的审查进行比较（会向 onimaxxing.com 查询）。"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
-msgid "Compare files"
-msgstr "比较文件"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
-msgid "Comparing…"
-msgstr "比较中…"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
-msgid "Not reviewed: {0}."
-msgstr "未审查：{0}。"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
-msgid "{0} on onimaxxing.com"
-msgstr "onimaxxing.com 上的 {0}"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
-msgid "onimaxxing has no upload of it to compare with"
-msgstr "onimaxxing 没有可供比较的上传版本"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
-msgid "its files differ from the Workshop upload onimaxxing reviewed"
-msgstr "其文件与 onimaxxing 审查过的创意工坊上传版本不同"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
-msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
-msgstr "onimaxxing 尚未审查含这些文件的创意工坊上传版本"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
-msgid "onimaxxing couldn't be reached"
-msgstr "无法连接 onimaxxing"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
 msgid "onimaxxing.com couldn't be reached."
 msgstr "无法连接 onimaxxing.com。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
-msgid "onimaxxing has no review of a Workshop mod with its ID."
-msgstr "onimaxxing 没有此 ID 的创意工坊模组的审查。"
+msgid "Local mods aren't analyzed."
+msgstr "本地模组不会被分析。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
 msgid "onimaxxing.com hasn't analyzed this mod."

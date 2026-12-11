@@ -21,7 +21,6 @@ namespace OniMoono.Host.Launcher
         volatile string? pickedPath;
         /// Roll back's question: the mod and the kept copy.
         (ModRow Row, KeptVersion Kept)? rollBack;
-        readonly Dictionary<string, Task<(bool Same, string Why)>> addCompare = new();
 
         /// A GitHub update the player can install (the check found a newer version).
         bool GitHubOffered(ModRow row) => row.Source != null && Mods.GitHub.StateOf(row) is { Offered: true } s && s.Version != row.Version;
@@ -405,33 +404,13 @@ namespace OniMoono.Host.Launcher
             return y + 32 + 18;
         }
 
-        /// The Add panel's security analysis: GitHub uploads aren't reviewed; a file whose static
-        /// ID is a Workshop mod's can be compared with onimaxxing's review of it (Compare files).
+        /// The Add panel's security analysis: not reviewed (onimaxxing reviews Workshop uploads).
         float AddAnalysis(string id, OpenedMods opened, FoundMod mod, float x, float y, float w)
         {
             var t = g.T;
-            if (opened.Repo != null || Mods.WorkshopReview(mod.GameStaticId) is not { } candidate || Mods.Reviews == false)
-            {
-                y += Pair(id + "-security", L("SECURITY"), L("VERDICT_NOT_REVIEWED"), x, y, w, t.Text2);
-                if (opened.Repo != null) y += ui.SelectableText("sel:" + id + "-github", L("GITHUB_NOT_REVIEWED"), x, y, Face.Regular, 12, t.Muted, w).H + 8;
-                return y;
-            }
-            var folder = Mods.Add.StagedFolder(mod)!;
-            addCompare.TryGetValue(folder, out var comparison);
-            string verdict = comparison is { IsCompletedSuccessfully: true, Result.Same: true } ? L("VERDICT_FINE") : L("VERDICT_NOT_REVIEWED");
-            y += Pair(id + "-security", L("SECURITY"), comparison is { IsCompleted: false } ? L("COMPARING") : verdict, x, y, w, t.Text2);
-            if (comparison == null)
-            {
-                y += ui.SelectableText("sel:" + id + "-same-id", L("SAME_ID", candidate.Title), x, y, Face.Regular, 13, t.Text2, w).H + 8;
-                if (ui.Button(id + "-compare", new Box(x, y, ui.Width(L("COMPARE"), 0, 13), 32), L("COMPARE"), Ui.ButtonKind.Tonal, size: 13))
-                    addCompare[folder] = AddMods.Compare(candidate.Id, folder, L("COMPARE_UNREACHABLE"));
-                return y + 40;
-            }
-            if (!comparison.IsCompleted) { ui.Animating = true; return y; }
-            var line = comparison.Result.Same ? L("SAME_FILES", candidate.Title) : L("NOT_REVIEWED_WHY", comparison.Result.Why);
-            y += ui.SelectableText("sel:" + id + "-compared", line, x, y, Face.Regular, 13, t.Text2, w).H + 6;
-            if (ui.Link(id + "-onimaxxing", x, y, comparison.Result.Same ? L("FULL_ANALYSIS") : L("ON_ONIMAXXING", candidate.Title), 13)) Sdl.Open(Onimaxxing.Page(candidate.Id));
-            return y + 28;
+            y += Pair(id + "-security", L("SECURITY"), L("VERDICT_NOT_REVIEWED"), x, y, w, t.Text2);
+            if (opened.Repo != null) y += ui.SelectableText("sel:" + id + "-github", L("GITHUB_NOT_REVIEWED"), x, y, Face.Regular, 12, t.Muted, w).H + 8;
+            return y;
         }
 
         // ----- System: Download through -----

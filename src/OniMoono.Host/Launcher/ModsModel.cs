@@ -42,9 +42,6 @@ namespace OniMoono.Host.Launcher
         public bool Broken => Review is { } r && (r.Broken || r.NotLoading);
         /// onimaxxing hasn't reviewed the upload Steam has.
         public bool Unreviewed => !Local && (Review == null || !Review.Reviewed);
-        /// For a local mod: the Workshop mod onimaxxing's catalog knows by the same static ID
-        /// (mod.yaml's staticID), which a comparison of the files may match (Onimaxxing.CompareLocal).
-        public ModReview? Candidate;
         /// What the launcher knows of its versions (ModHistory), and a local mod's GitHub source.
         public InstalledMod? History;
         public ModSource? Source;
@@ -562,28 +559,15 @@ namespace OniMoono.Host.Launcher
             }
         }
 
-        /// The Workshop mod onimaxxing's catalog knows by this static ID (Add mod's Compare files).
-        public ModReview? WorkshopReview(string staticId) => staticId.Length == 0 ? null : reviews.Values.FirstOrDefault(r => r.StaticId == staticId);
-
-        /// Each Workshop mod's review, and each local mod's candidate by static ID.
+        /// Each Workshop mod's review.
         void Match()
         {
-            var byStatic = new Dictionary<string, ModReview>(StringComparer.Ordinal);
-            foreach (var r in reviews.Values)
-                if (r.StaticId.Length > 0) byStatic.TryAdd(r.StaticId, r);
             foreach (var row in rows)
-            {
                 if (row.WorkshopId != 0)
                 {
                     reviews.TryGetValue(row.Entry.Id, out row.Review);
                     row.Author = AuthorOf(row);
                 }
-                else
-                {
-                    var staticId = row.Entry.StaticId.Length > 0 ? row.Entry.StaticId : ModFolder.StaticId(row.Folder) ?? "";
-                    row.Candidate = staticId.Length > 0 ? byStatic.GetValueOrDefault(staticId) : null;
-                }
-            }
         }
 
         // ----- Authors: onimaxxing's catalog (the mod's, else its owner's other mods'), else the
@@ -652,27 +636,6 @@ namespace OniMoono.Host.Launcher
             foreach (var row in rows)
                 if (row.WorkshopId != 0) row.Author = AuthorOf(row);
             return true;
-        }
-
-        readonly Dictionary<string, Task<(bool Same, string Why)>> comparisons = new();
-
-        /// A local mod's files against its candidate's reviewed upload: null before the player
-        /// asked (Compare), then the task.
-        public Task<(bool Same, string Why)>? Comparison(ModRow row) => comparisons.GetValueOrDefault(row.Entry.Key);
-
-        public void Compare(ModRow row)
-        {
-            if (row.Candidate is not { } c || row.Folder == null || comparisons.ContainsKey(row.Entry.Key)) return;
-            var folder = row.Folder;
-            m.C.Log($"launcher: comparing {row.Title} with onimaxxing's review of Workshop {c.Id}");
-            comparisons[row.Entry.Key] = Task.Run(async () =>
-            {
-                try { return await Onimaxxing.CompareLocal(c.Id, Onimaxxing.LoadedBuild, folder); }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-                {
-                    return (false, LauncherText.T("COMPARE_UNREACHABLE"));
-                }
-            });
         }
 
         /// Each frame: Steam's callbacks, onimaxxing's catalog once it came, and the updates'

@@ -1810,57 +1810,17 @@ msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
 msgid "Security analysis"
 msgstr "Análise de segurança"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
-msgid "The same files as {0} on the Workshop."
-msgstr "Os mesmos arquivos que {0} na Workshop."
-
 msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
 msgid "Full analysis on onimaxxing.com"
 msgstr "Análise completa no onimaxxing.com"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
-msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
-msgstr "Mesmo ID que {0} na Workshop. Compare os arquivos dele com a análise desse mod feita pelo onimaxxing (isto consulta o onimaxxing.com)."
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
-msgid "Compare files"
-msgstr "Comparar arquivos"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
-msgid "Comparing…"
-msgstr "Comparando…"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
-msgid "Not reviewed: {0}."
-msgstr "Não analisado: {0}."
-
-msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
-msgid "{0} on onimaxxing.com"
-msgstr "{0} no onimaxxing.com"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
-msgid "onimaxxing has no upload of it to compare with"
-msgstr "o onimaxxing não tem um envio dele para comparar"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
-msgid "its files differ from the Workshop upload onimaxxing reviewed"
-msgstr "os arquivos diferem do envio da Workshop que o onimaxxing analisou"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
-msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
-msgstr "o onimaxxing ainda não analisou o envio da Workshop com estes arquivos"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
-msgid "onimaxxing couldn't be reached"
-msgstr "não foi possível acessar o onimaxxing"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
 msgid "onimaxxing.com couldn't be reached."
 msgstr "Não foi possível acessar o onimaxxing.com."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
-msgid "onimaxxing has no review of a Workshop mod with its ID."
-msgstr "O onimaxxing não tem análise de um mod da Workshop com este ID."
+msgid "Local mods aren't analyzed."
+msgstr "Mods locais não são analisados."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
 msgid "onimaxxing.com hasn't analyzed this mod."

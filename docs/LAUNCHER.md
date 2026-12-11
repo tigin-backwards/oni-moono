@@ -324,8 +324,7 @@ carried over; old code (`.dll`), content folders (`anim`, `strings`, `worldgen`â
 a mod's config files the same way. Only while the game isn't running.
 
 **Security analysis.** A GitHub mod's says Not reviewed: GitHub uploads are not reviewed by
-onimaxxing. When its DLLs are a reviewed Workshop upload's (same static ID, Compare files), the
-review shows, as for any local mod.
+onimaxxing.
 
 ## Kept versions and roll back
 
@@ -362,8 +361,7 @@ Add mod, beside Check for updates, opens a panel in the side panel's place:
 
 Before Install the panel shows the version, the game build it needs (an older game can't install
 it), where it goes (`mods/Local/<static ID, else the zip's folder>`) and its security analysis:
-Not reviewed for GitHub uploads; a file whose static ID is a Workshop mod's offers Compare
-files. Install writes the folder and a `mods.json` entry as the game's KMod.Local makes one
+Not reviewed. Install writes the folder and a `mods.json` entry as the game's KMod.Local makes one
 (`label.version`: Mono's hash of the folder's name), off: turn it on in the list. Only while
 the game isn't running. A folder that holds another mod is refused.
 
@@ -457,13 +455,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   Update, Update all, Check for updates, Update before Play, the Out of date filter, the
   Workshop page and the release notes are left out, except for local mods from GitHub, whose
   Check for updates and Update work without Steam.
-- **Security analysis.** onimaxxing's public catalog names each Workshop mod's static ID, but
-  not its files. A local mod whose `mod.yaml` static ID is a Workshop mod's offers Compare
-  files: the launcher then reads onimaxxing's review of that mod (its `index.json` and the
-  current upload's facts, the requests `scripts/mod-gate.py` makes, naming that one mod) and
-  compares the SHA-256 of the mod's DLLs (old versions in `archived_versions` aside) with the
-  DLLs the review lists. The same files show the review; others, or no such Workshop mod, say
-  "Not reviewed" plainly.
+- **Security analysis.** onimaxxing reviews Workshop uploads; local mods aren't analyzed.
 - **The sandbox.** It is set up without Steam's broker: the broker finds no `steam_api` (or no
   Steam), says so, and the game runs without Steam. Measured on Linux with a Steam copy and no
   Steam client, the closest stand-in (no Epic copy was at hand): the sandbox came up at

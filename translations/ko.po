@@ -1810,57 +1810,17 @@ msgctxt "STRINGS.MOONO.LAUNCHER.SECURITY"
 msgid "Security analysis"
 msgstr "보안 분석"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_FILES"
-msgid "The same files as {0} on the Workshop."
-msgstr "창작마당의 {0}와(과) 같은 파일입니다."
-
 msgctxt "STRINGS.MOONO.LAUNCHER.FULL_ANALYSIS"
 msgid "Full analysis on onimaxxing.com"
 msgstr "onimaxxing.com에서 전체 분석 보기"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.SAME_ID"
-msgid "Same ID as {0} on the Workshop. Compare its files with onimaxxing's review of that mod (this asks onimaxxing.com about it)."
-msgstr "창작마당의 {0}와(과) ID가 같습니다. 이 모드의 파일을 onimaxxing의 해당 모드 검토와 비교합니다(onimaxxing.com에 물어봅니다)."
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE"
-msgid "Compare files"
-msgstr "파일 비교"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARING"
-msgid "Comparing…"
-msgstr "비교 중…"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.NOT_REVIEWED_WHY"
-msgid "Not reviewed: {0}."
-msgstr "검토되지 않음: {0}."
-
-msgctxt "STRINGS.MOONO.LAUNCHER.ON_ONIMAXXING"
-msgid "{0} on onimaxxing.com"
-msgstr "onimaxxing.com의 {0}"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NO_UPLOAD"
-msgid "onimaxxing has no upload of it to compare with"
-msgstr "onimaxxing에 비교할 업로드가 없음"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_DIFFERENT"
-msgid "its files differ from the Workshop upload onimaxxing reviewed"
-msgstr "onimaxxing이 검토한 창작마당 업로드와 파일이 다름"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_NOT_YET"
-msgid "onimaxxing hasn't reviewed the Workshop upload with these files yet"
-msgstr "onimaxxing이 이 파일의 창작마당 업로드를 아직 검토하지 않음"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.COMPARE_UNREACHABLE"
-msgid "onimaxxing couldn't be reached"
-msgstr "onimaxxing에 연결할 수 없음"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.ONIMAXXING_UNREACHABLE"
 msgid "onimaxxing.com couldn't be reached."
 msgstr "onimaxxing.com에 연결할 수 없습니다."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NO_REVIEW_LOCAL"
-msgid "onimaxxing has no review of a Workshop mod with its ID."
-msgstr "onimaxxing에 이 ID의 창작마당 모드 검토가 없습니다."
+msgid "Local mods aren't analyzed."
+msgstr "로컬 모드는 분석되지 않습니다."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_ANALYZED"
 msgid "onimaxxing.com hasn't analyzed this mod."
