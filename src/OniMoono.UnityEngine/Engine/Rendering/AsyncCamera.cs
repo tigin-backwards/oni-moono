@@ -24,7 +24,7 @@ namespace OniMoono.Engine.Rendering
         // cursor ((u - .5) * 2 * aspect, (v - .5) * 2); LawTarget targetPos (x, y),
         // targetOrthographicSize and the zoom speed; WheelZoom is !isTargetPosSet. FlightTarget is
         // where the motion ends (PlanGuard's).
-        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false, Vector4 Law = default, Vector4 LawTarget = default);
+        public readonly record struct Scene(int Session, int World, int Overlay, Area Bounds, Pose Camera, float Aspect, bool Panning = false, int PanX = 0, int PanY = 0, Pose FlightTarget = default, float FlightSpeed = 0, double SampleTime = 0, int ReleaseSequence = 0, Vector4 KeyPan = default, Area PanLimits = default, bool WheelZoom = false, int PixelHeight = 0, bool WallClockPan = false, Vector4 Law = default, Vector4 LawTarget = default, bool KeysWithoutFocus = false);
 
         public static Func<Transform> HoverRoot;
         public static Func<(byte[] Pixels, int Width, int Height)> BorderTexture;

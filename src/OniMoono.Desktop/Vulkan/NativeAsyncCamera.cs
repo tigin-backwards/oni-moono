@@ -24,6 +24,8 @@ namespace OniMoono.Desktop.Vulkan
             public float BorderLeft, BorderBottom, BorderRight, BorderTop, BorderStrength;
             public int ReleaseSequence, WorldAnnotations, HistoryReady, CleanHeight;
             public int GameFrame, GuardFrame;
+            // Keys held that the window's focus does not let go (AsyncCamera.Scene.KeysWithoutFocus).
+            public int KeysWithoutFocus;
             public CameraTrajectory Path;
         }
         [NotNative("Moono camera C API; camera_start checks the size"), StructLayout(LayoutKind.Sequential)]

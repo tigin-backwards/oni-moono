@@ -28,6 +28,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Uses, "System.Boolean GameUtil::IsCapturingTimeLapse()")]
     [GameMember(GameUse.Uses, "UnityEngine.Vector3 CameraController::keyPanDelta")]
     [GameMember(GameUse.Uses, "System.Single CameraController::overrideZoomSpeed")]
+    [GameMember(GameUse.Uses, "System.Single CameraController::smoothDt")]
     [GameMember(GameUse.Uses, "System.Int32 CameraController::cinemaZoomSpeed")]
     [GameMember(GameUse.Uses, "OrbitalData OrbitalObject::orbitData")]
     [GameMember(GameUse.Mirrors, "System.Void CameraController::RenderCameraForTimelapse(UnityEngine.Camera,UnityEngine.RenderTexture&,UnityEngine.LayerMask,System.Single)", "dccdf57307fd4f12 linux-766087 win-766087 linux-766861 win-766861", "80ddb7d2861897f5 linux-763612 win-763612")]

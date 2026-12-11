@@ -58,10 +58,14 @@ namespace OniMoono.Host
             {
                 var (session, world, overlay, x, y, width, height, cx, cy, size, aspect, camera, panning, panX, panY, flight, pan, limits, wheel, law, lawTarget) = read();
                 AsyncCamera.WorldCamera = camera;
+                // A held key the game hears while its window has no focus comes from input that
+                // does not go through the window (the e2e driver's): the window system lets real
+                // keys go when the focus leaves, so only those keep panning.
+                keysWithoutFocus = !UnityEngine.Application.isFocused && (panX != 0 || panY != 0);
                 double sampleTime = (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
                 return new(session, world, overlay, new(x, y, width, height), new(cx, cy, size), aspect, panning, panX, panY,
                     new(flight.x, flight.y, flight.z), flight.w, sampleTime, AsyncCamera.ReleaseSequence, pan,
-                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan(), law, lawTarget);
+                    new(limits.x, limits.y, limits.z, limits.w), wheel, UnityEngine.Screen.height, WallClockPan(), law, lawTarget, keysWithoutFocus);
             };
             type.GetMethod("Install")!.Invoke(null, [harmony, (Action<string>)AsyncCamera.StandDown, (Action<bool>)AsyncCamera.NativeProjection, (Action<float, float>)AsyncCamera.ConstrainGrip, (Func<UnityEngine.Vector2?>)AsyncCamera.TakeRelease, (Action)AsyncCamera.AcceptRelease,
                 (Func<bool>)(() => AsyncCamera.NeedsBackground), (Func<bool, float>)(colors => AsyncCamera.Open &&
@@ -71,6 +75,8 @@ namespace OniMoono.Host
                     block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan]);
         }
 
-        static bool WallClockPan() => AsyncCamera.Open && AsyncCamera.NativeView != null && UnityEngine.Application.isFocused;
+        static bool keysWithoutFocus;
+
+        static bool WallClockPan() => AsyncCamera.Open && AsyncCamera.NativeView != null && (UnityEngine.Application.isFocused || keysWithoutFocus);
     }
 }

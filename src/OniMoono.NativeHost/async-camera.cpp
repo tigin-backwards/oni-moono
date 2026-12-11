@@ -47,6 +47,7 @@ struct Frame
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
+    int keysWithoutFocus;
     Trajectory path;
 
     Pose dragged(float u, float v, float size, float aspect) const
@@ -641,7 +642,8 @@ struct Camera
         bool foreground = GetForegroundWindow() == window;
         // A held pan can outlive a managed frame. Losing the focus releases the keys (even if
         // the game thread cannot publish it yet): the game's next frame eases out what they added.
-        if (!foreground) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
+        // Keys from input that does not go through the window keep panning in the game.
+        if (!foreground && !frame.keysWithoutFocus) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
         Pose next = frame.path.at(tick + period);
         float aspect = float(frame.width) / frame.height;
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);

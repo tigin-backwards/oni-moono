@@ -18,7 +18,7 @@ namespace OniMoono.Tests
             Assert.Equal(80 + 8 + 8 * 80, Unsafe.SizeOf<CameraMotionReport>());
             // CameraFrame: 152 bytes of ints, floats and poses, then the trajectory (two doubles,
             // two poses, 18 floats): sizeof(CameraFrame) with gcc on x86-64.
-            Assert.Equal(264, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
+            Assert.Equal(272, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
         }
 
         static CameraMotionSummary Summary(long refreshes, long missed) => new()

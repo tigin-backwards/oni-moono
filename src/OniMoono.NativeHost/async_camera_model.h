@@ -23,6 +23,7 @@ typedef struct {
     float borderLeft, borderBottom, borderRight, borderTop, borderStrength;
     int releaseSequence, worldAnnotations, historyReady, cleanHeight;
     int gameFrame, guardFrame;
+    int keysWithoutFocus; /* held keys the window's focus does not let go (the e2e driver's) */
     CameraTrajectory path;
 } CameraFrame;
 

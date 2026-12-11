@@ -805,7 +805,7 @@ static int draw(Camera *c)
     int foreground = !pointer.known || pointer.focused;
     /* A held pan can outlive a managed frame. Losing the focus releases the keys: the game's
      * next frame eases out what they added. */
-    if (!foreground) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
+    if (!foreground && !c->frame.keysWithoutFocus) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
     CameraPose next = camera_at(&c->frame.path, tick + period);
     float aspect = (float)c->frame.width / c->frame.height;
     int drag = pointer.known && foreground && c->frame.dragButton && (pointer.mask & x11_button(c->frame.dragButton));
