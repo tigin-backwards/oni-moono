@@ -2,7 +2,8 @@
 # The Moono launcher's window on Linux (under a private Xvfb) or macOS (docs/LAUNCHER.md,
 # "Testing"), in a run home of its own: its pages drawn, dark and light (ONI_LAUNCHER_CAPTURE), and a script of clicks
 # (ONI_LAUNCHER_SCRIPT) whose writes are checked: a tweak's switch into settings.json, the
-# sandbox's level and an allowed website into the policy file, a mod's check box into mods.json;
+# sandbox's level, an allowed website and allowed folders into the policy file, a mod's check box
+# into mods.json;
 # and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out; then
 # the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape); the Load picker; and the
 # pages in German, Japanese and Russian (every string translated, no button label cut).
@@ -38,6 +39,12 @@ printf 'title: My Local Mod\ndescription: A mod of its own.\n' > "$gs/mods/Local
 printf "title: '<color=#C7ADFF>Universal Electrolyzer</color> <b>Plus</b>'\ndescription: 'Splits <color=#FF6060>any</color> liquid, <i>fast</i>.'\n" > "$gs/mods/Local/RichMod/mod.yaml"
 printf 'version: 0.3.1\n' > "$gs/mods/Local/MyLocalMod/mod_info.yaml"
 printf '{"kind":"network","target":"updates.example.net","mod":"Mod Updater","time":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$sb/blocked.jsonl"
+# A file refused an hour before (the second row): Allow shares its folder. The folders typed in
+# (shared holds a program: Read and write says it is shared to read).
+mkdir -p "$home/docs" "$home/shared" "$home/kb"
+: > "$home/shared/run.sh"
+printf '{"kind":"file","target":"%s","mod":"Notes Mod","time":"%s"}\n' "$home/docs/notes.txt" \
+    "$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))')" >> "$sb/blocked.jsonl"
 # Each launcher run ends after 120 s (coreutils' timeout; on macOS, which lacks it, a wait here):
 # a run that hangs is a FAIL and the checks go on. Its log is kept in logs/ (the launcher writes
 # launcher.log anew each start). ended STATUS: the run's status, a timeout reported.
@@ -98,17 +105,24 @@ pages_light() { [ "$(find "$out/pages-light" -name '*.png' | wc -l)" -ge 10 ]; }
 # (Off for the DLC the game's Mods screen shows: the base game's, or Spaced Out's where the copy has it.)
 # shellcheck disable=SC2329  # (called through check)
 base_off() { python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 1 else 1)' "$1"; }
+# access PATH ACCESS: the policy shares PATH so (ACCESS none: not at all).
+# shellcheck disable=SC2329  # (called through check)
+access() { python3 -c 'import json, sys; f = {e["path"]: e["access"] for e in json.load(open(sys.argv[1])).get("folders", [])}; sys.exit(0 if f.get(sys.argv[2], "none") == sys.argv[3] else 1)' "$sb/policy.json" "$1" "$2"; }
 run ONI_LAUNCHER_CAPTURE="$out/pages" ONI_LAUNCHER_THEME=dark
 check "every page drawn (dark)" pages
 run ONI_LAUNCHER_CAPTURE="$out/pages-light" ONI_LAUNCHER_THEME=light
 check "every page drawn (light)" pages_light
-run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
+run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;click:allow:1;\
+click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
 settings="$gs/oni-moono/settings.json"
 check "a switch writes settings.json" grep -q '"fast-jobs": false' "$settings"
 check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher": true' "$settings"
 check "the level goes into the policy file" grep -q '"level": "strict"' "$sb/policy.json"
 check "a typed website is allowed" grep -q '"example.org"' "$sb/policy.json"
 check "Allow adds a refused website" grep -q '"updates.example.net"' "$sb/policy.json"
+check "Allow adds a refused file's folder, to read" access "$home/docs" read
+check "a typed folder is switched to read and write" access "$home/shared" read-write
+check "a folder holding a program says so" grep -q "has sel:folder-program:$home/shared: yes" "$gs/oni-moono/launcher.log"
 check "a check box turns a mod off for the DLC shown" base_off "$gs/mods/mods.json"
 log="$gs/oni-moono/launcher.log"
 check "the launcher's log" grep -q "launcher: Quit" "$log"
@@ -124,8 +138,9 @@ done
 run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;\
 tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
 tabto:nav:play;arrowto:nav:sandbox;key:enter;wait:3;tabto:level:Off;key:right;key:right;focus:level:Standard;key:enter;wait:3;\
+tabto:folder;type:$home/kb;key:enter;wait:3;tabto:access:$home/docs/0;key:right;key:space;wait:3;tabto:remove-folder:$home/kb;key:enter;wait:3;\
 tabto:nav:play;arrowto:nav:group:SIMULATION;key:enter;wait:3;tabto:switch:fast-jobs;key:space;wait:3;capture:$out/keyboard.png;quit"
-for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
+for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off folder "access:$home/docs/0" "remove-folder:$home/kb" switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
     check "the keyboard reaches $target" grep -qE "(tabto|arrowto) $target: reached" "$log"
 done
 check "Tab starts at the sidebar" grep -q "focus nav:play: yes" "$log"
@@ -133,6 +148,9 @@ check "the arrows move along the level cards" grep -q "focus level:Standard: yes
 check "Enter opens What's new, Escape closes it" grep -q "has close-notes: no" "$log"
 check "Space turns a mod back on" python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 2 else 1)' "$gs/mods/mods.json"
 check "Enter chooses a level" grep -q '"level": "standard"' "$sb/policy.json"
+check "Enter adds a typed folder" grep -q "launcher: allowed folder $home/kb (read)" "$log"
+check "the arrows and Space switch a folder's access" access "$home/docs" read-write
+check "Enter on Remove removes a folder" access "$home/kb" none
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Space flips a switch" bash -c '! grep -q "\"fast-jobs\": false" "$1"' _ "$settings"
 # Update before Play when an update fails (a sample Workshop whose Blueprints Expanded update

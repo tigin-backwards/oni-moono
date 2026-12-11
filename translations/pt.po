@@ -1927,8 +1927,8 @@ msgid "Modifies game files"
 msgstr "Altera arquivos do jogo"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
-msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
-msgstr "Os mods não podem iniciar programas nem ler seus arquivos fora do jogo. Escolha quais sites eles podem acessar. As mudanças valem quando você aperta Jogar."
+msgid "Mods can't start programs or read your files outside the game. Choose which websites and folders they can reach. Changes apply when you press Play."
+msgstr "Os mods não podem iniciar programas nem ler seus arquivos fora do jogo. Escolha quais sites e pastas eles podem acessar. As mudanças valem quando você aperta Jogar."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
 msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
@@ -2049,6 +2049,42 @@ msgstr "Digite um site, como example.com."
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
 msgid "Not a website: {0}."
 msgstr "Não é um site: {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_FOLDERS"
+msgid "Allowed folders"
+msgstr "Pastas permitidas"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_PLACEHOLDER"
+msgid "Type a folder's path, or press Add to choose one"
+msgstr "Digite o caminho de uma pasta ou aperte Adicionar para escolher uma"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READ"
+msgid "Read"
+msgstr "Leitura"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.READ_WRITE"
+msgid "Read and write"
+msgstr "Leitura e gravação"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
+msgid "Holds a program, so mods can only read it"
+msgstr "Contém um programa, então os mods só podem lê-la"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
+msgid "Type a folder's path."
+msgstr "Digite o caminho de uma pasta."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_FULL_PATH"
+msgid "Type the folder's full path, such as {0}."
+msgstr "Digite o caminho completo da pasta, como {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_FOLDER"
+msgid "There's no folder at {0}."
+msgstr "Não há nenhuma pasta em {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_FOLDER_PICKER"
+msgid "The folder picker couldn't open ({0}). Type the folder's path instead."
+msgstr "Não foi possível abrir o seletor de pastas ({0}). Digite o caminho da pasta."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.UNKNOWN_MOD"
 msgid "Unknown"

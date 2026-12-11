@@ -134,6 +134,55 @@ namespace OniMoono.Host.Launcher
         /// The websites the player allowed (both lists, once each).
         public IEnumerable<string> Allowed => Policy.Hosts.Concat(Policy.OpenHosts).Distinct(StringComparer.OrdinalIgnoreCase);
 
+        /// Shares a folder with the sandbox (`folders`), to read unless `write`; one shared
+        /// already keeps its access.
+        public string? AllowFolder(string typed, bool write = false)
+        {
+            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
+            if (SandboxData.FolderEntry(typed, OperatingSystem.IsWindows(), Directory.Exists, out var problem) is not { } path) return problem;
+            if (Policy.Folders.Any(f => SamePath(f.Path, path))) return null;
+            Policy.Folders.Add(new PolicyFolder(path, write));
+            if (WritePolicy() is { } failed) return failed;
+            C.Log($"launcher: allowed folder {path} ({(write ? "read-write" : "read")}) (policy {PolicyPath})");
+            return null;
+        }
+
+        /// A shared folder's access: read, or read and write.
+        public string? SetFolderAccess(string path, bool write)
+        {
+            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
+            int i = Policy.Folders.FindIndex(f => f.Path == path);
+            if (i < 0 || Policy.Folders[i].Write == write) return null;
+            var before = Policy.Folders[i];
+            Policy.Folders[i] = before with { Write = write };
+            if (WritePolicy() is { } failed) return failed;
+            C.Log($"launcher: folder {path} is now {(write ? "read-write" : "read")} (policy {PolicyPath})");
+            return null;
+        }
+
+        public string? RemoveFolder(string path)
+        {
+            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
+            if (Policy.Folders.RemoveAll(f => f.Path == path) == 0) return null;
+            if (WritePolicy() is { } failed) return failed;
+            C.Log($"launcher: folder no longer allowed: {path} (policy {PolicyPath})");
+            return null;
+        }
+
+        static bool SamePath(string a, string b) => string.Equals(a, b, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+        /// The folder a folder or file refusal needs (SandboxData.FolderOf), or null.
+        public static string? FolderOf(Refusal r) => SandboxData.FolderOf(r, OperatingSystem.IsWindows(), Directory.Exists);
+
+        /// Whether a policy folder shares `folder` now.
+        public bool Shares(string folder) => SandboxData.Sharing(Policy.Folders, folder, OperatingSystem.IsWindows()) != null;
+
+        /// The first program file in a folder, as the sandbox's check at start finds it (a folder
+        /// shared to write that holds one is shared to read): slow on a big folder, so run off the
+        /// window's thread.
+        public static string? FirstProgramIn(string folder) =>
+            OperatingSystem.IsWindows() ? ProgramFiles.FirstIn(folder) : OperatingSystem.IsMacOS() ? MacProfile.FirstProgramIn(folder) : LinuxPrograms.FirstIn(folder);
+
         List<Refusal>? refusals;
         public List<Refusal> RecentRefusals => refusals ??= SandboxData.Refusals(BlockLogPath, DateTime.UtcNow);
 

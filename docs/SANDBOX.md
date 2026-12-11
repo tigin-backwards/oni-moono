@@ -410,9 +410,10 @@ next start.
 what runs outside it changes the file: the launcher, or the player in a text editor. A file that
 can't be read leaves the sandbox off, and the log says why.
 
-Blocks stay blocked. Moono has no screen or question for allowing a host or a folder, and won't:
-allowing anything is the player's own edit of this file, made knowing what it opens. A mod that
-needs a site works once its host is added here by hand.
+Blocks stay blocked while the game runs: Moono never asks during play. Allowing a host or a
+folder is the player's choice, made outside the game, in the launcher's Sandbox section
+([docs/LAUNCHER.md](LAUNCHER.md)) or by editing this file. A mod that needs a site or a folder
+works from the next start once it is added.
 
 ```json
 {
@@ -444,7 +445,9 @@ needs a site works once its host is added here by hand.
 - `openHosts`: the pages the game may open in the browser, as `hosts`.
 - `folders`: more folders for the sandbox, `read` or `read-write`. A folder that holds a program
   (an `.exe`, `.dll`, script or shortcut, in the first 20,000 files) is shared to read only, and
-  the log says so: a mod could otherwise plant a program the player runs later.
+  the log says so: a mod could otherwise plant a program the player runs later. The launcher's
+  Sandbox section adds (by the system's folder picker or a typed path), switches and removes
+  them, and says so on a folder set to read and write that holds a program.
 - `steamUnknown`: `refuse` (the default) or `forward`: what the Steam broker does with the Steam
   calls its table doesn't list (see [Steam](#steam)).
 - `steamPublicLobbies`: `false` (the default) makes a public Steam lobby a mod creates
@@ -520,7 +523,8 @@ Every refusal the sandbox sees is told twice:
   what it holds.
 - **In the launcher's block log**, `%LOCALAPPDATA%\oni-moono\sandbox\blocked.jsonl`, one JSON
   object a line. The launcher writes it; the sandbox has no grant on it. It is a record for
-  reading: nothing acts on it. To allow a host it names, add it to the policy file by hand.
+  reading: nothing acts on it. To allow a host or a folder it names, press Allow beside it in the
+  launcher's Sandbox section, or add it to the policy file by hand.
 
   ```json
   {"kind":"network","target":"evil.example","url":"https://evil.example/upload","detail":"not on the allowlist",

@@ -32,8 +32,13 @@ the game's build.
   Update before Play. The selected mod's panel: its preview, its author (a link to their Workshop page), Open folder, its Workshop page, its
   description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
-  week (Allow adds a refused website), and the allowed URLs (a host, a `*.` wildcard host or a
-  URL prefix: Add, Remove).
+  week (Allow adds a refused website, or the folder of a refused folder or file, to read), the
+  allowed URLs (a host, a `*.` wildcard host or a URL prefix: Add, Remove), and the allowed
+  folders (docs/SANDBOX.md, "The policy file"): each with Read or Read and write, and Remove.
+  Add takes a typed full path, or with none typed opens the system's folder picker
+  (`SDL_ShowOpenFolderDialog`); a new folder is shared to read. A folder set to Read and write
+  that holds a program says so: the sandbox shares it to read (the same check, run in the
+  background). Each change is written to `policy.json` at once and applies from the next start.
 - **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
@@ -559,9 +564,11 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 
 - `scripts/check-launcher.sh` (a linux-player job): every page drawn, then a script of clicks
   whose writes it checks (a tweak's switch, the sandbox's level, a typed and an allowed website,
-  a mod's check box), then the keyboard alone: every page from the sidebar, a control on each
+  an allowed file's folder, a typed folder switched to Read and write and its program note, a
+  mod's check box), then the keyboard alone: every page from the sidebar, a control on each
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
-  Escape closing it; then the Load picker's search, opening a colony and loading a save, by the
+  Escape closing it, a folder added by Enter, its access switched by the arrows and Space, and
+  removed by Enter; then the Load picker's search, opening a colony and loading a save, by the
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
   then a text field's editing (typing, undo and redo, a word deleted, Shift selecting, cut,
   paste, double, triple and Shift clicks, a drag, a long text scrolling, Escape's clear undone);

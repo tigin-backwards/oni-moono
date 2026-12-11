@@ -2737,7 +2737,7 @@ msgstr ""
 
 #. Under the Sandbox page's heading
 msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_INTRO"
-msgid "Mods can't start programs or read your files outside the game. Choose which websites they can reach. Changes apply when you press Play."
+msgid "Mods can't start programs or read your files outside the game. Choose which websites and folders they can reach. Changes apply when you press Play."
 msgstr ""
 
 #. The Sandbox page; {0}: the error, in English
@@ -2845,12 +2845,12 @@ msgctxt "STRINGS.MOONO.LAUNCHER.TIMES"
 msgid "{0} times"
 msgstr ""
 
-#. Right of a refused website the player allowed since
+#. Right of a refused website or folder the player allowed since
 msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED"
 msgid "Allowed"
 msgstr ""
 
-#. A refused website's button: allows it
+#. A refused website's or folder's button: allows it
 msgctxt "STRINGS.MOONO.LAUNCHER.ALLOW"
 msgid "Allow"
 msgstr ""
@@ -2860,7 +2860,7 @@ msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_URLS"
 msgid "Allowed URLs"
 msgstr ""
 
-#. The button beside the field for a website
+#. The button beside the field for a website or a folder (with no folder typed, it opens the folder picker)
 msgctxt "STRINGS.MOONO.LAUNCHER.ADD"
 msgid "Add"
 msgstr ""
@@ -2870,12 +2870,12 @@ msgctxt "STRINGS.MOONO.LAUNCHER.SITE_PLACEHOLDER"
 msgid "example.com or https://example.com/files/"
 msgstr ""
 
-#. Under Allowed URLs when there are none
+#. Under Allowed URLs or Allowed folders when there are none
 msgctxt "STRINGS.MOONO.LAUNCHER.NONE_YET"
 msgid "None yet."
 msgstr ""
 
-#. An allowed website's button
+#. An allowed website's or folder's button
 msgctxt "STRINGS.MOONO.LAUNCHER.REMOVE"
 msgid "Remove"
 msgstr ""
@@ -2888,6 +2888,51 @@ msgstr ""
 #. Under the field; {0}: why, in English
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_WEBSITE"
 msgid "Not a website: {0}."
+msgstr ""
+
+#. A heading: the folders outside the game's that the player shares with the sandbox
+msgctxt "STRINGS.MOONO.LAUNCHER.ALLOWED_FOLDERS"
+msgid "Allowed folders"
+msgstr ""
+
+#. The folder field's placeholder
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_PLACEHOLDER"
+msgid "Type a folder's path, or press Add to choose one"
+msgstr ""
+
+#. An allowed folder's access: mods can read it
+msgctxt "STRINGS.MOONO.LAUNCHER.READ"
+msgid "Read"
+msgstr ""
+
+#. An allowed folder's access: mods can read and change it
+msgctxt "STRINGS.MOONO.LAUNCHER.READ_WRITE"
+msgid "Read and write"
+msgstr ""
+
+#. Under an allowed folder set to Read and write that holds a program (the sandbox shares such a folder to read)
+msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
+msgid "Holds a program, so mods can only read it"
+msgstr ""
+
+#. Under the folder field when the folder picker can't open
+msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
+msgid "Type a folder's path."
+msgstr ""
+
+#. Under the folder field; {0}: an example path
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_FULL_PATH"
+msgid "Type the folder's full path, such as {0}."
+msgstr ""
+
+#. Under the folder field or a short message; {0}: the path
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_SUCH_FOLDER"
+msgid "There's no folder at {0}."
+msgstr ""
+
+#. Under the folder field; {0}: why, in English
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_FOLDER_PICKER"
+msgid "The folder picker couldn't open ({0}). Type the folder's path instead."
 msgstr ""
 
 #. In place of a mod's name when the sandbox couldn't tell which mod it was

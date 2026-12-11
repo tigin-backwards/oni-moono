@@ -106,6 +106,9 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<uint, uint> RegisterEvents;
         [StructLayout(LayoutKind.Sequential)] public struct FileFilter { public byte* Name, Pattern; }
         public static delegate* unmanaged<delegate* unmanaged<nint, byte**, int, void>, nint, nint, FileFilter*, int, byte*, byte, void> ShowOpenFileDialog;
+        /// SDL_ShowOpenFolderDialog (the system's folder picker; null in an SDL without it): the
+        /// callback gets the chosen folders, an empty list when canceled, or null on an error.
+        public static delegate* unmanaged<delegate* unmanaged<nint, byte**, int, void>, nint, nint, byte*, byte, void> ShowOpenFolderDialog;
 
         public static delegate* unmanaged<byte> TtfInit;
         public static delegate* unmanaged<void> TtfQuit;
@@ -205,6 +208,8 @@ namespace OniMoono.Host.Launcher
                 // (Optional: a build without SDL's dialogs has no Choose zip or folder.)
                 ShowOpenFileDialog = NativeLibrary.TryGetExport(sdl, "SDL_ShowOpenFileDialog", out var dialog)
                     ? (delegate* unmanaged<delegate* unmanaged<nint, byte**, int, void>, nint, nint, FileFilter*, int, byte*, byte, void>)dialog : null;
+                ShowOpenFolderDialog = NativeLibrary.TryGetExport(sdl, "SDL_ShowOpenFolderDialog", out var folderDialog)
+                    ? (delegate* unmanaged<delegate* unmanaged<nint, byte**, int, void>, nint, nint, byte*, byte, void>)folderDialog : null;
 
                 TtfInit = (delegate* unmanaged<byte>)T("TTF_Init");
                 TtfQuit = (delegate* unmanaged<void>)T("TTF_Quit");
@@ -303,6 +308,32 @@ namespace OniMoono.Host.Launcher
             Action<string?>? call;
             lock (pickers) (call, pickerCallback) = (pickerCallback, null);
             call?.Invoke(path);
+        }
+
+        /// The system's folder picker (SDL_ShowOpenFolderDialog): `picked` gets the folder (null
+        /// when canceled) or, on an error, null and SDL's reason; it may run on another thread.
+        /// False when this SDL has no folder picker.
+        public static bool PickFolder(nint window, Action<string?, string?> picked)
+        {
+            if (ShowOpenFolderDialog == null) return false;
+            lock (pickers)
+            {
+                folderCallback = picked;
+                ShowOpenFolderDialog(&PickedFolder, 0, window, null, 0);
+            }
+            return true;
+        }
+
+        static Action<string?, string?>? folderCallback;
+
+        [UnmanagedCallersOnly]
+        static void PickedFolder(nint user, byte** folders, int filter)
+        {
+            string? path = folders != null && folders[0] != null ? Marshal.PtrToStringUTF8((nint)folders[0]) : null;
+            string? problem = folders == null ? (Error() is { Length: > 0 } e ? e : "unknown error") : null;
+            Action<string?, string?>? call;
+            lock (pickers) (call, folderCallback) = (folderCallback, null);
+            call?.Invoke(path, problem);
         }
 
         /// A dropped file's or folder's path (SDL_DropEvent's data).
