@@ -449,10 +449,10 @@ namespace OniMoono.Desktop.Vulkan
             }
             int hr = fault ? Dxgi.WaitTimedOut : Dxgi.AcquireSync(keyedMutex, 1, MutexTimeoutMilliseconds);
             HandoverTimedOut = hr == Dxgi.WaitTimedOut;
-            if (hr != Dxgi.S_OK) return Fail($"IDXGIKeyedMutex::AcquireSync(1) failed ({(hr == Dxgi.WaitTimedOut ? "timed out" : hr == Dxgi.WaitAbandoned ? "abandoned" : Dxgi.Hr(hr))})");
+            if (hr != Dxgi.S_OK) return Fail($"IDXGIKeyedMutex::AcquireSync(1) failed ({(hr == Dxgi.WaitTimedOut ? "timed out" : hr == Dxgi.WaitAbandoned ? "abandoned" : Dxgi.Hr(hr))}{chain.DeviceState(hr)})");
             chain.CopyToBackBuffer(shared);
             hr = Dxgi.ReleaseSync(keyedMutex, 0);
-            if (Dxgi.Failed(hr)) return Fail($"IDXGIKeyedMutex::ReleaseSync(0) failed ({Dxgi.Hr(hr)})");
+            if (Dxgi.Failed(hr)) return Fail($"IDXGIKeyedMutex::ReleaseSync(0) failed ({Dxgi.Hr(hr)}{chain.DeviceState(hr)})");
             holdsPicture = chain.PresentCopied(interval);
             return holdsPicture;
         }
@@ -537,10 +537,10 @@ namespace OniMoono.Desktop.Vulkan
         {
             if (Failure != null) return false;
             int hr = Dxgi.AcquireSync(keyedMutex, 0, MutexTimeoutMilliseconds);
-            if (hr != Dxgi.S_OK) return Fail($"IDXGIKeyedMutex::AcquireSync(0) for a repeat failed ({(hr == Dxgi.WaitTimedOut ? "timed out" : hr == Dxgi.WaitAbandoned ? "abandoned" : Dxgi.Hr(hr))})");
+            if (hr != Dxgi.S_OK) return Fail($"IDXGIKeyedMutex::AcquireSync(0) for a repeat failed ({(hr == Dxgi.WaitTimedOut ? "timed out" : hr == Dxgi.WaitAbandoned ? "abandoned" : Dxgi.Hr(hr))}{chain.DeviceState(hr)})");
             chain.CopyToBackBuffer(shared);
             hr = Dxgi.ReleaseSync(keyedMutex, 0);
-            if (Dxgi.Failed(hr)) return Fail($"IDXGIKeyedMutex::ReleaseSync(0) after a repeat failed ({Dxgi.Hr(hr)})");
+            if (Dxgi.Failed(hr)) return Fail($"IDXGIKeyedMutex::ReleaseSync(0) after a repeat failed ({Dxgi.Hr(hr)}{chain.DeviceState(hr)})");
             return chain.PresentRepeatCopied();
         }
 

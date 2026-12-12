@@ -356,6 +356,75 @@ namespace OniMoono.Tests
                 + "lock:N, resize:N, removed:N, importview:N", OniMoono.Host.DxgiFaultOption.Known);
         }
 
+        /// A stand-in COM object: a vtable whose Release, GetDeviceRemovedReason (ID3D11Device's
+        /// slot 39), ClearState and Flush (ID3D11DeviceContext's 110 and 111) count calls.
+        [StructLayout(LayoutKind.Sequential)]
+        unsafe struct FakeCom
+        {
+            public nint* Vtbl;
+            public int Releases, Clears, Flushes;
+        }
+
+        [UnmanagedCallersOnly] static unsafe uint FakeRelease(FakeCom* o) => (uint)++o->Releases;
+        [UnmanagedCallersOnly] static unsafe int FakeRemovedReason(FakeCom* o) => 0;
+        [UnmanagedCallersOnly] static unsafe void FakeClearState(FakeCom* o) => o->Clears++;
+        [UnmanagedCallersOnly] static unsafe void FakeFlush(FakeCom* o) => o->Flushes++;
+
+        /// Disposes a swap chain holding stand-ins for its device, immediate context and swap
+        /// chain, after `failure` (an HRESULT a call returned, or 0 for none).
+        static unsafe (FakeCom device, FakeCom context, FakeCom swapChain) DisposeAfter(int failure)
+        {
+            var vtbl = (nint*)NativeMemory.AllocZeroed(128, (nuint)sizeof(nint));
+            var objects = (FakeCom*)NativeMemory.AllocZeroed(3, (nuint)sizeof(FakeCom));
+            try
+            {
+                vtbl[2] = (nint)(delegate* unmanaged<FakeCom*, uint>)&FakeRelease;
+                vtbl[39] = (nint)(delegate* unmanaged<FakeCom*, int>)&FakeRemovedReason;
+                vtbl[110] = (nint)(delegate* unmanaged<FakeCom*, void>)&FakeClearState;
+                vtbl[111] = (nint)(delegate* unmanaged<FakeCom*, void>)&FakeFlush;
+                for (int i = 0; i < 3; i++) objects[i].Vtbl = vtbl;
+                const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                var chain = (DxgiSwapChain)Activator.CreateInstance(typeof(DxgiSwapChain), flags, null, [0L], null)!;
+                string[] fields = ["device", "context", "swapChain"];
+                for (int i = 0; i < 3; i++)
+                    typeof(DxgiSwapChain).GetField(fields[i], flags)!.SetValue(chain, System.Reflection.Pointer.Box(&objects[i], typeof(void*)));
+                if (failure != 0) chain.DeviceState(failure);
+                chain.Dispose();
+                chain.Dispose();
+                return (objects[0], objects[1], objects[2]);
+            }
+            finally
+            {
+                NativeMemory.Free(objects);
+                NativeMemory.Free(vtbl);
+            }
+        }
+
+        /// After a lost device the swap chain is released and the context cleared and flushed
+        /// (the swap chain's deferred destruction frees the window), but the device and context
+        /// are kept: an Intel driver crashed in the lost device's last Release (crashes#34).
+        [Fact]
+        public void ALostDeviceIsKeptAndItsSwapChainReleased()
+        {
+            var (device, context, swapChain) = DisposeAfter(Dxgi.ErrorDeviceRemoved);
+            Assert.Equal(1, swapChain.Releases);
+            Assert.Equal((1, 1), (context.Clears, context.Flushes));
+            Assert.Equal(0, context.Releases);
+            Assert.Equal(0, device.Releases);
+        }
+
+        /// Without a lost device everything is released once, however often Dispose runs; a
+        /// failure that is not a loss changes nothing.
+        [Theory]
+        [InlineData(0)]
+        [InlineData(unchecked((int)0x80070005))]
+        public void ADeviceNotLostIsReleased(int failure)
+        {
+            var (device, context, swapChain) = DisposeAfter(failure);
+            Assert.Equal((1, 1, 1), (device.Releases, context.Releases, swapChain.Releases));
+            Assert.Equal((1, 1), (context.Clears, context.Flushes));
+        }
+
         [Fact]
         public void TheSlowestPercentIsTheMeanOfTheLongestIntervals()
         {

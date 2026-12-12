@@ -308,9 +308,18 @@ namespace OniMoono.Desktop.Gl
             return false;
         }
 
-        /// For a failed call's message: why the device was removed, when it was.
+        /// For a failed call's message: why the device was removed, when it was. A lost device
+        /// is remembered for Dispose (DeviceLost).
         public string DeviceState(int hr)
-            => Dxgi.DeviceLost(hr) && device != null ? $"; device removed reason {Dxgi.Hr(Dxgi.GetDeviceRemovedReason(device))}" : "";
+        {
+            if (!Dxgi.DeviceLost(hr)) return "";
+            DeviceLost = true;
+            return device != null ? $"; device removed reason {Dxgi.Hr(Dxgi.GetDeviceRemovedReason(device))}" : "";
+        }
+
+        /// A call failed with a lost device's HRESULT (Dxgi.DeviceLost): Dispose keeps the device
+        /// and its immediate context instead of releasing them (see Dispose).
+        public bool DeviceLost { get; private set; }
 
         bool GetBackBuffer()
         {
@@ -539,6 +548,17 @@ namespace OniMoono.Desktop.Gl
 
         /// Releases everything, in the reverse order of making it. Safe after a failure at any
         /// step, and more than once. The caller releases its shared texture first.
+        ///
+        /// After a lost device (DeviceLost) the device and its immediate context are kept, never
+        /// released: the swap chain still goes, and ClearState and Flush let its deferred
+        /// destruction give the window up for a restart's swap chain. On a laptop presenting
+        /// from a GeForce GTX 1060 through Intel HD Graphics 630 (driver 23.20.16.5018, 2018),
+        /// Present failed with DXGI_ERROR_DEVICE_REMOVED while the device itself reported S_OK
+        /// (the display GPU's side was lost), and the device's last Release then crashed in
+        /// Intel's driver: d3d11 destroying the device's cross-adapter driver instance
+        /// (NDXGI::CDevice::DestroyDriverInstance) entered a critical section the driver had
+        /// torn down (an access violation reading 0xFFFFFFFFFFFFFFFF; crashes#34). The device
+        /// stays unused until the game ends; restarts are few (DxgiRestarts).
         public void Dispose()
         {
             FramePacing.UnpacedPresent();
@@ -549,7 +569,13 @@ namespace OniMoono.Desktop.Gl
             {
                 Dxgi.ClearState(context);
                 Dxgi.Flush(context);
-                Dxgi.Release(ref context);
+                if (DeviceLost) context = null;
+                else Dxgi.Release(ref context);
+            }
+            if (DeviceLost && device != null)
+            {
+                device = null;
+                EngineLog.Engine("present: the lost D3D11 device is kept, not released (a driver crashed releasing one); unused until the game ends");
             }
             Dxgi.Release(ref device);
             Dxgi.Release(ref occupierChain);
