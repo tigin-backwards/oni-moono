@@ -28,6 +28,9 @@ namespace OniMoono.Host.Launcher
         /// The row has an update: the Workshop's, or GitHub's.
         bool HasUpdate(ModRow row) => row.Outdated || GitHubOffered(row);
 
+        /// The row shows an Update button: an update, or a Workshop mod whose files may be missing.
+        bool HasButton(ModRow row) => HasUpdate(row) || row.FilesMissing != null && Mods.Updates != null;
+
         /// Update on a row (and Update all): the Workshop's path, or GitHub's.
         void UpdateRow(ModRow row)
         {

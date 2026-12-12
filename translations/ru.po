@@ -1722,6 +1722,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr "Удалён из Мастерской"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FILES_MISSING"
+msgid "Files may be missing"
+msgstr "Возможно, не хватает файлов"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
 msgstr "В очереди"
@@ -1733,6 +1737,10 @@ msgstr "Загрузка"
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
 msgid "Downloading {0}%"
 msgstr "Загрузка {0}%"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PERCENT"
+msgid "{0}%"
+msgstr "{0}%"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_INSTALLING"
 msgid "Installing"

@@ -31,6 +31,9 @@ namespace OniMoono.Host.Launcher
         public int Tries;
         /// Steam's DownloadItemResult_t said OK.
         public bool SteamOk;
+        /// Steam was asked to download its current install again, which lacked files (a SteamPipe
+        /// item's: Steam checks its files then; a legacy item's it doesn't, WorkshopFiles).
+        public bool SteamRepair;
         /// The verified zip (or folder) the game's copy is made from.
         public string? Source;
         /// The upload's details, asked for uncached before anything else.
@@ -283,14 +286,18 @@ namespace OniMoono.Host.Launcher
         readonly string staging;
         readonly Action<string> log;
         readonly FileWork work;
+        /// Steam's install of an item against what Steam recorded (WorkshopFiles.SteamProblem):
+        /// why it lacks files, else null.
+        readonly Func<ulong, string?> steamProblem;
         readonly List<ModUpdate> all = new();
         long gameCheckedAt = long.MinValue;
         bool gameRunning;
         bool droppedEnded;
 
         /// `work`: where the game's copies are made (default: inline, in Tick's call).
-        public ModUpdates(IWorkshop steam, IGameCopy game, string staging, Action<string> log, FileWork? work = null)
+        public ModUpdates(IWorkshop steam, IGameCopy game, string staging, Action<string> log, FileWork? work = null, Func<ulong, string?>? steamProblem = null)
         {
+            this.steamProblem = steamProblem ?? (_ => null);
             this.steam = steam;
             this.game = game;
             this.staging = staging;
@@ -407,6 +414,7 @@ namespace OniMoono.Host.Launcher
                 return false;
             }
             if (!System.IO.File.Exists(item.Folder) && !Directory.Exists(item.Folder)) { why = "Steam's install is missing"; return false; }
+            if (steamProblem(u.Id) is { } lacking) { why = lacking; return false; }
             return true;
         }
 
@@ -419,6 +427,15 @@ namespace OniMoono.Host.Launcher
                 Install(u, item.Folder!, now);
             }
             else if (u.New) Fail(u, why);
+            // A SteamPipe item's folder lacking files: Steam checks its files on a DownloadItem
+            // and fetches what is missing or cut (a legacy item's file it doesn't: the direct
+            // path below puts it back). Asked once.
+            else if (!u.SteamRepair && item.Folder != null && Directory.Exists(item.Folder) && steam.Download(u.Id))
+            {
+                log($"launcher: {u.Title} ({u.Id}): {why}; Steam asked to check and download its files");
+                (u.SteamRepair, u.SteamOk, u.Phase, u.Tries) = (true, false, UpdatePhase.Queued, 1);
+                u.StartedAt = u.ProgressAt = now;
+            }
             else
             {
                 log($"launcher: {u.Title} ({u.Id}): {why}; downloading the upload directly");
@@ -513,7 +530,8 @@ namespace OniMoono.Host.Launcher
             // upload, Steam's copy and the game's agree and the game's start-up sync (which
             // re-copies from Steam's file when label.version differs, and downloads again when
             // Steam's is older) has nothing to undo.
-            if (direct && steamFile != null && System.IO.File.Exists(steamFile))
+            // (A legacy file gone, folder and all: Steam still names it, and never fetches it again.)
+            if (direct && steamFile != null && (System.IO.File.Exists(steamFile) || !Directory.Exists(steamFile) && steamFile.EndsWith("_legacy.bin", StringComparison.OrdinalIgnoreCase)))
                 lines.Add(ReplaceFile(source, steamFile) is { } why ? $"Steam's file not replaced: {why}" : $"Steam's file replaced with the upload ({new FileInfo(steamFile).Length} bytes)");
             if (game.Install(id, source, updated, newTitle) is { } problem) return new InstallResult(false, problem, lines);
             // What is installed now, for the out-of-date check and the game's verified-mod-updates.
@@ -561,6 +579,7 @@ namespace OniMoono.Host.Launcher
             string temporary = final + ".download", backup = final + ".bak";
             try
             {
+                Directory.CreateDirectory(Path.GetDirectoryName(final)!);
                 System.IO.File.Copy(source, temporary, true);
                 if (System.IO.File.Exists(final))
                 {
@@ -731,7 +750,8 @@ namespace OniMoono.Host.Launcher
                 // (A copy a lock kept last time.)
                 DeleteBestEffort(old);
                 Directory.CreateDirectory(fresh);
-                if (System.IO.File.Exists(source)) ZipFile.ExtractToDirectory(source, fresh);
+                // (As the game unpacks it: a Workshop zip's `\` names are folders on Linux and macOS too.)
+                if (System.IO.File.Exists(source)) ModArchive.Extract(source, "", fresh);
                 else if (Directory.Exists(source)) CopyFolder(source, fresh);
                 else return "the source is missing";
                 bool hadFolder = Directory.Exists(folder);

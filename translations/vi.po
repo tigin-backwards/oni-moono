@@ -1721,6 +1721,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr "Đã bị gỡ khỏi Workshop"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FILES_MISSING"
+msgid "Files may be missing"
+msgstr "Có thể thiếu tệp"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
 msgstr "Đang chờ"
@@ -1732,6 +1736,10 @@ msgstr "Đang tải xuống"
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
 msgid "Downloading {0}%"
 msgstr "Đang tải xuống {0}%"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PERCENT"
+msgid "{0}%"
+msgstr "{0}%"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_INSTALLING"
 msgid "Installing"

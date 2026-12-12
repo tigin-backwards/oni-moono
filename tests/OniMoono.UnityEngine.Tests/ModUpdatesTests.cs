@@ -93,6 +93,56 @@ namespace OniMoono.Tests
             Assert.False(System.IO.File.Exists(steam.Zip + ".download") || System.IO.File.Exists(steam.Zip + ".bak"));
         }
 
+        /// Files may be missing (WorkshopFiles): a legacy item's file gone, its folder too. Steam
+        /// still names it and never fetches it again (DownloadItem answers OK, downloading
+        /// nothing), so the upload is downloaded directly and put back as Steam's file.
+        [Fact]
+        public void ALegacyFileGoneIsDownloadedAndPutBack()
+        {
+            steam.State = WorkshopItem.Subscribed | WorkshopItem.Installed;
+            steam.InstalledAt = Upload;
+            var upload = MakeZip(Path.Combine(dir, "upload.zip"), "new");
+            steam.Zip = Path.Combine(dir, "steam", "item", "15193439501614940278_legacy.bin");
+            var u = updates.Start(Id, "Mod", now);
+            Assert.True(u.Direct);
+            Assert.Contains(log, l => l.Contains("Steam's install is missing"));
+            steam.FinishFile(1, from: upload);
+            Run();
+            Assert.Equal(UpdatePhase.Updated, u.Phase);
+            Assert.Equal(System.IO.File.ReadAllBytes(upload), System.IO.File.ReadAllBytes(steam.Zip!));
+        }
+
+        /// A SteamPipe item's folder lacking files: Steam checks and fetches them on a
+        /// DownloadItem, asked once; then its install becomes the game's copy. Still lacking
+        /// after that: the direct path.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void ASteamPipeFolderLackingFilesAsksSteamOnce(bool steamFetches)
+        {
+            bool whole = false;
+            var folder = Path.Combine(dir, "steam", "pipe");
+            Directory.CreateDirectory(folder);
+            steam.Zip = folder;
+            steam.State = WorkshopItem.Subscribed | WorkshopItem.Installed;
+            steam.InstalledAt = Upload;
+            var repairing = new ModUpdates(steam, game, Path.Combine(dir, "staging"), log.Add, steamProblem: id => whole ? null : "Steam's folder of it holds 10 bytes of the 20 Steam recorded");
+            var u = repairing.Start(Id, "Mod", now);
+            Assert.Equal(1, steam.Downloads);
+            Assert.False(u.Direct);
+            Assert.Contains(log, l => l.Contains("Steam asked to check and download its files"));
+            whole = steamFetches;
+            steam.DownloadResults.Add((Id, 1));
+            for (int i = 0; i < 10; i++) repairing.Tick(now += 100);
+            Assert.Equal(1, steam.Downloads);
+            if (steamFetches)
+            {
+                Assert.Equal(UpdatePhase.Updated, u.Phase);
+                Assert.Equal(folder, game.Source);
+            }
+            else Assert.True(u.Direct);
+        }
+
         [Fact]
         public void SteamsErrorDownloadsTheUploadDirectly()
         {
@@ -391,6 +441,19 @@ namespace OniMoono.Tests
 
         static List<string> FilesOf(string folder) =>
             Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).Order(StringComparer.Ordinal).ToList();
+
+        /// A Workshop upload's zip names its folders with `\` (Windows' zip tools): unpacked into
+        /// folders on every system, as the game does, never into files named `a\b`.
+        [Fact]
+        public void AZipsBackslashNamesAreFolders()
+        {
+            var upload = Path.Combine(dir, "upload_legacy.bin");
+            using (var zip = ZipFile.Open(upload, ZipArchiveMode.Create))
+                foreach (var name in new[] { "mod.yaml", @"translations\de.po", @"archived_versions\U57\Mod.dll" })
+                    using (var w = new StreamWriter(zip.CreateEntry(name).Open())) w.Write(name);
+            Assert.Null(new GameModCopy(Path.Combine(dir, "game"), () => false, Path.Combine(dir, "records.json")).Install(Id, upload, Upload));
+            Assert.Equal(["archived_versions/U57/Mod.dll", "mod.yaml", "translations/de.po"], FilesOf(Path.Combine(dir, "game", "mods", "Steam", Id.ToString())));
+        }
 
         [Fact]
         public void AnUpdateKeepsTheModsConfigFilesButNoOldCodeOrContent()

@@ -234,7 +234,7 @@ namespace OniMoono.Host.Launcher
             y += 50;
             // The filters as quiet tabs (the chosen one underlined), counts only when there are
             // some, as badges; Update all, the page's primary action, at the right.
-            int outdated = model.Rows.Count(HasUpdate), attention = model.Rows.Count(r => r.Broken);
+            int outdated = model.Rows.Count(HasUpdate), attention = model.Rows.Count(r => r.Broken || r.FilesMissing != null);
             bool updates = model.Workshop || AnyGitHub;
             float cx = x - 8;
             ui.Group("filters", AxRole.TabList, new Box(cx, y - 1, w + 8, 32));
@@ -305,7 +305,7 @@ namespace OniMoono.Host.Launcher
             if (sortOpen) ui.Popup = SortMenuBox();
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
-            var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => HasUpdate(r), "attention" => r.Broken, _ => true })
+            var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => HasUpdate(r), "attention" => r.Broken || r.FilesMissing != null, _ => true })
                 .Where(r => modSearch.Trim().Length == 0 || r.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
                     || r.Author?.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) == true).ToList();
             if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
@@ -421,7 +421,7 @@ namespace OniMoono.Host.Launcher
             bool selected = row.Entry.Key == selectedMod;
             // The row selects the mod, but where its check box and Update button are (they take
             // the press themselves).
-            bool overControls = new Box(b.X, b.Y, 32, b.H).Contains(ui.MouseX, ui.MouseY) || HasUpdate(row) && new Box(b.Right - 90, b.Y, 90, b.H).Contains(ui.MouseX, ui.MouseY);
+            bool overControls = new Box(b.X, b.Y, 32, b.H).Contains(ui.MouseX, ui.MouseY) || HasButton(row) && new Box(b.Right - 90, b.Y, 90, b.H).Contains(ui.MouseX, ui.MouseY);
             // (Over its controls the row registers for the keyboard only: the press is theirs.)
             var rid = "mod:" + row.Entry.Key;
             bool click = false;
@@ -479,7 +479,7 @@ namespace OniMoono.Host.Launcher
                 if (by.Length > 7) g.Text(by, b.X + 88 + metaW, b.Y + 30, Face.Regular, 12, t.Muted);
             }
             var (status, color) = Status(row);
-            float statusW = b.Right - statusX - (HasUpdate(row) ? 90 : 8);
+            float statusW = b.Right - statusX - (HasButton(row) ? 90 : 8);
             if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + 19, Face.Regular, 13, color);
             if (GitHubOffered(row) && !row.Outdated)
             {
@@ -487,11 +487,14 @@ namespace OniMoono.Host.Launcher
                 bool busy = c is { Active: true }, retry = c is { Phase: UpdatePhase.Failed, IsRollBack: false };
                 if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), g.Fit(busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE"), Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) UpdateRow(row);
             }
-            else if (row.Outdated && Mods.Updates != null)
+            // (Files may be missing: the same Update, which installs the mod's files again.)
+            else if ((row.Outdated || row.FilesMissing != null) && Mods.Updates != null)
             {
                 var u = Mods.UpdateOf(row);
                 bool busy = u is { Active: true }, retry = u is { Phase: UpdatePhase.Failed };
-                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), g.Fit(busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE"), Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
+                // (Downloading: how far, from Steam's GetItemDownloadInfo or the direct download's progress.)
+                string label = u is { Phase: UpdatePhase.Downloading, Total: > 0 } d ? L("PERCENT", Math.Min(100, 100 * d.Bytes / d.Total)) : busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE");
+                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), g.Fit(label, Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
             }
         }
 
@@ -531,9 +534,11 @@ namespace OniMoono.Host.Launcher
                 case { Phase: UpdatePhase.Downloading } u: return (u.Total > 0 ? L("STATUS_DOWNLOADING_PERCENT", Math.Min(100, 100 * u.Bytes / u.Total)) : L("STATUS_DOWNLOADING"), t.Text);
                 case { Phase: UpdatePhase.Installing }: return (L("STATUS_INSTALLING"), t.Text);
                 case { Phase: UpdatePhase.WaitingForGame }: return (L("STATUS_WAITING_FOR_GAME"), t.Amber);
-                case { Phase: UpdatePhase.Updated }: return (L("STATUS_UPDATED"), t.Muted);
+                case { Phase: UpdatePhase.Updated } when row.FilesMissing == null: return (L("STATUS_UPDATED"), t.Muted);
                 case { Phase: UpdatePhase.Failed } u: return (L("STATUS_UPDATE_FAILED", u.Failure ?? ""), t.Amber);
             }
+            // Steam's install or the game's copy lacks files (WorkshopFiles): Update installs them again.
+            if (row.FilesMissing != null) return (L("STATUS_FILES_MISSING"), t.Amber);
             switch (Mods.GitHub.ChangeOf(row))
             {
                 case { Phase: UpdatePhase.Queued or UpdatePhase.Installing }: return (L("STATUS_INSTALLING"), t.Text);

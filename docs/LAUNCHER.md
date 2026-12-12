@@ -27,7 +27,7 @@ the game's build.
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
   (a Workshop mod's: the name onimaxxing's catalog gives for the mod or another of its uploader's,
   else the uploader's Steam name, kept in `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
-  from the Workshop, an update running or failed, Update available), else Local, else when the
+  from the Workshop, an update running or failed, Files may be missing, Update available), else Local, else when the
   Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search (names and authors), a sort (name A–Z or
   Z–A, date added, recently updated, enabled first; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, Check for updates and
   Update before Play. The selected mod's panel: its preview, its author (a link to their Workshop page), Open folder, its Workshop page, its
@@ -281,6 +281,46 @@ Local and dev mods are never touched by Update before Play; a local mod from Git
 its Update is pressed (next section). A Workshop mod rolled back to a kept copy is left out of
 Update before Play: its row says Update available, and its Update (or Update all) is the
 player's.
+
+### Files may be missing
+
+Steam's Verify integrity doesn't cover Workshop items, and Steam keeps no per-file hashes of
+them. So when the launcher opens, off the window's thread and without the network
+(`WorkshopFiles`), it compares each installed Workshop mod with what Steam recorded in
+`steamapps/workshop/appworkshop_457140.acf`:
+
+- **Steam's install** against the item's `size`, the sum of its files' sizes to the byte (72
+  items on two machines, every one exact). A legacy item (`ugchandle`, every ONI mod) is one zip,
+  `UGCHANDLE_legacy.bin`, of that size; one of another size that still opens as a whole zip is
+  another upload (the direct update below put it there) and is fine. A SteamPipe item (a
+  manifest) is a folder whose files must add up to at least that size.
+- **The game's copy** (`mods/Steam/ID`) against Steam's install, when its `label.version` says
+  it was made from that upload: every file of Steam's must be there, a DLL at its size. Mods
+  rewrite their config files, and add their own, so other sizes and extra files are fine.
+- **Structure:** Steam's folder or the game's copy missing or empty.
+
+A mod that fails says Files may be missing, in amber, is listed under Needs a look, and gets an
+Update button even with no update. Player.log has a line for each (`mods: NAME (Workshop ID):
+files may be missing: WHY`): the launcher's when it shows, else the game's own check at its
+start, off its main thread. The Update is the one above: Steam's install, when whole, makes the
+game's copy again; else the item's files come again, with the download's progress in the button.
+The mod is checked again once it ends.
+
+What makes Steam fetch an item's files again, tried on Linux's Steam client (a file deleted,
+cut, or the item's folder deleted, then `DownloadItem(id, true)`, then Steam restarted):
+
+- **Legacy items:** nothing. DownloadItem answers OK in under a second (`workshop_log.txt`:
+  "Download item ID result : OK") and downloads nothing; GetItemState still says Installed and
+  GetItemInstallInfo still names the deleted file. A restart of Steam doesn't notice either. The
+  update downloads the upload with `UGCDownloadToLocation`, as the game's own repair does, and
+  puts it back as Steam's file (its folder made again). The file was the upload's to the byte,
+  and Steam kept it after a restart and the next DownloadItem.
+- **SteamPipe items:** DownloadItem at high priority checks the files: a deleted or cut file
+  came back in a second, with GetItemDownloadInfo's bytes (0 of 352, then 352 of 352: the
+  missing chunk only) and DownloadItemResult_t OK. The update asks for it once, then installs.
+
+Steam's own files (`appworkshop_457140.acf`) are never written. The launcher's Steam runs
+outside the sandbox, so none of this goes through the sandbox's Steam broker.
 
 ## Local mods from GitHub
 

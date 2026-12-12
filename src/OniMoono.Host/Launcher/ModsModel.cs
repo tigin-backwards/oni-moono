@@ -48,6 +48,9 @@ namespace OniMoono.Host.Launcher
         /// What the launcher knows of its versions (ModHistory), and a local mod's GitHub source.
         public InstalledMod? History;
         public ModSource? Source;
+        /// Steam's install or the game's copy lacks files Steam recorded (WorkshopFiles): why,
+        /// for the log; null when whole or not checked.
+        public string? FilesMissing;
     }
 
     /// The Mods page's data (docs/LAUNCHER.md, "Mods"): the game's mods list (mods.json) with each
@@ -107,6 +110,13 @@ namespace OniMoono.Host.Launcher
             LauncherState.Read(model.C.PersistentDataPath);
             Sort = LauncherState.ModSort;
             Dlc = ModsFile.ActiveDlc(gameSettings, model.C.DataDir);
+            // The Workshop mods' files against Steam's record (WorkshopFiles), off the window's thread.
+            workshopFolder = WorkshopFiles.Folder(model.C.GameDir, Environment.GetEnvironmentVariable);
+            if (workshopFolder is { } wf)
+            {
+                var (settings, data) = (gameSettings, model.C.PersistentDataPath);
+                filesTask = Task.Run(() => WorkshopFiles.Check(settings, wf, WorkshopFiles.Recorded(data)));
+            }
             // The list (mods.json, each mod's folder: tens of ms) is read off the window's thread;
             // the sample's at once, for the screenshots.
             if (sample != null) Reload();
@@ -125,6 +135,14 @@ namespace OniMoono.Host.Launcher
         /// The list's first read, then Steam's start (its SteamAPI_Init can take seconds) with a
         /// read that has Steam's items, off the window's thread; taken in by Tick (Loaded).
         Task<ListRead>? listTask;
+        /// The Workshop folder of the game's library (null: none, then nothing is checked), the
+        /// first check of the mods' files, the mods found lacking files (replaced whole, so a
+        /// background read sees one or the other), and the checks again after an update.
+        readonly string? workshopFolder;
+        Task<List<WorkshopFiles.Suspect>>? filesTask;
+        Dictionary<ulong, string> filesMissing = new();
+        readonly Dictionary<ulong, Task<string?>> filesRechecks = new();
+        readonly HashSet<ModUpdate> filesRechecked = new();
         Task<(LauncherSteam Steam, HashSet<ulong> Subscribed, ListRead Read, int Generation)>? steamTask;
         /// The list is in (the page shows it loading until then).
         public bool ListReady => listTask == null;
@@ -136,6 +154,18 @@ namespace OniMoono.Host.Launcher
         bool Loaded()
         {
             bool came = false;
+            if (filesTask is { IsCompleted: true } checkedFiles)
+            {
+                filesTask = null;
+                if (checkedFiles.IsCompletedSuccessfully)
+                {
+                    foreach (var s in checkedFiles.Result) m.C.Log(s.Line);
+                    filesMissing = checkedFiles.Result.ToDictionary(s => s.Id, s => s.Why);
+                    foreach (var row in rows) row.FilesMissing = row.WorkshopId != 0 && !row.Pending ? filesMissing.GetValueOrDefault(row.WorkshopId) : null;
+                }
+                else m.C.Log($"launcher: the Workshop mods' files not checked: {checkedFiles.Exception?.InnerException?.Message}");
+                came = true;
+            }
             if (listTask is { IsCompleted: true } list)
             {
                 listTask = null;
@@ -151,7 +181,7 @@ namespace OniMoono.Host.Launcher
                     var (steam, subs, read, at) = start.Result;
                     Steam = steam;
                     if (steam.Started) subscribed = subs;
-                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath), m.C.Log), Staging, m.C.Log, files);
+                    if (steam.Started) Updates = new ModUpdates(steam, gameCopy = new GameModCopy(GameSettings, GameRunning, OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath), m.C.Log), Staging, m.C.Log, files, SteamProblem);
                     if (steam.Started) ForgetMoonoItem(steam, subs);
                     // A change on the page meanwhile (a mod turned off): read again instead.
                     if (at == generation) Apply(read);
@@ -295,6 +325,7 @@ namespace OniMoono.Host.Launcher
                         // Steam and the game updated it since the launcher did: recorded as it is now.
                         if (stale && row.Details is { } now && row.Item?.Folder is { } steamCopy) staleRecords.Add((id, now.File, now.Updated, steamCopy));
                         reviews.TryGetValue(e.Id, out row.Review);
+                        row.FilesMissing = filesMissing.GetValueOrDefault(id);
                     }
                     else row.Folder = Path.Combine(GameSettings, "mods", e.Platform == ModsFile.Dev ? "Dev" : "Local", e.Id);
                     row.Version = ModFolder.Version(row.Folder);
@@ -703,9 +734,50 @@ namespace OniMoono.Host.Launcher
                         row.Item = steam.Item(row.WorkshopId);
                         if (u.Phase == UpdatePhase.Updated && row.Outdated) { row.Outdated = false; changed = true; }
                     }
+                if (FilesTick(updates)) changed = true;
                 // (The fresh details each update read, for the rows' notes and dates.)
             }
             return changed;
+        }
+
+        /// Steam's install of a Workshop mod against what Steam recorded (WorkshopFiles): why it
+        /// lacks files, else null (and without the record).
+        string? SteamProblem(ulong id)
+        {
+            if (workshopFolder is not { } wf || !WorkshopFiles.ReadState(wf).TryGetValue(id, out var item)) return null;
+            try { return WorkshopFiles.SteamProblem(item, WorkshopFiles.ItemFolder(wf, id), out _); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        /// A mod whose files were missing checked again once its update ended (on FileWork's
+        /// thread, after the install), its row then as found. True when one came.
+        bool FilesTick(ModUpdates updates)
+        {
+            if (workshopFolder is not { } wf) return false;
+            foreach (var row in rows)
+                if (row.FilesMissing != null && updates.Of(row.WorkshopId) is { Phase: UpdatePhase.Updated } u && filesRechecked.Add(u) && !filesRechecks.ContainsKey(row.WorkshopId))
+                {
+                    var (id, settings, data, label) = (row.WorkshopId, GameSettings, m.C.PersistentDataPath, u.Updated);
+                    filesRechecks[id] = files.Run(() => WorkshopFiles.ReadState(wf).TryGetValue(id, out var item)
+                        ? WorkshopFiles.CheckOne(settings, wf, item, ModsFile.Read(ModsFile.PathIn(settings), out _)?.Entries.FirstOrDefault(e => e.Platform == ModsFile.Steam && e.Id == id.ToString(CultureInfo.InvariantCulture))?.Version ?? label,
+                            WorkshopFiles.Recorded(data).TryGetValue(id, out var r) ? r : null)
+                        : null);
+                }
+            bool came = false;
+            foreach (var (id, t) in filesRechecks.Where(p => p.Value.IsCompleted).ToList())
+            {
+                filesRechecks.Remove(id);
+                var why = t.IsCompletedSuccessfully ? t.Result : null;
+                var name = rows.FirstOrDefault(r => r.WorkshopId == id)?.Name ?? id.ToString(CultureInfo.InvariantCulture);
+                m.C.Log(why == null ? $"mods: {name} (Workshop {id}): its files are whole again" : new WorkshopFiles.Suspect(id, name, why).Line);
+                var next = new Dictionary<ulong, string>(filesMissing);
+                if (why == null) next.Remove(id);
+                else next[id] = why;
+                filesMissing = next;
+                foreach (var row in rows.Where(r => r.WorkshopId == id)) row.FilesMissing = why;
+                came = true;
+            }
+            return came;
         }
 
         public bool Loading => reviewTask != null || !Ready;

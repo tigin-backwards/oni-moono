@@ -1722,6 +1722,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr "창작마당에서 삭제됨"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FILES_MISSING"
+msgid "Files may be missing"
+msgstr "파일이 누락되었을 수 있음"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
 msgstr "대기 중"
@@ -1733,6 +1737,10 @@ msgstr "다운로드 중"
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
 msgid "Downloading {0}%"
 msgstr "다운로드 중 {0}%"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PERCENT"
+msgid "{0}%"
+msgstr "{0}%"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_INSTALLING"
 msgid "Installing"

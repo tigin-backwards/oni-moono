@@ -181,6 +181,23 @@ run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_SAM
 check "a slow install ends Updated" grep -q "Blueprints Expanded (3468585385) updated to the upload" "$log"
 # (Steps logged between the copy's start and its end.)
 check "the window draws while a mod installs" python3 -c 'import sys; t = open(sys.argv[1]).read(); a, b = t.find("install is current"), t.find("(3468585385) updated to the upload"); sys.exit(0 if 0 <= a < b and t.count("script has", a, b) >= 2 else 1)' "$log"
+# Files may be missing (docs/LAUNCHER.md): a made-up Steam (ONI_MOONO_STEAM_ROOTS) whose acf
+# records Blueprints Expanded, with no game copy of it: the log says so, its row has Update
+# though the sample Workshop has no update for it, and Update installs it again (then checks
+# again: the sample's install writes nothing, so it still says so).
+steam_root="$out/steam"
+mkdir -p "$steam_root/steamapps/workshop/content/457140/3468585385"
+printf 'title: Blueprints Expanded\n' > "$steam_root/steamapps/workshop/content/457140/3468585385/mod.yaml"
+printf '"AppWorkshop"\n{\n\t"WorkshopItemsInstalled"\n\t{\n\t\t"3468585385"\n\t\t{\n\t\t\t"size"\t\t"27"\n\t\t\t"timeupdated"\t\t"1"\n\t\t\t"manifest"\t\t"1"\n\t\t}\n\t}\n}\n' \
+    > "$steam_root/steamapps/workshop/appworkshop_457140.acf"
+: > "$log"
+run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=1 ONI_MOONO_STEAM_ROOTS="$steam_root" \
+    ONI_LAUNCHER_SCRIPT="page:mods;wait:30;has:update:1:3468585385;capture:$out/files-missing.png;click:update:1:3468585385;wait:60;quit" || true
+check "a mod without its game copy is logged" grep -q "mods: Blueprints Expanded (Workshop 3468585385): files may be missing: the game's copy of it is missing" "$log"
+check "its row has Update" grep -q "has update:1:3468585385: yes" "$log"
+check "Update installs it again" grep -q "Blueprints Expanded (3468585385) updated to the upload" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "and checks its files again" bash -c '[ "$(grep -c "(Workshop 3468585385): files may be missing" "$1")" -ge 2 ]' _ "$log"
 # Selectable text: a double click selects a word of the mod panel's title, Ctrl+C copies it,
 # Ctrl+A then the whole title.
 : > "$log"

@@ -2080,7 +2080,7 @@ msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_OUTDATED"
 msgid "Out of date"
 msgstr ""
 
-#. A filter tab: the broken mods; also a mod's security verdict when onimaxxing flagged it
+#. A filter tab: the broken mods and those whose files may be missing; also a mod's security verdict when onimaxxing flagged it
 msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_ATTENTION"
 msgid "Needs a look"
 msgstr ""
@@ -2215,6 +2215,11 @@ msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_GONE"
 msgid "Removed from the Workshop"
 msgstr ""
 
+#. A Workshop mod's status: its files on disk are fewer or smaller than Steam recorded; its Update button installs them again
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_FILES_MISSING"
+msgid "Files may be missing"
+msgstr ""
+
 #. A mod's status: its update waits for another
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_QUEUED"
 msgid "Queued"
@@ -2228,6 +2233,11 @@ msgstr ""
 #. A mod's status; {0}: how much is done
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_DOWNLOADING_PERCENT"
 msgid "Downloading {0}%"
+msgstr ""
+
+#. A mod's Update button while it downloads; {0}: how much is done
+msgctxt "STRINGS.MOONO.LAUNCHER.PERCENT"
+msgid "{0}%"
 msgstr ""
 
 #. A mod's status

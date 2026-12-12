@@ -236,6 +236,9 @@ namespace OniMoono.Host
             string commit = built?.IndexOf('+') is int plus and >= 0 ? built[(plus + 1)..] : "unknown";
             EngineLog.Engine($"Moono starting: commit={commit} exe={Environment.ProcessPath} game={options.GameDir} .NET={Environment.Version}");
             foreach (var line in Launch.LaunchStep.Log) EngineLog.Engine(line);
+            // Workshop mods with files missing (Launcher/WorkshopFiles), a line each, checked off
+            // the main thread. (In the sandbox the launcher checked them and passed its lines on.)
+            if (sandboxChild == null) Launcher.WorkshopFiles.LogInBackground(options.GameDir, gameSettings, EngineConfig.PersistentDataPath, EngineLog.Engine);
             StartupStats.Mark("host starts (runtime up)");
             UnhandledExceptions.Install();
             // A write the system refuses in the game's settings folder (ransomware protection,
