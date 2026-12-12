@@ -260,6 +260,12 @@ stall). On Windows and Linux the display thread then eases the difference out ov
 frame time (at least 1/120 s, at most 0.1 s), from the view shown to the new frame's, instead of
 cutting to it; under 2 pixels it cuts. A new world or window size still cuts.
 
+A key or wheel event steered from its own time can change the view under a picture the display
+thread already drew for the next refresh: a pan key let go after that picture showed the view
+past where the key's release leaves it, and the next picture stepped back about 10 pixels at a
+15 fps cap. The display eases that difference out from the drawn picture over the game's frame
+time in the same way, so the view never steps back.
+
 Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
 `async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and
 the trajectory, the frame handed over and the pass's constants are the same

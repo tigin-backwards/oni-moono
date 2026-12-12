@@ -207,4 +207,25 @@ static inline int camera_glide_start(CameraGlide *g, CameraPose was, CameraPose 
     return 1;
 }
 
+/* An input event steered from its own time (a pan key let go, CameraSteer) changes the
+ * trajectory under the picture already drawn for a later refresh: drawn with the key still held,
+ * that picture showed the view past where the new trajectory has it then, and the next one
+ * stepped back (10 px at 15 fps). The display eases that difference out from the drawn picture
+ * (`drawn`, for `drawnFor`) instead, over the game's frame time, as a game frame's glide; it
+ * never jumps back. `pixels`: the two poses apart on the screen. Returns 1 when it glides. */
+#define CAMERA_STEER_GLIDE_MIN_PIXELS (1 / 16.0)
+
+static inline int camera_glide_steer(CameraGlide *g, CameraPose drawn, double drawnFor, double pixels, const CameraTrajectory *next)
+{
+    CameraPose is = camera_law_at(next, drawnFor);
+    if (!(pixels > CAMERA_STEER_GLIDE_MIN_PIXELS) || !(drawn.size > 0) || !isfinite(drawn.x) || !isfinite(drawn.y)) return 0;
+    double time = next->frameTime > 0 ? next->frameTime : next->duration;
+    g->start = drawnFor;
+    g->duration = time < CAMERA_GLIDE_SHORTEST || !(time == time) ? CAMERA_GLIDE_SHORTEST : time > CAMERA_GLIDE_LONGEST ? CAMERA_GLIDE_LONGEST : time;
+    g->dx = drawn.x - is.x;
+    g->dy = drawn.y - is.y;
+    g->dsize = drawn.size - is.size;
+    return 1;
+}
+
 #endif

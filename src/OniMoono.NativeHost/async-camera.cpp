@@ -209,6 +209,10 @@ struct Camera
     CameraMotionTracker motion{};
     // A game frame's jump the display eases out (camera_glide_start); the display thread's, as `frame`.
     CameraGlide glide{};
+    // The pose of the last picture drawn by the trajectory, and the refresh it was drawn for
+    // (camera_glide_steer); 0: none yet.
+    Pose drawn{};
+    double drawnFor = 0;
     unsigned char movedById[64]{};
     UINT statsPresent{}, statsRefresh{};
 
@@ -457,6 +461,7 @@ struct Camera
         if (first || next.generation != frame.generation || next.width != frame.width || next.height != frame.height)
         {
             glide.duration = 0;
+            drawnFor = 0;
             return;
         }
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
@@ -934,6 +939,8 @@ struct Camera
         // Keys from input that does not go through the window keep panning in the game.
         if (!foreground && !frame.keysWithoutFocus) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
         Pose next = camera_glided(&glide, frame.path.at(tick + period), tick + period);
+        drawn = next;
+        drawnFor = tick + period;
         const float aspect = frame.aspect();
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
         POINT point{};
@@ -1603,6 +1610,13 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
     c->frame.anchorY = steered->anchorY;
     if (c->frame.releaseSequence != steered->releaseSequence) c->heldButton = 0;
     c->frame.releaseSequence = steered->releaseSequence;
+    // The picture drawn last can be past where the steered trajectory has the view then: ease from it.
+    if (c->drawnFor > 0) {
+        Pose is = c->frame.path.at(c->drawnFor);
+        double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
+            std::fabs(c->drawn.size - is.size) * c->frame.height / (2 * std::max(is.size, 1e-6f));
+        camera_glide_steer(&c->glide, c->drawn, c->drawnFor, pixels, &c->frame.path);
+    }
     camera_motion_steer(&c->motion, eventTime, c->lastHandover);
     c->dirty = c->active = true;
     SetEvent(c->wake);

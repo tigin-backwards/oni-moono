@@ -324,6 +324,18 @@ static void motion(void)
     CHECK(camera_motion_moved(100, 50, 8, 100, 50, 8.001f, 1440));   /* 0.09 px */
     CHECK(camera_motion_moved(0, 0, 0, 0, 0, 8, 1440));              /* no pose before: any change */
     CHECK(camera_motion_refreshes(period * .4, period) == 1 && camera_motion_refreshes(period * 2.4, period) == 2);
+    /* A period near zero or unknown counts one refresh, not millions missed. */
+    CHECK(camera_motion_refreshes(.016, 1e-9) == 1 && camera_motion_refreshes(.016, 0) == 1 && camera_motion_refreshes(.016, NAN) == 1);
+    /* A window whose period estimate fell near zero counts by the last usable one; with none,
+     * its pictures are left out (before: 1,739,493 refreshes, coverage 0 %). */
+    memset(&t, 0, sizeof t);
+    for (int i = 0; i < 10; i++) camera_motion_picture(&t, 900 + i * period, 1, i < 5 ? period : 1e-9);
+    camera_motion_take(&t, 900 + 9 * period, &r);
+    CHECK(r.window.refreshes <= 10 && r.window.missed == 0);
+    memset(&t, 0, sizeof t);
+    for (int i = 0; i < 10; i++) camera_motion_picture(&t, 950 + i * period, 1, 1e-9);
+    camera_motion_take(&t, 950 + 9 * period, &r);
+    CHECK(r.window.pictures == 0 && r.window.missed == 0);
 }
 
 /* A game frame that lands away from the view shown (an Automated Notifier's camera focus while a
@@ -371,6 +383,36 @@ static void glide(void)
     still.duration = 5;
     CHECK(camera_glide_start(&g, was, is, jump, &still, 20));
     NEAR(g.duration, CAMERA_GLIDE_LONGEST, 1e-9);
+    /* A key let go at 15 fps, steered from its time after the picture for the next refresh was
+     * drawn with the key held: the view eases from that picture and never steps back. */
+    CameraTrajectory held = { 0 };
+    held.duration = INFINITY;
+    held.from = held.to = (CameraPose) { 100, 50, 20 };
+    held.frameTime = held.smoothDt = 1 / 15.f;
+    held.zoomRate = 5;
+    held.driveX = 1;
+    held.panSpeed = 1.5f / 20;
+    held.easing = 9;
+    held.driveFrames = INFINITY;
+    held.aspect = 16 / 9.f;
+    double period = 1 / 60.0, drawnFor = 1 + period;
+    CameraPose drawn = camera_at(&held, drawnFor);
+    CameraTrajectory let = held;
+    camera_law_release(&let, 1 - .3 * period, camera_law_epsilon(20, 1440));
+    CameraPose back = camera_at(&let, drawnFor + period);
+    CHECK(back.x < drawn.x); /* without the glide: back */
+    CameraGlide steer = { 0 };
+    CHECK(camera_glide_steer(&steer, drawn, drawnFor, (drawn.x - camera_at(&let, drawnFor).x) * 1440 / 40, &let));
+    NEAR(camera_glided(&steer, camera_at(&let, drawnFor), drawnFor).x, drawn.x, 1e-4);
+    float shownX = drawn.x;
+    for (int k = 1; k < 12; k++) {
+        float x = camera_glided(&steer, camera_at(&let, drawnFor + k * period), drawnFor + k * period).x;
+        CHECK(x >= shownX);
+        shownX = x;
+    }
+    NEAR(shownX, camera_at(&let, drawnFor + 11 * period).x, 1e-5);
+    /* Unchanged under the picture: no glide. */
+    CHECK(!camera_glide_steer(&steer, drawn, drawnFor, 0, &held));
 }
 
 

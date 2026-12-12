@@ -174,9 +174,13 @@ static inline void camera_motion_interval(CameraMotionAccumulator *a, double int
 }
 
 /* Refreshes a CPU interval spans: at least one. */
+/* A refresh period the metrics can count by: up to 1000 Hz and down to 1 Hz. Anything else (none
+ * known yet, a near-zero estimate) would count millions of missed refreshes in one window. */
+static inline int camera_motion_period_ok(double period) { return period >= 1 / 1000.0 && period <= 1; }
+
 static inline long long camera_motion_refreshes(double interval, double period)
 {
-    long long n = period > 0 ? (long long)floor(interval / period + .5) : 1;
+    long long n = camera_motion_period_ok(period) ? (long long)floor(interval / period + .5) : 1;
     return n < 1 ? 1 : n;
 }
 
@@ -184,6 +188,11 @@ static inline long long camera_motion_refreshes(double interval, double period)
  * `period`: the display's refresh period. */
 static inline void camera_motion_picture(CameraMotionTracker *t, double time, int moved, double period)
 {
+    /* An unusable period: the last usable one, else the picture is left out. */
+    if (!camera_motion_period_ok(period)) {
+        if (!camera_motion_period_ok(t->period)) return;
+        period = t->period;
+    }
     t->period = period;
     if (t->inBurst && time - t->lastMoved > 4 * period) camera_motion_end_burst(t);
     if (!moved) return;
