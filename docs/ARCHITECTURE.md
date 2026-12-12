@@ -484,7 +484,8 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   game's own assemblies are not changed (making their members public instead would change what
   KSerialization saves: its default opt-out mode saves every public field and property). The mod
   still sees itself as loaded from its file: `Assembly.Location` reports the file (mods find
-  their folders from it) and its folder is searched for its references. Other mods load as
+  their folders from it), `Assembly.CodeBase` its `file://` URI as on Mono (Unity Explorer
+  finds its folder from it; CoreCLR's named the runtime's folder) and its folder is searched for its references. Other mods load as
   before. A protected member counts as reachable only when one of the mod's classes derives
   from its class, as CoreCLR's check has it: Public Cots and Public Luxury Beds read the
   protected `StateMachine.GenericInstance.smi` from a postfix of `SleepChoreMonitor`'s

@@ -58,6 +58,13 @@ namespace OniMoono.Host
             var location = AccessTools.PropertyGetter(Type.GetType("System.Reflection.RuntimeAssembly"), nameof(Assembly.Location))
                 ?? throw new MissingMethodException("System.Reflection.RuntimeAssembly", "get_Location");
             harmony.Patch(location, postfix: new HarmonyMethod(typeof(ModAccess), nameof(LocationPostfix)));
+            // Its CodeBase too: Unity Explorer finds its folder from it, and a rewritten assembly's
+            // would name the runtime's folder, where it then writes its settings.
+#pragma warning disable SYSLIB0012 // CodeBase: mods built for Mono read it
+            var codeBase = AccessTools.PropertyGetter(Type.GetType("System.Reflection.RuntimeAssembly"), nameof(Assembly.CodeBase))
+#pragma warning restore SYSLIB0012
+                ?? throw new MissingMethodException("System.Reflection.RuntimeAssembly", "get_CodeBase");
+            harmony.Patch(codeBase, postfix: new HarmonyMethod(typeof(ModAccess), nameof(CodeBasePostfix)));
             // A mod's own Assembly.LoadFrom of a file whose name is loaded gets what Mono gives (D45).
             harmony.Patch(typeof(Assembly).GetMethod(nameof(Assembly.LoadFrom), [typeof(string)])!,
                 prefix: new HarmonyMethod(typeof(ModAccess), nameof(LoadFromPrefix)));
@@ -148,6 +155,13 @@ namespace OniMoono.Host
         static void LocationPostfix(Assembly __instance, ref string __result)
         {
             if (__result.Length == 0 && locations.TryGetValue(__instance, out var path)) __result = path;
+        }
+
+        /// A rewritten mod assembly's CodeBase as Mono gives it: "file://" and its file's path.
+        static void CodeBasePostfix(Assembly __instance, ref string? __result)
+        {
+            if (locations.TryGetValue(__instance, out var path))
+                __result = "file://" + (path.StartsWith('/') ? path : "/" + path.Replace('\\', '/'));
         }
 
         /// A mod's assembly, rewritten when it reaches into the game's non-public members, with its
