@@ -72,6 +72,23 @@ namespace OniMoono.Tests
             Assert.Equal(1, Enumerable.Range(102, 290).Count(i => starts[i + 1] - starts[i] < 1.0 / 60 - 1e-6));
         }
 
+        /// The smooth camera's pacing at a display's refresh, which is not a whole number of
+        /// frames a second (59.951 Hz): the frames keep to it, not to 60.
+        [Fact]
+        public void AFractionalRefreshIsKept()
+        {
+            var pace = new FramePace();
+            double period = 1 / 59.951, now = 100, first = now;
+            for (int i = 0; i < 6000; i++)
+            {
+                double start = now;
+                now += 0.006;
+                double remaining = pace.RemainingFor(now, start, period);
+                if (remaining > 0.001) now += remaining + 0.0005;
+            }
+            Assert.InRange(6000 / (now - first), 59.94, 59.96);
+        }
+
         /// Frames that never fit the period run without sleeps and build no more debt.
         [Fact]
         public void FramesSlowerThanTheCapAreNotSleptFor()

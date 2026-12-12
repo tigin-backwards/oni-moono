@@ -19,7 +19,9 @@
 # pan, a pan started paused, zooming during a pan, switching asteroids, the camera's Home key, the
 # pause menu opened and closed with a key held, last the window losing the focus with a key held); the
 # summary then has a row per case.
-#   SAVE=NAME [FPS=15] [VIDEO=1] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
+# FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
+# a comparison (the summary then has the frame rate only).
+#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 summary() {
@@ -49,11 +51,14 @@ for path in sys.argv[1:]:
             m, mv = re.search(r"(\d+) moved pictures a refresh late", l), re.search(r"(\d+) pictures, (\d+) moved", l)
             if m and mv and int(mv.group(2)) > 200: late.append(int(m.group(1)))
     speed = re.findall(r"game speed \(over.*?\): speed (\d)", t)
+    rates = [int(a) / float(b) for a, b in re.findall(r"game speed \(over (\d+) frames, ([0-9.]+) s\)", t)][1:]
+    flips = len(re.findall(r"the wait for queued frames turned", t))
     print(f"{path}: speed {speed[-1] if speed else '?'}, {len(cov)} windows of motion; "
           f"coverage median {med(cov):.1f} % [{min(cov, default=0):.1f}-{max(cov, default=0):.1f}]; "
           f"late pictures per 5 s median {med(late)} [{min(late, default=0)}-{max(late, default=0)}]; "
           f"worst snap {max(snap, default=0):.1f} px; glides up to {max(glide, default=0):.0f} px; "
-          f"speed steps up to {max(steps, default=0):.1f} px, jolts {sum(jolts):.0f}, reversals {sum(rev):.0f}")
+          f"speed steps up to {max(steps, default=0):.1f} px, jolts {sum(jolts):.0f}, reversals {sum(rev):.0f}; "
+          f"game fps {', '.join(f'{r:.0f}' for r in rates) or '?'}; queued-frame wait flips {flips}")
     # With CASES=1, the bursts that started in each case of pans.log (QPC seconds, as the bursts').
     pans = os.path.join(os.path.dirname(path), "pans.log")
     if not os.path.exists(pans): continue
@@ -81,7 +86,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -220,6 +225,7 @@ sed -i -e "s/ResolutionWidth: 1024/ResolutionWidth: 2560/" -e "s/ResolutionHeigh
 log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
 video=""; [ "${VIDEO:-0}" = 1 ] && video="$(wslpath -w "$out")\\pans.mp4"
 fps="${FPS:-15}"
+cap=(--max-frame-rate "$fps"); [ "$fps" = 0 ] && { cap=(); fps=60; }
 sandbox=(--sandbox standard); scripted=(); scripted_flag=""
 raw=()
 if [ "${RAW:-0}" = 1 ]; then
@@ -261,7 +267,7 @@ pans=$!
 set +e
 timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
     --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 1 -monitor 2 --no-focus --frame-stats \
-    --smooth-camera on --max-frame-rate "$fps" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" "${raw[@]}" \
+    --smooth-camera "${SMOOTH:-on}" "${cap[@]}" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" "${raw[@]}" \
     > "$out/game.out" 2>&1
 echo "exit $?"
 set -e

@@ -101,6 +101,17 @@ shows the terrain under it.
   refresh. Waiting first cut the missed refreshes by about a quarter and the late pictures by half.
 - macOS: Metal, moved by the managed presenter thread (no native display thread).
 
+### The frame rate with vsync
+
+No swap paces the game's frames while the display thread presents them: a handover returns at
+once, so with vsync on the game ran uncapped, 100 to 140 fps on a 60 Hz display, and the
+display thread took a frame at most every refresh. The extra frames cost CPU and GPU time and
+came unevenly. With vsync the main thread now keeps to the display's refresh period times the
+swap interval (the measured period, so 59.95 Hz stays 59.95), as a swap would; a lower
+`--max-frame-rate` still wins. Waiting in the handover for the display thread's next picture,
+as a swap does, was tried as well: the game then lost refreshes (43 to 52 fps at 60 Hz) and
+the view jolted more.
+
 ### In the sandbox
 
 The sandbox's launcher owns the window and presents the game's pictures
@@ -297,9 +308,11 @@ and its summary has the raw input lines and the display thread's moved pictures 
 stalls. Its lanes run lavapipe, so it shows what moves and when, not how smoothly.
 
 `scripts/smooth-camera-pans.sh` (Windows, through runq) measures these on a colony: full
-screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30), 40 s of pan keys,
+screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30, `FPS=0` for no cap,
+the game's vsync pacing), 40 s of pan keys,
 clicks and right drags posted to the sandbox's launcher window (the drag's pointer moves every
-8 ms, as a real mouse's do), then a summary of the 5 s windows; `SAVE` names the fixture.
+8 ms, as a real mouse's do), then a summary of the 5 s windows and the game's frame rate;
+`SAVE` names the fixture, `SMOOTH=off` runs without the smooth camera for a comparison.
 `CASES=1` (in the sandbox) plays odd cases in place of the cycle, each named in `pans.log`, and
 the summary gets a row per case: a steady pan, a 9 s pan into the world's edge and one back,
 changing the game's speed and pausing during a pan, a pan started paused, wheel zoom during a

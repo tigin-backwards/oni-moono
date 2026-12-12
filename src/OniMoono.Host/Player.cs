@@ -322,15 +322,20 @@ namespace OniMoono.Host
         /// presenter's wait for the previous frame), otherwise Application.targetFrameRate when
         /// set, otherwise none. Without a display there is no swap; frames are paced at
         /// targetFrameRate or 60 Hz. --max-frame-rate bounds the rate in any case. The cap is
-        /// paced against a running deadline (FramePace).
+        /// paced against a running deadline (FramePace). While the smooth camera's display thread
+        /// presents, no swap paces the frames: with vsync they are capped at the refresh rate
+        /// divided by the swap interval, as the swap would (FramePacing.HandedOver).
         static void Throttle(Stopwatch clock, double frameStart, bool display, int maxFrameRate)
         {
             int target = PlayerLoop.TargetFrameRate;
             if (display && QualitySettings.vSyncCount > 0) target = 0;
             else if (!display && target <= 0) target = 60;
             if (maxFrameRate > 0 && (target <= 0 || target > maxFrameRate)) target = maxFrameRate;
+            double period = target > 0 ? 1.0 / target : 0;
+            long handover = display ? FramePacing.HandoverPeriodTicks : 0;
+            if (handover > 0) period = Math.Max(period, (double)handover / Stopwatch.Frequency);
             // (Called without a cap too: the next capped frame then counts from its own start.)
-            double remaining = pace.Remaining(clock.Elapsed.TotalSeconds, frameStart, target);
+            double remaining = pace.RemainingFor(clock.Elapsed.TotalSeconds, frameStart, period);
             if (remaining > 0.001) FrameSleep.For(remaining);
         }
 

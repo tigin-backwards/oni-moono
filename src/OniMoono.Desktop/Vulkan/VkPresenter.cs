@@ -1063,6 +1063,8 @@ namespace OniMoono.Desktop.Vulkan
             VkCheck.Ok(VkFenceWait.Wait(vk, fence, "presenter: the camera's handover picture", s), "vkWaitForFences (presenter)");
             lastWait = GlTimings.Now - t;
             if (!nativeCamera.HandOver(snapshot)) return EndNative("the display thread failed");
+            // No swap paces the game now: with vsync the main thread keeps to the refresh.
+            OniMoono.Engine.FramePacing.HandedOver(interval > 0 ? OniMoono.Engine.FramePacing.RefreshPeriodOr(AsyncCamera.RefreshHz) * interval : 0);
             nativeCamera.GuardRevision = guardRevision;
             if (OniMoono.Engine.PlayerLoop.FrameStats) nativeCamera.Report();
             return true;
@@ -1161,7 +1163,7 @@ namespace OniMoono.Desktop.Vulkan
             vk.Queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), fences[s]);
             submitted[s] = true;
             AfterLoading(s);
-            if (!output.Show(drawingMap ? 1 : interval, snapshot, fences[s], guardRevision))
+            if (!output.Show(drawingMap ? 1 : interval, interval, snapshot, fences[s], guardRevision))
             {
                 // No picture has ever come through: the keyed mutex's handover from Vulkan to
                 // D3D11 does not work on this device (Intel UHD on driver 101.7092 timed out on

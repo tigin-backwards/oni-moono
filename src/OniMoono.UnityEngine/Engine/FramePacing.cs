@@ -53,6 +53,39 @@ namespace OniMoono.Engine
         /// A picture was presented without vsync, or presentation stopped (presenter thread).
         public static void UnpacedPresent() => Interlocked.Exchange(ref lastPacedPresent, 0);
 
+        static long handoverPeriod, lastHandover;
+
+        /// A frame went to the smooth camera's display thread, which presents it and the moved
+        /// pictures after it on a timer of its own (presenter thread). Nothing waits for a vblank
+        /// then, so with vsync the game ran uncapped (100 to 140 fps on a 60 Hz display, the
+        /// display thread taking a frame up to every refresh). `period`, how long the main
+        /// thread's frame lasts at least, as vsync would pace it: the display's refresh period
+        /// times the swap interval, in Stopwatch ticks; 0, none (vsync off).
+        public static void HandedOver(long period)
+        {
+            Interlocked.Exchange(ref handoverPeriod, period);
+            Interlocked.Exchange(ref lastHandover, Stopwatch.GetTimestamp());
+        }
+
+        /// The handovers' period (HandedOver) while frames go to the display thread, a frame
+        /// handed over in the last quarter second; else 0 (main thread).
+        public static long HandoverPeriodTicks
+        {
+            get
+            {
+                long last = Interlocked.Read(ref lastHandover);
+                return last != 0 && Stopwatch.GetTimestamp() - last <= Stopwatch.Frequency / 4 ? Interlocked.Read(ref handoverPeriod) : 0;
+            }
+        }
+
+        /// The refresh period to pace handovers by: the display's measured one when known
+        /// (PacedPresent, the display mode's rational rate), else `hz`'s.
+        public static long RefreshPeriodOr(int hz)
+        {
+            long period = PeriodTicks;
+            return period > 0 ? period : Stopwatch.Frequency / Math.Max(1, hz);
+        }
+
         /// The delta for the frame starting now, `wall` seconds of real time after the last one
         /// began (main thread).
         public static float Delta(double wall)

@@ -10,24 +10,27 @@ namespace OniMoono.Host
     /// long stall (a save, a load) at most one frame goes without its sleep, and no run of them.
     internal struct FramePace
     {
-        int rate;
+        double period;
         // When the frame now ending is due to end (seconds on the caller's clock).
         double due;
 
         /// How long the frame that started at `frameStart` and has run until `now` sleeps for
         /// a cap of `rate` frames a second (none: 0 or less); negative or zero: not at all.
-        public double Remaining(double now, double frameStart, int rate)
+        public double Remaining(double now, double frameStart, int rate) => RemainingFor(now, frameStart, rate > 0 ? 1.0 / rate : 0);
+
+        /// As Remaining, for frames `period` seconds apart (none: 0 or less): the smooth camera's
+        /// pacing at the display's refresh, which is not a whole number of frames a second.
+        public double RemainingFor(double now, double frameStart, double period)
         {
-            if (rate <= 0)
+            if (period <= 0)
             {
-                this.rate = 0;
+                this.period = 0;
                 return 0;
             }
-            double period = 1.0 / rate;
-            // A new rate (or the first frame with one) counts from this frame's start.
-            if (rate != this.rate)
+            // A new period (or the first frame with one) counts from this frame's start.
+            if (period != this.period)
             {
-                this.rate = rate;
+                this.period = period;
                 due = frameStart + period;
             }
             else due += period;

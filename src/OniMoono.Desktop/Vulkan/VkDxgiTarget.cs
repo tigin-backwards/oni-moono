@@ -442,8 +442,9 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// After the submission that filled the texture: D3D11 takes it (key 1), copies it into
-        /// the swap chain's back buffer, gives it back (key 0) and presents.
-        public bool Show(int interval, in NativeAsyncCamera.Frame mapFrame, VkFence fence, long guardRevision)
+        /// the swap chain's back buffer, gives it back (key 0) and presents. `gameInterval`, the
+        /// game's swap interval, paces the frames the display thread takes (Paced).
+        public bool Show(int interval, int gameInterval, in NativeAsyncCamera.Frame mapFrame, VkFence fence, long guardRevision)
         {
             if (Failure != null) return false;
             acquires++;
@@ -455,6 +456,7 @@ namespace OniMoono.Desktop.Vulkan
                 int? result = RemotePresent.Presenter.CameraHandOver(in mapFrame, ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, out string why);
                 if (result == Dxgi.S_OK)
                 {
+                    Paced(gameInterval, mapFrame.Hz);
                     GuardRevision = guardRevision;
                     if (OniMoono.Engine.PlayerLoop.FrameStats) ReportCamera();
                     return true;
@@ -476,6 +478,7 @@ namespace OniMoono.Desktop.Vulkan
                 int result = fault ? Dxgi.WaitTimedOut : HandOverCamera(in mapFrame, fence);
                 if (result == Dxgi.S_OK)
                 {
+                    Paced(gameInterval, mapFrame.Hz);
                     GuardRevision = guardRevision;
                     if (OniMoono.Engine.PlayerLoop.FrameStats) ReportCamera();
                     return true;
@@ -493,6 +496,13 @@ namespace OniMoono.Desktop.Vulkan
             holdsPicture = chain.PresentCopied(interval);
             return holdsPicture;
         }
+
+        /// The display thread presents the frame and the moved pictures after it, on a timer of
+        /// its own, so no swap waits for a vblank and the game, with vsync, ran uncapped (100 to
+        /// 140 fps on a 60 Hz display). The main thread keeps to the display's refresh period
+        /// times the interval instead (FramePacing.HandedOver).
+        static void Paced(int interval, int hz) =>
+            FramePacing.HandedOver(interval > 0 ? FramePacing.RefreshPeriodOr(hz) * interval : 0);
 
         long cameraReported;
         /// With --frame-stats, every 5 s: the native display thread's pictures, and how many moved
