@@ -44,6 +44,9 @@ namespace OniMoono.Host
         /// The sandbox's launcher in a test run: true leaves the run home's grant out (the
         /// sandbox checks' case of Moono's own folders, which the run home holds).
         public static Func<bool>? SandboxRunHomeLeftOut;
+        /// The sandbox's launcher in a test run (ONI_MOONO_SANDBOX_NO_OPEN=1): a page or folder the
+        /// game asked for, checked and not shown.
+        public static Action<string>? SandboxNotShown;
         /// The game's quit, once agreed and marked (SingleInstance).
         public static Action? QuitAgreed;
         /// The sandbox's launcher, once a folder the game asked for passed its checks and before

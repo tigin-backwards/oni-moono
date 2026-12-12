@@ -35,6 +35,13 @@ namespace OniMoono.TestHooks
             };
             TestHookSeam.RestartArgumentsSet = TestAppRestart.Take;
             TestHookSeam.SandboxRunHomeLeftOut = () => env("ONI_TEST_SANDBOX_NO_RUN_HOME") == "1";
+            // ONI_TEST_SANDBOX_OPENED=FILE: the pages and folders the sandbox's launcher checked and
+            // didn't show, a line each (e2e's opened-urls.txt, as its stand-in xdg-open writes it).
+            if (env("ONI_TEST_SANDBOX_OPENED") is { Length: > 0 } opened)
+            {
+                var gate = new object();
+                TestHookSeam.SandboxNotShown = what => { lock (gate) File.AppendAllText(opened, what + "\n"); };
+            }
             TestHookSeam.FirstGameEnvironment = () => TestAppRestart.At >= 0 ? [("ONI_TEST_APP_RESTART", TestAppRestart.Value)] : [];
             TestHookSeam.CrashesInstalled = options =>
             {

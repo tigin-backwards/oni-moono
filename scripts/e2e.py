@@ -4013,11 +4013,17 @@ class Player:
             if self.sandbox:
                 game = sandbox_game(game)
                 # The launcher's standard streams carry the e2e tunnel (Tunnel); pages and
-                # folders the game asks for are checked by the launcher, never shown. The
+                # folders the game asks for are checked by the launcher, never shown, and
+                # written to opened-urls.txt as the stand-in opener writes them. The
                 # launcher's policy, block log and the game's caches go in the run's home
                 # (XDG_DATA_HOME), not the user's.
                 os.makedirs(os.path.join(self.home, 'local', 'share'), exist_ok=True)
-                env.update(ONI_TEST_SANDBOX_TUNNEL='stdio', ONI_MOONO_SANDBOX_NO_OPEN='1', XDG_DATA_HOME=os.path.join(self.home, 'local', 'share'))
+                env.update(
+                    ONI_TEST_SANDBOX_TUNNEL='stdio',
+                    ONI_MOONO_SANDBOX_NO_OPEN='1',
+                    ONI_TEST_SANDBOX_OPENED=env['E2E_OPENED_URLS'],
+                    XDG_DATA_HOME=os.path.join(self.home, 'local', 'share'),
+                )
             env.update(ONI_GAME_DIR=game, ONI_RUN_HOME=self.home, ONI_CONFIG='release')
             # The main menu's update check reads the spec's releases file, as this tag (else
             # scripts/run.sh turns it off).

@@ -290,8 +290,8 @@ namespace OniMoono.Host.Sandbox
             };
             if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_OPEN") == "1")
             {
-                service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
-                service.Folders.Open = (folderPath, _, root) => { Checked(folderPath, root); lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {folderPath}"); };
+                service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); TestHookSeam.SandboxNotShown?.Invoke(url); };
+                service.Folders.Open = (folderPath, _, root) => { Checked(folderPath, root); lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {folderPath}"); TestHookSeam.SandboxNotShown?.Invoke(folderPath); };
                 lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
             }
             service.Updater = OniMoono.Host.Install.UpdaterService.ForThisProcess(line => { lock (launcherLog) launcherLog.Add(line); });

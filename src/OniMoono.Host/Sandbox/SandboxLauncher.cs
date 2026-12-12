@@ -409,7 +409,7 @@ namespace OniMoono.Host.Sandbox
                 service.Folders = folders;
                 if (!SandboxExplorer.Shown)
                 {
-                    service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); };
+                    service.OpenPage = url => { lock (launcherLog) launcherLog.Add($"sandbox: (test run, ONI_MOONO_SANDBOX_NO_OPEN=1: not shown) {url}"); TestHookSeam.SandboxNotShown?.Invoke(url); };
                     lines.Add("sandbox: test run (ONI_MOONO_SANDBOX_NO_OPEN=1): pages and folders are checked, not shown");
                 }
                 var writable = plan.Grants.Where(g => g.Kind == GrantKind.Folder && g.Access == SandboxPlan.Modify).Select(g => g.Target).ToArray();

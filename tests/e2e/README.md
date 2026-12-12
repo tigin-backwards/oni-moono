@@ -646,9 +646,11 @@ on Windows (`scripts/e2e-windows/run.py --sandbox standard SPEC`); not on macOS.
   sandbox follows no link out of the game's folder: the lane plays a folder of hard links to them
   (`out/e2e/.sandbox-game/`, made once). A spec that alters the install (`blocked_plugins`,
   `stray_plugins`, `game_settings`) isn't run in the lane.
-- **What differs.** Pages and folders the game opens are checked by the launcher and never shown,
-  so `file: opened-urls.txt` stays empty; only Moono's `ONI_*` variables reach the game, so
-  E2eDriver's watches from the environment (`E2E_GLOBALS_WATCH`, `E2E_LOAD_WATCH` …) don't run.
+- **What differs.** Pages and folders the game opens are checked by the launcher and never shown;
+  on Linux the launcher writes those that pass to `opened-urls.txt` (`ONI_TEST_SANDBOX_OPENED`),
+  as the stand-in opener does (on Windows the file stays empty). Only Moono's `ONI_*` variables
+  reach the game, so E2eDriver's watches from the environment (`E2E_GLOBALS_WATCH`,
+  `E2E_LOAD_WATCH` …) don't run.
 - **Evidence.** Each run folder gets the launcher's block log (`sandbox-blocked.jsonl`): every
   refusal, its target and the mod it names. The player's log has the same as
   `[engine] sandbox blocked:` lines.
