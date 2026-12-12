@@ -348,7 +348,9 @@ static int stage_upload(Camera *c, Upload *u, const uint8_t *pixels, uint32_t wi
     u->pending = 0;
     VkDeviceSize size = (VkDeviceSize)width * height * 4;
     VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, NULL, 0, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, NULL };
-    if (!OK(c->vk.vkCreateBuffer(c->device, &info, NULL, &u->staging))) return 0;
+    VkBuffer staging;
+    if (!OK(c->vk.vkCreateBuffer(c->device, &info, NULL, &staging))) return 0;
+    u->staging = staging;
     VkMemoryRequirements req;
     c->vk.vkGetBufferMemoryRequirements(c->device, u->staging, &req);
     int type = memory_type(c, req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -375,6 +377,11 @@ static int record_upload(Camera *c, VkCommandBuffer cb, Upload *u, Image *into)
 {
     if (!u->pending) return 1;
     u->pending = 0;
+    /* Draws in flight may sample the picture replaced. A pending upload without
+     * a buffer clears it, so the frame falls back to its own captured map. */
+    if (into->image) c->vk.vkQueueWaitIdle(c->queue);
+    destroy_image(c, into);
+    if (!u->staging) return 1;
     Image made = { 0 };
     if (!make_image(c, cb, &made, u->image.width, u->image.height, 0)) {
         free_buffer(c, &u->staging, &u->stagingMemory);
@@ -391,9 +398,6 @@ static int record_upload(Camera *c, VkCommandBuffer cb, Upload *u, Image *into)
             break;
         }
     free_buffer(c, &u->staging, &u->stagingMemory);
-    /* Draws in flight may sample the picture replaced. */
-    if (into->image) c->vk.vkQueueWaitIdle(c->queue);
-    destroy_image(c, into);
     *into = made;
     return 1;
 }
@@ -761,6 +765,7 @@ static int publish(Camera *c, const CameraFrame *next)
         c->textureW = w;
         c->textureH = h;
     }
+    int replaceTerrain = !next->overlay && c->pendingTerrain.pending;
     int contentChanged = next->generation != c->frame.generation || next->overlay != c->frame.overlay ||
         (c->cachedSky && next->hasSky && next->hasSky != c->cachedSky);
     double now = seconds();
@@ -779,7 +784,8 @@ static int publish(Camera *c, const CameraFrame *next)
         /* The outgoing foreground is the last rendered state of the area we are leaving. */
         if (c->frame.historyReady && history_image(c, &c->frame)) {
             if (!remember_detail(c, cb, &c->frame)) return 0;
-            if (atlas(c, &c->frame)->view) {
+            /* Do not record commands using an image this handover is about to retire. */
+            if (!replaceTerrain && atlas(c, &c->frame)->view) {
                 if (!refresh_background(c, r, &c->frame, history_image(c, &c->frame))) return 0;
                 c->lastAtlasUpdate = now;
             }
@@ -809,7 +815,6 @@ static int publish(Camera *c, const CameraFrame *next)
     }
     int cleanSample = next->historyReady && next->cleanHeight > 0 && history_image(c, next);
     if (cleanSample && !remember_detail(c, cb, next)) return 0;
-    int replaceTerrain = !next->overlay && c->pendingTerrain.pending;
     if (replaceTerrain && !record_upload(c, cb, &c->pendingTerrain, &c->terrainAtlas)) c->pendingTerrain.pending = 0;
     if (next->overlay || !c->terrainAtlas.view) select_captured_map(c, cb, next);
     if (next->historyReady && atlas(c, next)->view && (cleanSample || now - c->lastAtlasUpdate >= 2.0) && history_image(c, next)) {
@@ -1500,7 +1505,15 @@ EXPORT int moono_camera_warning(Camera *c, const uint8_t *pixels, uint32_t width
 EXPORT int moono_camera_background(Camera *c, const uint8_t *pixels, uint32_t width, uint32_t height)
 {
     pthread_mutex_lock(&c->lock);
-    int ok = pixels && width && height && stage_upload(c, &c->pendingTerrain, pixels, width, height);
+    Upload *u = &c->pendingTerrain;
+    int ok = pixels && width && height && stage_upload(c, u, pixels, width, height);
+    if (!ok) {
+        /* No photograph yet, or an upload failed. Supersede even an unconsumed
+         * upload, but keep the outgoing frame's picture until publish. */
+        free_buffer(c, &u->staging, &u->stagingMemory);
+        u->pending = 1;
+        ok = !pixels && !width && !height;
+    }
     pthread_mutex_unlock(&c->lock);
     return ok;
 }

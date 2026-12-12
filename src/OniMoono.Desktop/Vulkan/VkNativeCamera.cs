@@ -315,11 +315,10 @@ namespace OniMoono.Desktop.Vulkan
             if (!terrainChanged) return;
             AsyncCamera.Overview photo = null;
             next?.TryGetTarget(out photo);
-            if (photo?.Pixels != null)
-            {
-                if (remote) Gl.RemotePresent.Presenter.CameraImage(1, photo.Pixels, photo.Width, photo.Height);
-                else fixed (byte* p = photo.Pixels) api.Background(handle, p, photo.Width, photo.Height);
-            }
+            // A new world can arrive before its photograph. Retire the old one at
+            // the same handover, including when the launcher owns the display.
+            if (remote) Gl.RemotePresent.Presenter.CameraImage(1, photo?.Pixels, photo?.Width ?? 0, photo?.Height ?? 0);
+            else fixed (byte* p = photo?.Pixels) api.Background(handle, p, photo?.Width ?? 0, photo?.Height ?? 0);
             background = next;
         }
 
