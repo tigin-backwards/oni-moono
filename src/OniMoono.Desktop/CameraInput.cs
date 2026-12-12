@@ -14,7 +14,9 @@ namespace OniMoono.Desktop
     /// Windows a native thread in OniMoonoAsyncCamera.dll takes the system's raw input as it
     /// happens and steers the display thread itself by ONI's camera rule
     /// (async_camera_input.h, the C copy of CameraSteer), without .NET: a collection does not
-    /// hold it. The window's own message for the same event reaches the game at its next poll:
+    /// hold it. On Linux a thread of Moono's OniMoono executable does the same from the X Input
+    /// Extension's raw events (async_camera_linux.c; X11 and XWayland windows only, as native
+    /// Wayland has no such events for a client). The window's own message for the same event reaches the game at its next poll:
     /// the game's callbacks match it to the raw one (TookKey, TookButton, TookScroll), and the
     /// frame says the last one it took (RemotePresent.InputSequence), as a sandboxed game's
     /// frames do. The game then lands its frames where the view was shown, from the events'
@@ -46,9 +48,89 @@ namespace OniMoono.Desktop
         public static bool TestPlay(double seconds)
         {
             if (!Steering) return false;
+            if (linux)
+            {
+                if (Linux.TestPlay == null) return false;
+                testStarted = true;
+                Linux.TestPlay(seconds);
+                return true;
+            }
             testStarted = true;
             camera_input_test_play(seconds);
             return true;
+        }
+
+        static readonly bool linux = OperatingSystem.IsLinux();
+
+        /// Linux: the same calls, exported by Moono's OniMoono executable (async_camera_linux.c),
+        /// found as VkNativeCamera finds the display thread's.
+        static class Linux
+        {
+            [NotNative(Abi)] public static delegate* unmanaged<nint, int*, int*, int> Start;
+            [NotNative(Abi)] public static delegate* unmanaged<nint> Why;
+            [NotNative(Abi)] public static delegate* unmanaged<nint, void> Attach;
+            [NotNative(Abi)] public static delegate* unmanaged<int*, int, int> Bindings;
+            [NotNative(Abi)] public static delegate* unmanaged<double, void> Poll;
+            [NotNative(Abi)] public static delegate* unmanaged<int, int, int, double, double*, int> Took;
+            [NotNative(Abi)] public static delegate* unmanaged<int> Taken;
+            [NotNative(Abi)] public static delegate* unmanaged<Report*, void> ReportCounts;
+            [NotNative(Abi)] public static delegate* unmanaged<int*, int*, long*, void> Registrations;
+            // The test hooks' (not in release builds).
+            [NotNative(Abi)] public static delegate* unmanaged<double, void> TestPlay;
+            [NotNative(Abi)] public static delegate* unmanaged<int*, int*, int*, double*, int> TestWindow;
+
+            /// Null when found, else why not.
+            public static string? Resolve()
+            {
+                var exe = NativeLibrary.GetMainProgramHandle();
+                nint Get(string name) => NativeLibrary.TryGetExport(exe, "moono_camera_input_" + name, out var p) ? p : 0;
+                string[] names = ["start", "why", "attach", "bindings", "poll", "took", "taken", "report", "registrations"];
+                var found = new nint[names.Length];
+                for (int i = 0; i < names.Length; i++)
+                    if ((found[i] = Get(names[i])) == 0) return "this OniMoono has no raw input (not Moono's own executable)";
+                Start = (delegate* unmanaged<nint, int*, int*, int>)found[0];
+                Why = (delegate* unmanaged<nint>)found[1];
+                Attach = (delegate* unmanaged<nint, void>)found[2];
+                Bindings = (delegate* unmanaged<int*, int, int>)found[3];
+                Poll = (delegate* unmanaged<double, void>)found[4];
+                Took = (delegate* unmanaged<int, int, int, double, double*, int>)found[5];
+                Taken = (delegate* unmanaged<int>)found[6];
+                ReportCounts = (delegate* unmanaged<Report*, void>)found[7];
+                Registrations = (delegate* unmanaged<int*, int*, long*, void>)found[8];
+                TestPlay = (delegate* unmanaged<double, void>)Get("test_play");
+                TestWindow = (delegate* unmanaged<int*, int*, int*, double*, int>)Get("test_window");
+                return null;
+            }
+        }
+
+        // The platform's calls: OniMoonoAsyncCamera.dll's on Windows, OniMoono's own on Linux.
+        static int Start(IntPtr window, int* glfw, int* unity) => linux ? Linux.Start(window, glfw, unity) : camera_input_start(window, glfw, unity);
+        static string? Why() => Marshal.PtrToStringUTF8(linux ? Linux.Why() : camera_input_why());
+        static void Attach(IntPtr camera) { if (linux) Linux.Attach(camera); else camera_input_attach(camera); }
+        static int Bindings(int* data, int length) => linux ? Linux.Bindings(data, length) : camera_input_bindings(data, length);
+        static void Poll(double now) { if (linux) Linux.Poll(now); else camera_input_poll(now); }
+        static double Took(int kind, int code, int action, double now)
+        {
+            double time;
+            if (linux) Linux.Took(kind, code, action, now, &time);
+            else camera_input_took(kind, code, action, now, out time);
+            return time;
+        }
+        static int Taken() => linux ? Linux.Taken() : camera_input_taken();
+        static void Counts(out Report report)
+        {
+            if (!linux) { camera_input_report(out report); return; }
+            Report r;
+            Linux.ReportCounts(&r);
+            report = r;
+        }
+        static void Registrations(out int registered, out int takenOver, out long focused)
+        {
+            if (!linux) { camera_input_registrations(out registered, out takenOver, out focused); return; }
+            int a, b;
+            long c;
+            Linux.Registrations(&a, &b, &c);
+            (registered, takenOver, focused) = (a, b, c);
         }
 
         [NotNative(Abi), DllImport(Library)] static extern int camera_input_start(IntPtr game, int* glfwByScan, int* unityByScan);
@@ -73,11 +155,18 @@ namespace OniMoono.Desktop
 
         /// The display thread `camera` started on the game's window `window` (render thread): it
         /// is steered from here on; the raw input thread starts with the first one.
+        /// On Linux `window` is the X11 window (0: a native Wayland one).
         public static void DisplayStarted(IntPtr camera, IntPtr window)
         {
-            if (!Requested || failed || !OperatingSystem.IsWindows()) return;
+            if (!Requested || failed || !(OperatingSystem.IsWindows() || linux)) return;
             if (!running)
             {
+                if (linux && Linux.Resolve() is string missing)
+                {
+                    OniMoono.Engine.EngineLog.Engine($"smooth camera: raw input unavailable ({missing}); the view moves from the game's frames");
+                    failed = true;
+                    return;
+                }
                 var glfw = new int[512];
                 var unity = new int[512];
                 foreach (GlfwKey key in Enum.GetValues<GlfwKey>())
@@ -91,9 +180,9 @@ namespace OniMoono.Desktop
                 {
                     fixed (int* g = glfw)
                     fixed (int* u = unity)
-                        running = camera_input_start(window, g, u) != 0;
+                        running = Start(window, g, u) != 0;
                     OniMoono.Engine.EngineLog.Engine(running ? "smooth camera: raw input: keys, the wheel and pan buttons move the view as they come"
-                        : $"smooth camera: raw input unavailable ({Marshal.PtrToStringUTF8(camera_input_why())}); the view moves from the game's frames");
+                        : $"smooth camera: raw input unavailable ({Why()}); the view moves from the game's frames");
                 }
                 catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
                 {
@@ -104,7 +193,7 @@ namespace OniMoono.Desktop
             }
             if (faulted) return;
             bindingsVersion = -1;
-            camera_input_attach(camera);
+            Attach(camera);
             attached = true;
         }
 
@@ -113,7 +202,7 @@ namespace OniMoono.Desktop
         {
             if (!attached) return;
             attached = false;
-            camera_input_attach(IntPtr.Zero);
+            Attach(IntPtr.Zero);
         }
 
         /// Before a frame is handed over (render thread): the game's bindings when they changed.
@@ -123,17 +212,17 @@ namespace OniMoono.Desktop
             if (!attached || AsyncCamera.CameraBindings?.Invoke() is not { Length: > 1 } bindings || bindings[0] == bindingsVersion) return;
             bindingsVersion = bindings[0];
             fixed (int* data = &bindings[1])
-                if (camera_input_bindings(data, bindings.Length - 1) != 0)
+                if (Bindings(data, bindings.Length - 1) != 0)
                     OniMoono.Engine.EngineLog.Engine("smooth camera: raw input: the camera bindings were refused");
         }
 
         /// The game's poll starts (game thread).
-        public static void PollStarting(double now) => camera_input_poll(now);
+        public static void PollStarting(double now) => Poll(now);
 
         /// The game's poll ended (game thread): its frame took the events up to the last one matched.
         public static void PollEnded(double now)
         {
-            Gl.RemotePresent.InputSequence = (ushort)camera_input_taken();
+            Gl.RemotePresent.InputSequence = (ushort)Taken();
             Gl.RemotePresent.InputTakenAt = now;
         }
 
@@ -141,7 +230,7 @@ namespace OniMoono.Desktop
         /// event's time, or `now` when the raw one has not come.
         public static double TookKey(GlfwKey key, int action, double now)
         {
-            camera_input_took(KindKey, (int)key, action, now, out double time);
+            double time = Took(KindKey, (int)key, action, now);
             if (action == 1) windowPresses++;
             if (action != 2) Gl.RemotePresent.KeyAt((int)KeyMap.ToUnity(key), action == 1, time);
             return time;
@@ -149,7 +238,7 @@ namespace OniMoono.Desktop
 
         public static double TookButton(int button, int action, double now)
         {
-            camera_input_took(KindButton, button, action, now, out double time);
+            double time = Took(KindButton, button, action, now);
             if (action == 1) windowPresses++;
             return time;
         }
@@ -157,15 +246,19 @@ namespace OniMoono.Desktop
         public static double TookScroll(double dy, double now)
         {
             if (dy == 0) return now;
-            camera_input_took(KindScroll, 0, Math.Sign(dy), now, out double time);
-            return time;
+            return Took(KindScroll, 0, Math.Sign(dy), now);
         }
 
         /// The test source's next event for the game's window (GlfwPlatform.DrainTestInput).
         public static bool TestWindow(out int kind, out int code, out int action, out double value)
         {
             if (!testStarted) { (kind, code, action, value) = (0, 0, 0, 0); return false; }
-            return camera_input_test_window(out kind, out code, out action, out value) != 0;
+            if (!linux) return camera_input_test_window(out kind, out code, out action, out value) != 0;
+            int k, c, a;
+            double v;
+            bool any = Linux.TestWindow(&k, &c, &a, &v) != 0;
+            (kind, code, action, value) = (k, c, a, v);
+            return any;
         }
 
         /// The counts since the last call, for --frame-stats; and a registration another raw
@@ -173,7 +266,7 @@ namespace OniMoono.Desktop
         public static string? ReportLine()
         {
             if (!running) return null;
-            camera_input_report(out var r);
+            Counts(out var r);
             string over = r.TakenOver == 0 ? "" : $"; taken over by another raw input user in the process: {Devices(r.TakenOver)} (not steered since)";
             if (r.Sourced == 0 && r.Background == 0 && over.Length == 0) return null;
             return $"smooth camera: raw input: {r.Sourced} events, {r.Steered} steered, {r.Raced} came after the window's, {r.Dropped} the game never took, {r.Background} without the window's focus{over}";
@@ -187,7 +280,7 @@ namespace OniMoono.Desktop
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!running || now - checkedAt < 2 * System.Diagnostics.Stopwatch.Frequency) return;
             checkedAt = now;
-            camera_input_registrations(out int registered, out int takenOver, out long focused);
+            Registrations(out int registered, out int takenOver, out long focused);
             CheckAlive(focused);
             if ((takenOver & ~takenOverLogged) == 0) return;
             takenOverLogged |= takenOver;
@@ -215,7 +308,7 @@ namespace OniMoono.Desktop
             if (faulted || windowPresses < FaultPresses || !attached) return;
             faulted = true;
             attached = false;
-            camera_input_attach(IntPtr.Zero);
+            Attach(IntPtr.Zero);
             OniMoono.Engine.EngineLog.Engine($"smooth camera: raw input: fault: the window brought {windowPresses} key and button presses and raw input none; the view moves from the game's frames");
         }
 

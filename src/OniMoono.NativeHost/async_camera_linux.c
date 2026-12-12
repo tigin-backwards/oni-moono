@@ -20,7 +20,10 @@
  *
  * Pointer and drag between game frames come from the X server on a connection of its own (XCB,
  * whose errors come back as replies rather than through the game's Xlib error handler, which is
- * managed); under Wayland there is no such query and the view follows the last frame's grip. */
+ * managed); under Wayland there is no such query and the view follows the last frame's grip.
+ *
+ * Outside the sandbox, raw input steers the thread as the sandbox's launcher does (the end of this
+ * file, "Raw input outside the sandbox"; CameraInput.cs): X11 and XWayland windows. */
 #define _GNU_SOURCE
 #define VK_NO_PROTOTYPES
 #include <vulkan/vulkan.h>
@@ -31,10 +34,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/uio.h>
 #include <time.h>
 #include <unistd.h>
 #include "async_camera_model.h"
 #include "async_camera_metrics.h"
+#include "async_camera_input.h"
 #include "async-camera-spirv.h"
 
 #define EXPORT __attribute__((visibility("default")))
@@ -1420,8 +1425,9 @@ EXPORT int moono_camera_acquire(Camera *c)
     return ok;
 }
 
-/* After the presenter's submission that wrote the handover image completed. */
-EXPORT int moono_camera_handover(Camera *c, const CameraFrame *f)
+/* After the presenter's submission that wrote the handover image completed (moono_camera_handover,
+ * with raw input's steer). */
+static int hand_over(Camera *c, const CameraFrame *f)
 {
     pthread_mutex_lock(&c->lock);
     c->handovers++;
@@ -1485,9 +1491,12 @@ EXPORT int moono_camera_background(Camera *c, const uint8_t *pixels, uint32_t wi
     return ok;
 }
 
+static void input_detach(Camera *c);
+
 EXPORT void moono_camera_stop(Camera *c)
 {
     if (!c) return;
+    input_detach(c);
     if (c->threadStarted) {
         pthread_mutex_lock(&c->lock);
         c->stopping = 1;
@@ -1528,3 +1537,635 @@ EXPORT void moono_camera_read(CameraView *out)
     *out = displayed;
     pthread_mutex_unlock(&viewLock);
 }
+
+/* ---- Raw input outside the sandbox (async_camera_input.h; docs/tweaks/smooth-camera.md, "Raw
+ * input outside the sandbox"): async-camera.cpp's, on X11. A thread of its own, on an X
+ * connection of its own, takes the X Input Extension's raw key, button and motion events of the
+ * master devices from the root window (XI 2.2) as they come, and steers the attached display
+ * thread at once, never calling into .NET: a collection or a slow frame in the game does not hold
+ * it. Raw events come whatever window has the focus, so it acts only while the game's window has
+ * it (GetInputFocus, as poll_pointer reads it); when the window loses it (FocusOut, selected on
+ * the game's window by this connection), the keys and buttons held go up, as GLFW lets the
+ * game's go. Event selections are per client: the game's own events (GLFW's connection) stay as
+ * they were, and nothing is grabbed. The requests go through libxcb's xcb_send_request, so
+ * libxcb.so.1 is all it needs (libxcb-xinput is not on every system).
+ * A raw key event's keycode is GLFW's X11 scancode. A raw button is the physical one: the core
+ * pointer mapping makes it the window's. The wheel comes as buttons 4 and 5 (XTEST, older
+ * drivers) or, from a device with a vertical scroll valuator (libinput's, XWayland's), as raw
+ * motion on it: a turn for each increment, as the server's buttons 4 and 5 for the window.
+ * X makes no raw events for its auto-repeat, so the window's repeats are not matched.
+ * A native Wayland window has nothing of the kind: there the view moves from the game's frames. */
+
+typedef struct { const char *name; int global_id; } XcbExtension;
+typedef struct { size_t count; XcbExtension *ext; uint8_t opcode, isvoid; } XcbRequest;
+typedef struct {
+    uint8_t response_type, pad0;
+    uint16_t sequence;
+    uint32_t length;
+    uint8_t present, major_opcode, first_event, first_error;
+} XcbExtensionReply;
+
+enum { XI_SELECT_EVENTS = 46, XI_QUERY_VERSION = 47, XI_QUERY_DEVICE = 48 };
+enum { XI_DEVICE_CHANGED = 1, XI_HIERARCHY_CHANGED = 11, XI_RAW_KEY_PRESS = 13, XI_RAW_KEY_RELEASE = 14,
+       XI_RAW_BUTTON_PRESS = 15, XI_RAW_BUTTON_RELEASE = 16, XI_RAW_MOTION = 17 };
+enum { X_FOCUS_IN = 9, X_FOCUS_OUT = 10, X_MAPPING_NOTIFY = 34, X_GENERIC_EVENT = 35 };
+
+/* A device's vertical scroll valuator (XIQueryDevice), for its raw motion's wheel turns. */
+typedef struct {
+    int known, axis, absolute, hasLast;
+    double increment, last, turned;
+} InputDevice;
+
+static XcbExtension xinput = { "XInputExtension", 0 };
+
+static struct {
+    pthread_mutex_t lock;
+    CameraInput state;
+    Camera *attached;
+    CameraFrame base;
+    int baseReady;
+    unsigned handovers;
+    int glfwByScan[512], unityByScan[512];
+    atomic_int started; /* 0 not yet, 1 running, -1 failed */
+    /* Raw key, button and wheel events with the game's window focused since the start (whether
+     * raw input is alive: CameraInput's check against the window's own presses), and without it
+     * since the last report. */
+    atomic_llong focused;
+    long long background;
+    char why[160];
+    /* The input thread's. */
+    int foreground;
+    uint8_t buttonMap[256];
+    int buttonMapLength;
+    InputDevice devices[256];
+    /* libxcb */
+    void *library, *connection;
+    void *(*connect)(const char *, int *);
+    int (*has_error)(void *);
+    int (*flush)(void *);
+    const XcbExtensionReply *(*get_extension_data)(void *, XcbExtension *);
+    unsigned (*send_request)(void *, int, struct iovec *, const XcbRequest *);
+    void *(*wait_for_reply)(void *, unsigned, void **);
+    void *(*request_check)(void *, XcbCookie);
+    uint8_t *(*wait_for_event)(void *);
+    XcbCookie (*change_window_attributes)(void *, uint32_t, uint32_t, const uint32_t *);
+    XcbCookie (*get_input_focus)(void *);
+    XcbFocusReply *(*get_input_focus_reply)(void *, XcbCookie, void **);
+    XcbCookie (*query_pointer)(void *, uint32_t);
+    XcbPointerReply *(*query_pointer_reply)(void *, XcbCookie, void **);
+    XcbCookie (*get_geometry)(void *, uint32_t);
+    XcbGeometryReply *(*get_geometry_reply)(void *, XcbCookie, void **);
+    XcbCookie (*get_pointer_mapping)(void *);
+    uint8_t *(*get_pointer_mapping_reply)(void *, XcbCookie, void **);
+    uint32_t window, root;
+    uint8_t opcode;
+} input = { .lock = PTHREAD_MUTEX_INITIALIZER };
+
+static uint16_t read16(const uint8_t *p) { uint16_t v; memcpy(&v, p, 2); return v; }
+static uint32_t read32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
+static double read_fixed(const uint8_t *p) { int32_t whole; memcpy(&whole, p, 4); return whole + read32(p + 4) / 4294967296.0; }
+
+/* An XI request (`body`: its 4 header bytes, which libxcb fills, then the rest). */
+static unsigned xi_request(uint8_t opcode, int hasReply, void *body, size_t size)
+{
+    static char padding[4];
+    XcbRequest request = { 2, &xinput, opcode, (uint8_t)!hasReply };
+    struct iovec parts[4];
+    parts[2].iov_base = body;
+    parts[2].iov_len = size;
+    parts[3].iov_base = padding;
+    parts[3].iov_len = -size & 3;
+    return input.send_request(input.connection, 1 /* XCB_REQUEST_CHECKED */, parts + 2, &request);
+}
+
+static CameraFrame input_steered(const CameraFrame *f, int *changed)
+{
+    SteerFrame in = { .path = f->path, .width = f->width, .height = f->height, .dragButton = f->dragButton,
+        .releaseSequence = f->releaseSequence, .anchorX = f->anchorX, .anchorY = f->anchorY,
+        .keysWithoutFocus = f->keysWithoutFocus, .cameraKeys = f->cameraKeys, .inputSequence = f->inputSequence }, out;
+    *changed = camera_steer_apply(&input.state.steer, &in, &out) != 0;
+    CameraFrame g = *f;
+    g.path = out.path;
+    g.keysWithoutFocus = out.keysWithoutFocus;
+    g.dragButton = out.dragButton;
+    g.anchorX = out.anchorX;
+    g.anchorY = out.anchorY;
+    g.releaseSequence = out.releaseSequence;
+    return g;
+}
+
+/* The attached thread's trajectory again from its last frame and the events it did not take
+ * (`time`: the event's, for the latency count; 0 after a handover). Under input.lock. */
+static void input_steer_attached(double time)
+{
+    if (!input.attached || !input.baseReady) return;
+    int changed;
+    CameraFrame f = input_steered(&input.base, &changed);
+    if (!changed && time > 0) return;
+    moono_camera_steer(input.attached, input.handovers, &f, time);
+}
+
+static SteerArea input_shown_view(void)
+{
+    pthread_mutex_lock(&viewLock);
+    SteerArea a = { displayed.left, displayed.bottom, displayed.width, displayed.height };
+    pthread_mutex_unlock(&viewLock);
+    return a;
+}
+
+/* Input thread: whether the game's window has the focus (PointerRoot: the focus follows the
+ * pointer, as on Xvfb with no window manager). */
+static int input_focused(void)
+{
+    void *error = NULL;
+    XcbFocusReply *r = input.get_input_focus_reply(input.connection, input.get_input_focus(input.connection), &error);
+    free(error);
+    input.foreground = r && (r->focus == input.window || r->focus == 1);
+    free(r);
+    return input.foreground;
+}
+
+/* Input thread: the pointer in the game's window, for the wheel's anchor and a pan button's grip. */
+static void input_pointer(void)
+{
+    void *e1 = NULL, *e2 = NULL;
+    XcbCookie pc = input.query_pointer(input.connection, input.window), gc = input.get_geometry(input.connection, input.window);
+    XcbPointerReply *p = input.query_pointer_reply(input.connection, pc, &e1);
+    XcbGeometryReply *g = input.get_geometry_reply(input.connection, gc, &e2);
+    free(e1);
+    free(e2);
+    if (p && g && p->same_screen && g->width && g->height) {
+        pthread_mutex_lock(&input.lock);
+        if (camera_steer_pointer(&input.state.steer, (double)p->win_x / g->width, (double)p->win_y / g->height)) input_steer_attached(0);
+        pthread_mutex_unlock(&input.lock);
+    }
+    free(p);
+    free(g);
+}
+
+/* Under input.lock: the keys and buttons held go up (the window lost the focus). */
+static void input_release_all(double time)
+{
+    while (input.state.heldKeyCount > 0) {
+        int key = input.state.heldKeys[input.state.heldKeyCount - 1], unity = 0;
+        for (int i = 0; i < 512; i++) if (input.glfwByScan[i] == key) { unity = input.unityByScan[i]; break; }
+        if (camera_input_key(&input.state, key, unity, 0, time)) input_steer_attached(time);
+    }
+    for (int b = 0; b < 8; b++)
+        if ((input.state.heldButtons & (1 << b)) && camera_input_button(&input.state, b, 0, time, input_shown_view())) input_steer_attached(time);
+}
+
+static void input_count(int front)
+{
+    pthread_mutex_lock(&input.lock);
+    if (front) atomic_fetch_add(&input.focused, 1);
+    else input.background++;
+    pthread_mutex_unlock(&input.lock);
+}
+
+static void input_key(int keycode, int down, double time)
+{
+    int front = input_focused();
+    input_count(front);
+    if (keycode < 0 || keycode >= 512) return;
+    pthread_mutex_lock(&input.lock);
+    int key = input.glfwByScan[keycode], held = 0;
+    for (int i = 0; i < input.state.heldKeyCount; i++) held |= input.state.heldKeys[i] == key;
+    /* Ups always (a key held as the focus left went up then); downs with the focus, once. */
+    if (key > 0 && (front || !down) && !(down && held) && camera_input_key(&input.state, key, input.unityByScan[keycode], down, time))
+        input_steer_attached(time);
+    pthread_mutex_unlock(&input.lock);
+}
+
+static void input_scroll(double dy, double time)
+{
+    int front = input_focused();
+    input_count(front);
+    if (!front) return;
+    input_pointer();
+    pthread_mutex_lock(&input.lock);
+    if (camera_input_scroll(&input.state, dy, time)) input_steer_attached(time);
+    pthread_mutex_unlock(&input.lock);
+}
+
+/* Input thread: a device's vertical scroll valuator, asked for once (again after a change). */
+static InputDevice *input_device(int id)
+{
+    InputDevice *d = &input.devices[id & 255];
+    if (d->known) return d;
+    memset(d, 0, sizeof *d);
+    d->known = 1;
+    d->axis = -1;
+    uint8_t body[8] = { 0 };
+    uint16_t device = (uint16_t)id;
+    memcpy(body + 4, &device, 2);
+    void *error = NULL;
+    uint8_t *r = input.wait_for_reply(input.connection, xi_request(XI_QUERY_DEVICE, 1, body, sizeof body), &error);
+    free(error);
+    if (!r) return d;
+    size_t size = 32 + 4 * (size_t)read32(r + 4), at = 32;
+    if (read16(r + 8) > 0 && at + 12 <= size) {
+        int classes = read16(r + at + 6), nameLength = read16(r + at + 8);
+        at += 12 + (size_t)((nameLength + 3) & ~3);
+        int axis = -1;
+        double increment = 0;
+        unsigned long long absolute = 0;
+        for (int k = 0; k < classes && at + 8 <= size; k++) {
+            int type = read16(r + at);
+            size_t length = 4 * (size_t)read16(r + at + 2);
+            if (length < 8 || at + length > size) break;
+            /* ScrollClass: number, scroll_type (1 vertical), flags, increment; ValuatorClass: number, ..., mode (1 absolute). */
+            if (type == 3 && length >= 24 && read16(r + at + 8) == 1) { axis = read16(r + at + 6); increment = read_fixed(r + at + 16); }
+            else if (type == 2 && length >= 44 && read16(r + at + 6) < 64 && r[at + 40] == 1) absolute |= 1ull << read16(r + at + 6);
+            at += length;
+        }
+        if (axis >= 0 && axis < 64 && increment != 0) {
+            d->axis = axis;
+            d->increment = increment;
+            d->absolute = (absolute >> axis) & 1;
+        }
+    }
+    free(r);
+    return d;
+}
+
+/* Input thread: a raw button (the physical one). */
+static void input_button(int detail, int down, int source, double time)
+{
+    int b = detail >= 1 && detail <= input.buttonMapLength ? input.buttonMap[detail - 1] : detail;
+    if (b == 4 || b == 5) {
+        /* The wheel, unless its device's scroll valuator gives it (input_motion). */
+        if (down && input_device(source)->axis < 0) input_scroll(b == 4 ? 1 : -1, time);
+        return;
+    }
+    if (b < 1 || b == 6 || b == 7) return;
+    /* GLFW's: 1 left 0, 3 right 1, 2 middle 2; from 8 on, 3 and up. */
+    int glfw = b == 1 ? 0 : b == 2 ? 2 : b == 3 ? 1 : b - 5;
+    int front = input_focused();
+    input_count(front);
+    if (!front && down) return;
+    input_pointer();
+    pthread_mutex_lock(&input.lock);
+    if (camera_input_button(&input.state, glfw, down, time, input_shown_view())) input_steer_attached(time);
+    pthread_mutex_unlock(&input.lock);
+}
+
+/* Input thread: raw motion (`e`, `size` bytes): a scroll valuator's wheel turns, and a held pan
+ * button's pointer. */
+static void input_motion(const uint8_t *e, size_t size, int source, double time)
+{
+    int words = read16(e + 22);
+    if (36 + 4 * (size_t)words > size) return;
+    InputDevice *d = input_device(source);
+    if (d->axis >= 0 && d->axis / 32 < words && (read32(e + 36 + 4 * (d->axis / 32)) >> (d->axis % 32) & 1)) {
+        int index = 0;
+        for (int i = 0; i < d->axis; i++) index += read32(e + 36 + 4 * (i / 32)) >> (i % 32) & 1;
+        size_t at = 36 + 4 * (size_t)words + 8 * (size_t)index;
+        if (at + 8 <= size) {
+            double v = read_fixed(e + at), delta = v;
+            if (d->absolute) {
+                delta = d->hasLast ? v - d->last : 0;
+                d->last = v;
+                d->hasLast = 1;
+            }
+            /* Positive increments scroll down (button 5). */
+            d->turned += delta / d->increment;
+            for (; d->turned >= 1; d->turned -= 1) input_scroll(-1, time);
+            for (; d->turned <= -1; d->turned += 1) input_scroll(1, time);
+        }
+    }
+    pthread_mutex_lock(&input.lock);
+    int gripped = input.state.steer.grabButton != 0;
+    pthread_mutex_unlock(&input.lock);
+    if (gripped && input.foreground) input_pointer();
+}
+
+static void input_button_map(void)
+{
+    void *error = NULL;
+    uint8_t *r = input.get_pointer_mapping_reply(input.connection, input.get_pointer_mapping(input.connection), &error);
+    free(error);
+    input.buttonMapLength = 0;
+    if (r) {
+        int n = r[1];
+        if (32 + (size_t)n <= 32 + 4 * (size_t)read32(r + 4)) {
+            memcpy(input.buttonMap, r + 32, (size_t)n);
+            input.buttonMapLength = n;
+        }
+        free(r);
+    }
+}
+
+static void *input_run(void *arg)
+{
+    (void)arg;
+    uint8_t *e;
+    while ((e = input.wait_for_event(input.connection))) {
+        double time = seconds();
+        int type = e[0] & 0x7f;
+        if (type == X_GENERIC_EVENT && e[1] == input.opcode) {
+            /* xcb puts a generic event's 32 bytes, its full sequence, then the rest. */
+            size_t size = 36 + 4 * (size_t)read32(e + 4);
+            int kind = read16(e + 8), source = read16(e + 20);
+            uint32_t detail = read32(e + 16);
+            if (kind == XI_RAW_KEY_PRESS || kind == XI_RAW_KEY_RELEASE) input_key((int)detail, kind == XI_RAW_KEY_PRESS, time);
+            else if (kind == XI_RAW_BUTTON_PRESS || kind == XI_RAW_BUTTON_RELEASE) input_button((int)detail, kind == XI_RAW_BUTTON_PRESS, source, time);
+            else if (kind == XI_RAW_MOTION) input_motion(e, size, source, time);
+            else if (kind == XI_DEVICE_CHANGED || kind == XI_HIERARCHY_CHANGED) memset(input.devices, 0, sizeof input.devices);
+        } else if (type == X_FOCUS_IN || type == X_FOCUS_OUT) {
+            if (!input_focused()) {
+                pthread_mutex_lock(&input.lock);
+                input_release_all(time);
+                pthread_mutex_unlock(&input.lock);
+            }
+        } else if (type == X_MAPPING_NOTIFY && e[4] == 2 /* MappingPointer */) input_button_map();
+        free(e);
+    }
+    return NULL;
+}
+
+/* Under input.why: the connection and the selections; 0 when raw input is unavailable. */
+static int input_open(uint32_t window)
+{
+    if (!window) { snprintf(input.why, sizeof input.why, "the game's window is not an X11 one (native Wayland gives a client no raw input)"); return 0; }
+    if (!(input.library = dlopen("libxcb.so.1", RTLD_NOW | RTLD_LOCAL))) { snprintf(input.why, sizeof input.why, "no libxcb.so.1"); return 0; }
+#define XCB(name) if (!(*(void **)&input.name = dlsym(input.library, "xcb_" #name))) { snprintf(input.why, sizeof input.why, "no xcb_" #name); return 0; }
+    XCB(connect) XCB(flush) XCB(get_extension_data) XCB(send_request) XCB(wait_for_reply) XCB(request_check) XCB(wait_for_event)
+    XCB(change_window_attributes) XCB(get_input_focus) XCB(get_input_focus_reply) XCB(query_pointer) XCB(query_pointer_reply)
+    XCB(get_geometry) XCB(get_geometry_reply) XCB(get_pointer_mapping) XCB(get_pointer_mapping_reply)
+#undef XCB
+    if (!(*(void **)&input.has_error = dlsym(input.library, "xcb_connection_has_error"))) { snprintf(input.why, sizeof input.why, "no xcb_connection_has_error"); return 0; }
+    input.connection = input.connect(NULL, NULL);
+    if (!input.connection || input.has_error(input.connection)) { snprintf(input.why, sizeof input.why, "no connection to the X server"); return 0; }
+    input.window = window;
+    /* libxcb ends the connection on a request to an extension the server lacks: asked first. */
+    const XcbExtensionReply *x = input.get_extension_data(input.connection, &xinput);
+    if (!x || !x->present) { snprintf(input.why, sizeof input.why, "the X server has no X Input Extension"); return 0; }
+    input.opcode = x->major_opcode;
+    uint8_t version[8] = { 0 };
+    uint16_t want[2] = { 2, 2 };
+    memcpy(version + 4, want, 4);
+    void *error = NULL;
+    uint8_t *v = input.wait_for_reply(input.connection, xi_request(XI_QUERY_VERSION, 1, version, sizeof version), &error);
+    free(error);
+    int major = v ? read16(v + 8) : 0, minor = v ? read16(v + 10) : 0;
+    free(v);
+    if (major < 2) { snprintf(input.why, sizeof input.why, "the X server's X Input Extension is %d.%d, not 2", major, minor); return 0; }
+    error = NULL;
+    XcbGeometryReply *g = input.get_geometry_reply(input.connection, input.get_geometry(input.connection, window), &error);
+    free(error);
+    if (!g) { snprintf(input.why, sizeof input.why, "the game's window is gone"); return 0; }
+    input.root = g->root;
+    free(g);
+    /* Raw keys, buttons and motion of the master devices (a slave's would come twice); a
+     * device's change of valuators from all. */
+    uint8_t select[28] = { 0 };
+    uint16_t masks = 2;
+    memcpy(select + 4, &input.root, 4);
+    memcpy(select + 8, &masks, 2);
+    uint16_t master[2] = { 1 /* XIAllMasterDevices */, 1 }, all[2] = { 0 /* XIAllDevices */, 1 };
+    uint32_t rawMask = 1u << XI_RAW_KEY_PRESS | 1u << XI_RAW_KEY_RELEASE | 1u << XI_RAW_BUTTON_PRESS | 1u << XI_RAW_BUTTON_RELEASE | 1u << XI_RAW_MOTION;
+    uint32_t changeMask = 1u << XI_DEVICE_CHANGED | 1u << XI_HIERARCHY_CHANGED;
+    memcpy(select + 12, master, 4);
+    memcpy(select + 16, &rawMask, 4);
+    memcpy(select + 20, all, 4);
+    memcpy(select + 24, &changeMask, 4);
+    XcbCookie selected = { xi_request(XI_SELECT_EVENTS, 0, select, sizeof select) };
+    void *refused = input.request_check(input.connection, selected);
+    if (refused) { free(refused); snprintf(input.why, sizeof input.why, "XISelectEvents was refused"); return 0; }
+    /* The game's window's focus changes, for this connection (the game's own selection stays). */
+    uint32_t focusChange = 1u << 21;
+    input.change_window_attributes(input.connection, window, 1u << 11 /* CWEventMask */, &focusChange);
+    input_button_map();
+    input_focused();
+    input.flush(input.connection);
+    return 1;
+}
+
+/* Starts the raw input thread for the game's X11 window `window` (`glfwByScan`, `unityByScan`:
+ * GLFW's key and Unity's KeyCode for each of the 512 scancodes, X keycodes here). 1 when it
+ * runs; else moono_camera_input_why says why. */
+EXPORT int moono_camera_input_start(uintptr_t window, const int *glfwByScan, const int *unityByScan)
+{
+    if (atomic_load(&input.started) == 0) {
+        memcpy(input.glfwByScan, glfwByScan, sizeof input.glfwByScan);
+        memcpy(input.unityByScan, unityByScan, sizeof input.unityByScan);
+        camera_input_init(&input.state);
+        pthread_t thread;
+        int ok = input_open((uint32_t)window);
+        if (ok && pthread_create(&thread, NULL, input_run, NULL)) { snprintf(input.why, sizeof input.why, "no thread"); ok = 0; }
+        if (ok) pthread_detach(thread);
+        atomic_store(&input.started, ok ? 1 : -1);
+    }
+    return atomic_load(&input.started) == 1;
+}
+
+EXPORT const char *moono_camera_input_why(void) { return input.why; }
+
+/* Steer `c` (null: none) from here on; its next frames count the events from now. */
+EXPORT void moono_camera_input_attach(Camera *c)
+{
+    pthread_mutex_lock(&input.lock);
+    input.attached = c;
+    input.baseReady = 0;
+    camera_input_restart(&input.state);
+    if (c) {
+        pthread_mutex_lock(&c->lock);
+        input.handovers = c->handovers;
+        pthread_mutex_unlock(&c->lock);
+    }
+    pthread_mutex_unlock(&input.lock);
+}
+
+static void input_detach(Camera *c)
+{
+    pthread_mutex_lock(&input.lock);
+    if (input.attached == c) {
+        input.attached = NULL;
+        input.baseReady = 0;
+    }
+    pthread_mutex_unlock(&input.lock);
+}
+
+/* The game's camera bindings and zoom limits (CameraSteer.SetBindings' list): 0 when taken. */
+EXPORT int moono_camera_input_bindings(const int *data, int length)
+{
+    pthread_mutex_lock(&input.lock);
+    int refused = camera_steer_bindings(&input.state.steer, data, length) != NULL;
+    pthread_mutex_unlock(&input.lock);
+    return refused ? -1 : 0;
+}
+
+/* The game's poll starts at `now` (CameraInput.PollStarting). */
+EXPORT void moono_camera_input_poll(double now)
+{
+    pthread_mutex_lock(&input.lock);
+    camera_input_polled(&input.state, now);
+    pthread_mutex_unlock(&input.lock);
+}
+
+/* The game's window brought an event (`kind`: 0 key, 1 button, 2 scroll; `action` GLFW's, a
+ * scroll's sign): 1 and the source's time in *time when the source had it, else 0 and `now`. A
+ * key's repeat is X's own, with no raw event: not matched. */
+EXPORT int moono_camera_input_took(int kind, int code, int action, double now, double *time)
+{
+    if (kind == INPUT_KEY && action == 2) { *time = now; return 0; }
+    pthread_mutex_lock(&input.lock);
+    int matched = camera_input_match(&input.state, kind, code, action, now, time);
+    pthread_mutex_unlock(&input.lock);
+    return matched;
+}
+
+/* The last event the game took (CameraFrame.inputSequence), mod 65536. */
+EXPORT int moono_camera_input_taken(void)
+{
+    pthread_mutex_lock(&input.lock);
+    int taken = input.state.taken;
+    pthread_mutex_unlock(&input.lock);
+    return taken;
+}
+
+typedef struct {
+    long long sourced, steered, raced, dropped, background;
+    int registered, takenFirst, takenOver;
+} InputReport;
+
+/* The counts since the last call; X's raw events are every client's, so none is taken over. */
+EXPORT void moono_camera_input_report(InputReport *out)
+{
+    pthread_mutex_lock(&input.lock);
+    *out = (InputReport) { input.state.sourced, input.state.steered, input.state.raced, input.state.dropped, input.background,
+        atomic_load(&input.started) == 1 ? 3 : 0, 0, 0 };
+    input.state.sourced = input.state.steered = input.state.raced = input.state.dropped = input.background = 0;
+    pthread_mutex_unlock(&input.lock);
+}
+
+/* The devices taken (bit 0 the keyboard, bit 1 the mouse), none taken over, and the raw events
+ * taken with the window focused since the start. */
+EXPORT void moono_camera_input_registrations(int *registered, int *takenOver, long long *focused)
+{
+    *registered = atomic_load(&input.started) == 1 ? 3 : 0;
+    *takenOver = 0;
+    *focused = atomic_load(&input.focused);
+}
+
+/* After the presenter's submission that wrote the handover image completed. Raw input's events
+ * the frame did not take move it as they moved the view. */
+EXPORT int moono_camera_handover(Camera *c, const CameraFrame *f)
+{
+    CameraFrame next = *f;
+    int version = 0, steering = 0;
+    pthread_mutex_lock(&input.lock);
+    if (input.attached == c) {
+        input.base = *f;
+        input.baseReady = 1;
+        input.handovers++;
+        int changed;
+        next = input_steered(f, &changed);
+        version = input.state.steer.version;
+        steering = 1;
+    }
+    pthread_mutex_unlock(&input.lock);
+    int ok = hand_over(c, &next);
+    if (steering) {
+        /* An event during the handover was steered against the thread's frame before. */
+        pthread_mutex_lock(&input.lock);
+        if (input.state.steer.version != version) input_steer_attached(0);
+        pthread_mutex_unlock(&input.lock);
+    }
+    return ok;
+}
+
+#ifndef MOONO_NO_TEST_HOOKS
+/* ---- The test source (the test hooks' ONI_TEST_CAMERA_INPUT): async-camera.cpp's. A thread of
+ * its own plays pan keys and wheel turns as raw input would see them, steering at once, and
+ * queues each for the game's window at its next poll (moono_camera_input_test_window), as the
+ * window's own event. As X's, its key repeats reach the window only. */
+typedef struct { int kind, code, action; double value; } TestEvent;
+static pthread_mutex_t testLock = PTHREAD_MUTEX_INITIALIZER;
+static TestEvent testQueue[256];
+static int testCount;
+
+static void test_event(int kind, int glfw, int unity, int down, int repeat, double value)
+{
+    double time = seconds();
+    int action = down ? repeat ? 2 : 1 : 0;
+    pthread_mutex_lock(&input.lock);
+    atomic_fetch_add(&input.focused, 1);
+    if (kind == INPUT_KEY) {
+        if (!repeat && camera_input_key(&input.state, glfw, unity, down, time)) input_steer_attached(time);
+    } else {
+        if (camera_steer_pointer(&input.state.steer, .5, .5)) input_steer_attached(0);
+        if (camera_input_scroll(&input.state, value, time)) input_steer_attached(time);
+    }
+    pthread_mutex_unlock(&input.lock);
+    pthread_mutex_lock(&testLock);
+    if (testCount < 256) testQueue[testCount++] = (TestEvent) { kind, glfw, action, value };
+    pthread_mutex_unlock(&testLock);
+}
+
+static double testNext;
+static void test_until(double s)
+{
+    testNext += s;
+    for (double left; (left = testNext - seconds()) > 0;) {
+        struct timespec t = { 0, left > .003 ? 1000000 : 100000 };
+        nanosleep(&t, NULL);
+    }
+}
+
+static void *test_play(void *arg)
+{
+    double length = *(double *)arg, start = seconds();
+    free(arg);
+    testNext = start;
+    /* GLFW's and Unity's W, A, S, D. */
+    const int glfw[] = { 87, 65, 83, 68 }, unity[] = { 119, 97, 115, 100 };
+    while (seconds() - start < length)
+        for (int k = 0; k < 4; k++) {
+            test_event(INPUT_KEY, glfw[k], unity[k], 1, 0, 0);
+            if (k == 1) {
+                test_until(.25);
+                test_event(INPUT_SCROLL, 0, 0, 0, 0, 1);
+                test_until(.2);
+                test_event(INPUT_SCROLL, 0, 0, 0, 0, -1);
+                test_until(.05);
+            } else test_until(.5);
+            for (int i = 0; i < 6; i++) {
+                test_until(.033);
+                test_event(INPUT_KEY, glfw[k], unity[k], 1, 1, 0);
+            }
+            test_until(.002);
+            test_event(INPUT_KEY, glfw[k], unity[k], 0, 0, 0);
+            test_until(.45);
+        }
+    return NULL;
+}
+
+/* Plays pan keys W, A, S, D for `seconds` from now: each held 0.7 s, with a keyboard's
+ * auto-repeat in its last 0.2 s, then 0.45 s up; with A a wheel turn up 0.25 s in and one down
+ * 0.2 s later. Proves the matching, the steering and the frames' landing, not X's raw input. */
+EXPORT void moono_camera_input_test_play(double seconds)
+{
+    double *arg = malloc(sizeof *arg);
+    if (!arg) return;
+    *arg = seconds;
+    pthread_t thread;
+    if (pthread_create(&thread, NULL, test_play, arg)) free(arg);
+    else pthread_detach(thread);
+}
+
+/* The test source's next event for the game's window: 1 and the event, else 0. */
+EXPORT int moono_camera_input_test_window(int *kind, int *code, int *action, double *value)
+{
+    pthread_mutex_lock(&testLock);
+    int any = testCount > 0;
+    if (any) {
+        TestEvent e = testQueue[0];
+        memmove(testQueue, testQueue + 1, sizeof(TestEvent) * (size_t)--testCount);
+        *kind = e.kind; *code = e.code; *action = e.action; *value = e.value;
+    }
+    pthread_mutex_unlock(&testLock);
+    return any;
+}
+#endif

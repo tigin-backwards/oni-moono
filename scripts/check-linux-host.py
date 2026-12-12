@@ -5,8 +5,8 @@ its newest glibc symbol version at most 2.31 (the Steam Runtime's sniper, so it 
 why something else fails), no C++ runtime, no RPATH or RUNPATH, only libc's own libraries needed,
 immediate binding and a non-executable stack; and the exports the player looks up
 (NativeCrashes.cs, Sandbox/SandboxLinux.cs, Vulkan/VkNativeCamera.cs) in its dynamic symbol table, and nothing else exported.
-With --no-test-hooks (a release build, MOONO_NO_TEST_HOOKS), the test hooks' moono_crash_test is
-not exported; else it is.
+With --no-test-hooks (a release build, MOONO_NO_TEST_HOOKS), the test hooks' moono_crash_test and the camera's test source are
+not exported; else they are.
 
     scripts/check-linux-host.py [--no-test-hooks] OniMoono
 
@@ -38,9 +38,20 @@ EXPORTS = (
     "moono_camera_read",
     "moono_camera_motion",
     "moono_camera_display_timed",
+    # Raw input outside the sandbox (async_camera_linux.c, CameraInput.cs).
+    "moono_camera_input_start",
+    "moono_camera_input_why",
+    "moono_camera_input_attach",
+    "moono_camera_input_bindings",
+    "moono_camera_input_poll",
+    "moono_camera_input_took",
+    "moono_camera_input_taken",
+    "moono_camera_input_report",
+    "moono_camera_input_registrations",
 )
-# The test hooks' (NativeCrashTest), which release builds leave out.
-TEST_EXPORTS = ("moono_crash_test",)
+# The test hooks' (NativeCrashTest; the camera's test source, TestCameraInput), which release
+# builds leave out.
+TEST_EXPORTS = ("moono_crash_test", "moono_camera_input_test_play", "moono_camera_input_test_window")
 NEWEST_GLIBC = (2, 31)
 ALLOWED_NEEDED = {"libc.so.6", "libdl.so.2", "libpthread.so.0", "libm.so.6", "ld-linux-x86-64.so.2"}
 INTERPRETER = "/lib64/ld-linux-x86-64.so.2"

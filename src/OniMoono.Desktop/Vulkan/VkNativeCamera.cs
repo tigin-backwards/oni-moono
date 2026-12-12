@@ -215,6 +215,8 @@ namespace OniMoono.Desktop.Vulkan
             AsyncCamera.NativeView = Read;
             EngineLog.Engine($"smooth camera: native display thread (a Vulkan device of its own; pointer {(a.Pointer(h) != 0 ? "from X11" : "from game frames only")}; " +
                 $"refreshes {(a.DisplayTimed(h) != 0 ? "from VK_GOOGLE_display_timing" : "from present times")})");
+            // Raw input steers the thread from here on (X11 and XWayland windows; CameraInput).
+            CameraInput.DisplayStarted(h, (nint)x11Window);
             return camera;
         }
 
@@ -292,6 +294,8 @@ namespace OniMoono.Desktop.Vulkan
         public bool HandOver(in NativeAsyncCamera.Frame frame)
         {
             if (remote) return !(remoteFailed |= Gl.RemotePresent.Presenter.CameraHandOver(in frame, 0, out _) != 0);
+            // Raw input's steer (the display thread's own) follows the game's camera bindings.
+            CameraInput.HandingOver();
             fixed (NativeAsyncCamera.Frame* f = &frame) return api.HandOver(handle, f) != 0;
         }
 
@@ -332,6 +336,7 @@ namespace OniMoono.Desktop.Vulkan
             EngineLog.Engine($"smooth camera: native display, last {seconds:0.0} s: {s.Presents} pictures, {s.Moved} moved; " +
                 $"longest wait for a game picture {s.LongestGap * 1000:0} ms, {s.MovedInLongestGap} moved pictures in it");
             CameraMotion.Log(m, seconds);
+            if (CameraInput.ReportLine() is string input) EngineLog.Engine(input);
         }
 
         bool Counts(out NativeAsyncCamera.Stats s, out CameraMotionReport m)
@@ -362,7 +367,11 @@ namespace OniMoono.Desktop.Vulkan
         public void Dispose()
         {
             if (remote) Gl.RemotePresent.Presenter?.CameraStop();
-            else if (handle != 0) api.Stop(handle);
+            else if (handle != 0)
+            {
+                CameraInput.DisplayStopping();
+                api.Stop(handle);
+            }
             handle = 0;
             AsyncCamera.NativeView = null;
             Release();

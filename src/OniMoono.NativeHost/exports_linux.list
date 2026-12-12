@@ -22,4 +22,15 @@
     moono_camera_read;
     moono_camera_motion;
     moono_camera_display_timed;
+    moono_camera_input_start;
+    moono_camera_input_why;
+    moono_camera_input_attach;
+    moono_camera_input_bindings;
+    moono_camera_input_poll;
+    moono_camera_input_took;
+    moono_camera_input_taken;
+    moono_camera_input_report;
+    moono_camera_input_registrations;
+    moono_camera_input_test_play;
+    moono_camera_input_test_window;
 };

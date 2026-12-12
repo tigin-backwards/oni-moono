@@ -184,11 +184,12 @@ macOS has no display thread yet, in the sandbox or out.
 Outside the sandbox the game's own window gets the keys and the wheel, once a frame, when the
 game reads its input. The display thread then learns of a key only from the next game frame:
 the view starts and stops a frame late and eases to where the frame puts it.
-On Windows, the smooth camera outside the sandbox moves the view as the sandbox's launcher
-does, from each event's own time, from raw input; `--smooth-camera-raw-input off` turns that off
-(the view then moves from the game's frames). Linux and macOS are planned.
+On Windows and Linux, the smooth camera outside the sandbox moves the view as the sandbox's
+launcher does, from each event's own time, from raw input; `--smooth-camera-raw-input off` turns
+that off (the view then moves from the game's frames). On Linux this works with X11 and
+XWayland windows only (below). macOS is planned.
 
-- A thread in `OniMoonoAsyncCamera.dll` takes the keyboard's and the mouse's raw input
+- On Windows a thread in `OniMoonoAsyncCamera.dll` takes the keyboard's and the mouse's raw input
   (`WM_INPUT`, on a message-only window) as it happens. It steers the
   display thread itself, by the C copy of the launcher's rule (`async_camera_input.h`, kept in
   step with `CameraSteer.cs`): the game's bindings, its modifiers, the frame's `CameraKeys`
@@ -212,6 +213,29 @@ does, from each event's own time, from raw input; `--smooth-camera-raw-input off
   (`smooth camera: raw input: ... registered by another raw input user`). One that takes ours
   over later is checked every 2 s and when the window comes to the foreground, and logged once
   (`... took over the keyboard`); the view then moves from the game's frames for that device.
+
+On Linux the same steer and matcher run in Moono's `OniMoono` executable
+(`async_camera_linux.c`), beside its display thread:
+
+- A thread of its own, on an X connection of its own, takes the X Input Extension's raw key,
+  button and motion events (XI 2.2, selected on the root window for the master devices) as they
+  come. A raw key's keycode is GLFW's X11 scancode. A raw button is the physical one, mapped by
+  the core pointer mapping as the window's buttons are. The wheel comes as buttons 4 and 5, or,
+  from a device with a vertical scroll valuator (libinput's, XWayland's), as raw motion on it: a
+  turn for each increment, as the X server's buttons 4 and 5 for the window. X makes no raw
+  events for its auto-repeat, so the window's repeats are not matched.
+- Raw events come whatever window has the focus. It acts only while the game's window has the
+  keyboard focus (`GetInputFocus`, as the display thread's pointer reads it), and when the window
+  loses it (`FocusOut`, which its connection selects on the game's window), the keys and buttons
+  held go up, as the game's do. Event selections are per connection: the game's own events stay
+  as they were. It grabs nothing, takes no focus and never moves the pointer.
+- It needs `libxcb.so.1` and nothing more: the X Input Extension's requests go through libxcb's
+  own `xcb_send_request`, as `libxcb-xinput` would send them.
+- A native Wayland window has no such events for a client (Wayland gives a client the input of
+  its own focused surfaces only), so there the view moves from the game's frames:
+  `smooth camera: raw input unavailable (the game's window is not an X11 one ...)`. An X server
+  without the X Input Extension 2 says so in the same line.
+- X has one raw event stream per client, so no other part of the process can take it over.
 
 With `--frame-stats` the 5 s report adds `smooth camera: raw input: N events, N steered, N came
 after the window's, N the game never took, N without the window's focus`. Every log has
@@ -264,6 +288,13 @@ only pictures shown during motion (`async_camera_metrics.h`):
   from each event to the first moved picture after it, within 0.5 s (later, the event moved
   nothing on screen: a pan held against the world's edge); `stalled steers` are those that came
   while the game had sent no frame for 100 ms (a collection, a slow frame).
+
+`scripts/raw-input-linux.sh` (Linux, through runq) runs the game outside the sandbox on an Xvfb
+twice, with raw input on and off, and plays the same keys, wheel turns and a right drag through
+XTEST (which makes raw events as a keyboard and mouse do) while the game's thread stops for
+800 ms every 5 frames (`ONI_TEST_STALLS`): the window's events must be the same in both runs (auto-repeats folded),
+and its summary has the raw input lines and the display thread's moved pictures through the
+stalls. Its lanes run lavapipe, so it shows what moves and when, not how smoothly.
 
 `scripts/smooth-camera-pans.sh` (Windows, through runq) measures these on a colony: full
 screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30), 40 s of pan keys,
@@ -359,6 +390,8 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
   the game's frames.
 - `src/OniMoono.NativeHost/async_camera_test.c` also tests raw input's steer and matcher
   (`async_camera_input.h`) and the reading of Windows' raw events.
+- `scripts/raw-input-delivery.sh` (Windows) and `scripts/raw-input-linux.sh` (Linux): the
+  window's events the same with raw input on and off.
 - [`tests/e2e/smooth-camera-unreviewed.yaml`](../../tests/e2e/smooth-camera-unreviewed.yaml) and
   [`smooth-camera-missing.yaml`](../../tests/e2e/smooth-camera-missing.yaml): off, with its row
   grayed out, when a body it follows changed or a member it needs is gone.

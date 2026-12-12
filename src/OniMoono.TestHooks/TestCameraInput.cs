@@ -32,8 +32,20 @@ namespace OniMoono.TestHooks
                 OniMoono.Desktop.GlfwPlatform.TestInputTrace = line => OniMoono.Engine.EngineLog.Engine("input trace: " + line);
         }
 
+        // ONI_TEST_STALLS=EVERY:MS (scripts/raw-input-linux.sh): the main thread sleeps MS ms after
+        // every EVERY-th frame, a stall that leaves the window's own input on (a script's
+        // --input F:stall:MS takes the user's input away).
+        static readonly (int Every, int Ms) stalls = ParseStalls(Environment.GetEnvironmentVariable("ONI_TEST_STALLS"));
+
+        static (int, int) ParseStalls(string? value)
+        {
+            var parts = (value ?? "").Split(':');
+            return parts.Length == 2 && int.TryParse(parts[0], out var every) && every > 0 && int.TryParse(parts[1], out var ms) ? (every, ms) : (0, 0);
+        }
+
         public static void Frame(int frame)
         {
+            if (stalls.Every > 0 && frame % stalls.Every == 0) System.Threading.Thread.Sleep(stalls.Ms);
             if (frame != at.Frame) return;
             OniMoono.Engine.EngineLog.Engine(CameraInput.TestPlay(at.Seconds)
                 ? $"ONI_TEST_CAMERA_INPUT: pan keys and wheel turns as raw input for {at.Seconds:0} s"
