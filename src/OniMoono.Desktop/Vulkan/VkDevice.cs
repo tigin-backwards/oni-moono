@@ -751,6 +751,7 @@ namespace OniMoono.Desktop.Vulkan
             var guardSky = guard.Revision == 0 || scene.Overlay == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.GuardSky.NativeOrThrow);
             var guardLight = guard.Revision == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.GuardLight.NativeOrThrow);
             var lead = AsyncCamera.Lead.Frame == frame && AsyncCamera.LeadDark && AsyncCamera.LeadLight ? AsyncCamera.Lead : default;
+            var grip = AsyncCamera.FrameGrip(generation);
             var leadDark = lead.Frame == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.LeadDark.NativeOrThrow);
             var leadLight = lead.Frame == 0 ? null : GlTextures.Prepare(worker, (RenderTextureNative)AsyncCamera.LeadLight.NativeOrThrow);
             worker.Post(() =>
@@ -772,7 +773,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (aheadDark != null) PrepareForSampling(cb, aheadDark, autoGenerateMips: false);
                 if (aheadLight != null) PrepareForSampling(cb, aheadLight, autoGenerateMips: false);
                 presenter.CaptureMap(cb, frames, scene, generation, frame, worldAnnotations, mouse, background, texture?.Image, reference?.Image,
-                    guard, dark?.Image, light?.Image, isolated?.Image, warning, skyHasMaterial, historyReady,
+                    guard, dark?.Image, light?.Image, isolated?.Image, warning, skyHasMaterial, historyReady, grip,
                     aheadDark == null || aheadLight == null ? default : lead, aheadDark?.Image, aheadLight?.Image);
             });
         }

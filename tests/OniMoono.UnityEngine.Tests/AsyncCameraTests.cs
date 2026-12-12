@@ -491,6 +491,42 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void TheFramesGripStaysAsItsSceneWasReadWhenTheButtonGoesUpBeforeTheRender()
+        {
+            var scene = new AsyncCamera.Scene(12, 3, 5, new(40, 100, 200, 400), new(100, 150, 8), 2);
+            bool supported = AsyncCamera.Supported;
+            try
+            {
+                AsyncCamera.Supported = true;
+                int version = AsyncCamera.Observe(scene);
+                AsyncCamera.Presented(version, new(50, 80, 20, 10));
+                AsyncCamera.LatchPointer(AsyncCamera.PointerSnapshot());
+                AsyncCamera.GripButton(2, true, .25f, .5f);
+                // The down came after the frame's scene: that frame has no grip.
+                Assert.Equal(default, AsyncCamera.FrameGrip(version));
+                AsyncCamera.Observe(scene with { Panning = true });
+                AsyncCamera.ConstrainGrip(1, -2);
+                Assert.Equal(new AsyncCamera.Grip(2, 56, 83), AsyncCamera.FrameGrip(version));
+                // The game takes the up while the render thread still copies the frame.
+                AsyncCamera.GripButton(2, false, .25f, .5f);
+                Assert.Equal(default, AsyncCamera.ActiveGrip(version));
+                Assert.Equal(new AsyncCamera.Grip(2, 56, 83), AsyncCamera.FrameGrip(version));
+                AsyncCamera.Observe(scene);
+                Assert.Equal(default, AsyncCamera.FrameGrip(version));
+                AsyncCamera.GripButton(2, true, .25f, .5f);
+                AsyncCamera.Observe(scene with { Panning = true });
+                Assert.NotEqual(default, AsyncCamera.FrameGrip(version));
+                int next = AsyncCamera.Observe(scene with { World = 4, Panning = true });
+                Assert.Equal(default, AsyncCamera.FrameGrip(next));
+            }
+            finally
+            {
+                AsyncCamera.Observe(default);
+                AsyncCamera.Supported = supported;
+            }
+        }
+
+        [Fact]
         public void ReleaseCommitsTheLastMousePositionOnlyOnceForTheCurrentWorld()
         {
             var scene = new AsyncCamera.Scene(12, 3, 5, new(0, 0, 200, 200), new(30, 40, 5), 2, true);

@@ -397,7 +397,7 @@ namespace OniMoono.Desktop.Vulkan
 
         public void CaptureMap(CommandBuffer cb, VkFrames frames, AsyncCamera.Scene scene, int generation, int frame, bool worldAnnotations, UnityEngine.Vector3 mouse, AsyncCamera.Overview background, VkImageResource sky, VkImageResource white,
             AsyncCamera.GuardCapture guard, VkImageResource guardDark, VkImageResource guardLight, VkImageResource guardSky, (UnityEngine.Vector4 Bounds, float Strength) warning, bool skyHasMaterial, bool historyReady,
-            AsyncCamera.LeadCapture lead = default, VkImageResource leadDark = null, VkImageResource leadLight = null)
+            AsyncCamera.Grip grip, AsyncCamera.LeadCapture lead = default, VkImageResource leadDark = null, VkImageResource leadLight = null)
         {
             var b = buffers[current];
             if (b.Color == null || !b.DrawnThisFrame) return;
@@ -471,7 +471,7 @@ namespace OniMoono.Desktop.Vulkan
             b.MapGeneration = generation;
             b.MapFrame = frame;
             b.MapScene = scene;
-            b.MapGrip = AsyncCamera.ActiveGrip(generation);
+            b.MapGrip = grip;
         }
 
         void Allocate(VkBackBuffer b, int width, int height, VkFrames frames)

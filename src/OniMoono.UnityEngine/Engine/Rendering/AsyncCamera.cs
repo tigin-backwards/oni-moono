@@ -648,13 +648,14 @@ namespace OniMoono.Engine.Rendering
                 if (changedView)
                 {
                     generation++;
-                    grip = default;
+                    grip = frameGrip = default;
                     releasePending = false;
                     releaseCenter = null;
                     presented = default;
                 }
                 scene = next;
                 inColony = next.Bounds.Valid;
+                frameGrip = next.Panning ? grip : default;
                 return generation;
             }
         }
@@ -728,13 +729,27 @@ namespace OniMoono.Engine.Rendering
         {
             if (!Open) return;
             lock (gate)
-                if (grip.Button != 0) grip = grip with { X = grip.X + dx, Y = grip.Y + dy };
+                if (grip.Button != 0)
+                {
+                    grip = grip with { X = grip.X + dx, Y = grip.Y + dy };
+                    if (frameGrip.Button == grip.Button) frameGrip = frameGrip with { X = frameGrip.X + dx, Y = frameGrip.Y + dy };
+                }
         }
 
         public static Grip ActiveGrip(int version)
         {
             lock (gate) return generation == version && scene.Panning ? grip : default;
         }
+
+        /// The grip as the frame's scene was read (Observe), for the frame the render thread hands
+        /// to the display thread later: by then the game may have taken the button's up (the
+        /// sandbox's next input), and a frame that panned without its grip made the display drop
+        /// the drag's view for that frame's own, then glide back.
+        public static Grip FrameGrip(int version)
+        {
+            lock (gate) return generation == version ? frameGrip : default;
+        }
+        static Grip frameGrip;
 
         public static (int Generation, Area View, Area Source) PointerSnapshot()
         {
