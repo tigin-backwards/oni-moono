@@ -1,0 +1,59 @@
+{
+ "spec": "mods/2739856987-televault-sweep.yaml",
+ "mods": [
+  "2739856987",
+  "2094698134"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "a powered vault takes the debris marked with the Sweep tool, after a save and load; on U60 its 2022 PLib raises the game's error dialog at load, in the original as in ours, unless a mod with a newer PLib is installed (Airlock Door here)",
+ "updated": "2026-12-12",
+ "commit": "65b4dcb95",
+ "mod_dlls": {
+  "2739856987": {
+   "TeleVault.dll": "f93e82395aa48d8da34c3e7fa2e12cc6da94f8cc9a40d77c085998dae28aeb0e"
+  },
+  "2094698134": {
+   "AirlockDoor.dll": "3ccea8d7a04d4d5c53ea87f00aabd29f10366605be798d36fab3d70ae93e78a6"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261212-133603-8a75d842",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:36:03",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261212-140637-0c1a311b",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-12T14:06:38",
+    "lane": 2,
+    "reference_run": "20261212-133603-8a75d842",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   },
+   {
+    "run": "20261212-140637-0c1a311b",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:06:37",
+    "lane": 1,
+    "reference_run": "20261212-133603-8a75d842",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {}
+   }
+  ]
+ }
+}

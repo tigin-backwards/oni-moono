@@ -1,0 +1,65 @@
+# TeleVault (2739856987): the vault collects debris marked for sweeping.
+#
+# The mod's card is in 2739856987-televault.yaml. While operational the vault scans its world,
+# ten cells a sim tick (ISimEveryTick), reads the first item of each cell's pickupable layer
+# (Grid.Objects[cell, Pickupables]) and walks that cell's item list (objectLayerListItem); every
+# item tagged Garbage (what the Sweep tool's Clearable.MarkForClear adds) is taken and stored in
+# the vault. Reported: in ours the vault stopped collecting swept debris. Not reproduced: the
+# vault takes the same items in both players, after a save and load, and with every tweak on
+# (E2E_GAME_TWEAKS=all) as with `exact`.
+#
+# The vault's PLib (4.8, 2022) patches EquipmentTemplates.CreateEquipmentDef by name, which U60
+# overloads: alone, it logs an AmbiguousMatchException at load, which opens the game's error
+# dialog at the main menu (these runs exit there), in the original as in ours. A player's PLib
+# mods of today make the newest PLib do that work, so Airlock Door (2094698134, PLib 4.26, a
+# PLib building too) is installed beside it.
+#
+# Setup, in the corridor west of early-base's pod (floor at y 205): a TeleVault with its lower
+# left at (108, 206), its power input at its origin (109, 206), fed by a dev generator at
+# (107, 206) through three heavy-watt wires. The wires' connections are set on their
+# visualizers (KAnimGraphTileVisualizer.UpdateConnections), which the save keeps.
+# The spec marks the debris on both sides of the pod with the Sweep tool, then saves, loads the
+# save and runs: the scan of the 240x380 asteroid takes about 152 game seconds. Most of the
+# marked items are then in the vault.
+from: early-base
+mods: [2739856987, 2094698134]
+setup:
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"TeleVault\")", method: Build, args: [{"$": "Grid.XYToCell(109, 206)"}, Neutral, null, {"$": "Assets.GetBuildingDef(\"TeleVault\").DefaultElements()"}, 293.15]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"DevGenerator\")", method: Build, args: [{"$": "Grid.XYToCell(107, 206)"}, Neutral, null, [Steel], 293.15]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"HighWattageWire\")", method: Build, args: [{"$": "Grid.XYToCell(107, 206)"}, Neutral, null, [Steel], 293.15]}}
+  - driver: {setup.call: {target: "last:KAnimGraphTileVisualizer", method: UpdateConnections, args: ["Right"]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"HighWattageWire\")", method: Build, args: [{"$": "Grid.XYToCell(108, 206)"}, Neutral, null, [Steel], 293.15]}}
+  - driver: {setup.call: {target: "last:KAnimGraphTileVisualizer", method: UpdateConnections, args: ["Left, Right"]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"HighWattageWire\")", method: Build, args: [{"$": "Grid.XYToCell(109, 206)"}, Neutral, null, [Steel], 293.15]}}
+  - driver: {setup.call: {target: "last:KAnimGraphTileVisualizer", method: UpdateConnections, args: ["Left"]}}
+  - driver: {setup.call: {target: "Game.Instance.electricalConduitSystem", method: ForceRebuildNetworks}}
+steps:
+  - expect: {buildings: {TeleVault: 1}}
+  - run: {seconds: 3}
+  - expect_state:
+      "all:TeleVault.TeleVault::[0].GetComponent<EnergyConsumer>.IsPowered": true
+      "all:TeleVault.TeleVault::[0].GetComponent<Operational>.IsOperational": true
+      "all:TeleVault.TeleVault::[0].GetComponent<Storage>.items.Count": 0
+      "count:all:Clearable::[*] if .isMarkedForClear == true": 0
+  - tool: {toolbar: Sweep}
+  - driver: {camera.set: {cell: [120, 208], ortho: 14}}
+  - drag: {from: [102, 206], to: [136, 209]}
+  - expect_state:
+      "count:all:Clearable::[*] if .isMarkedForClear == true": [">= 10", {save_as: marked}]
+  # Saved and loaded again, as a player's colony comes back with its marks and its vault.
+  - save: televault-marked
+  - load: televault-marked
+  - expect_state:
+      "count:all:Clearable::[*] if .isMarkedForClear == true": "== marked"
+      "all:TeleVault.TeleVault::[0].GetComponent<Storage>.items.Count": 0
+  - run: {seconds: 3}
+  - expect_state:
+      "all:TeleVault.TeleVault::[0].GetComponent<EnergyConsumer>.IsPowered": true
+      "all:TeleVault.TeleVault::[0].GetComponent<Operational>.IsOperational": true
+  - run: {seconds: 200}
+  # The original took 20 of the 28 marked items in this time (27 in one run; 9 or 10 stacks,
+  # 12.9 t).
+  - expect_state:
+      "count:all:Clearable::[*] if .isMarkedForClear == true": "<= 0.5 * marked"
+      "all:TeleVault.TeleVault::[0].GetComponent<Storage>.items.Count": ">= 3"
+      "all:TeleVault.TeleVault::[0].GetComponent<Storage>.MassStored()": ">= 1000"
