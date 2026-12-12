@@ -530,8 +530,8 @@ Every refusal the sandbox sees is told twice:
   `KIND` is `network`, `browser`, `folder`, `file`, `registry`, `process`, `com` or `steam`;
   `TARGET` the host, path, key, command line or class; `WHO` the mod whose code is first on the stack (its
   title and Workshop ID from its folder under `mods`), or the mod whose DLL made the call (its
-  title, then the DLL's name), "the game or Moono (no mod's code on the stack)", or "unknown (no
-  managed caller)" when the refusal came from native code. Under it, the stack from the mod's
+  title, then the DLL's name), "Game or Moono" when no mod's code is on the stack, or "Unknown
+  caller" when the refusal came from native code. Under it, the stack from the mod's
   first frame (8 frames), or the DLL and the call's offset in it, and on each kind's first line
   the block log's path.
   The log's path hiding applies, as to every line. At start, one line names the block log and

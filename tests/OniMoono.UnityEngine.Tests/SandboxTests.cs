@@ -759,8 +759,8 @@ namespace OniMoono.Tests
             Assert.Equal(("123456", "EvilMod", "123456"), (mod, assembly, workshop));
             Assert.StartsWith("at EvilMod.Patches.Postfix", trace[0]);
             Assert.Equal(2, trace.Count);
-            Assert.StartsWith("the game or Moono", SandboxBlocks.Attribute(frames.Take(2).ToList(), mods, own).Who);
-            Assert.StartsWith("unknown", SandboxBlocks.Attribute(null, mods, own).Who);
+            Assert.Equal("Game or Moono", SandboxBlocks.Attribute(frames.Take(2).ToList(), mods, own).Who);
+            Assert.Equal("Unknown caller", SandboxBlocks.Attribute(null, mods, own).Who);
             // A mod loaded from bytes (no file): its assembly's name.
             Assert.Equal("Loaded (Loaded)", SandboxBlocks.Attribute([new("Loaded.X.Y", "Loaded", null)], mods, own).Who);
         }

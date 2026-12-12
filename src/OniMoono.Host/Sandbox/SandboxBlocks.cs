@@ -282,15 +282,15 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        /// Who the frames name: "MOD (Workshop ID, ASSEMBLY)", "the game or Moono (no mod's code
-        /// on the stack)", or without managed frames "unknown (no managed caller)"; and the frames
-        /// to show, from the mod's first.
+        /// Who the frames name: "MOD (Workshop ID, ASSEMBLY)", "Game or Moono" (no mod's code on the
+        /// stack), or without managed frames "Unknown caller"; and the frames to show, from the
+        /// mod's first.
         internal static (string Who, string? Mod, string? Assembly, string? WorkshopId, IReadOnlyList<string> Trace) Attribute(IReadOnlyList<BlockFrame>? frames, string? modsFolder, IReadOnlyList<string> ownFolders)
         {
-            if (frames == null || frames.Count == 0) return ("unknown (no managed caller)", null, null, null, []);
+            if (frames == null || frames.Count == 0) return ("Unknown caller", null, null, null, []);
             int first = FirstModFrame(frames, modsFolder, ownFolders);
             var shown = frames.Skip(Math.Max(0, first)).Take(Frames).Select(f => $"at {f.Method} ({f.Assembly})").ToList();
-            if (first < 0) return ("the game or Moono (no mod's code on the stack)", null, null, null, shown);
+            if (first < 0) return ("Game or Moono", null, null, null, shown);
             var frame = frames[first];
             var (name, workshop) = frame.Location != null ? ModOf(frame.Location, modsFolder) : (frame.Assembly, null);
             return ($"{name} ({(workshop != null ? "Workshop " + workshop + ", " : "")}{frame.Assembly})", name, frame.Assembly, workshop, shown);
