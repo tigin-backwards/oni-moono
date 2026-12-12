@@ -27,7 +27,10 @@ What our runs recorded:
   `scripts/e2e.py --record`: a record's verdict and note decide the Played column, ahead of the
   hand-written status sets below, which stay for mods no spec has played yet;
 - then those played on U60, tests/e2e/results-u60/*.json (or ONI_RESULTS_U60_DIR): a mod's U60
-  record wins over its main one, and its note starts "on U60:".
+  record wins over its main one, and its note starts "on U60:";
+- a record's sandbox lane (`scripts/e2e.py --sandbox LEVEL`, its `sandbox` key): a mod that fails
+  only there gets "In the sandbox (LEVEL): ..." in its Played note (SANDBOX_NOTES says why), and
+  the introduction counts the mods played in the sandbox.
 
 On a branch that builds against U60 (ci/game-refs.json's default build), the mods of `broken_u60`
 (broken by members U60 removed; their records are U59's) get that note in place of their U59 one."""
@@ -168,6 +171,34 @@ ON_U60 = builds_for_u60()
 results = read_results(RESULTS)
 for mid, record in read_results(RESULTS_U60).items():
     results[mid] = dict(record, u60=True)
+
+
+def sandbox_played(*folders):
+    """The mods whose records have a sandbox lane verdict, as {mod id: the record's `sandbox`};
+    a U60 record wins, as above."""
+    found = {}
+    for folder in folders:
+        for path in sorted(glob.glob(os.path.join(folder, '*.json'))):
+            with open(path, encoding='utf-8') as f:
+                record = json.load(f)
+            lane = record.get('sandbox') or {}
+            if lane.get('verdict') not in ('played', 'warning', 'failed'):
+                continue
+            named = os.path.basename(record.get('spec', '')).split('-')[0]
+            found[named] = lane
+    return found
+
+
+SANDBOXED = sandbox_played(RESULTS, RESULTS_U60)
+# Why a mod that works in ours fails in the sandbox (its record's sandbox verdict is failed).
+SANDBOX_NOTES = {}
+
+
+def sandbox_note(mid):
+    lane = SANDBOXED.get(mid)
+    if not lane or lane['verdict'] != 'failed':
+        return ''
+    return f'. In the sandbox ({lane.get("level") or "standard"}): {SANDBOX_NOTES.get(mid, "fails")}'
 
 
 def ids(pattern):
@@ -798,6 +829,7 @@ def with_record(mid, flags):
     if mid not in results or mid in structural:
         return loads, colony, play, note
     play, note = record_status(results[mid], FINDINGS)
+    note += sandbox_note(mid)
     return (Y, Y, play, note) if play != N else (loads, colony, play, note)
 
 
@@ -846,6 +878,9 @@ Workshop mods tried in this player, ranked by subscribers in
 - **Mods added to the catalog since:** by their rank on build 766087, tried on that build.
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`).{U60_NOTES}
+- **In the sandbox:** {len(SANDBOXED)} mods that onimaxxing's analysis flags as writing files, using the
+  network or starting programs were also played in Moono's sandbox, at its standard level. A mod
+  that breaks only there says so in its Played note.
 
 Worldgen mods are checked for working content, not identical layouts.
 
