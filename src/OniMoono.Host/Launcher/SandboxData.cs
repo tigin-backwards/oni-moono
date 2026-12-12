@@ -87,6 +87,29 @@ namespace OniMoono.Host.Launcher
             return windows ? (parent.Length == 2 && parent[1] == ':' ? parent + "\\" : parent) : parent.Length == 0 ? "/" : parent;
         }
 
+        /// How much of the player's files a folder gives mods, for a warning (never a refusal):
+        /// a whole drive (`D:\`) or everything (`/`), the user's folder or one holding it, or one
+        /// of the broad folders (Documents, Desktop, Downloads, AppData...) or one holding it.
+        public enum Breadth { Narrow, Everything, Drive, Home, Broad }
+
+        /// The folder's breadth and what it names (the drive, the broad folder's name).
+        public static (Breadth Breadth, string Name) HowBroad(string path, bool windows, string home, IEnumerable<string> broad)
+        {
+            var how = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            char sep = windows ? '\\' : '/';
+            var p = WithoutEndSeparator(windows ? path.Replace('/', '\\') : path, windows);
+            if (windows ? p.Length == 3 && p[1] == ':' : p == "/") return windows ? (Breadth.Drive, p[..2].ToUpperInvariant()) : (Breadth.Everything, p);
+            bool Holds(string other)
+            {
+                var o = WithoutEndSeparator(other, windows);
+                return string.Equals(o, p, how) || o.StartsWith(p.EndsWith(sep) ? p : p + sep, how);
+            }
+            if (home.Length > 0 && Holds(home)) return (Breadth.Home, "");
+            foreach (var folder in broad)
+                if (folder.Length > 0 && Holds(folder)) return (Breadth.Broad, folder[(WithoutEndSeparator(folder, windows).LastIndexOf(sep) + 1)..]);
+            return (Breadth.Narrow, "");
+        }
+
         /// The policy's folder that shares `path` (the same folder or one above it), or null.
         public static PolicyFolder? Sharing(IEnumerable<PolicyFolder> folders, string path, bool windows)
         {

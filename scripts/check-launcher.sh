@@ -113,7 +113,7 @@ check "every page drawn (dark)" pages
 run ONI_LAUNCHER_CAPTURE="$out/pages-light" ONI_LAUNCHER_THEME=light
 check "every page drawn (light)" pages_light
 run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;click:allow:1;\
-click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
+click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;click:folder;type:/;wait:3;has:sel:sandbox-folder-typed-warning;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
 settings="$gs/oni-moono/settings.json"
 check "a switch writes settings.json" grep -q '"fast-jobs": false' "$settings"
 check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher": true' "$settings"
@@ -123,6 +123,8 @@ check "Allow adds a refused website" grep -q '"updates.example.net"' "$sb/policy
 check "Allow adds a refused file's folder, to read" access "$home/docs" read
 check "a typed folder is switched to read and write" access "$home/shared" read-write
 check "a folder holding a program says so" grep -q "has sel:folder-program:$home/shared: yes" "$gs/oni-moono/launcher.log"
+check "a typed broad folder is warned of" grep -q "has sel:sandbox-folder-typed-warning: yes" "$gs/oni-moono/launcher.log"
+rm -rf "$home/docs"
 check "a check box turns a mod off for the DLC shown" base_off "$gs/mods/mods.json"
 log="$gs/oni-moono/launcher.log"
 check "the launcher's log" grep -q "launcher: Quit" "$log"
@@ -138,7 +140,7 @@ done
 run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;\
 tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
 tabto:nav:play;arrowto:nav:sandbox;key:enter;wait:3;tabto:level:Off;key:right;key:right;focus:level:Standard;key:enter;wait:3;\
-tabto:folder;type:$home/kb;key:enter;wait:3;tabto:access:$home/docs/0;key:right;key:space;wait:3;tabto:remove-folder:$home/kb;key:enter;wait:3;\
+has:sel:folder-missing:$home/docs;tabto:folder;type:$home/kb;key:enter;wait:3;tabto:access:$home/docs/0;key:right;key:space;wait:3;tabto:remove-folder:$home/kb;key:enter;wait:3;\
 tabto:nav:play;arrowto:nav:group:SIMULATION;key:enter;wait:3;tabto:switch:fast-jobs;key:space;wait:3;capture:$out/keyboard.png;quit"
 for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off folder "access:$home/docs/0" "remove-folder:$home/kb" switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
     check "the keyboard reaches $target" grep -qE "(tabto|arrowto) $target: reached" "$log"
@@ -148,6 +150,7 @@ check "the arrows move along the level cards" grep -q "focus level:Standard: yes
 check "Enter opens What's new, Escape closes it" grep -q "has close-notes: no" "$log"
 check "Space turns a mod back on" python3 -c 'import json, sys; m = json.load(open(sys.argv[1]))["mods"][0]; sys.exit(0 if len(m["enabledForDlc"]) == 2 else 1)' "$gs/mods/mods.json"
 check "Enter chooses a level" grep -q '"level": "standard"' "$sb/policy.json"
+check "a folder no longer there says so" grep -q "has sel:folder-missing:$home/docs: yes" "$log"
 check "Enter adds a typed folder" grep -q "launcher: allowed folder $home/kb (read)" "$log"
 check "the arrows and Space switch a folder's access" access "$home/docs" read-write
 check "Enter on Remove removes a folder" access "$home/kb" none

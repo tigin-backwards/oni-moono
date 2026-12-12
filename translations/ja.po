@@ -2070,6 +2070,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
 msgid "Holds a program, so mods can only read it"
 msgstr "プログラムが入っているため、Mod は読み取りのみできます"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_DRIVE"
+msgid "This gives mods your whole {0} drive."
+msgstr "Mod に {0} ドライブ全体を渡すことになります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_EVERYTHING"
+msgid "This gives mods all your files."
+msgstr "Mod にすべてのファイルを渡すことになります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_HOME"
+msgid "This gives mods your whole user folder."
+msgstr "Mod にユーザーフォルダー全体を渡すことになります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_BROAD"
+msgid "This gives mods everything in {0}."
+msgstr "Mod に {0} の中身すべてを渡すことになります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_MISSING"
+msgid "This folder no longer exists."
+msgstr "このフォルダーはもう存在しません。"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
 msgid "Type a folder's path."
 msgstr "フォルダーのパスを入力してください。"

@@ -2069,6 +2069,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
 msgid "Holds a program, so mods can only read it"
 msgstr "Có chứa chương trình nên mod chỉ đọc được"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_DRIVE"
+msgid "This gives mods your whole {0} drive."
+msgstr "Việc này cho mod toàn bộ ổ {0} của bạn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_EVERYTHING"
+msgid "This gives mods all your files."
+msgstr "Việc này cho mod tất cả file của bạn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_HOME"
+msgid "This gives mods your whole user folder."
+msgstr "Việc này cho mod toàn bộ thư mục người dùng của bạn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_BROAD"
+msgid "This gives mods everything in {0}."
+msgstr "Việc này cho mod mọi thứ trong {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_MISSING"
+msgid "This folder no longer exists."
+msgstr "Thư mục này không còn tồn tại."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
 msgid "Type a folder's path."
 msgstr "Nhập đường dẫn thư mục."

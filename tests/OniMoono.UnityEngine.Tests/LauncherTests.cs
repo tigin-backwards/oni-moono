@@ -121,6 +121,26 @@ namespace OniMoono.Tests
             Assert.Null(SandboxData.FolderOf(R("network", "/home/me"), false, NoFolder));
         }
 
+        [Theory]
+        [InlineData(@"D:\", true, "Drive", "D:")]
+        [InlineData(@"d:", true, "Narrow", "")]
+        [InlineData(@"C:\Users\p", true, "Home", "")]
+        [InlineData(@"C:\Users", true, "Home", "")]
+        [InlineData(@"C:\Users\p\AppData\", true, "Broad", "AppData")]
+        [InlineData(@"c:\users\p\documents", true, "Broad", "Documents")]
+        [InlineData(@"C:\Users\p\Documents\Mods", true, "Narrow", "")]
+        [InlineData("/", false, "Everything", "/")]
+        [InlineData("/home", false, "Home", "")]
+        [InlineData("/home/p/Downloads", false, "Broad", "Downloads")]
+        [InlineData("/home/p/Music", false, "Narrow", "")]
+        public void ABroadFolderIsNamedForItsWarning(string path, bool windows, string breadth, string name)
+        {
+            var (home, broad) = windows
+                ? (@"C:\Users\p", new[] { @"C:\Users\p\Documents", @"C:\Users\p\AppData", @"C:\Users\p\AppData\Local" })
+                : ("/home/p", new[] { "/home/p/Documents", "/home/p/Downloads" });
+            Assert.Equal((Enum.Parse<SandboxData.Breadth>(breadth), name), SandboxData.HowBroad(path, windows, home, broad));
+        }
+
         [Fact]
         public void AFolderIsSharedByItselfOrOneAboveIt()
         {

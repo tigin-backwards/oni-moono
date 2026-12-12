@@ -2070,6 +2070,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
 msgid "Holds a program, so mods can only read it"
 msgstr "其中有程序，因此模组只能读取"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_DRIVE"
+msgid "This gives mods your whole {0} drive."
+msgstr "这会让模组访问你的整个 {0} 盘。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_EVERYTHING"
+msgid "This gives mods all your files."
+msgstr "这会让模组访问你的所有文件。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_HOME"
+msgid "This gives mods your whole user folder."
+msgstr "这会让模组访问你的整个用户文件夹。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_BROAD"
+msgid "This gives mods everything in {0}."
+msgstr "这会让模组访问 {0} 中的所有内容。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_MISSING"
+msgid "This folder no longer exists."
+msgstr "此文件夹已不存在。"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
 msgid "Type a folder's path."
 msgstr "输入文件夹路径。"

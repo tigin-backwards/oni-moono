@@ -2070,6 +2070,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
 msgid "Holds a program, so mods can only read it"
 msgstr "В папке есть программа, поэтому моды могут только читать её"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_DRIVE"
+msgid "This gives mods your whole {0} drive."
+msgstr "Так моды получат весь диск {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_EVERYTHING"
+msgid "This gives mods all your files."
+msgstr "Так моды получат все ваши файлы."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_HOME"
+msgid "This gives mods your whole user folder."
+msgstr "Так моды получат всю вашу папку пользователя."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_BROAD"
+msgid "This gives mods everything in {0}."
+msgstr "Так моды получат всё в {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_MISSING"
+msgid "This folder no longer exists."
+msgstr "Этой папки больше нет."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
 msgid "Type a folder's path."
 msgstr "Введите путь к папке."

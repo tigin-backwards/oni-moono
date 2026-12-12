@@ -2980,6 +2980,31 @@ msgctxt "STRINGS.MOONO.LAUNCHER.HOLDS_PROGRAM"
 msgid "Holds a program, so mods can only read it"
 msgstr ""
 
+#. Under an allowed folder that is a whole drive; {0}: the drive, such as D:
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_DRIVE"
+msgid "This gives mods your whole {0} drive."
+msgstr ""
+
+#. Under an allowed folder that is the whole system (/)
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_EVERYTHING"
+msgid "This gives mods all your files."
+msgstr ""
+
+#. Under an allowed folder that is the user's folder (or holds it)
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_HOME"
+msgid "This gives mods your whole user folder."
+msgstr ""
+
+#. Under an allowed folder that is a broad folder (or holds it); {0}: its name, such as Documents or AppData
+msgctxt "STRINGS.MOONO.LAUNCHER.WARN_BROAD"
+msgid "This gives mods everything in {0}."
+msgstr ""
+
+#. Under an allowed folder that was moved or deleted
+msgctxt "STRINGS.MOONO.LAUNCHER.FOLDER_MISSING"
+msgid "This folder no longer exists."
+msgstr ""
+
 #. Under the folder field when the folder picker can't open
 msgctxt "STRINGS.MOONO.LAUNCHER.TYPE_A_FOLDER"
 msgid "Type a folder's path."

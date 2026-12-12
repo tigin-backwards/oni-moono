@@ -38,7 +38,10 @@ the game's build.
   Add takes a typed full path, or with none typed opens the system's folder picker
   (`SDL_ShowOpenFolderDialog`); a new folder is shared to read. A folder set to Read and write
   that holds a program says so: the sandbox shares it to read (the same check, run in the
-  background). Each change is written to `policy.json` at once and applies from the next start.
+  background). A broad folder gets a warning on its row, and under the field while it is typed:
+  a whole drive ("This gives mods your whole D: drive."), the user's folder or one holding it,
+  Documents, Desktop, Downloads or the application data folders (AppData; `~/.config`,
+  `~/.local`; `~/Library`). A folder that no longer exists says so. Neither is refused. Each change is written to `policy.json` at once and applies from the next start.
 - **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
@@ -565,7 +568,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - `scripts/check-launcher.sh` (a linux-player job): every page drawn, then a script of clicks
   whose writes it checks (a tweak's switch, the sandbox's level, a typed and an allowed website,
   an allowed file's folder, a typed folder switched to Read and write and its program note, a
-  mod's check box), then the keyboard alone: every page from the sidebar, a control on each
+  typed broad folder's warning, a folder no longer there, a mod's check box), then the keyboard alone: every page from the sidebar, a control on each
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
   Escape closing it, a folder added by Enter, its access switched by the arrows and Space, and
   removed by Enter; then the Load picker's search, opening a colony and loading a save, by the

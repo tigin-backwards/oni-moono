@@ -269,6 +269,8 @@ namespace OniMoono.Host.Launcher
             }
             y += 44;
             if (folderProblem != null) y += ui.SelectableText("sel:sandbox-folder-problem", folderProblem, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
+            // A broad folder typed: said before it is added, as on its row after.
+            else if (TypedWarning() is { } hint) y += ui.SelectableText("sel:sandbox-folder-typed-warning", hint, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 8;
             var folders = m.Policy.Folders.ToList();
             if (folders.Count == 0) return y + 4 + ui.SelectableText("sel:sandbox-folders-empty", L("NONE_YET"), b.X, y + 4, Face.Regular, 14, t.Muted).H;
             string[] access = [L("READ"), L("READ_WRITE")];
@@ -290,6 +292,10 @@ namespace OniMoono.Host.Launcher
                 if (ui.Button("remove-folder:" + folder.Path, new Box(b.Right - removeW, y, removeW, 30), L("REMOVE"), Ui.ButtonKind.Quiet, size: 13) && m.RemoveFolder(folder.Path) is { } removeProblem)
                     Say(L("COULDNT_SAVE", removeProblem));
                 y += 36;
+                if (!FolderExists(folder.Path))
+                    y += ui.SelectableText("sel:folder-missing:" + folder.Path, L("FOLDER_MISSING"), b.X, y, Face.Regular, 13, t.Amber, b.W).H + 6;
+                if (Warning(folder.Path) is { } warning)
+                    y += ui.SelectableText("sel:folder-warning:" + folder.Path, warning, b.X, y, Face.Regular, 13, t.Amber, b.W).H + 6;
                 // Read and write on a folder that holds a program: the sandbox shares it to read.
                 if (index == 1 && ProgramIn(folder.Path) != null)
                     y += ui.SelectableText("sel:folder-program:" + folder.Path, L("HOLDS_PROGRAM"), b.X, y, Face.Regular, 13, t.Amber, b.W).H + 6;
@@ -316,6 +322,36 @@ namespace OniMoono.Host.Launcher
                 else hi = mid - 1;
             }
             return fitEnds[key] = "…" + path[^lo..];
+        }
+
+        readonly Dictionary<string, string?> warnings = new();
+        (string Typed, string? Warning) typedWarning = ("", null);
+
+        string? Warning(string path)
+        {
+            if (!warnings.TryGetValue(path, out var w)) warnings[path] = w = LauncherModel.BreadthWarning(path);
+            return w;
+        }
+
+        /// The typed folder's warning, when it is a full path (checked as typed: no disk).
+        string? TypedWarning()
+        {
+            if (typedWarning.Typed != folderTyped)
+            {
+                var path = SandboxData.FolderEntry(folderTyped, OperatingSystem.IsWindows(), _ => true, out _);
+                typedWarning = (folderTyped, path != null ? LauncherModel.BreadthWarning(path) : null);
+            }
+            return typedWarning.Warning;
+        }
+
+        /// Whether an allowed folder exists, asked again every 2 s at most.
+        readonly Dictionary<string, (bool Exists, long At)> folderExists = new();
+
+        bool FolderExists(string path)
+        {
+            long now = Environment.TickCount64;
+            if (!folderExists.TryGetValue(path, out var e) || now - e.At > 2000) folderExists[path] = e = (System.IO.Directory.Exists(path), now);
+            return e.Exists;
         }
 
         /// The program a folder shared to write holds (null: none, or not checked yet: the check

@@ -177,6 +177,41 @@ namespace OniMoono.Host.Launcher
         /// Whether a policy folder shares `folder` now.
         public bool Shares(string folder) => SandboxData.Sharing(Policy.Folders, folder, OperatingSystem.IsWindows()) != null;
 
+        /// The broad folders a warning names (SandboxData.HowBroad): the user's Documents,
+        /// Desktop, Downloads and application data on this system.
+        public static readonly string[] BroadFolders = MakeBroadFolders();
+
+        static string[] MakeBroadFolders()
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (home.Length == 0) return [];
+            var list = new List<string>
+            {
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+                Path.Combine(home, "Downloads"),
+            };
+            if (OperatingSystem.IsWindows())
+                list.AddRange([Path.Combine(home, "AppData"), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)]);
+            else if (OperatingSystem.IsMacOS()) list.AddRange([Path.Combine(home, "Library")]);
+            else list.AddRange([Path.Combine(home, ".config"), Path.Combine(home, ".local")]);
+            return list.Where(f => f.Length > 0 && f != home).Distinct().ToArray();
+        }
+
+        /// What a folder gives mods, as a warning line, or null for a narrow one.
+        public static string? BreadthWarning(string path)
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var (breadth, name) = SandboxData.HowBroad(path, OperatingSystem.IsWindows(), home, BroadFolders);
+            return breadth switch
+            {
+                SandboxData.Breadth.Drive => LauncherText.T("WARN_DRIVE", name),
+                SandboxData.Breadth.Everything => LauncherText.T("WARN_EVERYTHING"),
+                SandboxData.Breadth.Home => LauncherText.T("WARN_HOME"),
+                SandboxData.Breadth.Broad => LauncherText.T("WARN_BROAD", name),
+                _ => null,
+            };
+        }
+
         /// The first program file in a folder, as the sandbox's check at start finds it (a folder
         /// shared to write that holds one is shared to read): slow on a big folder, so run off the
         /// window's thread.

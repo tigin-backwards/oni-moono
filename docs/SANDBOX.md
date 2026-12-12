@@ -451,9 +451,18 @@ works from the next start once it is added.
 - `openHosts`: the pages the game may open in the browser, as `hosts`.
 - `folders`: more folders for the sandbox, `read` or `read-write`. A folder that holds a program
   (an `.exe`, `.dll`, script or shortcut, in the first 20,000 files) is shared to read only, and
-  the log says so: a mod could otherwise plant a program the player runs later. The launcher's
-  Sandbox section adds (by the system's folder picker or a typed path), switches and removes
-  them, and says so on a folder set to read and write that holds a program.
+  the log says so: a mod could otherwise plant a program the player runs later. Moono's own
+  folders are never written, whatever the file says: `%LOCALAPPDATA%\oni-moono` (this file, the
+  block log, the grant ledger, the versioned installs) and Moono's player folder. A folder set to
+  `read-write` that holds one (`%LOCALAPPDATA%`, the user's folder, `C:\`), is one, or is inside
+  one is shared to read only, and the log says so (`sandbox: refused: FOLDER: not shared for
+  writing, it holds Moono's folder ...`): the sandbox's grants are allow entries only, so no folder
+  below a shared one can be left out. On Linux the same (Landlock only allows); on macOS a folder
+  holding one is still written but for Moono's folders, which the profile's deny rules keep
+  ([SANDBOX-MACOS.md](SANDBOX-MACOS.md)). The launcher's Sandbox section adds (by the system's
+  folder picker or a typed path), switches and removes them, and says so on a folder set to read
+  and write that holds a program, on one that no longer exists, and on a broad one (a whole
+  drive, the user's folder, Documents, Desktop, Downloads, AppData): a warning, never a refusal.
 - `steamUnknown`: `refuse` (the default) or `forward`: what the Steam broker does with the Steam
   calls its table doesn't list (see [Steam](#steam)).
 - `steamPublicLobbies`: `false` (the default) makes a public Steam lobby a mod creates
