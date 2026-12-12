@@ -2154,6 +2154,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
 msgid "Other versions…"
 msgstr "其他版本…"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "版本"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS_TITLE"
+msgid "Moono versions"
+msgstr "Moono 版本"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_VERSION"
+msgid "Use this version"
+msgstr "使用此版本"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BACK_TO_LATEST"
+msgid "Back to latest"
+msgstr "回到最新版"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_READY"
+msgid "Moono {0} starts when you press Play."
+msgstr "点击“开始游戏”时启动 Moono {0}。"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED"
 msgid "installed"
 msgstr "已安装"
@@ -2297,10 +2317,6 @@ msgstr "复制下载链接"
 msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"
 msgstr "已复制下载链接"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
-msgid "Versions"
-msgstr "版本列表"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
 msgid "Installed {0}"

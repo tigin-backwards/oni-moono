@@ -75,6 +75,8 @@
     <Compile Include="../OniMoono.GameTweaks/MoonoItemMarker.cs" Link="Install/MoonoItemMarker.cs" />
     <!-- fast-anim-batches' loop: the tweaks call this copy, whose runs are reused thread-pool work items. -->
     <Compile Include="../OniMoono.GameTweaks/WorkerLoop.cs" Link="GameTweaks/WorkerLoop.cs" />
+    <!-- The updater's sizes, as the game's dialog writes them, for the launcher's Versions. -->
+    <Compile Include="../OniMoono.GameTweaks/DownloadSize.cs" Link="GameTweaks/DownloadSize.cs" />
     <!-- The Workshop loader mod's strings, in moono.pot with the Moono Tweaks screen's (TweakStrings). -->
     <Compile Include="../MoonoLoader/LoaderStrings.cs" Link="GameTweaks/LoaderStrings.cs" />
   </ItemGroup>

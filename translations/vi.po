@@ -2153,6 +2153,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
 msgid "Other versions…"
 msgstr "Phiên bản khác…"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "Phiên bản"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS_TITLE"
+msgid "Moono versions"
+msgstr "Các phiên bản Moono"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_VERSION"
+msgid "Use this version"
+msgstr "Dùng phiên bản này"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BACK_TO_LATEST"
+msgid "Back to latest"
+msgstr "Về bản mới nhất"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_READY"
+msgid "Moono {0} starts when you press Play."
+msgstr "Moono {0} sẽ chạy khi bạn bấm Chơi."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED"
 msgid "installed"
 msgstr "đã cài"
@@ -2296,10 +2316,6 @@ msgstr "Sao chép liên kết tải"
 msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"
 msgstr "Đã sao chép liên kết tải"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
-msgid "Versions"
-msgstr "Các phiên bản"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
 msgid "Installed {0}"

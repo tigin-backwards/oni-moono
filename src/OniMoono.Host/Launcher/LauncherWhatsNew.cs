@@ -91,14 +91,14 @@ namespace OniMoono.Host.Launcher
                 g.PopClip();
             }
             g.Fill(new Box(d.X + 1, footer, d.W - 2, 1), t.Border);
-            if (Install.VersionedStart.GitHub != null && ui.Button("other-versions", new Box(x, footer + 14, ui.Width(L("OTHER_VERSIONS"), 150), 36), L("OTHER_VERSIONS")))
+            if (VersionsAvailable && ui.Button("other-versions", new Box(x, footer + 14, ui.Width(L("OTHER_VERSIONS"), 150), 36), L("OTHER_VERSIONS")))
                 OtherVersions();
             float closeW = ui.Width(L("CLOSE"), 90);
             if (ui.Button("close-notes", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) whatsNew = false;
         }
 
-        /// Other versions… on a GitHub install: the versions page on GitHub for now.
-        void OtherVersions() => Sdl.Open("https://github.com/tigin-backwards/oni-moono/releases");
+        /// Other versions…: the launcher's Versions (LauncherVersions).
+        void OtherVersions() => OpenVersions();
 
         string When(MoonoRelease r)
         {

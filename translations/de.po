@@ -2154,6 +2154,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
 msgid "Other versions…"
 msgstr "Andere Versionen…"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
+msgid "Versions"
+msgstr "Versionen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS_TITLE"
+msgid "Moono versions"
+msgstr "Moono-Versionen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_VERSION"
+msgid "Use this version"
+msgstr "Diese Version verwenden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.BACK_TO_LATEST"
+msgid "Back to latest"
+msgstr "Zurück zur neuesten"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_READY"
+msgid "Moono {0} starts when you press Play."
+msgstr "Moono {0} startet, wenn du auf „Spielen“ klickst."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED"
 msgid "installed"
 msgstr "installiert"
@@ -2297,10 +2317,6 @@ msgstr "Download-Link kopieren"
 msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"
 msgstr "Download-Link kopiert"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
-msgid "Versions"
-msgstr "Versionen"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.INSTALLED_ON"
 msgid "Installed {0}"

@@ -33,6 +33,8 @@ namespace OniMoono.Host
         public static Func<Options, bool>? CrashesInstalled;
         /// Before the game's patches are made, once the run home's folders are in place.
         public static Action<Options>? GameStarting;
+        /// Before the launcher's window (Program.RunLauncher).
+        public static Action<Options>? LauncherStarting;
         /// The start of a frame, before the game's loop runs it, and its end.
         public static Action<int>? FrameStarting, FrameEnded;
         /// The sandboxed game, once its Steam stand-in is in: the log's writer.

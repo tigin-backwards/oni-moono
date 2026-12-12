@@ -2170,7 +2170,7 @@ msgctxt "STRINGS.MOONO.LAUNCHER.MOD_GONE"
 msgid "The mod is no longer in the game's mods list."
 msgstr ""
 
-#. A mod row's button
+#. A mod row's button; the versions dialog's button that installs the newest Moono
 msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE"
 msgid "Update"
 msgstr ""
@@ -2555,7 +2555,7 @@ msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"
 msgstr ""
 
-#. The mod panel's heading above the installed copy and the kept ones
+#. The mod panel's heading above the installed copy and the kept ones; the Play page's link beside What's new that opens Moono's versions
 msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS"
 msgid "Versions"
 msgstr ""
@@ -3080,9 +3080,29 @@ msgctxt "STRINGS.MOONO.LAUNCHER.NOTES_UNAVAILABLE"
 msgid "The release notes couldn't be loaded."
 msgstr ""
 
-#. What's new's button on a GitHub install: the versions page
+#. What's new's button on a GitHub install: opens Versions
 msgctxt "STRINGS.MOONO.LAUNCHER.OTHER_VERSIONS"
 msgid "Other versions…"
+msgstr ""
+
+#. The versions dialog's title
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSIONS_TITLE"
+msgid "Moono versions"
+msgstr ""
+
+#. The versions dialog's main button: switches to the chosen version, downloading it first when needed
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_VERSION"
+msgid "Use this version"
+msgstr ""
+
+#. The versions dialog's button: goes back to the newest version
+msgctxt "STRINGS.MOONO.LAUNCHER.BACK_TO_LATEST"
+msgid "Back to latest"
+msgstr ""
+
+#. The versions dialog once a version is installed or chosen; {0}: the version
+msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_READY"
+msgid "Moono {0} starts when you press Play."
 msgstr ""
 
 #. Beside a release's date: the version installed

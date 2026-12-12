@@ -29,9 +29,10 @@ namespace OniMoono.Host.Launcher
 
         /// The game after Play, when no sandbox runs it: this executable again with the same
         /// arguments, marked as the launcher's (LaunchedVariable), waited for. Its exit code.
-        public static int RunGame(string[] args, Action<string> log)
+        /// `program`: another to start so (the install's entry point after a version switch).
+        public static int RunGame(string[] args, Action<string> log, string? program = null)
         {
-            var exe = Environment.ProcessPath ?? throw new InvalidOperationException("no process path");
+            var exe = program ?? Environment.ProcessPath ?? throw new InvalidOperationException("no process path");
             var start = new ProcessStartInfo(exe) { UseShellExecute = false };
             foreach (var a in args) start.ArgumentList.Add(a);
             start.Environment[LauncherDecision.LaunchedVariable] = "1";

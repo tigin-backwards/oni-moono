@@ -115,7 +115,7 @@ namespace OniMoono.Host.Launcher
             ("COULDNT_CHANGE", "Couldn't change it: {0}", "A short message when a mod couldn't be turned on or off; {0}: why"),
             ("GAME_IS_RUNNING", "The game is running. Close it to turn mods on or off here.", "Why a mod couldn't be turned on or off"),
             ("MOD_GONE", "The mod is no longer in the game's mods list.", "Why a mod couldn't be turned on or off"),
-            ("UPDATE", "Update", "A mod row's button"),
+            ("UPDATE", "Update", "A mod row's button; the versions dialog's button that installs the newest Moono"),
             ("UPDATING", "Updating", "That button while the mod updates"),
             ("FROM_WORKSHOP", "Workshop", "Where a mod comes from, in its row's second line (the Steam Workshop)"),
             ("FROM_DEV", "Dev folder", "Where a mod comes from: the game's mods/Dev folder"),
@@ -194,7 +194,7 @@ namespace OniMoono.Host.Launcher
             ("RELEASE_PAGE", "Release page", "A link: the release's page on github.com"),
             ("COPY_LINK", "Copy download link", "A link: copies the file's github.com download link"),
             ("LINK_COPIED", "Download link copied", "A short message after Copy download link"),
-            ("VERSIONS", "Versions", "The mod panel's heading above the installed copy and the kept ones"),
+            ("VERSIONS", "Versions", "The mod panel's heading above the installed copy and the kept ones; the Play page's link beside What's new that opens Moono's versions"),
             ("INSTALLED_ON", "Installed {0}", "Under a version in Versions; {0}: the date"),
             ("ROLL_BACK", "Roll back", "A kept version's button, and the button of the question it asks"),
             ("ROLL_BACK_TO", "Roll back to {0}", "What a screen reader says for a kept version's Roll back; {0}: the version"),
@@ -305,7 +305,13 @@ namespace OniMoono.Host.Launcher
             ("ALL_RELEASES", "All releases on GitHub", "What's new's link: the releases page"),
             ("LOADING_NOTES", "Loading the release notes…", "What's new while the notes load"),
             ("NOTES_UNAVAILABLE", "The release notes couldn't be loaded.", "What's new when the notes couldn't be loaded"),
-            ("OTHER_VERSIONS", "Other versions…", "What's new's button on a GitHub install: the versions page"),
+            ("OTHER_VERSIONS", "Other versions…", "What's new's button on a GitHub install: opens Versions"),
+
+            // Versions (a GitHub install: the versions to switch to, and Update).
+            ("VERSIONS_TITLE", "Moono versions", "The versions dialog's title"),
+            ("USE_VERSION", "Use this version", "The versions dialog's main button: switches to the chosen version, downloading it first when needed"),
+            ("BACK_TO_LATEST", "Back to latest", "The versions dialog's button: goes back to the newest version"),
+            ("VERSION_READY", "Moono {0} starts when you press Play.", "The versions dialog once a version is installed or chosen; {0}: the version"),
             ("INSTALLED", "installed", "Beside a release's date: the version installed"),
 
             // Continue and Load.

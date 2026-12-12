@@ -239,6 +239,8 @@ namespace OniMoono.Host.Launcher
                 if (frames > 2) Mods.Tick();
                 if (autoplay && frames == 3) PressPlay();
             }
+            // A version download still running ends here (Versions).
+            EndVersions();
             // The game's start-up sync of its Workshop mods, done first (docs/LAUNCHER.md, "Mods").
             // (Then the copies being made and the sync's pass waited for: the game starts after them.)
             if (outcome == Outcome.Play && mods != null)
@@ -566,7 +568,7 @@ namespace OniMoono.Host.Launcher
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            bool dialog = whatsNew || lowerTo != null || loadPicker || rollBack != null;
+            bool dialog = whatsNew || versionsOpen || lowerTo != null || loadPicker || rollBack != null;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
@@ -592,6 +594,7 @@ namespace OniMoono.Host.Launcher
                 // Modal for screen readers too: the page is left out of the tree (Ui.Inert).
                 ui.Group("dialog", AxRole.Dialog, new Box(0, 0, width, height));
                 if (loadPicker) LoadDialog();
+                else if (versionsOpen) VersionsDialog();
                 else if (whatsNew) WhatsNewDialog();
                 else if (rollBack != null) RollBackDialog();
                 else LowerDialog();
@@ -789,6 +792,13 @@ namespace OniMoono.Host.Launcher
             {
                 whatsNew = true;
                 notes ??= LoadNotes();
+            }
+            // Versions, on an install the updater serves: Update, and a switch to another version.
+            if (VersionsAvailable)
+            {
+                var (ww, _) = g.Measure(L("WHATS_NEW"), Face.Regular, 13);
+                var (dotW, _) = ui.SelectableText("sel:play-versions-dot", " · ", x + lw + ww, ly, Face.Regular, 13, t.Muted);
+                if (ui.Link("versions", x + lw + ww + dotW, ly, L("VERSIONS"), 13, t.Text2)) OpenVersions();
             }
         }
 

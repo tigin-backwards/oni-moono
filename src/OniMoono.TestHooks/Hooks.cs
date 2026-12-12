@@ -43,19 +43,7 @@ namespace OniMoono.TestHooks
             {
                 if (OperatingSystem.IsMacOS()) TestPrefsProbeMac.Start(EngineLog.Engine);
                 if (options.AudioWav != null) AudioCapture.Install(options.AudioWav);
-                // ONI_TEST_GITHUB_INSTALL=ROOT: this player, run from wherever, counts as a GitHub
-                // install with ROOT as its root and ONI_UPDATE_TAG's version playing (the update
-                // and versions dialogs, and the updater writing into ROOT; tests/e2e/github-update.yaml).
-                if (env("ONI_TEST_GITHUB_INSTALL") is { Length: > 0 } githubRoot && SandboxChild.Current == null
-                    && OniMoono.Engine.Platform.GameLayout.Find(options.GameDir)?.DataDir is { } data
-                    && OniMoono.Host.Install.GameBuild.Read(System.IO.Path.Combine(data, "Managed")) is { } build
-                    && UpdateCheck.Version(UpdateCheck.CurrentTag() ?? "") is { } playing)
-                {
-                    var install = new OniMoono.Host.Install.VersionedInstall(githubRoot, OniMoono.Host.Install.VersionedInstall.ThisPlatform, EngineLog.Engine);
-                    OniMoono.Host.Install.VersionedStart.GitHub = new(install, build, playing);
-                    OniMoono.Host.Install.VersionedStart.GitHubVersion = playing;
-                    EngineLog.Engine($"test hooks: ONI_TEST_GITHUB_INSTALL: a GitHub install at {githubRoot}, {playing} playing, game build {build}");
-                }
+                GitHubInstall(options, EngineLog.Engine);
                 if (options.TestNativeCrash != null && options.TestNativeCrashFrame >= 0)
                 {
                     var (what, at) = (options.TestNativeCrash, options.TestNativeCrashFrame);
@@ -65,6 +53,7 @@ namespace OniMoono.TestHooks
                     };
                 }
             };
+            TestHookSeam.LauncherStarting = options => GitHubInstall(options, OniMoono.Host.Launch.LaunchStep.Log.Add);
             TestGitHubUpdate.Take();
             TestHookSeam.FrameEnded = frame =>
             {
@@ -125,6 +114,26 @@ namespace OniMoono.TestHooks
             // game's assemblies, so these are set by name).
             AppDomain.CurrentDomain.AssemblyLoad += (_, e) => GameTweaksLoaded(e.LoadedAssembly);
             foreach (var loaded in AppDomain.CurrentDomain.GetAssemblies()) GameTweaksLoaded(loaded);
+        }
+
+        /// ONI_TEST_GITHUB_INSTALL=ROOT: this player, run from wherever, counts as a GitHub install
+        /// with ROOT as its root and ONI_UPDATE_TAG's version playing (the update and versions
+        /// dialogs, the launcher's versions, and the updater writing into ROOT;
+        /// tests/e2e/github-update.yaml, scripts/check-launcher.sh). Set once: before the
+        /// launcher's window, else as the game starts.
+        static void GitHubInstall(Options options, Action<string> log)
+        {
+            if (OniMoono.Host.Install.VersionedStart.GitHub != null) return;
+            if (Environment.GetEnvironmentVariable("ONI_TEST_GITHUB_INSTALL") is { Length: > 0 } githubRoot && SandboxChild.Current == null
+                && OniMoono.Engine.Platform.GameLayout.Find(options.GameDir)?.DataDir is { } data
+                && OniMoono.Host.Install.GameBuild.Read(Path.Combine(data, "Managed")) is { } build
+                && UpdateCheck.Version(UpdateCheck.CurrentTag() ?? "") is { } playing)
+            {
+                var install = new OniMoono.Host.Install.VersionedInstall(githubRoot, OniMoono.Host.Install.VersionedInstall.ThisPlatform, log);
+                OniMoono.Host.Install.VersionedStart.GitHub = new(install, build, playing);
+                OniMoono.Host.Install.VersionedStart.GitHubVersion = playing;
+                log($"test hooks: ONI_TEST_GITHUB_INSTALL: a GitHub install at {githubRoot}, {playing} playing, game build {build}");
+            }
         }
 
         static string[] List(string? text) => (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries);

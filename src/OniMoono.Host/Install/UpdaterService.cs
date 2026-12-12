@@ -253,6 +253,20 @@ namespace OniMoono.Host.Install
             return version;
         }
 
+        /// The launcher's Play after a finished job (docs/LAUNCHER.md, "Versions"): state/current
+        /// names SwitchTo and the install's entry point is what Play starts, so the version
+        /// switched to plays from this start on, with no restart. Null when no job finished or
+        /// it leaves the running version playing.
+        public string? StartAfterLauncher()
+        {
+            if (SwitchTo is not { } version || (PlainDir == null && version == running)) return null;
+            install.WriteState("current", version);
+            return Entry.PathIn(install.Root);
+        }
+
+        /// The service this process made (ForThisProcess), if any: the launcher's Play asks it.
+        public static UpdaterService? Made => Shared;
+
         /// What a restart after a finished job does: state/current names SwitchTo, and
         /// state/switch asks the entry point to start it (the launcher then exits with
         /// SwitchExitCode). False when no job finished.

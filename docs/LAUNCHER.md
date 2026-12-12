@@ -22,7 +22,8 @@ the game's build.
   last played) and Load… (a colony picker), and cards only for
   what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
-  GitHub's releases list), with All releases on GitHub.
+  GitHub's releases list), with All releases on GitHub. On a GitHub install, Versions beside it
+  ([Versions](#versions)).
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
   (a Workshop mod's: the name onimaxxing's catalog gives for the mod or another of its uploader's,
   else the uploader's Steam name, kept in `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
@@ -397,6 +398,37 @@ the panel scroll on their own. When everything fits, they follow the list.
 The sources end with "Only use mods from authors you trust." and, while the sandbox is off, a
 line about it with a link to the Sandbox page.
 
+## Versions
+
+On an install that has the GitHub updater (a [GitHub install](INSTALL-MODES.md#github-install),
+or a release's player, which makes one on its first Update), the Play
+page's bottom line has **Versions** beside What's new, and What's new has **Other versions…**.
+Both open the game's versions dialog, here before the game: a version that crashes on start or
+never reaches the main menu can be switched from without the game.
+
+- **The same rows and rules as the game's dialog.** The launcher asks the same updater
+  (`GitHubUpdate.Versions`, `GitHubUpdate.Send`, `Install.UpdaterService`), so nothing is decided
+  twice. Each row is a version and its tags (latest, playing, installed, pinned); a release for
+  another game update is grayed and can't be used. Choosing a row shows its release notes.
+- **Use this version** switches to the chosen version, downloading it first when needed; it is
+  pinned unless it is the newest for the game. **Back to latest** unpins. **Update** (shown when
+  the update check found a newer release) unpins and installs the newest.
+- **Inline.** The job's progress shows above the buttons: the version, the step ("Downloading
+  1.2 MB of 7.6 MB") and a bar, with **Cancel**. A failure shows its reason and details there,
+  with **Retry** where trying again can help. The texts are the game dialog's, in the game's
+  language.
+- **No restart.** Once a job is done the dialog says "Moono 2026.12.20.01 starts when you press
+  Play", and Play starts it: `state\current` names it and the launcher starts the install's
+  entry point (`UpdaterService.StartAfterLauncher`, `Program.RunLauncher`) in place of the game
+  it would start, in the sandbox too at the policy's level. Play or Quit with a job running
+  cancels it.
+- **Keyboard and screen readers** as the Load picker: Tab reaches the rows, Up and Down move
+  along them, Enter chooses one, Escape closes the dialog (or cancels a running job). The rows
+  are a list's items named by the version and its tags, the chosen one selected, a grayed one
+  disabled; the bar is a progress indicator.
+- The launcher stays off by default. The game's versions dialog and `--use-version` work as
+  before.
+
 ## Keyboard, pointer and contrast
 
 - **Keyboard.** Tab and Shift+Tab move through everything in reading order: the sidebar, then the
@@ -579,13 +611,16 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   copy back); a mod title in rich text (the search and a copy see its visible text); Add mod's
   Install and details in sight under a 40-mod list scrolled to its end
   (`ONI_LAUNCHER_SAMPLE_GITHUB=N`: any GitHub link finds a sample manifest of N mods, no
-  network); then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
+  network); then Versions on a GitHub install (`ONI_TEST_GITHUB_INSTALL`, e2e's local release
+  server): the list, a switch by the pointer that Play then starts, a failed switch's reason by
+  the keyboard, Back to latest unpinning, Escape closing it; then the pages, Add mod and the Load picker in German, Japanese and Russian, chosen in
   `kplayerprefs.yaml` as the game writes it: no string untranslated, no button label cut.
   Each launcher run ends after 120 s (a FAIL naming its log), and each run's `launcher.log` is
   kept in `OUT/logs/`; the macOS workflow uploads them with the captures.
 - Screen readers: `scripts/check-launcher.sh` also reads and drives the window through AT-SPI
   on a private bus (`scripts/launcher-atspi.py`: the Play page, a mod's row and check box, the
-  site field's text and caret, a switch, the Load tree, each acted on through the API), and
+  site field's text and caret, a switch, Versions' list, the Load tree, each acted on through
+  the API), and
   starts once without any bus. `scripts/check-launcher-windows.sh` (a windows job, after
   `scripts/build-windows.sh debug`) does the same through UI Automation
   (`scripts/launcher-uia.ps1`), on the second monitor without the focus;
@@ -613,6 +648,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   details' batches and backoff), `ModSourcesTests` (both `LauncherMetadata.json` formats, the
   manifest with its trailing comma, links and mirrors, asset names, zip layouts and refused
   paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
+  `TweakTranslationTests.LauncherVersionsText` (Versions' progress, failures and rows),
+  `GitHubUpdaterTests.PlayAfterALauncherSwitchStartsTheEntryPoint`,
   `LauncherUiTests` (the pointer and look per state, the hit
   targets, the palette's contrast), `RichTextTests` (the tags as TextMeshPro reads them, cuts,
   the colors' contrast).

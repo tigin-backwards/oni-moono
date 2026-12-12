@@ -345,6 +345,51 @@ page:play;wait:5;click:load;wait:10;click:*Alpha Base;wait:20;capture:$out/lang-
     check "$lang: every button's label fits" bash -c '! grep "label doesn.t fit" "$1"' _ "$log"
 done
 rm -f "$gs/kplayerprefs.yaml"
+# Versions (docs/LAUNCHER.md, "Versions"), Linux: a GitHub install playing 2026.12.05.01
+# (ONI_TEST_GITHUB_INSTALL), the releases list from a fixture and the releases from e2e's local
+# server (scripts/e2e.py github_install, which has 2026.12.20.01 alone). By the pointer: the list,
+# a switch to 2026.12.20.01 (downloaded, the one Play starts), the inline progress's end. By the
+# keyboard: a version the server lacks fails inline with its reason and details (no Retry: it
+# can't help), Back to latest unpins.
+github_env=()
+if [ -z "$mac" ]; then
+    ghroot="$out/github-install"
+    mkdir -p "$ghroot/state"
+    python3 -I - "$root/scripts/e2e.py" "$out/github-server" > "$out/github-url" <<'PY' &
+import importlib.util, sys, time
+spec = importlib.util.spec_from_file_location('e2e', sys.argv[1]); e2e = importlib.util.module_from_spec(spec); spec.loader.exec_module(e2e)
+print(e2e.github_install({'latest': '2026.12.20.01'}, sys.argv[2])['ONI_TEST_GITHUB_URL'], flush=True)
+time.sleep(3600)
+PY
+    github_server=$!
+    trap 'kill $xvfb $github_server 2>/dev/null || true' EXIT
+    for _ in $(seq 50); do [ -s "$out/github-url" ] && break; sleep 0.1; done
+    github_env=(ONI_TEST_GITHUB_INSTALL="$ghroot" ONI_TEST_GITHUB_URL="$(cat "$out/github-url")"
+        ONI_UPDATE_RELEASES_URL="$root/tests/e2e/fixtures/github-releases.json" ONI_UPDATE_TAG=v2026.12.05.01)
+    : > "$log"
+    run ONI_LAUNCHER_NO_GAME=1 "${github_env[@]}" ONI_LAUNCHER_SCRIPT="page:play;wait:30;has:versions;click:versions;wait:5;has:version:2026.12.20.01;has:version:2026.12.04.01;\
+has:versions-update;click:version:2026.12.20.01;wait:2;click:versions-use;wait:600;has:sel:versions-ready;capture:$out/versions.png;play"
+    check "Versions lists the releases" grep -q "has version:2026.12.04.01: yes" "$log"
+    check "Versions offers Update" grep -q "has versions-update: yes" "$log"
+    check "Use this version installs it" test -f "$ghroot/player/2026.12.20.01/SHA256SUMS"
+    check "Versions says the switch is ready" grep -q "has sel:versions-ready: yes" "$log"
+    check "Play starts the version switched to" grep -q "launcher: Play starts the version switched to, through $ghroot/OniMoono" "$log"
+    check "state/current names it" grep -qx 2026.12.20.01 "$ghroot/state/current"
+    # A pin (a version the game's dialog chose); then, by the keyboard, a version the server lacks.
+    echo 2026.12.04.01 > "$ghroot/state/pin"
+    : > "$log"
+    run ONI_LAUNCHER_NO_GAME=1 "${github_env[@]}" ONI_LAUNCHER_SCRIPT="page:play;wait:30;tabto:versions;key:enter;wait:5;focus:version:2026.12.05.01;\
+arrowto:version:2026.12.04.01;key:enter;wait:2;tabto:versions-use;key:enter;wait:600;has:sel:versions-failed;has:sel:versions-details;capture:$out/versions-failed.png;\
+tabto:versions-latest;key:enter;wait:600;has:sel:versions-ready;key:escape;wait:3;has:versions-close;quit"
+    check "Versions opens with the playing version focused" grep -q "focus version:2026.12.05.01: yes" "$log"
+    check "the arrows reach a version" grep -qE "arrowto version:2026.12.04.01: reached" "$log"
+    check "a failed switch says why, inline" grep -q "has sel:versions-failed: yes" "$log"
+    check "a failed switch has its details" grep -q "has sel:versions-details: yes" "$log"
+    check "a failed switch changes nothing" test ! -d "$ghroot/player/2026.12.04.01"
+    check "Back to latest unpins" test ! -e "$ghroot/state/pin"
+    check "Back to latest ends ready" grep -q "has sel:versions-ready: yes" "$log"
+    check "Escape closes Versions" grep -q "has versions-close: no" "$log"
+fi
 # Screen readers (docs/LAUNCHER.md, "Screen readers"), Linux: the window read and driven through
 # AT-SPI on a private session bus and accessibility bus, as Orca does (scripts/launcher-atspi.py):
 # roles, names and states of the Play page, the Mods rows and their check boxes, the Sandbox site
@@ -358,7 +403,7 @@ if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-s
         /usr/libexec/at-spi-bus-launcher --launch-immediately > "$out/atspi-bus.log" 2>&1 &
         for _ in $(seq 50); do gdbus introspect --session --dest org.a11y.Bus --object-path /org/a11y/bus > /dev/null 2>&1 && break; sleep 0.1; done
         gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' > /dev/null
-        run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_TRACE="${ONI_LAUNCHER_TRACE:-}" &
+        run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_TRACE="${ONI_LAUNCHER_TRACE:-}" "${github_env[@]}" &
         launcher=$!
         rc=0
         python3 -I "$root/scripts/launcher-atspi.py" "$gs" --dump "$out/atspi" > "$out/atspi.txt" 2>&1 || rc=$?

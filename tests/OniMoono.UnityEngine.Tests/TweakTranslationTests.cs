@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using OniMoono.Host.Launcher;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -82,6 +83,38 @@ namespace OniMoono.Tests
             Assert.Equal(names.Count, OniMoono.Host.Launcher.LauncherText.All.Length);
             Assert.Empty(asked.Except(names));
             Assert.Empty(names.Except(asked));
+        }
+
+        /// The launcher's Versions (VersionsText): a job's status as the game's dialog says it, a
+        /// failure's reason and whether Retry shows, a row's tags, and which rows Use this version
+        /// takes. (In this class: LauncherText's language is the process's.)
+        [Fact]
+        public void LauncherVersionsText()
+        {
+            string[] Status(string step, long done, long total, string version = "2026.12.20.01") => ["running", version, $"{done}", $"{total}", "", "", "", step];
+            Assert.Equal("Checking GitHub…", VersionsText.Heading(Status("checking", 0, 0, "")));
+            Assert.Equal("Updating Moono to 2026.12.20.01…", VersionsText.Heading(Status("downloading", 0, 0)));
+            Assert.Equal(("Downloading 1.2 MB of 7.6 MB", 1_200_000f / 7_600_000f), VersionsText.Progress(Status("downloading", 1_200_000, 7_600_000)));
+            Assert.Equal(("Downloaded 64 KB", (float?)null), VersionsText.Progress(Status("downloading", 64_000, 0)));
+            Assert.Equal(("", (float?)null), VersionsText.Progress(Status("checking", 0, 0)));
+            Assert.Equal(("Installing…", 1f), VersionsText.Progress(Status("installing", 0, 0)));
+            Assert.Equal(("Couldn't reach GitHub. Check your connection, then try again.", true), VersionsText.Failure("Unreachable"));
+            Assert.Equal(("This version can't be installed for your game.", false), VersionsText.Failure("Refused"));
+            Assert.Equal(("Moono could not be updated.", true), VersionsText.Failure("SomethingNew"));
+            Assert.Equal("Details: 404", VersionsText.Details("404"));
+            // GitHubUpdate.Versions' rows: [version, date, labels, game update, size, choosable, notes].
+            string[] playing = ["2026.12.05.01", "", "playing,installed", "U60", "", "1", ""];
+            string[] latest = ["2026.12.20.01", "", "latest", "U60", "8", "1", ""];
+            string[] other = ["2026.11.19.03", "", "", "U59", "8", "0", ""];
+            Assert.Equal("2026.12.20.01 · latest", VersionsText.Label(latest));
+            Assert.Equal(["playing", "installed"], VersionsText.Tags(playing));
+            Assert.Equal(["for another game update"], VersionsText.Tags(other));
+            Assert.False(VersionsText.CanUse(playing, null));
+            Assert.True(VersionsText.CanUse(latest, null));
+            Assert.False(VersionsText.CanUse(other, null));
+            // Once a switch to latest finished: that one can't be chosen again, the one playing can.
+            Assert.False(VersionsText.CanUse(latest, "2026.12.20.01"));
+            Assert.True(VersionsText.CanUse(playing, "2026.12.20.01"));
         }
 
         /// A launcher string in the chosen language, English where the .po lacks it or loses a

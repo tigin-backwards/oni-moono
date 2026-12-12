@@ -45,6 +45,7 @@ namespace OniMoono.Host
             var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.InvariantCulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launcher.LauncherText.Use(language.Code, language.Strings);
             Log($"launcher: language {(language.Strings != null ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
+            TestHookSeam.LauncherStarting?.Invoke(options);
             try
             {
                 var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings,
@@ -61,8 +62,13 @@ namespace OniMoono.Host
                     options.LoadSave = save;
                     Log($"launcher: the game starts into {save}");
                 }
+                // A version switched to in the launcher's Versions: Play starts it through the
+                // install's entry point (in the sandbox too, by the policy's level), at once.
+                var switched = Install.UpdaterService.Made?.StartAfterLauncher();
+                if (switched != null) Log($"launcher: Play starts the version switched to, through {switched}");
                 // The launcher's tests (scripts/check-launcher.sh): what Play would start, no game.
                 if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_NO_GAME") == "1") return 0;
+                if (switched != null) return Launcher.LauncherStart.RunGame(args, Log, switched);
                 // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it):
                 // the policy's level, or --sandbox LEVEL's for this start.
                 bool sandboxed = options.Sandbox != null ? options.Sandbox != Sandbox.SandboxLevels.Off

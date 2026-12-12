@@ -197,6 +197,26 @@ namespace OniMoono.Tests
             Assert.Equal("2026.12.05.01", Install().ReadState("current"));
         }
 
+        /// The launcher's Play after a finished job: state/current names the version and the
+        /// install's entry point is what Play starts; nothing before a job finished, or when it
+        /// leaves the running version playing.
+        [Fact]
+        public void PlayAfterALauncherSwitchStartsTheEntryPoint()
+        {
+            server.Add("2026.12.04.01", Files(5));
+            server.Add("2026.12.05.01", Files(5, "player/lib02.dll"));
+            using (var s = Source()) s.Install(s.Release("2026.12.05.01", Ct), Ct);
+            var updater = Updater("2026.12.05.01");
+            Assert.Null(updater.StartAfterLauncher());
+            Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "latest" }));
+            Assert.Null(updater.StartAfterLauncher());
+            Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.04.01" }));
+            Assert.Equal(Entry.PathIn(Root), updater.StartAfterLauncher());
+            Assert.Equal("2026.12.04.01", Install().ReadState("current"));
+            Assert.Equal("2026.12.04.01", Install().ReadState("pin"));
+            Assert.Null(Install().ReadState("switch"));
+        }
+
         [Fact]
         public void LatestNotNewerInstallsNothing()
         {

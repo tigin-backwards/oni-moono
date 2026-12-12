@@ -364,7 +364,8 @@ hour (`state\github.json`, which also keeps each tag's `moono-release.json`).
 ### Other versions
 
 **Other versions…** in the update dialog, and **Versions…** in the Moono Tweaks screen's footer
-(GitHub installs only), open the versions dialog:
+(GitHub installs only), open the versions dialog; the launcher has the same before the
+game ([LAUNCHER.md](LAUNCHER.md#versions)):
 
 - Installed versions and the releases of the update check's list that have
   `moono-release.json`, newest first. It starts nearly empty and fills as releases ship.

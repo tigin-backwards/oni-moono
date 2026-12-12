@@ -280,6 +280,28 @@ def main():
             sw.act()
             check('the switch acts through the API', wait(lambda: bool({'checked', 'pressed'} & sw.states()) != before))
 
+    # Versions (a GitHub install, ONI_TEST_GITHUB_INSTALL): the Play page's link opens a modal
+    # dialog whose versions are a list's items, named by the version and its tags, the one playing
+    # selected; another chosen through the API; Close closes it.
+    find(window, TAB, 'Play').act()
+    versions = find(window, ('link',), 'Versions', timeout=15)
+    if check('Versions is a link', versions is not None) and check('Versions acts', versions.act()):
+        check('Versions is a dialog', find(window, ('dialog',), timeout=10) is not None)
+        playing = find(window, ('list item',), timeout=10, where=lambda n, r, nm, st: nm.startswith('2026.12.05.01') and 'playing' in nm)
+        check('a version reads as a list item named by its version and tags', playing is not None)
+        check('the version playing is selected', playing is not None and 'selected' in playing.states())
+        # (Installed by check-launcher.sh's runs before this one: "2026.12.20.01 · installed · latest".)
+        latest = find(window, ('list item',), where=lambda n, r, nm, st: nm.startswith('2026.12.20.01') and 'latest' in nm)
+        if check('the latest release is a list item', latest is not None):
+            latest.act()
+            check('its action chooses it', wait(lambda: 'selected' in latest.states()))
+        use = find(window, BUTTON, 'Use this version')
+        check('Use this version is a button, enabled for it', use is not None and 'sensitive' in use.states())
+        if dump_path:
+            dump(window, dump_path + '-versions.txt')
+        close = find(window, BUTTON, 'Close')
+        check('Close closes Versions', close is not None and close.act() and wait(lambda: find(window, ('dialog',), timeout=0) is None))
+
     # The Load picker: a modal dialog, its search field focused, the colonies a tree whose items
     # open to their saves; a save's action loads it (the run ends there). (AccessKit's AT-SPI
     # adapter has no expanded state yet: a colony's opening shows as its saves appearing.)
