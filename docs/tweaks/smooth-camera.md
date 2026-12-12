@@ -212,6 +212,10 @@ only pictures shown during motion (`async_camera_metrics.h`):
 screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30), 40 s of pan keys,
 clicks and right drags posted to the sandbox's launcher window (the drag's pointer moves every
 8 ms, as a real mouse's do), then a summary of the 5 s windows; `SAVE` names the fixture.
+`NOSANDBOX=1` runs the game outside the sandbox, which ignores input posted to its window: the
+game's input script plays the same cycle at frame boundaries. The display thread there learns of
+a key only from the next frame, so each key down and up shows as glides; its coverage and late
+pictures still compare.
 
 One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
 without a moved picture). `scripts/frame-split.py` sums them into a table per log.

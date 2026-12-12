@@ -8,8 +8,10 @@
 # moves every 8 ms as a real mouse's do. Then a summary of the 5 s motion windows: coverage, late
 # pictures, worst snap and glide. VIDEO=1 records 9 s of the window from 9 s into the pans
 # (ffmpeg's ddagrab, E:\oni-tools\ffmpeg; Desktop Duplication makes DWM compose the pictures
-# while it runs). Output in $RUNQ_OUT (runq's job folder).
-#   SAVE=NAME [FPS=15] [VIDEO=1] scripts/smooth-camera-pans.sh
+# while it runs). NOSANDBOX=1: the game outside the sandbox, which ignores input posted to its
+# window, so the same cycle comes from the game's input script (--input) at frame boundaries,
+# the drag's pointer moving each frame. Output in $RUNQ_OUT (runq's job folder).
+#   SAVE=NAME [FPS=15] [VIDEO=1] [NOSANDBOX=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 summary() {
@@ -41,7 +43,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO --env NOSANDBOX -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -62,7 +64,7 @@ out="${RUNQ_OUT:-$root/out/smooth-camera-pans}"; mkdir -p "$out"
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
 export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN"
 cat > "$out/pans.ps1" <<'PS'
-param([string]$RunHome, [string]$Video)
+param([string]$RunHome, [string]$Video, [string]$Scripted)
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -109,7 +111,9 @@ if ($Video) {
   $ffJob = Start-Job -ScriptBlock { param($a) Start-Sleep -Seconds 9; & "E:\oni-tools\ffmpeg\ffmpeg.exe" @a 2>&1 } -ArgumentList (,$ffArgs)
 }
 $keys = @(@(0x57,0x11,'w'), @(0x41,0x1E,'a'), @(0x53,0x1F,'s'), @(0x44,0x20,'d'))
-$end = (Get-Date).AddSeconds(40)
+# Outside the sandbox the game's input script plays the cycle (the window's input is ignored).
+$end = if ($Scripted) { (Get-Date) } else { (Get-Date).AddSeconds(40) }
+if ($Scripted) { Start-Sleep -Seconds 40 }
 while ((Get-Date) -lt $end) {
   foreach ($k in $keys) {
     [void][W]::PostMessageW($target, 0x100, [IntPtr]$k[0], [IntPtr](1 -bor ($k[1] -shl 16))); "$(Now) key $($k[2]) down"
@@ -144,13 +148,36 @@ kp="$(find "$home" -name kplayerprefs.yaml | head -1)"
 sed -i -e "s/ResolutionWidth: 1024/ResolutionWidth: 2560/" -e "s/ResolutionHeight: 768/ResolutionHeight: 1440/" -e "s/FullScreen: 0/FullScreen: 1/" "$kp"
 log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
 video=""; [ "${VIDEO:-0}" = 1 ] && video="$(wslpath -w "$out")\\pans.mp4"
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" > "$out/pans.txt" 2>&1 &
+fps="${FPS:-15}"
+sandbox=(--sandbox standard); scripted=(); scripted_flag=""
+if [ "${NOSANDBOX:-0}" = 1 ]; then
+    # The cycle of the posted input, by frames at the cap: each key held 0.7 s then 0.45 s up;
+    # with A a right drag of 160 px from 0.25 s, with D a right click; from frame 700.
+    sandbox=(); scripted_flag=1
+    f=700; hold=$(( fps * 7 / 10 )); gap=$(( fps * 45 / 100 )); quarter=$(( fps / 4 > 1 ? fps / 4 : 1 ))
+    scripted+=(--input "650:press:1280,720" --input "651:release:1280,720")
+    while [ "$f" -lt $(( 700 + 40 * fps )) ]; do
+        for key in W A S D; do
+            scripted+=(--input "$f:keydown:$key")
+            if [ "$key" = A ]; then
+                scripted+=(--input "$(( f + quarter )):press:1280,720,1")
+                for m in 1 2 3 4; do scripted+=(--input "$(( f + quarter + m )):move:$(( 1280 + 40 * m )),720"); done
+                scripted+=(--input "$(( f + quarter + 5 )):release:1440,720,1")
+            elif [ "$key" = D ]; then
+                scripted+=(--input "$(( f + quarter )):press:1280,720,1" --input "$(( f + quarter + 2 )):release:1280,720,1")
+            fi
+            scripted+=(--input "$(( f + hold )):keyup:$key")
+            f=$(( f + hold + gap ))
+        done
+    done
+fi
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" > "$out/pans.txt" 2>&1 &
 pans=$!
 # Unpaused at speed 3 (a fixture loads paused): Space at frame 620; "input f650" marks it.
 set +e
-timeout 900 "$stage/host/OniMoono.exe" --sandbox standard --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
+timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
     --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 1 -monitor 2 --no-focus --frame-stats \
-    --smooth-camera on --max-frame-rate "${FPS:-15}" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc \
+    --smooth-camera on --max-frame-rate "$fps" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" \
     > "$out/game.out" 2>&1
 echo "exit $?"
 set -e
