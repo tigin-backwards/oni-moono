@@ -2,6 +2,7 @@ using System;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using Xunit;
 using Area = OniMoono.Engine.Rendering.AsyncCamera.Area;
 
@@ -329,7 +330,8 @@ namespace OniMoono.Tests
                 var first = AsyncCamera.CurrentBackground(scene);
                 Assert.NotNull(first);
 
-                AsyncCamera.SkyLayer = AsyncCamera.ColorReference(4, 4);
+                // An explicit graphics format keeps this lifetime test independent of the game's color space.
+                AsyncCamera.SkyLayer = new RenderTexture(4, 4, 0, GraphicsFormat.R8G8B8A8_UNorm);
                 var sky = AsyncCamera.SkyLayer;
                 var draw = AsyncCamera.DrawSky;
                 try
