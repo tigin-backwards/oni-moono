@@ -240,6 +240,38 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AnAdvancedTrajectoryShowsTheSamePoses()
+        {
+            // A landed frame hands the display the trajectory it showed (AsyncCamera.ShownPathAt),
+            // advanced to its last step: a key held for minutes neither steps again from the key's
+            // time nor reaches MaxFrames, and the view does not move by it.
+            var path = new CameraTrajectory(10, double.PositiveInfinity, new(60, 120, 12), new(60, 120, 12), 1f / 15, 1f / 15, ZoomSpeed, 0, 0, 0,
+                .3f, 0, 1, -1, KeyPanningSpeed / 20, KeyPanningEasing, float.PositiveInfinity, new(0, 0, 4096, 4096), Aspect);
+            foreach (double later in new[] { .03, .5, 7.21 })
+            {
+                var advanced = path.Advanced(path.Start + later);
+                Assert.True(advanced.Start <= path.Start + later && advanced.Start > path.Start + later - path.FrameTime - 1e-9);
+                for (double t = 0; t < .3; t += .011)
+                {
+                    var a = path.At(path.Start + later + t);
+                    var b = advanced.At(path.Start + later + t);
+                    Assert.Equal(a.X, b.X, 3);
+                    Assert.Equal(a.Y, b.Y, 3);
+                }
+            }
+            // A finite hold keeps its release: the keys let go after the same step.
+            var released = path with { DriveFrames = 20, Duration = 3 };
+            var r = released.Advanced(released.Start + .7);
+            Assert.Equal(released.At(12.5).X, r.At(12.5).X, 3);
+            Assert.Equal(released.At(12.5).Y, r.At(12.5).Y, 3);
+            // Past the release and the end: no keys held and no time left, never less (the
+            // launcher refuses a frame with a negative count, SandboxCameraFrame.Problem).
+            var late = released.Advanced(released.Start + 5);
+            Assert.Equal(0, late.DriveFrames);
+            Assert.True(late.Duration >= 0);
+        }
+
+        [Fact]
         public void AJitteringFrameTimeStaysWithinATenthOfAStep()
         {
             // ±15% from frame to frame: the next frame's time is not known, so the shown pose

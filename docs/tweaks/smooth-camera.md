@@ -156,7 +156,11 @@ the launcher shows the view, in the sandbox:
 - A frame with a pan key down or just let go lands where the launcher showed the view at the
   frame's moment: the last frame's trajectory with the key changes since, from their times, as
   the launcher steers it. A key's release is the launcher's, not ONI's a frame later, so the
-  view stops where it was let go and does not come back.
+  view stops where it was let go and does not come back. Such a frame hands the display the
+  trajectory the launcher was showing (from its last step before the frame's moment), not one of
+  its own: the game steps ONI's easing at its own frame time and the display at the last
+  frame's, so a trajectory of the frame's own eased the pan by another step and glided 5 to 25
+  pixels from the view each frame of a held pan.
 - A pan button (right or middle) holds the view from the button's own time, also while a pan
   key is held, and lets it go from where the pointer left it, with the pans held then going on.
   ONI takes the button a frame or two later: the first game frame after the down and after the

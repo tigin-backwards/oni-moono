@@ -30,6 +30,19 @@ namespace OniMoono.Tests
         public void AFrameInRangeIsTaken() => Assert.Null(Problem(Good()));
 
         [Fact]
+        public void AFrameHandingOnAnAdvancedTrajectoryIsTaken()
+        {
+            // AsyncCamera.ShownPathAt hands on the trajectory shown, advanced past its keys'
+            // release and its end: no negative count or length.
+            var f = Good();
+            f.Path = f.Path with { DriveX = 1, DriveFrames = 3 };
+            f.Path = f.Path.Advanced(f.Path.Start + 1.4);
+            Assert.Null(Problem(f));
+            f.Path = Good().Path.Advanced(Good().Path.Start + 9);
+            Assert.Null(Problem(f));
+        }
+
+        [Fact]
         public void HeldKeysTrajectoryHasNoEnd() =>
             Assert.Null(Problem(Good() with { CameraKeys = 3, InputSequence = 65535, Path = Good().Path with { DriveX = 1, Duration = double.PositiveInfinity } }));
 

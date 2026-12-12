@@ -246,7 +246,29 @@ namespace OniMoono.Engine.Rendering
         {
             if (!SteeredByLauncher || !ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || path.To.Size != path.From.Size ||
                 time < path.Start || !path.StateAt(time, out var s)) return null;
+            lock (gate) shownPath = (time, path);
             return new Vector4(s.X, s.Y, s.PanX, s.PanY);
+        }
+
+        // The trajectory the last ShownAt read the view from, and its time: a frame that lands
+        // there (AsyncCameraView.AccountForHeldPan, LandGrab) hands the display that trajectory
+        // again, so the display goes on as it was showing (AsyncCameraMotion.Sample). Its own
+        // trajectory, from the frame's time with this frame's time step, eased the pan by another
+        // step than the display's and drifted 5 to 25 px from it each frame of a held pan.
+        static (double Time, CameraTrajectory Path) shownPath;
+
+        internal static CameraTrajectory? ShownPathAt(double time, Pose camera)
+        {
+            lock (gate)
+            {
+                var (at, path) = shownPath;
+                if (at != time || !(path.FrameTime > 0)) return null;
+                var pose = path.At(time);
+                // The frame rendered where the view was shown (not clamped, not moved since).
+                float tolerance = CameraTrajectory.Epsilon(camera.Size, 1440) * 4;
+                if (Math.Abs(pose.X - camera.X) > tolerance || Math.Abs(pose.Y - camera.Y) > tolerance || pose.Size != camera.Size) return null;
+                return path.Advanced(time);
+            }
         }
 
         /// In the sandbox, the view the launcher's display thread will show when the frame that
@@ -961,6 +983,30 @@ namespace OniMoono.Engine.Rendering
             return q with { Duration = q.Settle(CameraTrajectory.Epsilon(q.From.Size, height)) };
         }
 
+        /// The same trajectory from its last step at or before `time`: the same poses, without
+        /// stepping again from a start long past (a key held for seconds keeps handing it on;
+        /// past MaxFrames the pose would hold).
+        internal CameraTrajectory Advanced(double time)
+        {
+            if (!(FrameTime > 0) || !(time > Start)) return this;
+            int n = (int)Math.Min(Math.Floor((Math.Min(time - Start, Duration)) / FrameTime), MaxFrames);
+            if (n <= 0) return this;
+            var s = Begin();
+            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            return this with
+            {
+                Start = Start + n * (double)FrameTime,
+                Duration = Math.Max(0, Duration - n * (double)FrameTime),
+                From = new(s.X, s.Y, s.Size),
+                SmoothDt = s.Smooth,
+                PanX = s.PanX,
+                PanY = s.PanY,
+                Flight = s.Flight ? 1 : 0,
+                // Keys let go before the step: none held from it (the launcher refuses a negative count).
+                DriveFrames = Math.Max(0, DriveFrames - n),
+            };
+        }
+
         /// The rule's state at `now` (position and the pan left), between steps in a straight
         /// line, as At; false for a straight-line path.
         public bool StateAt(double now, out State state)
@@ -1099,6 +1145,11 @@ namespace OniMoono.Engine.Rendering
                     Path = new(stamp, 0, camera, new(target.x, target.y, target.z), frameTime, law.y, target.w, scene.WheelZoom ? 0 : 1,
                         law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
                     Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
+                    // A frame landed where the launcher's display showed the view: the display
+                    // goes on with the trajectory it was showing.
+                    if (steered && AsyncCamera.ShownPathAt(stamp, camera) is { } shown &&
+                        shown.DriveX == driveX && shown.DriveY == driveY)
+                        Path = shown;
                 }
                 else
                 {
