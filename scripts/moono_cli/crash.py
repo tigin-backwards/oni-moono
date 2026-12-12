@@ -3,9 +3,9 @@ crash ID, a GitHub issue's attachment or upload, or a local file), unpacks it sa
 out/crash-zips/KEY/, reads its Player.log, runs the standard debugger pass on its dumps and lists
 likely duplicate issues."""
 
-import argparse, glob, json, os, re, subprocess
+import argparse, glob, json, os, re, struct, subprocess
 
-from . import crashzip, dumps, dupes, logsummary, memory, sdbm
+from . import clrmeta, crashzip, dumps, dupes, logsummary, memory, sdbm
 from .common import CACHE, OUT, Failure, say
 
 SDBM_CACHE = os.path.join(CACHE, 'sdbm')
@@ -62,6 +62,31 @@ def game_folder(build):
     return found[-1] if found else None
 
 
+def method_namer(build, log_text):
+    """name_method(module, token) for windows_pass: a method token of the game's assemblies
+    named from the frozen game folder of BUILD (that build only: another's tokens differ), in
+    the order the host's load-time rewrite (MonoConversions) writes them; the game's assemblies
+    always have conversions to rewrite, and a rewrite read from the host's cache logs nothing,
+    so only the log's "not rewritten" keeps the file's order. None without that folder."""
+    folder = os.path.join(OUT, 'local-tools', f'u60orig-{build}') if build else None
+    managed = next(iter(glob.glob(os.path.join(folder, '*_Data', 'Managed'))), None) if folder else None
+    if not managed:
+        return None
+    files = {re.sub(r'[-.]', '_', name[:-4]): os.path.join(managed, name) for name in os.listdir(managed) if name.endswith('.dll')}
+
+    def name_method(module, token):
+        path = files.get(module)
+        if not path:
+            return None
+        rewritten = f'{os.path.basename(path)} not rewritten' not in log_text
+        try:
+            return clrmeta.method_names(path, [token], rewritten).get(token)
+        except (OSError, ValueError, struct.error, IndexError):
+            return None
+
+    return name_method
+
+
 def find_files(files):
     logs = sorted((f for f in files if os.path.basename(f).lower() == 'player.log'), key=lambda f: f.count(os.sep))
     dumpfiles = [f for f in files if f.lower().endswith(('.dmp', '.core')) or os.path.basename(f).startswith('core')]
@@ -94,10 +119,11 @@ def analyze(target, run_debugger=True, find_dupes=True):
         'saves': [os.path.relpath(f, folder) for f in saves],
         'reported': reported_details(issue),
     }
-    summary = {}
+    summary, log_text = {}, ''
     if logs:
         with open(logs[0], encoding='utf-8', errors='replace') as f:
-            summary = logsummary.summarize(f.read())
+            log_text = f.read()
+        summary = logsummary.summarize(log_text)
     if summary and not summary.get('version'):
         m = re.match(r'OniMoono v([\d.]+)', record['reported'].get('version_line') or '')
         summary['version'] = m.group(1) if m else release_of(summary.get('commit'))
@@ -121,7 +147,15 @@ def analyze(target, run_debugger=True, find_dupes=True):
             m = re.search(r'main thread (\d+)', info.get('comment') or '')
             if run_debugger:
                 try:
-                    raw, highlights = dumps.windows_pass(path, summary.get('version'), folder, hang, int(m.group(1)) if m else None, source.key)
+                    raw, highlights = dumps.windows_pass(
+                        path,
+                        summary.get('version'),
+                        folder,
+                        hang,
+                        int(m.group(1)) if m else None,
+                        source.key,
+                        method_namer(summary.get('game_build_number'), log_text),
+                    )
                     entry['cdb_output'], entry['cdb'] = raw, highlights
                 except Failure as e:
                     entry['cdb_skipped'] = str(e)

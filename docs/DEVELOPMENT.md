@@ -314,7 +314,14 @@ Nothing from the zip is run. Then it prints:
   thread (a hang) or the faulting thread (a crash), with the release's `mscordaccore.dll`, and
   `!clrthreads`. The summary's first dump line says what the main thread was doing in managed
   code ("busy hang in managed code: TOP FRAMES", or waiting in it when it is in a system
-  call), or why SOS read no frames (a dump without the runtime's data). SOS is the
+  call), or why SOS read no frames (a dump without the runtime's data). Dumps written before the
+  host captured faults itself hold the runtime's fatal-error breakpoint instead of the fault:
+  no exception context, and a `BREAKPOINT_80000003` bucket. When the faulting thread has a
+  `FaultingExceptionFrame`, a second cdb pass takes the fault's context from it (`.cxr` at the
+  frame + 0x20), and the summary gives that stack, the faulting instruction and a bucket of
+  the exception code and top frame. Game methods SOS cannot name get their names from the
+  frozen game build's assemblies, by token, in the order the host's load-time rewrite gives
+  them. SOS is the
   Windows `sos.dll` of a `dotnet-sos` install on the Windows side, else of a `dotnet-sos` or
   `dotnet-dump` global tool here, else of the `dotnet-sos` package, fetched from NuGet once into
   `out/moono-cache/sos/`. The raw output goes beside the zip as `cdb-DUMP.txt`. A

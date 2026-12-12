@@ -303,27 +303,149 @@ def managed_lines(parts, hang):
     return [head, f'managed stack (top 15 of {len(frames)} frames):', *('  ' + f[:200] for f in frames[:15])]
 
 
-def cdb_highlights(text, hang=None):
+FAULT_FRAME = re.compile(r'\[FaultingExceptionFrame: ([0-9A-Fa-f]+)\]')
+CLR_FRAME_IP = re.compile(r'^\s*[0-9A-Fa-f]{8,16} ([0-9A-Fa-f]{8,16}) (.+?)\s*$')
+# The fault's CONTEXT inside the runtime's FaultingExceptionFrame (after its vtable, next frame
+# and return address fields).
+FAULT_CONTEXT = 0x20
+NATIVE_FRAME = re.compile(r'^[\w.$#-]+!\S')
+EXCEPTION_CODES = {'System.AccessViolationException': 'c0000005'}
+
+
+def saved_fault(parts):
+    """{thread, frame, below} when the dump's exception holds no context for the fault but the
+    faulting thread's managed stack holds the runtime's FaultingExceptionFrame: a dump written
+    from the runtime's fatal-error path (the 'Fatal error' an access violation in managed code
+    ends in), whose exception is that path's breakpoint, not the fault; else None. BELOW: the
+    (IP, !clrstack line) of the frames under the fault, top first."""
+    if not any("doesn't have an exception context" in ln for ln in parts.get('exception', [])):
+        return None
+    thread = frame = None
+    below = []
+    for line in parts.get('managed stack', []):
+        m = re.search(r'OS Thread Id: 0x([0-9A-Fa-f]+)', line)
+        if m:
+            thread = int(m.group(1), 16)
+        elif frame is None:
+            m = FAULT_FRAME.search(line)
+            frame = int(m.group(1), 16) if m else None
+        else:
+            m = CLR_FRAME_IP.match(line)
+            if m:
+                below.append((m.group(1).lower(), line))
+    if thread is None or frame is None:
+        return None
+    return {'thread': thread, 'frame': frame, 'below': below}
+
+
+def unnamed_ips(fault):
+    """The IPs of the frames under the fault SOS names no method of (their module lacks its
+    metadata in the dump), for !ip2md's tokens; the first 15."""
+    return [ip for ip, line in fault['below'] if '<unknown method>' in line][:15]
+
+
+def fault_commands(fault, sos=None, dac=None):
+    """cdb's commands for a saved fault: the faulting thread, the fault's context from its
+    FaultingExceptionFrame and the stack from it; with SOS, the method tokens of the unnamed
+    managed frames under it."""
+    commands = ['.lines -d', f'~~[0x{fault["thread"]:x}]s', '.echo ==== fault context', f'.cxr 0x{fault["frame"] + FAULT_CONTEXT:x}', 'kc 40']
+    ips = unnamed_ips(fault)
+    if sos and ips:
+        commands += [f'.cordll -ve -u -lp {dac}'] if dac else []
+        commands.append(f'.load {sos}')
+        for ip in ips:
+            commands += [f'.echo ==== method {ip}', f'!{SOS_NAME}.ip2md 0x{ip}']
+    return commands
+
+
+def fault_highlights(parts, fault, fault_text, name_method=None):
+    """The lines for a saved fault: the managed summary, the bucket from the fault's context
+    (the dump's own, the fatal-error path's breakpoint, after it), the faulting instruction, the
+    stack from the fault's context and the managed frames under it. NAME_METHOD(module, token)
+    names a frame SOS left unnamed (None: left as it is)."""
+    fparts = cdb_parts(fault_text)
+    context = fparts.get('fault context', [])
+    if not any(ln.startswith('rip=') for ln in context):
+        return None
+    tokens = {}
+    for name, lines in fparts.items():
+        m = re.match(r'method ([0-9a-f]+)$', name)
+        token = next((re.search(r'mdToken:\s+([0-9A-Fa-f]+)', ln) for ln in lines if 'mdToken:' in ln), None)
+        if m and token:
+            tokens[m.group(1)] = int(token.group(1), 16)
+    below = []
+    for ip, line in fault['below']:
+        frames = clrstack_frames([line])
+        if not frames:
+            continue
+        site = frames[0]
+        module = site.split('!', 1)[0] if '!<unknown method>' in site else None
+        if module and ip in tokens:
+            named = name_method(module, tokens[ip]) if name_method else None
+            site = f'{module}!{named or "<unknown method>"} (token 0x{tokens[ip]:08x})'
+        if not below or below[-1] != site:
+            below.append(site)
+    native = [ln.strip() for ln in context if NATIVE_FRAME.match(ln.strip()) and not ln.strip().endswith(':')]
+    instruction = next((m.group(1) for m in (re.match(r'^[0-9a-f]{8}`[0-9a-f]{8} [0-9a-f]+\s+(.+)$', ln.strip()) for ln in context) if m), None)
+    tid = f'{fault["thread"]:x}'
+    exception = next(
+        (m.group(1) for m in (re.match(rf'^\s*\S+\s+\d+\s+{tid}\s.*\s(System\.[\w.]+Exception)\b', ln) for ln in parts.get('managed threads', [])) if m),
+        None,
+    )
+    code = EXCEPTION_CODES.get(exception, (exception or 'unknown').rsplit('.', 1)[-1])
+    top = native[0] if native else 'unknown!unknown'
+    module, symbol = top.split('!', 1)
+    if symbol == 'Unknown' and below and below[0].startswith(module + '!') and '<unknown method>' not in below[0]:
+        symbol = below[0].split('!', 1)[1].split(' (token', 1)[0]
+    own = next((re.sub(r'\s+', ' ', ln.split(':', 1)[1].strip()) for ln in parts.get('analyze', []) if ln.startswith('FAILURE_BUCKET_ID:')), None)
+    picks = []
+    if below:
+        picks.append("faulting thread's managed stack: " + ' <- '.join(method_name(f).split(' (token', 1)[0] for f in below[:4]))
+    picks.append(
+        f'fault: {exception or "an exception"} on thread {tid}, its context read from the runtime\'s FaultingExceptionFrame'
+        f' (.cxr 0x{fault["frame"] + FAULT_CONTEXT:x}); the dump\'s own exception is the fatal-error path\'s breakpoint'
+    )
+    picks.append(f'FAILURE_BUCKET_ID: {code}_{module}!{re.sub(r"\(.*$", "", symbol)}' + (f' (the dump\'s own: {own})' if own else ''))
+    if instruction:
+        picks.append(f'faulting instruction: {re.sub(r"\s+", " ", instruction)}')
+    if native:
+        picks.append(f'fault (top 15 of {len(native)} frames):')
+        picks += ['  ' + f[:200] for f in native[:15]]
+    if below:
+        picks.append(f'managed stack from the fault (top 15 of {len(below)} frames):')
+        picks += ['  ' + f[:200] for f in below[:15]]
+    return picks
+
+
+def cdb_highlights(text, hang=None, fault_text=None, name_method=None):
     """The lines of cdb's output worth printing: the managed stack's summary, the bucket,
     faulting symbol and module, the exception, the main thread's or the faulting stack's top
-    frames (native, then managed), the GC's state, the busiest threads and the handle summary."""
+    frames (native, then managed), the GC's state, the busiest threads and the handle summary.
+    FAULT_TEXT: the output of fault_commands for a saved fault, whose lines then take the
+    place of the fatal-error path's (fault_highlights)."""
     lines = text.replace('\r', '').splitlines()
     parts = cdb_parts(text)
     if hang is None:
         hang = 'main thread' in parts
-    managed = managed_lines(parts, hang)
-    picks = managed[:1]
-    for key in ('FAILURE_BUCKET_ID', 'SYMBOL_NAME', 'MODULE_NAME', 'EXCEPTION_CODE_STR', 'FAULTING_THREAD'):
-        for line in lines:
-            if line.startswith(key + ':'):
-                picks.append(re.sub(r'\s+', ' ', line.strip()))
-                break
-    for name in ('main thread', 'exception'):
+    fault = saved_fault(parts) if fault_text and not hang else None
+    fault_picks = fault_highlights(parts, fault, fault_text, name_method) if fault else None
+    if fault_picks:
+        # The fault's stacks in place of the fatal-error path's.
+        picks, managed = fault_picks, []
+    else:
+        managed = managed_lines(parts, hang)
+        picks = managed[:1]
+        for key in ('FAILURE_BUCKET_ID', 'SYMBOL_NAME', 'MODULE_NAME', 'EXCEPTION_CODE_STR', 'FAULTING_THREAD'):
+            for line in lines:
+                if line.startswith(key + ':'):
+                    picks.append(re.sub(r'\s+', ' ', line.strip()))
+                    break
+    for name in ('main thread',) if fault_picks else ('main thread', 'exception'):
         frames = [ln.strip() for ln in parts.get(name, []) if re.match(r'^[\w.$#-]+!\S', ln.strip()) and not ln.strip().endswith(':')]
         if frames:
             picks.append(f'{name} (top 15 of {len(frames)} frames):')
             picks += ['  ' + f[:200] for f in frames[:15]]
-    if 'main thread' not in parts and 'exception' not in parts or not any(p.endswith('frames):') for p in picks):
+    if not fault_picks and ('main thread' not in parts and 'exception' not in parts or not any(p.endswith('frames):') for p in picks)):
         for i, line in enumerate(lines):
             if line.startswith('STACK_TEXT:'):
                 frames = [ln.rsplit(' : ', 1)[-1].strip() for ln in lines[i + 1 : i + 40] if ' : ' in ln][:12]
@@ -350,9 +472,11 @@ def cdb_highlights(text, hang=None):
     return picks
 
 
-def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash'):
-    """Runs cdb on DUMP with the release's symbols. Returns (raw output path, highlights) or
-    raises Failure with why it was skipped."""
+def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash', name_method=None):
+    """Runs cdb on DUMP with the release's symbols; for a dump whose fault the runtime saved in a
+    FaultingExceptionFrame (saved_fault), a second pass on the fault's context. Returns (raw
+    output path, highlights) or raises Failure with why it was skipped. NAME_METHOD(module,
+    token): see fault_highlights."""
     cdb = cdb_path()
     if not cdb:
         raise Failure('cdb (cdbX64.exe, the WinDbg package) is not installed')
@@ -377,19 +501,31 @@ def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash')
     except (Failure, OSError) as e:
         say(f'sos: none, so no managed frames ({e})')
         sos = None
-    commands = '; '.join([*cdb_commands(hang, main_tid, sos, wstage), 'q'])
+
+    def run_cdb(commands):
+        try:
+            done = subprocess.run(
+                [cdb, '-z', wpath(staged), '-y', sympath, '-i', wstage, '-c', '; '.join([*commands, 'q'])], capture_output=True, timeout=1200, cwd='/mnt/c'
+            )
+        except subprocess.TimeoutExpired:
+            raise Failure('cdb took over 20 minutes')
+        return (done.stdout + done.stderr).decode('utf-8', 'replace').replace('\r', '')
+
     say(f'cdb: {os.path.basename(dump)} ({"hang" if hang else "crash"}; symbols v{version}); this can take minutes the first time')
-    try:
-        done = subprocess.run([cdb, '-z', wpath(staged), '-y', sympath, '-i', wstage, '-c', commands], capture_output=True, timeout=1200, cwd='/mnt/c')
-    except subprocess.TimeoutExpired:
-        raise Failure('cdb took over 20 minutes')
-    text = (done.stdout + done.stderr).decode('utf-8', 'replace').replace('\r', '')
+    text = run_cdb(cdb_commands(hang, main_tid, sos, wstage))
+    fault = None if hang else saved_fault(cdb_parts(text))
+    fault_text = None
+    if fault:
+        say(f'cdb: the dump holds the fatal-error path\'s breakpoint; reading the fault from its FaultingExceptionFrame on thread {fault["thread"]:x}')
+        fault_text = run_cdb(fault_commands(fault, sos, wstage))
     raw = os.path.join(out_dir, f'cdb-{os.path.splitext(os.path.basename(dump))[0]}.txt')
     with open(raw, 'w', encoding='utf-8') as f:
         f.write(text)
+        if fault_text:
+            f.write('\n\n######## the fault pass\n' + fault_text)
     with contextlib.suppress(OSError):
         os.remove(staged)
-    return raw, cdb_highlights(text, hang)
+    return raw, cdb_highlights(text, hang, fault_text, name_method)
 
 
 # ---------------------------------------------------------------- Linux cores

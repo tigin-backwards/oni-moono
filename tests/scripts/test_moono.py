@@ -7,7 +7,7 @@ from unittest import mock
 
 import helpers  # noqa: F401  (puts scripts/ on the path)
 
-from moono_cli import compare, crashzip, dumps, dupes, logsummary, memory, sdbm
+from moono_cli import clrmeta, compare, crashzip, dumps, dupes, logsummary, memory, sdbm
 from moono_cli.common import Failure
 
 LOG = """\
@@ -365,6 +365,54 @@ Failed to request ThreadStore
 """
 
 
+# A dump written from the runtime's fatal-error path (before the host captured faults itself):
+# no exception context, the breakpoint's bucket, and the fault's context saved in the
+# FaultingExceptionFrame on the faulting thread.
+CDB_SAVED_FAULT = """\
+==== exception
+Minidump doesn't have an exception context
+Unable to get exception context, HRESULT 0x80004002
+Call Site
+ntdll!NtWriteFile
+coreclr!EEPolicy::HandleFatalError
+coreclr!HandleManagedFault
+==== managed stack
+Minidump doesn't have an exception context
+OS Thread Id: 0x5b00 (0)
+        Child SP               IP Call Site
+0000005BB82FAF80 00007FFD8DF30366 System.Runtime.EH.DispatchEx(System.Runtime.StackFrameIterator ByRef, ExInfo ByRef)
+0000005BB82FB250 00007ffdddad3b73 [FaultingExceptionFrame: 0000005bb82fb250] 
+0000005BB82FD560 00007FFD8DE9BCD0 OniMoono.Engine.ComponentLayout.Compute(Int32, System.Type)
+0000005BB82FD5F0 00007FFD8FAB8F6D Assembly_CSharp!<unknown method>
+0000005BB82FD8A0 00007FFD8FAFF963 OniMoono.Engine.Lifecycle.Invoke(System.Action`1<UnityEngine.MonoBehaviour>, UnityEngine.MonoBehaviour)
+==== managed threads
+ DBG   ID     OSID ThreadOBJ           State GC Mode     GC Alloc Context                  Domain           Count Apt Exception
+   3    1     1008 000001F6CEDCE190    21220 Preemptive  000001F79C800268:000001F79C802030 000001F6D046C2E0 -00001 Ukn (Finalizer) 
+   0    2     5b00 000001F6CD2C8830    2a020 Cooperative 000001F792D85750:000001F792D864B0 000001F6D046C2E0 -00001 Ukn System.AccessViolationException 000001f792d854b0
+==== analyze
+FAILURE_BUCKET_ID:  BREAKPOINT_80000003_ucrtbase.dll!write_nolock
+SYMBOL_NAME:  ucrtbase!write_nolock+105
+==== runaway
+    0:5b00     0 days 1:41:37.828
+"""
+
+CDB_SAVED_FAULT_PASS = """\
+==== fault context
+rax=000001f70fd91b88 rbx=000001f68046d2d8 rcx=000001f6804bb878
+rip=00007ffd8de9bcd0 rsp=0000005bb82fd560 rbp=0000005bb82fd5e0
+OniMoono_UnityEngine!OniMoono.Engine.ComponentLayout.Compute(Int32, System.Type)+0xc802020:
+00007ffd`8de9bcd0 4c8b4258        mov     r8,qword ptr [rdx+58h] ds:0dffcf0b`00000058=????????????????
+Call Site
+OniMoono_UnityEngine!OniMoono.Engine.ComponentLayout.Compute(Int32, System.Type)
+Assembly_CSharp!Unknown
+OniMoono_UnityEngine!OniMoono.Engine.Lifecycle.Invoke(System.Action`1<UnityEngine.MonoBehaviour>, UnityEngine.MonoBehaviour)
+==== method 00007ffd8fab8f6d
+MethodDesc:   00007ffd7fc52fe0
+Method Name:          UNKNOWN
+mdToken:              0000000006007F52
+"""
+
+
 class Debugger(unittest.TestCase):
     def test_highlights(self):
         h = dumps.cdb_highlights(CDB)
@@ -415,6 +463,50 @@ class Debugger(unittest.TestCase):
         h = dumps.cdb_highlights(CDB_NO_DATA, True)
         self.assertEqual(h[0], "managed stack: none read: the dump lacks the runtime's data (SOS: Failed to start stack walk: 80131c49)")
         self.assertEqual(dumps.cdb_highlights(CDB)[0], 'FAILURE_BUCKET_ID: APPLICATION_HANG_cfffffff_coreclr.dll!SVR::gc_heap::wait_for_gc_done')
+
+    def test_saved_fault(self):
+        fault = dumps.saved_fault(dumps.cdb_parts(CDB_SAVED_FAULT))
+        self.assertEqual((fault['thread'], fault['frame']), (0x5B00, 0x5BB82FB250))
+        self.assertEqual(dumps.unnamed_ips(fault), ['00007ffd8fab8f6d'])
+        commands = dumps.fault_commands(fault, 'C:\\T\\moonosos.dll', 'C:\\T\\symbols')
+        self.assertEqual(commands[1:5], ['~~[0x5b00]s', '.echo ==== fault context', '.cxr 0x5bb82fb270', 'kc 40'])
+        self.assertIn('!moonosos.ip2md 0x00007ffd8fab8f6d', commands)
+        named = {('Assembly_CSharp', 0x06007F52): 'KMonoBehaviour.Spawn'}
+        h = dumps.cdb_highlights(CDB_SAVED_FAULT, False, CDB_SAVED_FAULT_PASS, lambda module, token: named.get((module, token)))
+        self.assertEqual(
+            h[0],
+            "faulting thread's managed stack: OniMoono.Engine.ComponentLayout.Compute <- Assembly_CSharp!KMonoBehaviour.Spawn <- OniMoono.Engine.Lifecycle.Invoke",
+        )
+        self.assertTrue(h[1].startswith('fault: System.AccessViolationException on thread 5b00'))
+        self.assertIn(
+            'FAILURE_BUCKET_ID: c0000005_OniMoono_UnityEngine!OniMoono.Engine.ComponentLayout.Compute (the dump\'s own: BREAKPOINT_80000003_ucrtbase.dll!write_nolock)',
+            h,
+        )
+        self.assertIn('faulting instruction: mov r8,qword ptr [rdx+58h] ds:0dffcf0b`00000058=????????????????', h)
+        self.assertIn('  Assembly_CSharp!KMonoBehaviour.Spawn (token 0x06007f52)', h)
+        self.assertFalse(any('HandleFatalError' in line or 'SYMBOL_NAME' in line for line in h))
+        self.assertIn('  0:5b00     0 days 1:41:37.828', h)
+        # Without the fault pass, or without a context in it, the dump's own lines as before.
+        self.assertIn('FAILURE_BUCKET_ID: BREAKPOINT_80000003_ucrtbase.dll!write_nolock', dumps.cdb_highlights(CDB_SAVED_FAULT, False))
+        self.assertIn('FAILURE_BUCKET_ID: BREAKPOINT_80000003_ucrtbase.dll!write_nolock', dumps.cdb_highlights(CDB_SAVED_FAULT, False, '==== fault context\n'))
+        # A dump with the fault's own exception context is no saved fault, frame or not.
+        with_context = CDB_SAVED_FAULT.replace("Minidump doesn't have an exception context", 'rax=0000000000000000')
+        self.assertIsNone(dumps.saved_fault(dumps.cdb_parts(with_context)))
+        self.assertIsNone(dumps.saved_fault(dumps.cdb_parts(CDB)))
+
+    def test_method_names_from_metadata(self):
+        import glob
+
+        found = sorted(glob.glob(os.path.expanduser('~/.dotnet/shared/Microsoft.NETCore.App/*/System.Private.CoreLib.dll')))
+        if not found:
+            self.skipTest('no .NET runtime here')
+        names = clrmeta.method_names(found[-1], range(0x06000001, 0x06010000))
+        self.assertIn('System.String.Concat', names.values())
+        self.assertIn('System.Collections.Generic.List`1+Enumerator.MoveNext', names.values())
+        # The host's rewritten order (nested types after their own) names the same methods.
+        rewritten = clrmeta.method_names(found[-1], names, True)
+        self.assertEqual(sorted(rewritten.values()), sorted(names.values()))
+        self.assertEqual(clrmeta.method_names(found[-1], [0x02000001, 0x06FFFFFF]), {})
 
     def test_installed_sos(self):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as users:
