@@ -43,7 +43,7 @@ namespace OniMoono.Desktop
             public double Time;
             public int DriveX, DriveY;  // the held pans after it (keys)
             public bool Pans;           // it changed them
-            public int Zoom;            // +1 a turn up (ZoomIn), -1 down, 0 none
+            public float Zoom;          // signed wheel delta in notches, +/-1 for a zoom key
             public float U, V;          // the pointer, 0..1 from the left and the bottom (NaN: unknown)
             public int Button;          // GLFW's pointer button of a Grab
             public int Grab;            // a pan button (CameraController: MouseRight, MouseMiddle): +1 down, -1 up
@@ -172,10 +172,10 @@ namespace OniMoono.Desktop
             lock (gate)
             {
                 numbered = ++number;
-                if (dy == 0 || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
+                if (dy == 0 || !float.IsFinite((float)dy) || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
                 int zoom = dy > 0 ? 1 : -1;
                 if ((Actions(zoom > 0 ? ScrollUp : ScrollDown, Modifiers()) & (1 << (zoom > 0 ? ZoomIn : ZoomOut))) == 0) return false;
-                events.Add(new Event { Number = numbered, Time = time, Zoom = zoom, U = pointerU, V = pointerV, DriveX = right - left, DriveY = up - downKey });
+                events.Add(new Event { Number = numbered, Time = time, Zoom = (float)dy, U = pointerU, V = pointerV, DriveX = right - left, DriveY = up - downKey });
                 Version++;
                 return true;
             }
@@ -278,7 +278,8 @@ namespace OniMoono.Desktop
                 bool held = f.DragButton != 0, gripped = held;
                 // The game camera's aspect: the picture can be stretched to another (NativeAsyncCamera.Frame.RenderHeight).
                 float target = p.To.Size, aspect = p.Aspect > 0 ? p.Aspect : (float)f.Width / f.Height;
-                int notch = 0, turns = 0;
+                int notch = 0;
+                float turns = 0;
                 foreach (var e in events)
                 {
                     if (keys && e.Grab > 0 && !gripped)

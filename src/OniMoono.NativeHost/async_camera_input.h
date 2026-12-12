@@ -28,7 +28,7 @@ typedef struct {
     double time;
     int driveX, driveY;  /* the held pans after it (keys) */
     int pans;            /* it changed them */
-    int zoom;            /* +1 a turn up (ZoomIn), -1 down */
+    float zoom;          /* signed wheel delta in notches, +/-1 for a zoom key */
     float u, v;          /* the pointer, 0..1 from the left and the bottom (NAN: unknown) */
     int button, grab;    /* a pan button (GLFW's 1 right, 2 middle): +1 down, -1 up */
     float x, y;          /* its grip (down) or the view's center it leaves (up) */
@@ -216,7 +216,7 @@ static inline int camera_steer_scroll(CameraSteer *s, double dy, double time, un
     if (!(steer_actions(s, zoom > 0 ? STEER_SCROLL_UP : STEER_SCROLL_DOWN, steer_modifiers(s)) & (1 << (zoom > 0 ? STEER_ZOOM_IN : STEER_ZOOM_OUT)))) return 0;
     SteerEvent e;
     memset(&e, 0, sizeof e);
-    e.number = *numbered; e.time = time; e.zoom = zoom; e.u = s->pointerU; e.v = s->pointerV;
+    e.number = *numbered; e.time = time; e.zoom = (float)dy; e.u = s->pointerU; e.v = s->pointerV;
     e.driveX = s->right - s->left; e.driveY = s->up - s->downKey;
     steer_add(s, &e);
     s->version++;
@@ -308,7 +308,8 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
     if ((s->eventCount == 0 && (f->dragButton == 0 || s->grabButton == 0)) || !(p.frameTime > 0) || f->height < 1) return 0;
     int held = f->dragButton != 0, gripped = held;
     float target = p.to.size, aspect = p.aspect > 0 ? p.aspect : (float)f->width / f->height;
-    int notch = 0, turns = 0;
+    int notch = 0;
+    float turns = 0;
     for (int i = 0; i < s->eventCount; i++) {
         const SteerEvent *e = &s->events[i];
         if (keys && e->grab > 0 && !gripped) {

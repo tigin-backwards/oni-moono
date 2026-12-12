@@ -238,6 +238,18 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void WheelDirectionUsesTheTotalDeltaNotTheEventCount()
+        {
+            var s = Steer();
+            s.Scroll(1, 10.1, out _);
+            s.Scroll(-.25, 10.11, out _);
+            s.Scroll(-.25, 10.12, out _);
+            Assert.Equal(10 / Factor, s.Steer(Frame(), out _, out _).Path.To.Size, 4);
+            s.Scroll(-.5, 10.13, out _);
+            Assert.Equal(10, s.Steer(Frame(), out _, out _).Path.To.Size, 4);
+        }
+
+        [Fact]
         public void WheelTurnsBeforeAFrameAreOneStep()
         {
             var s = Steer();

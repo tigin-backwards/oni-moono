@@ -503,6 +503,21 @@ static void input(void)
     CHECK(later >= stopped && later - input_y(&in, 0, 11.4) < .01f);
     CHECK(input_y(&in, 0, 10.4) > 100.5f);
 
+    /* A high-resolution wheel can turn back more often than forward yet still zoom in. */
+    input_setup(&in);
+    camera_steer_pointer(&in.steer, .5, .5);
+    camera_input_scroll(&in, 1, 10.1);
+    camera_input_scroll(&in, -.25, 10.11);
+    camera_input_scroll(&in, -.25, 10.12);
+    {
+        SteerFrame f = input_frame(0), out;
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        NEAR(out.path.to.size, 10 / 1.2f, 1e-4);
+        camera_input_scroll(&in, -.5, 10.13);
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        NEAR(out.path.to.size, 10, 1e-4);
+    }
+
     /* A wheel turn zooms at the pointer; without one in the window, not. */
     input_setup(&in);
     CHECK(!camera_input_scroll(&in, 1, 10.1));
