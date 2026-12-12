@@ -445,15 +445,10 @@ namespace OniMoono.Desktop.Vulkan
             acquires++;
             if (remote && remoteCamera)
             {
-                // As HandOverCamera: no wait first, then for the fence on this side, so the
-                // launcher's display thread never waits on the game's GPU work.
-                int? result = RemotePresent.Presenter.CameraHandOver(in mapFrame, 0, out string why);
-                if (result == Dxgi.WaitTimedOut)
-                {
-                    var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true, (nint)MutexTimeoutMilliseconds * 1_000_000);
-                    if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
-                    result = RemotePresent.Presenter.CameraHandOver(in mapFrame, ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, out why);
-                }
+                // As HandOverCamera: the fence first, so the launcher's display thread never
+                // waits on the game's GPU work.
+                var ready = WaitForSnapshot(fence);
+                int? result = RemotePresent.Presenter.CameraHandOver(in mapFrame, ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, out string why);
                 if (result == Dxgi.S_OK)
                 {
                     GuardRevision = guardRevision;
@@ -527,17 +522,23 @@ namespace OniMoono.Desktop.Vulkan
 
         int HandOverCamera(in NativeAsyncCamera.Frame frame, VkFence fence)
         {
-            // Acquiring key 1 already orders the camera's reads after Vulkan's writes.
-            // Some drivers hand it over well before they wake a CPU waiting on the fence.
-            int result = NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex, 0, in frame);
-            if (result != Dxgi.WaitTimedOut) return result;
+            var ready = WaitForSnapshot(fence);
+            return NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex,
+                ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, in frame);
+        }
 
-            // Leave the D3D context free to display the last frame while Vulkan is busy.
+        /// The frame's GPU work done before the display thread takes the texture. Acquiring key 1
+        /// orders the display's reads after Vulkan's writes, but on some drivers (NVIDIA) the
+        /// acquire returns at once and the display device's queue then waits on the GPU for the
+        /// game's frame: about 20 ms in a late-game colony at 2560x1440, longer than a refresh,
+        /// so the moved pictures queued behind it missed theirs. Waiting here keeps that context
+        /// free to display the last frame while Vulkan is busy.
+        VkResult WaitForSnapshot(VkFence fence)
+        {
             var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true,
                 (nint)MutexTimeoutMilliseconds * 1_000_000);
             if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
-            return NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex,
-                ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, in frame);
+            return ready;
         }
 
         /// After a handover timeout: what AcquireSync with a zero timeout gives for key 1 and for

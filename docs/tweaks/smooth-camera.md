@@ -94,7 +94,11 @@ shows the terrain under it.
   game's cores: a test lane's frames took 350 ms in place of 160.
 - Windows: Vulkan with Present through Direct3D on. `OniMoonoAsyncCamera.dll` (beside the
   player, `src/OniMoono.NativeHost/async-camera.cpp`) runs a display thread, so the view
-  keeps moving while the game's thread is busy (a garbage collection, a slow frame).
+  keeps moving while the game's thread is busy (a garbage collection, a slow frame). The game
+  hands a frame over once its GPU work is done: on NVIDIA the shared texture's keyed mutex
+  hands it over at once, and the display's GPU queue then waited for the game's frame (about
+  20 ms in a late-game colony at 2560x1440), so the moved pictures behind it missed their
+  refresh. Waiting first cut the missed refreshes by about a quarter and the late pictures by half.
 - macOS: Metal, moved by the managed presenter thread (no native display thread).
 
 ### In the sandbox
