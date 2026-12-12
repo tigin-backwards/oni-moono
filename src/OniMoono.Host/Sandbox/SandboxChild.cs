@@ -122,6 +122,17 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
+        /// Harmony's debug log (HarmonyLib.FileLog, a mod's Harmony.DEBUG) goes to the Desktop,
+        /// which the sandbox refuses, and a mod that turns it on while loading then fails to load:
+        /// it goes to the game's log folder instead, through Harmony's own HARMONY_LOG_FILE (the
+        /// launcher's environment doesn't pass the player's).
+        public static string PointHarmonyLog(string logFolder)
+        {
+            var path = Path.Combine(logFolder, "harmony.log.txt");
+            Environment.SetEnvironmentVariable("HARMONY_LOG_FILE", path);
+            return $"sandbox: Harmony's debug log, which a mod may turn on, goes to {path} (not the Desktop)";
+        }
+
         static bool FolderPrefix(Environment.SpecialFolder folder, ref string __result)
         {
             var c = Current!;

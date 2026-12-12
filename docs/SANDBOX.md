@@ -1200,6 +1200,9 @@ launcher waiting 3 s between its check and the hold.
 - skips the launch step, and takes LocalLow and the PlayerPrefs key from the hand-over;
 - writes the launcher's lines to Player.log (`hello`), then its own;
 - installs the network route, the `Process.Start` route, the block reports and Steam's imports.
+- points Harmony's debug log (`HARMONY_LOG_FILE`), which a mod may turn on while it loads, at
+  `harmony.log.txt` in the game's log folder: its default, the Desktop, is refused, and the mod
+  would then fail to load.
 
 ### The crash watcher
 

@@ -392,6 +392,8 @@ namespace OniMoono.Host
                 // Linux's folders are the user's own in the sandbox too (a test run's under its run home).
                 else if (OperatingSystem.IsLinux() && options.RunHome != null) RunHome.Install(options.RunHome);
                 sandboxChild.Install(dataDir, EngineLog.Engine);
+                EngineLog.Engine(Sandbox.SandboxChild.PointHarmonyLog((options.LogPath ?? EngineConfig.ConsoleLogPath) is { Length: > 0 } playerLog
+                    ? Path.GetDirectoryName(Path.GetFullPath(playerLog)) ?? EngineConfig.PersistentDataPath : EngineConfig.PersistentDataPath));
             }
             else if (options.RunHome != null) RunHome.Install(options.RunHome);
             TestHookSeam.GameStarting?.Invoke(options);
