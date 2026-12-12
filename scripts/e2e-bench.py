@@ -272,7 +272,7 @@ def bench(variant, opts, env, log):
                     os.environ[k] = v
             BenchPlayer.depth = variant['depth']
             player = BenchPlayer(player_kind, out, env, fixture, lane, mods=opts['mods'], driver=True)
-            mcp = e2e.Mcp(lane.mcp_port)
+            mcp = e2e.Mcp(lane.mcp_port, lane.mcp_token)
             mcp.on_reply = player.watchdog.progress
             driver = None
             try:
@@ -284,7 +284,7 @@ def bench(variant, opts, env, log):
                 player.load(mcp)
                 record['load_s'] = round(time.time() - t1, 1)
                 log(f'  {variant["name"]}: OniMcp up in {record["start_s"]} s, {record["fixture"]} loaded in {record["load_s"]} s')
-                driver = e2e.Driver(lane.driver_port).connect(120, player.alive)
+                driver = e2e.Driver(lane.driver_port, token=lane.driver_token).connect(120, player.alive)
                 driver.on_reply = player.watchdog.progress
                 if opts['warm']:
                     record.update(warm_loads(player, mcp, driver, opts, log))

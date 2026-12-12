@@ -8,7 +8,9 @@ UTF-8 or UTF-16 text (native strings and symbols, .NET metadata names and string
 - moono_crash_test (the executables' crash test, MOONO_NO_TEST_HOOKS);
 - "sandbox probe:" and "prefs probe:" (the sandbox probes' log lines);
 - "resolve example.com" (the probes' lookup of their host not allowed; the launcher's Sandbox
-  page names example.com in its field's placeholder, so the host alone isn't a marker).
+  page names example.com in its field's placeholder, so the host alone isn't a marker);
+- "MOONO-TEST-TUNNEL" and "test-tunnel" (the e2e tunnel's first line and its op on the
+  sandbox's pipe, TestTunnel: a release's launcher has no tunnel into its sandbox).
 
 And that each Windows stub (an OniMoono.exe that loads moono_host_main, src/OniMoono.NativeHost/stub.c)
 has the native host it loads, OniMoonoHost.dll, beside it (at a Workshop item's top, in
@@ -34,6 +36,8 @@ MARKERS = (
     "sandbox probe:",
     "prefs probe:",
     "resolve example.com",
+    "MOONO-TEST-TUNNEL",
+    "test-tunnel",
 )
 PATTERNS = [(m, m.encode("ascii")) for m in MARKERS] + [(m, m.encode("utf-16-le")) for m in MARKERS]
 

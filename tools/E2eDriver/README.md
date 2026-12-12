@@ -42,6 +42,15 @@ global is set, destroyed or replaced (`GlobalTextures.cs`).
 
 - TCP on `127.0.0.1`. The port comes from the environment variable `E2E_DRIVER_PORT` and
   defaults to `8790`. Give each lane its own port.
+- **A token first.** With `E2E_DRIVER_TOKEN` set, a client's first line is
+  `{"token": "TOKEN"}`, with nothing answered; a connection whose first line differs is closed.
+  `scripts/e2e.py` makes a new token for each lane it takes. Without the variable, any first
+  line is a request. Either way, a connection whose first line is an HTTP request line
+  (`POST / HTTP/1.1`) is closed: a web page can make the browser send one to this port, and its
+  body's lines would otherwise be read as requests (`setup.call` calls any static method).
+- **In Moono's sandbox** (`--sandbox`), where the game can't listen on a port, the runner's
+  connections come through the sandbox's launcher instead (the e2e tunnel,
+  [docs/SANDBOX.md](../../docs/SANDBOX.md), "Testing"), with the same lines.
 - **JSON lines.** Each request is one JSON object on one line, and so is each response. A client
   may keep one connection open for many requests. Several clients may connect at once.
 - **Main thread, one per frame.** Requests are queued and handled on the game's main thread, in

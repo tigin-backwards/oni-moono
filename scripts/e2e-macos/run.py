@@ -461,7 +461,7 @@ class MacPlayer(e2e.Player):
         host = os.environ.get('E2E_MAC_HOST') or os.path.join(ROOT, 'out', 'publish', 'osx-arm64', 'OniMoono')
         game = self.env['QA_U57_GAME']
         size = ['-screen-width', str(e2e.WIDTH), '-screen-height', str(e2e.HEIGHT), '-screen-fullscreen', '0']
-        env = dict(os.environ, E2E_DRIVER_PORT=str(self.lane.driver_port), **e2e.child_marks(self.lane))
+        env = dict(os.environ, E2E_DRIVER_PORT=str(self.lane.driver_port), E2E_DRIVER_TOKEN=self.lane.driver_token, **e2e.child_marks(self.lane))
         env.update(self.workshop_env)
         for name in ('ONI_UPDATE_RELEASES_URL', 'ONI_UPDATE_TAG', 'ONI_UPDATE_NOTES', 'ONI_UPDATE_PREVIOUS'):
             env.pop(name, None)

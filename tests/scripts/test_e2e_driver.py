@@ -304,6 +304,30 @@ class DriverTests(unittest.TestCase):
         server.close()
         self.assertEqual(received, [{'id': 1, 'cmd': 'world.to_screen', 'args': {'cell': [10, 20]}}])
 
+    def test_token_line_first(self):
+        """With a token the client's first line is {"token": TOKEN} (E2E_DRIVER_TOKEN), then requests."""
+        received = []
+        server = socket.socket()
+        server.bind(('127.0.0.1', 0))
+        server.listen(1)
+
+        def serve():
+            conn, _ = server.accept()
+            with conn, conn.makefile('rw') as f:
+                received.append(json.loads(f.readline()))
+                received.append(json.loads(f.readline()))
+                f.write('{"id": 1, "ok": true, "frame": 9, "result": {"version": "1"}}\n')
+                f.flush()
+
+        t = threading.Thread(target=serve)
+        t.start()
+        driver = e2e.Driver(server.getsockname()[1], token='s3cret').connect(5)
+        driver.ping()
+        t.join(5)
+        driver.close()
+        server.close()
+        self.assertEqual(received, [{'token': 's3cret'}, {'id': 1, 'cmd': 'ping', 'args': {}}])
+
     def test_errors_and_unrelated_lines(self):
         with self.assertRaises(e2e.DriverError) as caught:
             self.driver.state('Research.Instance.nothing')

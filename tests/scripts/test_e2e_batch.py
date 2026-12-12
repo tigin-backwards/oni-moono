@@ -513,6 +513,32 @@ class ResultsRecord(unittest.TestCase):
         record = self.update([run_record('ours', 1, 'skipped')])
         self.assertEqual(len(record['runs']['ours']), 2)
 
+    def test_the_sandbox_lane_keeps_the_specs_verdict(self):
+        played = self.update([run_record('original', 1, 'pass', 'r1'), run_record('ours', 1, 'pass', 'r2', 'r1'), run_record('ours', 2, 'pass', 'r2', 'r1')])
+        sandboxed = dict(run_record('ours', 1, 'fail', 'r3', 'r4'), sandbox='standard')
+        record = e2e.update_record(
+            self.spec,
+            [run_record('original', 1, 'pass', 'r4'), sandboxed],
+            None,
+            self.folder,
+            commit='def5678',
+            date='2026-12-12',
+            hashes={'123': {'Unit.dll': '11'}},
+        )
+        self.assertEqual(
+            (record['verdict'], record['runs']['original'], record['runs']['ours']), ('played', played['runs']['original'], played['runs']['ours'])
+        )
+        self.assertEqual((record['updated'], record['commit'], record['mod_dlls']), ('2026-10-22', 'abc1234', {'123': {'Unit.dll': '00'}}))
+        self.assertEqual([r['run'] for r in record['runs']['sandbox_original']], ['r4'])
+        self.assertEqual(record['runs']['sandbox'][0]['level'], 'standard')
+        self.assertEqual(
+            {k: record['sandbox'][k] for k in ('level', 'verdict', 'updated', 'commit')},
+            {'level': 'standard', 'verdict': 'failed', 'updated': '2026-12-12', 'commit': 'def5678'},
+        )
+        # A later unsandboxed run leaves the sandbox's entry as it was.
+        record = self.update([run_record('ours', 1, 'pass', 'r2', 'r1'), run_record('ours', 2, 'pass', 'r2', 'r1')])
+        self.assertEqual((record['sandbox']['verdict'], record['sandbox']['commit']), ('failed', 'def5678'))
+
 
 MODTABLE = os.path.join(helpers.SCRIPTS, 'modtable.py')
 

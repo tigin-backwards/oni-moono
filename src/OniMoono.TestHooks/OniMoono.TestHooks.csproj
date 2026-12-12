@@ -23,6 +23,7 @@
     <Reference Include="$(HostOutDir)OniMoono.dll" Private="false" />
     <Reference Include="$(HostOutDir)OniMoono.UnityEngine.dll" Private="false" />
     <Reference Include="$(HostOutDir)OniMoono.Desktop.dll" Private="false" />
+    <Reference Include="$(HostOutDir)Mono.Cecil.dll" Private="false" />
     <Reference Include="$(OniGameDir)/OxygenNotIncluded_Data/Managed/0Harmony.dll" Private="false" />
     <Reference Include="$(OniGameDir)/OxygenNotIncluded_Data/Managed/FMODUnity.dll" Private="false" />
   </ItemGroup>

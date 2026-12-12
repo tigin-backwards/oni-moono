@@ -29,6 +29,9 @@ namespace OniMoono.TestHooks
             TestHookSeam.Started = inSandbox =>
             {
                 if (OperatingSystem.IsWindows()) TestSandboxAudit.Load(inSandbox);
+                // ONI_TEST_SANDBOX_TUNNEL=stdio: the launcher's standard streams carry the e2e
+                // tunnel to the sandboxed game's OniMcp and E2eDriver (TestTunnel).
+                if (!inSandbox && TestTunnel.Asked && !OperatingSystem.IsMacOS()) TestTunnel.TakeStdio();
             };
             TestHookSeam.RestartArgumentsSet = TestAppRestart.Take;
             TestHookSeam.SandboxRunHomeLeftOut = () => env("ONI_TEST_SANDBOX_NO_RUN_HOME") == "1";
@@ -71,6 +74,11 @@ namespace OniMoono.TestHooks
                 if (OperatingSystem.IsMacOS() && given != null) TestSandboxProbeMac.Start(given.LocalLow, log);
                 if (OperatingSystem.IsLinux() && given != null) TestSandboxProbeLinux.Start(log, given);
                 if (!OperatingSystem.IsWindows() && given != null) TestFolderSwap.Start(given.LocalLow, log);
+                if (TestTunnel.Asked && !OperatingSystem.IsMacOS())
+                {
+                    TestHookSeam.ModImage = TunnelHttp.Retarget.Image;
+                    TestTunnel.Connect(log);
+                }
             };
             // ONI_TEST_QUIT_DELAY_MS: the game's quit takes that much longer once agreed (a slow
             // quit, for scripts/check-restart.sh).

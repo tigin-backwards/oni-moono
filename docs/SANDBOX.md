@@ -1378,6 +1378,9 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   back at the end) and checks that DXGI's first adapter is the high-performance one in the game,
   that Text Services Framework offers its text services, and that Direct3D's key and the user's
   fonts are shared.
+- e2e's sandbox lane: `scripts/e2e.py --sandbox standard SPEC` (Linux; Windows through
+  `scripts/e2e-windows/run.py`) runs ours in the sandbox, compared with the original as usual
+  ([The e2e tunnel](#the-e2e-tunnel), [tests/e2e/README.md](../tests/e2e/README.md#the-sandbox-lane)).
 - The preferences' audit: `scripts/sandbox-audit-windows.sh` (through runq, kind windows, about
   10 minutes), the game with `tools/SandboxAudit` outside the sandbox and in it, with the test
   settings of [Preferences and integrations](#preferences-and-integrations); its job folder holds
@@ -1387,3 +1390,32 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   and FAT32 virtual disks, the Steam library with the game on exFAT, then the run home's
   Documents on exFAT and on FAT32; each start stops before any grant with the drive's reason,
   and `--sandbox-revoke` leaves nothing.
+
+### The e2e tunnel
+
+The e2e specs drive the game through OniMcp (an in-game MCP server) and E2eDriver (our test
+mod), each on a port on 127.0.0.1. The sandboxed game can't listen on a port or reach the local
+machine, and that stays so: the specs reach the game through the launcher instead, over the
+pipe (Windows) or socket (Linux) the game already uses for the network, Steam and the block log.
+It is a test hook (`TestTunnel`, `ONI_TEST_SANDBOX_TUNNEL=stdio`): a release's player doesn't
+have it, and `scripts/check-release-clean.py` fails a package holding its op or first line.
+
+- **The runner's end** is the launcher's standard input and output, which the runner started it
+  with: the launcher takes them at its start (its own lines go to standard error from then on,
+  and the game inherits neither). No port, socket or named pipe is made for the tunnel, so
+  nothing else on the machine, a browser page included, can reach it.
+- **The game's end**: the game (a test build, with the variable) connects to the launcher's pipe
+  with the op `test-tunnel` before mods load, and the launcher passes whole frames between that
+  connection and its standard streams, one game connection at a time. A launcher without the
+  hooks answers the op as any unknown one.
+- **OniMcp** loads with its `HttpListener` classes pointed at the hooks' own
+  (`TestTunnelHttp`), which take the tunnel's connections in place of a port: one HTTP request
+  a connection. Its file is unchanged; the copy in memory is the test game's only.
+  **E2eDriver** takes them from the AppDomain's `OniMoono.TestTunnel.E2eDriver`.
+- **What the sandbox passes on**: only Moono's own variables (`ONI_*`) reach the game, so
+  E2eDriver's settings in other variables (`E2E_DRIVER_TOKEN`, `E2E_GLOBALS_WATCH` …) don't.
+  Pages and folders the game asks for are checked by the launcher and not shown
+  (`ONI_MOONO_SANDBOX_NO_OPEN=1`).
+
+The sandbox's rules, grants and broker are the same with the tunnel as without it.
+

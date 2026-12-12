@@ -641,6 +641,10 @@ class Install(unittest.TestCase):
             config = json.load(open(os.path.join(player.profile, 'OniMcpConfig.json')))
             self.assertEqual(config['Port'], 8830)
             self.assertEqual(lane.driver_port, 8831)
+            # The lane's token, required on every request (the runner's Mcp sends it).
+            self.assertEqual((config['AuthEnabled'], config['AuthToken']), (True, lane.mcp_token))
+            self.assertGreaterEqual(len(lane.mcp_token), 32)
+            self.assertNotEqual(e2e.Lane(3, None).mcp_token, lane.mcp_token)
 
 
 class Translation(unittest.TestCase):

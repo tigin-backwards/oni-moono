@@ -13,9 +13,15 @@ namespace OniMoono.Tests
         [ModuleInitializer]
         internal static void ModuleSetup() => TestHookSeam.Option = HookOptions.Read;
 
-        /// Without OniMoono.TestHooks.dll beside it (none is beside the tests), nothing loads.
+        /// Without OniMoono.TestHooks.dll beside it (none is beside the tests), nothing loads, and
+        /// the sandbox has no e2e tunnel: its launcher answers no test op, ModAccess swaps no image.
         [Fact]
-        public void NoHooksAssemblyLoadsNothing() => Assert.Null(TestHookSeam.Load());
+        public void NoHooksAssemblyLoadsNothing()
+        {
+            Assert.Null(TestHookSeam.Load());
+            Assert.Null(TestHookSeam.BrokerOp);
+            Assert.Null(TestHookSeam.ModImage);
+        }
 
         [Fact]
         public void HookOptionsReadTheirsOnly()

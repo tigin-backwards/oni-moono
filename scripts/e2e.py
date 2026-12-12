@@ -3,7 +3,10 @@
   scripts/e2e.py [--player ours|original|both] [--repeat N] [--bless] [--lanes N] [--first-lane L]
                  [--last-lane L] [--displays :88,:89 | --xvfb-run] [--no-perf-wait] [--max-wait MIN]
                  [--results PATH] [--run-id ID] [--record [--note TEXT]] [--hold | --hold-on-fail]
-                 [--list FILE] SPEC...
+                 [--list FILE] [--sandbox relaxed|standard|strict] SPEC...
+  --sandbox LEVEL                            ours in Moono's sandbox at LEVEL (E2E_SANDBOX), reached
+                                             through its launcher (the e2e tunnel); the original as
+                                             always; its record's runs go under `sandbox`
   --list FILE                                the specs FILE names, one a line (tests/e2e/release.txt):
                                              `SPEC [ours] [player-args='ARGS']  # comment`; `ours` runs
                                              that spec in ours only, even under --player both, and
@@ -24,7 +27,7 @@ waits, teardown, output), the settings in the environment, verdicts and the resu
 """
 
 import contextlib, ctypes, fcntl, glob, hashlib, importlib.util, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys
-import struct, threading, time, urllib.error, urllib.request, zipfile, zlib
+import secrets, struct, threading, time, urllib.error, urllib.request, zipfile, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPECS = os.path.join(ROOT, 'tests', 'e2e')
@@ -1027,6 +1030,10 @@ class Lane:
     def __init__(self, number, lock_file, display=None, record=None):
         self.number, self.lock_file, self.display = number, lock_file, display
         self.mcp_port, self.driver_port = lane_ports(number)
+        # A new secret each lane taken, for OniMcp (its Bearer token) and E2eDriver (its first
+        # line): a web page the user has open can make the browser send requests to the lane's
+        # ports on 127.0.0.1, and both answer with the game's state and its actions.
+        self.mcp_token, self.driver_token = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
         # The lock file's record: its holder (owner_record), what it does now (state) and the
         # processes it runs there (children), for --status and for whoever takes the lane next.
         self.record = record if record is not None else {}
@@ -2444,22 +2451,33 @@ class Mcp:
     # The player is local: never through a proxy of the environment (runq passes them on).
     DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-    def __init__(self, port):
+    def __init__(self, port, token=None):
         self.port, self.url = port, f'http://127.0.0.1:{port}/mcp/'
+        self.token = token  # OniMcp's Bearer token (the lane's: OniMcpConfig.json's AuthToken)
+        self.tunnel = None  # a sandboxed player's Tunnel: requests go through it, not the port
         self.session = None
         self.version = None  # the protocol version initialize agreed on, sent with later requests
         self.on_reply = None  # a player's Watchdog.progress
 
     def post(self, body):
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+        if self.token:
+            headers['Authorization'] = 'Bearer ' + self.token
         if self.session:
             headers['Mcp-Session-Id'] = self.session
         if self.version:
             headers['MCP-Protocol-Version'] = self.version
-        request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers)
-        with self.DIRECT.open(request, timeout=120) as response:
-            self.session = response.headers.get('Mcp-Session-Id') or self.session
-            raw = response.read().decode()
+        if self.tunnel:
+            status, reason, answer, raw = self.tunnel.http('onimcp', 'POST', '/mcp/', headers, json.dumps(body).encode(), 120)
+            if status >= 400:
+                raise urllib.error.HTTPError(self.url, status, reason, answer, None)
+            self.session = answer.get('mcp-session-id') or self.session
+            raw = raw.decode()
+        else:
+            request = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=headers)
+            with self.DIRECT.open(request, timeout=120) as response:
+                self.session = response.headers.get('Mcp-Session-Id') or self.session
+                raw = response.read().decode()
         if self.on_reply:
             self.on_reply()
         if raw.startswith('event:') or raw.startswith('data:') or '\ndata:' in raw:
@@ -2503,6 +2521,206 @@ class Mcp:
 
     def read(self, uri):
         return self.parse(self.post({'jsonrpc': '2.0', 'id': 3, 'method': 'resources/read', 'params': {'uri': uri}}))[0]
+
+
+# ---------------------------------------------------------------- the sandbox's e2e tunnel
+
+
+class Tunnel:
+    """The e2e tunnel to our player in Moono's sandbox (`--sandbox LEVEL`; docs/SANDBOX.md,
+    "Testing"): the game can't listen on a port there, so OniMcp and E2eDriver answer through the
+    sandbox's launcher, whose standard input and output this process owns
+    (ONI_TEST_SANDBOX_TUNNEL=stdio). Frames both ways: 'MT', a type, a channel and a length (the
+    host's TestTunnel). What the launcher wrote before its sync line goes to the player's log."""
+
+    SYNC = b'MOONO-TEST-TUNNEL 1\n'
+    OPEN, DATA, CLOSE, HELLO, LISTEN, GONE = 1, 2, 3, 4, 5, 6
+    MOST = 1 << 20
+
+    def __init__(self, process, log_path):
+        self.writer, self.reader = process.stdin, process.stdout
+        self.log_path = log_path
+        self.lock = threading.Lock()
+        self.changed = threading.Condition()
+        self.channels, self.next_channel = {}, 1
+        self.listening, self.hellos, self.gone, self.ended = set(), 0, 0, None
+        threading.Thread(target=self.read_loop, daemon=True, name='e2e tunnel').start()
+
+    def read_exact(self, n):
+        data = b''
+        while len(data) < n:
+            chunk = self.reader.read(n - len(data))
+            if not chunk:
+                return None
+            data += chunk
+        return data
+
+    def read_loop(self):
+        try:
+            # The launcher's own output before the tunnel was taken, then the sync line.
+            seen = b''
+            with open(self.log_path, 'ab') as log:
+                while not seen.endswith(self.SYNC):
+                    b = self.reader.read(1)
+                    if not b:
+                        raise EOFError('the launcher ended before the tunnel was set up')
+                    seen += b
+                    if b == b'\n' and not seen.endswith(self.SYNC):
+                        log.write(seen)
+                        seen = b''
+            while True:
+                head = self.read_exact(11)
+                if head is None:
+                    raise EOFError('the launcher closed the tunnel')
+                magic, kind, channel, length = struct.unpack('<2sBIi', head)
+                if magic != b'MT' or not 0 <= length <= self.MOST:
+                    raise ValueError(f'not a tunnel frame: {head!r}')
+                payload = self.read_exact(length) if length else b''
+                if payload is None:
+                    raise EOFError('the tunnel ended inside a frame')
+                self.on_frame(kind, channel, payload)
+        except (OSError, EOFError, ValueError) as e:
+            with self.changed:
+                self.ended = str(e)
+                for channel in list(self.channels.values()):
+                    channel.feed(None)
+                self.changed.notify_all()
+
+    def on_frame(self, kind, channel, payload):
+        with self.changed:
+            if kind == self.DATA and channel in self.channels:
+                self.channels[channel].feed(payload)
+            elif kind == self.CLOSE and channel in self.channels:
+                self.channels.pop(channel).feed(None)
+            elif kind == self.HELLO:
+                self.hellos += 1
+                self.listening.clear()
+            elif kind == self.LISTEN:
+                self.listening.add(payload.decode(errors='replace'))
+            elif kind == self.GONE:
+                # The game's end of the tunnel closed (the game ended or restarts).
+                self.gone += 1
+                self.listening.clear()
+                for open_channel in list(self.channels.values()):
+                    open_channel.feed(None)
+                self.channels.clear()
+            self.changed.notify_all()
+
+    def send(self, kind, channel, payload=b''):
+        with self.lock:
+            for at in range(0, max(len(payload), 1), self.MOST):
+                part = payload[at : at + self.MOST]
+                self.writer.write(struct.pack('<2sBIi', b'MT', kind, channel, len(part)) + part)
+            self.writer.flush()
+
+    def wait_listening(self, service, alive, deadline):
+        """Whether SERVICE takes connections in the game before DEADLINE (False once the player
+        or the tunnel ended)."""
+        with self.changed:
+            while service not in self.listening:
+                if self.ended or not alive() or time.time() > deadline:
+                    return False
+                self.changed.wait(1)
+            return True
+
+    def open(self, service):
+        with self.changed:
+            if self.ended:
+                raise ConnectionError(f'the tunnel ended: {self.ended}')
+            channel = self.next_channel
+            self.next_channel += 1
+            sock = TunnelSocket(self, channel)
+            self.channels[channel] = sock
+        self.send(self.OPEN, channel, service.encode())
+        return sock
+
+    def http(self, service, method, path, headers, body, timeout):
+        """One HTTP/1.1 request on a channel of its own: (status, reason, headers with lower-case
+        names, body)."""
+        sock = self.open(service)
+        try:
+            sock.settimeout(timeout)
+            head = f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: {len(body)}\r\nConnection: close\r\n'
+            head += ''.join(f'{k}: {v}\r\n' for k, v in headers.items())
+            sock.sendall(head.encode() + b'\r\n' + body)
+            data = b''
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                data += chunk
+        finally:
+            sock.close()
+        top, sep, rest = data.partition(b'\r\n\r\n')
+        if not sep:
+            raise ConnectionError(f'{service}: no HTTP answer through the tunnel ({len(data)} bytes)')
+        lines = top.decode('latin-1').split('\r\n')
+        parts = lines[0].split(' ', 2)
+        answer = {}
+        for line in lines[1:]:
+            name, _, value = line.partition(':')
+            answer[name.strip().lower()] = value.strip()
+        length = int(answer.get('content-length', len(rest)))
+        return int(parts[1]), parts[2] if len(parts) > 2 else '', answer, rest[:length]
+
+
+class TunnelSocket:
+    """A tunnel channel as much of a socket as Driver and Tunnel.http use."""
+
+    def __init__(self, tunnel, channel):
+        self.tunnel, self.channel = tunnel, channel
+        self.buffer, self.closed, self.timeout = bytearray(), False, None
+        self.ended = False
+
+    def feed(self, data):
+        if data is None:
+            self.ended = True
+        else:
+            self.buffer += data
+
+    def settimeout(self, timeout):
+        self.timeout = timeout
+
+    def sendall(self, data):
+        if self.closed or self.ended:
+            raise ConnectionError('the tunnel channel is closed')
+        self.tunnel.send(Tunnel.DATA, self.channel, bytes(data))
+
+    def recv(self, n):
+        end = None if self.timeout is None else time.time() + self.timeout
+        with self.tunnel.changed:
+            while not self.buffer and not self.ended:
+                left = None if end is None else end - time.time()
+                if left is not None and left <= 0:
+                    raise TimeoutError('timed out')
+                self.tunnel.changed.wait(left if left is not None else 1)
+            data = bytes(self.buffer[:n])
+            del self.buffer[:n]
+            return data
+
+    def makefile(self, mode='r', encoding='utf-8', newline='\n'):
+        import io
+
+        sock = self
+
+        class Raw(io.RawIOBase):
+            def readable(self):
+                return True
+
+            def readinto(self, b):
+                data = sock.recv(len(b))
+                b[: len(data)] = data
+                return len(data)
+
+        return io.TextIOWrapper(io.BufferedReader(Raw()), encoding=encoding, newline=newline)
+
+    def close(self):
+        if not self.closed:
+            self.closed = True
+            with self.tunnel.changed:
+                self.tunnel.channels.pop(self.channel, None)
+            with contextlib.suppress(OSError, ValueError):
+                self.tunnel.send(Tunnel.CLOSE, self.channel)
 
 
 # ---------------------------------------------------------------- E2eDriver
@@ -2557,8 +2775,10 @@ class Driver:
     {"id": N, "cmd": "ui.find", "args": {...}}; a reply {"id": N, "ok": true, "frame": F,
     "result": ...} or {"id": N, "ok": false, "frame": F, "error": "...", "result"?: ...}."""
 
-    def __init__(self, port, host='127.0.0.1', timeout=60):
+    def __init__(self, port, host='127.0.0.1', timeout=60, token=None, tunnel=None):
         self.address, self.timeout = (host, port), timeout
+        self.token = token  # the first line it sends (E2E_DRIVER_TOKEN), else none
+        self.tunnel = tunnel  # a sandboxed player's Tunnel, in place of the port
         self.sock = self.reader = None
         self.next_id = 0
         self.frame = None  # the game frame of the last reply
@@ -2567,10 +2787,21 @@ class Driver:
 
     def connect(self, deadline=60, alive=lambda: True):
         end = time.time() + deadline
+        if self.tunnel:
+            # The sandboxed game never has the variables E2E_DRIVER_TOKEN is one of (the
+            # sandbox passes on Moono's own): no token line, and no port for a page to reach.
+            if not self.tunnel.wait_listening('driver', alive, end):
+                raise DriverError('E2eDriver is not listening on the sandbox\'s tunnel')
+            self.sock = self.tunnel.open('driver')
+            self.sock.settimeout(self.timeout)
+            self.reader = self.sock.makefile('r', encoding='utf-8', newline='\n')
+            return self
         while True:
             try:
                 self.sock = socket.create_connection(self.address, timeout=self.timeout)
                 self.reader = self.sock.makefile('r', encoding='utf-8', newline='\n')
+                if self.token:
+                    self.sock.sendall((json.dumps({'token': self.token}) + '\n').encode())
                 return self
             except OSError:
                 if time.time() > end or not alive():
@@ -3469,6 +3700,10 @@ class Player:
         self.fixture = fixture and os.path.join(self.save_dir, os.path.basename(fixture))
         self.display = self.xauthority = None
         self.process = self.xvfb = self.wm = self.scope = None
+        # E2E_SANDBOX (--sandbox LEVEL): ours runs in Moono's sandbox, reached through its
+        # launcher (Tunnel); the original never is.
+        self.sandbox = sandbox_level() if kind == 'ours' else None
+        self.tunnel = self.tunnel_log = None
         self.watchdog = Watchdog(self)
         self.sampler = None
         shutil.rmtree(out, ignore_errors=True)
@@ -3514,7 +3749,10 @@ class Player:
                     'SecurityMigrationVersion': 1,
                     'Host': 'localhost',
                     'Port': lane.mcp_port,
-                    'AuthEnabled': False,
+                    # The lane's token on every request (Mcp): a browser page reaching the port
+                    # (DNS rebinding, another local page's origin) is refused.
+                    'AuthEnabled': True,
+                    'AuthToken': lane.mcp_token,
                     'GlobalAutoDisinfectDisabled': False,
                     'AutoDismissTutorialNotifications': False,
                     'ToolTextFormat': 'json',
@@ -3717,6 +3955,7 @@ class Player:
             XDG_CONFIG_HOME=os.path.join(self.home, 'config'),
             XDG_CACHE_HOME=os.path.join(self.home, 'cache'),
             E2E_DRIVER_PORT=str(self.lane.driver_port),
+            E2E_DRIVER_TOKEN=self.lane.driver_token,
             **child_marks(self.lane),
         )
         env.update(self.workshop_env)  # the Steam double's Workshop item (install_workshop_item)
@@ -3768,7 +4007,17 @@ class Player:
         else:
             game = self.env['QA_U57_GAME']
             if altered:
+                if self.sandbox:
+                    raise SpecFailure('the sandbox lane does not run a spec that alters the install (blocked_plugins, stray_plugins, game_settings)')
                 game = blocked_install(game, self.blocked_plugins, install, self.stray_plugins, self.game_settings)
+            if self.sandbox:
+                game = sandbox_game(game)
+                # The launcher's standard streams carry the e2e tunnel (Tunnel); pages and
+                # folders the game asks for are checked by the launcher, never shown. The
+                # launcher's policy, block log and the game's caches go in the run's home
+                # (XDG_DATA_HOME), not the user's.
+                os.makedirs(os.path.join(self.home, 'local', 'share'), exist_ok=True)
+                env.update(ONI_TEST_SANDBOX_TUNNEL='stdio', ONI_MOONO_SANDBOX_NO_OPEN='1', XDG_DATA_HOME=os.path.join(self.home, 'local', 'share'))
             env.update(ONI_GAME_DIR=game, ONI_RUN_HOME=self.home, ONI_CONFIG='release')
             # The main menu's update check reads the spec's releases file, as this tag (else
             # scripts/run.sh turns it off).
@@ -3816,6 +4065,8 @@ class Player:
                 *os.environ.get('E2E_PLAYER_ARGS', '').split(),
                 # A list file's player-args for this spec (--list).
                 *self.player_args,
+                # E2E_SANDBOX (--sandbox LEVEL): ours in Moono's sandbox at that level.
+                *(['--sandbox', self.sandbox] if self.sandbox else []),
                 # `game_args`: in the Steam form, after the game's executable.
                 *(['--', os.path.join(game, 'OxygenNotIncluded'), *self.game_args] if self.game_args else []),
             ]
@@ -3838,7 +4089,8 @@ class Player:
             if self.window_manager:
                 self.start_window_manager(self.lane.display)
             env['DISPLAY'] = self.display = self.lane.display
-            self.process = subprocess.Popen(command, env=env, stdout=open(stdout, 'w'), stderr=subprocess.STDOUT, start_new_session=True)
+            self.process = subprocess.Popen(command, env=env, **self.streams(stdout), start_new_session=True)
+            self.started()
             self.lane.track('player', self.process.pid, self.scope)
         else:
             command = [
@@ -3851,7 +4103,8 @@ class Player:
             os.makedirs(shared_dir(), exist_ok=True)
             with _xvfb_start, open(os.path.join(shared_dir(), 'xvfb.lock'), 'a+') as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-                self.process = subprocess.Popen(command, env=env, stdout=open(stdout, 'w'), stderr=subprocess.STDOUT, start_new_session=True)
+                self.process = subprocess.Popen(command, env=env, **self.streams(stdout), start_new_session=True)
+                self.started()
                 self.lane.track('player', self.process.pid, self.scope)
                 self.find_display()
         with open(os.path.join(self.out, 'lane.json'), 'w') as f:
@@ -3859,15 +4112,40 @@ class Player:
         self.watchdog.start()
         self.sampler = start_memory_sampler(self)
         deadline = time.time() + 900
-        while not port_open(self.lane.mcp_port):
+        if self.tunnel and not self.tunnel.wait_listening('onimcp', self.alive, deadline):
+            if self.process.poll() is not None:
+                raise SpecFailure(f'the player exited ({self.process.returncode}) before OniMcp started')
+            raise SpecFailure(f'OniMcp did not start on the sandbox\'s tunnel ({self.tunnel.ended or "no answer within 15 minutes"})')
+        while not self.tunnel and not port_open(self.lane.mcp_port):
             if self.process.poll() is not None:
                 raise SpecFailure(f'the player exited ({self.process.returncode}) before OniMcp started')
             if time.time() > deadline:
                 raise SpecFailure('OniMcp did not start within 15 minutes')
             time.sleep(3)
 
+    def streams(self, stdout):
+        """The player's standard streams: its output to STDOUT's file; in the sandbox lane the
+        launcher's input and output are the tunnel's (Tunnel), its errors the file."""
+        if not self.sandbox:
+            return {'stdout': open(stdout, 'w'), 'stderr': subprocess.STDOUT}
+        self.tunnel_log = stdout
+        return {'stdin': subprocess.PIPE, 'stdout': subprocess.PIPE, 'stderr': open(stdout, 'w'), 'bufsize': 0}
+
+    def started(self):
+        """Once the process runs: the sandbox lane's tunnel on its streams."""
+        if self.sandbox:
+            self.tunnel = Tunnel(self.process, self.tunnel_log)
+
     def lane_record(self):
-        return {'lane': self.lane.number, 'onimcp_port': self.lane.mcp_port, 'driver_port': self.lane.driver_port, 'display': self.display}
+        # The tokens too: a held player (--hold) is reached by hand with them.
+        return {
+            'lane': self.lane.number,
+            'onimcp_port': self.lane.mcp_port,
+            'driver_port': self.lane.driver_port,
+            'display': self.display,
+            'onimcp_token': self.lane.mcp_token,
+            'driver_token': self.lane.driver_token,
+        }
 
     def start_xvfb(self, display):
         number = display.lstrip(':')
@@ -4033,8 +4311,12 @@ class Player:
             if process:
                 self.lane.untrack(process.pid)
         deadline = time.time() + 30
-        while (port_open(self.lane.mcp_port) or port_open(self.lane.driver_port)) and time.time() < deadline:
+        while not self.sandbox and (port_open(self.lane.mcp_port) or port_open(self.lane.driver_port)) and time.time() < deadline:
             time.sleep(1)
+        # The sandbox lane: the launcher's record of what the sandbox refused, as evidence.
+        if self.sandbox:
+            for found in glob.glob(os.path.join(glob.escape(self.home), '**', 'blocked.jsonl*'), recursive=True):
+                shutil.copy(found, os.path.join(self.out, 'sandbox-' + os.path.basename(found)))
 
     def signatures(self):
         if not os.path.exists(self.log):
@@ -4117,6 +4399,37 @@ def original_player(executable, lane, root=OUT):
             os.remove(target)
             os.symlink(os.path.join(source, name), target)
     return os.path.join(folder, os.path.basename(executable))
+
+
+SANDBOX_LEVELS = ('relaxed', 'standard', 'strict')
+
+
+def sandbox_level():
+    """E2E_SANDBOX: the sandbox level ours runs at (--sandbox LEVEL), or None."""
+    level = os.environ.get('E2E_SANDBOX') or None
+    if level and level not in SANDBOX_LEVELS:
+        raise SpecFailure(f'E2E_SANDBOX is {level!r}: relaxed, standard or strict')
+    return level
+
+
+def sandbox_game(source):
+    """The game install for the sandbox lane: e2e's install links its files to the game's and the
+    DLC's downloads, and the sandbox follows no link out of the game's folder. So a folder of
+    hard links to the files themselves (no copy), made once per install in the output folder and
+    shared by every lane (the game only reads it), as scripts/sandbox-check-linux.sh makes its own."""
+    real = os.path.realpath(source)
+    dest = os.path.join(OUT, '.sandbox-game', hashlib.sha256(real.encode()).hexdigest()[:12])
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    with open(dest + '.lock', 'a+') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not os.path.exists(os.path.join(dest, '.complete')):
+            shutil.rmtree(dest, ignore_errors=True)
+            result = subprocess.run(['cp', '-rL', '--link', real + '/.', dest], capture_output=True, text=True)
+            if result.returncode != 0:
+                shutil.rmtree(dest, ignore_errors=True)
+                raise SpecFailure(f'the sandbox lane\'s install (hard links of {real}): {result.stderr.strip()[:300]}')
+            open(os.path.join(dest, '.complete'), 'w').close()
+    return dest
 
 
 def blocked_install(source, plugins, dest, stray=(), settings=None):
@@ -4771,7 +5084,7 @@ class Run:
         self.perf_wait = perf_wait
         self.hold = hold  # 'fail' or 'end': keep the player up for a look (--hold)
         self.exited = False  # the player quit in an expect_exit step
-        self.mcp = Mcp(lane.mcp_port)
+        self.mcp = Mcp(lane.mcp_port, lane.mcp_token)
         self.driver = self.input = None
         self.saves, self.values, self.saved, self.evidence = [], [], {}, {'ui_dump': [], 'shot': [], 'world_shot': []}
         self.same_shots = {}
@@ -5614,11 +5927,17 @@ class Run:
             records = open(os.path.join(self.out, 'results.jsonl'), 'w')
             started = time.time()
             self.player.start()
-            self.log(f'  lane {self.lane.number}: OniMcp :{self.lane.mcp_port}, E2eDriver :{self.lane.driver_port}, display {self.player.display}')
+            self.mcp.tunnel = self.player.tunnel
+            if self.player.tunnel:
+                self.log(
+                    f'  lane {self.lane.number}: in the sandbox at {self.player.sandbox}, OniMcp and E2eDriver through its tunnel, display {self.player.display}'
+                )
+            else:
+                self.log(f'  lane {self.lane.number}: OniMcp :{self.lane.mcp_port}, E2eDriver :{self.lane.driver_port}, display {self.player.display}')
             self.player.load(self.mcp)
             self.log(f'  loaded {spec["from"]} in {time.time() - started:.0f} s')
             if uses_driver:
-                self.driver = Driver(self.lane.driver_port).connect(120, self.player.alive)
+                self.driver = Driver(self.lane.driver_port, token=self.lane.driver_token, tunnel=self.player.tunnel).connect(120, self.player.alive)
                 self.driver.on_reply = self.player.watchdog.progress
                 # A start that loads a colony by itself (the game's autoResumeGame, or `resumes:`
                 # for the launcher's Continue and Load): its load's dialogs before the steps.
@@ -6105,6 +6424,7 @@ def relative_masks(masks, crop):
 
 RESULTS = os.path.join(ROOT, os.environ.get('ONI_RESULTS_DIR') or os.path.join(SPECS, 'results'))
 OURS_RUNS_NEEDED = 2  # Played: once in the original, twice in ours (§2)
+SANDBOX_RUNS_NEEDED = 1  # the sandbox lane: once in ours in the sandbox, against the same original run
 VERDICTS = ('played', 'warning', 'failed', 'pending')
 
 
@@ -6127,10 +6447,11 @@ def run_summary(record):
     return summary
 
 
-def record_verdict(runs):
+def record_verdict(runs, needed=None):
     """A spec's verdict from its runs: played, warning (passed, with differences known
     findings explain), failed (in ours), or pending (no passing original run, or fewer than
     OURS_RUNS_NEEDED runs of ours against the newest one), and why."""
+    needed = OURS_RUNS_NEEDED if needed is None else needed
     originals = runs.get('original', [])
     passed = [r for r in originals if r['verdict'] == 'pass']
     if not originals:
@@ -6139,13 +6460,13 @@ def record_verdict(runs):
         return 'pending', 'the spec fails in the original: a broken spec, or a mod broken upstream'
     current = {r['run'] for r in passed}
     ours = [r for r in runs.get('ours', []) if r.get('reference_run') in current]
-    if len(ours) < OURS_RUNS_NEEDED:
-        return 'pending', (f'{len(ours)} run(s) of ours against original run {", ".join(sorted(current))}; {OURS_RUNS_NEEDED} needed')
+    if len(ours) < needed:
+        return 'pending', (f'{len(ours)} run(s) of ours against original run {", ".join(sorted(current))}; {needed} needed')
     if any(r['verdict'] == 'fail' for r in ours):
         return 'failed', 'a run of ours failed'
     if any(r['verdict'] == 'warn' for r in ours):
         return 'warning', 'known findings: ' + ', '.join(sorted({f for r in ours for f in r.get('findings', [])}))
-    return 'played', 'passed once in the original and twice in ours'
+    return 'played', 'passed once in the original and twice in ours' if needed == 2 else f'passed once in the original and {needed} time(s) in ours'
 
 
 def mod_hashes(ids):
@@ -6175,12 +6496,28 @@ def update_record(spec, records, note=None, folder=None, commit=None, date=None,
         with open(path) as f:
             old = json.load(f)
     runs = {k: list(v) for k, v in old.get('runs', {}).items()}
-    for kind in ('original', 'ours'):
-        mine = [run_summary(r) for r in records if r['spec'] == spec['name'] and r['player'] == kind and r['verdict'] != 'skipped']
-        if mine:
-            runs[kind] = mine
-    runs = {'original': runs.get('original', []), 'ours': runs.get('ours', [])}
-    verdict, why = record_verdict(runs)
+    # The sandbox lane (--sandbox) plays ours in the sandbox against an original run of its own:
+    # those runs go under `sandbox` (with their level) and `sandbox_original`, and get a verdict
+    # of their own (SANDBOX_RUNS_NEEDED). The spec's runs, verdict, date, commit and mod DLLs
+    # stay its unsandboxed ones'; each set changes only when this invocation played its kind.
+    mine = [r for r in records if r['spec'] == spec['name'] and r['verdict'] != 'skipped']
+    new_sandbox = any(r.get('sandbox') for r in mine)
+    new_plain = not old or not new_sandbox
+    lanes = {'original': ('original', False), 'ours': ('ours', False), 'sandbox': ('ours', True)}
+    for kind, (player, sandboxed) in lanes.items():
+        played = [
+            dict(run_summary(r), **({'level': r['sandbox']} if sandboxed else {}))
+            for r in mine
+            if r['player'] == player and bool(r.get('sandbox')) == sandboxed
+        ]
+        if played:
+            runs['sandbox_original' if kind == 'original' and new_sandbox else kind] = played
+    runs = {
+        'original': runs.get('original', []),
+        'ours': runs.get('ours', []),
+        **{k: runs[k] for k in ('sandbox_original', 'sandbox') if runs.get(k)},
+    }
+    verdict, why = record_verdict({'original': runs['original'], 'ours': runs['ours']})
     record = {
         'spec': spec.get('path') or spec['name'] + '.yaml',
         'mods': spec['mods'],
@@ -6193,6 +6530,14 @@ def update_record(spec, records, note=None, folder=None, commit=None, date=None,
         'mod_dlls': hashes if hashes is not None else mod_hashes(spec['mods']),
         'runs': runs,
     }
+    stamp = {k: record[k] for k in ('updated', 'commit', 'mod_dlls')}
+    if not new_plain:
+        record.update({k: old[k] for k in stamp if k in old})
+    if runs.get('sandbox'):
+        against = runs.get('sandbox_original') or runs['original']
+        sandbox_verdict, sandbox_why = record_verdict({'original': against, 'ours': runs['sandbox']}, SANDBOX_RUNS_NEEDED)
+        record['sandbox'] = {'level': runs['sandbox'][-1].get('level'), 'verdict': sandbox_verdict, 'why': sandbox_why}
+        record['sandbox'].update(stamp if new_sandbox else {k: old.get('sandbox', {}).get(k) for k in stamp})
     os.makedirs(folder, exist_ok=True)
     temp = f'{path}.{os.getpid()}'
     with open(temp, 'w') as f:
@@ -6257,6 +6602,7 @@ def parse_args(argv):
         'note': None,
         'max_wait': None,
         'run_id': None,
+        'sandbox': None,
         'names': [],
         'list_settings': {},
     }
@@ -6272,6 +6618,7 @@ def parse_args(argv):
         '--note': 'note',
         '--max-wait': 'max_wait',
         '--run-id': 'run_id',
+        '--sandbox': 'sandbox',
     }
     while i < len(argv):
         a = argv[i]
@@ -6324,6 +6671,11 @@ def parse_args(argv):
             opts['max_wait'] = float(opts['max_wait']) * 60
         except ValueError:
             raise SpecError('--max-wait takes minutes')
+    if opts['sandbox'] is not None:
+        if opts['sandbox'] not in SANDBOX_LEVELS:
+            raise SpecError('--sandbox is relaxed, standard or strict')
+        # The players read it (Player.sandbox), as they read E2E_PLAYER_ARGS.
+        os.environ['E2E_SANDBOX'] = opts['sandbox']
     if opts['run_id'] is not None and not re.fullmatch(r'[\w.-]+', opts['run_id']):
         raise SpecError('--run-id is letters, digits, dots and dashes')
     if not 1 <= opts['lanes'] <= MAX_LANES:
@@ -6431,6 +6783,8 @@ def main(argv):
     def process(job, lane, log):
         spec, kind, index = job['spec'], job['kind'], job['index']
         record = {'spec': spec['name'], 'player': kind, 'index': index, 'mods': spec['mods'], 'run': run_id, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')}
+        if kind == 'ours' and sandbox_level():
+            record['sandbox'] = sandbox_level()
         with state:
             originals = [results[d] for d in job['after'] if d in results]
         reference = None

@@ -57,6 +57,13 @@ namespace OniMoono.Host
         public static Func<string?>? GitHubRoot;
         /// A release's player forwards to the GitHub install's entry point (PlainPlayer.Forward).
         public static Action<string>? Forwarding;
+        /// The sandbox's launcher, for a request on its pipe whose op it doesn't serve itself
+        /// (the e2e tunnel's, TestTunnel): true when the hooks took the connection (they serve
+        /// it until it closes). Without the hooks every such op is "unknown".
+        public static Func<string, Stream, bool>? BrokerOp;
+        /// A mod assembly about to load (ModAccess): the image the hooks load in its place
+        /// (the e2e tunnel's OniMcp, TestTunnelHttp), or null for the usual load.
+        public static Func<string, byte[]?>? ModImage;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.

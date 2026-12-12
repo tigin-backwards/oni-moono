@@ -47,6 +47,9 @@ class CleanTest(unittest.TestCase):
             'player/OniMoono.GameTweaks.dll': 'ONI_TWEAK_TEST_MISSING'.encode('utf-16-le'),
             'MoonoLoader.dll': 'ONI_MOONO_LOADER_TEST_FAILURE'.encode('utf-16-le'),
             'player/OniMoonoWer.dll': b'resolve example.com',
+            # The e2e tunnel into the sandbox (TestTunnel): its first line and its op.
+            'player/OniMoono.UnityEngine.dll': 'MOONO-TEST-TUNNEL 1'.encode('utf-16-le'),
+            'player/OniMoono.Assets.dll': b'"op":"test-tunnel"',
         }
         problems = check.check(folder(self.dir.name, dict(CLEAN, **cases)))
         self.assertEqual(len(problems), len(cases), problems)

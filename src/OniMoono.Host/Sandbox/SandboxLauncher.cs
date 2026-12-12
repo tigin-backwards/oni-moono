@@ -854,6 +854,7 @@ namespace OniMoono.Host.Sandbox
             {
                 if (!GetNamedPipeClientProcessId(handle, out int pid) || pid != childPid || childPid == 0) return;
                 var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                if (TestHookSeam.BrokerOp is { } testOp && request["op"] is JsonValue o && o.TryGetValue<string>(out var opName) && testOp(opName, stream)) return;
                 // Steam's calls: this connection carries them until the game closes it.
                 if (request["op"]?.GetValue<string>() == "steam")
                 {

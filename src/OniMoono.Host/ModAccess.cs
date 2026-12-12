@@ -85,6 +85,11 @@ namespace OniMoono.Host
                 return true;
             }
             if (!File.Exists(path)) return true;
+            if (TestImage(path) is { } tested)
+            {
+                __result = tested;
+                return false;
+            }
             if (AlreadyLoaded(path, out bool beside) is { } existing) __result = existing;
             else if (beside) __result = Beside(path).LoadFromAssemblyPath(path);
             else return true;
@@ -159,6 +164,7 @@ namespace OniMoono.Host
         {
             path = Path.GetFullPath(path);
             if (byPath.TryGetValue(path, out var loaded)) return loaded;
+            if (TestImage(path) is { } tested) return tested;
             if (AlreadyLoaded(path, out bool beside) is { } existing) return existing;
             var reason = Unreachable(path, out var own);
             byte[]? image, symbols = null;
@@ -276,6 +282,24 @@ namespace OniMoono.Host
         }
 
         /// A mod's assembly, once loaded: its types are the same in both players (MonoMissingTypes).
+        /// The test hooks' image for this file, loaded (TestHookSeam.ModImage: the e2e tunnel's
+        /// OniMcp in the sandbox), or null. Never in a release's player, which has no hooks.
+        static Assembly? TestImage(string path)
+        {
+            if (TestHookSeam.ModImage is not { } hook) return null;
+            lock (byPath)
+            {
+                if (byPath.TryGetValue(path, out var loaded)) return loaded;
+                if (hook(path) is not { } image) return null;
+                var assembly = AssemblyLoadContext.Default.LoadFromStream(new MemoryStream(image));
+                locations[assembly] = path;
+                byPath[path] = assembly;
+                lock (directories)
+                    if (!directories.Contains(Path.GetDirectoryName(path)!)) directories.Add(Path.GetDirectoryName(path)!);
+                return Recorded(assembly);
+            }
+        }
+
         static Assembly Recorded(Assembly assembly)
         {
             MonoMissingTypes.ModLoaded(assembly);

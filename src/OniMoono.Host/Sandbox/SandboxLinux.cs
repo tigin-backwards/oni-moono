@@ -29,9 +29,12 @@ namespace OniMoono.Host.Sandbox
         static readonly TimeSpan ExitGrace = TimeSpan.FromSeconds(30);
 
         /// Where the launcher keeps the policy and the block log: ~/.local/share/oni-moono/sandbox
-        /// (XDG_DATA_HOME's), or the run home's local/share in a test run.
+        /// (XDG_DATA_HOME's), or the run home's local/share in a test run. DoNotVerify: without
+        /// it a folder not made yet is "", and every path under it relative to the game's folder.
         public static string LocalData(string? runHome) =>
-            runHome != null ? Path.Combine(Path.GetFullPath(runHome), "local", "share") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            runHome != null
+                ? Path.Combine(Path.GetFullPath(runHome), "local", "share")
+                : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 
         sealed class SetupFailed(string message) : Exception(message);
         static bool started;
@@ -595,6 +598,7 @@ namespace OniMoono.Host.Sandbox
                     var (pid, uid) = Peer(connection);
                     if (pid == 0 || pid != child || uid != getuid()) return;
                     var (request, body) = BrokerProtocol.Read(stream, BrokerProtocol.MostRequestBody);
+                    if (TestHookSeam.BrokerOp is { } testOp && request["op"] is JsonValue o && o.TryGetValue<string>(out var opName) && testOp(opName, stream)) return;
                     switch (request["op"]?.GetValue<string>())
                     {
                         // PROTOTYPE (SandboxPresent): the launcher's window and presentation.

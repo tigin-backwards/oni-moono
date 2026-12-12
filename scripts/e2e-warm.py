@@ -57,7 +57,7 @@ def warm_load(player, mcp, fixture, timeout=900):
     target = os.path.join(player.save_dir, os.path.basename(fixture))
     if os.path.abspath(fixture) != os.path.abspath(target):
         shutil.copy(fixture, target)
-    driver = e2e.Driver(player.lane.driver_port).connect(60, player.alive)
+    driver = e2e.Driver(player.lane.driver_port, token=player.lane.driver_token).connect(60, player.alive)
     try:
         before = game_id(driver)
         started = time.time()
@@ -109,7 +109,7 @@ class WarmRun(e2e.Run):
                 warm_load(self.player, self.mcp, e2e.fixture_of(spec))
             timings['load'] = round(time.time() - started, 1)
             self.log(f'  {"warm " if not self.first else ""}loaded {spec["from"]} in {timings["load"]} s')
-            self.driver = e2e.Driver(self.lane.driver_port).connect(120, self.player.alive)
+            self.driver = e2e.Driver(self.lane.driver_port, token=self.lane.driver_token).connect(120, self.player.alive)
             self.driver.on_reply = self.player.watchdog.progress
             self.mcp.on_reply = self.player.watchdog.progress
             self.dismiss_load_dialogs()
@@ -198,7 +198,7 @@ def run_kind(kind, specs, env, opts, run_id, originals, findings, log):
             t0 = time.time()
             player.start()
             started = round(time.time() - t0, 1)
-            mcp = e2e.Mcp(lane.mcp_port)
+            mcp = e2e.Mcp(lane.mcp_port, lane.mcp_token)
             mcp.on_reply = player.watchdog.progress
             player.load(mcp)
             first_load = round(time.time() - t0 - started, 1)

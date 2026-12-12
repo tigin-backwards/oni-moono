@@ -78,6 +78,11 @@ load at all, in both players, comes first from [Load sweeps](#load-sweeps).
 - **Lanes** are machine-wide. Lane L uses:
   - OniMcp on port 8800 + 10 L, written to the run's `OniMcpConfig.json`;
   - E2eDriver on 8801 + 10 L, passed as `E2E_DRIVER_PORT`;
+  - two tokens, new each time the lane is taken: OniMcp's (`AuthToken` in `OniMcpConfig.json`,
+    sent as `Authorization: Bearer`) and E2eDriver's (`E2E_DRIVER_TOKEN`, its first line). Both
+    servers answer with the game's state and act in it, and a web page open in the user's
+    browser can make the browser send requests to 127.0.0.1's ports: without the token they are
+    refused. Each run folder's `lane.json` holds them, for a held player (`--hold`);
   - display :(300 + L) (`E2E_DISPLAY_BASE`), an Xvfb the runner starts and stops. `--xvfb-run`
     uses `xvfb-run -a` instead; `--displays :88,:89` names the displays.
 
@@ -625,6 +630,34 @@ new `--bless` makes earlier runs of ours stale until ours runs again. `scripts/m
 every record for the Played column and the note, ahead of its hand-written sets; those stay for
 mods no spec has recorded.
 
+## The sandbox lane
+
+`--sandbox LEVEL` (`relaxed`, `standard` or `strict`; or `E2E_SANDBOX`) runs ours in Moono's
+sandbox ([docs/SANDBOX.md](../../docs/SANDBOX.md)) at that level, and the original as always:
+it finds mods that work in ours but not in the sandbox, because they write outside the game's
+folders, make their own network calls, start programs, or open pages and folders. On Linux and
+on Windows (`scripts/e2e-windows/run.py --sandbox standard SPEC`); not on macOS.
+
+- **No port.** The sandboxed game can't listen on one, so OniMcp and E2eDriver answer through
+  the sandbox's launcher, whose standard input and output the runner owns (the e2e tunnel,
+  [SANDBOX.md](../../docs/SANDBOX.md#the-e2e-tunnel)). The player's log is its standard error,
+  with the launcher's earlier lines.
+- **The install.** e2e's install links its files to the game's and the DLC's downloads, and the
+  sandbox follows no link out of the game's folder: the lane plays a folder of hard links to them
+  (`out/e2e/.sandbox-game/`, made once). A spec that alters the install (`blocked_plugins`,
+  `stray_plugins`, `game_settings`) isn't run in the lane.
+- **What differs.** Pages and folders the game opens are checked by the launcher and never shown,
+  so `file: opened-urls.txt` stays empty; only Moono's `ONI_*` variables reach the game, so
+  E2eDriver's watches from the environment (`E2E_GLOBALS_WATCH`, `E2E_LOAD_WATCH` …) don't run.
+- **Evidence.** Each run folder gets the launcher's block log (`sandbox-blocked.jsonl`): every
+  refusal, its target and the mod it names. The player's log has the same as
+  `[engine] sandbox blocked:` lines.
+- **The record.** Run it with `--player both`: ours in the sandbox is compared with this
+  invocation's original run. With `--record`, those runs go under `runs.sandbox` (with their
+  level) and `runs.sandbox_original`, and the record gets `sandbox: {level, verdict, why,
+  updated, commit, mod_dlls}`, played once. The spec's runs, verdict, date and commit stay its
+  unsandboxed ones.
+
 ## Mod specs and fixtures
 
 A mod's spec is `mods/ID-slug.yaml`, its header the mod card: what the mod does, how a player
@@ -746,7 +779,7 @@ would (`mods/2919833683-single-asteroid-clusters.yaml` is the pattern):
    `all:TemporalTear::`.
 
 Writing a spec, `--hold` keeps the player running after the steps for a look through OniMcp
-(its port) and E2eDriver (`ui.find`, `ui.dump`, `state.get`); `--hold-on-fail` does so after a
+(its port, with the token from the run folder's `lane.json`) and E2eDriver (`ui.find`, `ui.dump`, `state.get`); `--hold-on-fail` does so after a
 failing step. Paths come from what `ui.find` returns, never from guesses. Things that went wrong
 in the pilot:
 

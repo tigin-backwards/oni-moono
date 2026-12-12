@@ -27,7 +27,7 @@ then in the job's own stage folder (ONI_WIN_STAGE), so `runq cancel` and the job
 by its run home.
 """
 
-import contextlib, importlib.util, json, os, re, shutil, socket, subprocess, sys, threading, time
+import contextlib, glob, importlib.util, json, os, re, shutil, socket, subprocess, sys, threading, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))  # scripts/e2e-windows -> the checkout
@@ -155,8 +155,8 @@ def relay(port):
 _mcp_init = e2e.Mcp.__init__
 
 
-def mcp_init(self, port):
-    _mcp_init(self, port)
+def mcp_init(self, port, token=None):
+    _mcp_init(self, port, token)
     self.url = f'http://127.0.0.1:{relay(port)}/mcp/'
 
 
@@ -164,8 +164,8 @@ e2e.Mcp.__init__ = mcp_init
 _driver_init = e2e.Driver.__init__
 
 
-def driver_init(self, port, host='127.0.0.1', timeout=60):
-    _driver_init(self, relay(port), host, timeout)
+def driver_init(self, port, host='127.0.0.1', timeout=60, token=None):
+    _driver_init(self, relay(port), host, timeout, token)
 
 
 e2e.Driver.__init__ = driver_init
@@ -173,6 +173,8 @@ _driver_connect = e2e.Driver.connect
 
 
 def driver_connect(self, deadline=60, alive=lambda: True):
+    if self.tunnel:  # the sandbox lane: no port, the launcher's tunnel
+        return _driver_connect(self, deadline, alive)
     # The relay always accepts: wait until Windows' port answers first.
     end = time.time() + deadline
     while not win_port_open(self.address[1] - RELAY):
@@ -511,7 +513,7 @@ class WinPlayer(e2e.Player):
         self.guard = None
 
     def start(self):
-        env = dict(os.environ, E2E_DRIVER_PORT=str(self.lane.driver_port))
+        env = dict(os.environ, E2E_DRIVER_PORT=str(self.lane.driver_port), E2E_DRIVER_TOKEN=self.lane.driver_token)
         env.update(self.workshop_env)
         # The spec's `env` reaches our player as on Linux (e2e.py's Player.start); WSLENV carries
         # it to the Windows process.
@@ -528,9 +530,13 @@ class WinPlayer(e2e.Player):
         # A start-up failure goes to the log, never to a dialog on the user's desktop.
         if self.kind == 'ours':
             extra['ONI_HOST_NO_DIALOG'] = '1'
+        # The sandbox lane (--sandbox LEVEL): the launcher's standard streams carry the e2e tunnel;
+        # pages and folders the game asks for are checked by the launcher, never shown.
+        if self.sandbox:
+            extra.update(ONI_TEST_SANDBOX_TUNNEL='stdio', ONI_MOONO_SANDBOX_NO_OPEN='1')
         env.update(extra)
         names = list(extra)
-        env['WSLENV'] = ':'.join(filter(None, [os.environ.get('WSLENV'), 'E2E_DRIVER_PORT', *self.workshop_env.keys(), *names]))
+        env['WSLENV'] = ':'.join(filter(None, [os.environ.get('WSLENV'), 'E2E_DRIVER_PORT', 'E2E_DRIVER_TOKEN', *self.workshop_env.keys(), *names]))
         size = ['-screen-width', str(e2e.WIDTH), '-screen-height', str(e2e.HEIGHT), '-screen-fullscreen', '0']
         stdout = open(os.path.join(self.out, 'stdout.txt'), 'w')
         if self.kind == 'original':
@@ -575,12 +581,18 @@ class WinPlayer(e2e.Player):
                 *(a for t in os.environ.get('E2E_GAME_TWEAKS', 'exact').split() for a in ('--game-tweak', t)),
                 *([] if self.tweaks_menu else ['--no-tweaks-menu']),
                 *os.environ.get('E2E_PLAYER_ARGS', '').split(),
+                *(['--sandbox', self.sandbox] if self.sandbox else []),
                 # `game_args`: in the Steam form, after the game's executable.
                 *(['--', WIN_GAME + '\\OxygenNotIncluded.exe', *self.game_args] if self.game_args else []),
             ]
         with open(os.path.join(self.out, 'command.txt'), 'w') as f:
             f.write(' '.join(command) + '\n')
-        self.process = subprocess.Popen(command, env=env, stdout=stdout, stderr=subprocess.STDOUT, start_new_session=True)
+        if self.sandbox:
+            self.tunnel_log = stdout.name
+            self.process = subprocess.Popen(command, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stdout, bufsize=0, start_new_session=True)
+            self.started()
+        else:
+            self.process = subprocess.Popen(command, env=env, stdout=stdout, stderr=subprocess.STDOUT, start_new_session=True)
         self.guard = subprocess.Popen(
             [
                 'powershell.exe',
@@ -629,7 +641,9 @@ class WinPlayer(e2e.Player):
                 start_new_session=True,
             )
         deadline = time.time() + 900
-        while not win_port_open(self.lane.mcp_port):
+        if self.tunnel and not self.tunnel.wait_listening('onimcp', self.alive, deadline):
+            raise e2e.SpecFailure(f'OniMcp did not start on the sandbox\'s tunnel ({self.tunnel.ended or "the player ended or no answer within 15 minutes"})')
+        while not self.tunnel and not win_port_open(self.lane.mcp_port):
             if self.process.poll() is not None:
                 raise e2e.SpecFailure(f'the player exited ({self.process.returncode}) before OniMcp started')
             if time.time() > deadline:
@@ -668,8 +682,23 @@ class WinPlayer(e2e.Player):
                 with contextlib.suppress(OSError):
                     os.killpg(self.win_sampler.pid, 9)
         deadline = time.time() + 30
-        while (win_port_open(self.lane.mcp_port) or win_port_open(self.lane.driver_port)) and time.time() < deadline:
+        while not self.sandbox and (win_port_open(self.lane.mcp_port) or win_port_open(self.lane.driver_port)) and time.time() < deadline:
             time.sleep(1)
+        if self.sandbox:
+            # The sandbox's record of what it refused, and no AppContainer profile or grant of
+            # the run's left behind (as scripts/sandbox-check-windows.sh ends).
+            for found in glob.glob(os.path.join(self.whome_u, '**', 'blocked.jsonl*'), recursive=True):
+                shutil.copy(found, os.path.join(self.out, 'sandbox-' + os.path.basename(found)))
+            host = os.path.join(stage_dir(), 'host', 'OniMoono.exe')
+            revoke = subprocess.run(
+                [host, '--run-home', self.whome, '--sandbox-revoke', '--no-focus', '-monitor', '2'],
+                env=dict(os.environ, ONI_HOST_NO_DIALOG='1', WSLENV=':'.join(filter(None, [os.environ.get('WSLENV'), 'ONI_HOST_NO_DIALOG']))),
+                capture_output=True,
+                text=True,
+                timeout=120,
+            )
+            with open(os.path.join(self.out, 'sandbox-revoke.txt'), 'w') as f:
+                f.write(revoke.stdout + revoke.stderr)
         # The evidence keeps the logs; the home's other files stay on the Windows side.
         for name in ('player.log', 'Player.log', 'guard.txt', 'memory-samples.jsonl'):
             p = os.path.join(self.whome_u, name)

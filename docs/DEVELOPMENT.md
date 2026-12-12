@@ -522,7 +522,8 @@ The hooks hold:
   updater's (`ONI_TEST_GITHUB_INSTALL`, `ONI_TEST_GITHUB_URL`, `ONI_TEST_GITHUB_UPDATE`,
   `ONI_TEST_GITHUB_ROOT`, `ONI_TEST_FORWARD_LOG`).
 - The sandbox probes, the audit loader and the macOS preferences probe (`ONI_TEST_SANDBOX_*`,
-  `ONI_TEST_PREFS_PROBE*`).
+  `ONI_TEST_PREFS_PROBE*`), and e2e's tunnel into the sandbox (`ONI_TEST_SANDBOX_TUNNEL`:
+  [SANDBOX.md](SANDBOX.md#the-e2e-tunnel)).
 - The game tweaks' test switches (`ONI_TWEAK_TEST_*`, `ONI_TEST_FAILED_LOAD_IDS`,
   `ONI_TEST_SIMDATA_SKIP`).
 - The renderers' fault injection (`ONI_VULKAN_FAIL`, `ONI_D3D11_FAIL`, `ONI_METAL_FAIL`), and
