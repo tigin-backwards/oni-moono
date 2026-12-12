@@ -181,6 +181,20 @@ namespace OniMoono.GameTweaks
         static CameraController checkedCamera;
         static System.Action<string> standDown;
 
+        // Only on scene replacement. A menu or a trip to another planetoid still
+        // uses the colony's cameras and overlay textures.
+        public static void ReleaseScene()
+        {
+            checkedCamera = null;
+            lastPanWorld = null;
+            overlaySource = null;
+            renderSource = null;
+            sourceCamera = null;
+            previousPanFrame = lastWorld = uploadedWorld = -1;
+            lastCameraTime = 0;
+            previousPanKeys = lastCameraKeys = 0;
+        }
+
         /// The methods another owner's patch makes the async camera stand down (ModOverlaps):
         /// those it patches, rewrites or mirrors. Not ConstrainToWorld: a mod's patch there is
         /// followed (BeforeBounds runs first even when a prefix skips the method, AfterBounds
