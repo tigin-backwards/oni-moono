@@ -99,6 +99,12 @@ namespace OniMoono.Desktop
 
         readonly bool scripted;
 
+        /// PROTOTYPE (Gl.RemotePresent), Linux: the launcher's monitor, which stands in for GLFW's
+        /// null platform's (a made-up 1920x1080, one mode): the game's desktop mode, resolutions
+        /// and DPI, and the size of its fullscreen window. Read once, as the window opens. Null
+        /// elsewhere, and when the launcher could not say.
+        readonly Gl.RemoteDisplay remoteDisplay;
+
         const int GLFW_ANY_PLATFORM = 0x00060000;
         const int GLFW_COCOA_CHDIR_RESOURCES = 0x00051001;
         // GLFW 3.4's string hint, which the binding's GlfwWindowHint does not name.
@@ -254,7 +260,14 @@ namespace OniMoono.Desktop
             // may reach GLFW's monitor functions (CurrentMonitor): the window opens at the size
             // asked for, else 1920x1080, at 0,0 (crashes#29).
             bool noMonitor = monitor.IsNull();
-            var read = noMonitor ? default : monitor.VideoMode;
+            if (Gl.RemotePresent.On && !OperatingSystem.IsWindows())
+            {
+                remoteDisplay = Gl.RemotePresent.Presenter.Display();
+                OniMoono.Engine.EngineLog.Engine(remoteDisplay is { } d
+                    ? $"window: the launcher's monitor, {d.Width}x{d.Height} at {d.Refresh} Hz ({d.Modes.Length} modes), stands in for GLFW's null one"
+                    : "window: the launcher did not describe its monitor; GLFW's null one (1920x1080) stands in");
+            }
+            var read = noMonitor ? default : MonitorMode(monitor);
             var desktopSize = StartDesktopSize(new int2(read.Width, read.Height), settings.Width, settings.Height);
             var desktop = read.Width == desktopSize.X && read.Height == desktopSize.Y ? read : new GlfwVidMode { Width = desktopSize.X, Height = desktopSize.Y, RefreshRate = 60 };
             var monitorPosition = noMonitor ? default : monitor.Position;
@@ -593,6 +606,13 @@ namespace OniMoono.Desktop
         float ReadDpi(GlfwMonitor monitor)
         {
             if (OperatingSystem.IsWindows()) return ScreenDpi.ReadWindows(window, monitor);
+            if (remoteDisplay is { Dpi: > 0 } d) return d.Dpi;
+            return MonitorDpiOf(monitor);
+        }
+
+        /// A monitor's Screen.dpi off Windows.
+        internal static float MonitorDpiOf(GlfwMonitor monitor)
+        {
             if (Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11)
             {
                 try
@@ -909,7 +929,7 @@ namespace OniMoono.Desktop
             foreach (var monitor in monitors)
             {
                 var p = monitor.Position;
-                var mode = monitor.VideoMode;
+                var mode = MonitorMode(monitor);
                 if (cx >= p.X && cy >= p.Y && cx < p.X + mode.Width && cy < p.Y + mode.Height) return monitor;
             }
             return null;
@@ -926,7 +946,7 @@ namespace OniMoono.Desktop
         OniMoono.Engine.Platform.DisplayMode ReadDesktopMode()
         {
             var monitor = CurrentMonitor;
-            var read = monitor.IsNull() ? default : monitor.VideoMode;
+            var read = monitor.IsNull() ? default : MonitorMode(monitor);
             return DesktopModeOf(read.Width > 0 && read.Height > 0 ? InPixels(ModeOf(read), PixelsPerPoint(monitor)) : null, ref lastDesktopMode, RenderingSize);
         }
 
@@ -952,24 +972,32 @@ namespace OniMoono.Desktop
         {
             get
             {
-                var list = new List<OniMoono.Engine.Platform.DisplayMode>();
+                var listed = new List<OniMoono.Engine.Platform.DisplayMode>();
                 var monitor = CurrentMonitor;
-                if (OperatingSystem.IsMacOS() && !monitor.IsNull()
+                if (OperatingSystem.IsMacOS() && !monitor.IsNull() && remoteDisplay == null
                     && MacDisplayModes.Read(Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaMonitor(monitor), DesktopMode) is { Length: > 0 } mac)
                     return mac;
-                if (!monitor.IsNull())
-                    foreach (var m in monitor.VideoModes)
-                    {
-                        var mode = ModeOf(m);
-                        if (!list.Contains(mode)) list.Add(mode);
-                    }
-                if (list.Count > 1)
-                    return list.OrderBy(m => m.Width).ThenBy(m => m.Height).ThenBy(m => (double)m.RefreshNumerator / Math.Max(1u, m.RefreshDenominator)).ToArray();
-                // A display that reports only its current mode (virtual displays such as Xvfb or
-                // WSLg): Unity's Linux player then offers its table of standard resolutions.
-                var standard = StandardModes(DesktopMode);
-                return standard.Length > 0 ? standard : list.ToArray();
+                if (remoteDisplay != null)
+                    foreach (var (w, h, r) in remoteDisplay.Modes) listed.Add(new(w, h, (uint)r, 1));
+                else if (!monitor.IsNull())
+                    foreach (var m in monitor.VideoModes) listed.Add(ModeOf(m));
+                return DisplayModesOf(listed, DesktopMode);
             }
+        }
+
+        /// Screen.resolutions from the modes a monitor lists: those, without repeats, by width,
+        /// height and refresh rate. A display that reports only its current mode (virtual displays
+        /// such as Xvfb or WSLg): Unity's Linux player then offers its table of standard
+        /// resolutions that fit the desktop.
+        internal static OniMoono.Engine.Platform.DisplayMode[] DisplayModesOf(IEnumerable<OniMoono.Engine.Platform.DisplayMode> listed, OniMoono.Engine.Platform.DisplayMode desktop)
+        {
+            var list = new List<OniMoono.Engine.Platform.DisplayMode>();
+            foreach (var mode in listed)
+                if (!list.Contains(mode)) list.Add(mode);
+            if (list.Count > 1)
+                return list.OrderBy(m => m.Width).ThenBy(m => m.Height).ThenBy(m => (double)m.RefreshNumerator / Math.Max(1u, m.RefreshDenominator)).ToArray();
+            var standard = StandardModes(desktop);
+            return standard.Length > 0 ? standard : list.ToArray();
         }
 
         /// Unity's standard resolutions that fit the desktop, at 60 Hz, in its order (measured:
@@ -1154,9 +1182,16 @@ namespace OniMoono.Desktop
 
         void TakeMonitor(GlfwMonitor monitor)
         {
-            var desktop = monitor.VideoMode;
-            window.SetFullscreen(monitor, new int2(desktop.Width, desktop.Height), desktop.RefreshRate);
+            var desktop = MonitorMode(monitor);
+            // In the sandbox the launcher's window takes its monitor (Gl.RemotePresent): GLFW's
+            // null monitor would fit this window to its own 1920x1080, so it is only sized.
+            if (remoteDisplay != null) window.SetWindowed(monitor.Position, new int2(desktop.Width, desktop.Height));
+            else window.SetFullscreen(monitor, new int2(desktop.Width, desktop.Height), desktop.RefreshRate);
         }
+
+        /// The monitor's current video mode: in the sandbox, the launcher's (remoteDisplay).
+        GlfwVidMode MonitorMode(GlfwMonitor monitor)
+            => remoteDisplay is { } d ? new GlfwVidMode { Width = d.Width, Height = d.Height, RefreshRate = d.Refresh } : monitor.VideoMode;
 
         /// Windows keeps a window within the monitor's size with its frame: a windowed request as
         /// tall as the monitor (the game's windowed mode at the native resolution) came out shorter
@@ -1203,7 +1238,7 @@ namespace OniMoono.Desktop
                 return;
             }
             // The monitor's desktop mode: in exclusive fullscreen, the one from before it.
-            var desktop = mode == FullScreenMode.ExclusiveFullScreen && desktopBeforeExclusive is { } before ? before : monitor.VideoMode;
+            var desktop = mode == FullScreenMode.ExclusiveFullScreen && desktopBeforeExclusive is { } before ? before : MonitorMode(monitor);
             if (mode is FullScreenMode.Windowed or FullScreenMode.MaximizedWindow && !macInSpace)
             {
                 windowedPosition = window.Position;

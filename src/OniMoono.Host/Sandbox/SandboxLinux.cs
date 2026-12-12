@@ -610,6 +610,9 @@ namespace OniMoono.Host.Sandbox
                         case "present-window" when Present != null:
                             BrokerProtocol.Write(stream, Present.Window(request), []);
                             return;
+                        case "present-display" when Present != null:
+                            BrokerProtocol.Write(stream, Present.Display(), []);
+                            return;
                         case "present-clipboard" when Present != null:
                             var (clipAnswer, clipBody) = Present.Clipboard();
                             BrokerProtocol.Write(stream, clipAnswer, clipBody);

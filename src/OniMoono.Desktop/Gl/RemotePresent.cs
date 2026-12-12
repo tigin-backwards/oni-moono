@@ -1,7 +1,9 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Text.Json.Nodes;
 using System.Threading;
 using Brutal.GlfwApi;
 using Brutal.GlfwApi.Win32;
@@ -88,6 +90,60 @@ namespace OniMoono.Desktop.Gl
         /// Linux: before the submission that writes the handover image (the thread's reads of it
         /// are done).
         bool CameraAcquire();
+
+        /// Linux: the launcher's monitor, which the game takes for its own (it has no display:
+        /// GLFW's null platform, whose one monitor is a made-up 1920x1080); null when the launcher
+        /// could not say.
+        RemoteDisplay Display();
+    }
+
+    /// The launcher's primary monitor, the one its window takes in full screen
+    /// (LauncherWindow.Geometry): its desktop mode, DPI and video modes, in pixels.
+    internal sealed record RemoteDisplay(int Width, int Height, int Refresh, float Dpi, (int Width, int Height, int Refresh)[] Modes)
+    {
+        /// The most video modes sent.
+        public const int MostModes = 512;
+
+        /// Read on GLFW's thread of the launcher; null without a monitor or its mode.
+        public static RemoteDisplay Read()
+        {
+            GlfwPlatform.Initialize();
+            var monitor = Glfw.PrimaryMonitor;
+            if (monitor.IsNull()) return null;
+            var mode = monitor.VideoMode;
+            if (mode.Width <= 0 || mode.Height <= 0) return null;
+            var modes = new List<(int, int, int)>();
+            foreach (var m in monitor.VideoModes)
+                if (modes.Count < MostModes) modes.Add((m.Width, m.Height, m.RefreshRate));
+            return new RemoteDisplay(mode.Width, mode.Height, mode.RefreshRate, GlfwPlatform.MonitorDpiOf(monitor), modes.ToArray());
+        }
+
+        public JsonObject ToJson()
+        {
+            var modes = new JsonArray();
+            foreach (var (w, h, r) in Modes) modes.Add(new JsonArray(w, h, r));
+            return new JsonObject { ["width"] = Width, ["height"] = Height, ["refresh"] = Refresh, ["dpi"] = Dpi, ["modes"] = modes };
+        }
+
+        /// The launcher's answer, checked; null when it holds no usable desktop mode. Modes out
+        /// of range are left out.
+        public static RemoteDisplay FromJson(JsonObject json)
+        {
+            static int Int(JsonNode node) => node is JsonValue v && v.TryGetValue<int>(out int i) ? i : 0;
+            static bool Fits(int w, int h) => w is > 0 and <= MostSide && h is > 0 and <= MostSide;
+            if (json == null) return null;
+            int width = Int(json["width"]), height = Int(json["height"]), refresh = Math.Clamp(Int(json["refresh"]), 0, 1000);
+            if (!Fits(width, height)) return null;
+            float dpi = json["dpi"] is JsonValue d && d.TryGetValue<float>(out float f) && float.IsFinite(f) && f is > 0 and < 10000 ? f : 0;
+            var modes = new List<(int, int, int)>();
+            if (json["modes"] is JsonArray list)
+                foreach (var item in list)
+                    if (modes.Count < MostModes && item is JsonArray { Count: 3 } m && Fits(Int(m[0]), Int(m[1])))
+                        modes.Add((Int(m[0]), Int(m[1]), Math.Clamp(Int(m[2]), 0, 1000)));
+            return new RemoteDisplay(width, height, refresh, dpi, modes.ToArray());
+        }
+
+        const int MostSide = 16384;
     }
 
     /// The launcher's image and semaphores, Linux (IRemotePresenter.TextureFd).

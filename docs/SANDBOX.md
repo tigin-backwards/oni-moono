@@ -167,6 +167,10 @@ the measurements and the prior art: [research/sandbox-overlay.md](research/sandb
   semaphores where the driver shares them) and presents through a swapchain on its window. The
   game then has no display: no X11 socket or `DISPLAY` reaches the sandbox, which closes the X11
   hole of [SANDBOX-LINUX.md](SANDBOX-LINUX.md#what-still-gets-through) for it.
+  Without a display, GLFW gives the game one made-up 1920x1080 monitor, so the launcher sends
+  its primary monitor's mode, video modes and DPI as the game's window opens, and the game takes
+  them for its own: its resolutions, its fullscreen size and the pointer match the real monitor.
+  A monitor plugged in or changed later reaches the game at its next start.
 - **macOS:** the launcher shares memory (a descriptor, as the Steam ring's), which both sides
   wrap in a Metal buffer; the launcher copies it into its `CAMetalLayer`.
 - **Input:** the window's events (keys, characters, the mouse, focus, size, the IME's

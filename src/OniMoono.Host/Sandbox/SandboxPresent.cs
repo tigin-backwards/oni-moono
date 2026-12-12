@@ -199,6 +199,19 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        public RemoteDisplay? Display()
+        {
+            try
+            {
+                var answer = BrokerClient.Call(new JsonObject { ["op"] = "present-display" });
+                return answer["ok"]?.GetValue<bool>() == true ? RemoteDisplay.FromJson(answer["display"] as JsonObject) : null;
+            }
+            catch (Exception e) when (e is IOException or TimeoutException or InvalidDataException or InvalidOperationException or FormatException)
+            {
+                return null;
+            }
+        }
+
         public bool TextureShm(int width, int height, out int fd, out int bytesPerRow, out long length, out string reason)
         {
             fd = -1;
@@ -541,6 +554,26 @@ namespace OniMoono.Host.Sandbox
             }
             return new JsonObject { ["ok"] = true };
         }
+
+        /// `present-display` (Linux): the launcher's monitor, which the game, without a display,
+        /// takes for its own. Read on the window's thread once it has one; before, on the
+        /// caller's, which is then the only one using GLFW (the game asks before its window).
+        public JsonObject Display()
+        {
+            RemoteDisplay? display = null;
+            try
+            {
+                if (window != null) window.OnWindowThread(() => display = RemoteDisplay.Read());
+                else lock (displayLock) display = RemoteDisplay.Read();
+            }
+            catch (InvalidOperationException e)
+            {
+                log($"sandbox: the launcher's monitor could not be read: {e.Message}");
+            }
+            return display == null ? new JsonObject { ["ok"] = false } : new JsonObject { ["ok"] = true, ["display"] = display.ToJson() };
+        }
+
+        readonly object displayLock = new();
 
         /// `present-clipboard`: the launcher's clipboard text, for the game without a display.
         public (JsonObject, byte[]) Clipboard()
