@@ -648,12 +648,16 @@ unchanged.
   skips verified, none would have merged).
 
 - `off-screen-conveyors` (**changes behavior**): conveyor items travel along their rails on
-  screen as before; off screen their transforms are not moved each frame (85% of the ~950 moves a
-  frame in U57), and an item skipped while moving is placed at its cell's center when it stops
-  or leaves the rail (taken off, emptied, or dumped by deconstruction).
-  While off screen a traveling item's transform, and so the cell the game files it under for
-  partitioner lookups, decor and radiation, lags its place in the conveyor's flow; the flow
-  itself is unaffected. U57: about 2.9 ms a frame (conveyor render tick, cell-change monitor,
+  screen as before; off screen their transforms are moved only when the game's move would put
+  them in another cell (once a step instead of every frame: 85% of the ~950 moves a frame in
+  U57 are off screen), and an item skipped while moving is placed at its cell's center when it
+  stops or leaves the rail (taken off, emptied, or dumped by deconstruction).
+  The cell an item is in is the game's at every frame: the sim's element chunk for the item
+  exchanges heat there, and the game files the item there for partitioner lookups, decor and
+  radiation. Until 2026-12 the transform was not moved at all off screen, so an item kept
+  exchanging heat with the cell it was last placed in (a player saw outgoing niobium arrive
+  hot from a cooling loop on another asteroid; tests/e2e/rail-heat-off-screen.yaml).
+  U57: about 2.9 ms a frame before that fix (conveyor render tick, cell-change monitor,
   animation and collider updates). Built against the game's own types in
   `src/OniMoono.GameTweaks`, whose patches are made only when the tweak is on.
 

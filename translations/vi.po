@@ -1022,12 +1022,12 @@ msgid "Lazy unseen conveyor items"
 msgstr "Hoãn vẽ đồ băng tải ngoài màn hình"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.EFFECT"
-msgid "Items riding rails off screen are placed only when they stop or come into view."
-msgstr "Đồ chạy trên băng tải ngoài khung hình chỉ được cập nhật vị trí khi dừng lại hoặc lọt vào tầm nhìn."
+msgid "Items riding rails off screen move a tile at a time instead of smoothly."
+msgstr "Đồ chạy trên băng tải ngoài khung hình di chuyển từng ô một thay vì mượt mà."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.DETAIL"
-msgid "What the rails carry is unchanged."
-msgstr "Hàng hóa trên băng tải vận chuyển vẫn y nguyên."
+msgid "What the rails carry and how items heat or cool on the way are unchanged."
+msgstr "Hàng hóa trên băng tải và cách đồ nóng lên hay nguội đi trên đường vẫn y nguyên."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.TITLE"
 msgid "Simulation not tied to FPS"

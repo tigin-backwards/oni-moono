@@ -225,8 +225,8 @@ namespace OniMoono.Host.GameTweaks
                 "Where two routes cost the same, a Duplicant may take the other one. Uses about 0.9 MB per Duplicant. Off with Fast Track's Cache Paths.", OnByDefault: true),
             new(InstantReachability, ChangesGameplay, "Instant reachability checks", "Duplicants notice a newly opened or blocked path at once, using less CPU.",
                 "Up to 1 s sooner than in the original.", OnByDefault: true),
-            new("off-screen-conveyors", ChangesGameplay, "Lazy unseen conveyor items", "Items riding rails off screen are placed only when they stop or come into view.",
-                "What the rails carry is unchanged."),
+            new("off-screen-conveyors", ChangesGameplay, "Lazy unseen conveyor items", "Items riding rails off screen move a tile at a time instead of smoothly.",
+                "What the rails carry and how items heat or cool on the way are unchanged."),
             new(SimStepPace, ChangesGameplay, "Simulation not tied to FPS", "Above 60 fps, frames don't wait for the simulation.",
                 "Digging, building and other changes show up about 0.3 s later, as below 60 fps in the original. Off while another mod changes this.", PaceGain),
             // One row for every fix of this kind (OniMoono.GameTweaks.LowFpsTiming): a new one is a part of it, not a row.

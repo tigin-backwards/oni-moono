@@ -202,6 +202,7 @@ TEST_MODS = (
     'CommandLineTestMod',
     'ReachStressTestMod',
     'RailLoopTestMod',
+    'RailHeatTestMod',
     'CritterTurnsTestMod',
     'BeetaTurnsTestMod',
     'TimelapseProbeTestMod',

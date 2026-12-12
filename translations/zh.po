@@ -739,12 +739,12 @@ msgid "Lazy unseen conveyor items"
 msgstr "屏幕外传送带物品延迟处理"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.EFFECT"
-msgid "Items riding rails off screen are placed only when they stop or come into view."
-msgstr "屏幕外轨道上的物品只在停下或进入视野时才放置。"
+msgid "Items riding rails off screen move a tile at a time instead of smoothly."
+msgstr "屏幕外轨道上的物品逐格移动，而不是平滑移动。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.DETAIL"
-msgid "What the rails carry is unchanged."
-msgstr "轨道运送的东西不变。"
+msgid "What the rails carry and how items heat or cool on the way are unchanged."
+msgstr "轨道运送的东西以及物品在途中的升温或降温都不变。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DIRECT_RAIL_BRIDGES.TITLE"
 msgid "Direct conveyor bridge moves"

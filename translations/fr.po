@@ -1023,12 +1023,12 @@ msgid "Lazy unseen conveyor items"
 msgstr "Objets de convoyeur hors écran différés"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.EFFECT"
-msgid "Items riding rails off screen are placed only when they stop or come into view."
-msgstr "Les objets sur les rails hors écran ne sont placés que quand ils s'arrêtent ou apparaissent à l'écran."
+msgid "Items riding rails off screen move a tile at a time instead of smoothly."
+msgstr "Les objets sur les rails hors écran avancent case par case au lieu de glisser en continu."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.OFF_SCREEN_CONVEYORS.DETAIL"
-msgid "What the rails carry is unchanged."
-msgstr "Ce que les rails transportent ne change pas."
+msgid "What the rails carry and how items heat or cool on the way are unchanged."
+msgstr "Ce que les rails transportent et la façon dont les objets chauffent ou refroidissent en route ne changent pas."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SIM_STEP_PACE.TITLE"
 msgid "Simulation not tied to FPS"

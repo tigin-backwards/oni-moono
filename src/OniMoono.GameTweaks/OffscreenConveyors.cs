@@ -11,22 +11,26 @@ namespace OniMoono.GameTweaks
     /// marks the item for the cell-change monitor and its animation for an update.
     ///
     /// This makes the same moves, in the same order, for items whose rail section (the chunk of
-    /// their cell or the cell they come from) is on screen, and skips them for the rest. An item
-    /// skipped while moving is placed at its cell's center once it stops (where a finished move
-    /// leaves it); one that comes on screen moves from there on as before.
+    /// their cell or the cell they come from) is on screen. For the rest it works out where the
+    /// game's move would put the item and moves it only when that is in another cell than the one
+    /// it was last put in: once a step instead of every frame. An item skipped while moving is
+    /// placed at its cell's center once it stops (where a finished move leaves it); one that comes
+    /// on screen moves from there on as before.
     ///
-    /// What changes: while off screen, a traveling item's transform (and with it the cell the game
-    /// files it under for partitioner lookups, decor and radiation) lags behind its place in the
-    /// conveyor's flow until it stops or comes on screen. The flow itself — what is carried where,
-    /// and when it arrives — is the conveyor grid's and is not affected.
+    /// The cell an item is in is the game's at every frame. That cell is where the sim's element
+    /// chunk for the item exchanges heat (SimTemperatureTransfer.OnCellChanged moves it), and
+    /// where the game files the item for partitioner lookups, decor and radiation. An off-screen
+    /// item's position within its cell lags until it changes cell, stops or comes on screen.
+    /// The flow itself — what is carried where, and when it arrives — is the conveyor grid's and
+    /// is not affected.
     [GameMember(GameUse.Prefix, "Pickupable SolidConduitFlow::RemovePickupable(System.Int32)")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void SolidConduitFlow::RenderEveryTick(System.Single)", "3b200f787174ece4 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "00b36f18a107e8ed linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     public static class OffscreenConveyors
     {
         public const string Name = "off-screen-conveyors";
 
-        /// Items skipped while moving and not yet placed again.
-        static readonly HashSet<int> skipped = new HashSet<int>();
+        /// Items skipped while moving and not yet placed again, with the cell each was last put in.
+        static readonly Dictionary<int, int> skipped = new Dictionary<int, int>();
 
         /// The flow `skipped` belongs to; another (a new game) starts it empty.
         static SolidConduitFlow skippedFor;
@@ -65,7 +69,7 @@ namespace OniMoono.GameTweaks
             pickupable.transform.SetPosition(at);
         }
 
-        /// SolidConduitFlow.RenderEveryTick(float), with off-screen moves skipped.
+        /// SolidConduitFlow.RenderEveryTick(float), with off-screen items moved only into another cell.
         static bool RenderEveryTick(SolidConduitFlow __instance)
         {
             if (!ReferenceEquals(__instance, skippedFor))
@@ -89,16 +93,26 @@ namespace OniMoono.GameTweaks
                 int from = SolidConduitFlow.GetCellFromDirection(cell, flow.direction);
                 var contents = __instance.GetContents(from);
                 if (!contents.pickupableHandle.IsValid()) continue;
-                if (updater != null && !Visible(updater, cell) && !Visible(updater, from))
-                {
-                    skipped.Add(contents.pickupableHandle.index);
-                    continue;
-                }
-                skipped.Remove(contents.pickupableHandle.index);
                 Vector3 a = Grid.CellToPosCCC(cell, Grid.SceneLayer.SolidConduitContents);
                 Vector3 b = Grid.CellToPosCCC(from, Grid.SceneLayer.SolidConduitContents);
+                Vector3 at = Vector3.Lerp(a, b, lerp);
+                int handle = contents.pickupableHandle.index;
+                if (updater != null && !Visible(updater, cell) && !Visible(updater, from))
+                {
+                    // The game's move, made only when it changes the item's cell.
+                    int to = Grid.PosToCell(at);
+                    bool known = skipped.TryGetValue(handle, out int placed);
+                    if (known && placed == to) continue;
+                    var item = __instance.GetPickupable(contents.pickupableHandle);
+                    if (item == null) continue;
+                    // Not skipped before: it is where its last move (on screen, or onto the rail) put it.
+                    if (known || Grid.PosToCell(item.transform.GetPosition()) != to) item.transform.SetPosition(at);
+                    skipped[handle] = to;
+                    continue;
+                }
+                skipped.Remove(handle);
                 var pickupable = __instance.GetPickupable(contents.pickupableHandle);
-                if (pickupable != null) pickupable.transform.SetPosition(Vector3.Lerp(a, b, lerp));
+                if (pickupable != null) pickupable.transform.SetPosition(at);
             }
             return false;
         }

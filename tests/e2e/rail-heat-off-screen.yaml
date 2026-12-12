@@ -1,0 +1,31 @@
+# Items riding conveyor rails exchange heat with the cells they pass through, on screen or off.
+# A rail item is a sim element chunk filed under the cell its transform is in
+# (SimTemperatureTransfer.OnCellChanged moves the chunk), and the transform is moved along the rail
+# by SolidConduitFlow.RenderEveryTick every frame.
+#
+# Our test mod (tools/RailHeatTestMod) builds a conveyor loop beside the early-base fixture's base
+# whose far part runs through a cold water bath, the rest through vacuum. Hot iron ore (500 K)
+# enters in vacuum, rides through the bath and is taken off back in vacuum, its temperature
+# recorded. Its temperature on arrival depends only on the cells it rode through, so it must be
+# the same whether the loop is on screen or not: 331.43 K both ways in the original.
+#
+# Ours runs with off-screen-conveyors on, which moves items off screen only when they change
+# cells. Before 2026-12 it did not move them at all off screen, and items arrived at 500 K.
+from: early-base
+game_tweaks: [off-screen-conveyors]
+test_mods: [RailHeatTestMod]
+steps:
+  - driver: {camera.set: {pos: [147, 210], ortho: 12}}
+  - run: {seconds: 120}
+  - expect_state:
+      "type:RailHeatTestMod.Loop::Failed": false
+      "type:RailHeatTestMod.Loop::Ready": true
+      "type:RailHeatTestMod.Loop::Arrivals": ">= 20"
+      "type:RailHeatTestMod.Loop::Recent": [{save_as: watched}, "< 480"]
+  # Far from the loop: no chunk of it is drawn.
+  - driver: {camera.set: {pos: [40, 330], ortho: 12}}
+  - run: {seconds: 120}
+  - expect_state:
+      "type:RailHeatTestMod.Loop::Failed": false
+      "type:RailHeatTestMod.Loop::Arrivals": ">= 40"
+      "type:RailHeatTestMod.Loop::Recent": ["<= watched + 3", ">= watched - 3"]
