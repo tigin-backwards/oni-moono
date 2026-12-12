@@ -20,9 +20,11 @@ namespace OniMoono.Host.Sandbox
     /// ONI_TEST_SANDBOX_TUNNEL=stdio makes the launcher take its standard input and output for the
     /// tunnel (its own lines go to standard error from then on). The runner owns both ends: no
     /// port, socket or file name is made for it. The game, in a test build, connects to the
-    /// launcher's pipe (the broker's, which it uses anyway) with the op `test-tunnel`, and the
-    /// launcher passes frames between that connection and its standard streams. The sandbox's
-    /// rules are the same with or without it.
+    /// launcher's pipe (the broker's, which it uses anyway) twice: with the op `test-tunnel` for
+    /// its frames to the runner, and `test-tunnel-down` for the runner's to it (one direction a
+    /// connection: on Windows a pipe handle opened for synchronous I/O runs one call at a time, so
+    /// a read waiting on it would hold up every write). The launcher passes frames between those
+    /// connections and its standard streams. The sandbox's rules are the same with or without it.
     ///
     /// Frames (both ways): 'M' 'T', a type (1 byte), a channel (4 bytes) and a length (4 bytes,
     /// little-endian, at most MostPayload), then the payload. Types: Open (the runner: a new
@@ -34,7 +36,7 @@ namespace OniMoono.Host.Sandbox
     internal static class TestTunnel
     {
         public const string Variable = "ONI_TEST_SANDBOX_TUNNEL";
-        public const string Op = "test-tunnel";
+        public const string Op = "test-tunnel", OpDown = "test-tunnel-down";
         public const string Sync = "MOONO-TEST-TUNNEL 1\n";
         public const int MostPayload = 1 << 20;
         public const byte Open = 1, Data = 2, Close = 3, Hello = 4, Listen = 5, Gone = 6;
@@ -92,6 +94,7 @@ namespace OniMoono.Host.Sandbox
         static readonly object gameLock = new();
         static Stream? game;
         static int attached;
+        static ManualResetEventSlim? upEnded;
 
         /// The launcher, at Main's start: its standard input and output become the tunnel's.
         public static void TakeStdio()
@@ -120,11 +123,13 @@ namespace OniMoono.Host.Sandbox
         /// tunnel, served until it closes. One at a time (a second is closed at once).
         static bool Serve(string op, Stream stream)
         {
+            if (op == OpDown) return ServeDown(stream);
             if (op != Op) return false;
             if (Interlocked.CompareExchange(ref attached, 1, 0) != 0) return true;
+            var ended = new ManualResetEventSlim();
+            Volatile.Write(ref upEnded, ended);
             try
             {
-                lock (gameLock) game = stream;
                 while (Read(stream) is { } frame)
                 {
                     // What the game sends is the game's: the runner reads it as a test's evidence.
@@ -135,9 +140,29 @@ namespace OniMoono.Host.Sandbox
             catch (Exception e) when (e is IOException or InvalidDataException or ObjectDisposedException) { }
             finally
             {
-                lock (gameLock) game = null;
+                ended.Set();
                 ToRunner(Gone, 0, []);
                 Volatile.Write(ref attached, 0);
+            }
+            return true;
+        }
+
+        /// The game's connection for the runner's frames, kept while its other one lasts. The
+        /// launcher serves each connection on a thread of its own, so this one may come first.
+        static bool ServeDown(Stream stream)
+        {
+            var deadline = Environment.TickCount64 + 10_000;
+            ManualResetEventSlim? ended;
+            while ((ended = Volatile.Read(ref upEnded)) == null || ended.IsSet)
+            {
+                if (Environment.TickCount64 > deadline) return true;
+                Thread.Sleep(20);
+            }
+            lock (gameLock) game = stream;
+            ended.Wait();
+            lock (gameLock)
+            {
+                if (game == stream) game = null;
             }
             return true;
         }
@@ -227,7 +252,7 @@ namespace OniMoono.Host.Sandbox
             ["driver"] = new BlockingCollection<Stream>(),
         };
         static readonly object toLauncherLock = new();
-        static Stream? launcher;
+        static Stream? launcher, fromLauncher;
 
         /// The next connection to SERVICE (`onimcp`, `driver`); the first call tells the runner
         /// the service listens.
@@ -247,7 +272,9 @@ namespace OniMoono.Host.Sandbox
             try
             {
                 launcher = BrokerClient.Open();
-                OniMoono.Host.Sandbox.BrokerProtocol.Write(launcher, new JsonObject { ["op"] = Op }, ReadOnlySpan<byte>.Empty);
+                BrokerProtocol.Write(launcher, new JsonObject { ["op"] = Op }, ReadOnlySpan<byte>.Empty);
+                fromLauncher = BrokerClient.Open();
+                BrokerProtocol.Write(fromLauncher, new JsonObject { ["op"] = OpDown }, ReadOnlySpan<byte>.Empty);
             }
             catch (Exception e) when (e is IOException or TimeoutException or UnauthorizedAccessException)
             {
@@ -274,7 +301,7 @@ namespace OniMoono.Host.Sandbox
         {
             try
             {
-                while (Read(launcher!) is { } frame)
+                while (Read(fromLauncher!) is { } frame)
                 {
                     switch (frame.Type)
                     {

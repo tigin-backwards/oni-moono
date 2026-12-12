@@ -164,8 +164,8 @@ e2e.Mcp.__init__ = mcp_init
 _driver_init = e2e.Driver.__init__
 
 
-def driver_init(self, port, host='127.0.0.1', timeout=60, token=None):
-    _driver_init(self, relay(port), host, timeout, token)
+def driver_init(self, port, host='127.0.0.1', timeout=60, token=None, tunnel=None):
+    _driver_init(self, relay(port), host, timeout, token, tunnel)
 
 
 e2e.Driver.__init__ = driver_init

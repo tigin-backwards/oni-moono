@@ -1405,8 +1405,10 @@ have it, and `scripts/check-release-clean.py` fails a package holding its op or 
   and the game inherits neither). No port, socket or named pipe is made for the tunnel, so
   nothing else on the machine, a browser page included, can reach it.
 - **The game's end**: the game (a test build, with the variable) connects to the launcher's pipe
-  with the op `test-tunnel` before mods load, and the launcher passes whole frames between that
-  connection and its standard streams, one game connection at a time. A launcher without the
+  twice before mods load, with the ops `test-tunnel` (its frames to the runner) and
+  `test-tunnel-down` (the runner's to it): one direction a connection, as a synchronous pipe
+  handle on Windows runs one call at a time. The launcher passes whole frames between those
+  connections and its standard streams, for one game at a time. A launcher without the
   hooks answers the op as any unknown one.
 - **OniMcp** loads with its `HttpListener` classes pointed at the hooks' own
   (`TestTunnelHttp`), which take the tunnel's connections in place of a port: one HTTP request
