@@ -31,6 +31,19 @@ namespace OniMoono.Host.GameTweaks
     [GameMember(GameUse.Uses, "System.Int32 PathFinder/Cell::parent")]
     [GameMember(GameUse.Uses, "System.UInt16 PathFinder/Cell::queryId")]
     [GameMember(GameUse.Uses, "KMod.LoadedModData KMod.DLLLoader::LoadDLLs(KMod.Mod,System.String,System.String,System.Boolean)")]
+    // Lookups by name in host code the tweak's code reaches (TweakDrift): the scripted
+    // input's camera flight (ScriptedInput) and the UI raycast (UiRaycast).
+    [GameMember(GameUse.Uses, "CameraController")]
+    [GameMember(GameUse.Uses, "CameraController CameraController::get_Instance()")]
+    [GameMember(GameUse.Uses, "System.Void CameraController::SetOverrideZoomSpeed(System.Single)")]
+    [GameMember(GameUse.Uses, "System.Void CameraController::SetTargetPos(UnityEngine.Vector3,System.Single,System.Boolean)")]
+    [GameMember(GameUse.Uses, "UnityEngine.EventSystems.EventSystem")]
+    [GameMember(GameUse.Uses, "UnityEngine.EventSystems.PointerEventData")]
+    [GameMember(GameUse.Uses, "UnityEngine.EventSystems.RaycastResult")]
+    [GameMember(GameUse.Uses, "UnityEngine.EventSystems.EventSystem UnityEngine.EventSystems.EventSystem::get_current()")]
+    [GameMember(GameUse.Uses, "UnityEngine.Vector2 UnityEngine.EventSystems.PointerEventData::get_position()")]
+    [GameMember(GameUse.Uses, "UnityEngine.GameObject UnityEngine.EventSystems.RaycastResult::get_gameObject()")]
+    [GameMember(GameUse.Uses, "System.Void UnityEngine.EventSystems.EventSystem::RaycastAll(UnityEngine.EventSystems.PointerEventData,System.Collections.Generic.List`1<UnityEngine.EventSystems.RaycastResult>)")]
     internal static class PagedPathGrids
     {
         public const string Name = GameTweakNames.PagedPathGrids;
