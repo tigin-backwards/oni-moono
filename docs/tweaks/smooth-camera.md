@@ -237,6 +237,13 @@ game's input script plays the same cycle at frame boundaries. The display thread
 a key only from the next frame, so each key down and up shows as glides; its coverage and late
 pictures still compare.
 
+Measured with `CASES=1` on a late-game colony (RTX 3090, 2560x1440, speed 3), a held key's
+frames handing the display the trajectory it showed: a 3 s steady pan glided 1 to 3 times (5 to
+21 px) where each frame's own trajectory glided 30 to 39 times (36 to 60 px), at a 15 and a 30 fps
+cap. Two cases glide by design: the camera's Home key (the game flies the camera itself, 600 to
+1,300 px eased over a frame) and, in that colony, a moment where the game zooms and moves the
+camera by itself during the 9 s edge pan.
+
 One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
 without a moved picture), ending with its start on the display thread's clock (`from … s`: the
 `QueryPerformanceCounter` seconds the script's `pans.log` uses on Windows). `scripts/frame-split.py` sums them into a table per log.
