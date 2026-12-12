@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using HarmonyLib;
 using OniMoono.Host.GameTweaks;
 using OniMoono.Engine.Rendering;
@@ -62,7 +63,7 @@ namespace OniMoono.Host
             type.GetField("LauncherGrips")!.SetValue(null, (Func<bool>)(() => AsyncCamera.LauncherGrips));
             AsyncCamera.PanKeyTime = type.GetMethod("PanKeyTime")!.CreateDelegate<Func<int, (double, double)>>();
             AsyncCamera.HoverRoot = type.GetMethod("HoverRoot")!.CreateDelegate<Func<UnityEngine.Transform>>();
-            var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(byte[], int, int)>>();
+            var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(Task<byte[]>, int, int)>>();
             AsyncCamera.CaptureOverview = () =>
             {
                 using var capture = FrameRenderer.BeginColonyCapture();

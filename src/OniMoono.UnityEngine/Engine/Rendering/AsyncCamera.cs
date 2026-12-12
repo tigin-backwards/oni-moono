@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace OniMoono.Engine.Rendering
@@ -37,7 +38,7 @@ namespace OniMoono.Engine.Rendering
         // An overlay also colors the map-edge hatching. Keep its final color in the world image.
         public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
             WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
-        public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
+        public static Func<(Task<byte[]> Pixels, int Width, int Height)> CaptureOverview;
         public sealed class Overview
         {
             public byte[] Pixels { get; }
@@ -577,25 +578,60 @@ namespace OniMoono.Engine.Rendering
             return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
         }
         static volatile Overview Background;
+        static Task<Overview> building;
+
+        // Both views are drawn in the same frame. Once their readbacks complete, all
+        // the work here is on owned byte arrays. No Unity calls or writes to scene state.
+        static async Task<Overview> ComposeOverview(Task<byte[]> dark, Task<byte[]> light, int w, int h, Area bounds)
+        {
+            var pixels = await dark.ConfigureAwait(false);
+            var white = await light.ConfigureAwait(false);
+            return pixels != null && pixels.Length == (long)w * h * 4 && white?.Length == pixels.Length
+                ? BuildOverview(pixels, white, w, h, bounds) : null;
+        }
         public static WeakReference<Overview> ActiveBackgroundReference => Background?.UploadReference;
         // The photograph covers the world's bounds at its own aspect ratio.
         static (int Session, int World, Area Bounds) BackgroundKey(Scene s) => (s.Session, s.World, s.Bounds);
         static (int Session, int World, Area Bounds)? backgroundKey, pendingBackground;
+        static ((int Session, int World, Area Bounds) Key, WeakReference<Overview> Image)? previousBackground;
         static int captureAttempts;
-        public static bool NeedsBackground => Open && NativeView != null && !OverlayActive &&
+        public static bool NeedsBackground => Open && NativeView != null && !OverlayActive && building == null &&
             backgroundKey != BackgroundKey(scene);
+
+        // One step back without retaining another 16 MP photograph. If a collection
+        // reclaimed it, taking the ordinary pair of views is always safe.
+        static void SelectBackground(Scene next)
+        {
+            var key = BackgroundKey(next);
+            if (backgroundKey == key) return;
+            Overview restored = null;
+            if (previousBackground is { } previous && previous.Key == key)
+                previous.Image.TryGetTarget(out restored);
+            previousBackground = Background is { } old && backgroundKey is { } from &&
+                from.Session == key.Session && from.World != key.World ? (from, old.UploadReference) : null;
+            Background = restored;
+            backgroundKey = restored != null ? key : null;
+            pendingBackground = null;
+        }
 
         // A temporary loss of the world view (cluster map, timelapse) is not a scene unload.
         internal static void ReleaseBackground()
         {
             ReleaseLayers();
             Background = null;
+            building = null;
+            previousBackground = null;
             backgroundKey = pendingBackground = null;
             captureAttempts = 0;
         }
 
         public static void PrepareBackground()
         {
+            if (building != null)
+            {
+                if (!building.IsCompleted) return;
+                FinishOverview();
+            }
             if (!NeedsBackground || CaptureOverview == null) return;
             var key = BackgroundKey(scene);
             if (pendingBackground != key) { pendingBackground = key; captureAttempts = 0; }
@@ -606,13 +642,16 @@ namespace OniMoono.Engine.Rendering
                 if (WarningPattern.Pixels == null && BorderTexture != null) WarningPattern = BorderTexture();
                 CapturingAtlas = true;
                 var (pixels, w, h) = CaptureOverview();
-                if (pixels != null && pixels.Length == (long)w * h * 4)
+                if (pixels != null)
                 {
                     WhiteBackdrop = true;
                     var (white, sw, sh) = CaptureOverview();
-                    if (sw == w && sh == h && white?.Length == pixels.Length)
-                        Background = BuildOverview(pixels, white, w, h, scene.Bounds);
                     backgroundKey = key;
+                    if (sw == w && sh == h && white != null)
+                    {
+                        building = ComposeOverview(pixels, white, w, h, scene.Bounds);
+                        if (building.IsCompleted) FinishOverview();
+                    }
                 }
                 else if (captureAttempts >= 3)
                 {
@@ -624,6 +663,17 @@ namespace OniMoono.Engine.Rendering
             }
             catch (Exception e) { backgroundKey = key; EngineLog.Engine($"smooth camera: overview capture unavailable: {e.Message}"); }
             finally { CapturingAtlas = WhiteBackdrop = false; }
+        }
+
+        static void FinishOverview()
+        {
+            var ready = building;
+            building = null;
+            if (!ready.IsCompletedSuccessfully)
+                EngineLog.Engine($"smooth camera: overview unavailable: {ready.Exception?.GetBaseException().Message}");
+            // A new world can arrive while the device is still reading the previous one.
+            else if (pendingBackground != null && pendingBackground == backgroundKey)
+                Background = ready.Result;
         }
 
         public static Overview CurrentBackground(Scene s) =>
@@ -669,6 +719,7 @@ namespace OniMoono.Engine.Rendering
                 // The old complete picture remains presentable until the new one arrives.
                 if (changedView)
                 {
+                    if (next.Bounds.Valid) SelectBackground(next);
                     generation++;
                     grip = frameGrip = default;
                     releasePending = false;
