@@ -138,7 +138,7 @@ namespace OniMoono.Desktop.Gl
 
         /// The launcher's number of the last key or wheel event the game took (RemoteKind.Key's Y,
         /// Scroll's A), mod 65536: each frame tells the launcher's display thread which of the
-        /// keys and wheel turns it saw first are in the frame (SandboxCameraSteer). Game thread.
+        /// keys and wheel turns it saw first are in the frame (CameraSteer). Game thread.
         public static int InputSequence;
 
         /// When the game last took the launcher's input (Stopwatch seconds; 0: never), on the
@@ -146,9 +146,9 @@ namespace OniMoono.Desktop.Gl
         /// as its keys are those up to then. Game thread.
         public static double InputTakenAt;
 
-        /// The frame's time for the camera: when its input was taken in the sandbox, else the
-        /// frame's start.
-        public static double CameraTime() => On && InputTakenAt > 0 ? InputTakenAt :
+        /// The frame's time for the camera: when its input was taken in the sandbox or from raw
+        /// input (CameraInput), else the frame's start.
+        public static double CameraTime() => (On || CameraInput.Steering) && InputTakenAt > 0 ? InputTakenAt :
             (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
 
         // When each key (Unity's KeyCode) last went down and up in the launcher's window, on the

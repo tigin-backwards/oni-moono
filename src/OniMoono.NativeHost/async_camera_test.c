@@ -1,9 +1,10 @@
 /* Tests of the async camera's display model and motion metrics (async_camera_model.h,
- * async_camera_metrics.h, async_camera_law.h), built and run by build-linux.sh: a failure fails the build. */
+ * async_camera_metrics.h, async_camera_law.h, async_camera_input.h), built and run by build-linux.sh: a failure fails the build. */
 #include <stdio.h>
 #include <stdlib.h>
 #include "async_camera_model.h"
 #include "async_camera_metrics.h"
+#include "async_camera_input.h"
 
 static int failures;
 #define CHECK(cond) do { if (!(cond)) { fprintf(stderr, "async_camera_test:%d: %s\n", __LINE__, #cond); failures++; } } while (0)
@@ -372,6 +373,162 @@ static void glide(void)
     NEAR(g.duration, CAMERA_GLIDE_LONGEST, 1e-9);
 }
 
+
+/* ---- Raw input steering (async_camera_input.h) ---- */
+
+static void input_setup(CameraInput *in)
+{
+    camera_input_init(in);
+    /* Unity's W pans up, A left; the wheel zooms. */
+    int data[1 + 3 * 4 + 4] = { 4, STEER_PAN_UP, 119, 0, STEER_PAN_LEFT, 97, 0, STEER_ZOOM_IN, STEER_SCROLL_UP, 0, STEER_ZOOM_OUT, STEER_SCROLL_DOWN, 0 };
+    float limits[4] = { 1.2f, 4, 20, 10 };
+    memcpy(data + 13, limits, sizeof limits);
+    CHECK(camera_steer_bindings(&in->steer, data, 17) == 0);
+}
+
+/* A still camera at the game's frame (time 10, 60 fps), keys and the wheel free. */
+static SteerFrame input_frame(int taken)
+{
+    SteerFrame f;
+    memset(&f, 0, sizeof f);
+    f.width = 1600;
+    f.height = 900;
+    f.cameraKeys = 3;
+    f.inputSequence = (unsigned short)taken;
+    f.path.start = 10;
+    f.path.from = f.path.to = (CameraPose) { 100, 100, 10 };
+    f.path.frameTime = f.path.smoothDt = 1 / 60.f;
+    f.path.zoomRate = 10;
+    f.path.panSpeed = 1 / 20.f;
+    f.path.easing = 6;
+    f.path.aspect = 16 / 9.f;
+    return f;
+}
+
+static float input_y(CameraInput *in, int taken, double t)
+{
+    SteerFrame f = input_frame(taken), out;
+    camera_steer_apply(&in->steer, &f, &out);
+    return camera_law_at(&out.path, t).y;
+}
+
+static void input(void)
+{
+    CameraInput in;
+    double time;
+    /* A key from the source steers from its time until a frame takes it. */
+    input_setup(&in);
+    CHECK(camera_input_key(&in, 87, 119, 1, 10.2));
+    NEAR(input_y(&in, 0, 10.2), 100, 1e-3);
+    CHECK(input_y(&in, 0, 10.4) > 100.5f);
+    camera_input_polled(&in, 10.25);
+    CHECK(camera_input_match(&in, INPUT_KEY, 87, 1, 10.25, &time) && time == 10.2);
+    CHECK(input_y(&in, in.taken, 10.4) == 100); /* the frame has it */
+
+    /* The window's event first: the source's is taken when it comes, not steered. */
+    input_setup(&in);
+    camera_input_polled(&in, 10.2);
+    CHECK(!camera_input_match(&in, INPUT_KEY, 87, 1, 10.21, &time) && time == 10.21);
+    CHECK(!camera_input_key(&in, 87, 119, 1, 10.215));
+    CHECK(in.taken != 0 && in.raced == 1);
+    CHECK(input_y(&in, in.taken, 10.4) == 100);
+    CHECK(camera_input_key(&in, 87, 119, 0, 10.3)); /* its up is the source's again */
+
+    /* An event the game never gets goes a whole poll after it came. */
+    input_setup(&in);
+    camera_input_key(&in, 87, 119, 1, 10.2);
+    camera_input_polled(&in, 10.25);
+    CHECK(in.taken == 0);
+    camera_input_polled(&in, 10.3);
+    CHECK(in.taken != 0 && in.dropped == 1);
+    CHECK(input_y(&in, in.taken, 10.4) == 100);
+
+    /* A repeat does not steer; the window's repeat matches the source's. */
+    input_setup(&in);
+    CHECK(camera_input_key(&in, 87, 119, 1, 10.2));
+    CHECK(!camera_input_key(&in, 87, 119, 1, 10.23));
+    CHECK(camera_input_key(&in, 65, 97, 1, 10.24));
+    CHECK(camera_input_match(&in, INPUT_KEY, 87, 1, 10.25, &time) && time == 10.2);
+    CHECK(camera_input_match(&in, INPUT_KEY, 87, 2, 10.25, &time) && time == 10.23);
+    CHECK(camera_input_match(&in, INPUT_KEY, 65, 1, 10.25, &time) && time == 10.24);
+    CHECK(in.pendingCount == 0);
+
+    /* A key let go: the view stops where it was and never comes back. */
+    input_setup(&in);
+    camera_input_key(&in, 87, 119, 1, 10.2);
+    CHECK(camera_input_key(&in, 87, 119, 0, 10.4));
+    float stopped = input_y(&in, 0, 10.6), later = input_y(&in, 0, 11.5);
+    CHECK(later >= stopped && later - input_y(&in, 0, 11.4) < .01f);
+    CHECK(input_y(&in, 0, 10.4) > 100.5f);
+
+    /* A wheel turn zooms at the pointer; without one in the window, not. */
+    input_setup(&in);
+    CHECK(!camera_input_scroll(&in, 1, 10.1));
+    camera_steer_pointer(&in.steer, .5, .5);
+    CHECK(camera_input_scroll(&in, 1, 10.2));
+    {
+        SteerFrame f = input_frame(0), out;
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        CHECK(camera_law_at(&out.path, 10.5).size < 9.5f);
+        NEAR(camera_law_at(&out.path, 10.5).x, 100, 1e-3);
+    }
+    /* The window brings both turns: the first is the one without a pointer. */
+    CHECK(camera_input_match(&in, INPUT_SCROLL, 0, 1, 10.25, &time) && time == 10.1);
+    CHECK(camera_input_match(&in, INPUT_SCROLL, 0, 1, 10.25, &time) && time == 10.2);
+
+    /* A pan button during a key pan holds the view from its time (CameraSteerTests'). */
+    input_setup(&in);
+    camera_steer_pointer(&in.steer, .5, .5);
+    camera_input_key(&in, 87, 119, 1, 10.2);
+    float at = input_y(&in, 0, 10.4);
+    SteerArea view = { 100 - 10 * 16 / 9.f, at - 10, 20 * 16 / 9.f, 20 };
+    CHECK(camera_input_button(&in, 1, 1, 10.4, view));
+    {
+        SteerFrame f = input_frame(0), out;
+        camera_steer_apply(&in.steer, &f, &out);
+        CHECK(out.dragButton == 2);
+        NEAR(camera_law_at(&out.path, 10.59).y, at, 1e-3);
+        NEAR(out.anchorY, at, 1e-3);
+    }
+    CHECK(camera_input_button(&in, 1, 0, 10.6, view));
+    {
+        SteerFrame f = input_frame(0), out;
+        camera_steer_apply(&in.steer, &f, &out);
+        CHECK(out.dragButton == 0);
+        NEAR(camera_law_at(&out.path, 10.6).y, at, 1e-3);
+        CHECK(camera_law_at(&out.path, 10.8).y > at);
+    }
+    /* The left button is numbered and matched, but steers nothing. */
+    CHECK(!camera_input_button(&in, 0, 1, 10.7, view));
+    CHECK(camera_input_match(&in, INPUT_BUTTON, 0, 1, 10.75, &time) && time == 10.7);
+
+    /* Keys and the wheel off in the frame (a text field has the focus): not steered. */
+    input_setup(&in);
+    camera_input_key(&in, 87, 119, 1, 10.2);
+    {
+        SteerFrame f = input_frame(0), out;
+        f.cameraKeys = 0;
+        camera_steer_apply(&in.steer, &f, &out);
+        CHECK(camera_law_at(&out.path, 10.4).y == 100);
+    }
+
+    /* Windows' raw events, read as GLFW reads the window's messages. */
+    int code, down;
+    CHECK(camera_raw_keyboard(0x11, 0, 0x57, &code, &down) && code == 0x11 && down);      /* W */
+    CHECK(camera_raw_keyboard(0x11, 1, 0x57, &code, &down) && code == 0x11 && !down);     /* W up */
+    CHECK(camera_raw_keyboard(0x48, 2, 0x26, &code, &down) && code == 0x148);             /* Up (E0) */
+    CHECK(camera_raw_keyboard(0x36, 0, 0xA1, &code, &down) && code == 0x36);              /* right Shift */
+    CHECK(camera_raw_keyboard(0x45, 0, 0x90, &code, &down) && code == 0x145);             /* NumLock */
+    CHECK(camera_raw_keyboard(0x1D, 4, 0x13, &code, &down) && code == 0x45);              /* Pause (E1 1D) */
+    CHECK(camera_raw_keyboard(0x1D, 2, 0xA3, &code, &down) && code == 0x11D);             /* right Ctrl */
+    CHECK(!camera_raw_keyboard(0x2A, 2, 0xFF, &code, &down));                             /* a fake Shift */
+    CHECK(!camera_raw_keyboard(0x45, 0, 0xFF, &code, &down));                             /* Pause's second half */
+    CameraRawMouse m = camera_raw_mouse(0x4 | 0x400, (unsigned short)(short)-120);
+    CHECK(m.downs == 2 && m.ups == 0 && m.wheel == -1);
+    m = camera_raw_mouse(0x2 | 0x20, 0);
+    CHECK(m.downs == 0 && m.ups == 5 && m.wheel == 0);
+}
+
 int main(void)
 {
     trajectory();
@@ -382,6 +539,7 @@ int main(void)
     counters();
     motion();
     glide();
+    input();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

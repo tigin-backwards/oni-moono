@@ -124,7 +124,7 @@ click and a drag's grip land where the player saw them. A right drag moves the v
 launcher at once (the thread reads the pointer itself).
 
 Pan keys and the wheel move the view in the launcher at once too, also while the game is
-stopped (`SandboxCameraSteer`). The key or wheel turn still goes to the game. To know what it
+stopped (`CameraSteer`, `src/OniMoono.Desktop/CameraSteer.cs`). The key or wheel turn still goes to the game. To know what it
 does, the launcher keeps:
 
 - The game's camera bindings: pan up, down, left and right, zoom in and out, with their keys
@@ -178,6 +178,46 @@ flag off (a dialog closing) moves the view only from the next frame, which then 
 the game is.
 
 macOS has no display thread yet, in the sandbox or out.
+
+### Raw input outside the sandbox
+
+Outside the sandbox the game's own window gets the keys and the wheel, once a frame, when the
+game reads its input. The display thread then learns of a key only from the next game frame:
+the view starts and stops a frame late and eases to where the frame puts it.
+On Windows, the smooth camera outside the sandbox moves the view as the sandbox's launcher
+does, from each event's own time, from raw input; `--smooth-camera-raw-input off` turns that off
+(the view then moves from the game's frames). Linux and macOS are planned.
+
+- A thread in `OniMoonoAsyncCamera.dll` takes the keyboard's and the mouse's raw input
+  (`WM_INPUT`, on a message-only window) as it happens. It steers the
+  display thread itself, by the C copy of the launcher's rule (`async_camera_input.h`, kept in
+  step with `CameraSteer.cs`): the game's bindings, its modifiers, the frame's `CameraKeys`
+  flag, the same wheel and pan button handling. It never calls into .NET, so it keeps steering
+  through a collection or a slow frame.
+- The game's window still gets every event as before; raw input without `RIDEV_NOLEGACY`
+  changes nothing about it. When the game reads its input, each key, button and wheel turn its
+  window brought is matched to the raw one, in order, and the frame says the last one it took,
+  as a sandboxed game's frames do. The game then lands its frames where the view was shown,
+  from the raw events' times, and a frame that lands there hands the display the trajectory it
+  was showing, as in the sandbox. A raw event that comes after the window's (the game read its
+  input between the two) is taken at once and not steered again; one the window never brought
+  (Steam's overlay took it) is let go after a whole read of the game's input has passed.
+- Its window is never the foreground one, so it registers with `RIDEV_INPUTSINK` and acts
+  only while the game's window is the foreground one (input typed in other programs is
+  counted, nothing more). When the window loses it, the keys and buttons held go up, as the
+  game's do. It never takes the focus or moves the pointer. Registered without `RIDEV_NOLEGACY` or
+  `RIDEV_NOHOTKEYS`, it leaves the game's window messages and the system's hotkeys as they were.
+- Raw input has one target per device and process. A keyboard or mouse registration another
+  part of the process made first stays theirs, and that device is not steered
+  (`smooth camera: raw input: ... registered by another raw input user`). One that takes ours
+  over later is checked every 2 s and when the window comes to the foreground, and logged once
+  (`... took over the keyboard`); the view then moves from the game's frames for that device.
+
+With `--frame-stats` the 5 s report adds `smooth camera: raw input: N events, N steered, N came
+after the window's, N the game never took, N without the window's focus`. Every log has
+`smooth camera: raw input: alive (...)` once the first raw events come with the window in the
+foreground. When the window brings 8 key and button presses and raw input none, the log says
+`smooth camera: raw input: fault: ...` and the view moves from the game's frames again.
 
 A game frame can still land away from the view shown: the game moved its camera itself (an
 Automated Notifier or a message focusing the camera on something, the first frame after a long
@@ -236,7 +276,12 @@ pan, switching asteroids, the camera's Home key, the pause menu opened and close
 held, and last the window losing the focus with a key held. `NOSANDBOX=1` runs the game outside the sandbox, which ignores input posted to its window: the
 game's input script plays the same cycle at frame boundaries. The display thread there learns of
 a key only from the next frame, so each key down and up shows as glides; its coverage and late
-pictures still compare.
+pictures still compare (with `--smooth-camera-raw-input off`). `RAW=1` runs it outside the
+sandbox with raw input: the test hooks' `ONI_TEST_CAMERA_INPUT` plays pan keys with a
+keyboard's auto-repeat and wheel turns from a thread of the display's DLL, each at its own time
+between frames, and hands each to the game's window at its next read, as a real event's message.
+That checks the matching, the steering and where the frames land; not Windows' raw input itself,
+which needs a person at the keyboard.
 
 Measured with `CASES=1` on a late-game colony (RTX 3090, 2560x1440, speed 3), a held key's
 frames handing the display the trajectory it showed: a 3 s steady pan glided 1 to 3 times (5 to
@@ -309,9 +354,11 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
   thread's pictures through a blocking collection and an autosave in a late-game colony.
 - `src/OniMoono.NativeHost/async_camera_test.c`: the display model and the motion metrics, run by
   the Linux executable's build.
-- `tests/OniMoono.UnityEngine.Tests/SandboxCameraSteerTests.cs` and
+- `tests/OniMoono.UnityEngine.Tests/CameraSteerTests.cs` and
   `SandboxCameraFrameTests.cs`: the sandbox launcher's key and wheel steering and its checks of
   the game's frames.
+- `src/OniMoono.NativeHost/async_camera_test.c` also tests raw input's steer and matcher
+  (`async_camera_input.h`) and the reading of Windows' raw events.
 - [`tests/e2e/smooth-camera-unreviewed.yaml`](../../tests/e2e/smooth-camera-unreviewed.yaml) and
   [`smooth-camera-missing.yaml`](../../tests/e2e/smooth-camera-missing.yaml): off, with its row
   grayed out, when a body it follows changed or a member it needs is gone.

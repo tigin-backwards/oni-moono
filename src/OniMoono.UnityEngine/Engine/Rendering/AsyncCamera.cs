@@ -79,14 +79,14 @@ namespace OniMoono.Engine.Rendering
             (notedGeneration, notedFrame, notedHeight) = (generation, frame, scene.PixelHeight);
             double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
             notedLatency = Math.Clamp(now - scene.SampleTime, 0, .25);
-            // SandboxCameraSteer's conditions: the keys move the camera; a frame with a grip
+            // CameraSteer's conditions: the keys move the camera; a frame with a grip
             // (Frame.DragButton) follows the pointer until the button's up.
             notedSteers = (scene.CameraKeys & 1) != 0;
             lock (gate) notedGripped = scene.Panning && grip.Button != 0;
         }
 
         // In the sandbox, the pan buttons' downs (+1, the grip) and ups (-1, the view's center
-        // they leave) as SandboxCameraSteer.Button steers them, by the launcher's times. Game thread.
+        // they leave) as CameraSteer.Button steers them, by the launcher's times. Game thread.
         internal readonly record struct GrabTime(double Time, int Grab, float X, float Y);
         static readonly List<GrabTime> grabTimes = new();
         static int grabButton;
@@ -95,7 +95,7 @@ namespace OniMoono.Engine.Rendering
 
         /// A pointer button from the sandbox's launcher at its `time` (GLFW's button: 1 right, 2
         /// middle; `u`, `v` the pointer, 0..1 from the left and the bottom), in the view it sent
-        /// with it (PointerSnapshot): as SandboxCameraSteer.Button, a pan button grips the world
+        /// with it (PointerSnapshot): as CameraSteer.Button, a pan button grips the world
         /// there from its time. Game thread.
         public static void SteerGrab(int button, bool down, double time, float u, float v)
         {
@@ -163,7 +163,7 @@ namespace OniMoono.Engine.Rendering
 
         // The trajectory the display thread follows at `time`: the last game frame's, and in the
         // sandbox, the pan keys pressed and let go since, each from its time, as the launcher
-        // steers it (SandboxCameraSteer.Steer). False before the first frame.
+        // steers it (CameraSteer.Steer). False before the first frame.
         static bool ShownPath(double time, out CameraTrajectory path)
         {
             path = gameMotion.Path;
@@ -174,7 +174,7 @@ namespace OniMoono.Engine.Rendering
 
         /// `path` with the pan keys' changes after its start and up to `time` (`keyTime`: when
         /// each pan key, left, right, up, down, last went down and up), each from its time, as
-        /// SandboxCameraSteer.Steer applies the launcher's key events; and the pan buttons'
+        /// CameraSteer.Steer applies the launcher's key events; and the pan buttons'
         /// (`grabs`; `gripped`: the path's frame had a grip): a down stops the pans, an up goes
         /// on from the view's center it left with the pans held then.
         internal static CameraTrajectory SteerByKeys(CameraTrajectory path, double time, int height, Func<int, (double Down, double Up)> keyTime,
@@ -721,7 +721,7 @@ namespace OniMoono.Engine.Rendering
         public static Func<(int Generation, Area View, Area Source)> NativeView;
 
         /// The game's camera bindings and zoom limits for the sandbox's launcher
-        /// (AsyncCameraView.CameraBindings, SandboxCameraSteer.SetBindings): a version, then the
+        /// (AsyncCameraView.CameraBindings, CameraSteer.SetBindings): a version, then the
         /// list; a new array when they change. Null outside the game's camera tweak.
         public static Func<int[]> CameraBindings;
 
@@ -1109,7 +1109,7 @@ namespace OniMoono.Engine.Rendering
                 var limits = scene.PanLimits;
                 var law = scene.Law;
                 // In the sandbox the launcher steers a pan button's down and up by the camera's
-                // rule from their times (SandboxCameraSteer.Button), and the game lands the frames
+                // rule from their times (CameraSteer.Button), and the game lands the frames
                 // after them where it showed the view (AsyncCameraView.LandGrab): those frames keep
                 // the rule, held still while the button is down, for the launcher to steer.
                 bool steered = AsyncCamera.SteeredByLauncher && law.x > 0 && scene.LawTarget.w > 0;
@@ -1145,8 +1145,9 @@ namespace OniMoono.Engine.Rendering
                     Path = new(stamp, 0, camera, new(target.x, target.y, target.z), frameTime, law.y, target.w, scene.WheelZoom ? 0 : 1,
                         law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
                     Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
-                    // A frame landed where the launcher's display showed the view: the display
-                    // goes on with the trajectory it was showing.
+                    // A frame landed where the launcher's display (or, outside the sandbox, the
+                    // display steered from raw input) showed the view: the display goes on with
+                    // the trajectory it was showing.
                     if (steered && AsyncCamera.ShownPathAt(stamp, camera) is { } shown &&
                         shown.DriveX == driveX && shown.DriveY == driveY)
                         Path = shown;

@@ -355,6 +355,7 @@ namespace OniMoono.Desktop.Vulkan
                 AsyncCamera.NativeView = null;
                 return;
             }
+            CameraInput.DisplayStopping();
             NativeAsyncCamera.camera_stop(mapDisplay);
             mapDisplay = IntPtr.Zero;
             GuardRevision = 0;
@@ -407,7 +408,10 @@ namespace OniMoono.Desktop.Vulkan
                 if (w != chain.Width || h != chain.Height) holdsPicture = false;
                 if (!chain.Resize(w, h)) return false;
                 if (map && !NativeMap)
+                {
                     mapDisplay = NativeAsyncCamera.Start(hwnd, chain.Device, chain.SwapChain, chain.LatencyWaitable);
+                    if (mapDisplay != IntPtr.Zero) CameraInput.DisplayStarted(mapDisplay, hwnd);
+                }
                 if (NativeMap)
                 {
                     w *= 2;
@@ -510,6 +514,7 @@ namespace OniMoono.Desktop.Vulkan
                 $"fill over {s.FillPictures} moved pictures: game frame {s.FillFrame * 100:0.0} %, lead {s.FillLead * 100:0.0} %, worst {s.FillWorst * 100:0.0} %, real pixels {s.FillReal * 100:0.0} % (worst {s.FillRealWorst * 100:0.0} %); " +
                 $"presented composed {s.ModeComposed}, on an overlay plane {s.ModeOverlay}, neither {s.ModeNone}, composition failed {s.ModeFailed}");
             CameraMotion.Log(motion, seconds);
+            if (CameraInput.ReportLine() is string input) EngineLog.Engine(input);
         }
 
         bool Stats(out NativeAsyncCamera.Stats s, out CameraMotionReport motion)
@@ -523,6 +528,8 @@ namespace OniMoono.Desktop.Vulkan
         int HandOverCamera(in NativeAsyncCamera.Frame frame, VkFence fence)
         {
             var ready = WaitForSnapshot(fence);
+            // Raw input's steer (the display thread's own) follows the game's camera bindings.
+            CameraInput.HandingOver();
             return NativeAsyncCamera.camera_handover(mapDisplay, shared, keyedMutex,
                 ready == VkResult.Timeout ? 0 : MutexTimeoutMilliseconds, in frame);
         }

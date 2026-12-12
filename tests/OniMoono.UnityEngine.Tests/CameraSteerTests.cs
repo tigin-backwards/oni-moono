@@ -2,15 +2,15 @@
 using System;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
-using OniMoono.Host.Sandbox;
+using OniMoono.Desktop;
 using Xunit;
 
 namespace OniMoono.Tests
 {
     /// The sandbox's launcher moves the view on pan keys and the wheel itself, by the game's
     /// bindings and ONI's camera rule, until a frame says the game took the event
-    /// (SandboxCameraSteer).
-    public class SandboxCameraSteerTests
+    /// (CameraSteer).
+    public class CameraSteerTests
     {
         const int W = 119, A = 97, LeftShift = 304;
         const float Factor = 1.2f, MinSize = 4, MaxSize = 20, ZoomSpeed = 10;
@@ -28,12 +28,12 @@ namespace OniMoono.Tests
             return data;
         }
 
-        static readonly int[] Default = Bindings((SandboxCameraSteer.PanUp, W, 0), (SandboxCameraSteer.PanLeft, A, 0),
-            (SandboxCameraSteer.ZoomIn, SandboxCameraSteer.ScrollUp, 0), (SandboxCameraSteer.ZoomOut, SandboxCameraSteer.ScrollDown, 0));
+        static readonly int[] Default = Bindings((CameraSteer.PanUp, W, 0), (CameraSteer.PanLeft, A, 0),
+            (CameraSteer.ZoomIn, CameraSteer.ScrollUp, 0), (CameraSteer.ZoomOut, CameraSteer.ScrollDown, 0));
 
-        static SandboxCameraSteer Steer()
+        static CameraSteer Steer()
         {
-            var s = new SandboxCameraSteer();
+            var s = new CameraSteer();
             Assert.Null(s.SetBindings(Default));
             s.Pointer(.5, .5);
             return s;
@@ -135,7 +135,7 @@ namespace OniMoono.Tests
         [Fact]
         public void BindingsOutOfRangeAreRefused()
         {
-            var s = new SandboxCameraSteer();
+            var s = new CameraSteer();
             Assert.NotNull(s.SetBindings([]));
             Assert.NotNull(s.SetBindings(Bindings((6, W, 0))));
             Assert.NotNull(s.SetBindings(Bindings((0, W, 32))));
@@ -290,7 +290,7 @@ namespace OniMoono.Tests
         {
             var f = Frame();
             var p = f.Path with { DriveX = 1, DriveFrames = float.PositiveInfinity, Duration = double.PositiveInfinity, PanX = .3f };
-            var q = SandboxCameraSteer.Rebase(p, 10.123, f.Height, x => x);
+            var q = CameraSteer.Rebase(p, 10.123, f.Height, x => x);
             // The same pose at its time (no jump); after it, steps from that time, as close as
             // stepping between frames allows.
             Assert.Equal(p.At(10.123).X, q.At(10.123).X, 4);

@@ -595,7 +595,7 @@ namespace OniMoono.Host.Sandbox
         {
             var shown = e.Kind == RemoteKind.Button ? ShownView() : default;
             if (e.Kind == RemoteKind.Button && camera != IntPtr.Zero) events.TryAdd(RemotePresent.CameraViewRecord(shown.Generation, shown.View.Left, shown.View.Bottom, shown.View.Width, shown.View.Height));
-            // Pan keys and the wheel move the view here at once (SandboxCameraSteer); the game
+            // Pan keys and the wheel move the view here at once (CameraSteer); the game
             // still gets them, numbered, and each frame says which it took.
             double now = (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
             bool steers = false;
@@ -621,7 +621,7 @@ namespace OniMoono.Host.Sandbox
             if (steers) SteerCamera(now);
         }
 
-        readonly SandboxCameraSteer steer = new();
+        readonly OniMoono.Desktop.CameraSteer steer = new();
         // The display thread's last frame as the game sent it, and the handovers so far
         // (camera_steer's check that the frame is the one shown); under steerGate, as `camera`
         // is when it changes.
@@ -868,7 +868,7 @@ namespace OniMoono.Host.Sandbox
                     {
                         stream.ReadExactly(b.AsSpan(0, 4));
                         int n = BinaryPrimitives.ReadInt32LittleEndian(b);
-                        if (n is < 5 or > 5 + 3 * SandboxCameraSteer.MostBindings) { log("sandbox: the game's camera bindings were refused: a list out of range"); return; }
+                        if (n is < 5 or > 5 + 3 * OniMoono.Desktop.CameraSteer.MostBindings) { log("sandbox: the game's camera bindings were refused: a list out of range"); return; }
                         var bytes = new byte[4 * n];
                         stream.ReadExactly(bytes);
                         var data = new int[n];

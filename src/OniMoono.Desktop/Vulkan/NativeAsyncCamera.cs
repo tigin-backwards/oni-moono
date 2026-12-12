@@ -33,7 +33,7 @@ namespace OniMoono.Desktop.Vulkan
             public byte KeysWithoutFocus;
             // What held pan keys and the wheel do now (AsyncCamera.CameraKeys), and the key and
             // wheel events the game took before this frame: the sandbox's launcher moves the view
-            // on the later ones itself (SandboxCameraSteer).
+            // on the later ones itself (CameraSteer).
             public byte CameraKeys;
             public ushort InputSequence;
             public CameraTrajectory Path;

@@ -381,6 +381,7 @@ launch options:
 - `--smooth-camera on|off`: the [smooth camera](#smooth-camera).
 - `--smooth-camera-margin off|normal|wide`: Linux and Windows, the smooth camera's margin (normal by default), the world drawn past the screen's edge toward a pan ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
 - `--smooth-camera-cache on|off`: the smooth camera's world cache (on by default), off for comparisons ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
+- `--smooth-camera-raw-input on|off`: Windows, outside the sandbox: pan keys, the wheel and pan buttons move the smooth camera's view as they come, from raw input (on by default; [smooth-camera.md](tweaks/smooth-camera.md#raw-input-outside-the-sandbox)).
 - `--stall-repeats on|off`: Windows, with Direct3D presentation (Vulkan or OpenGL): while no
   frame comes (an autosave, a load), the last frame is shown again 30 to 60 times a second, so
   G-Sync and FreeSync monitors keep their refresh rate instead of flickering

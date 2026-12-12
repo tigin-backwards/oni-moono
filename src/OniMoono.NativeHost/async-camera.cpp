@@ -15,6 +15,8 @@
 #include <new>
 #include <optional>
 #include <thread>
+#include <cstdio>
+#include <cstring>
 #include "async-camera-vs.h"
 #include "async-camera-separate.h"
 #include "async-camera-history.h"
@@ -25,6 +27,7 @@
 #include "async-camera-cache.h"
 #include "async_camera_metrics.h"
 #include "async_camera_law.h"
+#include "async_camera_input.h"
 using Microsoft::WRL::ComPtr;
 #define ENTRY extern "C" __declspec(dllexport)
 
@@ -1167,9 +1170,424 @@ ENTRY Camera *camera_start(HWND h, ID3D11Device *d, IDXGISwapChain *sc, int fram
     }
     return nullptr;
 }
+// ---- Raw input outside the sandbox (async_camera_input.h; docs/tweaks/smooth-camera.md, "Raw
+// input outside the sandbox"). A thread of its own takes the keyboard's and the mouse's raw input
+// (WM_INPUT) on a message-only window as it happens, and steers the attached display thread at
+// once, never calling into .NET: a collection or a slow frame in the game does not hold it.
+// Its window is never the foreground one, so it registers with RIDEV_INPUTSINK (input whatever
+// window is in the foreground) and acts only while the game's window is the foreground one
+// (GetForegroundWindow, and a foreground hook): input typed in other programs is counted, nothing more. When
+// the window loses it, the keys and buttons held go up (GLFW lets the game's go too). Without
+// RIDEV_NOLEGACY or RIDEV_NOHOTKEYS the window's own messages and the hotkeys stay as they were. A device another raw input user in
+// the process registered first stays theirs (one target per device and process), and one taken
+// over later is noticed (camera_input_registrations) and left to them.
+ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, double eventTime);
+namespace input
+{
+std::mutex lock;
+CameraInput state;
+Camera *attached;
+Frame base;
+bool baseReady;
+unsigned handovers;
+HWND game, own;
+bool foreground;
+int glfwByScan[512], unityByScan[512];
+// Registered here (bit 0 the keyboard, bit 1 the mouse), taken by another user first, taken over since.
+std::atomic<int> registered, takenFirst, takenOver;
+// Raw events that came while the game's window was not in the foreground (another of the game's
+// windows, or a key's up after the focus left), for the report: none of them steers.
+long long background;
+// Raw events that came while the game's window was in the foreground, since the start: whether
+// raw input is alive (CameraInput's check against the window's own key presses).
+std::atomic<long long> focused;
+std::atomic<int> started; // 0 not yet, 1 running, -1 failed
+HANDLE ready;
+char why[160];
+
+SteerFrame steerFrame(const Frame &f)
+{
+    SteerFrame s{};
+    s.path = f.path;
+    s.width = f.width;
+    s.height = f.height;
+    s.dragButton = f.dragButton;
+    s.releaseSequence = f.releaseSequence;
+    s.anchorX = f.anchorX;
+    s.anchorY = f.anchorY;
+    s.keysWithoutFocus = f.keysWithoutFocus;
+    s.cameraKeys = f.cameraKeys;
+    s.inputSequence = f.inputSequence;
+    return s;
+}
+
+Frame steered(const Frame &f, bool *changed)
+{
+    SteerFrame in = steerFrame(f), out;
+    *changed = camera_steer_apply(&state.steer, &in, &out) != 0;
+    Frame g = f;
+    static_cast<CameraTrajectory &>(g.path) = out.path;
+    g.keysWithoutFocus = out.keysWithoutFocus;
+    g.dragButton = out.dragButton;
+    g.anchorX = out.anchorX;
+    g.anchorY = out.anchorY;
+    g.releaseSequence = out.releaseSequence;
+    return g;
+}
+
+// The attached thread's trajectory again from its last frame and the events it did not take
+// (`time`: the event's, for the latency count; 0 after a handover). Under `lock`.
+void steerAttached(double time);
+
+SteerArea shownView()
+{
+    std::lock_guard view(viewLock);
+    return {displayed.left, displayed.bottom, displayed.width, displayed.height};
+}
+
+void pointerAt()
+{
+    POINT p;
+    RECT r;
+    if (!GetCursorPos(&p) || !ScreenToClient(game, &p) || !GetClientRect(game, &r) || r.right <= 0 || r.bottom <= 0) return;
+    if (camera_steer_pointer(&state.steer, double(p.x) / r.right, double(p.y) / r.bottom)) steerAttached(0);
+}
+
+void releaseAll(double time)
+{
+    while (state.heldKeyCount > 0)
+    {
+        int key = state.heldKeys[state.heldKeyCount - 1];
+        int unity = 0;
+        for (int i = 0; i < 512; i++) if (glfwByScan[i] == key) { unity = unityByScan[i]; break; }
+        if (camera_input_key(&state, key, unity, 0, time)) steerAttached(time);
+    }
+    for (int b = 0; b < 8; b++)
+        if (state.heldButtons & (1 << b) && camera_input_button(&state, b, 0, time, shownView())) steerAttached(time);
+}
+
+// The registrations still ours (another user in the process registers the same device later).
+void checkRegistrations()
+{
+    UINT count = 0;
+    GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE));
+    std::vector<RAWINPUTDEVICE> list(count);
+    if (count && GetRegisteredRawInputDevices(list.data(), &count, sizeof(RAWINPUTDEVICE)) == (UINT)-1) return;
+    int ours = 0;
+    for (auto &d : list)
+        if (d.usUsagePage == 1 && d.hwndTarget == own) ours |= d.usUsage == 6 ? 1 : d.usUsage == 2 ? 2 : 0;
+    takenOver |= registered & ~ours;
+}
+
+void raw(HRAWINPUT handle, double time)
+{
+    alignas(8) BYTE buffer[sizeof(RAWINPUT) + 16];
+    UINT size = sizeof buffer;
+    if (GetRawInputData(handle, RID_INPUT, buffer, &size, sizeof(RAWINPUTHEADER)) == (UINT)-1) return;
+    auto *in = reinterpret_cast<RAWINPUT *>(buffer);
+    bool front = foreground = GetForegroundWindow() == game;
+    std::lock_guard l(lock);
+    if (!front) background++;
+    else focused++;
+    if (in->header.dwType == RIM_TYPEKEYBOARD)
+    {
+        int scancode, down;
+        if (!camera_raw_keyboard(in->data.keyboard.MakeCode, in->data.keyboard.Flags, in->data.keyboard.VKey, &scancode, &down)) return;
+        int key = glfwByScan[scancode];
+        // Ups always (a key held as the focus left went up then); downs in the foreground.
+        if (key > 0 && (front || !down) && camera_input_key(&state, key, unityByScan[scancode], down, time)) steerAttached(time);
+    }
+    else if (in->header.dwType == RIM_TYPEMOUSE)
+    {
+        USHORT flags = in->data.mouse.usButtonFlags;
+        if (!flags)
+        {
+            if (front && state.steer.grabButton) pointerAt();
+            return;
+        }
+        auto m = camera_raw_mouse(flags, in->data.mouse.usButtonData);
+        if (!front && !m.ups) return;
+        pointerAt();
+        for (int b = 0; b < 5; b++)
+        {
+            if (front && (m.downs & (1 << b)) && camera_input_button(&state, b, 1, time, shownView())) steerAttached(time);
+            if ((m.ups & (1 << b)) && camera_input_button(&state, b, 0, time, shownView())) steerAttached(time);
+        }
+        if (front && m.wheel != 0 && camera_input_scroll(&state, m.wheel, time)) steerAttached(time);
+    }
+}
+
+LRESULT CALLBACK windowProc(HWND h, UINT message, WPARAM w, LPARAM l)
+{
+    if (message == WM_INPUT) raw(reinterpret_cast<HRAWINPUT>(l), seconds());
+    else if (message == WM_TIMER) checkRegistrations();
+    return DefWindowProcW(h, message, w, l);
+}
+
+void CALLBACK foregroundChanged(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD)
+{
+    bool now = GetForegroundWindow() == game;
+    if (now && !foreground) checkRegistrations();
+    if (foreground && !now)
+    {
+        std::lock_guard l(lock);
+        releaseAll(seconds());
+    }
+    foreground = now;
+}
+
+bool open()
+{
+    WNDCLASSEXW wc{sizeof wc};
+    wc.lpfnWndProc = windowProc;
+    wc.hInstance = GetModuleHandleW(nullptr);
+    wc.lpszClassName = L"MoonoRawInput";
+    if (!RegisterClassExW(&wc)) { snprintf(why, sizeof why, "RegisterClassExW failed (%lu)", GetLastError()); return false; }
+    own = CreateWindowExW(0, wc.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, wc.hInstance, nullptr);
+    if (!own) { snprintf(why, sizeof why, "CreateWindowExW failed (%lu)", GetLastError()); return false; }
+    UINT count = 0;
+    GetRegisteredRawInputDevices(nullptr, &count, sizeof(RAWINPUTDEVICE));
+    std::vector<RAWINPUTDEVICE> list(count);
+    if (count && GetRegisteredRawInputDevices(list.data(), &count, sizeof(RAWINPUTDEVICE)) == (UINT)-1) list.clear();
+    int first = 0;
+    for (auto &d : list)
+        if (d.usUsagePage == 1) first |= d.usUsage == 6 ? 1 : d.usUsage == 2 ? 2 : 0;
+    takenFirst = first;
+    RAWINPUTDEVICE devices[2];
+    UINT n = 0;
+    // INPUTSINK only: the legacy messages and the hotkeys stay.
+    if (!(first & 1)) devices[n++] = {1, 6, RIDEV_INPUTSINK, own};
+    if (!(first & 2)) devices[n++] = {1, 2, RIDEV_INPUTSINK, own};
+    if (!n) { snprintf(why, sizeof why, "the keyboard and the mouse are registered by another raw input user"); return false; }
+    if (!RegisterRawInputDevices(devices, n, sizeof(RAWINPUTDEVICE))) { snprintf(why, sizeof why, "RegisterRawInputDevices failed (%lu)", GetLastError()); return false; }
+    registered = (first & 1 ? 0 : 1) | (first & 2 ? 0 : 2);
+    foreground = GetForegroundWindow() == game;
+    if (!SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, foregroundChanged, 0, 0, WINEVENT_OUTOFCONTEXT))
+    { snprintf(why, sizeof why, "SetWinEventHook failed (%lu)", GetLastError()); return false; }
+    // Every 2 s: are the registrations still ours?
+    SetTimer(own, 1, 2000, nullptr);
+    return true;
+}
+
+void run()
+{
+    // Above the game's threads: an event is steered as it comes.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    bool ok = open();
+    started = ok ? 1 : -1;
+    SetEvent(ready);
+    if (!ok) return;
+    MSG msg;
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) DispatchMessageW(&msg);
+}
+} // namespace input
+
+void input::steerAttached(double time)
+{
+    if (!attached || !baseReady) return;
+    bool changed;
+    Frame f = steered(base, &changed);
+    if (!changed && time > 0) return;
+    camera_steer(attached, handovers, &f, time);
+}
+
+// Starts the raw input thread for the game's window `game` (`glfwByScan`, `unityByScan`: GLFW's
+// key and Unity's KeyCode for each of the 512 scancodes, as GLFW reads the window's messages).
+// 1 when it runs; else camera_input_why says why.
+ENTRY int camera_input_start(HWND game, const int *glfwByScan, const int *unityByScan)
+{
+    if (input::started == 0)
+    {
+        input::game = game;
+        memcpy(input::glfwByScan, glfwByScan, sizeof input::glfwByScan);
+        memcpy(input::unityByScan, unityByScan, sizeof input::unityByScan);
+        camera_input_init(&input::state);
+        input::ready = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!input::ready) return 0;
+        std::thread(input::run).detach();
+        WaitForSingleObject(input::ready, 5000);
+    }
+    return input::started == 1;
+}
+ENTRY const char *camera_input_why() { return input::why; }
+// Steer `c` (null: none) from here on; its next frames count the events from now.
+ENTRY void camera_input_attach(Camera *c)
+{
+    std::lock_guard l(input::lock);
+    input::attached = c;
+    input::baseReady = false;
+    camera_input_restart(&input::state);
+    if (c)
+    {
+        std::lock_guard g(c->gpu);
+        input::handovers = c->handovers;
+    }
+}
+// The game's camera bindings and zoom limits (CameraSteer.SetBindings' list): 0 when taken.
+ENTRY int camera_input_bindings(const int *data, int length)
+{
+    std::lock_guard l(input::lock);
+    return camera_steer_bindings(&input::state.steer, data, length) ? -1 : 0;
+}
+// The game's poll starts at `now` (CameraInput.PollStarting).
+ENTRY void camera_input_poll(double now)
+{
+    std::lock_guard l(input::lock);
+    camera_input_polled(&input::state, now);
+}
+// The game's window brought an event (`kind`: 0 key, 1 button, 2 scroll; `action` GLFW's, a
+// scroll's sign): 1 and the source's time in *time when the source had it, else 0 and `now`.
+ENTRY int camera_input_took(int kind, int code, int action, double now, double *time)
+{
+    std::lock_guard l(input::lock);
+    return camera_input_match(&input::state, kind, code, action, now, time);
+}
+// The last event the game took (Frame.inputSequence), mod 65536.
+ENTRY int camera_input_taken()
+{
+    std::lock_guard l(input::lock);
+    return input::state.taken;
+}
+struct InputReport
+{
+    long long sourced, steered, raced, dropped, background;
+    int registered, takenFirst, takenOver;
+};
+// The counts since the last call, and the registrations.
+ENTRY void camera_input_report(InputReport *out)
+{
+    std::lock_guard l(input::lock);
+    *out = {input::state.sourced, input::state.steered, input::state.raced, input::state.dropped, input::background,
+            input::registered, input::takenFirst, input::takenOver};
+    input::state.sourced = input::state.steered = input::state.raced = input::state.dropped = input::background = 0;
+}
+
+// The devices registered here and those another raw input user took over since (bit 0 the
+// keyboard, bit 1 the mouse), and the raw events taken in the foreground since the start.
+ENTRY void camera_input_registrations(int *registered, int *takenOver, long long *focused)
+{
+    *registered = input::registered;
+    *takenOver = input::takenOver;
+    *focused = input::focused;
+}
+
+#ifndef MOONO_NO_TEST_HOOKS
+// ---- The test source (the test hooks' ONI_TEST_CAMERA_INPUT): a thread of its own plays pan
+// keys and wheel turns as a raw input source would see them, steering at once, and queues each
+// for the game's window at its next poll (camera_input_test_window), as a real event's message.
+namespace input
+{
+struct TestEvent { int kind, code, action; double value; };
+std::mutex testLock;
+std::vector<TestEvent> testQueue;
+
+void testEvent(int kind, int glfw, int unity, int down, double value)
+{
+    double time = seconds();
+    int action = 0;
+    {
+        std::lock_guard l(lock);
+        focused++; // as the window's raw events (CameraInput's alive check)
+        if (kind == INPUT_KEY)
+        {
+            bool held = false;
+            for (int i = 0; i < state.heldKeyCount; i++) held |= state.heldKeys[i] == glfw;
+            action = down ? held ? 2 : 1 : 0;
+            if (camera_input_key(&state, glfw, unity, down, time)) steerAttached(time);
+        }
+        else
+        {
+            if (camera_steer_pointer(&state.steer, .5, .5)) steerAttached(0);
+            if (camera_input_scroll(&state, value, time)) steerAttached(time);
+        }
+    }
+    std::lock_guard t(testLock);
+    testQueue.push_back({kind, glfw, action, value});
+}
+
+void testPlay(double seconds_)
+{
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+    double start = seconds(), next = start;
+    auto until = [&](double s) {
+        next += s;
+        while (seconds() < next)
+            if (next - seconds() > .003) Sleep(1);
+    };
+    // GLFW's and Unity's W, A, S, D.
+    const int glfw[] = {87, 65, 83, 68}, unity[] = {119, 97, 115, 100};
+    while (seconds() - start < seconds_)
+        for (int k = 0; k < 4; k++)
+        {
+            testEvent(INPUT_KEY, glfw[k], unity[k], 1, 0);
+            if (k == 1)
+            {
+                until(.25);
+                testEvent(INPUT_SCROLL, 0, 0, 0, 1);
+                until(.2);
+                testEvent(INPUT_SCROLL, 0, 0, 0, -1);
+                until(.05);
+            }
+            else until(.5);
+            for (int i = 0; i < 6; i++)
+            {
+                until(.033);
+                testEvent(INPUT_KEY, glfw[k], unity[k], 1, 0);
+            }
+            until(.002);
+            testEvent(INPUT_KEY, glfw[k], unity[k], 0, 0);
+            until(.45);
+        }
+}
+} // namespace input
+
+// Plays pan keys W, A, S, D for `seconds` from now: each held 0.7 s, with a keyboard's
+// auto-repeat in its last 0.2 s, then 0.45 s up; with A a wheel turn up 0.25 s in and one down
+// 0.2 s later. Proves the matching, the steering and the frames' landing, not the system's raw input.
+ENTRY void camera_input_test_play(double seconds)
+{
+    std::thread(input::testPlay, seconds).detach();
+}
+// The test source's next event for the game's window: 1 and the event, else 0.
+ENTRY int camera_input_test_window(int *kind, int *code, int *action, double *value)
+{
+    std::lock_guard t(input::testLock);
+    if (input::testQueue.empty()) return 0;
+    auto e = input::testQueue.front();
+    input::testQueue.erase(input::testQueue.begin());
+    *kind = e.kind; *code = e.code; *action = e.action; *value = e.value;
+    return 1;
+}
+
+#endif
+
 ENTRY HRESULT camera_handover(Camera *c, ID3D11Texture2D *tex, IDXGIKeyedMutex *key, DWORD timeout, const Frame *f)
 {
-    return c->handover(tex, key, timeout, *f);
+    // Raw input's events the frame did not take move it as they moved the view.
+    Frame next = *f;
+    int version = 0;
+    bool steering = false;
+    {
+        std::lock_guard l(input::lock);
+        if (input::attached == c)
+        {
+            input::base = *f;
+            input::baseReady = true;
+            input::handovers++;
+            bool changed;
+            next = input::steered(*f, &changed);
+            version = input::state.steer.version;
+            steering = true;
+        }
+    }
+    HRESULT hr = c->handover(tex, key, timeout, next);
+    if (steering)
+    {
+        // An event during the handover was steered against the thread's frame before.
+        std::lock_guard l(input::lock);
+        if (input::state.steer.version != version) input::steerAttached(0);
+    }
+    return hr;
 }
 // The sandbox's launcher: `steered`'s trajectory for the frame handed over last (`handovers` of
 // them so far, else nothing changes), moved by a pan key or the wheel at `eventTime` (0: not timed).
@@ -1224,6 +1642,10 @@ ENTRY void camera_release_background(Camera::RenderImage *image)
 }
 ENTRY void camera_stop(Camera *c)
 {
+    {
+        std::lock_guard l(input::lock);
+        if (input::attached == c) input::attached = nullptr, input::baseReady = false;
+    }
     delete c;
     std::lock_guard lock(viewLock);
     displayed.generation = -1;

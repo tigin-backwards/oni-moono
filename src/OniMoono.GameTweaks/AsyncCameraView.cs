@@ -10,7 +10,7 @@ namespace OniMoono.GameTweaks
     // Called only in the opt-in desktop map. The presenter never touches game objects.
     // The camera's rule (docs/tweaks/smooth-camera.md): what the display thread predicts
     // (CameraTrajectory, src/OniMoono.NativeHost/async_camera_law.h), the sandbox's launcher
-    // steers (SandboxCameraSteer) and the game lands on mirrors these bodies; a changed one turns
+    // steers (CameraSteer) and the game lands on mirrors these bodies; a changed one turns
     // the smooth camera off ("changed in this game version") until it is reviewed.
     // CameraController.Update: NormalCamUpdate, then ConstrainToWorld (BeforeBounds lands the
     // frame between them), the camera's matrices native in it (Enter, Leave).
@@ -25,7 +25,7 @@ namespace OniMoono.GameTweaks
     // The key downs, the wheel and the pan buttons the launcher steers, in their order.
     [GameMember(GameUse.Mirrors, "System.Void CameraController::OnKeyDown(KButtonEvent)", "55b52ed61e206283 linux-766087 win-766087 linux-766861 win-766861")]
     // KInputController: a key down only with exactly its binding's modifiers, the up always, the
-    // wheel once a frame (SandboxCameraSteer.Key, Scroll, Modifiers).
+    // wheel once a frame (CameraSteer.Key, Scroll, Modifiers).
     [GameMember(GameUse.Mirrors, "System.Void KInputController::Update()", "6ce1b07c3ba68f94 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Mirrors, "System.Void KInputController::UpdateModifiers()", "be5486f74b764914 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Mirrors, "System.Void KInputController::UpdateScrollStates()", "95d25015b9f4e54e linux-766087 win-766087 linux-766861 win-766861")]
@@ -646,7 +646,7 @@ namespace OniMoono.GameTweaks
         }
 
         // In the sandbox the launcher's pan button holds the view from the button's own time and
-        // lets it go from where the pointer left it, with the pans held then (SandboxCameraSteer.
+        // lets it go from where the pointer left it, with the pans held then (CameraSteer.
         // Button). ONI takes the button a frame or two later: it went on panning by the keys past
         // the down, and after the up, eases its pan in from none. The first frame after each lands
         // where the launcher showed the view; after the up it pans on from there, as the launcher
@@ -710,7 +710,7 @@ namespace OniMoono.GameTweaks
             else if ((dt > vanillaBudget || timed) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld))
             {
                 // In the sandbox the launcher's display thread moved the view from each key's own
-                // time (SandboxCameraSteer): the keys' times say how long each pan was held, in
+                // time (CameraSteer): the keys' times say how long each pan was held, in
                 // every frame (ONI pans whole frames, and a key it takes up a frame late).
                 Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
@@ -1040,7 +1040,7 @@ namespace OniMoono.GameTweaks
         static readonly Func<KScreen, bool> isEditing = AccessTools.MethodDelegate<Func<KScreen, bool>>(AccessTools.PropertyGetter(typeof(KScreen), "isEditing"));
 
         // The sandbox's launcher moves the view on pan keys and the wheel itself
-        // (SandboxCameraSteer): the keyboard controller's camera bindings and the zoom's limits,
+        // (CameraSteer): the keyboard controller's camera bindings and the zoom's limits,
         // sent when they change, and whether keys and the wheel move the camera now, each frame.
         static bool bindingsDirty = true;
         static int bindingsVersion;
@@ -1055,7 +1055,7 @@ namespace OniMoono.GameTweaks
         /// and zoomSpeed as float bits; a new array when any of it changes.
         public static int[] CameraBindings() => cameraBindings;
 
-        // What the sandbox's launcher steers by (SandboxCameraSteer): these bindings as the controller fires them, the camera's actions in their order.
+        // What the sandbox's launcher steers by (CameraSteer): these bindings as the controller fires them, the camera's actions in their order.
         [MirrorsGame("System.Void CameraController::OnKeyDown(KButtonEvent)")]
         [MirrorsGame("System.Void CameraController::OnKeyUp(KButtonEvent)")]
         [MirrorsGame("System.Void KInputController::Update()")]

@@ -4,14 +4,16 @@ using System.Collections.Generic;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
 
-namespace OniMoono.Host.Sandbox
+namespace OniMoono.Desktop
 {
     /// The sandbox's launcher moves the view on a pan key or a wheel turn itself, from the moment
     /// its window gets the event, while the game may be stopped by a collection
     /// (docs/tweaks/smooth-camera.md, "In the sandbox"). The key still goes to the game; each frame
     /// says which of the launcher's events it took (Frame.InputSequence), and the launcher applies
     /// the later ones to the frame's trajectory by ONI's camera rule (CameraTrajectory) from each
-    /// event's time, so the next frame lands where the launcher is.
+    /// event's time, so the next frame lands where the launcher is. Outside the sandbox the
+    /// display thread steers itself from raw input by the C copy of this class
+    /// (src/OniMoono.NativeHost/async_camera_input.h, CameraInput); keep the two in step.
     ///
     /// What a key does follows the game's input: its bindings (the keyboard controller's, sent
     /// when they change), KInputController's modifiers (the key down fires only with exactly the
@@ -20,7 +22,7 @@ namespace OniMoono.Host.Sandbox
     /// focus, a dialog is open, the pointer is over a panel that takes the wheel) the frame says
     /// (Frame.CameraKeys); a key the game gives to something else after all moves the view until
     /// the next frame, which corrects it.
-    internal sealed class SandboxCameraSteer
+    internal sealed class CameraSteer
     {
         /// The most bindings the game may send.
         public const int MostBindings = 64;

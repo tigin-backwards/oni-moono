@@ -287,6 +287,7 @@ namespace OniMoono.Host
                 _ => 0,
             };
             OniMoono.Engine.Rendering.AsyncCamera.WorldCache = options.SmoothCameraCache ?? true;
+            OniMoono.Desktop.CameraInput.Requested = options.SmoothCameraRawInput ?? true;
             OniMoono.Engine.PlayerLoop.FrameStats = effective.FrameStats;
             // The GPU for laptops with two: before anything loads the OpenGL driver (the window,
             // in Player.Run), whose GPU drivers read the choice as it loads.

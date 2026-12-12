@@ -10,13 +10,16 @@
 # (ffmpeg's ddagrab, E:\oni-tools\ffmpeg; Desktop Duplication makes DWM compose the pictures
 # while it runs). NOSANDBOX=1: the game outside the sandbox, which ignores input posted to its
 # window, so the same cycle comes from the game's input script (--input) at frame boundaries,
-# the drag's pointer moving each frame. Output in $RUNQ_OUT (runq's job folder).
+# the drag's pointer moving each frame, with --smooth-camera-raw-input off. RAW=1: outside the
+# sandbox with raw input steering; the test hooks play pan keys and wheel turns between frames
+# (ONI_TEST_CAMERA_INPUT), no pointer buttons. Output in $RUNQ_OUT (runq's job folder).
+# STALLS=1: a blocking collection every 5 s of the cycle.
 # CASES=1 (the sandbox only): in place of the cycle, odd cases one after another, named in pans.log
 # (a steady pan, a long one into the world's edge and back, changing speed and pausing during a
 # pan, a pan started paused, zooming during a pan, switching asteroids, the camera's Home key, the
 # pause menu opened and closed with a key held, last the window losing the focus with a key held); the
 # summary then has a row per case.
-#   SAVE=NAME [FPS=15] [VIDEO=1] [NOSANDBOX=1] [CASES=1] scripts/smooth-camera-pans.sh
+#   SAVE=NAME [FPS=15] [VIDEO=1] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 summary() {
@@ -78,7 +81,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO --env NOSANDBOX --env CASES -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -218,10 +221,18 @@ log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
 video=""; [ "${VIDEO:-0}" = 1 ] && video="$(wslpath -w "$out")\\pans.mp4"
 fps="${FPS:-15}"
 sandbox=(--sandbox standard); scripted=(); scripted_flag=""
-if [ "${NOSANDBOX:-0}" = 1 ]; then
+raw=()
+if [ "${RAW:-0}" = 1 ]; then
+    # Raw input outside the sandbox (--smooth-camera-raw-input): the test hooks play the keys and
+    # wheel turns between frames as a raw input source would see them (ONI_TEST_CAMERA_INPUT).
+    sandbox=(); scripted_flag=1
+    scripted+=(--input "650:press:1280,720" --input "651:release:1280,720")
+    export ONI_TEST_CAMERA_INPUT=700:40
+    export WSLENV="$WSLENV:ONI_TEST_CAMERA_INPUT"
+elif [ "${NOSANDBOX:-0}" = 1 ]; then
     # The cycle of the posted input, by frames at the cap: each key held 0.7 s then 0.45 s up;
     # with A a right drag of 160 px from 0.25 s, with D a right click; from frame 700.
-    sandbox=(); scripted_flag=1
+    sandbox=(); scripted_flag=1; raw=(--smooth-camera-raw-input off)
     f=700; hold=$(( fps * 7 / 10 )); gap=$(( fps * 45 / 100 )); quarter=$(( fps / 4 > 1 ? fps / 4 : 1 ))
     scripted+=(--input "650:press:1280,720" --input "651:release:1280,720")
     while [ "$f" -lt $(( 700 + 40 * fps )) ]; do
@@ -239,13 +250,18 @@ if [ "${NOSANDBOX:-0}" = 1 ]; then
         done
     done
 fi
+# STALLS=1: a full blocking collection every 5 s of the cycle (--input F:gc), to see the view
+# keep moving through the game's stops.
+if [ "${STALLS:-0}" = 1 ]; then
+    for (( g = 700 + 3 * fps; g < 700 + 40 * fps; g += 5 * fps )); do scripted+=(--input "$g:gc"); done
+fi
 powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" -Cases "${CASES:-}" > "$out/pans.txt" 2>&1 &
 pans=$!
 # Unpaused at speed 3 (a fixture loads paused): Space at frame 620; "input f650" marks it.
 set +e
 timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
     --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 1 -monitor 2 --no-focus --frame-stats \
-    --smooth-camera on --max-frame-rate "$fps" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" \
+    --smooth-camera on --max-frame-rate "$fps" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" "${raw[@]}" \
     > "$out/game.out" 2>&1
 echo "exit $?"
 set -e

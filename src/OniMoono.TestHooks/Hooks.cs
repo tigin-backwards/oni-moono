@@ -55,9 +55,11 @@ namespace OniMoono.TestHooks
             };
             TestHookSeam.LauncherStarting = options => GitHubInstall(options, OniMoono.Host.Launch.LaunchStep.Log.Add);
             TestGitHubUpdate.Take();
+            TestCameraInput.Install();
             TestHookSeam.FrameEnded = frame =>
             {
                 TestHang.Frame(frame);
+                TestCameraInput.Frame(frame);
                 TestAppRestart.Frame(frame);
                 TestGitHubUpdate.Frame(frame);
             };

@@ -389,7 +389,13 @@ namespace OniMoono.Desktop
             {
                 // The modifiers held are read as each event comes in: one reported later (pumped
                 // meanwhile) would otherwise take those of the last event GLFW has seen.
-                window.OnKey += (w, key, scancode, action, mods) => KeyEvent(key, scancode, action, mods);
+                window.OnKey += (w, key, scancode, action, mods) =>
+                {
+                    TestInputTrace?.Invoke($"key {(int)key} scancode {scancode} action {(int)action} mods {(int)mods}");
+                    // Raw input steered the view from this key already (CameraInput): its time.
+                    if (CameraInput.Steering) CameraInput.TookKey(key, (int)action, CameraInput.Now);
+                    KeyEvent(key, scancode, action, mods);
+                };
                 // BRUTAL's own character thunk cuts the code point to 16 bits ((ushort)point), so
                 // characters above U+FFFF (emoji) arrived as others, or as a lone surrogate:
                 // ours replaces it, with the whole code point. BRUTAL's other callbacks stay.
@@ -397,7 +403,10 @@ namespace OniMoono.Desktop
                 Glfw.PInvoke.SetCharCallback(window, charCallback);
                 window.OnMouseButton += (w, button, action, mods) =>
                 {
+                    TestInputTrace?.Invoke($"button {(int)button} action {(int)action} mods {(int)mods}");
                     var held = Modifiers();
+                    bool steering = CameraInput.Steering;
+                    double time = steering ? CameraInput.TookButton((int)button, (int)action, CameraInput.Now) : 0;
                     if (AsyncCamera.Open)
                     {
                         if ((int)button is 1 or 2)
@@ -411,8 +420,10 @@ namespace OniMoono.Desktop
                                 pos = new(x, y);
                             }
                             var pixel = ToPixels(pos);
-                            AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press,
-                                pixel.x / Math.Max(1, FramebufferWidth), pixel.y / Math.Max(1, FramebufferHeight), window.IsFocused);
+                            float u = pixel.x / Math.Max(1, FramebufferWidth), v = pixel.y / Math.Max(1, FramebufferHeight);
+                            // As the sandbox's launcher's buttons: raw input gripped the view at the button's time.
+                            if (steering) AsyncCamera.SteerGrab((int)button, action == GlfwButtonAction.Press, time, u, v);
+                            AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, u, v, window.IsFocused);
                         }
                         var view = AsyncCamera.PointerSnapshot();
                         Report(() => { AsyncCamera.LatchPointer(view); OnMouseButton(button, action, held); });
@@ -422,6 +433,8 @@ namespace OniMoono.Desktop
                 window.OnCursorPos += (_, pos) => Report(() => feed.MouseMoved(ToPixels(pos)));
                 window.OnScroll += (_, offset) =>
                 {
+                    TestInputTrace?.Invoke($"scroll {offset.X} {offset.Y}");
+                    if (CameraInput.Steering) CameraInput.TookScroll(offset.Y, CameraInput.Now);
                     var (x, y) = OperatingSystem.IsMacOS() ? MacContentView.UnityScroll(offset.X, offset.Y, MacContentView.ScrollPrecise) : (offset.X, offset.Y);
                     Report(() => feed.Scrolled(new Vector2((float)x, (float)y), MouseGuiPosition()));
                 };
@@ -1386,6 +1399,30 @@ namespace OniMoono.Desktop
         /// The keys down in the launcher's window (GLFW's own key state is the hidden window's).
         readonly HashSet<GlfwKey> remoteKeys = new();
 
+        /// The test hooks' ONI_TEST_INPUT_TRACE=1: each key, character, button and wheel turn the
+        /// window's callbacks get, logged (scripts/raw-input-delivery.sh: the same with and
+        /// without raw input).
+        internal static Action<string> TestInputTrace;
+
+        /// The test source's events (CameraInput.TestWindow) as the window's callbacks take them.
+        void DrainTestInput()
+        {
+            while (CameraInput.TestWindow(out int kind, out int code, out int action, out double value))
+            {
+                if (kind == CameraInput.KindKey)
+                {
+                    CameraInput.TookKey((GlfwKey)code, action, CameraInput.Now);
+                    KeyEvent((GlfwKey)code, 0, (GlfwKeyAction)action, 0);
+                }
+                else if (kind == CameraInput.KindScroll)
+                {
+                    CameraInput.TookScroll(value, CameraInput.Now);
+                    var offset = new Vector2(0, (float)value);
+                    Report(() => feed.Scrolled(offset, MouseGuiPosition()));
+                }
+            }
+        }
+
         void DrainRemote()
         {
             Gl.RemotePresent.InputTakenAt = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
@@ -1425,7 +1462,7 @@ namespace OniMoono.Desktop
                             // the pointer, in the view the launcher's display thread showed
                             // (CameraView, sent just before). Without the launcher window's focus
                             // too: the launcher holds the grip under the pointer itself then
-                            // (SandboxCameraSteer), where the display thread's drag does not.
+                            // (CameraSteer), where the display thread's drag does not.
                             if ((int)button is 1 or 2)
                             {
                                 var pixel = ToPixels(remoteCursor);
@@ -1528,6 +1565,7 @@ namespace OniMoono.Desktop
         /// GLFW's character callback: the Unicode code point typed (GLFWcharfun).
         void OnCharNative(GlfwWindowHandle* handle, uint codepoint)
         {
+            TestInputTrace?.Invoke($"char {codepoint}");
             try
             {
                 var held = Modifiers();
@@ -1612,7 +1650,7 @@ namespace OniMoono.Desktop
                 // frame's trajectory and the pan keys since, as the launcher steers it. A button's
                 // own view (CameraView, in order) still replaces it while this frame's input drains.
                 double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
-                AsyncCamera.SteeredByLauncher = Gl.RemotePresent.On;
+                AsyncCamera.SteeredByLauncher = Gl.RemotePresent.On || CameraInput.Steering;
                 if (Gl.RemotePresent.On && AsyncCamera.ShownView(now) is { } shown)
                     Gl.RemotePresent.SetCameraView(shown.Generation, shown.View);
                 var pointer = AsyncCamera.PointerSnapshot();
@@ -1634,8 +1672,15 @@ namespace OniMoono.Desktop
                     pumped.Clear();
                     foreach (var report in reports) report();
                 }
+                bool steering = CameraInput.Steering;
+                if (steering) CameraInput.PollStarting(CameraInput.Now);
                 Glfw.PollEvents();
                 if (Gl.RemotePresent.On) DrainRemote();
+                else if (steering)
+                {
+                    DrainTestInput();
+                    CameraInput.PollEnded(CameraInput.Now);
+                }
             }
             finally
             {
