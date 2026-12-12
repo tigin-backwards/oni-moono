@@ -84,6 +84,11 @@ backdrop and the difference gives how much sky shows through each pixel. Paths, 
 and placement guides drawn on the world camera are kept apart from the terrain so turning one off
 shows the terrain under it.
 
+For views inside the map, the camera skips the sky passes below the space biome or the
+lowest fully exposed sky in the photograph, whichever comes first, with a four-cell margin.
+The biome is checked once per photograph so a flickering effect underground cannot move
+that boundary. Without a space biome the camera keeps the first trace of sky as its limit.
+
 ## Where it runs
 
 - Linux: Vulkan. Moono's own `OniMoono` executable runs a display thread

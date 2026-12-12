@@ -39,6 +39,7 @@ namespace OniMoono.Engine.Rendering
         public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
             WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
         public static Func<(Task<byte[]> Pixels, int Width, int Height)> CaptureOverview;
+        public static Func<int?> SpaceBottom;
         public sealed class Overview
         {
             public byte[] Pixels { get; }
@@ -541,7 +542,7 @@ namespace OniMoono.Engine.Rendering
 
         // Two renders with identical foreground and different backdrops give the fraction
         // of background transmitted by each pixel, including glass, gas and the map edge.
-        internal static Overview BuildOverview(byte[] dark, byte[] light, int w, int h, Area bounds)
+        internal static Overview BuildOverview(byte[] dark, byte[] light, int w, int h, Area bounds, int? spaceBottom = null)
         {
             var votes = new System.Collections.Generic.Dictionary<long, int>();
             long reference = 0;
@@ -568,26 +569,30 @@ namespace OniMoono.Engine.Rendering
                 float t = Math.Min((r * dr + g * dg + b * db) * inverse,
                     Math.Min((r + 2) * invR, Math.Min((g + 2) * invG, (b + 2) * invB)));
                 if (t <= .012f) { dark[i + 3] = 255; continue; }
-                if (first == h) first = i / (4 * w);
+                // A moving effect can differ slightly between passes far underground.
+                // Use the space biome or an earlier fully exposed pixel for culling.
+                // Without biome data keep the first hint of sky, as before.
+                if (first == h && (!spaceBottom.HasValue || t >= .988f)) first = i / (4 * w);
                 if (t >= .988f) { dark[i] = dark[i + 1] = dark[i + 2] = dark[i + 3] = 0; continue; }
                 dark[i] = (byte)Math.Clamp(MathF.Round(dark[i] - br * t), 0, 255);
                 dark[i + 1] = (byte)Math.Clamp(MathF.Round(dark[i + 1] - bg * t), 0, 255);
                 dark[i + 2] = (byte)Math.Clamp(MathF.Round(dark[i + 2] - bb * t), 0, 255);
                 dark[i + 3] = (byte)MathF.Round(255 * (1 - t));
             }
-            return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
+            float sky = bounds.Bottom + first * bounds.Height / h;
+            return new(dark, w, h, Math.Min(sky, spaceBottom ?? sky) - 4);
         }
         static volatile Overview Background;
         static Task<Overview> building;
 
         // Both views are drawn in the same frame. Once their readbacks complete, all
         // the work here is on owned byte arrays. No Unity calls or writes to scene state.
-        static async Task<Overview> ComposeOverview(Task<byte[]> dark, Task<byte[]> light, int w, int h, Area bounds)
+        static async Task<Overview> ComposeOverview(Task<byte[]> dark, Task<byte[]> light, int w, int h, Area bounds, int? spaceBottom)
         {
             var pixels = await dark.ConfigureAwait(false);
             var white = await light.ConfigureAwait(false);
             return pixels != null && pixels.Length == (long)w * h * 4 && white?.Length == pixels.Length
-                ? BuildOverview(pixels, white, w, h, bounds) : null;
+                ? BuildOverview(pixels, white, w, h, bounds, spaceBottom) : null;
         }
         public static WeakReference<Overview> ActiveBackgroundReference => Background?.UploadReference;
         // The photograph covers the world's bounds at its own aspect ratio.
@@ -649,7 +654,7 @@ namespace OniMoono.Engine.Rendering
                     backgroundKey = key;
                     if (sw == w && sh == h && white != null)
                     {
-                        building = ComposeOverview(pixels, white, w, h, scene.Bounds);
+                        building = ComposeOverview(pixels, white, w, h, scene.Bounds, SpaceBottom?.Invoke());
                         if (building.IsCompleted) FinishOverview();
                     }
                 }

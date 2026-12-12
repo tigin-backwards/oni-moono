@@ -41,6 +41,27 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void UndergroundDifferencesDoNotMoveTheSpaceBiomeOrChangeCoverage()
+        {
+            // A weak change near the bottom, then uncovered sky in the top row.
+            byte[] light = new byte[40];
+            light[4] = light[5] = light[6] = 4;
+            light[36] = light[37] = light[38] = 255;
+            var bounds = new Area(10, 100, 10, 100);
+            var fallback = AsyncCamera.BuildOverview(new byte[40], light, 1, 10, bounds);
+            var known = AsyncCamera.BuildOverview(new byte[40], light, 1, 10, bounds, 180);
+            Assert.Equal(106f, fallback.SkyBottom);
+            Assert.Equal(176f, known.SkyBottom);
+            Assert.Equal(fallback.Pixels, known.Pixels);
+
+            // An unexpected opening below the biome must still draw the sky.
+            light[16] = light[17] = light[18] = 255;
+            Assert.Equal(136f, AsyncCamera.BuildOverview(new byte[40], light, 1, 10, bounds, 180).SkyBottom);
+            // Even a completely roofed biome may reopen after the photograph.
+            Assert.Equal(176f, AsyncCamera.BuildOverview(new byte[40], new byte[40], 1, 10, bounds, 180).SkyBottom);
+        }
+
+        [Fact]
         public void AColorOnlyChangeInTheOverviewDoesNotRevealTheSky()
         {
             byte[] dark = [0, 0, 0, 255, 20, 40, 80, 255];

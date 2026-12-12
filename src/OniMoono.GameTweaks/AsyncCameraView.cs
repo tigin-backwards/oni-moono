@@ -888,6 +888,26 @@ namespace OniMoono.GameTweaks
             return hover != null && hover.gameObject.activeInHierarchy ? hover.transform : null;
         }
 
+        // Once per photograph. The biome also covers unexplored space and space
+        // hidden behind tiles that the player can later remove.
+        public static int? SpaceBottom()
+        {
+            var world = ClusterManager.Instance?.activeWorld;
+            var zones = World.Instance?.zoneRenderData;
+            if (world == null || world.IsModuleInterior || zones == null) return null;
+            var origin = world.WorldOffset;
+            var size = world.WorldSize;
+            if (origin.x < 0 || origin.y < 0 || origin.x + size.x > Grid.WidthInCells ||
+                origin.y + size.y > Grid.HeightInCells) return null;
+            for (int y = origin.y; y < origin.y + size.y; y++)
+            {
+                int start = Grid.XYToCell(origin.x, y);
+                for (int x = 0; x < size.x; x++)
+                    if (zones.GetSubWorldZoneType(start + x) == ProcGen.SubWorld.ZoneType.Space) return y;
+            }
+            return null;
+        }
+
         // One off-screen uncolored colony photograph per world. The game cameras return to
         // their exact poses before the ordinary frame or any input is processed.
         public static (Task<byte[]>, int, int) CaptureOverview()

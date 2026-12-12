@@ -64,6 +64,7 @@ namespace OniMoono.Host
             AsyncCamera.PanKeyTime = type.GetMethod("PanKeyTime")!.CreateDelegate<Func<int, (double, double)>>();
             AsyncCamera.HoverRoot = type.GetMethod("HoverRoot")!.CreateDelegate<Func<UnityEngine.Transform>>();
             var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(Task<byte[]>, int, int)>>();
+            AsyncCamera.SpaceBottom = type.GetMethod("SpaceBottom")!.CreateDelegate<Func<int?>>();
             AsyncCamera.CaptureOverview = () =>
             {
                 using var capture = FrameRenderer.BeginColonyCapture();
