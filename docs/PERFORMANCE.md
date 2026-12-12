@@ -73,8 +73,10 @@ start with `--frame-stats`. Player.log then gets:
 
 - **Every 60 frames:** the frame's phases (`frame stats`), the device's counts (`frame counts`:
   the GL thread's time, draws, uploads, the presenter's time per picture) and any frame over
-  250 ms (`slow frame`).
-- **Every 600 frames:** the scripts' update times (`script time`), memory (`memory:`: the
+  250 ms (`slow frame`; `ONI_SLOW_FRAME_MS` sets the limit). A slow frame gives its phases, the
+  main thread's JIT time, the GC's pauses and the bytes all threads allocated in it.
+- **Every 600 frames:** the scripts' update times (`script time`, the 25 slowest;
+  `ONI_SCRIPT_TIME_COUNT` sets how many), memory (`memory:`: the
   working set and its peak, the managed heap, collections; `video memory:`), and the lines
   listed below.
 - **`video memory:`** also at the main menu, after each scene load and after

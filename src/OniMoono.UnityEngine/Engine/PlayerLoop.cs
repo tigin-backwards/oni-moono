@@ -88,6 +88,12 @@ namespace OniMoono.Engine
         static int statWindows;
 
         static readonly double[] framePhases = new double[9];
+        static double frameJit, framePaused;
+        static long frameAllocated;
+
+        /// A frame longer than this is logged on its own (`slow frame`): 250 ms, or
+        /// `ONI_SLOW_FRAME_MS`.
+        static readonly double SlowFrameMs = double.TryParse(Environment.GetEnvironmentVariable("ONI_SLOW_FRAME_MS"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var slow) ? slow : 250;
 
         static void Mark(int phase)
         {
@@ -130,8 +136,14 @@ namespace OniMoono.Engine
             // Single slow frames (hitches) are logged with their own breakdown.
             double total = 0;
             foreach (var v in framePhases) total += v;
-            if (total > 250)
-                EngineLog.Engine($"slow frame {Time.frameCount} ({total:F0} ms): early+fixed {framePhases[4]:F0}, update {framePhases[5]:F0}, late {framePhases[6]:F0}, post-late {framePhases[7]:F0}, render {framePhases[0]:F0}, gui {framePhases[1]:F0}, end of frame {framePhases[2]:F0}, present {framePhases[3]:F0}");
+            // The main thread's JIT time, the GC's pauses and the allocations in this frame.
+            double jit = System.Runtime.JitInfo.GetCompilationTime(true).TotalMilliseconds, paused = GC.GetTotalPauseDuration().TotalMilliseconds;
+            long allocated = GC.GetTotalAllocatedBytes(false);
+            if (total > SlowFrameMs)
+                EngineLog.Engine($"slow frame {Time.frameCount} ({total:F0} ms): early+fixed {framePhases[4]:F0}, update {framePhases[5]:F0}, late {framePhases[6]:F0}, post-late {framePhases[7]:F0}, render {framePhases[0]:F0}, gui {framePhases[1]:F0}, end of frame {framePhases[2]:F0}, present {framePhases[3]:F0}; main thread JIT {jit - frameJit:F0}, GC paused {paused - framePaused:F0}, allocated {(allocated - frameAllocated) / 1e6:F1} MB");
+            frameJit = jit;
+            framePaused = paused;
+            frameAllocated = allocated;
             Array.Clear(framePhases);
             if (++statFrames < 60) return;
             double T(int i) => statTotals[i] / 60;
@@ -145,7 +157,7 @@ namespace OniMoono.Engine
                 // Every 600 frames: the process's memory and the managed heap, to tell growth from a steady state.
                 var gc = GC.GetGCMemoryInfo();
                 using var self = System.Diagnostics.Process.GetCurrentProcess();
-                EngineLog.Engine("script time (ms/frame over 600): " + BehaviourManager.TakeScriptTimes(600, 25));
+                EngineLog.Engine("script time (ms/frame over 600): " + BehaviourManager.TakeScriptTimes(600, int.TryParse(Environment.GetEnvironmentVariable("ONI_SCRIPT_TIME_COUNT"), out var scriptCount) ? scriptCount : 25));
                 EngineLog.Engine($"memory: working set {self.WorkingSet64 >> 20} MiB (peak {self.PeakWorkingSet64 >> 20} MiB), private {self.PrivateMemorySize64 >> 20} MiB, managed heap {gc.HeapSizeBytes >> 20} MiB (committed {gc.TotalCommittedBytes >> 20} MiB), collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}, paused {GC.GetTotalPauseDuration().TotalMilliseconds:F0} ms in all");
                 var video = OniMoono.Engine.Rendering.GraphicsDevice.Current.MemoryCounters();
                 if (video != null) EngineLog.Engine("video memory: " + video);
