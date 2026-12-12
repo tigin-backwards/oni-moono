@@ -26,13 +26,18 @@ steps:
   - wait_state: {state: {"CameraController.Instance.baseCamera.orthographicSize": "> 11"}, seconds: 30}
   - scroll: {at: center, notches: 6}
   - wait_state: {state: {"CameraController.Instance.baseCamera.orthographicSize": "< 9"}, seconds: 30}
-  # A held key pans right by at least 6 cells.
+  # A held key pans right by at least 6 cells, and stops once it is let go: past the frame that
+  # takes the key up (a frame's pan, up to a second of it on a lane) and the pan's eased tail, the
+  # camera stays where it was. How far the pan went depends on how long the key was held, which
+  # wait_state's polls stretch by frames (0.7 s each with the native display thread on a lane's
+  # software Vulkan).
   - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": {save_as: x0}}
   - key: {code: D, down: true}
   - wait_state: {state: {"CameraController.Instance.baseCamera.transform.position.x": ">= x0 + 6"}, seconds: 30}
   - key: {code: D, up: true}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": {save_as: x1}}
   - driver: {stopwatch: {hold: 20}}
-  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": "< x0 + 30"}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.x": ["< x1 + 24", ">= x0 + 6"]}
   # A right-button drag 6 cells to the right moves the camera left, from the building again.
   - driver: {camera.set: {cell: [121, 208], ortho: 8}}
   - driver: {stopwatch: {hold: 10}}
