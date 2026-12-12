@@ -1597,7 +1597,22 @@ namespace OniMoono.Desktop
             }
             // The IME mode the last frame left goes on before the messages since are read, so
             // their keys go through the input context it asks for.
-            if (AsyncCamera.Open) AsyncCamera.LatchPointer(AsyncCamera.PointerSnapshot());
+            if (AsyncCamera.Open)
+            {
+                // The frame's picks between pointer buttons (a tool's preview, the hover) take the
+                // view the display will show when the frame is handed over, so what the frame draws
+                // at the pointer is under it then. In the sandbox the launcher sends its view with
+                // each pointer button only: between them the view is the game's, from the last
+                // frame's trajectory and the pan keys since, as the launcher steers it. A button's
+                // own view (CameraView, in order) still replaces it while this frame's input drains.
+                double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+                if (Gl.RemotePresent.On && AsyncCamera.ShownView(now) is { } shown)
+                    Gl.RemotePresent.SetCameraView(shown.Generation, shown.View);
+                var pointer = AsyncCamera.PointerSnapshot();
+                // Outside the sandbox the display thread's view now, moved on to the handover.
+                if (!Gl.RemotePresent.On) pointer = pointer with { View = AsyncCamera.Ahead(pointer.View, now) };
+                AsyncCamera.LatchPointer(pointer);
+            }
             ime?.Apply();
             if (Gl.RemotePresent.On) RemoteIme();
             if (OperatingSystem.IsMacOS() && !Gl.RemotePresent.On) MacContentView.Apply();

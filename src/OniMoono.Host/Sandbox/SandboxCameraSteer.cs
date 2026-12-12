@@ -241,34 +241,8 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        /// The trajectory from its last step at or before `time`, in the state the rule had
-        /// reached there, changed by `change`; its length settled anew. At most MaxFrames steps,
-        /// on an input event.
-        internal static CameraTrajectory Rebase(CameraTrajectory p, double time, int height, Func<CameraTrajectory, CameraTrajectory> change)
-        {
-            // From the state at `time`, between two steps as At shows it, so the view does not
-            // jump; a settled trajectory (past its length) goes on by the rule too, by less than
-            // its epsilon a step; past MaxFrames the pose holds.
-            double frames = Math.Max(0, time - p.Start) / p.FrameTime;
-            int n = (int)Math.Min(Math.Floor(frames), CameraTrajectory.MaxFrames);
-            float t = frames >= CameraTrajectory.MaxFrames ? 0 : (float)(frames - n);
-            var s = p.Begin();
-            for (int i = 1; i <= n; i++) p.Step(ref s, i <= p.DriveFrames);
-            var a = s;
-            if (t > 0) p.Step(ref s, n + 1 <= p.DriveFrames);
-            static float Mix(float from, float to, float t) => from + (to - from) * t;
-            var q = p with
-            {
-                Start = time,
-                From = new(Mix(a.X, s.X, t), Mix(a.Y, s.Y, t), Mix(a.Size, s.Size, t)),
-                SmoothDt = Mix(a.Smooth, s.Smooth, t),
-                PanX = Mix(a.PanX, s.PanX, t),
-                PanY = Mix(a.PanY, s.PanY, t),
-                Flight = (t > 0 ? s.Flight : a.Flight) ? 1 : 0,
-                DriveFrames = (float)Math.Max(0, p.DriveFrames - n - t),
-            };
-            q = change(q);
-            return q with { Duration = q.Settle(CameraTrajectory.Epsilon(q.From.Size, height)) };
-        }
+        /// CameraTrajectory.Rebase: the trajectory from its state at `time`, changed by `change`.
+        internal static CameraTrajectory Rebase(CameraTrajectory p, double time, int height, Func<CameraTrajectory, CameraTrajectory> change) =>
+            p.Rebase(time, height, change);
     }
 }

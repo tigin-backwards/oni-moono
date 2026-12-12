@@ -40,12 +40,40 @@ namespace OniMoono.Tests
         }
 
         // A still camera at the game's frame (time 10, 60 fps), keys and the wheel free.
-        static NativeAsyncCamera.Frame Frame(ushort taken = 0, byte keys = 3) => new()
+        static NativeAsyncCamera.Frame Frame(ushort taken = 0, byte keys = 3, int height = 900) => new()
         {
-            Width = 1600, Height = 900, Size = 10, CameraKeys = keys, InputSequence = taken,
+            Width = 1600, Height = height, Size = 10, CameraKeys = keys, InputSequence = taken,
             Path = new CameraTrajectory(10, 0, new(100, 100, 10), new(100, 100, 10), 1f / 60, 1f / 60, ZoomSpeed, 0, 0, 0, 0, 0, 0, 0,
                 1f / 20, 6, 0, default, 16f / 9),
         };
+
+        [Fact]
+        public void TheGameFollowsTheLaunchersSteerOfAPanAndItsRelease()
+        {
+            // The game lands its frames on the view the launcher's display showed
+            // (AsyncCamera.SteerByKeys from the keys' times): W down at 10.2, up at 10.55; the
+            // launcher's steer of the same events and the game's agree at every time, past the
+            // release too (before, the frame that took the key up still panned with it, and the
+            // view went back).
+            var s = Steer();
+            var f = Frame(height: 900);
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            var held = s.Steer(f, out _, out _).Path;
+            Assert.True(s.Key(W, 0, 10.55, out _));
+            var released = s.Steer(f, out _, out _).Path;
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, 10.55) : (double.NaN, double.NaN);
+            for (double t = 10.05; t < 11.5; t += .037)
+            {
+                // The launcher's trajectory holds from its last event on.
+                var launcher = t < 10.55 ? held : released;
+                var game = AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys);
+                Assert.Equal(launcher.At(t).Y, game.At(t).Y, 3);
+                Assert.Equal(launcher.At(t).X, game.At(t).X, 3);
+            }
+            // After the release the view eases out and stops: it never comes back.
+            var last = AsyncCamera.SteerByKeys(f.Path, 11.5, f.Height, Keys);
+            Assert.True(last.At(11.5).Y >= last.At(10.6).Y);
+        }
 
         [Fact]
         public void BindingsOutOfRangeAreRefused()

@@ -71,8 +71,9 @@ namespace OniMoono.GameTweaks
         /// The lead's scale (AsyncCamera.LeadScale; 0: off): the world drawn again a little wider
         /// than the screen, shifted toward where the camera goes, for the display thread.
         public static Func<float> LeadScale;
-        /// AsyncCamera.HeldPanAt: the display thread's held pan at a time (x, y, pan left x, y).
-        public static Func<double, Vector4?> HeldPanAt;
+        /// AsyncCamera.ShownAt: where the display thread showed a key pan at a time (x, y, pan
+        /// left x, y).
+        public static Func<double, Vector4?> ShownAt;
         static System.Action<MaterialPropertyBlock, bool, bool> markOrbitalBatch;
         static readonly AccessTools.FieldRef<OrbitalObject, OrbitalData> orbitData =
             AccessTools.FieldRefAccess<OrbitalObject, OrbitalData>("orbitData");
@@ -616,13 +617,13 @@ namespace OniMoono.GameTweaks
                 // every frame (ONI pans whole frames, and a key it takes up a frame late).
                 Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
-                if (timed && keys == previousPanKeys && keys != 0 && c.baseCamera.orthographicSize == c.targetOrthographicSize &&
-                    HeldPanAt?.Invoke(frameStart()) is Vector4 shown)
+                if (timed && c.baseCamera.orthographicSize == c.targetOrthographicSize && ShownAt?.Invoke(frameStart()) is Vector4 shown)
                 {
-                    // A key held through the last frame and this one: the launcher's display thread
-                    // showed the pan by the camera's rule at its own steps; the frame lands where it
-                    // showed it, with the pan it has left (ONI's single step over a collection's
-                    // frame eases another distance than the rule's steps, and the view jumped).
+                    // The launcher's display thread showed the pan by the camera's rule at its own
+                    // steps, from each key's time down and up; the frame lands where it showed it,
+                    // with the pan it has left. ONI's single step over a collection's frame eases
+                    // another distance than the rule's steps, and ONI takes a key up after its
+                    // camera update: the view jumped, back after a key was let go.
                     var p = c.transform.position;
                     c.transform.position = new Vector3(shown.x, shown.y, p.z);
                     var tail = remainingPan(c);
@@ -643,6 +644,21 @@ namespace OniMoono.GameTweaks
                 else c.transform.position += new Vector3(missed.x, missed.y, 0);
             }
             (previousPanFrame, lastPanWorld, previousPan, previousPanKeys, previousSpeed) = (frame, world, velocity, keys, speed);
+        }
+
+        /// When the pan key `slot` (left, right, up, down; its first binding) last went down and up
+        /// in the sandbox's launcher window (NaN: unknown, or outside the sandbox).
+        public static (double Down, double Up) PanKeyTime(int slot) =>
+            panKeys == null || keyTimes == null || (uint)slot > 3 || panKeys[slot] == 0 ? (double.NaN, double.NaN) : keyTimes(panKeys[slot]);
+
+        // A pan flagged in ONI, by the key's times in the sandbox: ONI takes a key up after its
+        // camera update, so the frame that drains it still has the pan flagged, though the
+        // launcher's display thread let it go at the key's time.
+        static bool Flagged(bool flag, int slot, double time)
+        {
+            if (!flag) return false;
+            var (down, up) = PanKeyTime(slot);
+            return double.IsNaN(down) || !(up >= down && up <= time);
         }
 
         // The distance the pans flagged during the frame or the last one cover at `speed` per
@@ -1057,8 +1073,9 @@ namespace OniMoono.GameTweaks
             // (CameraTrajectory steps the same rule). ConstrainToWorld clips the position, not
             // keyPanDelta: the game carries on with both, and so does the rule.
             Vector3 tail = remainingPan(c);
-            int panX = (c.panRight ? 1 : 0) - (c.panLeft ? 1 : 0);
-            int panY = (c.panUp ? 1 : 0) - (c.panDown ? 1 : 0);
+            double inputTime = frameStart();
+            int panX = (Flagged(c.panRight, 1, inputTime) ? 1 : 0) - (Flagged(c.panLeft, 0, inputTime) ? 1 : 0);
+            int panY = (Flagged(c.panUp, 2, inputTime) ? 1 : 0) - (Flagged(c.panDown, 3, inputTime) ? 1 : 0);
             bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled) && !c.DisableUserCameraControl;
             var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, c.keyPanningSpeed / 20f) : default;
             float zoomOverride = overrideSpeed(c);

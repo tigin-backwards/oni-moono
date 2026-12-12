@@ -147,6 +147,13 @@ the launcher shows the view, in the sandbox:
 - Each frame pans by the times the launcher received the pan keys, from the last frame's moment
   to this one's, not by ONI's whole frames. That includes a key ONI takes up one frame late, and
   a key pressed and let go between two frames that ONI never sees held.
+- A frame with a pan key down or just let go lands where the launcher showed the view at the
+  frame's moment: the last frame's trajectory with the key changes since, from their times, as
+  the launcher steers it. A key's release is the launcher's, not ONI's a frame later, so the
+  view stops where it was let go and does not come back.
+- The pointer picks (a tool's preview, the hover, a drag's end) in the view the launcher will
+  show when the frame is handed over, from the same trajectory, so what the frame draws at the
+  pointer is under it then. A click picks in the view the launcher showed at the click.
 
 A key the game gives to something else within one frame of the flag (a text field opened just
 then) moves the view until that frame corrects it. A key pressed while the last frame had the

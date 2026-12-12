@@ -63,29 +63,116 @@ namespace OniMoono.Engine.Rendering
         public const float NormalLead = 1.2f, WideLead = 1.4f;
 
         // The trajectory the display thread got with the last game frame, kept on the game's
-        // thread from the same scenes (NoteScene), for HeldPanAt.
+        // thread from the same scenes (NoteScene), for ShownAt and ShownView.
         static readonly AsyncCameraMotion gameMotion = new();
-        static int notedGeneration = -1, notedFrame = -1;
+        static int notedGeneration = -1, notedFrame = -1, notedHeight;
+        static bool notedSteers;
 
         /// The scene a game frame hands to the display thread (CaptureMapWorld). Game thread.
         public static void NoteScene(int generation, int frame, Scene scene)
         {
             if (scene.SampleTime <= 0) return;
             gameMotion.Sample(generation, frame, scene, scene.SampleTime);
-            (notedGeneration, notedFrame) = (generation, frame);
+            (notedGeneration, notedFrame, notedHeight) = (generation, frame, scene.PixelHeight);
+            // SandboxCameraSteer's conditions: the keys move the camera, no drag.
+            notedSteers = (scene.CameraKeys & 1) != 0 && !scene.Panning;
         }
 
-        /// Where the display thread's rule put a held key pan at `time` (the camera's position and
-        /// the pan it has left, x, y, z, w), from the last game frame's trajectory: in the sandbox
-        /// the game lands a steady pan there (AsyncCameraView.AccountForHeldPan). Null when that
-        /// trajectory is not a held pan at a steady size. Game thread.
-        public static Vector4? HeldPanAt(double time)
+        /// In the sandbox, when each pan key (left, right, up, down: AsyncCameraView.PanKeyTime)
+        /// last went down and up in the launcher's window (Stopwatch seconds, NaN: unknown).
+        public static Func<int, (double Down, double Up)> PanKeyTime;
+
+        // Whether the pan key `slot` was down at `time` by its times; null when unknown.
+        static bool? HeldAt(Func<int, (double Down, double Up)> keyTime, int slot, double time)
         {
-            var path = gameMotion.Path;
-            if (notedFrame < 0 || !(path.FrameTime > 0) || !float.IsPositiveInfinity(path.DriveFrames) || (path.DriveX == 0 && path.DriveY == 0) ||
-                path.Flight != 0 || path.To.Size != path.From.Size || time < path.Start || !path.StateAt(time, out var s)) return null;
+            var (down, up) = keyTime(slot);
+            if (double.IsNaN(down)) return double.IsNaN(up) ? null : false;
+            return down <= time && !(up >= down && up <= time);
+        }
+
+        // The trajectory the display thread follows at `time`: the last game frame's, and in the
+        // sandbox, the pan keys pressed and let go since, each from its time, as the launcher
+        // steers it (SandboxCameraSteer.Steer). False before the first frame.
+        static bool ShownPath(double time, out CameraTrajectory path)
+        {
+            path = gameMotion.Path;
+            if (notedFrame < 0) return false;
+            if (PanKeyTime != null && notedSteers) path = SteerByKeys(path, time, notedHeight, PanKeyTime);
+            return true;
+        }
+
+        /// `path` with the pan keys' changes after its start and up to `time` (`keyTime`: when
+        /// each pan key, left, right, up, down, last went down and up), each from its time, as
+        /// SandboxCameraSteer.Steer applies the launcher's key events.
+        internal static CameraTrajectory SteerByKeys(CameraTrajectory path, double time, int height, Func<int, (double Down, double Up)> keyTime)
+        {
+            if (!(path.FrameTime > 0) || time <= path.Start) return path;
+            bool known = false;
+            for (int d = 0; d < 4 && !known; d++) known = HeldAt(keyTime, d, time) != null;
+            if (!known) return path;
+            Span<double> times = stackalloc double[9];
+            int n = 0;
+            times[n++] = path.Start;
+            for (int d = 0; d < 4; d++)
+            {
+                var (down, up) = keyTime(d);
+                if (down > path.Start && down <= time) times[n++] = down;
+                if (up > path.Start && up <= time) times[n++] = up;
+            }
+            times[..n].Sort();
+            bool driving = path.DriveFrames > 0;
+            int x = driving ? (int)path.DriveX : 0, y = driving ? (int)path.DriveY : 0;
+            for (int i = 0; i < n; i++)
+            {
+                int dx = (HeldAt(keyTime, 1, times[i]) == true ? 1 : 0) - (HeldAt(keyTime, 0, times[i]) == true ? 1 : 0);
+                int dy = (HeldAt(keyTime, 2, times[i]) == true ? 1 : 0) - (HeldAt(keyTime, 3, times[i]) == true ? 1 : 0);
+                if (dx == x && dy == y) continue;
+                (x, y) = (dx, dy);
+                float fx = dx, fy = dy;
+                path = path.Rebase(times[i], height, q => q with { DriveX = fx, DriveY = fy, DriveFrames = fx == 0 && fy == 0 ? 0 : float.PositiveInfinity });
+            }
+            return path;
+        }
+
+        /// Where the display thread showed a key pan at `time` (the camera's position and the
+        /// pan it has left, x, y, z, w): in the sandbox the game lands a key pan's frames there
+        /// (AsyncCameraView.AccountForHeldPan). Null when the display does not follow the
+        /// camera's rule at a steady size then. Game thread.
+        public static Vector4? ShownAt(double time)
+        {
+            if (!ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || path.To.Size != path.From.Size ||
+                time < path.Start || !path.StateAt(time, out var s)) return null;
             return new Vector4(s.X, s.Y, s.PanX, s.PanY);
         }
+
+        /// In the sandbox, the view the launcher's display thread will show when the frame that
+        /// starts now is handed over (a frame's time from now), for the pointer's picks
+        /// (RemotePresent's view between pointer buttons): a tool's preview the frame draws at the
+        /// pointer is under it when the frame shows. Game thread.
+        public static (int Generation, Area View)? ShownView(double now)
+        {
+            if (!ShownPath(now, out var path)) return null;
+            double ahead = now + Math.Clamp(path.FrameTime > 0 ? path.FrameTime : 0, 0, .25);
+            if (ahead > now && !ShownPath(ahead, out path)) return null;
+            var pose = path.At(ahead);
+            float aspect = path.Aspect > 0 ? path.Aspect : 16f / 9;
+            if (!(pose.Size > 0) || !float.IsFinite(pose.X) || !float.IsFinite(pose.Y)) return null;
+            return (notedGeneration, new Area(pose.X - pose.Size * aspect, pose.Y - pose.Size, 2 * pose.Size * aspect, 2 * pose.Size));
+        }
+        /// `view` (the view shown now) moved on as the display thread's trajectory moves it until
+        /// the frame that starts now is handed over (a frame's time from now), for the pointer's
+        /// picks between buttons outside the sandbox: a tool's preview the frame draws at the
+        /// pointer is under it when the frame shows. Unchanged while the size changes. Game thread.
+        public static Area Ahead(Area view, double now)
+        {
+            var path = gameMotion.Path;
+            if (notedFrame < 0 || !view.Valid || !(path.FrameTime > 0)) return view;
+            double ahead = now + Math.Clamp(path.FrameTime, 0, .25);
+            var (a, b) = (path.At(now), path.At(ahead));
+            if (a.Size != b.Size || !float.IsFinite(b.X - a.X) || !float.IsFinite(b.Y - a.Y)) return view;
+            return view with { Left = view.Left + (b.X - a.X), Bottom = view.Bottom + (b.Y - a.Y) };
+        }
+
         /// Whether the display thread keeps a world cache of the game frames (storeCache in the
         /// native display), which fills the view's edges with pixels the game drew before.
         public static bool WorldCache;
@@ -711,6 +798,37 @@ namespace OniMoono.Engine.Rendering
             var p = Constrain(new(s.X, s.Y, s.Size));
             s.X = p.X;
             s.Y = p.Y;
+        }
+
+        /// The trajectory from its last step at or before `time`, in the state the rule had
+        /// reached there, changed by `change`; its length settled anew. At most MaxFrames steps,
+        /// on an input event.
+        internal CameraTrajectory Rebase(double time, int height, Func<CameraTrajectory, CameraTrajectory> change)
+        {
+            // From the state at `time`, between two steps as At shows it, so the view does not
+            // jump; a settled trajectory (past its length) goes on by the rule too, by less than
+            // its epsilon a step; past MaxFrames the pose holds.
+            var p = this;
+            double frames = Math.Max(0, time - p.Start) / p.FrameTime;
+            int n = (int)Math.Min(Math.Floor(frames), CameraTrajectory.MaxFrames);
+            float t = frames >= CameraTrajectory.MaxFrames ? 0 : (float)(frames - n);
+            var s = p.Begin();
+            for (int i = 1; i <= n; i++) p.Step(ref s, i <= p.DriveFrames);
+            var a = s;
+            if (t > 0) p.Step(ref s, n + 1 <= p.DriveFrames);
+            static float Mix(float from, float to, float t) => from + (to - from) * t;
+            var q = p with
+            {
+                Start = time,
+                From = new(Mix(a.X, s.X, t), Mix(a.Y, s.Y, t), Mix(a.Size, s.Size, t)),
+                SmoothDt = Mix(a.Smooth, s.Smooth, t),
+                PanX = Mix(a.PanX, s.PanX, t),
+                PanY = Mix(a.PanY, s.PanY, t),
+                Flight = (t > 0 ? s.Flight : a.Flight) ? 1 : 0,
+                DriveFrames = (float)Math.Max(0, p.DriveFrames - n - t),
+            };
+            q = change(q);
+            return q with { Duration = q.Settle(CameraTrajectory.Epsilon(q.From.Size, height)) };
         }
 
         /// The rule's state at `now` (position and the pan left), between steps in a straight
