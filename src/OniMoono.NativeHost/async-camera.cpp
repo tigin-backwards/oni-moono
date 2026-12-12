@@ -1057,6 +1057,7 @@ struct Camera
             lastMovedAt = shown;
         }
         camera_motion_picture(&motion, shown, movedPicture, period);
+        camera_motion_path(&motion, movedPicture, tick + period, next.x, next.y, next.size, frame.height);
         UINT id = 0;
         if (SUCCEEDED(chain->GetLastPresentCount(&id))) movedById[id % 64] = movedPicture;
         readFrameStatistics();

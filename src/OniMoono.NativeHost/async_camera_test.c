@@ -270,6 +270,43 @@ static void motion(void)
     camera_motion_take(&t, 500 + 2 * period, &r);
     CHECK(r.window.snaps == 2 && r.window.snapMax == 1 && r.window.glides == 1 && r.window.glideMax == 600);
     NEAR(r.window.snapMean, .5, 1e-9);
+    /* Speed steps: a pan at 10 px a refresh with one picture 6 px ahead of its time, then a
+     * turn back; 720 lines showing a half height of 36 world units: 10 px per world unit. */
+    memset(&t, 0, sizeof t);
+    for (int i = 0; i < 6; i++) {
+        double at = 600 + i * period;
+        float x = (float)(i + (i == 3 ? .6 : 0));
+        camera_motion_picture(&t, at, 1, period);
+        camera_motion_path(&t, 1, at, x, 0, 36, 720);
+    }
+    camera_motion_picture(&t, 600 + 6 * period, 1, period);
+    camera_motion_path(&t, 1, 600 + 6 * period, 4, 0, 36, 720);
+    camera_motion_take(&t, 601, &r);
+    /* Velocities 10, 10, 16, 4, 10, -10 px a refresh: steps 0, 6, 12, 6, 20. */
+    CHECK(r.window.speedSteps == 5 && r.window.jolts == 4 && r.window.reversals == 1);
+    NEAR(r.window.speedStepMax, 20, 1e-3);
+    NEAR(r.window.speedStepMean, 44 / 5.0, 1e-3);
+    CHECK(r.bursts == 1 && r.burst[0].speedSteps == 5);
+    NEAR(r.burst[0].start, 600, 1e-9);
+    /* A zoom about the center: the edges' speed, not a pan. */
+    memset(&t, 0, sizeof t);
+    for (int i = 0; i < 4; i++) {
+        double at = 700 + i * period;
+        camera_motion_picture(&t, at, 1, period);
+        camera_motion_path(&t, 1, at, 5, 5, (float)(36 * exp(-.01 * i)), 720);
+    }
+    camera_motion_take(&t, 701, &r);
+    CHECK(r.window.speedSteps == 2 && r.window.jolts == 0 && r.window.reversals == 0);
+    NEAR(r.window.speedStepMax, 0, 1e-3);
+    /* Two pictures drawn for nearly the same moment: a refresh apart, not a speed of thousands. */
+    memset(&t, 0, sizeof t);
+    double ats[4] = { 800, 800 + period, 800 + period + .0001, 800 + 2 * period + .0001 };
+    for (int i = 0; i < 4; i++) {
+        camera_motion_picture(&t, ats[i], 1, period);
+        camera_motion_path(&t, 1, ats[i], (float)i, 0, 36, 720);
+    }
+    camera_motion_take(&t, 801, &r);
+    CHECK(r.window.speedSteps == 2 && r.window.jolts == 0);
     NEAR(camera_motion_jump(0, 0, 3, 4, 8, 900), 5 * 900 / 16.0, 1e-9);
     /* Moved: a sixteenth of a pixel or more, by a shift or a zoom (8 world units over 1440 lines:
      * 90 pixels a unit). */

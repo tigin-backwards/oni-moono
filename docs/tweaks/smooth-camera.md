@@ -208,6 +208,14 @@ only pictures shown during motion (`async_camera_metrics.h`):
 - `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
 - `glides`: game frames that landed more than 2 pixels away and were eased in, with the mean
   and largest distance eased.
+- `speed step`: how much the view's speed on screen changes from one moved picture to the next,
+  from the poses the pictures were drawn for and the refreshes they were drawn for (a zoom as the
+  speed of the picture's edges), in pixels per refresh per refresh: mean and largest. An eased pan
+  changes by a pixel or two; a correction, or a picture drawn for another time than it shows,
+  by more. `jolts`: the steps over 4 pixels. `reversals`: moved pictures whose motion turned back
+  against the last one's (a view springing back), both at least half a pixel a refresh. Pictures
+  that missed a refresh change nothing here: the step is between the poses over the refreshes
+  between them.
 - `steers` (the sandbox's launcher): pan key and wheel events that moved the view, and the time
   from each event to the first moved picture after it; `stalled steers` are those that came
   while the game had sent no frame for 100 ms (a collection, a slow frame).
@@ -216,13 +224,18 @@ only pictures shown during motion (`async_camera_metrics.h`):
 screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30), 40 s of pan keys,
 clicks and right drags posted to the sandbox's launcher window (the drag's pointer moves every
 8 ms, as a real mouse's do), then a summary of the 5 s windows; `SAVE` names the fixture.
-`NOSANDBOX=1` runs the game outside the sandbox, which ignores input posted to its window: the
+`CASES=1` (in the sandbox) plays odd cases in place of the cycle, each named in `pans.log`, and
+the summary gets a row per case: a steady pan, a 9 s pan into the world's edge and one back,
+changing the game's speed and pausing during a pan, a pan started paused, wheel zoom during a
+pan, switching asteroids, the camera's Home key, the pause menu opened and closed with a key
+held, and last the window losing the focus with a key held. `NOSANDBOX=1` runs the game outside the sandbox, which ignores input posted to its window: the
 game's input script plays the same cycle at frame boundaries. The display thread there learns of
 a key only from the next frame, so each key down and up shows as glides; its coverage and late
 pictures still compare.
 
 One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
-without a moved picture). `scripts/frame-split.py` sums them into a table per log.
+without a moved picture), ending with its start on the display thread's clock (`from … s`: the
+`QueryPerformanceCounter` seconds the script's `pans.log` uses on Windows). `scripts/frame-split.py` sums them into a table per log.
 
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
 and the option does nothing (`Player.log`: `smooth camera: off (…)`).

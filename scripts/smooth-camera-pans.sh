@@ -11,24 +11,37 @@
 # while it runs). NOSANDBOX=1: the game outside the sandbox, which ignores input posted to its
 # window, so the same cycle comes from the game's input script (--input) at frame boundaries,
 # the drag's pointer moving each frame. Output in $RUNQ_OUT (runq's job folder).
-#   SAVE=NAME [FPS=15] [VIDEO=1] [NOSANDBOX=1] scripts/smooth-camera-pans.sh
+# CASES=1 (the sandbox only): in place of the cycle, odd cases one after another, named in pans.log
+# (a steady pan, a long one into the world's edge and back, changing speed and pausing during a
+# pan, a pan started paused, zooming during a pan, switching asteroids, the camera's Home key, the
+# pause menu opened and closed with a key held, last the window losing the focus with a key held); the
+# summary then has a row per case.
+#   SAVE=NAME [FPS=15] [VIDEO=1] [NOSANDBOX=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 summary() {
     python3 -I - "$@" <<'PY'
-import re, sys, statistics
+import os, re, sys, statistics
 def med(v): return statistics.median(v) if v else float("nan")
+def num(line, name, default=0.0):
+    m = re.search(name + r" (-?[0-9.]+)", line)
+    return float(m.group(1)) if m else default
 for path in sys.argv[1:]:
     t = open(path, errors="replace").read()
-    cov, late, snap, glide = [], [], [], []
+    cov, late, snap, glide, steps, jolts, rev = [], [], [], [], [], [], []
+    bursts = []
     for l in t.splitlines():
         if "smooth camera: motion, last" in l:
             m = re.search(r"moving ([0-9.]+) s, refreshes (\d+), missed (\d+), coverage ([0-9.]+) %", l)
             if m and float(m.group(1)) > 4:
                 cov.append(float(m.group(4)))
-                snap.append(float(re.search(r"snap max ([0-9.]+)", l).group(1)))
-                g = re.search(r"glide max ([0-9.]+)", l)
-                glide.append(float(g.group(1)) if g else 0)
+                snap.append(num(l, "snap max"))
+                glide.append(num(l, "glide max"))
+                steps.append(num(l, "speed step max"))
+                jolts.append(num(l, "jolts"))
+                rev.append(num(l, "reversals"))
+        elif "smooth camera: motion burst:" in l and " from " in l:
+            bursts.append(l)
         elif "smooth camera: native display, last" in l:
             m, mv = re.search(r"(\d+) moved pictures a refresh late", l), re.search(r"(\d+) pictures, (\d+) moved", l)
             if m and mv and int(mv.group(2)) > 200: late.append(int(m.group(1)))
@@ -36,14 +49,36 @@ for path in sys.argv[1:]:
     print(f"{path}: speed {speed[-1] if speed else '?'}, {len(cov)} windows of motion; "
           f"coverage median {med(cov):.1f} % [{min(cov, default=0):.1f}-{max(cov, default=0):.1f}]; "
           f"late pictures per 5 s median {med(late)} [{min(late, default=0)}-{max(late, default=0)}]; "
-          f"worst snap {max(snap, default=0):.1f} px; glides up to {max(glide, default=0):.0f} px")
+          f"worst snap {max(snap, default=0):.1f} px; glides up to {max(glide, default=0):.0f} px; "
+          f"speed steps up to {max(steps, default=0):.1f} px, jolts {sum(jolts):.0f}, reversals {sum(rev):.0f}")
+    # With CASES=1, the bursts that started in each case of pans.log (QPC seconds, as the bursts').
+    pans = os.path.join(os.path.dirname(path), "pans.log")
+    if not os.path.exists(pans): continue
+    cases, current = [], None
+    for l in open(pans, errors="replace"):
+        m = re.match(r"([0-9.]+) case (\S+)", l)
+        if not m: continue
+        if m.group(2) == "end" and current: cases.append((current[0], current[1], float(m.group(1)) + 1.5)); current = None
+        elif m.group(2) != "end": current = (m.group(2), float(m.group(1)))
+    if not cases: continue
+    print(f"  {'case':12} bursts coverage  snap max  glides (max)  step mean/max  jolts  reversals  steer max")
+    for name, a, b in cases:
+        mine = [l for l in bursts if a <= num(l, "from") < b]
+        if not mine: print(f"  {name:12} none"); continue
+        ref = sum(num(l, "refreshes") for l in mine); miss = sum(num(l, "missed") for l in mine)
+        n = sum(num(l, "speed steps", 0) or 0 for l in mine)
+        print(f"  {name:12} {len(mine):6} {100 * (ref - miss) / max(ref, 1):7.1f} % {max(num(l, 'snap max') for l in mine):7.1f} px "
+              f"{sum(num(l, 'glides') for l in mine):5.0f} ({max(num(l, 'glide max') for l in mine):5.0f} px) "
+              f"{med([num(l, 'speed step mean') for l in mine]):6.2f}/{max(num(l, 'speed step max') for l in mine):5.1f} px "
+              f"{sum(num(l, 'jolts') for l in mine):6.0f} {sum(num(l, 'reversals') for l in mine):10.0f} "
+              f"{max(num(l, 'steer max') for l in mine):7.1f} ms")
 PY
 }
 if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO --env NOSANDBOX -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env VIDEO --env NOSANDBOX --env CASES -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -64,7 +99,7 @@ out="${RUNQ_OUT:-$root/out/smooth-camera-pans}"; mkdir -p "$out"
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
 export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN"
 cat > "$out/pans.ps1" <<'PS'
-param([string]$RunHome, [string]$Video, [string]$Scripted)
+param([string]$RunHome, [string]$Video, [string]$Scripted, [string]$Cases)
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -111,8 +146,41 @@ if ($Video) {
   $ffJob = Start-Job -ScriptBlock { param($a) Start-Sleep -Seconds 9; & "E:\oni-tools\ffmpeg\ffmpeg.exe" @a 2>&1 } -ArgumentList (,$ffArgs)
 }
 $keys = @(@(0x57,0x11,'w'), @(0x41,0x1E,'a'), @(0x53,0x1F,'s'), @(0x44,0x20,'d'))
+if ($Cases) {
+  # Odd cases, each named in pans.log ("case NAME" .. "case end"), 2 s apart.
+  function Down($k) { [void][W]::PostMessageW($target, 0x100, [IntPtr]$k[0], [IntPtr](1 -bor ($k[1] -shl 16))) }
+  function Up($k) { [void][W]::PostMessageW($target, 0x101, [IntPtr]$k[0], [IntPtr]([int64]1 -bor ($k[1] -shl 16) -bor (1 -shl 30) -bor ([int64]1 -shl 31))) }
+  function Tap($k) { Down $k; Start-Sleep -Milliseconds 60; Up $k }
+  # Held for `ms` with a keyboard's auto-repeat every 33 ms.
+  function Hold($k, $ms) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.ElapsedMilliseconds -lt $ms) { Start-Sleep -Milliseconds 33; [void][W]::PostMessageW($target, 0x100, [IntPtr]$k[0], [IntPtr]([int64]1 -bor ($k[1] -shl 16) -bor (1 -shl 30))) }
+  }
+  function Wheel($notches) {
+    $sx = $r.L + $cx; $sy = $r.T + $cy
+    [void][W]::PostMessageW($target, 0x20A, [IntPtr]([int64](120 * $notches) -shl 16), [IntPtr]((($sy -band 0xFFFF) -shl 16) -bor ($sx -band 0xFFFF)))
+  }
+  function Case($name) { "$(Now) case $name" }
+  function CaseEnd { "$(Now) case end"; Start-Sleep -Seconds 2 }
+  $w = $keys[0]; $a = $keys[1]; $s = $keys[2]; $d = $keys[3]
+  $one = @(0x31,0x02,'1'); $two = @(0x32,0x03,'2'); $three = @(0x33,0x04,'3'); $space = @(0x20,0x39,'space')
+  $esc = @(0x1B,0x01,'escape'); $homeKey = @(0x48,0x23,'h'); $tick = @(0xC0,0x29,'backtick')
+  Case 'steady'; Down $d; Hold $d 3000; Up $d; CaseEnd
+  Case 'edge'; Down $s; Hold $s 9000; Up $s; CaseEnd
+  Case 'long'; Down $w; Hold $w 9000; Up $w; CaseEnd
+  Case 'speed'; Down $d; Hold $d 400; Tap $one; Hold $d 500; Tap $three; Hold $d 500; Tap $space; Hold $d 700; Tap $space; Hold $d 600; Up $d; CaseEnd
+  Case 'pause-start'; Tap $space; Start-Sleep -Milliseconds 500; Down $a; Hold $a 1200; Up $a; Start-Sleep -Milliseconds 700; Tap $space; CaseEnd
+  Case 'zoom'; Down $a; Hold $a 300; Wheel 1; Hold $a 100; Wheel 1; Hold $a 100; Wheel 1; Hold $a 500; Wheel -1; Hold $a 100; Wheel -1; Hold $a 500; Up $a; CaseEnd
+  Case 'world'; Down $d; Hold $d 400; Down $tick; Tap $two; Up $tick; Hold $d 1000; Down $tick; Tap $one; Up $tick; Hold $d 800; Up $d; CaseEnd
+  Case 'home'; Down $s; Hold $s 500; Tap $homeKey; Hold $s 1200; Up $s; CaseEnd
+  Case 'dialog'; Down $s; Hold $s 500; Tap $esc; Hold $s 800; Up $s; Start-Sleep -Milliseconds 500; Down $d; Hold $d 300; Tap $esc; Hold $d 800; Up $d; CaseEnd
+  Case 'steady'; Down $a; Hold $a 3000; Up $a; CaseEnd
+  # Losing the focus (WM_KILLFOCUS, as an alt-tab sends; the window never had it, and keys posted after
+  # it no longer move the view, so it comes last).
+  Case 'focus'; Down $w; Hold $w 500; [void][W]::PostMessageW($target, 0x0008, [IntPtr]0, [IntPtr]0); Start-Sleep -Milliseconds 1000; Up $w; CaseEnd
+}
 # Outside the sandbox the game's input script plays the cycle (the window's input is ignored).
-$end = if ($Scripted) { (Get-Date) } else { (Get-Date).AddSeconds(40) }
+$end = if ($Scripted -or $Cases) { (Get-Date) } else { (Get-Date).AddSeconds(40) }
 if ($Scripted) { Start-Sleep -Seconds 40 }
 while ((Get-Date) -lt $end) {
   foreach ($k in $keys) {
@@ -171,7 +239,7 @@ if [ "${NOSANDBOX:-0}" = 1 ]; then
         done
     done
 fi
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" > "$out/pans.txt" 2>&1 &
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" -Cases "${CASES:-}" > "$out/pans.txt" 2>&1 &
 pans=$!
 # Unpaused at speed 3 (a fixture loads paused): Space at frame 620; "input f650" marks it.
 set +e

@@ -17,9 +17,16 @@
  * - Steer latency (the sandbox's launcher, which moves the view on a pan key or the wheel
  *   itself): from the input event to the first moved picture presented after it; of them, those
  *   that came while the game sent no frame for CAMERA_MOTION_STALL (a collection, a long frame).
+ * - Speed steps: how much the view's velocity on screen changes from one moved picture to the next
+ *   (the poses each was drawn for, at the refresh each was drawn for; zoom as the edges' speed),
+ *   in screen pixels per refresh per refresh. An eased pan changes by a pixel or two; a step out
+ *   of line (a frame's correction, a picture drawn for the wrong time) by more. Jolts: the steps
+ *   over CAMERA_MOTION_JOLT. Reversals: moved pictures whose motion turned back against the last
+ *   one's (a view that springs back), both at least half a pixel a refresh.
  *
  * A motion burst runs from the first moved picture until four refresh periods pass without one;
- * each completed burst is reported with its own summary. */
+ * each completed burst is reported with its own summary, with its start on the display thread's
+ * clock (QueryPerformanceCounter on Windows, CLOCK_MONOTONIC on Linux). */
 #ifndef ASYNC_CAMERA_METRICS_H
 #define ASYNC_CAMERA_METRICS_H
 
@@ -31,6 +38,8 @@
 #define CAMERA_MOTION_BUCKET 0.00025
 #define CAMERA_MOTION_BURSTS 8
 #define CAMERA_MOTION_STALL 0.1
+/* A speed step a player sees as a jolt, in screen pixels per refresh per refresh. */
+#define CAMERA_MOTION_JOLT 4.0
 
 typedef struct {
     long long pictures, refreshes, missed, snaps;
@@ -42,6 +51,10 @@ typedef struct {
     /* Of the snaps, those the display eased out (camera_glide_start) and their size before it. */
     long long glides;
     double glideMean, glideMax;
+    /* Speed steps (camera_motion_path): their count, mean and largest, the jolts among them and
+     * the reversals; the burst's first moved picture (0 in a window's summary). */
+    long long speedSteps, jolts, reversals;
+    double speedStepMean, speedStepMax, start;
 } CameraMotionSummary;
 
 /* What camera_motion hands the presenter: the window since the last call, and the bursts that
@@ -59,6 +72,8 @@ typedef struct {
     double seconds, intervalSum, longest, snapSum, snapMax, steerSum, steerMax, stalledSteerSum, stalledSteerMax;
     long long glides;
     double glideSum, glideMax;
+    long long speedSteps, jolts, reversals;
+    double speedStepSum, speedStepMax, start;
     unsigned histogram[CAMERA_MOTION_BUCKETS];
 } CameraMotionAccumulator;
 
@@ -69,6 +84,10 @@ typedef struct {
     double steeredAt; /* the oldest input event not yet shown moving (0: none) */
     int steeredStalled; /* it came while the game sent no frame */
     CameraMotionReport pending;
+    /* The last moved picture's pose (screen pixels, zoom as the edges' offset), the time it was
+     * drawn for and its velocity (pixels a second); `path`: how many of those are set. */
+    double pathX, pathY, pathZoom, pathAt, velocityX, velocityY, velocityZoom;
+    int path;
 } CameraMotionTracker;
 
 static inline void camera_motion_reset(CameraMotionAccumulator *a) { memset(a, 0, sizeof *a); }
@@ -112,6 +131,12 @@ static inline CameraMotionSummary camera_motion_summary(const CameraMotionAccumu
     s.glides = a->glides;
     s.glideMean = a->glides > 0 ? a->glideSum / a->glides : 0;
     s.glideMax = a->glideMax;
+    s.speedSteps = a->speedSteps;
+    s.jolts = a->jolts;
+    s.reversals = a->reversals;
+    s.speedStepMean = a->speedSteps > 0 ? a->speedStepSum / a->speedSteps : 0;
+    s.speedStepMax = a->speedStepMax;
+    s.start = a->start;
     return s;
 }
 
@@ -161,6 +186,8 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
     if (!t->inBurst) {
         t->inBurst = 1;
         camera_motion_reset(&t->burst);
+        t->burst.start = time;
+        t->path = 0;
     }
     else {
         double interval = time - t->lastMoved;
@@ -185,6 +212,52 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
     t->window.pictures++;
     t->burst.pictures++;
     t->lastMoved = time;
+}
+
+/* The pose a picture presented just before (camera_motion_picture) was drawn for, at `at` (the
+ * refresh it was drawn for): `x`, `y`, `size` the view's center and half height in world units,
+ * `height` the picture's in pixels. Counts the velocity's change since the last moved picture of
+ * the burst; unmoved pictures and those outside a burst count nothing. */
+static inline void camera_motion_path(CameraMotionTracker *t, int moved, double at, float x, float y, float size, int height)
+{
+    if (!moved || !t->inBurst || !(size > 0) || height <= 0 || !(t->period > 0)) return;
+    /* World units to the screen's pixels at this size; the zoom as the edges' offset from the center. */
+    double scale = height / (2.0 * size), zoom = log(size) * height / 2.0;
+    if (t->path > 0 && at > t->pathAt) {
+        /* Both poses at this picture's scale: a zoom reads as the edges' motion, not as a pan.
+         * The time between them in whole refreshes, as they are seen: a picture drawn for a
+         * moment off its refresh shows as a step, and two drawn for nearly the same moment do
+         * not make a speed out of nothing. */
+        double refreshes = floor((at - t->pathAt) / t->period + .5);
+        double dt = (refreshes < 1 ? 1 : refreshes) * t->period;
+        double vx = (x - t->pathX) * scale / dt, vy = (y - t->pathY) * scale / dt, vz = (zoom - t->pathZoom) / dt;
+        if (t->path > 1) {
+            double ax = vx - t->velocityX, ay = vy - t->velocityY, az = vz - t->velocityZoom;
+            double step = sqrt(ax * ax + ay * ay + az * az) * t->period;
+            double half = .5 / t->period;
+            double dot = vx * t->velocityX + vy * t->velocityY + vz * t->velocityZoom;
+            int reversed = dot < 0 && sqrt(vx * vx + vy * vy + vz * vz) >= half &&
+                sqrt(t->velocityX * t->velocityX + t->velocityY * t->velocityY + t->velocityZoom * t->velocityZoom) >= half;
+            CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
+            for (int i = 0; i < 2; i++) {
+                both[i]->speedSteps++;
+                both[i]->speedStepSum += step;
+                if (step > both[i]->speedStepMax) both[i]->speedStepMax = step;
+                if (step > CAMERA_MOTION_JOLT) both[i]->jolts++;
+                both[i]->reversals += reversed;
+            }
+        }
+        t->velocityX = vx;
+        t->velocityY = vy;
+        t->velocityZoom = vz;
+        if (t->path < 2) t->path++;
+    }
+    else if (t->path == 0) t->path = 1;
+    /* Kept in world units: the next picture rescales them to its own size. */
+    t->pathX = x;
+    t->pathY = y;
+    t->pathZoom = zoom;
+    t->pathAt = at;
 }
 
 /* The display's own count for a run of moved pictures: `pictures` new ones went out over

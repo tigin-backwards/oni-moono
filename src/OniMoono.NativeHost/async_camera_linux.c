@@ -1078,6 +1078,7 @@ static int draw(Camera *c)
             if (presented >= 0 || presented == VK_ERROR_OUT_OF_DATE_KHR) {
                 camera_count_present(&c->counters, moved);
                 camera_motion_picture(&c->motion, seconds(), moved, period);
+                camera_motion_path(&c->motion, moved, tick + period, next.x, next.y, next.size, c->frame.height);
                 if (c->timing) read_timing(c);
                 c->lastDisplayTick = tick;
                 c->pointerDeltaX = dx;

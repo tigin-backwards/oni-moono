@@ -25,6 +25,11 @@ namespace OniMoono.Desktop.Vulkan
         // (camera_glide_start), with their size before it; they count as snaps of none.
         public long Glides;
         public double GlideMean, GlideMax;
+        // The view's velocity changes between moved pictures (camera_motion_path), in screen
+        // pixels per refresh per refresh: count, the jolts over 4 among them, the reversals (the
+        // motion turning back), mean and largest; a burst's start on the display thread's clock.
+        public long SpeedSteps, Jolts, Reversals;
+        public double SpeedStepMean, SpeedStepMax, Start;
 
         /// Refreshes that got a new moved picture, of those that passed during motion.
         public double Coverage => Refreshes > 0 ? (double)(Refreshes - Missed) / Refreshes : 1;
@@ -53,7 +58,8 @@ namespace OniMoono.Desktop.Vulkan
             $"snaps {s.Snaps}, snap mean {s.SnapMean:0.0} px, snap max {s.SnapMax:0.0} px" +
             (s.Glides > 0 ? $", glides {s.Glides}, glide mean {s.GlideMean:0.0} px, glide max {s.GlideMax:0.0} px" : "") +
             (s.Steers > 0 ? $", steers {s.Steers}, steer mean {s.SteerMean * 1000:0.0} ms, steer max {s.SteerMax * 1000:0.0} ms" : "") +
-            (s.StalledSteers > 0 ? $", stalled steers {s.StalledSteers}, stalled steer mean {s.StalledSteerMean * 1000:0.0} ms, stalled steer max {s.StalledSteerMax * 1000:0.0} ms" : "");
+            (s.StalledSteers > 0 ? $", stalled steers {s.StalledSteers}, stalled steer mean {s.StalledSteerMean * 1000:0.0} ms, stalled steer max {s.StalledSteerMax * 1000:0.0} ms" : "") +
+            (s.SpeedSteps > 0 ? $", speed step mean {s.SpeedStepMean:0.00} px, speed step max {s.SpeedStepMax:0.0} px, jolts {s.Jolts}, reversals {s.Reversals}" : "");
 
         /// The lines for one report: the window's when the camera moved, then each ended burst's.
         internal static string[] Lines(in CameraMotionReport m, double seconds)
@@ -64,7 +70,7 @@ namespace OniMoono.Desktop.Vulkan
             var lines = new string[(moved ? 1 : 0) + bursts + (m.DroppedBursts > 0 ? 1 : 0)];
             int n = 0;
             if (moved) lines[n++] = $"smooth camera: motion, last {seconds:0.0} s: {Describe(m.Window)}";
-            for (int i = 0; i < bursts; i++) lines[n++] = $"smooth camera: motion burst: {Describe(m.Burst[i])}";
+            for (int i = 0; i < bursts; i++) lines[n++] = $"smooth camera: motion burst: {Describe(m.Burst[i])}, from {m.Burst[i].Start:0.000} s";
             if (m.DroppedBursts > 0) lines[n] = $"smooth camera: motion, {m.DroppedBursts} more bursts not listed";
             return lines;
         }
