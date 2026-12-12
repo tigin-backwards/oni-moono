@@ -15,8 +15,10 @@
  * - Glides: of those snaps, the ones the display eased out over the game's frame time
  *   (async_camera_law.h, camera_glide_start), with their jump before it; they count as no snap.
  * - Steer latency (the sandbox's launcher, which moves the view on a pan key or the wheel
- *   itself): from the input event to the first moved picture presented after it; of them, those
- *   that came while the game sent no frame for CAMERA_MOTION_STALL (a collection, a long frame).
+ *   itself): from the input event to the first moved picture presented after it, within
+ *   CAMERA_MOTION_STEER_LONGEST (later, it moved nothing: a pan against the world's edge); of
+ *   them, those that came while the game sent no frame for CAMERA_MOTION_STALL (a collection, a
+ *   long frame).
  * - Speed steps: how much the view's velocity on screen changes from one moved picture to the next
  *   (the poses each was drawn for, at the refresh each was drawn for; zoom as the edges' speed),
  *   in screen pixels per refresh per refresh. An eased pan changes by a pixel or two; a step out
@@ -40,6 +42,8 @@
 #define CAMERA_MOTION_STALL 0.1
 /* A speed step a player sees as a jolt, in screen pixels per refresh per refresh. */
 #define CAMERA_MOTION_JOLT 4.0
+/* A steer with no moved picture for this long moved nothing: not counted. */
+#define CAMERA_MOTION_STEER_LONGEST 0.5
 
 typedef struct {
     long long pictures, refreshes, missed, snaps;
@@ -195,6 +199,9 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
         camera_motion_interval(&t->window, interval, refreshes);
         camera_motion_interval(&t->burst, interval, refreshes);
     }
+    /* A steer that moved nothing on screen (a pan held against the world's edge) is no latency:
+     * the launcher moves the view within a refresh or two even while the game is stopped. */
+    if (t->steeredAt > 0 && time - t->steeredAt > CAMERA_MOTION_STEER_LONGEST) t->steeredAt = 0;
     if (t->steeredAt > 0) {
         double latency = time - t->steeredAt;
         CameraMotionAccumulator *both[2] = { &t->window, &t->burst };

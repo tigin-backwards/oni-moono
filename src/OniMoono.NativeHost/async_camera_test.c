@@ -258,6 +258,12 @@ static void motion(void)
     NEAR(r.window.steerMax, .020, 1e-9);
     CHECK(r.window.stalledSteers == 1 && r.bursts == 1 && r.burst[0].steers == 1);
     NEAR(r.window.stalledSteerMax, .020, 1e-9);
+    /* A steer that moved nothing (a pan against the world's edge): the next motion a second
+     * later is no latency. */
+    camera_motion_steer(&t, 350, 349.99);
+    camera_motion_picture(&t, 351, 1, period);
+    camera_motion_take(&t, 352, &r);
+    CHECK(r.window.steers == 0);
     camera_motion_steer(&t, 400, 399.95);
     camera_motion_picture(&t, 400.005, 1, period);
     camera_motion_take(&t, 401, &r);

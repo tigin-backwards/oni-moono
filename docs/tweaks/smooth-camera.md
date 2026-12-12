@@ -221,7 +221,8 @@ only pictures shown during motion (`async_camera_metrics.h`):
   that missed a refresh change nothing here: the step is between the poses over the refreshes
   between them.
 - `steers` (the sandbox's launcher): pan key and wheel events that moved the view, and the time
-  from each event to the first moved picture after it; `stalled steers` are those that came
+  from each event to the first moved picture after it, within 0.5 s (later, the event moved
+  nothing on screen: a pan held against the world's edge); `stalled steers` are those that came
   while the game had sent no frame for 100 ms (a collection, a slow frame).
 
 `scripts/smooth-camera-pans.sh` (Windows, through runq) measures these on a colony: full
