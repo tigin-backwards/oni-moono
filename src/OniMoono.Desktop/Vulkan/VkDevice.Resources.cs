@@ -266,8 +266,11 @@ namespace OniMoono.Desktop.Vulkan
         /// until the GPU has run the frame.
         void BoundStaging(TexelUpload u)
         {
-            // Conversions to wider formats stage up to twice the texels (RGB24 as RGBA8).
-            if (u.Memory != null) BoundStaging(2 * u.Memory.Size);
+            // Texels staged as they are take their size; conversions to wider formats stage up
+            // to twice the texels (RGB24 as RGBA8).
+            if (u.Memory == null) return;
+            bool converted = VkFormats.Of(u.Format, vk.TextureCompressionBC).Conversion != TexelConversion.None;
+            BoundStaging(converted ? 2 * u.Memory.Size : u.Memory.Size);
         }
 
         /// BoundStaging for `bytes` more of staging.
