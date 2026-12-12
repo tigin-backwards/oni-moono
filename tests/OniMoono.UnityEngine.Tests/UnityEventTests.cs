@@ -326,6 +326,23 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void RemoveListenerMatchesACombinedListenerByItsLastMethod()
+        {
+            var r = Receiver("r");
+            var evt = new UnityEvent();
+            // A combined delegate's Target and Method are its last delegate's.
+            evt.AddListener((UnityAction)Delegate.Combine(new UnityAction(r.Pong), new UnityAction(r.Ping)));
+            evt.AddListener(r.Pong);
+            evt.RemoveListener(new UnityAction(r.Ping));
+            evt.Invoke();
+            Assert.Equal(["r:Pong"], Log);
+            Log.Clear();
+            evt.RemoveListener((UnityAction)Delegate.Combine(new UnityAction(r.Ping), new UnityAction(r.Pong)));
+            evt.Invoke();
+            Assert.Empty(Log);
+        }
+
+        [Fact]
         public void GenericRemoveListenerAndRemoveAllListeners()
         {
             var r = Receiver("r");

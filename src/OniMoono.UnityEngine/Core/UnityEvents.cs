@@ -228,11 +228,21 @@ namespace UnityEngine.Events
         {
             if (call is null) return;
             var target = call.Target;
-            var method = call.Method;
+            // Delegate.Method is slow the first time it is read on each delegate (the runtime
+            // looks the method up), and a RemoveListener's delegate is usually new: every
+            // LocText removes one as it is destroyed (KInputManager.InputChange). Two
+            // single-target delegates of one type with the same target are equal exactly when
+            // their methods are (the runtime compares their method handles), so Equals answers
+            // without reading Method; other pairs compare Method as before.
+            MethodInfo method = null;
             for (int i = runtimeListeners.Count - 1; i >= 0; i--)
             {
                 var d = runtimeListeners[i];
-                if (!ReferenceEquals(d.Target, target) || !d.Method.Equals(method)) continue;
+                if (!ReferenceEquals(d.Target, target)) continue;
+                bool same = d.GetType() == call.GetType() && d.HasSingleTarget && call.HasSingleTarget
+                    ? d.Equals(call)
+                    : d.Method.Equals(method ??= call.Method);
+                if (!same) continue;
                 runtimeListeners.RemoveAt(i);
                 invocation = null;
             }
