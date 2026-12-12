@@ -1,0 +1,24 @@
+# The smooth camera on a game build whose bodies nobody reviewed is off, and its Moono Tweaks row
+# says so: grayed out, labeled NOT AVAILABLE. Its reviewed fingerprints are ignored
+# (ONI_TWEAK_TEST_UNREVIEWED, test runs): each method it patches relying on the body, or whose
+# rule it reproduces (CameraController.NormalCamUpdate and the rest, AsyncCameraView's
+# declarations), counts as changed in this game version, as after a game update.
+# Asked for, it stays closed; the game starts and the other tweaks install. Ours only, with it on:
+#   E2E_PLAYER_ARGS='--renderer vulkan --smooth-camera on' scripts/e2e.py --player ours smooth-camera-unreviewed
+from: main-menu
+tweaks_menu: true
+env: {ONI_TWEAK_SETTINGS: "1", ONI_TWEAK_TEST_UNREVIEWED: smooth-camera}
+require_log:
+  - '^\[engine\] game tweak smooth-camera: off, `[^`]+` changed in this game version \(and \d+ more\)$'
+  - '^\[engine\] game tweak fast-jobs$'
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_GRAPHICS"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/smooth-camera/**/Version": {active: true, text: "NOT AVAILABLE"}
+  - shot: {name: rows, crop: "**/MoonoTweaksScreen"}

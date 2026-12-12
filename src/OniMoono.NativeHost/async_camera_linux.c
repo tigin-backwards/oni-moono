@@ -1444,6 +1444,12 @@ EXPORT int moono_camera_steer(Camera *c, unsigned handovers, const CameraFrame *
     if (ok) {
         c->frame.path = steered->path;
         c->frame.keysWithoutFocus = steered->keysWithoutFocus;
+        /* A pan button the frame did not take: its grip, and a release's end of the hold. */
+        c->frame.dragButton = steered->dragButton;
+        c->frame.anchorX = steered->anchorX;
+        c->frame.anchorY = steered->anchorY;
+        if (c->frame.releaseSequence != steered->releaseSequence) c->heldButton = 0;
+        c->frame.releaseSequence = steered->releaseSequence;
         camera_motion_steer(&c->motion, eventTime, c->counters.lastHandover);
         c->dirty = 1;
         c->active = 1;

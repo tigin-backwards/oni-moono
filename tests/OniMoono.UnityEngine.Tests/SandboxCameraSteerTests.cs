@@ -76,6 +76,63 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void APanButtonDuringAKeyPanHoldsTheViewFromItsTime()
+        {
+            // W held from 10.2; the right button goes down at 10.4 (CameraController: panning
+            // drops the key pan), up at 10.6 with W still held. Before, the launcher drove on
+            // until the frame that took the button, whose grip then pulled the view back.
+            var s = Steer();
+            var f = Frame(height: 900);
+            s.Pointer(.5, .5);
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            var panned = s.Steer(f, out _, out _).Path;
+            var view = new AsyncCamera.Area(panned.At(10.4).X - 10 * 16f / 9, panned.At(10.4).Y - 10, 20 * 16f / 9, 20);
+            Assert.True(s.Button(1, 1, 10.4, view, out _));
+            var gripped = s.Steer(f, out _, out _);
+            Assert.Equal(2, gripped.DragButton);
+            float at = panned.At(10.4).Y;
+            // Held where the button went down: no further, and back to it at no time.
+            Assert.Equal(at, gripped.Path.At(10.45).Y, 3);
+            Assert.Equal(at, gripped.Path.At(10.59).Y, 3);
+            Assert.Equal(at, gripped.AnchorY, 3);
+            Assert.True(s.Button(1, 0, 10.6, view, out _));
+            var released = s.Steer(f, out _, out _);
+            Assert.Equal(0, released.DragButton);
+            Assert.Equal(at, released.Path.At(10.6).Y, 3);
+            Assert.True(released.Path.At(10.8).Y > at);
+            // The game's mirror of the same keys and button times agrees at every time.
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, double.NaN) : (double.NaN, double.NaN);
+            var grabs = new[] { new AsyncCamera.GrabTime(10.4, 1, view.Left + view.Width / 2, at), new AsyncCamera.GrabTime(10.6, -1, view.Left + view.Width / 2, at) };
+            for (double t = 10.05; t < 11; t += .037)
+            {
+                var launcher = t < 10.4 ? panned : t < 10.6 ? gripped.Path : released.Path;
+                var game = AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys, grabs);
+                Assert.Equal(launcher.At(t).Y, game.At(t).Y, 3);
+                Assert.Equal(launcher.At(t).X, game.At(t).X, 3);
+            }
+        }
+
+        [Fact]
+        public void APanButtonTheFrameTookIsLetGoAtItsTime()
+        {
+            // The frame took the right button's down (its grip, DragButton): its up, not yet
+            // taken, ends the display's hold and goes on from where it left the view.
+            var s = Steer();
+            s.Pointer(.5, .5);
+            var view = new AsyncCamera.Area(100 - 10 * 16f / 9, 90, 20 * 16f / 9, 20);
+            Assert.True(s.Button(1, 1, 10.1, view, out ushort down));
+            var f = Frame(taken: down) with { DragButton = 2, AnchorX = 100, AnchorY = 100, ReleaseSequence = 4 };
+            s.Pointer(.5, .25);
+            var held = s.Steer(f, out _, out _);
+            Assert.Equal(95, held.Path.At(10.3).Y, 3);
+            Assert.True(s.Button(1, 0, 10.3, view, out _));
+            var released = s.Steer(f, out _, out _);
+            Assert.Equal(0, released.DragButton);
+            Assert.Equal(5, released.ReleaseSequence);
+            Assert.Equal(95, released.Path.At(10.5).Y, 3);
+        }
+
+        [Fact]
         public void BindingsOutOfRangeAreRefused()
         {
             var s = new SandboxCameraSteer();

@@ -1416,16 +1416,22 @@ namespace OniMoono.Desktop
                         var held = Modifiers();
                         var button = (GlfwMouseButton)e.A;
                         var action = (GlfwButtonAction)e.B;
-                        if (AsyncCamera.Open && !scripted)
+                        Gl.RemotePresent.InputSequence = (ushort)e.Y;
+                        // The button reaches the game in scripted runs too (the launcher's
+                        // window is not the one scripted input ignores): so do its grip and view.
+                        if (AsyncCamera.Open)
                         {
                             // As the window's own callback does: the grip is where the user saw
                             // the pointer, in the view the launcher's display thread showed
-                            // (CameraView, sent just before).
+                            // (CameraView, sent just before). Without the launcher window's focus
+                            // too: the launcher holds the grip under the pointer itself then
+                            // (SandboxCameraSteer), where the display thread's drag does not.
                             if ((int)button is 1 or 2)
                             {
                                 var pixel = ToPixels(remoteCursor);
-                                AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press,
-                                    pixel.x / Math.Max(1, FramebufferWidth), pixel.y / Math.Max(1, FramebufferHeight), remoteFocused);
+                                float u = pixel.x / Math.Max(1, FramebufferWidth), v = pixel.y / Math.Max(1, FramebufferHeight);
+                                AsyncCamera.SteerGrab((int)button, action == GlfwButtonAction.Press, e.X, u, v);
+                                AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, u, v);
                             }
                             var view = AsyncCamera.PointerSnapshot();
                             Report(() => { AsyncCamera.LatchPointer(view); OnMouseButton(button, action, held); });
@@ -1606,6 +1612,7 @@ namespace OniMoono.Desktop
                 // frame's trajectory and the pan keys since, as the launcher steers it. A button's
                 // own view (CameraView, in order) still replaces it while this frame's input drains.
                 double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+                AsyncCamera.SteeredByLauncher = Gl.RemotePresent.On;
                 if (Gl.RemotePresent.On && AsyncCamera.ShownView(now) is { } shown)
                     Gl.RemotePresent.SetCameraView(shown.Generation, shown.View);
                 var pointer = AsyncCamera.PointerSnapshot();

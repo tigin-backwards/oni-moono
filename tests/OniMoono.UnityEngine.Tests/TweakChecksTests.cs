@@ -149,6 +149,14 @@ namespace OniMoono.Tests
             il.Emit(Cil.OpCodes.Ret);
             closure.Methods.Add(lambda);
 
+            // As the smooth camera declares the game's code it depends on: a prefix whose
+            // correctness rests on the body after it (fingerprinted), a rule reproduced
+            // (Mirrors), a prefix that does not (no fingerprint), a field taken by name (Uses).
+            Declare(Tweak("PrefixWork", "prefix-work"), GameUse.Prefix, "System.Int32 Machine::Work(System.Int32)", fingerprint + " test-build");
+            Declare(Tweak("MirrorsWork", "mirrors-work"), GameUse.Mirrors, "System.Int32 Machine::Work(System.Int32)", fingerprint + " test-build");
+            Declare(Tweak("PlainPrefix", "plain-prefix"), GameUse.Prefix, "System.Int32 Machine::Work(System.Int32)");
+            Declare(Tweak("UsesCount", "uses-count"), GameUse.Uses, "System.Int32 Machine::count");
+
             var signed = Tweak("SignedTweak", "signed");
             Declare(signed, GameUse.Postfix, "System.Void Machine::Signed(System.Int32)");
 
@@ -185,7 +193,7 @@ namespace OniMoono.Tests
             string managed = Path.Combine(dir, "game-" + update);
             Game(managed, update);
             TweakInstall.Reset();
-            string[] all = ["uses-work", "calls-helper", "signed", GameTweakNames.Menu];
+            string[] all = ["uses-work", "calls-helper", "signed", "prefix-work", "mirrors-work", "plain-prefix", "uses-count", GameTweakNames.Menu];
             TweakInstall.Check(managed, tweaks, typeof(TweakChecksTests).Assembly, all);
             return all.ToDictionary(n => n, n => TweakInstall.Unavailable.TryGetValue(n, out var r) ? r : null);
         }
@@ -204,6 +212,46 @@ namespace OniMoono.Tests
             Assert.Equal("`Machine.Work` changed in this game version", off["uses-work"]);
             Assert.Null(off["calls-helper"]);
             Assert.Null(off["signed"]);
+        }
+
+        /// Every kind of declaration the smooth camera makes: a changed body turns off the
+        /// fingerprinted prefix and the mirror, not a prefix declared without one.
+        [Fact]
+        public void AChangedBodyTurnsOffAReviewedPrefixAndAMirror()
+        {
+            var off = Checked(Update.BodyChanged);
+            Assert.Equal("`Machine.Work` changed in this game version", off["prefix-work"]);
+            Assert.Equal("`Machine.Work` changed in this game version", off["mirrors-work"]);
+            Assert.Null(off["plain-prefix"]);
+            Assert.Null(off["uses-count"]);
+        }
+
+        [Fact]
+        public void AMissingMemberTurnsOffEachKindOfDeclaration()
+        {
+            var off = Checked(Update.MethodGone);
+            foreach (var name in new[] { "prefix-work", "mirrors-work", "plain-prefix" })
+                Assert.Equal("`Machine.Work` is missing in this game version", off[name]);
+            Assert.Null(off["uses-count"]);
+        }
+
+        [Fact]
+        public void ARetypedFieldTakenByNameTurnsOffItsTweak()
+        {
+            var off = Checked(Update.FieldRetyped);
+            Assert.Equal("`Machine.count` changed in this game version", off["uses-count"]);
+            Assert.Null(off["prefix-work"]);
+        }
+
+        /// A reviewed prefix's fingerprints set aside (ONI_TWEAK_TEST_UNREVIEWED) leave it as
+        /// on a game build nobody reviewed: off, as a transpiler's would be.
+        [Fact]
+        public void AReviewedPrefixWithoutItsFingerprintsIsChecked()
+        {
+            var member = new GameMemberDeclaration("t", GameUse.Prefix, "System.Int32 Machine::Work(System.Int32)", ["0123456789abcdef b"], -1);
+            Assert.True(member.Fingerprinted);
+            Assert.True((member with { Fingerprints = [] }).Fingerprinted);
+            Assert.False(new GameMemberDeclaration("t", GameUse.Prefix, "System.Int32 Machine::Work(System.Int32)", [], -1).Fingerprinted);
         }
 
         [Fact]

@@ -43,6 +43,9 @@ namespace OniMoono.Host.Sandbox
             public bool Pans;           // it changed them
             public int Zoom;            // +1 a turn up (ZoomIn), -1 down, 0 none
             public float U, V;          // the pointer, 0..1 from the left and the bottom (NaN: unknown)
+            public int Button;          // GLFW's pointer button of a Grab
+            public int Grab;            // a pan button (CameraController: MouseRight, MouseMiddle): +1 down, -1 up
+            public float X, Y;          // its grip (down) or the view's center it leaves (up), world units
         }
 
         readonly object gate = new();
@@ -54,6 +57,9 @@ namespace OniMoono.Host.Sandbox
         ushort number;
         readonly List<Event> events = new();
         float pointerU = float.NaN, pointerV = float.NaN;
+        // The pan button held (GLFW's: 1 right, 2 middle; 0 none), its grip and the view's size then.
+        int grabButton;
+        float gripX, gripY, gripWidth, gripHeight;
 
         /// Changes since the last Steer (SandboxPresentServer steers again after a handover).
         public int Version { get; private set; }
@@ -93,14 +99,22 @@ namespace OniMoono.Host.Sandbox
             lock (gate)
             {
                 events.Clear();
+                grabButton = 0;
                 Version++;
             }
         }
 
-        /// The pointer in the window (0..1 from the left and the top), for a turn's zoom anchor.
-        public void Pointer(double u, double v)
+        /// The pointer in the window (0..1 from the left and the top), for a turn's zoom anchor and
+        /// a pan button's grip. True: a pan button is held, so the view follows it.
+        public bool Pointer(double u, double v)
         {
-            lock (gate) (pointerU, pointerV) = ((float)u, (float)(1 - v));
+            lock (gate)
+            {
+                (pointerU, pointerV) = ((float)u, (float)(1 - v));
+                if (grabButton == 0) return false;
+                Version++;
+                return true;
+            }
         }
 
         /// A key event the launcher forwards (`key`: Unity's KeyCode; `action`: GLFW's, 0 up, 1
@@ -165,6 +179,41 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        /// A pointer button the launcher forwards (`button`: GLFW's, 1 right, 2 middle; `action` 1
+        /// down, 0 up), numbered for the game, with the view the display thread shows then. A pan
+        /// button (CameraController.OnKeyDown: MouseRight or MouseMiddle sets panning, which drops
+        /// the key pan, ONI's keyPanDelta too, until it goes up) grips the world under the pointer
+        /// there: the view holds it from the button's time, not from the frame that takes it.
+        /// True: it changed what the view does.
+        public bool Button(int button, int action, double time, AsyncCamera.Area view, out ushort numbered)
+        {
+            lock (gate)
+            {
+                numbered = ++number;
+                if (button is not (1 or 2) || action is not (0 or 1)) return false;
+                var e = new Event { Number = numbered, Time = time, U = pointerU, V = pointerV };
+                if (action == 1)
+                {
+                    if (grabButton != 0 || !view.Valid || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
+                    grabButton = button;
+                    (gripX, gripY, gripWidth, gripHeight) = (view.Left + pointerU * view.Width, view.Bottom + pointerV * view.Height, view.Width, view.Height);
+                    (e.Grab, e.Button, e.X, e.Y) = (1, button, gripX, gripY);
+                }
+                else
+                {
+                    if (grabButton != button) return false;
+                    grabButton = 0;
+                    // AsyncCamera.GripButton's release: the grip under the pointer where it went up.
+                    float u = float.IsFinite(pointerU) ? pointerU : .5f, v = float.IsFinite(pointerV) ? pointerV : .5f;
+                    (e.Grab, e.Button, e.X, e.Y) = (-1, button, gripX - (u - .5f) * gripWidth, gripY - (v - .5f) * gripHeight);
+                }
+                (e.DriveX, e.DriveY) = (right - left, up - downKey);
+                events.Add(e);
+                Version++;
+                return true;
+            }
+        }
+
         int Drive() => (right - left + 1) * 3 + (up - downKey + 1);
 
         int Actions(int key, int modifier)
@@ -192,17 +241,28 @@ namespace OniMoono.Host.Sandbox
         public NativeAsyncCamera.Frame Steer(in NativeAsyncCamera.Frame f, out bool changed, out int version)
         {
             var steered = f;
-            steered.Path = SteerPath(f, out changed, out version, out bool panning);
+            steered.Path = SteerPath(f, out changed, out version, out bool panning, out var grab);
             if (panning) steered.KeysWithoutFocus = 1;
+            if (grab.Button >= 0)
+            {
+                // A pan button the frame did not take: the display holds its grip under the pointer
+                // (the thread's own drag); one let go ends the frame's hold of the view.
+                (steered.DragButton, steered.AnchorX, steered.AnchorY) = (grab.Button, grab.X, grab.Y);
+                if (grab.Released) steered.ReleaseSequence = f.ReleaseSequence + 1;
+            }
             return steered;
         }
 
-        CameraTrajectory SteerPath(in NativeAsyncCamera.Frame f, out bool changed, out int version, out bool panning)
+        // The grip SteerPath leaves the frame with: Button -1 leaves the frame's own; 0 none.
+        readonly record struct Gripped(int Button, float X, float Y, bool Released);
+
+        CameraTrajectory SteerPath(in NativeAsyncCamera.Frame f, out bool changed, out int version, out bool panning, out Gripped grab)
         {
             lock (gate)
             {
                 version = Version;
                 changed = panning = false;
+                grab = new(-1, 0, 0, false);
                 // Frames carry the number of the last event taken: (ushort)(taken - n) < 32768
                 // for those at or before it.
                 ushort taken = f.InputSequence;
@@ -210,12 +270,44 @@ namespace OniMoono.Host.Sandbox
                 var p = f.Path;
                 bool keys = (f.CameraKeys & 1) != 0, wheel = (f.CameraKeys & 2) != 0 && zoomFactor >= 1;
                 panning = keys && (right != left || up != downKey);
-                if (events.Count == 0 || !(p.FrameTime > 0) || f.DragButton != 0 || f.Height < 1) return p;
+                if ((events.Count == 0 && (f.DragButton == 0 || grabButton == 0)) || !(p.FrameTime > 0) || f.Height < 1) return p;
+                // A frame that took a pan button down follows the pointer (the display thread's
+                // drag) until the button's up; only that up steers it.
+                bool held = f.DragButton != 0, gripped = held;
                 // The game camera's aspect: the picture can be stretched to another (NativeAsyncCamera.Frame.RenderHeight).
                 float target = p.To.Size, aspect = p.Aspect > 0 ? p.Aspect : (float)f.Width / f.Height;
                 int notch = 0, turns = 0;
                 foreach (var e in events)
                 {
+                    if (keys && e.Grab > 0 && !gripped)
+                    {
+                        // CameraController: panning drops the key pan and what it had left.
+                        p = Rebase(p, e.Time, f.Height, q => q with { DriveX = 0, DriveY = 0, DriveFrames = 0, PanX = 0, PanY = 0, Flight = 0 });
+                        gripped = changed = true;
+                        // The display thread's drag button: Windows' VK_RBUTTON or VK_MBUTTON, as the game's grip.
+                        grab = new(e.Button == 1 ? 2 : 4, e.X, e.Y, false);
+                        continue;
+                    }
+                    if (e.Grab < 0 && gripped)
+                    {
+                        // From the view's center where the button went up, with the pans held then.
+                        float cx = e.X, cy = e.Y, dx = keys ? e.DriveX : 0, dy = keys ? e.DriveY : 0;
+                        p = Rebase(p, e.Time, f.Height, q => q with
+                        {
+                            From = new(cx, cy, q.From.Size),
+                            PanX = 0,
+                            PanY = 0,
+                            Flight = 0,
+                            DriveX = dx,
+                            DriveY = dy,
+                            DriveFrames = dx == 0 && dy == 0 ? 0 : float.PositiveInfinity,
+                        });
+                        gripped = false;
+                        changed = true;
+                        grab = new(0, 0, 0, held);
+                        continue;
+                    }
+                    if (gripped) continue;
                     if (keys && e.Pans)
                     {
                         float dx = e.DriveX, dy = e.DriveY;
@@ -236,6 +328,14 @@ namespace OniMoono.Host.Sandbox
                         p = Rebase(p, e.Time, f.Height, q => q with { To = new(q.To.X, q.To.Y, size), Flight = 0, ZoomRate = rate, AnchorX = ax, AnchorY = ay });
                         changed = true;
                     }
+                }
+                if (gripped && grabButton != 0 && float.IsFinite(pointerU) && float.IsFinite(pointerV))
+                {
+                    // The grip under the pointer, as the display thread's own drag holds it; for a
+                    // window without the pointer button's state (posted input), the trajectory too.
+                    float cx = gripX - (pointerU - .5f) * gripWidth, cy = gripY - (pointerV - .5f) * gripHeight;
+                    p = Rebase(p, p.Start, f.Height, q => q with { From = new(cx, cy, q.From.Size), PanX = 0, PanY = 0, DriveX = 0, DriveY = 0, DriveFrames = 0, Flight = 0 });
+                    changed = true;
                 }
                 return p;
             }

@@ -258,6 +258,8 @@ namespace OniMoono.Tests
             ("moono-tweaks-search-en.yaml", "No tweaks match the search.", s => Ui(s)("NO_MATCHES")),
             ("moono-tweaks-search-zh.yaml", "没有与搜索匹配的调整项。", s => Ui(s)("NO_MATCHES")),
             ("moono-tweaks-unavailable.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
+            ("smooth-camera-unreviewed.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
+            ("smooth-camera-missing.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
             ("moono-tweaks-unavailable.yaml", "Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),
             ("moono-tweaks-unavailable.yaml", "~Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),
             ("moono-tweaks-unavailable.yaml", @"/^(<color=#FFB040>)?Not available on this game version\.(<\/color>)?\n\n\S/",

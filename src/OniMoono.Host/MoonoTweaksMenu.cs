@@ -47,7 +47,7 @@ namespace OniMoono.Host
             // A tweak this game version can't run (GameTweaks.Unavailable): shown off, grayed out
             // and not changeable, its setting left as the file has it.
             var unavailable = GameTweaks.GameTweaks.Unavailable;
-            var off = rows.Select(r => r.IsTweak && unavailable.ContainsKey(r.Id)).ToArray();
+            var off = rows.Select(r => r.CheckedOnGame && unavailable.ContainsKey(r.Id)).ToArray();
             // The async camera's row, when the running renderer can't present it: off and locked.
             bool capable = OniMoono.Engine.Rendering.AsyncCamera.Capable;
             var lockedBy = rows.Select((r, i) => off[i] ? "" : TweakRowState.LockedBy(r, effective, capable)).ToArray();

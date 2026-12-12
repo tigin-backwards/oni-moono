@@ -593,7 +593,8 @@ namespace OniMoono.Host.Sandbox
         /// display thread shows at that moment, which the game picks and grips in.
         void Forward(RemoteInput e)
         {
-            if (e.Kind == RemoteKind.Button && CameraView() is { } view) events.TryAdd(view);
+            var shown = e.Kind == RemoteKind.Button ? ShownView() : default;
+            if (e.Kind == RemoteKind.Button && camera != IntPtr.Zero) events.TryAdd(RemotePresent.CameraViewRecord(shown.Generation, shown.View.Left, shown.View.Bottom, shown.View.Width, shown.View.Height));
             // Pan keys and the wheel move the view here at once (SandboxCameraSteer); the game
             // still gets them, numbered, and each frame says which it took.
             double now = (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
@@ -604,12 +605,16 @@ namespace OniMoono.Host.Sandbox
                     steers = steer.Key((int)OniMoono.Desktop.KeyMap.ToUnity((Brutal.GlfwApi.GlfwKey)e.A), e.C, now, out ushort key);
                     (e.X, e.Y) = (now, key);
                     break;
+                case RemoteKind.Button:
+                    steers = steer.Button(e.A, e.B, now, camera != IntPtr.Zero ? shown.View : default, out ushort button);
+                    (e.X, e.Y) = (now, button);
+                    break;
                 case RemoteKind.Scroll:
                     steers = steer.Scroll(e.Y, now, out ushort turn);
                     e.A = turn;
                     break;
                 case RemoteKind.CursorPos when window is { Width: > 0, Height: > 0 } w:
-                    steer.Pointer(e.X / w.Width, e.Y / w.Height);
+                    steers = steer.Pointer(e.X / w.Width, e.Y / w.Height);
                     break;
             }
             events.TryAdd(e);
@@ -906,12 +911,12 @@ namespace OniMoono.Host.Sandbox
             // Linux: the thread sizes its swapchain from the window and the frame itself.
             OperatingSystem.IsLinux() ? SandboxCameraFrame.Problem(f, 0, 0, cameraTextureWidth, cameraTextureHeight) : SandboxCameraFrame.Problem(f, cameraWidth, cameraHeight, capacityWidth, capacityHeight);
 
-        RemoteInput? CameraView()
+        (int Generation, OniMoono.Engine.Rendering.AsyncCamera.Area View) ShownView()
         {
-            if (camera == IntPtr.Zero) return null;
+            if (camera == IntPtr.Zero) return default;
             var (generation, view, _) = OperatingSystem.IsWindows() ? OniMoono.Desktop.Vulkan.NativeAsyncCamera.ReadView()
                 : OperatingSystem.IsLinux() ? OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.ReadView() : default;
-            return RemotePresent.CameraViewRecord(generation, view.Left, view.Bottom, view.Width, view.Height);
+            return (generation, view);
         }
 
         string? StartCamera(int w, int h)

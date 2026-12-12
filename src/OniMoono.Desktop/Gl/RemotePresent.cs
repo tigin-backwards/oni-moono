@@ -201,7 +201,7 @@ namespace OniMoono.Desktop.Gl
     {
         Key = 1,        // A key, B scancode, C action, D mods, X when (Stopwatch seconds), Y its input number (InputSequence)
         Char = 2,       // A code point, D mods
-        Button = 3,     // A button, B action, D mods
+        Button = 3,     // A button, B action, D mods, X when (Stopwatch seconds), Y its input number (InputSequence)
         CursorPos = 4,  // X, Y (window points)
         Scroll = 5,     // X, Y; A its input number (InputSequence)
         Focus = 6,      // A 1 focused, 0 not

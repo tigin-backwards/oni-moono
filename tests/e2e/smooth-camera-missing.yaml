@@ -1,0 +1,22 @@
+# The smooth camera whose game members are gone is off, and its Moono Tweaks row says so: grayed
+# out, labeled NOT AVAILABLE. Its declared members are taken as missing from the game
+# (ONI_TWEAK_TEST_MISSING, test runs), as after a game update that removed them.
+# Asked for, it stays closed; the game starts and the other tweaks install. Ours only, with it on:
+#   E2E_PLAYER_ARGS='--renderer vulkan --smooth-camera on' scripts/e2e.py --player ours smooth-camera-missing
+from: main-menu
+tweaks_menu: true
+env: {ONI_TWEAK_SETTINGS: "1", ONI_TWEAK_TEST_MISSING: smooth-camera}
+require_log:
+  - '^\[engine\] game tweak smooth-camera: off, `[^`]+` is missing in this game version \(and \d+ more\)$'
+  - '^\[engine\] game tweak fast-jobs$'
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_GRAPHICS"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/smooth-camera/**/Version": {active: true, text: "NOT AVAILABLE"}
+  - shot: {name: rows, crop: "**/MoonoTweaksScreen"}

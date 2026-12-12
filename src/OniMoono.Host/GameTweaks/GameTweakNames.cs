@@ -38,6 +38,10 @@ namespace OniMoono.Host.GameTweaks
         string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false,
         string[]? OnlyOn = null)
     {
+        /// The game's files can take the row away (TweakChecks): a tweak, or the smooth camera,
+        /// an option whose patches are checked as a tweak's are. Unavailable, it shows grayed out.
+        public bool CheckedOnGame => IsTweak || Id == GameTweakNames.AsyncCameraRow;
+
         /// The screen shows the row on this system.
         public bool ShownHere => OnlyOn != null ? OnlyOn.Any(OperatingSystem.IsOSPlatform) : !WindowsOnly || OperatingSystem.IsWindows();
 

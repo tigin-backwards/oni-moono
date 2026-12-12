@@ -11,7 +11,11 @@ namespace OniMoono.Host.GameTweaks
     /// A tweak's GameMemberAttribute, as read from its assembly's metadata.
     internal sealed record GameMemberDeclaration(string Tweak, GameUse Use, string Member, string[] Fingerprints, int Rewrites, bool Optional = false, bool Conditional = false)
     {
-        public bool Fingerprinted => (Use & (GameUse.Transpiler | GameUse.Replaces | GameUse.Mirrors)) != 0;
+        /// A patch whose correctness depends on the patched body (a prefix that relies on what
+        /// the method then does) declares its fingerprints too: its body is checked as a
+        /// transpiled one's, also when the fingerprints are set aside (ONI_TWEAK_TEST_UNREVIEWED).
+        public bool BodyReviewed { get; init; } = Fingerprints.Length > 0;
+        public bool Fingerprinted => (Use & (GameUse.Transpiler | GameUse.Replaces | GameUse.Mirrors)) != 0 || BodyReviewed;
         public bool IsMethod => Member.Contains('(');
         /// A type taken by name (`PathFinder/Cell`): no `::` and no space.
         public bool IsType => !Member.Contains("::", StringComparison.Ordinal) && !Member.Contains(' ');

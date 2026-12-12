@@ -82,7 +82,7 @@ namespace OniMoono.Host.Launcher
         public (int Value, int Default, bool Locked, string Why) State(TweakInfo row)
         {
             var (value, locked, byDefault) = TweakRowState.Of(row, Effective, Settings);
-            if (row.IsTweak && Unavailable.Contains(row.Id)) return (0, byDefault, true, LauncherText.T("NOT_AVAILABLE"));
+            if (row.CheckedOnGame && Unavailable.Contains(row.Id)) return (0, byDefault, true, LauncherText.T("NOT_AVAILABLE"));
             if (row.Id == GameTweakNames.LauncherRow)
             {
                 // The launcher's own row: the sandbox needs it, the command line may have set it.

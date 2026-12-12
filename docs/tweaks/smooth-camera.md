@@ -128,7 +128,8 @@ does, the launcher keeps:
   start and when they change, not each frame.
 - One flag per frame (`CameraKeys`): whether held pan keys and the wheel move the camera now.
   It is off while a text field has the focus, a dialog or an editing screen takes the keys, the
-  camera's input is off (a sequence, the starmap) or follows something, or a drag is under way.
+  camera's input is off (a sequence, the starmap) or follows something, or a drag the launcher
+  did not start is under way.
   The wheel is also off while the pointer is over a panel that takes it. These are the checks
   `CameraController.OnKeyDown` and the screens make.
 
@@ -152,6 +153,13 @@ the launcher shows the view, in the sandbox:
   frame's moment: the last frame's trajectory with the key changes since, from their times, as
   the launcher steers it. A key's release is the launcher's, not ONI's a frame later, so the
   view stops where it was let go and does not come back.
+- A pan button (right or middle) holds the view from the button's own time, also while a pan
+  key is held, and lets it go from where the pointer left it, with the pans held then going on.
+  ONI takes the button a frame or two later: the first game frame after the down and after the
+  up lands where the launcher showed the view, so the view does not snap back. The keys stay
+  with the launcher while it holds the button, for after the up.
+- A pan's eased tail after the keys went up lands where the launcher showed it too: ONI eases a
+  share of it each frame however short the frame, the launcher by time.
 - The pointer picks (a tool's preview, the hover, a drag's end) in the view the launcher will
   show when the frame is handed over, from the same trajectory, so what the frame draws at the
   pointer is under it then. A click picks in the view the launcher showed at the click.
@@ -217,6 +225,20 @@ rewrites calls in `World.LateUpdate`, `KBatchedAnimUpdater.UpdateVisibility`,
 `Game.LateUpdate`. It is checked and installed as a tweak is (fingerprints, rewrite counts, all or
 nothing).
 
+The camera's rule, which the display thread predicts (`CameraTrajectory`,
+`src/OniMoono.NativeHost/async_camera_law.h`), the sandbox's launcher steers by and the game's
+frames land on, reproduces the game's own code. Each method it follows has a reviewed
+fingerprint: `CameraController.NormalCamUpdate` (pan speed, easing, zoom), `PointUnderCursor`
+(the zoom's anchor), `ConstrainToWorld` (the limits), `OnKeyDown` and `OnKeyUp` (which keys
+pan, when the camera ignores them), `KInputController.Update`, `UpdateModifiers` and
+`UpdateScrollStates` (modifiers, the wheel once a frame), `PlayerController.UpdateDrag` (a
+drag's grip) and `PlayerController.Update` (a click's cursor position). So do the patched
+methods whose patches rely on what the body then does: `CameraController.Update`,
+`PlayerController.OnKeyDown` (a click picks in the view shown) and
+`LightBufferCompositor.OnRenderImage`. A game update that changes any of them turns the smooth
+camera off until the new body is reviewed: one `game tweak smooth-camera: off, ... changed in
+this game version` line, and its Tweaks row grayed out, labeled NOT AVAILABLE.
+
 Between game frames the camera keeps to the limits `ConstrainToWorld` has that frame: the active
 world's bounds, or, when another mod patches the method, the limits measured by running the patched
 method on the camera pushed past each edge (position restored, the smooth camera's own hooks out of
@@ -239,6 +261,9 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
 - `tests/OniMoono.UnityEngine.Tests/SandboxCameraSteerTests.cs` and
   `SandboxCameraFrameTests.cs`: the sandbox launcher's key and wheel steering and its checks of
   the game's frames.
+- [`tests/e2e/smooth-camera-unreviewed.yaml`](../../tests/e2e/smooth-camera-unreviewed.yaml) and
+  [`smooth-camera-missing.yaml`](../../tests/e2e/smooth-camera-missing.yaml): off, with its row
+  grayed out, when a body it follows changed or a member it needs is gone.
 - `ONI_ASYNC_CAMERA_THREAD=1` starts the Linux display thread on a software device too (the
   lavapipe test lanes), `0` keeps the presenter's camera for a comparison.
 - [`tools/D3d11Native/async-camera-colors.cpp`](../../tools/D3d11Native/async-camera-colors.cpp):

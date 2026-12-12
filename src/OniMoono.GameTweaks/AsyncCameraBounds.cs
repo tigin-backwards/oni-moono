@@ -1,4 +1,5 @@
 using System;
+using OniMoono.Tweaks;
 using UnityEngine;
 
 namespace OniMoono.GameTweaks
@@ -7,6 +8,7 @@ namespace OniMoono.GameTweaks
     /// (left, bottom, width, height of the world in meters; CameraTrajectory.At applies
     /// ConstrainToWorld's margins: 34% of the view's half size, ten percent over the top).
     /// AsyncCameraView.Read sends one of these each game frame.
+    [MirrorsGame("System.Void CameraController::ConstrainToWorld()")]
     public static class AsyncCameraBounds
     {
         public const float Margin = .34f, Top = 1.1f;

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace OniMoono.Engine.Rendering
@@ -78,9 +79,75 @@ namespace OniMoono.Engine.Rendering
             (notedGeneration, notedFrame, notedHeight) = (generation, frame, scene.PixelHeight);
             double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
             notedLatency = Math.Clamp(now - scene.SampleTime, 0, .25);
-            // SandboxCameraSteer's conditions: the keys move the camera, no drag.
-            notedSteers = (scene.CameraKeys & 1) != 0 && !scene.Panning;
+            // SandboxCameraSteer's conditions: the keys move the camera; a frame with a grip
+            // (Frame.DragButton) follows the pointer until the button's up.
+            notedSteers = (scene.CameraKeys & 1) != 0;
+            lock (gate) notedGripped = scene.Panning && grip.Button != 0;
         }
+
+        // In the sandbox, the pan buttons' downs (+1, the grip) and ups (-1, the view's center
+        // they leave) as SandboxCameraSteer.Button steers them, by the launcher's times. Game thread.
+        internal readonly record struct GrabTime(double Time, int Grab, float X, float Y);
+        static readonly List<GrabTime> grabTimes = new();
+        static int grabButton;
+        static float gripX, gripY, gripWidth, gripHeight;
+        static bool notedGripped;
+
+        /// A pointer button from the sandbox's launcher at its `time` (GLFW's button: 1 right, 2
+        /// middle; `u`, `v` the pointer, 0..1 from the left and the bottom), in the view it sent
+        /// with it (PointerSnapshot): as SandboxCameraSteer.Button, a pan button grips the world
+        /// there from its time. Game thread.
+        public static void SteerGrab(int button, bool down, double time, float u, float v)
+        {
+            if (button is not (1 or 2) || !double.IsFinite(time)) return;
+            if (down)
+            {
+                var view = PointerSnapshot().View;
+                if (grabButton != 0 || !view.Valid || !(u is >= 0 and <= 1 && v is >= 0 and <= 1)) return;
+                grabButton = button;
+                (gripX, gripY, gripWidth, gripHeight) = (view.Left + u * view.Width, view.Bottom + v * view.Height, view.Width, view.Height);
+                NoteGrab(new(time, 1, gripX, gripY));
+            }
+            else if (grabButton == button)
+            {
+                grabButton = 0;
+                if (!float.IsFinite(u)) u = .5f;
+                if (!float.IsFinite(v)) v = .5f;
+                NoteGrab(new(time, -1, gripX - (u - .5f) * gripWidth, gripY - (v - .5f) * gripHeight));
+            }
+        }
+
+        static void NoteGrab(GrabTime g)
+        {
+            if (grabTimes.Count >= 16) grabTimes.RemoveAt(0);
+            grabTimes.Add(g);
+            grabCount++;
+        }
+
+        // The grabs noted, and those a frame landed on (ShownAfterGrab).
+        static long grabCount, grabLanded;
+
+        /// The launcher holds a pan button (SteerGrab): the keys it steers wait for the button's up.
+        public static bool LauncherGrips => grabButton != 0;
+
+        /// For the first frame after a pan button's down or up in the sandbox's launcher, at or
+        /// before `time`: where the launcher showed the view then (ShownAt: held from the down's
+        /// time; from the up's, at the view's center the pointer left, with the pans held), and
+        /// whether the button went down. Once per button. Else null. Game thread.
+        public static (Vector4 Shown, bool Down)? ShownAfterGrab(double time)
+        {
+            if (grabTimes.Count == 0 || grabLanded == grabCount || grabTimes[^1].Time > time) return null;
+            long fresh = grabCount - grabLanded;
+            grabLanded = grabCount;
+            var last = grabTimes[^1];
+            // An up needs the grip the last frame had, or its down in the same frame.
+            if (last.Grab < 0 && !notedGripped && !(fresh >= 2 && grabTimes.Count >= 2 && grabTimes[^2].Grab > 0)) return null;
+            return ShownAt(time) is Vector4 shown ? (shown, last.Grab > 0) : null;
+        }
+
+        /// The sandbox's launcher presents and steers the view (GlfwPlatform sets it each frame):
+        /// ShownAt and ShownAfterGrab answer then only.
+        public static bool SteeredByLauncher;
 
         /// In the sandbox, when each pan key (left, right, up, down: AsyncCameraView.PanKeyTime)
         /// last went down and up in the launcher's window (Stopwatch seconds, NaN: unknown).
@@ -101,39 +168,72 @@ namespace OniMoono.Engine.Rendering
         {
             path = gameMotion.Path;
             if (notedFrame < 0) return false;
-            if (PanKeyTime != null && notedSteers) path = SteerByKeys(path, time, notedHeight, PanKeyTime);
+            if (PanKeyTime != null && notedSteers) path = SteerByKeys(path, time, notedHeight, PanKeyTime, grabTimes, notedGripped);
             return true;
         }
 
         /// `path` with the pan keys' changes after its start and up to `time` (`keyTime`: when
         /// each pan key, left, right, up, down, last went down and up), each from its time, as
-        /// SandboxCameraSteer.Steer applies the launcher's key events.
-        internal static CameraTrajectory SteerByKeys(CameraTrajectory path, double time, int height, Func<int, (double Down, double Up)> keyTime)
+        /// SandboxCameraSteer.Steer applies the launcher's key events; and the pan buttons'
+        /// (`grabs`; `gripped`: the path's frame had a grip): a down stops the pans, an up goes
+        /// on from the view's center it left with the pans held then.
+        internal static CameraTrajectory SteerByKeys(CameraTrajectory path, double time, int height, Func<int, (double Down, double Up)> keyTime,
+            IReadOnlyList<GrabTime> grabs = null, bool gripped = false)
         {
             if (!(path.FrameTime > 0) || time <= path.Start) return path;
             bool known = false;
             for (int d = 0; d < 4 && !known; d++) known = HeldAt(keyTime, d, time) != null;
-            if (!known) return path;
-            Span<double> times = stackalloc double[9];
+            int grabCount = grabs?.Count ?? 0;
+            if (!known && grabCount == 0) return path;
+            // Key changes (-1) and grabs (their index), by time.
+            Span<(double Time, int Grab)> changes = stackalloc (double, int)[9 + 16];
             int n = 0;
-            times[n++] = path.Start;
-            for (int d = 0; d < 4; d++)
+            changes[n++] = (path.Start, -1);
+            for (int d = 0; d < 4 && known; d++)
             {
                 var (down, up) = keyTime(d);
-                if (down > path.Start && down <= time) times[n++] = down;
-                if (up > path.Start && up <= time) times[n++] = up;
+                if (down > path.Start && down <= time) changes[n++] = (down, -1);
+                if (up > path.Start && up <= time) changes[n++] = (up, -1);
             }
-            times[..n].Sort();
+            for (int i = 0; i < grabCount && n < changes.Length; i++)
+                if (grabs[i].Time > path.Start && grabs[i].Time <= time) changes[n++] = (grabs[i].Time, i);
+            changes[..n].Sort((a, b) => a.Time != b.Time ? a.Time.CompareTo(b.Time) : a.Grab.CompareTo(b.Grab));
             bool driving = path.DriveFrames > 0;
             int x = driving ? (int)path.DriveX : 0, y = driving ? (int)path.DriveY : 0;
             for (int i = 0; i < n; i++)
             {
-                int dx = (HeldAt(keyTime, 1, times[i]) == true ? 1 : 0) - (HeldAt(keyTime, 0, times[i]) == true ? 1 : 0);
-                int dy = (HeldAt(keyTime, 2, times[i]) == true ? 1 : 0) - (HeldAt(keyTime, 3, times[i]) == true ? 1 : 0);
-                if (dx == x && dy == y) continue;
+                double at = changes[i].Time;
+                int dx = known ? (HeldAt(keyTime, 1, at) == true ? 1 : 0) - (HeldAt(keyTime, 0, at) == true ? 1 : 0) : x;
+                int dy = known ? (HeldAt(keyTime, 2, at) == true ? 1 : 0) - (HeldAt(keyTime, 3, at) == true ? 1 : 0) : y;
+                if (changes[i].Grab >= 0)
+                {
+                    var g = grabs[changes[i].Grab];
+                    if (g.Grab > 0 && !gripped)
+                    {
+                        path = path.Rebase(at, height, q => q with { DriveX = 0, DriveY = 0, DriveFrames = 0, PanX = 0, PanY = 0, Flight = 0 });
+                        (gripped, x, y) = (true, 0, 0);
+                    }
+                    else if (g.Grab < 0 && gripped)
+                    {
+                        float cx = g.X, cy = g.Y, fx = dx, fy = dy;
+                        path = path.Rebase(at, height, q => q with
+                        {
+                            From = new(cx, cy, q.From.Size),
+                            PanX = 0,
+                            PanY = 0,
+                            Flight = 0,
+                            DriveX = fx,
+                            DriveY = fy,
+                            DriveFrames = fx == 0 && fy == 0 ? 0 : float.PositiveInfinity,
+                        });
+                        (gripped, x, y) = (false, dx, dy);
+                    }
+                    continue;
+                }
+                if (gripped || (dx == x && dy == y)) continue;
                 (x, y) = (dx, dy);
-                float fx = dx, fy = dy;
-                path = path.Rebase(times[i], height, q => q with { DriveX = fx, DriveY = fy, DriveFrames = fx == 0 && fy == 0 ? 0 : float.PositiveInfinity });
+                float kx = dx, ky = dy;
+                path = path.Rebase(at, height, q => q with { DriveX = kx, DriveY = ky, DriveFrames = kx == 0 && ky == 0 ? 0 : float.PositiveInfinity });
             }
             return path;
         }
@@ -144,7 +244,7 @@ namespace OniMoono.Engine.Rendering
         /// camera's rule at a steady size then. Game thread.
         public static Vector4? ShownAt(double time)
         {
-            if (!ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || path.To.Size != path.From.Size ||
+            if (!SteeredByLauncher || !ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || path.To.Size != path.From.Size ||
                 time < path.Start || !path.StateAt(time, out var s)) return null;
             return new Vector4(s.X, s.Y, s.PanX, s.PanY);
         }
@@ -947,6 +1047,12 @@ namespace OniMoono.Engine.Rendering
                 bool released = !newWorld && (scene.ReleaseSequence != last.ReleaseSequence || last.Panning && !scene.Panning);
                 var limits = scene.PanLimits;
                 var law = scene.Law;
+                // In the sandbox the launcher steers a pan button's down and up by the camera's
+                // rule from their times (SandboxCameraSteer.Button), and the game lands the frames
+                // after them where it showed the view (AsyncCameraView.LandGrab): those frames keep
+                // the rule, held still while the button is down, for the launcher to steer.
+                bool steered = AsyncCamera.SteeredByLauncher && law.x > 0 && scene.LawTarget.w > 0;
+                if (steered) released = false;
                 if (released)
                 {
                     // The display showed the drag at the live pointer, ahead of the game's frame.
@@ -955,7 +1061,7 @@ namespace OniMoono.Engine.Rendering
                         origin = new(view.View.Left + view.View.Width * .5f, view.View.Bottom + view.View.Height * .5f, view.View.Height * .5f);
                     Path = new(now, Math.Clamp(stamp - lastSample, 1.0 / 240, .1), origin, camera, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, limits, scene.Aspect);
                 }
-                else if (!scene.Panning && law.x > 0 && scene.LawTarget.w > 0)
+                else if ((!scene.Panning || steered) && law.x > 0 && scene.LawTarget.w > 0)
                 {
                     // Each game frame starts again from the pose it rendered, with its state.
                     // The next frame's time: this one's, continuing a steady drift (a scene
@@ -970,8 +1076,8 @@ namespace OniMoono.Engine.Rendering
                     else if (previous > 0 && Math.Abs(law.x - previous) < .1f * law.x) frameTime = 2 * law.x - previous;
                     // ONI steps the camera by the unscaled frame time, which Unity does not cap.
                     frameTime = Math.Clamp(frameTime, 1f / 480, .5f);
-                    var pan = scene.KeyPan;
-                    float driveX = scene.PanX, driveY = scene.PanY;
+                    var pan = scene.Panning ? scene.KeyPan with { x = 0, y = 0 } : scene.KeyPan;
+                    float driveX = scene.Panning ? 0 : scene.PanX, driveY = scene.Panning ? 0 : scene.PanY;
                     float driveFrames = driveX == 0 && driveY == 0 ? 0 :
                         scene.WallClockPan ? float.PositiveInfinity : MathF.Ceiling(MaximumDriveTime / frameTime);
                     var target = scene.LawTarget;
