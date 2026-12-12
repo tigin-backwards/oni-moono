@@ -134,6 +134,8 @@ namespace OniMoono.TestHooks.TunnelHttp
         public long ContentLength64 { get; private set; }
         public Encoding ContentEncoding { get; private set; } = Encoding.UTF8;
         public Stream InputStream { get; private set; } = Stream.Null;
+        /// The Content-Type header (OniMcp's Workshop build reads it).
+        public string? ContentType => Headers["Content-Type"];
         /// The runner, on the machine itself (OniMcp's settings page asks).
         public IPEndPoint RemoteEndPoint { get; } = new(IPAddress.Loopback, 0);
 
