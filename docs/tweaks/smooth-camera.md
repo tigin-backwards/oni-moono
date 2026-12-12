@@ -30,7 +30,8 @@ it to the output), the view keeps the game camera's projection and the pointer i
 picture.
 
 The HUD (the overlay canvases) is drawn into a separate layer each game frame and put over the
-moved world unmoved. On Windows the hover card is a third layer that follows the pointer.
+moved world unmoved. With a native display thread (Windows, Linux) the hover card is a third
+layer that follows the pointer.
 
 Where the moved view shows parts of the world the last frame did not draw, the presenter uses, in
 this order:

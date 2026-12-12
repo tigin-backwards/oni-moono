@@ -232,6 +232,8 @@ namespace OniMoono.GameTweaks
             acceptRelease = accept;
             harmony.Patch(AccessTools.Method(typeof(CameraController), nameof(CameraController.OnKeyUp)),
                 prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeKeyUp)));
+            harmony.Patch(AccessTools.Method(typeof(PlayerController), nameof(PlayerController.OnKeyDown)),
+                prefix: new HarmonyMethod(typeof(AsyncCameraView), nameof(BeforeClick)));
             harmony.Patch(AccessTools.Method(typeof(KInputController), nameof(KInputController.Bind)),
                 postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(Rebound)));
             worldConstraint = AccessTools.Method(typeof(CameraController), "ConstrainToWorld");
@@ -571,6 +573,24 @@ namespace OniMoono.GameTweaks
         {
             if (__instance.panning && (e.IsAction(Action.MouseRight) || e.IsAction(Action.MouseMiddle)) &&
                 PlayerController.Instance != null && PlayerController.Instance.CanDrag()) acceptRelease();
+        }
+
+        static readonly AccessTools.FieldRef<PlayerController, Vector3> previousMouse =
+            AccessTools.FieldRefAccess<PlayerController, Vector3>("prevMousePos");
+
+        // A click picks in the view shown at the click (its own pointer latch), the tool's preview
+        // in the frame's, moved on to the frame's handover: the preview first goes where the click
+        // is, as PlayerController.Update moves it, so a build checked against its preview's cell
+        // (BuildTool.TryBuild: logic ports and gates) takes the click while the view moves.
+        static void BeforeClick(PlayerController __instance, KButtonEvent e)
+        {
+            if (!e.IsAction(Action.MouseLeft) && !e.IsAction(Action.ShiftMouseLeft)) return;
+            var tool = __instance.ActiveTool;
+            if (tool == null || !tool.enabled) return;
+            var position = PlayerController.GetCursorPos(KInputManager.GetMousePos());
+            if (position == previousMouse(__instance)) return;
+            previousMouse(__instance) = position;
+            tool.OnMouseMove(position);
         }
 
         // A void prefix without ref arguments also runs when a mod skips the original.

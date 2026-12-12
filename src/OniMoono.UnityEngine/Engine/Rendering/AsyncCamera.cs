@@ -67,6 +67,8 @@ namespace OniMoono.Engine.Rendering
         static readonly AsyncCameraMotion gameMotion = new();
         static int notedGeneration = -1, notedFrame = -1, notedHeight;
         static bool notedSteers;
+        // From the frame's input to its handover to the display thread, the last frame's (s).
+        static double notedLatency;
 
         /// The scene a game frame hands to the display thread (CaptureMapWorld). Game thread.
         public static void NoteScene(int generation, int frame, Scene scene)
@@ -74,6 +76,8 @@ namespace OniMoono.Engine.Rendering
             if (scene.SampleTime <= 0) return;
             gameMotion.Sample(generation, frame, scene, scene.SampleTime);
             (notedGeneration, notedFrame, notedHeight) = (generation, frame, scene.PixelHeight);
+            double now = System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+            notedLatency = Math.Clamp(now - scene.SampleTime, 0, .25);
             // SandboxCameraSteer's conditions: the keys move the camera, no drag.
             notedSteers = (scene.CameraKeys & 1) != 0 && !scene.Panning;
         }
@@ -146,13 +150,13 @@ namespace OniMoono.Engine.Rendering
         }
 
         /// In the sandbox, the view the launcher's display thread will show when the frame that
-        /// starts now is handed over (a frame's time from now), for the pointer's picks
+        /// starts now is handed over (as long from now as the last frame's took), for the pointer's picks
         /// (RemotePresent's view between pointer buttons): a tool's preview the frame draws at the
         /// pointer is under it when the frame shows. Game thread.
         public static (int Generation, Area View)? ShownView(double now)
         {
             if (!ShownPath(now, out var path)) return null;
-            double ahead = now + Math.Clamp(path.FrameTime > 0 ? path.FrameTime : 0, 0, .25);
+            double ahead = now + notedLatency;
             if (ahead > now && !ShownPath(ahead, out path)) return null;
             var pose = path.At(ahead);
             float aspect = path.Aspect > 0 ? path.Aspect : 16f / 9;
@@ -160,14 +164,14 @@ namespace OniMoono.Engine.Rendering
             return (notedGeneration, new Area(pose.X - pose.Size * aspect, pose.Y - pose.Size, 2 * pose.Size * aspect, 2 * pose.Size));
         }
         /// `view` (the view shown now) moved on as the display thread's trajectory moves it until
-        /// the frame that starts now is handed over (a frame's time from now), for the pointer's
-        /// picks between buttons outside the sandbox: a tool's preview the frame draws at the
+        /// the frame that starts now is handed over (as long from now as the last frame's took),
+        /// for the pointer's picks between buttons outside the sandbox: a tool's preview the frame draws at the
         /// pointer is under it when the frame shows. Unchanged while the size changes. Game thread.
         public static Area Ahead(Area view, double now)
         {
             var path = gameMotion.Path;
             if (notedFrame < 0 || !view.Valid || !(path.FrameTime > 0)) return view;
-            double ahead = now + Math.Clamp(path.FrameTime, 0, .25);
+            double ahead = now + notedLatency;
             var (a, b) = (path.At(now), path.At(ahead));
             if (a.Size != b.Size || !float.IsFinite(b.X - a.X) || !float.IsFinite(b.Y - a.Y)) return view;
             return view with { Left = view.Left + (b.X - a.X), Bottom = view.Bottom + (b.Y - a.Y) };
@@ -661,11 +665,22 @@ namespace OniMoono.Engine.Rendering
         [ThreadStatic] static int nativeProjectionDepth;
         public static void NativeProjection(bool enter) => nativeProjectionDepth += enter ? 1 : -1;
 
+        // The world camera, or one at its pose (ONI's overlay, UI and sim overlay cameras are its
+        // children at its position and size): the game picks through each of them.
+        static bool ShowsWorld(Camera camera)
+        {
+            var world = WorldCamera;
+            if (ReferenceEquals(camera, world)) return true;
+            if (world is null || camera is null || !camera.orthographic || !world.orthographic || camera.orthographicSize != world.orthographicSize) return false;
+            Vector3 a = camera.transform.position, b = world.transform.position;
+            return a.x == b.x && a.y == b.y;
+        }
+
         // Only the world camera's cursor queries use the displayed view. UI cameras, off-cursor
         // geometry, and the game's own camera steering keep their native projection.
         public static Vector3 PickPixel(Camera camera, Vector3 pixel)
         {
-            if (nativeProjectionDepth != 0 || !ReferenceEquals(camera, WorldCamera) || FrameRenderer.Current is not null) return pixel;
+            if (nativeProjectionDepth != 0 || !ShowsWorld(camera) || FrameRenderer.Current is not null) return pixel;
             var mouse = Input.mousePosition;
             if (mouse.x != pixel.x || mouse.y != pixel.y) return pixel;
             var viewport = camera.ScreenToViewportPoint(pixel);
@@ -682,7 +697,7 @@ namespace OniMoono.Engine.Rendering
         // pixel; its depth is kept.
         public static Vector3 ShownPixel(Camera camera, Vector3 world, Vector3 screen)
         {
-            if (nativeProjectionDepth != 0 || !ReferenceEquals(camera, WorldCamera) || FrameRenderer.Current is not null) return screen;
+            if (nativeProjectionDepth != 0 || !ShowsWorld(camera) || FrameRenderer.Current is not null) return screen;
             var (version, view, _) = pointer;
             if (!view.Valid || !Current(version)) return screen;
             var shown = camera.ViewportToScreenPoint(new Vector3((world.x - view.Left) / view.Width, (world.y - view.Bottom) / view.Height, 0));

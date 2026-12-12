@@ -175,7 +175,9 @@ namespace UnityEngine
         public Vector3 WorldToViewportPoint(Vector3 position)
         {
             var d = Data;
-            var s = d.WorldToScreen(position);
+            // As WorldToScreenPoint: where the displayed view shows it (KScreen.WorldToScreen's
+            // users, the build cursor's material counter).
+            var s = AsyncCamera.Open ? AsyncCamera.ShownPixel(this, position, d.WorldToScreen(position)) : d.WorldToScreen(position);
             var r = d.PixelRect;
             return new Vector3((s.x - r.x) / r.width, (s.y - r.y) / r.height, s.z);
         }

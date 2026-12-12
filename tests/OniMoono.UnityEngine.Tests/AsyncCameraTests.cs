@@ -407,6 +407,7 @@ namespace OniMoono.Tests
             var previousCamera = AsyncCamera.WorldCamera;
             var camera = new GameObject("world camera").AddComponent<Camera>();
             var other = new GameObject("other camera").AddComponent<Camera>();
+            var sibling = new GameObject("overlay camera").AddComponent<Camera>();
             try
             {
                 AsyncCamera.Supported = true;
@@ -423,6 +424,18 @@ namespace OniMoono.Tests
                 Assert.Equal((true, 55f, 85f), AsyncCamera.WorldPoint(viewport.x, viewport.y));
                 // Other cameras and the game's own camera steering keep the native projection.
                 Assert.Equal(native, AsyncCamera.ShownPixel(other, new Vector3(55, 85, 0), native));
+                // A camera at the world camera's pose (ONI's overlay and UI cameras) shows the
+                // world as it does, and viewport points follow as screen points do.
+                camera.orthographic = sibling.orthographic = true;
+                camera.orthographicSize = sibling.orthographicSize = 8;
+                camera.transform.position = sibling.transform.position = new Vector3(100, 150, -10);
+                Assert.Equal(AsyncCamera.ShownPixel(camera, new Vector3(55, 85, 0), native), AsyncCamera.ShownPixel(sibling, new Vector3(55, 85, 0), native));
+                var onScreen = camera.WorldToScreenPoint(new Vector3(55, 85, 0));
+                var inViewport = camera.WorldToViewportPoint(new Vector3(55, 85, 0));
+                Assert.Equal(camera.ScreenToViewportPoint(onScreen).x, inViewport.x, 5);
+                Assert.Equal(camera.ScreenToViewportPoint(onScreen).y, inViewport.y, 5);
+                sibling.orthographicSize = 9;
+                Assert.Equal(native, AsyncCamera.ShownPixel(sibling, new Vector3(55, 85, 0), native));
                 AsyncCamera.NativeProjection(true);
                 try { Assert.Equal(native, AsyncCamera.ShownPixel(camera, new Vector3(55, 85, 0), native)); }
                 finally { AsyncCamera.NativeProjection(false); }
@@ -436,6 +449,7 @@ namespace OniMoono.Tests
                 AsyncCamera.WorldCamera = previousCamera;
                 UnityEngine.Object.DestroyImmediate(camera.gameObject);
                 UnityEngine.Object.DestroyImmediate(other.gameObject);
+                UnityEngine.Object.DestroyImmediate(sibling.gameObject);
             }
         }
 
