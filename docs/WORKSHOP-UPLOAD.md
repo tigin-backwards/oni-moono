@@ -133,6 +133,58 @@ If `STEAM_CONFIG_VDF` isn't set, the job signs in with `STEAM_PASSWORD`:
 The password must be letters and digits, plus `. _ ~ @ # % ^ * + = : , ! ? -`. Spaces, quotes,
 `;`, `\` and `//` are refused, because steamcmd's login script would split or cut the line there.
 
+## Tags
+
+steamcmd's workshop VDF has no tags field, so uploads leave the item without tags.
+`scripts/workshop-tags.py` sets them through a running Steam client signed in to the item's owner
+(by default the Linux test client in `~/steam-linux-test`). It calls ISteamUGC as the launcher
+does: `StartItemUpdate(457140, ITEM)`, `SetItemTags`, then `SubmitItemUpdate` with no change note.
+Nothing else of the item changes.
+
+```sh
+scripts/workshop-tags.py ITEM tweaks "Base Game" "Spaced Out!" --dry-run   # check and print the plan
+scripts/workshop-tags.py ITEM tweaks "Base Game" "Spaced Out!"             # set, then read back
+scripts/workshop-tags.py --show ITEM
+```
+
+- **Read-back:** after the submit it reads the tags through ISteamUGC (the owner sees private
+  items too) and, for a public item, through the public
+  `ISteamRemoteStorage/GetPublishedFileDetails` (no key). It fails if either differs from the tags
+  set.
+- **App id:** it runs as Klei's uploader, app 636750, so Steam doesn't show the account playing
+  ONI and nothing collides with a game on another computer. 636750 may update an item the game
+  created. `--app 457140` runs as the game, and is refused while Steam on Windows has ONI running.
+- **Valid tags:** the list Klei's uploader (app 636750) hard-codes. Type tags: `language`,
+  `worldgen`, `new features`, `tweaks`. Game tags: `Base Game`, `Spaced Out!`,
+  `The Frosty Planet Pack`, `The Bionic Booster Pack`, `The Prehistoric Planet Pack`,
+  `The Aquatic Planet Pack`. Other tags are refused unless `--allow-unknown`; Steam itself
+  accepts them.
+- **Limits:** each tag at most 255 characters, printable, no comma. Steam doesn't enforce the
+  comma rule in `SetItemTags`: a tag with a comma is dropped after a successful submit, so the
+  tool refuses one.
+- **Test items:** `--create-test-item` creates a private item titled "test item, delete me", and
+  `--delete ITEM` deletes one (it refuses any other item). Both run as 457140: an item the game
+  created can be deleted only as the game (636750 gets Access Denied).
+
+### Tested on a throwaway item (2026-12-12)
+
+On the Linux test client, with a private item created for the test (3855197320) and deleted at
+the end. Moono's item was not touched.
+
+| Step | Result |
+|---|---|
+| Create as 457140 | OK, private, creator and consumer app 457140 |
+| Set `tweaks` and the six game tags as 636750 | OK; read back exactly those seven |
+| `tweaks "a,b"` | refused by the tool; with `--unchecked`, SetItemTags returned true, the submit was OK, Steam stored only `tweaks`, and the read-back failed |
+| `tweaks moono` | refused by the tool; with `--allow-unknown`, stored as set |
+| Change to `worldgen "Base Game"` | OK; read back exactly those two |
+| Public read-back | result 9 throughout, as the item was private |
+| Delete as 636750 | Access Denied |
+| Delete as 457140 | OK; ISteamUGC and the public endpoint both answer 9 (File Not Found) |
+
+The text check's `ban_text_check_result` is in `IPublishedFileService/GetDetails`, which needs a
+Web API key, so it wasn't checked.
+
 ## Steam's rules
 
 - [Steam Subscriber Agreement](https://store.steampowered.com/subscriber_agreement/) §1.C:
