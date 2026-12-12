@@ -1067,7 +1067,7 @@ static int draw(Camera *c)
             r->submitted = ok;
         }
         if (ok) {
-            int moved = !camera_same_pose(next, c->current);
+            int moved = camera_motion_moved(c->current.x, c->current.y, c->current.size, next.x, next.y, next.size, c->frame.height);
             VkPresentTimeGOOGLE when = { ++c->presentId, 0 };
             VkPresentTimesInfoGOOGLE times = { VK_STRUCTURE_TYPE_PRESENT_TIMES_INFO_GOOGLE, NULL, 1, &when };
             c->movedById[c->presentId % 64] = (uint8_t)moved;

@@ -63,6 +63,10 @@ typedef struct {
     long long latePictures, lateAfterHandover;
     long long fillPictures;
     double fillFrame, fillLead, fillWorst, fillReal, fillRealWorst;
+    /* Windows only (async-camera.cpp): DXGI's presentation mode (IDXGISwapChainMedia) of the
+     * latest present at each frame statistics read: composed by DWM, on a hardware overlay
+     * plane, none of them, composition failed. Zero here. */
+    long long modeComposed, modeOverlay, modeNone, modeFailed;
 } CameraStats;
 
 static inline float camera_clampf(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }

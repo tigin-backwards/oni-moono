@@ -271,6 +271,14 @@ static void motion(void)
     CHECK(r.window.snaps == 2 && r.window.snapMax == 1 && r.window.glides == 1 && r.window.glideMax == 600);
     NEAR(r.window.snapMean, .5, 1e-9);
     NEAR(camera_motion_jump(0, 0, 3, 4, 8, 900), 5 * 900 / 16.0, 1e-9);
+    /* Moved: a sixteenth of a pixel or more, by a shift or a zoom (8 world units over 1440 lines:
+     * 90 pixels a unit). */
+    CHECK(!camera_motion_moved(100, 50, 8, 100, 50, 8, 1440));
+    CHECK(!camera_motion_moved(100, 50, 8, 100.0005f, 50, 8, 1440)); /* 0.045 px: the end of a tail */
+    CHECK(camera_motion_moved(100, 50, 8, 100.001f, 50, 8, 1440));   /* 0.09 px */
+    CHECK(!camera_motion_moved(100, 50, 8, 100, 50, 8.0003f, 1440)); /* the edges 0.027 px */
+    CHECK(camera_motion_moved(100, 50, 8, 100, 50, 8.001f, 1440));   /* 0.09 px */
+    CHECK(camera_motion_moved(0, 0, 0, 0, 0, 8, 1440));              /* no pose before: any change */
     CHECK(camera_motion_refreshes(period * .4, period) == 1 && camera_motion_refreshes(period * 2.4, period) == 2);
 }
 

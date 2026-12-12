@@ -254,4 +254,18 @@ static inline double camera_motion_jump(float ax, float ay, float bx, float by, 
     return sqrt(dx * dx + dy * dy) * height / (2.0 * size);
 }
 
+/* A picture moved when it shifts or scales the view by at least this many screen pixels from the
+ * last one. Less is not visible, and the end of an eased tail, where float rounding leaves some
+ * refreshes on the same pose and moves others by a thousandth of a pixel, is not counted as
+ * missed refreshes. */
+#define CAMERA_MOTION_VISIBLE_PIXELS (1.0 / 16)
+
+static inline int camera_motion_moved(float ax, float ay, float asize, float bx, float by, float bsize, int height)
+{
+    if (!(asize > 0) || !(bsize > 0) || height <= 0) return ax != bx || ay != by || asize != bsize;
+    /* A zoom moves the picture's edges by the size's change over the size, times half its height. */
+    double zoom = fabs((double)asize - bsize) / bsize * height / 2.0;
+    return camera_motion_jump(ax, ay, bx, by, bsize, height) >= CAMERA_MOTION_VISIBLE_PIXELS || zoom >= CAMERA_MOTION_VISIBLE_PIXELS;
+}
+
 #endif

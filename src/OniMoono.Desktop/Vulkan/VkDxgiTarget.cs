@@ -512,7 +512,8 @@ namespace OniMoono.Desktop.Vulkan
                 $"{s.BlockedDraws} draws waited, longest {s.BlockedMax * 1000:0.0} ms; " +
                 $"DXGI {s.DxgiPresents} presents over {s.DxgiRefreshes} refreshes, {s.DxgiSkipped} reads skipped, {s.DxgiFailed} failed; " +
                 $"{s.LatePictures} moved pictures a refresh late, {s.LateAfterHandover} of them within 50 ms after a handover; " +
-                $"fill over {s.FillPictures} moved pictures: game frame {s.FillFrame * 100:0.0} %, lead {s.FillLead * 100:0.0} %, worst {s.FillWorst * 100:0.0} %, real pixels {s.FillReal * 100:0.0} % (worst {s.FillRealWorst * 100:0.0} %)");
+                $"fill over {s.FillPictures} moved pictures: game frame {s.FillFrame * 100:0.0} %, lead {s.FillLead * 100:0.0} %, worst {s.FillWorst * 100:0.0} %, real pixels {s.FillReal * 100:0.0} % (worst {s.FillRealWorst * 100:0.0} %); " +
+                $"presented composed {s.ModeComposed}, on an overlay plane {s.ModeOverlay}, neither {s.ModeNone}, composition failed {s.ModeFailed}");
             CameraMotion.Log(motion, seconds);
         }
 

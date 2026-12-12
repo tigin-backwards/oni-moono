@@ -71,6 +71,8 @@ namespace OniMoono.Desktop.Vulkan
             public long FillPictures;
             // FillReal: the share of a moved picture from real pixels, the game frame's or the world cache's.
             public double FillFrame, FillLead, FillWorst, FillReal, FillRealWorst;
+            // Windows: DXGI's presentation mode at the frame statistics reads (IDXGISwapChainMedia).
+            public long ModeComposed, ModeOverlay, ModeNone, ModeFailed;
         }
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stats(IntPtr instance, out Stats stats);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_motion(IntPtr instance, out CameraMotionReport report);

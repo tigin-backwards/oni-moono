@@ -181,6 +181,11 @@ struct Camera
     // (all pictures, moved or not), the reads that could not be attributed (gap or reset), and
     // those that failed (DXGI_ERROR_FRAME_STATISTICS_DISJOINT and the like).
     long long dxgiPresents{}, dxgiRefreshes{}, dxgiSkipped{}, dxgiFailed{};
+    // The presentation mode (DXGI_FRAME_PRESENTATION_MODE) of each new statistics read: whether
+    // the full-screen window flips without DWM's composition (an overlay plane).
+    ComPtr<IDXGISwapChainMedia> media;
+    bool mediaQueried{};
+    long long modes[4]{};
     // Moved pictures that came a refresh or more late (CPU interval over 1.5 periods), and of
     // them those presented within 50 ms after a handover (the game's frame on the GPU).
     long long latePictures{}, lateAfterHandover{};
@@ -463,7 +468,18 @@ struct Camera
     void readFrameStatistics()
     {
         DXGI_FRAME_STATISTICS stats{};
-        if (FAILED(chain->GetFrameStatistics(&stats)))
+        if (!mediaQueried)
+        {
+            mediaQueried = true;
+            chain.As(&media);
+        }
+        DXGI_FRAME_STATISTICS_MEDIA mediaStats{};
+        if (media && SUCCEEDED(media->GetFrameStatisticsMedia(&mediaStats)))
+        {
+            if (mediaStats.PresentCount > statsPresent && unsigned(mediaStats.CompositionMode) < 4) modes[mediaStats.CompositionMode]++;
+            stats = {mediaStats.PresentCount, mediaStats.PresentRefreshCount, mediaStats.SyncRefreshCount, mediaStats.SyncQPCTime, mediaStats.SyncGPUTime};
+        }
+        else if (FAILED(chain->GetFrameStatistics(&stats)))
         {
             dxgiFailed++;
             return;
@@ -1012,7 +1028,7 @@ struct Camera
         if (presented != S_OK) return true;
         queued = true;
         presents++;
-        bool movedPicture = next.x != current.x || next.y != current.y || next.size != current.size;
+        bool movedPicture = camera_motion_moved(current.x, current.y, current.size, next.x, next.y, next.size, frame.height);
         if (movedPicture)
         {
             moved++;
@@ -1223,6 +1239,7 @@ struct Stats
     long long latePictures, lateAfterHandover;
     long long fillPictures;
     double fillFrame, fillLead, fillWorst, fillReal, fillRealWorst;
+    long long modeComposed, modeOverlay, modeNone, modeFailed;
 };
 // Since the last call: pictures presented, those that moved, and the longest wait between
 // game pictures (handovers) with the moved pictures presented while it lasted.
@@ -1234,7 +1251,8 @@ ENTRY void camera_stats(Camera *c, Stats *out)
             c->dxgiPresents, c->dxgiRefreshes, c->dxgiSkipped, c->dxgiFailed, c->latePictures, c->lateAfterHandover,
             c->fillPictures, c->fillPictures ? c->fillFrame / c->fillPictures : 0, c->fillPictures ? c->fillLead / c->fillPictures : 0,
             c->fillPictures ? c->fillWorst : 0, c->fillPictures ? c->fillReal / c->fillPictures : 0,
-            c->fillPictures ? c->fillRealWorst : 0};
+            c->fillPictures ? c->fillRealWorst : 0, c->modes[0], c->modes[1], c->modes[2], c->modes[3]};
+    c->modes[0] = c->modes[1] = c->modes[2] = c->modes[3] = 0;
     c->fillPictures = 0;
     c->fillFrame = c->fillLead = c->fillReal = 0;
     c->fillWorst = c->fillRealWorst = 1;
