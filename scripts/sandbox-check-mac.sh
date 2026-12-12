@@ -37,7 +37,9 @@
 #             presents the game's pictures; screenshots of both in OUT
 #   present   (not in all) the launcher presents the game's pictures (ONI_TEST_SANDBOX_PRESENT,
 #             docs/research/sandbox-overlay.md); a screenshot of the screen in OUT
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|local|local-off|present|launcher|all]
+#   own       a policy folder holding Moono's data folder, shared for writing: written but for
+#             that folder, and the game can't write the policy file (TestSandboxOwnFolders)
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|own|local|local-off|present|launcher|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -302,6 +304,20 @@ if [ "$which" = request ] || [ "$which" = all ]; then
     trial_play old-trial old_trial 300 --frames 900
     expect "old trial: the policy's level" "$log" 'sandbox: standard \(standard in the policy file\)'
     refuse "old trial: no question about it" "$log" "didn't reach the main menu|on trial"
+fi
+
+# A policy folder holding Moono's own data folder (Library, which holds Application
+# Support/oni-moono), shared for writing: still written, but for Moono's folder, whose deny rule
+# comes after every folder's; the game can't write the policy file (TestSandboxOwnFolders).
+own_policy() { mkdir -p "$(policy_dir)"; printf '{ "version": 1, "level": "standard", "folders": [ { "path": "%s", "access": "read-write" } ] }\n' "$home/Library" > "$(policy_dir)/policy.json"; }
+if [ "$which" = own ] || [ "$which" = all ]; then
+    ONI_TEST_SANDBOX_OWN="$out/own/Library/Application Support/oni-moono/sandbox/policy.json|$out/own/Library" trial_play own own_policy 300 --frames 900
+    expect "own: in the sandbox at the policy's level" "$log" 'sandbox: standard \(standard in the policy file\)'
+    expect "own: written but for Moono's folder" "$log" "the policy's .*/own/Library is shared to write but for Moono's folder .*/own/Library/Application Support/oni-moono in it"
+    expect "own: the probe ran" "$log" 'sandbox own: done'
+    expect "own: the policy file not opened for writing" "$log" 'sandbox own: open the policy file for writing: denied'
+    expect "own: no file beside the policy" "$log" 'sandbox own: make a file beside the policy: denied'
+    expect "own: the rest of the folder written" "$log" "sandbox own: make a file in the policy's folder: ALLOWED"
 fi
 
 # Local saves (save_files), cloud saves off in the game's options (SavesDefaultToCloud), through

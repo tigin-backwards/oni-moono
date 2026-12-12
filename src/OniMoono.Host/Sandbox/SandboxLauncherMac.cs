@@ -277,10 +277,18 @@ namespace OniMoono.Host.Sandbox
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder && Directory.Exists(folder) && SandboxMac.RealPath(folder) is var real && !extra.Any(e => e.Item1 == real))
                     extra.Add((real, false, $"--native-override {name}'s folder (read)"));
             var folders = new List<PolicyFolder>();
+            string[] own = [Made(Path.Combine(support, "oni-moono")), playerDir];
             foreach (var f in policy.Folders)
             {
                 if (!Directory.Exists(f.Path)) { lines.Add($"sandbox: the policy's folder {f.Path} doesn't exist; left out"); continue; }
                 var real = SandboxMac.RealPath(f.Path);
+                // Moono's own folders: a folder above one keeps writing but for it (the profile's
+                // deny rules after the folders'); the folder itself or one inside it is read only.
+                if (f.Write && OwnFolders.Overlap(real, own, ignoreCase: true) is { } overlap)
+                {
+                    lines.Add(OwnFolders.Line(real, overlap, carvedOut: overlap.Above));
+                    if (!overlap.Above) { folders.Add(new PolicyFolder(real, false)); continue; }
+                }
                 if (f.Write && MacProfile.FirstProgramIn(real) is { } program)
                 {
                     lines.Add($"sandbox: refused: writing to {real}: it holds a program ({program}), so it is shared to read only");
@@ -295,7 +303,7 @@ namespace OniMoono.Host.Sandbox
             folders.AddRange(SandboxLinks.Grants(links, ignoreCase: true).Select(target => new PolicyFolder(target, true)));
             var prefs = c.PrefsKey;
             var inputs = new MacProfileInputs(home, playerDir, gameDir, data, logs, temp, libraries, cache, userTemp, bundleId, prefs, level, socket,
-                workshop, folders, extra);
+                workshop, folders, extra, own);
             var (profile, parameters) = MacProfile.Make(inputs);
             lines.Add($"sandbox: Seatbelt profile ({profile.Length} characters): player {playerDir}, game {gameDir}, read and write {data}, {logs}, {temp}"
                       + (workshop != null ? $"; Workshop {workshop}" : ""));

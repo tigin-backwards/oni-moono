@@ -31,6 +31,7 @@ namespace OniMoono.TestHooks
                 if (OperatingSystem.IsWindows()) TestSandboxAudit.Load(inSandbox);
             };
             TestHookSeam.RestartArgumentsSet = TestAppRestart.Take;
+            TestHookSeam.SandboxRunHomeLeftOut = () => env("ONI_TEST_SANDBOX_NO_RUN_HOME") == "1";
             TestHookSeam.FirstGameEnvironment = () => TestAppRestart.At >= 0 ? [("ONI_TEST_APP_RESTART", TestAppRestart.Value)] : [];
             TestHookSeam.CrashesInstalled = options =>
             {
@@ -74,6 +75,7 @@ namespace OniMoono.TestHooks
             TestHookSeam.SandboxedGame = log =>
             {
                 var given = SandboxChild.Current?.Given;
+                TestSandboxOwnFolders.Start(log);
                 if (OperatingSystem.IsWindows()) TestSandboxProbe.Start(log);
                 if (OperatingSystem.IsMacOS() && given != null) TestSandboxProbeMac.Start(given.LocalLow, log);
                 if (OperatingSystem.IsLinux() && given != null) TestSandboxProbeLinux.Start(log, given);

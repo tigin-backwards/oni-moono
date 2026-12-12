@@ -129,6 +129,18 @@ namespace OniMoono.Tests
             Assert.EndsWith(")\n", text);
         }
 
+        /// Moono's own folders where they are (a test run's in its run home) stay unwritable under
+        /// a folder the policy shares to write: their deny rules come after every folder's.
+        [Fact]
+        public void MoonosOwnFoldersAreNeverWritten()
+        {
+            var (text, _) = MacProfile.Make(Inputs(folders: [new PolicyFolder("/tmp/run", true)]) with { Own = ["/tmp/run/Library/Application Support/oni-moono", "/opt/moono"] });
+            int folder = text.IndexOf("(allow file-read* file-write* file-map-executable (subpath \"/tmp/run\"))", StringComparison.Ordinal);
+            int own = text.IndexOf("(deny file-write* (subpath \"/tmp/run/Library/Application Support/oni-moono\"))", StringComparison.Ordinal);
+            Assert.True(folder > 0 && own > folder && own > text.IndexOf("; ----- never", StringComparison.Ordinal));
+            Assert.Contains("(deny file-write* (subpath \"/opt/moono\"))", text);
+        }
+
         [Fact]
         public void LaunchServicesStartsNoAppOfTheGamesAndChangesNothing()
         {

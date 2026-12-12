@@ -39,6 +39,9 @@ namespace OniMoono.Host
         public static Action<Action<string>>? SandboxedGame;
         /// The sandbox's launcher, for the game's first start: variables for its environment.
         public static Func<IEnumerable<(string Name, string Value)>>? FirstGameEnvironment;
+        /// The sandbox's launcher in a test run: true leaves the run home's grant out (the
+        /// sandbox checks' case of Moono's own folders, which the run home holds).
+        public static Func<bool>? SandboxRunHomeLeftOut;
         /// The game's quit, once agreed and marked (SingleInstance).
         public static Action? QuitAgreed;
         /// The sandbox's launcher, once a folder the game asked for passed its checks and before

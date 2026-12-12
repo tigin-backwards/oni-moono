@@ -161,7 +161,10 @@ decides):
 - no writing in `~/Library/LaunchAgents`, `LaunchDaemons`, the login items' store
   (`backgroundtaskmanagementagent`), `~/Library/Preferences`, the keychains, `~/.ssh`, the shell's
   start-up files (`.zshrc`, `.zprofile`, `.zshenv`, `.zlogin`, `.bashrc`, `.bash_profile`,
-  `.profile`), Moono's installs (`~/Library/Application Support/oni-moono`) or the player;
+  `.profile`), Moono's installs (`~/Library/Application Support/oni-moono`) or the player, and
+  Moono's folder where a test run's run home puts it: a policy folder holding one (`~/Library`,
+  the home folder) is written but for them, and the log says so; one inside them is shared to
+  read;
 - no reading of the keychains, `~/.ssh` or the policy's folder;
 - no reading of an app bundle but the player's, the game's and the input methods' (see
   [Launch Services](#launch-services));

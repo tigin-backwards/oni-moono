@@ -44,7 +44,8 @@ namespace OniMoono.Host.Sandbox
         Func<string, bool> ReadableByEveryLpac,
         Func<string, string?> HoldsPrograms,
         IReadOnlyList<(string Path, bool Write, string Why)>? Extra = null,
-        IReadOnlyList<Grant>? Preferences = null);
+        IReadOnlyList<Grant>? Preferences = null,
+        IReadOnlyList<string>? Own = null);
 
     /// The sandbox for one start (docs/SANDBOX.md, "How it's built"): an LPAC AppContainer with
     /// the capabilities and job limits below, and the grants to its SID alone, all revoked when
@@ -128,6 +129,14 @@ namespace OniMoono.Host.Sandbox
             }
             foreach (var folder in i.Folders)
             {
+                // Moono's own folders are never written: the policy's folder is shared to read.
+                // (The grants are allow entries alone, so no folder below one can be left out.)
+                if (folder.Write && OwnFolders.Overlap(folder.Path, i.Own ?? [], ignoreCase: true) is { } own)
+                {
+                    plan.Refused.Add($"{folder.Path}: not shared for writing, it {(own.Above ? "holds" : "is in")} Moono's folder {own.Own} (its policy, block log or programs); shared to read");
+                    plan.Grants.Add(new Grant(GrantKind.Folder, folder.Path, ReadExecute, true, "the policy's folder (read; writing refused)"));
+                    continue;
+                }
                 if (folder.Write && i.HoldsPrograms(folder.Path) is { } program)
                 {
                     plan.Refused.Add($"{folder.Path}: not shared for writing, it holds a program ({program}); shared to read");

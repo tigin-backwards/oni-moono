@@ -71,7 +71,9 @@
 # Every case checks the run's grants are revoked at its end, then --sandbox-revoke, and that no
 # grant is left (the folders, keys and ledger read again from here) nor the test profile. Windowed on monitor 2 without the
 # focus; muted; no dialog.
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|cloud|local|local-drive|autolink|inherit|all|baseline|survey]
+#   own      a policy folder holding Moono's data folder, shared for writing: shared to read
+#            only, and the game can't write the policy file (TestSandboxOwnFolders)
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|own|cloud|local|local-drive|autolink|inherit|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -115,7 +117,7 @@ save="$root/tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
 [ -f "$save" ] || { echo "no tests/e2e/fixtures/early-base.sav"; exit 1; }
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY:ONI_TEST_SANDBOX_OBJECTS:ONI_TEST_SANDBOX_FOLDER_PAUSE_MS"
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_SANDBOX_PROBE:ONI_TEST_APP_RESTART:ONI_TEST_SANDBOX_ESCAPE:ONI_TEST_SANDBOX_ESCAPE_DIR:ONI_TEST_SANDBOX_SURVEY:ONI_TEST_SANDBOX_OBJECTS:ONI_TEST_SANDBOX_FOLDER_PAUSE_MS:ONI_TEST_SANDBOX_OWN:ONI_TEST_SANDBOX_NO_RUN_HOME"
 # winps SCRIPT: PowerShell's output and status. A start that fails (WSL's interop now and then on
 # a loaded machine) is tried once more after 2 s; a second failure is told on standard error, with
 # the output, and its status returned. Every script here may run twice.
@@ -371,6 +373,37 @@ if [ "$which" = request ] || [ "$which" = all ]; then
     expect "old trial: the policy's level" "$log" 'sandbox: strict \(strict in the policy file\)'
     refuse "old trial: no question about it" "$log" "didn't reach the main menu|on trial"
     clean request
+fi
+
+# A policy folder holding Moono's own data folder (the policy, the ledger, the block log), shared
+# for writing: shared to read only (the grants are allow entries alone, so no folder below a
+# shared one can be left out), and the game can't write the policy file (TestSandboxOwnFolders).
+# The run home is not shared whole here (ONI_TEST_SANDBOX_NO_RUN_HOME), as it holds that folder.
+if [ "$which" = own ] || [ "$which" = all ]; then
+    home_win="$homes_win\\own"; home="$(wslpath "$homes_win")/own"
+    mkdir -p "$(dirname "$home")"
+    bash "$root/scripts/windows-run-home.sh" "$home" "$save"
+    log="$home/AppData/LocalLow/Klei/Oxygen Not Included/Player.log"
+    policy_file="$home/AppData/Local/oni-moono/sandbox/policy.json"
+    mkdir -p "$(dirname "$policy_file")"
+    python3 -I -c 'import json, sys; open(sys.argv[1], "w").write(json.dumps({"version": 1, "level": "standard", "folders": [{"path": sys.argv[2], "access": "read-write"}]}) + "\n")' "$policy_file" "$home_win\\AppData\\Local"
+    before=$(sha256sum < "$policy_file")
+    set +e
+    ONI_TEST_SANDBOX_NO_RUN_HOME=1 ONI_TEST_SANDBOX_OWN="$home_win\\AppData\\Local\\oni-moono\\sandbox\\policy.json|$home_win\\AppData\\Local" \
+        timeout 600 "$stage/host/OniMoono.exe" --game "$game" --run-home "$home_win" --game-tweak none --splash none --log-paths full \
+        --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 0 -monitor 2 --no-focus --frames 1200 > "$home.own.out" 2>&1
+    status=$?
+    set -e
+    echo "== own: exit $status"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/own-Player.log" 2>/dev/null || true
+    expect "own: in the sandbox at the policy's level" "$log" 'sandbox: standard \(standard in the policy file\)'
+    expect "own: the folder holding Moono's is shared to read only" "$log" "sandbox: refused: .*AppData.Local: not shared for writing, it holds Moono's folder"
+    expect "own: the probe ran" "$log" 'sandbox own: done'
+    expect "own: the policy file not opened for writing" "$log" 'sandbox own: open the policy file for writing: denied'
+    expect "own: no file beside the policy" "$log" 'sandbox own: make a file beside the policy: denied'
+    expect "own: the policy's folder not written" "$log" "sandbox own: make a file in the policy's folder: denied"
+    [ "$(sha256sum < "$policy_file")" = "$before" ] && pass "own: the policy file unchanged" || fail "own: the policy file changed"
+    clean own
 fi
 
 # The escapes a review found (docs/SANDBOX.md, "What the fixes stop"), each tried by the test mod.

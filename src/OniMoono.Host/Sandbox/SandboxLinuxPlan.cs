@@ -12,7 +12,8 @@ namespace OniMoono.Host.Sandbox
     internal sealed record SandboxLinuxInputs(SandboxLevel Level, string PlayerDir, string GameDir, string? Workshop, string GameFolder,
         string GameCache, string GameTemp, string Broker, string Home, Func<string, string?> Env, IReadOnlyList<PolicyFolder> PolicyFolders,
         IReadOnlyList<(string Path, bool Write, string Why)> Extra, Func<string, bool> Exists, Func<string, string?> ProgramIn,
-        IReadOnlyList<string> Resolvers, string? DotnetRoot, IReadOnlyList<string>? Controllers = null, string? SoundFilter = null);
+        IReadOnlyList<string> Resolvers, string? DotnetRoot, IReadOnlyList<string>? Controllers = null, string? SoundFilter = null,
+        IReadOnlyList<string>? Own = null);
 
     /// The Linux sandbox's rules (docs/SANDBOX.md, "Linux"), as lines of "KIND VALUE" for the
     /// native side (sandbox_linux.c), and what the launcher's log says of them. Plain .NET: the
@@ -134,6 +135,13 @@ namespace OniMoono.Host.Sandbox
                     continue;
                 }
                 bool write = folder.Write;
+                // Moono's own folders are never written: Landlock's rules only allow, so no folder
+                // below a shared one can be left out, and the whole folder is shared to read.
+                if (write && OwnFolders.Overlap(folder.Path, i.Own ?? [], ignoreCase: false) is { } own)
+                {
+                    write = false;
+                    p.Log.Add(OwnFolders.Line(folder.Path, own, carvedOut: false));
+                }
                 if (write && i.ProgramIn(folder.Path) is { } program)
                 {
                     write = false;

@@ -179,6 +179,42 @@ namespace OniMoono.Host.Sandbox
             (UseDefaults ? Allowlist.DefaultOpen.Concat(level is SandboxLevel.Standard or SandboxLevel.Relaxed ? Allowlist.ModOpen : []) : []).Concat(OpenHosts);
     }
 
+    /// Moono's own folders (its data folder, with the policy, the block log and the versioned
+    /// installs, and its player's folder) against the policy's folders: whatever the policy
+    /// says, the sandbox never writes them (docs/SANDBOX.md, "The policy file").
+    internal static class OwnFolders
+    {
+        /// Moono's folder a policy folder shares, or null: one inside it (`Above`: the policy's
+        /// folder holds it), or the policy's folder itself or one it is inside.
+        public static (string Own, bool Above)? Overlap(string folder, IEnumerable<string> own, bool ignoreCase)
+        {
+            var f = Trim(folder);
+            foreach (var o in own)
+            {
+                var m = Trim(o);
+                if (Inside(m, f, ignoreCase)) return (o, true);
+                if (Inside(f, m, ignoreCase) || string.Equals(f, m, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return (o, false);
+            }
+            return null;
+        }
+
+        /// What the log says of a policy folder shared for writing that shares Moono's folder.
+        public static string Line(string folder, (string Own, bool Above) overlap, bool carvedOut) =>
+            carvedOut
+                ? $"sandbox: the policy's {folder} is shared to write but for Moono's folder {overlap.Own} in it, which stays read only: a mod could otherwise change Moono's policy, block log or programs"
+                : $"sandbox: the policy's {folder} is shared to read only: it {(overlap.Above ? "holds" : "is in")} Moono's folder {overlap.Own}, which a mod could otherwise change (its policy, block log or programs)";
+
+        static string Trim(string path)
+        {
+            var t = path.TrimEnd('/', '\\');
+            return t.Length > 0 ? t : path[..Math.Min(1, path.Length)];
+        }
+
+        static bool Inside(string path, string folder, bool ignoreCase) =>
+            path.Length > folder.Length && path.StartsWith(folder, ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)
+            && (path[folder.Length] is '/' or '\\' || folder[^1] is '/' or '\\');
+    }
+
     /// Which URLs the sandboxed game may reach through the launcher (SandboxBroker), and open in
     /// the browser. An entry is a host name ("login.kleientertainment.com": https and http on
     /// their usual ports), a wildcard for the subdomains of one ("*.example.com", not the name

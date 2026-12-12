@@ -190,6 +190,10 @@ namespace OniMoono.Host.Sandbox
             return root != null && Directory.Exists(Path.Combine(root, "host")) ? root : null;
         }
 
+        /// A test run whose run home is not shared whole (a test hook: the sandbox checks' case of
+        /// Moono's own folders, which the run home holds).
+        static bool RunHomeLeftOut() => TestHookSeam.SandboxRunHomeLeftOut?.Invoke() == true;
+
         static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, int abi, bool quiet)
         {
             var o = c.Options;
@@ -218,7 +222,7 @@ namespace OniMoono.Host.Sandbox
             var soundPath = Path.Combine(brokerFolder, "sound");
 
             var extra = new List<(string, bool, string)>();
-            if (o.RunHome != null) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home"));
+            if (o.RunHome != null && !RunHomeLeftOut()) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home"));
             // Links in the game's folder out of it (saves moved to another drive): their targets,
             // found again at each start (SandboxLinks; the game can't make a link).
             var links = SandboxLinks.Find(new SandboxLinks.Inputs([gameFolder], IgnoreCase: false, SandboxLinks.RealPath));
@@ -238,7 +242,8 @@ namespace OniMoono.Host.Sandbox
                 : Environment.GetEnvironmentVariable;
             var plan = SandboxLinuxPlan.Make(new SandboxLinuxInputs(level, playerDir, gameDir, workshop, gameFolder, cache, temp, brokerPath, home,
                 planEnv, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
-                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), InputDevices.Controllers(), soundPath));
+                SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), InputDevices.Controllers(), soundPath,
+                Own: [Path.Combine(localData, "oni-moono"), playerDir]));
             // The system's files /etc links elsewhere (pressure-vessel's ld.so.cache, without
             // which the C library finds none of the runtime's libraries; the time zone).
             foreach (var file in new[] { "/etc/ld.so.cache", "/etc/localtime", "/etc/resolv.conf", "/etc/machine-id", "/etc/hosts", "/etc/nsswitch.conf" })

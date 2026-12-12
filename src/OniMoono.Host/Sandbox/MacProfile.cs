@@ -28,7 +28,8 @@ namespace OniMoono.Host.Sandbox
         string BrokerSocket,
         string? WorkshopDir,
         IReadOnlyList<PolicyFolder> Folders,
-        IReadOnlyList<(string Path, bool Write, string Why)>? Extra = null);
+        IReadOnlyList<(string Path, bool Write, string Why)>? Extra = null,
+        IReadOnlyList<string>? Own = null);
 
     /// The game's Seatbelt profile on macOS (docs/SANDBOX.md, "macOS"): a fixed SBPL text
     /// (Template), the same for every start, with its paths as parameters
@@ -352,6 +353,10 @@ namespace OniMoono.Host.Sandbox
                 text.Append($"(allow file-test-existence (subpath {quoted}) (path-ancestors {quoted}))\n");
             }
             text.Append('\n').Append(Never).Append('\n');
+            // Moono's own folders where they are (a test run's in its run home): never written,
+            // whatever folder above them the policy shares (the last rule that matches decides).
+            foreach (var own in i.Own ?? [])
+                text.Append($"(deny file-write* (subpath {Quote(Absolute("own", own))}))\n");
             return (text.ToString(), parameters.ToArray());
         }
 

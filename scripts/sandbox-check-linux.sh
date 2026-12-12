@@ -60,7 +60,9 @@
 #            (a pacat outside) by index, play into another program's recording (a parec outside,
 #            named as its stream's sink: PipeWire's links read), play as a phone (PulseAudio's
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|loadsave|github|request|overlay|revoke|local|first|watcher|oldabi|sound|all|baseline]
+#   own      a policy folder holding Moono's data folder, shared for writing: shared to read
+#            only, and the game can't write the policy file (TestSandboxOwnFolders)
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|loadsave|github|request|overlay|own|revoke|local|first|watcher|oldabi|sound|all|baseline]
 # The game is e2e's, the DLC content's install (out/local-tools/qa.env's QA_U57_GAME), unless
 # ONI_GAME_DIR names one: the fixture is a Spaced Out colony.
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
@@ -601,6 +603,28 @@ if [ "$which" = first ] || [ "$which" = all ]; then
             *) refuse "$c: no file refused" "$log" 'sandbox blocked: (file|folder)' ;;
         esac
     done
+fi
+
+# A policy folder holding Moono's own data folder (the policy, the block log), shared for
+# writing: shared to read only (Landlock can't leave a folder below a shared one out), and the
+# game can't write the policy file (TestSandboxOwnFolders).
+own_policy() {
+    mkdir -p "$home/local/share/oni-moono/sandbox"
+    printf '{ "version": 1, "level": "standard", "folders": [ { "path": "%s", "access": "read-write" } ] }\n' "$home/local" > "$home/local/share/oni-moono/sandbox/policy.json"
+}
+if [ "$which" = own ] || [ "$which" = all ]; then
+    make_home own
+    policy_file="$home/local/share/oni-moono/sandbox/policy.json"
+    own_policy
+    before=$(sha256sum < "$policy_file")
+    level=policy prepared=1 ONI_TEST_SANDBOX_NO_RUN_HOME=1 ONI_TEST_SANDBOX_OWN="$policy_file|$home/local" play own "${ONI_SANDBOX_CHECK_LIMIT:-900}" --frames 1200
+    expect "own: in the sandbox at the policy's level" "$log" 'sandbox: standard \(standard in the policy file\)'
+    expect "own: the folder holding Moono's is shared to read only" "$log" "the policy's $home/local is shared to read only: it holds Moono's folder $home/local/share/oni-moono"
+    expect "own: the probe ran" "$log" 'sandbox own: done'
+    expect "own: the policy file not opened for writing" "$log" 'sandbox own: open the policy file for writing: denied'
+    expect "own: no file beside the policy" "$log" 'sandbox own: make a file beside the policy: denied'
+    expect "own: the policy's folder not written" "$log" "sandbox own: make a file in the policy's folder: denied"
+    [ "$(sha256sum < "$policy_file")" = "$before" ] && pass "own: the policy file unchanged" || fail "own: the policy file changed"
 fi
 
 if [ "$which" = revoke ] || [ "$which" = all ]; then

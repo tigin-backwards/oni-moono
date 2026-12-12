@@ -254,6 +254,10 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
+        /// A test run whose run home is not shared whole (a test hook: the sandbox checks' case of
+        /// Moono's own folders, which the run home holds).
+        static bool RunHomeLeftOut() => TestHookSeam.SandboxRunHomeLeftOut?.Invoke() == true;
+
         static int Owned(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localAppData, List<string> lines, string profileName, bool quiet)
         {
             var o = c.Options;
@@ -291,7 +295,7 @@ namespace OniMoono.Host.Sandbox
             // A test run's own folders: its run home (the audio capture, logs, captures), and the
             // folders of --native-override libraries (the offline Steam double).
             var extra = new List<(string, bool, string)>();
-            if (o.RunHome != null) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home (read, write)"));
+            if (o.RunHome != null && !RunHomeLeftOut()) extra.Add((Path.GetFullPath(o.RunHome), true, "the test run's run home (read, write)"));
             foreach (var (name, path) in o.NativeOverrides)
                 if (Path.GetDirectoryName(Path.GetFullPath(path)) is { } folder && !extra.Any(e => e.Item1 == folder)) extra.Add((folder, false, $"--native-override {name}'s folder (read)"));
             // Junctions and links in the game's folders out of them (saves moved to another drive):
@@ -311,7 +315,8 @@ namespace OniMoono.Host.Sandbox
             var preferences = SandboxPlan.Preferences(exe, SandboxWindows.KeyExists, Directory.Exists(userFonts) ? userFonts : null,
                 Directory.Exists(nvidiaDrs) ? nvidiaDrs : null, nvidiaSection: Directory.Exists(nvidiaDrs));
             var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, session,
-                policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra, preferences));
+                policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra, preferences,
+                Own: [Path.Combine(localAppData, "oni-moono"), playerDir]));
             // exFAT, FAT32: no permissions to grant, and none to keep the game from the rest of
             // the drive.
             if (plan.WithoutPermissions(SandboxWindows.Volume) is { } bare)

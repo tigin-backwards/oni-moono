@@ -160,7 +160,11 @@ session to confirm.
 `~/snap/steam/common/.local/share/...`), the same format as on Windows. A folder in `folders` is a
 full Linux path (`/home/me/Music`); a Windows one is skipped, and the log says so. A folder holding
 a program (an executable file, a script, a `.desktop` entry, a library, a Windows program, in its
-first 20,000 files) is shared to read only, as on Windows.
+first 20,000 files) is shared to read only, as on Windows, and so is one that holds Moono's own
+data folder (`~/.local/share/oni-moono`: the policy, the block log, the game's cache) or its
+player's, is one, or is inside one: Landlock's rules only allow, so a folder below a shared one
+can't be left out. The log says why (`the policy's FOLDER is shared to read only: it holds
+Moono's folder ...`).
 
 The block log is `~/.local/share/oni-moono/sandbox/blocked.jsonl`, as on Windows, with one more
 `KIND`: `socket`, a Unix socket the sandbox doesn't share (the session bus, say). Refusals the

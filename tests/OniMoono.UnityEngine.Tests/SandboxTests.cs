@@ -180,6 +180,39 @@ namespace OniMoono.Tests
             Assert.Contains("x.exe", plan.Refused[0]);
         }
 
+        /// Moono's own folders (its data folder, its player's) are never shared for writing,
+        /// whatever the policy says: a folder holding one, in one or the same is shared to read.
+        [Fact]
+        public void APolicyFolderWithMoonosFoldersIsNotSharedForWriting()
+        {
+            string[] own = [@"C:\Users\p\AppData\Local\oni-moono", @"E:\Moono"];
+            var inputs = Inputs(folders: [new(@"C:\Users\p\AppData\Local", true), new(@"c:\users\p\appdata\local\oni-moono\sandbox", true),
+                new(@"E:\", true), new(@"D:\Music", true), new(@"C:\Users\p\AppData\Local\oni-moono-other", true)]);
+            var plan = SandboxPlan.Make(inputs with { Own = own });
+            foreach (var path in new[] { @"C:\Users\p\AppData\Local", @"c:\users\p\appdata\local\oni-moono\sandbox", @"E:\" })
+                Assert.Contains(plan.Grants, g => g.Target == path && g.Access == SandboxPlan.ReadExecute);
+            Assert.Contains(plan.Grants, g => g.Target == @"D:\Music" && g.Access == SandboxPlan.Modify);
+            Assert.Contains(plan.Grants, g => g.Target == @"C:\Users\p\AppData\Local\oni-moono-other" && g.Access == SandboxPlan.Modify);
+            Assert.Equal(3, plan.Refused.Count);
+            Assert.All(plan.Refused, r => Assert.Contains("Moono's folder", r));
+            // To read, any of them.
+            Assert.Empty(SandboxPlan.Make(Inputs(folders: [new(@"C:\Users\p\AppData\Local", false)]) with { Own = own }).Refused);
+        }
+
+        [Theory]
+        [InlineData("/h", "/h/.local/share/oni-moono", true)]
+        [InlineData("/", "/h/.local/share/oni-moono", true)]
+        [InlineData("/h/.local/share/oni-moono", "/h/.local/share/oni-moono", false)]
+        [InlineData("/h/.local/share/oni-moono/sandbox/", "/h/.local/share/oni-moono", false)]
+        [InlineData("/h/.local/share/oni-moono-x", null, false)]
+        [InlineData("/h/Music", null, false)]
+        public void MoonosFolderOverlapsAPolicyFolder(string folder, string own, bool above)
+        {
+            var overlap = OwnFolders.Overlap(folder, ["/h/.local/share/oni-moono", "/p/player"], ignoreCase: false);
+            Assert.Equal(own, overlap?.Own);
+            if (own != null) Assert.Equal(above, overlap!.Value.Above);
+        }
+
         [Fact]
         public void ProgramFilesAreFound()
         {
@@ -1617,11 +1650,27 @@ namespace OniMoono.Tests
         }
 
         static SandboxLinuxInputs LinuxInputs(SandboxLevel level, Dictionary<string, string> env = null, IReadOnlyList<PolicyFolder> folders = null,
-            Func<string, string> programs = null, IReadOnlyList<string> resolvers = null) =>
+            Func<string, string> programs = null, IReadOnlyList<string> resolvers = null, IReadOnlyList<string> own = null) =>
             new(level, "/p/player", "/s/common/OxygenNotIncluded", "/s/workshop/content/457140", "/h/.config/unity3d/Klei/Oxygen Not Included",
                 "/h/.local/share/oni-moono/sandbox-game/cache", "/h/.local/share/oni-moono/sandbox-game/tmp", "/run/user/1000/oni-moono-sandbox-x/broker", "/h",
                 name => env != null && env.TryGetValue(name, out var v) ? v : null, folders ?? [], [], path => !path.Contains("missing", StringComparison.Ordinal),
-                programs ?? (_ => null), resolvers ?? [], null, SoundFilter: "/run/user/1000/oni-moono-sandbox-x/sound");
+                programs ?? (_ => null), resolvers ?? [], null, SoundFilter: "/run/user/1000/oni-moono-sandbox-x/sound", Own: own);
+
+        /// Landlock only allows: a policy folder holding Moono's folder (or in it) is shared to
+        /// read whole, with a line in the log.
+        [Fact]
+        public void TheLinuxPlanSharesAFolderHoldingMoonosToReadOnly()
+        {
+            var plan = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, folders: [new("/h", true), new("/m/music", true), new("/p/player/x", true)],
+                own: ["/h/.local/share/oni-moono", "/p/player"]));
+            Assert.Contains("ro /h", plan.Rules);
+            Assert.DoesNotContain("rw /h", plan.Rules);
+            Assert.Contains("ro /p/player/x", plan.Rules);
+            Assert.Contains("rw /m/music", plan.Rules);
+            Assert.DoesNotContain("/h", plan.Writable);
+            Assert.Contains(plan.Log, l => l.Contains("/h is shared to read only: it holds Moono's folder /h/.local/share/oni-moono", StringComparison.Ordinal));
+            Assert.Contains(plan.Log, l => l.Contains("/p/player/x is shared to read only: it is in Moono's folder /p/player", StringComparison.Ordinal));
+        }
 
         [Fact]
         public void TheLinuxPlanReadsTheGameAndWritesItsFolderOnly()
