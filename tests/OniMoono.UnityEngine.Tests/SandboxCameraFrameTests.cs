@@ -17,7 +17,7 @@ namespace OniMoono.Tests
 
         static NativeAsyncCamera.Frame Good() => new()
         {
-            Generation = 3, Width = Width, Height = Height, Hz = 60, X = 100, Y = 200, Size = 12,
+            Generation = 3, Width = Width, Height = Height, RenderHeight = Height, Hz = 60, X = 100, Y = 200, Size = 12,
             MapLeft = 0, MapBottom = 0, MapWidth = 256, MapHeight = 384, HasPointer = 1,
             PointerLeft = 10, PointerTop = 20, PointerRight = 42, PointerBottom = 52, HasSky = 1, CleanHeight = Height,
             Path = new CameraTrajectory(5, 1.5, new(100, 200, 12), new(140, 200, 12), 1f / 30, 1f / 30, 2, 1, 0, 0, 0, 0, 0, 0, .1f, .5f,
@@ -32,6 +32,11 @@ namespace OniMoono.Tests
         [Fact]
         public void HeldKeysTrajectoryHasNoEnd() =>
             Assert.Null(Problem(Good() with { CameraKeys = 3, InputSequence = 65535, Path = Good().Path with { DriveX = 1, Duration = double.PositiveInfinity } }));
+
+        [Fact]
+        public void AStretchedPictureIsTaken() =>
+            // A 1600x900 render target stretched to the 1280x720 picture (DXGI's scaling).
+            Assert.Null(Problem(Good() with { RenderHeight = 900, MouseX = 1279.2f, MouseY = 0 }));
 
         [Fact]
         public void LinuxTakesTheFrameSizeWithinTheTexture()
@@ -55,6 +60,8 @@ namespace OniMoono.Tests
             { "NaN lead", f => WithLead() with { LeadX = float.NaN } },
             { "empty lead", f => WithLead() with { LeadSize = 0 } },
             { "another size", f => f with { Width = Width + 1 } },
+            { "no render height", f => f with { RenderHeight = 0 } },
+            { "render height past the limit", f => f with { RenderHeight = 16385 } },
             { "past the texture", f => f with { CleanHeight = Height + 1 } },
             { "negative history", f => f with { CleanHeight = -1 } },
             { "refresh rate", f => f with { Hz = 0 } },

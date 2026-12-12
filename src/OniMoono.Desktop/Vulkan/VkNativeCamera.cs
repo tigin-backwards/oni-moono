@@ -171,7 +171,8 @@ namespace OniMoono.Desktop.Vulkan
         VkImage image;
         VkDeviceMemory memory;
         int serial, capacityWidth, capacityHeight;
-        AsyncCamera.Overview background;
+        // Weak: a colony unloaded meanwhile (AsyncCamera.ReleaseBackground) is not kept alive here.
+        WeakReference<AsyncCamera.Overview> background;
         byte[] warningPixels;
         long reported;
 
@@ -294,8 +295,10 @@ namespace OniMoono.Desktop.Vulkan
             fixed (NativeAsyncCamera.Frame* f = &frame) return api.HandOver(handle, f) != 0;
         }
 
-        /// The colony's photograph and the border's artwork (VkDxgiTarget.SetBackground's).
-        public void SetBackground(AsyncCamera.Overview next)
+        /// The colony's photograph and the border's artwork (VkDxgiTarget.SetBackground's). The
+        /// photograph lives on the display thread's own device, which a menu (EndNative) ends
+        /// with the thread: the next one uploads it again from AsyncCamera's copy.
+        public void SetBackground(WeakReference<AsyncCamera.Overview> next)
         {
             var pattern = AsyncCamera.WarningPattern;
             bool terrainChanged = !ReferenceEquals(next, background);
@@ -306,10 +309,12 @@ namespace OniMoono.Desktop.Vulkan
                 warningPixels = pattern.Pixels;
             }
             if (!terrainChanged) return;
-            if (next?.Pixels != null)
+            AsyncCamera.Overview photo = null;
+            next?.TryGetTarget(out photo);
+            if (photo?.Pixels != null)
             {
-                if (remote) Gl.RemotePresent.Presenter.CameraImage(1, next.Pixels, next.Width, next.Height);
-                else fixed (byte* p = next.Pixels) api.Background(handle, p, next.Width, next.Height);
+                if (remote) Gl.RemotePresent.Presenter.CameraImage(1, photo.Pixels, photo.Width, photo.Height);
+                else fixed (byte* p = photo.Pixels) api.Background(handle, p, photo.Width, photo.Height);
             }
             background = next;
         }

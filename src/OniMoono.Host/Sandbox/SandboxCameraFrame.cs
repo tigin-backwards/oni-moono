@@ -14,6 +14,8 @@ namespace OniMoono.Host.Sandbox
         {
             if (width > 0 && (f.Width != width || f.Height != height)) return "another size than the window's";
             if (f.Width < 1 || f.Height < 1) return "an empty picture";
+            // The game's render target, which the picture can stretch (the pointer counts its rows).
+            if (f.RenderHeight is < 1 or > 16384) return "a render height out of range";
             if (2L * f.Width > textureWidth || 3L * f.Height + f.CleanHeight > textureHeight || f.CleanHeight < 0 || f.CleanHeight > f.Height) return "larger than the texture";
             if (f.Hz is < 1 or > 1000 || f.DragButton is not (0 or 1 or 2 or 4) || f.HasPointer is not (0 or 1) || f.HasSky is < 0 or > 3 ||
                 f.KeysWithoutFocus > 1 || f.CameraKeys > 3 || f.NewLead is not (0 or 1) || f.Cache is not (0 or 1)) return "a value out of range";

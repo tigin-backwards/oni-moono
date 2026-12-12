@@ -30,7 +30,15 @@ typedef struct {
     unsigned char cameraKeys;       /* CAMERA_KEYS_*: what held pan keys and the wheel do now (the sandbox's launcher) */
     unsigned short inputSequence;   /* key and wheel events the game took before this frame, mod 65536 */
     CameraTrajectory path;
+    int renderHeight;               /* the game's render target's rows (the pointer counts them); height is the picture's */
 } CameraFrame;
+
+/* ONI's world projection is the game camera's (the trajectory's aspect): the picture can be
+ * stretched to another aspect ratio (async-camera.cpp's Frame::aspect). */
+static inline float camera_frame_aspect(const CameraFrame *f)
+{
+    return f->path.aspect > 0 ? f->path.aspect : (float)f->width / f->height;
+}
 
 /* CameraFrame.cameraKeys: held pan keys move the camera; the wheel zooms it (the pointer is
  * over the map, no panel takes the wheel). */
@@ -128,11 +136,12 @@ typedef float CameraConstants[48];
 static inline void camera_display_constants(const CameraFrame *f, CameraPose next, int dx, int dy,
     const CameraPose photos[3], int colony, int sky, int warning, CameraConstants cb)
 {
-    float aspect = (float)f->width / f->height;
-    float scale = next.size / f->camera.size, pixels = f->height / (2 * f->camera.size);
+    float aspect = camera_frame_aspect(f);
+    float scale = next.size / f->camera.size;
+    float pixelsX = f->width / (2 * f->camera.size * aspect), pixelsY = f->height / (2 * f->camera.size);
     for (int i = 0; i < 48; i++) cb[i] = 0;
-    cb[0] = (next.x - f->camera.x) * pixels + (1 - scale) * f->width * .5f;
-    cb[1] = -(next.y - f->camera.y) * pixels + (1 - scale) * f->height * .5f;
+    cb[0] = (next.x - f->camera.x) * pixelsX + (1 - scale) * f->width * .5f;
+    cb[1] = -(next.y - f->camera.y) * pixelsY + (1 - scale) * f->height * .5f;
     cb[2] = scale;
     cb[3] = scale;
     cb[4] = (float)f->width;
@@ -141,9 +150,9 @@ static inline void camera_display_constants(const CameraFrame *f, CameraPose nex
     cb[9] = (float)f->height;
     cb[10] = warning && f->hasSky == 1 ? f->borderStrength : 0;
     cb[11] = f->hasSky && next.x == f->camera.x && next.y == f->camera.y && next.size == f->camera.size;
-    cb[12] = (f->borderLeft - next.x + next.size * aspect) * f->height / (2 * next.size);
+    cb[12] = (f->borderLeft - next.x + next.size * aspect) * f->width / (2 * next.size * aspect);
     cb[13] = (next.y + next.size - f->borderTop) * f->height / (2 * next.size);
-    cb[14] = (f->borderRight - next.x + next.size * aspect) * f->height / (2 * next.size);
+    cb[14] = (f->borderRight - next.x + next.size * aspect) * f->width / (2 * next.size * aspect);
     cb[15] = (next.y + next.size - f->borderBottom) * f->height / (2 * next.size);
     cb[16] = (float)dx;
     cb[17] = (float)dy;
@@ -151,7 +160,7 @@ static inline void camera_display_constants(const CameraFrame *f, CameraPose nex
     cb[19] = (float)((colony ? 1 : 0) | (sky * 2));
     cb[20] = (next.x - next.size * aspect - f->mapLeft) / f->mapWidth;
     cb[21] = (next.y + next.size - f->mapBottom) / f->mapHeight;
-    cb[22] = 2 * next.size / (f->height * f->mapWidth);
+    cb[22] = 2 * next.size * aspect / (f->width * f->mapWidth);
     cb[23] = -2 * next.size / (f->height * f->mapHeight);
     float *uv[3] = { cb + 24, cb + 28, cb + 36 };
     for (int i = 0; i < 3; ++i) {
@@ -171,7 +180,7 @@ static inline void camera_display_constants(const CameraFrame *f, CameraPose nex
 /* What the display shows for a pose (camera_read). */
 static inline CameraView camera_shown(const CameraFrame *f, CameraPose next)
 {
-    float aspect = (float)f->width / f->height;
+    float aspect = camera_frame_aspect(f);
     CameraView v = { f->generation, next.x - next.size * aspect, next.y - next.size, 2 * next.size * aspect, 2 * next.size,
         f->camera.x - f->camera.size * aspect, f->camera.y - f->camera.size, 2 * f->camera.size * aspect, 2 * f->camera.size };
     return v;

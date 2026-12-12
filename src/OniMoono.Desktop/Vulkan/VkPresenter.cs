@@ -36,7 +36,7 @@ namespace OniMoono.Desktop.Vulkan
         public bool HasPointer;
         public UnityEngine.Rect PointerArea;
         public UnityEngine.Vector3 Mouse;
-        public AsyncCamera.Overview Background;
+        public WeakReference<AsyncCamera.Overview> Background;
         public AsyncCamera.Scene MapScene;
         public AsyncCamera.Grip MapGrip;
         public int MapGeneration, MapFrame = -1;
@@ -466,7 +466,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             b.HasPointer = false;
             b.Mouse = mouse;
-            b.Background = background;
+            b.Background = background?.UploadReference;
             WritingMapHud = true;
             b.MapGeneration = generation;
             b.MapFrame = frame;
@@ -795,7 +795,7 @@ namespace OniMoono.Desktop.Vulkan
                 long now = GlTimings.Now;
                 long frequency = System.Diagnostics.Stopwatch.Frequency;
                 mapView = mapMotion.Sample(b.MapGeneration, b.MapFrame, b.MapScene, now / (double)frequency)
-                    .View((float)width / Math.Max(1, height));
+                    .View(b.MapScene.Aspect);
                 drawingMap = true;
                 long period = frequency / AsyncCamera.RefreshHz;
                 if (nextMapPicture <= now) nextMapPicture = now + period - (now - nextMapPicture) % period;
@@ -1203,7 +1203,9 @@ namespace OniMoono.Desktop.Vulkan
                 CameraKeys = (byte)scene.CameraKeys, InputSequence = (ushort)scene.InputSequence,
                 HasSky = !b.HasSky ? 0 : b.SkyHasMaterial ? 3 : scene.Overlay != 0 ? 2 : 1,
                 Generation = b.MapGeneration, Overlay = scene.Overlay, Width = width, Height = height,
-                HasPointer = b.HasPointer ? 1 : 0, MouseX = b.Mouse.x, MouseY = height - 1 - b.Mouse.y,
+                // The pointer in the game's render target, scaled to the picture (DXGI can stretch one to the other).
+                HasPointer = b.HasPointer ? 1 : 0, RenderHeight = b.Height,
+                MouseX = b.Mouse.x * ((float)width / b.Width), MouseY = (b.Height - 1 - b.Mouse.y) * ((float)height / b.Height),
                 X = scene.Camera.X, Y = scene.Camera.Y, Size = scene.Camera.Size, DragButton = grip.Button,
                 Path = mapMotion.Path, AnchorX = grip.X, AnchorY = grip.Y, Hz = AsyncCamera.RefreshHz,
                 ReleaseSequence = scene.ReleaseSequence, WorldAnnotations = b.WorldAnnotations ? 1 : 0, HistoryReady = b.HistoryReady ? 1 : 0,
@@ -1273,12 +1275,13 @@ namespace OniMoono.Desktop.Vulkan
                 snapshot.NewGuard = 1;
             }
             int leadRow = NativeAsyncCamera.LeadRow(height, b is { HasCleanWorld: true, HasSky: true });
-            if (b.Lead.Frame != 0 && AsyncCamera.LeadScale > 1 && leadRow + height <= 16384 &&
-                b.LeadDark?.Width == width && b.LeadDark.Height == height && b.LeadLight?.Width == width)
+            if (b.Lead.Frame != 0 && AsyncCamera.LeadScale > 1 && leadRow + height <= 16384 && b.LeadDark != null &&
+                b.LeadLight?.Width == b.LeadDark.Width && b.LeadLight.Height == b.LeadDark.Height)
             {
-                // The render textures' row zero is the bottom of the picture.
-                region.SrcOffsets[0] = new VkOffset3D(0, height, 0);
-                region.SrcOffsets[1] = new VkOffset3D(width, 0, 1);
+                // The render textures' row zero is the bottom of the picture; scaled to the
+                // picture's size as the frame is.
+                region.SrcOffsets[0] = new VkOffset3D(0, b.LeadDark.Height, 0);
+                region.SrcOffsets[1] = new VkOffset3D(b.LeadDark.Width, 0, 1);
                 for (int i = 0; i < 2; i++)
                 {
                     var image = i == 0 ? b.LeadDark : b.LeadLight;

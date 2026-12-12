@@ -37,7 +37,21 @@ namespace OniMoono.Engine.Rendering
         public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
             WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
         public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
-        public sealed record Overview(byte[] Pixels, int Width, int Height, float SkyBottom);
+        public sealed class Overview
+        {
+            public byte[] Pixels { get; }
+            public int Width { get; }
+            public int Height { get; }
+            public float SkyBottom { get; }
+            // Queued or idle presenter buffers must not keep an unloaded colony alive.
+            public WeakReference<Overview> UploadReference { get; }
+
+            public Overview(byte[] pixels, int width, int height, float skyBottom)
+            {
+                (Pixels, Width, Height, SkyBottom) = (pixels, width, height, skyBottom);
+                UploadReference = new(this);
+            }
+        }
         public static Func<RenderTexture, float, bool> DrawSky;
         /// DrawSky with the cameras centered on (x, y) (the lead).
         public static Func<RenderTexture, float, float, float, bool> DrawLead;
@@ -158,20 +172,38 @@ namespace OniMoono.Engine.Rendering
 
         static readonly int fogScale = Shader.PropertyToID("_FogOfWarScale");
 
+        static void ReleaseSkyLayers()
+        {
+            if (SkyLayer) UnityEngine.Object.Destroy(SkyLayer);
+            if (WhiteLayer) UnityEngine.Object.Destroy(WhiteLayer);
+            if (GuardDark) UnityEngine.Object.Destroy(GuardDark);
+            if (GuardLight) UnityEngine.Object.Destroy(GuardLight);
+            if (GuardSky) UnityEngine.Object.Destroy(GuardSky);
+            SkyLayer = WhiteLayer = GuardDark = GuardLight = GuardSky = null;
+            SkyFrame = -1;
+            Guard = default;
+        }
+
+        /// The sky's and the lead's layers, when the colony goes (or its frames stop needing them).
+        static void ReleaseLayers()
+        {
+            ReleaseSkyLayers();
+            if (LeadDark) UnityEngine.Object.Destroy(LeadDark);
+            if (LeadLight) UnityEngine.Object.Destroy(LeadLight);
+            LeadDark = LeadLight = null;
+            Lead = default;
+        }
+
         public static void PrepareSky()
         {
             SkyFrame = -1;
             if (!Open || NativeView == null || DrawSky == null)
             {
-                if (SkyLayer) { UnityEngine.Object.Destroy(SkyLayer); SkyLayer = null; }
-                if (WhiteLayer) { UnityEngine.Object.Destroy(WhiteLayer); WhiteLayer = null; }
-                if (GuardDark) { UnityEngine.Object.Destroy(GuardDark); GuardDark = null; }
-                if (GuardLight) { UnityEngine.Object.Destroy(GuardLight); GuardLight = null; }
-                if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
-                if (LeadDark) { UnityEngine.Object.Destroy(LeadDark); LeadDark = null; }
-                if (LeadLight) { UnityEngine.Object.Destroy(LeadLight); LeadLight = null; }
                 Guard = default;
                 Lead = default;
+                // The layers are scratch targets. A menu over the colony invalidates what they
+                // hold, but the next world frame fills them again: they go with the colony.
+                if (!Supported || DrawSky == null || Background == null) ReleaseLayers();
                 return;
             }
             int width = Screen.width, height = Screen.height;
@@ -181,12 +213,7 @@ namespace OniMoono.Engine.Rendering
             if (!SkyVisible(scene)) return;
             if (!SkyLayer || SkyLayer.width != width || SkyLayer.height != height)
             {
-                if (SkyLayer) UnityEngine.Object.Destroy(SkyLayer);
-                if (WhiteLayer) UnityEngine.Object.Destroy(WhiteLayer);
-                if (GuardDark) UnityEngine.Object.Destroy(GuardDark);
-                if (GuardLight) UnityEngine.Object.Destroy(GuardLight);
-                if (GuardSky) { UnityEngine.Object.Destroy(GuardSky); GuardSky = null; }
-                Guard = default;
+                ReleaseSkyLayers();
                 GuardDark = ColorReference(Math.Max(1, width / 2), Math.Max(1, height / 2));
                 GuardLight = ColorReference(GuardDark.width, GuardDark.height);
                 SkyLayer = ColorReference(width, height);
@@ -336,17 +363,28 @@ namespace OniMoono.Engine.Rendering
             }
             return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
         }
-        public static Overview Background;
-        static (int Session, int World, Area Bounds, float Aspect)? backgroundKey;
-        static (int Session, int World, Area Bounds, float Aspect)? pendingBackground;
+        static volatile Overview Background;
+        public static WeakReference<Overview> ActiveBackgroundReference => Background?.UploadReference;
+        // The photograph covers the world's bounds at its own aspect ratio.
+        static (int Session, int World, Area Bounds) BackgroundKey(Scene s) => (s.Session, s.World, s.Bounds);
+        static (int Session, int World, Area Bounds)? backgroundKey, pendingBackground;
         static int captureAttempts;
         public static bool NeedsBackground => Open && NativeView != null && !OverlayActive &&
-            backgroundKey != (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+            backgroundKey != BackgroundKey(scene);
+
+        // A temporary loss of the world view (cluster map, timelapse) is not a scene unload.
+        internal static void ReleaseBackground()
+        {
+            ReleaseLayers();
+            Background = null;
+            backgroundKey = pendingBackground = null;
+            captureAttempts = 0;
+        }
 
         public static void PrepareBackground()
         {
             if (!NeedsBackground || CaptureOverview == null) return;
-            var key = (scene.Session, scene.World, scene.Bounds, scene.Aspect);
+            var key = BackgroundKey(scene);
             if (pendingBackground != key) { pendingBackground = key; captureAttempts = 0; }
             captureAttempts++;
             Background = null;
@@ -376,7 +414,7 @@ namespace OniMoono.Engine.Rendering
         }
 
         public static Overview CurrentBackground(Scene s) =>
-            backgroundKey == (s.Session, s.World, s.Bounds, s.Aspect) ? Background : null;
+            backgroundKey == BackgroundKey(s) ? Background : null;
 
         public static bool Requested;
         /// The running renderer's presenter can show the async camera, asked for or not (the

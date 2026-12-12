@@ -942,6 +942,7 @@ namespace OniMoono.Host.Sandbox
             if (!chain.Resize(w, h)) return chain.Failure;
             camera = OniMoono.Desktop.Vulkan.NativeAsyncCamera.StartIn(window.Hwnd, chain.Device, chain.SwapChain, chain.LatencyWaitable, log);
             if (camera == IntPtr.Zero) return "the display thread could not start";
+            if (terrain != IntPtr.Zero) OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_bind_background(camera, terrain);
             (cameraWidth, cameraHeight) = (w, h);
             log($"sandbox: the smooth camera's display thread shows the map ({w}x{h})");
             return null;
@@ -979,6 +980,16 @@ namespace OniMoono.Host.Sandbox
 
         void CameraImage(int kind, byte[]? pixels, int w, int h)
         {
+            if (OperatingSystem.IsWindows() && kind == 1)
+            {
+                // The display thread borrows the photograph; it stays here through the thread's
+                // restarts (menus, resizes) until the game sends another, or none (the colony went).
+                ReleaseTerrain();
+                if (camera == IntPtr.Zero) return;
+                if (pixels != null) fixed (byte* p = pixels) terrain = OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_create_background(camera, p, w, h);
+                OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_bind_background(camera, terrain);
+                return;
+            }
             if (camera == IntPtr.Zero) return;
             if (OperatingSystem.IsLinux())
             {
@@ -986,11 +997,17 @@ namespace OniMoono.Host.Sandbox
                 return;
             }
             if (!OperatingSystem.IsWindows()) return;
-            fixed (byte* p = pixels)
-            {
-                if (kind == 0) OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_warning(camera, p, w, h);
-                else OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_background(camera, p, w, h);
-            }
+            fixed (byte* p = pixels) OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_warning(camera, p, w, h);
+        }
+
+        // Windows: the world's photograph on the launcher's device (camera_create_background).
+        IntPtr terrain;
+
+        void ReleaseTerrain()
+        {
+            if (!OperatingSystem.IsWindows() || terrain == IntPtr.Zero) return;
+            OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_release_background(terrain);
+            terrain = IntPtr.Zero;
         }
 
         void CameraStats(byte[] answer)
@@ -1126,6 +1143,7 @@ namespace OniMoono.Host.Sandbox
             disposed = true;
             events.CompleteAdding();
             StopCamera();
+            ReleaseTerrain();
             if (OperatingSystem.IsWindows())
             {
                 Dxgi.Release(ref keyedMutex);

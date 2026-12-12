@@ -25,6 +25,10 @@ by the clock: ONI pans at most ten 60 Hz steps a frame, and the smooth camera ad
 longer frame in the game, so the rule adds it in each step too. The rule is
 `CameraTrajectory` in `AsyncCamera.cs` and `async_camera_law.h` for the display threads.
 
+When the picture is shown at another aspect ratio than the game rendered it (DXGI stretching
+it to the output), the view keeps the game camera's projection and the pointer is scaled to the
+picture.
+
 The HUD (the overlay canvases) is drawn into a separate layer each game frame and put over the
 moved world unmoved. On Windows the hover card is a third layer that follows the pointer.
 
@@ -43,7 +47,9 @@ this order:
    when there is none, a map built from the views the game drew. Each map takes 16 MB of GPU
    memory, made on first use; up to two are kept for the current world, so going back to a
    recent overlay shows its colors at once. Overlay colors are prepared a little beyond the
-   screen during a pan.
+   screen during a pan. The photograph is taken once per world and kept through window resizes
+   and menus; on Windows the display thread's GPU copy is kept too (in the sandbox, the
+   launcher's). Loading another colony or the main menu releases both.
 
 Where the game frame or the cache meets the fill of 2 and 3, the two blend over 45 pixels at
 1080 lines (scaled with the window's height), so the fill's lower resolution shows no hard edge.
@@ -103,7 +109,9 @@ pose it drew, the trajectory, the pointer, the sizes) over the presenter's conne
 checks each frame before the thread takes it: sizes within the window and the texture, rectangles
 inside the picture, every number finite, the trajectory's frame time and length bounded
 (`SandboxCameraFrame.Problem`); a frame out of range ends the connection. The
-border pattern and the world's photograph come as RGBA images of at most 256 MB. The thread
+border pattern and the world's photograph come as RGBA images of at most 256 MB. On Windows the
+launcher keeps the photograph through its display thread's restarts (menus, resizes) until the
+game sends another, or none when the colony goes. The thread
 never calls into .NET, so neither process's collections stop it.
 
 The launcher sends the game the view the thread shows just before each pointer button, so a

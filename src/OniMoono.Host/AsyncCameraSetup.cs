@@ -87,6 +87,7 @@ namespace OniMoono.Host
                     block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan,
                 (Func<int, (double, double)>)OniMoono.Desktop.Gl.RemotePresent.KeyTimes,
                 (Func<double>)OniMoono.Desktop.Gl.RemotePresent.CameraTime]);
+            OniMoono.Engine.SceneLoader.LoadStarting += _ => AsyncCamera.ReleaseBackground();
         }
 
         static bool keysWithoutFocus;

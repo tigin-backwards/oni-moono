@@ -211,7 +211,8 @@ namespace OniMoono.Host.Sandbox
                 bool keys = (f.CameraKeys & 1) != 0, wheel = (f.CameraKeys & 2) != 0 && zoomFactor >= 1;
                 panning = keys && (right != left || up != downKey);
                 if (events.Count == 0 || !(p.FrameTime > 0) || f.DragButton != 0 || f.Height < 1) return p;
-                float target = p.To.Size, aspect = (float)f.Width / f.Height;
+                // The game camera's aspect: the picture can be stretched to another (NativeAsyncCamera.Frame.RenderHeight).
+                float target = p.To.Size, aspect = p.Aspect > 0 ? p.Aspect : (float)f.Width / f.Height;
                 int notch = 0, turns = 0;
                 foreach (var e in events)
                 {

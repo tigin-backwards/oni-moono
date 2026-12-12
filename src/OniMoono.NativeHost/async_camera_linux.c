@@ -493,7 +493,7 @@ static int refresh_background(Camera *c, Recording *r, const CameraFrame *f, con
 {
     Image *cache = atlas(c, f);
     float backgroundW = (float)cache->width, backgroundH = (float)cache->height;
-    float height = 2 * f->camera.size, width = height * f->width / f->height;
+    float height = 2 * f->camera.size, width = height * camera_frame_aspect(f);
     float x = (f->camera.x - width * .5f - f->mapLeft) * backgroundW / f->mapWidth;
     float y = (f->camera.y - height * .5f - f->mapBottom) * backgroundH / f->mapHeight;
     float w = width * backgroundW / f->mapWidth, h = height * backgroundH / f->mapHeight;
@@ -785,7 +785,7 @@ static int publish(Camera *c, const CameraFrame *next)
     if (!resolve_foreground(c, r, next, NULL) || !prepare_clean_history(c, r, next)) return 0;
     /* The cache takes the lead drawn with this frame, then the frame itself over it. */
     if (prepare_cache(c, cb, next, contentChanged || c->first || c->frame.hasSky != next->hasSky)) {
-        float frameAspect = (float)next->width / next->height;
+        float frameAspect = camera_frame_aspect(next);
         if (next->newLead && c->lead.size && c->photos.frames[CAMERA_LEAD_SLOT] == (unsigned)next->gameFrame &&
             !store_in_cache(c, r, &c->leadImage, c->lead, frameAspect)) return 0;
         if (!store_in_cache(c, r, history_image(c, next), next->camera, frameAspect)) return 0;
@@ -965,7 +965,7 @@ static int draw(Camera *c)
      * next frame eases out what they added. */
     if (!foreground && !c->frame.keysWithoutFocus) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
     CameraPose next = camera_at(&c->frame.path, tick + period);
-    float aspect = (float)c->frame.width / c->frame.height;
+    float aspect = camera_frame_aspect(&c->frame);
     int drag = pointer.known && foreground && c->frame.dragButton && (pointer.mask & x11_button(c->frame.dragButton));
     int cursor = pointer.known && foreground && (drag || c->frame.hasPointer) && pointer.width && pointer.height;
     int dx = 0, dy = 0;
@@ -975,7 +975,7 @@ static int draw(Camera *c)
     }
     if (drag && cursor) {
         float u = (float)pointer.x / pointer.width;
-        float v = 1.f - (float)pointer.y / pointer.height - 1.f / c->frame.height;
+        float v = 1.f - (float)pointer.y / pointer.height - 1.f / (c->frame.renderHeight > 0 ? c->frame.renderHeight : c->frame.height);
         next = camera_dragged(&c->frame, u, v, next.size, aspect);
     }
     /* A game frame still carrying the old grip may arrive after the physical release. */
@@ -1039,7 +1039,8 @@ static int draw(Camera *c)
         /* The cache's world pixels from the screen's; the seam 45 pixels wide at 1080 lines. */
         cb40[40] = (next.x - next.size * aspect) * c->cacheDensity;
         cb40[41] = -(next.y + next.size) * c->cacheDensity;
-        cb40[42] = cb40[43] = 2 * next.size / c->frame.height * c->cacheDensity;
+        cb40[42] = 2 * next.size * aspect / c->frame.width * c->cacheDensity;
+        cb40[43] = 2 * next.size / c->frame.height * c->cacheDensity;
         cb40[44] = (float)c->cacheW;
         cb40[45] = (float)c->cacheH;
         cb40[46] = (float)c->cacheEpoch;

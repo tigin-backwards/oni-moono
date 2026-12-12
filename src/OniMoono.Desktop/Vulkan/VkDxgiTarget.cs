@@ -289,9 +289,13 @@ namespace OniMoono.Desktop.Vulkan
         public bool NativeMap => mapDisplay != IntPtr.Zero || remoteCamera;
         public long GuardRevision { get; private set; }
 
-        AsyncCamera.Overview background;
+        // Only the terrain belongs to the loaded world. The native camera, guard and
+        // overlay history still end when a full-screen menu takes over the swap chain.
+        WeakReference<AsyncCamera.Overview> background;
+        IntPtr terrain;
+        bool terrainBound;
         byte[] warningPixels;
-        public void SetBackground(AsyncCamera.Overview next)
+        public void SetBackground(WeakReference<AsyncCamera.Overview> next)
         {
             // The border artwork is available even when ONI cannot render a full-world photograph.
             var pattern = AsyncCamera.WarningPattern;
@@ -302,12 +306,41 @@ namespace OniMoono.Desktop.Vulkan
                 else fixed (byte* mask = pattern.Pixels) NativeAsyncCamera.camera_warning(mapDisplay, mask, pattern.Width, pattern.Height);
                 warningPixels = pattern.Pixels;
             }
-            if (!terrainChanged) return;
-            var pixels = next?.Pixels;
-            if (remoteCamera) RemotePresent.Presenter.CameraImage(1, pixels, next?.Width ?? 0, next?.Height ?? 0);
-            else fixed (byte* p = pixels)
-                NativeAsyncCamera.camera_background(mapDisplay, p, next?.Width ?? 0, next?.Height ?? 0);
-            background = next;
+            if (remoteCamera)
+            {
+                // The launcher keeps the photograph through its display thread's restarts (menus,
+                // resizes) until another one, or none, comes (SandboxPresentServer.CameraImage).
+                if (!terrainChanged) return;
+                AsyncCamera.Overview photo = null;
+                next?.TryGetTarget(out photo);
+                RemotePresent.Presenter.CameraImage(1, photo?.Pixels, photo?.Width ?? 0, photo?.Height ?? 0);
+                background = next;
+                return;
+            }
+            if (terrainChanged)
+            {
+                ReleaseTerrain();
+                if (next != null && next.TryGetTarget(out var image))
+                {
+                    fixed (byte* p = image.Pixels)
+                        terrain = NativeAsyncCamera.camera_create_background(mapDisplay, p, image.Width, image.Height);
+                }
+                background = next;
+            }
+            if (!terrainBound)
+            {
+                NativeAsyncCamera.camera_bind_background(mapDisplay, terrain);
+                terrainBound = true;
+            }
+        }
+
+        void ReleaseTerrain()
+        {
+            if (terrain != IntPtr.Zero) NativeAsyncCamera.camera_release_background(terrain);
+            else if (remote && background != null) RemotePresent.Presenter?.CameraImage(1, null, 0, 0);
+            terrain = IntPtr.Zero;
+            background = null;
+            terrainBound = false;
         }
         void EndMap()
         {
@@ -317,7 +350,7 @@ namespace OniMoono.Desktop.Vulkan
                 RemotePresent.Presenter?.CameraStop();
                 remoteCamera = false;
                 GuardRevision = 0;
-                background = null;
+                // The launcher keeps the photograph (`background` names the one it holds).
                 warningPixels = null;
                 AsyncCamera.NativeView = null;
                 return;
@@ -325,7 +358,9 @@ namespace OniMoono.Desktop.Vulkan
             NativeAsyncCamera.camera_stop(mapDisplay);
             mapDisplay = IntPtr.Zero;
             GuardRevision = 0;
-            background = null;
+            // A failed allocation may be retried on the next camera start.
+            if (terrain == IntPtr.Zero) background = null;
+            terrainBound = false;
             warningPixels = null;
             AsyncCamera.NativeView = null;
             chain.ResumeAfterMap();
@@ -338,6 +373,9 @@ namespace OniMoono.Desktop.Vulkan
             if (Failure != null) return false;
             w = Math.Max(1, w);
             h = Math.Max(1, h);
+            // A colony unloaded (AsyncCamera.ReleaseBackground) takes its photograph's GPU memory along.
+            if (!map && background != null && !ReferenceEquals(background, AsyncCamera.ActiveBackgroundReference))
+                ReleaseTerrain();
             if (remote)
             {
                 if (!map || w != remoteWidth || h != remoteHeight) EndMap();
@@ -549,6 +587,7 @@ namespace OniMoono.Desktop.Vulkan
         public void Dispose()
         {
             EndMap();
+            ReleaseTerrain();
             ReleaseShared();
             chain?.Dispose();
             chain = null;

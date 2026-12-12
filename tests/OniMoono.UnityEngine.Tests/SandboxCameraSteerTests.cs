@@ -189,6 +189,18 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void TheZoomAnchorIsTheGameCamerasOnAStretchedPicture()
+        {
+            var s = Steer();
+            s.Pointer(1, .5f); // the right edge
+            s.Scroll(1, 10.1, out _);
+            // The 16:9 picture stretched to a 4:3 output: the anchor is at the game view's edge.
+            var p = s.Steer(Frame() with { Width = 1200 }, out _, out _).Path;
+            Assert.Equal(16f / 9, p.AnchorX, 4);
+            Assert.Equal(0, p.AnchorY, 4);
+        }
+
+        [Fact]
         public void ARebaseWithoutChangeKeepsTheMotion()
         {
             var f = Frame();

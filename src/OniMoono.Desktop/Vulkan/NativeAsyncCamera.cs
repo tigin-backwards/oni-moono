@@ -37,6 +37,9 @@ namespace OniMoono.Desktop.Vulkan
             public byte CameraKeys;
             public ushort InputSequence;
             public CameraTrajectory Path;
+            // The game's render target's rows (Unity's pointer counts them): the picture's Height
+            // is the output's, which DXGI can stretch it to.
+            public int RenderHeight;
         }
         [NotNative("Moono camera C API; camera_start checks the size"), StructLayout(LayoutKind.Sequential)]
         struct View
@@ -47,7 +50,9 @@ namespace OniMoono.Desktop.Vulkan
         }
         [NotNative(CameraAbi), DllImport(Library)] static extern IntPtr camera_start(IntPtr window, void* device, void* swapChain, int frameSize, int viewSize, IntPtr latencyWaitable);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_warning(IntPtr instance, byte* pixels, int width, int height);
-        [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_background(IntPtr instance, byte* pixels, int width, int height);
+        [NotNative(CameraAbi), DllImport(Library)] internal static extern IntPtr camera_create_background(IntPtr instance, byte* pixels, int width, int height);
+        [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_bind_background(IntPtr instance, IntPtr image);
+        [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_release_background(IntPtr image);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_handover(IntPtr instance, void* texture, void* keyedMutex, uint timeout, in Frame frame);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stop(IntPtr instance);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_steer(IntPtr instance, uint handovers, in Frame steered, double eventTime);

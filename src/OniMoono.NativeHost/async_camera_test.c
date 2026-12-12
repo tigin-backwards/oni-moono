@@ -150,6 +150,17 @@ static void constants(void)
     CameraView v = camera_shown(&f, (CameraPose) { 10, 20, 8 });
     NEAR(v.width, 16 * 1600 / 900.0, 1e-3);
     NEAR(v.bottom, 12, 1e-6);
+
+    /* A 16:9 game picture stretched to a 4:3 output: the projection is the game camera's. */
+    f.path.aspect = 16 / 9.f;
+    f.width = 1200;
+    v = camera_shown(&f, (CameraPose) { 10, 20, 8 });
+    NEAR(v.width, 16 * 16 / 9.0, 1e-3);
+    NEAR(v.sourceWidth, v.width, 1e-6);
+    camera_display_constants(&f, (CameraPose) { 11, 20, 8 }, 0, 0, none, 0, 0, 0, cb);
+    NEAR(cb[0], 1200 / (16 * 16 / 9.0), 1e-3); /* a cell is the output's width over the view's */
+    NEAR(cb[1], 0, 1e-6);
+    NEAR(cb[22] * f.width * f.mapWidth, 16 * 16 / 9.0, 1e-3); /* the map's u across the picture: the view's width */
 }
 
 static void counters(void)

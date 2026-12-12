@@ -55,6 +55,11 @@ struct Frame
     unsigned char keysWithoutFocus, cameraKeys;
     unsigned short inputSequence;
     Trajectory path;
+    int renderHeight; // Unity cursor coordinates count rows in the render target.
+
+    // ONI's world projection is the game camera's (the trajectory's aspect): DXGI can stretch its
+    // picture to an output of another aspect ratio.
+    float aspect() const { return path.aspect > 0 ? path.aspect : float(width) / height; }
 
     Pose dragged(float u, float v, float size, float aspect) const
     {
@@ -402,7 +407,7 @@ struct Camera
         // The cache takes the lead drawn with this frame, then the frame itself over it.
         if (prepareCache(next, contentChanged || first || frame.hasSky != next.hasSky))
         {
-            float frameAspect = float(next.width) / next.height;
+            float frameAspect = next.aspect();
             if (next.newLead && lead.size && photoFrames[leadSlot] == unsigned(next.gameFrame))
                 storeInCache(leadImage.view.Get(), lead, frameAspect);
             storeInCache(historyView(next), next.camera, frameAspect);
@@ -772,15 +777,15 @@ struct Camera
     {
         const int step = 32;
         int inside = 0, all = 0;
-        float perPixel = 2 * next.size / frame.height;
+        float perPixelX = 2 * next.size * aspect / frame.width, perPixelY = 2 * next.size / frame.height;
         float left = next.x - next.size * aspect, top = next.y + next.size;
-        float fl = frame.camera.x - frame.camera.size * frame.width / float(frame.height), fr = 2 * frame.camera.x - fl;
+        float fl = frame.camera.x - frame.camera.size * aspect, fr = 2 * frame.camera.x - fl;
         float fb = frame.camera.y - frame.camera.size, ft = frame.camera.y + frame.camera.size;
         int columns = cacheW / cacheBlock;
         for (int py = step / 2; py < frame.height; py += step)
             for (int px = step / 2; px < frame.width; px += step)
             {
-                float x = left + px * perPixel, y = top - py * perPixel;
+                float x = left + px * perPixelX, y = top - py * perPixelY;
                 all++;
                 if (x >= fl && x <= fr && y >= fb && y <= ft) { inside++; continue; }
                 if (!cacheW) continue;
@@ -849,7 +854,7 @@ struct Camera
     {
         auto &cache = atlas(f);
         UINT backgroundW = cache.width, backgroundH = cache.height;
-        float height = 2 * f.camera.size, width = height * f.width / f.height;
+        float height = 2 * f.camera.size, width = height * f.aspect();
         float x = (f.camera.x - width * .5f - f.mapLeft) * backgroundW / f.mapWidth;
         float y = (f.camera.y - height * .5f - f.mapBottom) * backgroundH / f.mapHeight;
         float w = width * backgroundW / f.mapWidth, h = height * backgroundH / f.mapHeight;
@@ -902,7 +907,7 @@ struct Camera
         // Keys from input that does not go through the window keep panning in the game.
         if (!foreground && !frame.keysWithoutFocus) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
         Pose next = frame.path.at(tick + period);
-        float aspect = float(frame.width) / frame.height;
+        const float aspect = frame.aspect();
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
         POINT point{};
         RECT bounds{};
@@ -915,7 +920,7 @@ struct Camera
         if (drag && cursor)
         {
             float u = float(point.x) / bounds.right;
-            float v = 1.f - float(point.y) / bounds.bottom - 1.f / frame.height;
+            float v = 1.f - float(point.y) / bounds.bottom - 1.f / (frame.renderHeight > 0 ? frame.renderHeight : frame.height);
             next = frame.dragged(u, v, next.size, aspect);
         }
         // A game frame still carrying the old grip may arrive after the physical release.
@@ -931,9 +936,10 @@ struct Camera
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
             return true;
-        const float scale = next.size / frame.camera.size, pixels = frame.height / (2 * frame.camera.size);
-        ShaderConstants cb = {(next.x - frame.camera.x) * pixels + (1 - scale) * frame.width * .5f,
-                        -(next.y - frame.camera.y) * pixels + (1 - scale) * frame.height * .5f,
+        const float scale = next.size / frame.camera.size;
+        const float pixelsX = frame.width / (2 * frame.camera.size * aspect), pixelsY = frame.height / (2 * frame.camera.size);
+        ShaderConstants cb = {(next.x - frame.camera.x) * pixelsX + (1 - scale) * frame.width * .5f,
+                        -(next.y - frame.camera.y) * pixelsY + (1 - scale) * frame.height * .5f,
                         scale,
                         scale,
                         float(frame.width),
@@ -944,9 +950,9 @@ struct Camera
                         float(frame.height)};
         cb[10] = warning && frame.hasSky == 1 ? frame.borderStrength : 0;
         cb[11] = frame.hasSky && next.x == frame.camera.x && next.y == frame.camera.y && next.size == frame.camera.size;
-        cb[12] = (frame.borderLeft - next.x + next.size*aspect) * frame.height / (2*next.size);
+        cb[12] = (frame.borderLeft - next.x + next.size*aspect) * frame.width / (2*next.size*aspect);
         cb[13] = (next.y + next.size - frame.borderTop) * frame.height / (2*next.size);
-        cb[14] = (frame.borderRight - next.x + next.size*aspect) * frame.height / (2*next.size);
+        cb[14] = (frame.borderRight - next.x + next.size*aspect) * frame.width / (2*next.size*aspect);
         cb[15] = (next.y + next.size - frame.borderBottom) * frame.height / (2*next.size);
         cb[16] = float(delta.x);
         cb[17] = float(delta.y);
@@ -956,15 +962,15 @@ struct Camera
         cb[34] = float(frame.pointerRight); cb[35] = float(frame.pointerBottom);
         cb[20] = (next.x - next.size * aspect - frame.mapLeft) / frame.mapWidth;
         cb[21] = (next.y + next.size - frame.mapBottom) / frame.mapHeight;
-        cb[22] = 2 * next.size / (frame.height * frame.mapWidth);
+        cb[22] = 2 * next.size * aspect / (frame.width * frame.mapWidth);
         cb[23] = -2 * next.size / (frame.height * frame.mapHeight);
         ID3D11ShaderResourceView *photos[3];
         projectPhotographs(next, aspect, cb, photos);
         // The cache's world pixels from the screen's; the seam 45 pixels wide at 1080 lines.
-        float perPixel = 2 * next.size / frame.height * cacheDensity;
         cb[40] = (next.x - next.size * aspect) * cacheDensity;
         cb[41] = -(next.y + next.size) * cacheDensity;
-        cb[42] = cb[43] = perPixel;
+        cb[42] = 2 * next.size * aspect / frame.width * cacheDensity;
+        cb[43] = 2 * next.size / frame.height * cacheDensity;
         cb[44] = float(cacheW);
         cb[45] = float(cacheH);
         cb[46] = float(cacheEpoch);
@@ -1169,13 +1175,21 @@ ENTRY int camera_warning(Camera *c, const BYTE *pixels, UINT width, UINT height)
     return SUCCEEDED(c->device->CreateTexture2D(&desc,&data,&texture)) &&
         SUCCEEDED(c->device->CreateShaderResourceView(texture.Get(),nullptr,&c->warning));
 }
-ENTRY int camera_background(Camera *c, const BYTE *pixels, UINT width, UINT height)
+// Owned by the presenter for the lifetime of the photograph on this D3D device.
+ENTRY Camera::RenderImage *camera_create_background(Camera *c, const BYTE *pixels, UINT width, UINT height)
 {
-    // The Vulkan presenter prepares and hands over each frame on the same thread.
-    // Creating a device resource uses no immediate context. The display thread
-    // can keep drawing the current terrain, even if the new photograph fails.
-    auto &next = c->pendingTerrain.emplace();
-    return pixels && width && height && c->makeImage(next, width, height, pixels);
+    std::unique_ptr<Camera::RenderImage> image(new (std::nothrow) Camera::RenderImage);
+    return image && pixels && width && height && c->makeImage(*image, width, height, pixels) ? image.release() : nullptr;
+}
+ENTRY void camera_bind_background(Camera *c, const Camera::RenderImage *image)
+{
+    // The next accepted handover takes its own references, including when a
+    // temporary UI screen has stopped and restarted the display thread.
+    c->pendingTerrain.emplace(image ? *image : Camera::RenderImage{});
+}
+ENTRY void camera_release_background(Camera::RenderImage *image)
+{
+    delete image;
 }
 ENTRY void camera_stop(Camera *c)
 {

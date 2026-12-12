@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
 
@@ -18,9 +19,10 @@ namespace OniMoono.Tests
             Assert.Equal(128, Unsafe.SizeOf<CameraMotionSummary>());
             Assert.Equal(128 + 8 + 8 * 128, Unsafe.SizeOf<CameraMotionReport>());
             // CameraFrame: 176 bytes of ints, floats and poses (the lead and the cache's flag
-            // among them), then the trajectory (two doubles, two poses, 18 floats):
-            // sizeof(CameraFrame) with gcc on x86-64.
-            Assert.Equal(296, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
+            // among them), then the trajectory (two doubles, two poses, 18 floats) and the render
+            // target's height, padded to the doubles' 8: sizeof(CameraFrame) with gcc on x86-64.
+            Assert.Equal(304, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
+            Assert.Equal(296, (int)Marshal.OffsetOf<NativeAsyncCamera.Frame>(nameof(NativeAsyncCamera.Frame.RenderHeight)));
         }
 
         static CameraMotionSummary Summary(long refreshes, long missed) => new()
