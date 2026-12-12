@@ -282,7 +282,10 @@ namespace OniMoono.Host
             options.Gpu = effective.Gpu;
             options.Dxgi = effective.Dxgi;
             options.StallRepeats = effective.StallRepeats;
-            OniMoono.Engine.Rendering.AsyncCamera.Requested = effective.AsyncCamera;
+            string? cameraUnavailable = effective.AsyncCamera
+                ? TweakRowState.AsyncCameraUnavailable(OperatingSystem.IsMacOS(), Environment.GetEnvironmentVariable("ONI_METAL_SMOOTH_CAMERA")) : null;
+            if (cameraUnavailable != null) EngineLog.Engine($"smooth camera: off ({cameraUnavailable})");
+            OniMoono.Engine.Rendering.AsyncCamera.Requested = effective.AsyncCamera && cameraUnavailable == null;
             OniMoono.Engine.Rendering.AsyncCamera.LeadScale = effective.SmoothCameraMargin switch
             {
                 "normal" => OniMoono.Engine.Rendering.AsyncCamera.NormalLead,

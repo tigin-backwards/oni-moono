@@ -37,6 +37,13 @@ namespace OniMoono.Host
             };
         }
 
+        /// Why the smooth camera is off on this system whatever was asked, or null. macOS: off until
+        /// it has a native display thread, as on Linux and Windows, and has been tested there (the
+        /// managed Metal presenter's camera stays in for that; ONI_METAL_SMOOTH_CAMERA=1 runs it,
+        /// for development). Its row is not shown there (TweakInfo.OnlyOn).
+        public static string? AsyncCameraUnavailable(bool macOS, string? metalOverride) =>
+            macOS && metalOverride != "1" ? "not available on macOS yet" : null;
+
         /// The async camera needs Vulkan (on Windows with Direct3D presentation) or Metal. In the
         /// game, `capable` says whether the running renderer's presenter can show it
         /// (AsyncCamera.Capable); in the launcher (null) the choices tell: OpenGL or Direct3D 11

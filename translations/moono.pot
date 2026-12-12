@@ -107,7 +107,7 @@ msgstr ""
 
 #. The Smooth camera row's tooltip, first line, while the running renderer can't show it
 msgctxt "STRINGS.MOONO.TWEAKS.UI.SMOOTH_CAMERA_RENDERER_TIP"
-msgid "Needs Vulkan on Linux and Windows (on Windows with Direct3D presentation), or Metal on macOS."
+msgid "Needs Vulkan (on Windows with Direct3D presentation)."
 msgstr ""
 
 #. A row's tooltip, last line; {0}: the launch option
@@ -582,7 +582,7 @@ msgstr ""
 
 #. Tooltip: how it works (smooth-camera)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start."
+msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start."
 msgstr ""
 
 #. Row title (smooth-camera-margin)

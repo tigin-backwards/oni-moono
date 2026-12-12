@@ -145,7 +145,7 @@ namespace OniMoono.Host.GameTweaks
             new(DxgiRow, OptionsGraphics, "Present through Direct3D on Windows", "Shows frames through Direct3D, as the original game does. Needs a restart.",
                 "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux.", IsTweak: false),
             new(AsyncCameraRow, OptionsGraphics, "Smooth camera", "Pan and zoom between game frames.",
-                "Uses Metal on macOS and Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Applies from the next start.", IsTweak: false, OnlyOn: ["linux", "windows", "osx"]),
+                "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start.", IsTweak: false, OnlyOn: ["linux", "windows"]),
             new(SmoothCameraMarginRow, OptionsGraphics, "Smooth camera margin", "Draws some of the world past the screen's edge in the direction you pan.",
                 "Fills the screen's edges while panning fast. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start.",
                 IsTweak: false, Choices: ["off", "normal", "wide"], OnlyOn: ["linux", "windows"]),

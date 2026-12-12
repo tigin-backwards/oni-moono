@@ -18,7 +18,7 @@ namespace OniMoono.Host
             if (!AsyncCamera.Requested) return;
             if (!AsyncCamera.Supported)
             {
-                OniMoono.Engine.EngineLog.Engine("smooth camera: off (it needs Vulkan on Linux, Vulkan with DXGI on Windows, or Metal on macOS)");
+                OniMoono.Engine.EngineLog.Engine("smooth camera: off (it needs Vulkan on Linux, or Vulkan with DXGI on Windows)");
                 return;
             }
             Installed = TweakInstall.Guarded(GameTweakNames.AsyncCamera, Bind, () => GameTweaks.GameTweaks.TypedAssembly);
