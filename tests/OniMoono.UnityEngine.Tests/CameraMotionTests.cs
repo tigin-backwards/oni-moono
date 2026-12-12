@@ -14,10 +14,10 @@ namespace OniMoono.Tests
         [Fact]
         public void LayoutsAreTheCSides()
         {
-            // 4 long long + 6 double + the steers and the stalled ones (a long long, two doubles
-            // each); the report: a summary, two ints, eight summaries.
-            Assert.Equal(128, Unsafe.SizeOf<CameraMotionSummary>());
-            Assert.Equal(128 + 8 + 8 * 128, Unsafe.SizeOf<CameraMotionReport>());
+            // 4 long long + 6 double + the steers, the stalled ones and the glides (a long long,
+            // two doubles each); the report: a summary, two ints, eight summaries.
+            Assert.Equal(152, Unsafe.SizeOf<CameraMotionSummary>());
+            Assert.Equal(152 + 8 + 8 * 152, Unsafe.SizeOf<CameraMotionReport>());
             // CameraFrame: 176 bytes of ints, floats and poses (the lead and the cache's flag
             // among them), then the trajectory (two doubles, two poses, 18 floats) and the render
             // target's height, padded to the doubles' 8: sizeof(CameraFrame) with gcc on x86-64.
@@ -49,6 +49,14 @@ namespace OniMoono.Tests
             Assert.Equal("smooth camera: motion, last 5.0 s: moving 1.25 s, refreshes 120, missed 6, coverage 95.0 %, interval mean 17.5 ms, " +
                 "p99 33.3 ms, longest 50.0 ms, snaps 3, snap mean 1.5 px, snap max 4.0 px", lines[0]);
             Assert.StartsWith("smooth camera: motion burst: moving 1.25 s, refreshes 30, missed 3, coverage 90.0 %", lines[1]);
+        }
+
+        [Fact]
+        public void GlidesFollowTheSnaps()
+        {
+            var glided = Summary(120, 0) with { Glides = 1, GlideMean = 609.4, GlideMax = 609.4 };
+            Assert.EndsWith("snaps 3, snap mean 1.5 px, snap max 4.0 px, glides 1, glide mean 609.4 px, glide max 609.4 px",
+                CameraMotion.Describe(glided));
         }
 
         [Fact]

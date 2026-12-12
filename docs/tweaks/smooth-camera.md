@@ -171,6 +171,12 @@ the game is.
 
 macOS has no display thread yet, in the sandbox or out.
 
+A game frame can still land away from the view shown: the game moved its camera itself (an
+Automated Notifier or a message focusing the camera on something, the first frame after a long
+stall). On Windows and Linux the display thread then eases the difference out over the game's
+frame time (at least 1/120 s, at most 0.1 s), from the view shown to the new frame's, instead of
+cutting to it; under 2 pixels it cuts. A new world or window size still cuts.
+
 Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
 `async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and
 the trajectory, the frame handed over and the pass's constants are the same
@@ -191,6 +197,8 @@ only pictures shown during motion (`async_camera_metrics.h`):
   the display thread, and the draws that waited for one.
 - `interval mean`, `p99`, `longest`: time between moved pictures.
 - `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
+- `glides`: game frames that landed more than 2 pixels away and were eased in, with the mean
+  and largest distance eased.
 - `steers` (the sandbox's launcher): pan key and wheel events that moved the view, and the time
   from each event to the first moved picture after it; `stalled steers` are those that came
   while the game had sent no frame for 100 ms (a collection, a slow frame).

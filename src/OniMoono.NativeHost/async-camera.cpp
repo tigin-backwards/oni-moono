@@ -199,6 +199,8 @@ struct Camera
     // Smoothness while moving (camera_motion, async_camera_metrics.h), under gpu. Refreshes
     // come from DXGI's frame statistics when it gives them: which presents moved, by count.
     CameraMotionTracker motion{};
+    // A game frame's jump the display eases out (camera_glide_start); the display thread's, as `frame`.
+    CameraGlide glide{};
     unsigned char movedById[64]{};
     UINT statsPresent{}, statsRefresh{};
 
@@ -444,10 +446,16 @@ struct Camera
     // The view's jump as a game frame replaces the trajectory, while it moves (camera_motion).
     void countSnap(const Frame &next, double now)
     {
-        if (first || next.generation != frame.generation || next.width != frame.width || next.height != frame.height) return;
+        if (first || next.generation != frame.generation || next.width != frame.width || next.height != frame.height)
+        {
+            glide.duration = 0;
+            return;
+        }
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
-        Pose was = frame.path.at(now), is = next.path.at(now);
-        camera_motion_snap(&motion, camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height), moving);
+        Pose was = camera_glided(&glide, frame.path.at(now), now), is = next.path.at(now);
+        double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height);
+        if (camera_glide_start(&glide, was, is, jump, &next.path, now)) camera_motion_glide(&motion, jump, moving);
+        else camera_motion_snap(&motion, jump, moving);
     }
 
     // DXGI's count of the refreshes the moved pictures took (GetFrameStatistics: the latest
@@ -906,7 +914,7 @@ struct Camera
         // the game thread cannot publish it yet): the game's next frame eases out what they added.
         // Keys from input that does not go through the window keep panning in the game.
         if (!foreground && !frame.keysWithoutFocus) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
-        Pose next = frame.path.at(tick + period);
+        Pose next = camera_glided(&glide, frame.path.at(tick + period), tick + period);
         const float aspect = frame.aspect();
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
         POINT point{};

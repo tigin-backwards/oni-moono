@@ -262,8 +262,63 @@ static void motion(void)
     camera_motion_picture(&t, 400.005, 1, period);
     camera_motion_take(&t, 401, &r);
     CHECK(r.window.steers == 1 && r.window.stalledSteers == 0);
+    /* A glide: a snap of none, its jump among the glides. */
+    camera_motion_picture(&t, 500, 1, period);
+    camera_motion_picture(&t, 500 + period, 1, period);
+    camera_motion_snap(&t, 1, 1);
+    camera_motion_glide(&t, 600, 1);
+    camera_motion_take(&t, 500 + 2 * period, &r);
+    CHECK(r.window.snaps == 2 && r.window.snapMax == 1 && r.window.glides == 1 && r.window.glideMax == 600);
+    NEAR(r.window.snapMean, .5, 1e-9);
     NEAR(camera_motion_jump(0, 0, 3, 4, 8, 900), 5 * 900 / 16.0, 1e-9);
     CHECK(camera_motion_refreshes(period * .4, period) == 1 && camera_motion_refreshes(period * 2.4, period) == 2);
+}
+
+/* A game frame that lands away from the view shown (an Automated Notifier's camera focus while a
+ * pan key is held, a frame after a long stall): the display eases the difference out over the
+ * frame time instead of cutting; at the end it is on the new trajectory. */
+static void glide(void)
+{
+    CameraTrajectory next = flight();
+    next.frameTime = 1 / 15.f;
+    CameraGlide g = { 0 };
+    CameraPose was = { -20, 5, 20 }, is = camera_at(&next, 10);
+    double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, 1440);
+    CHECK(jump > 600);
+    CHECK(camera_glide_start(&g, was, is, jump, &next, 10));
+    NEAR(g.duration, 1 / 15.0, 1e-6);
+    /* At the handover the view stays where it was shown: no jump on the screen. */
+    CameraPose at = camera_glided(&g, camera_at(&next, 10), 10);
+    NEAR(at.x, was.x, 1e-5);
+    NEAR(at.y, was.y, 1e-5);
+    NEAR(at.size, was.size, 1e-5);
+    /* Each refresh moves less than the whole jump; the steps shrink toward the end. */
+    double before = 10, worst = 0;
+    CameraPose last = at;
+    for (int i = 1; i <= 8; i++) {
+        double now = before + i / 120.0;
+        CameraPose p = camera_glided(&g, camera_at(&next, now), now);
+        double step = camera_motion_jump(last.x, last.y, p.x, p.y, p.size, 1440);
+        if (step > worst) worst = step;
+        last = p;
+    }
+    CHECK(worst < jump / 4);
+    /* After the frame time: the trajectory's own pose. */
+    CameraPose end = camera_glided(&g, camera_at(&next, 10.1), 10.1), own = camera_at(&next, 10.1);
+    CHECK(camera_same_pose(end, own));
+    /* A step of two pixels or less cuts; a new frame replaces a glide still running. */
+    CameraPose near = { is.x + .001f, is.y, is.size };
+    CHECK(!camera_glide_start(&g, near, is, camera_motion_jump(near.x, near.y, is.x, is.y, is.size, 1440), &next, 10.05));
+    CHECK(camera_same_pose(camera_glided(&g, is, 10.05), is));
+    /* A still frame (no rule): over its straight line's duration, within the bounds. */
+    CameraTrajectory still = next;
+    still.frameTime = 0;
+    still.duration = 0;
+    CHECK(camera_glide_start(&g, was, is, jump, &still, 20));
+    NEAR(g.duration, CAMERA_GLIDE_SHORTEST, 1e-9);
+    still.duration = 5;
+    CHECK(camera_glide_start(&g, was, is, jump, &still, 20));
+    NEAR(g.duration, CAMERA_GLIDE_LONGEST, 1e-9);
 }
 
 int main(void)
@@ -275,6 +330,7 @@ int main(void)
     constants();
     counters();
     motion();
+    glide();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

@@ -12,6 +12,8 @@
  *   percentile (the "1% low"), longest.
  * - Correction snap: at each game frame handed over during motion, how far the view jumps (the
  *   old trajectory's pose against the new one's at that moment), in screen pixels.
+ * - Glides: of those snaps, the ones the display eased out over the game's frame time
+ *   (async_camera_law.h, camera_glide_start), with their jump before it; they count as no snap.
  * - Steer latency (the sandbox's launcher, which moves the view on a pan key or the wheel
  *   itself): from the input event to the first moved picture presented after it; of them, those
  *   that came while the game sent no frame for CAMERA_MOTION_STALL (a collection, a long frame).
@@ -37,6 +39,9 @@ typedef struct {
     double steerMean, steerMax;
     long long stalledSteers;
     double stalledSteerMean, stalledSteerMax;
+    /* Of the snaps, those the display eased out (camera_glide_start) and their size before it. */
+    long long glides;
+    double glideMean, glideMax;
 } CameraMotionSummary;
 
 /* What camera_motion hands the presenter: the window since the last call, and the bursts that
@@ -52,6 +57,8 @@ typedef struct {
     /* The display's counts: the moved pictures they covered, their refreshes and missed ones. */
     long long displayedPictures, displayedRefreshes, displayedMissed;
     double seconds, intervalSum, longest, snapSum, snapMax, steerSum, steerMax, stalledSteerSum, stalledSteerMax;
+    long long glides;
+    double glideSum, glideMax;
     unsigned histogram[CAMERA_MOTION_BUCKETS];
 } CameraMotionAccumulator;
 
@@ -102,6 +109,9 @@ static inline CameraMotionSummary camera_motion_summary(const CameraMotionAccumu
     s.stalledSteers = a->stalledSteers;
     s.stalledSteerMean = a->stalledSteers > 0 ? a->stalledSteerSum / a->stalledSteers : 0;
     s.stalledSteerMax = a->stalledSteerMax;
+    s.glides = a->glides;
+    s.glideMean = a->glides > 0 ? a->glideSum / a->glides : 0;
+    s.glideMax = a->glideMax;
     return s;
 }
 
@@ -200,6 +210,20 @@ static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int
         both[i]->snaps++;
         both[i]->snapSum += pixels;
         if (pixels > both[i]->snapMax) both[i]->snapMax = pixels;
+    }
+}
+
+/* A game frame's jump the display eased out (camera_glide_start): `pixels` before it. The snap,
+ * what the screen shows of it, is counted as none. */
+static inline void camera_motion_glide(CameraMotionTracker *t, double pixels, int moving)
+{
+    camera_motion_snap(t, 0, moving);
+    if (!moving && !t->inBurst) return;
+    CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
+    for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {
+        both[i]->glides++;
+        both[i]->glideSum += pixels;
+        if (pixels > both[i]->glideMax) both[i]->glideMax = pixels;
     }
 }
 

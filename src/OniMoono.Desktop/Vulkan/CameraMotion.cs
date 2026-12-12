@@ -21,6 +21,10 @@ namespace OniMoono.Desktop.Vulkan
         // Of them, those that came while the game sent no frame for 100 ms (a collection).
         public long StalledSteers;
         public double StalledSteerMean, StalledSteerMax;
+        // Of the snaps, the game frames' jumps the display eased out over the frame time
+        // (camera_glide_start), with their size before it; they count as snaps of none.
+        public long Glides;
+        public double GlideMean, GlideMax;
 
         /// Refreshes that got a new moved picture, of those that passed during motion.
         public double Coverage => Refreshes > 0 ? (double)(Refreshes - Missed) / Refreshes : 1;
@@ -47,6 +51,7 @@ namespace OniMoono.Desktop.Vulkan
             $"moving {s.Seconds:0.00} s, refreshes {s.Refreshes}, missed {s.Missed}, coverage {100 * s.Coverage:0.0} %, " +
             $"interval mean {s.MeanInterval * 1000:0.0} ms, p99 {s.P99Interval * 1000:0.0} ms, longest {s.LongestInterval * 1000:0.0} ms, " +
             $"snaps {s.Snaps}, snap mean {s.SnapMean:0.0} px, snap max {s.SnapMax:0.0} px" +
+            (s.Glides > 0 ? $", glides {s.Glides}, glide mean {s.GlideMean:0.0} px, glide max {s.GlideMax:0.0} px" : "") +
             (s.Steers > 0 ? $", steers {s.Steers}, steer mean {s.SteerMean * 1000:0.0} ms, steer max {s.SteerMax * 1000:0.0} ms" : "") +
             (s.StalledSteers > 0 ? $", stalled steers {s.StalledSteers}, stalled steer mean {s.StalledSteerMean * 1000:0.0} ms, stalled steer max {s.StalledSteerMax * 1000:0.0} ms" : "");
 

@@ -168,4 +168,43 @@ static inline void camera_law_release(CameraTrajectory *t, double now, float eps
 /* camera_law_settle's epsilon: 1/256 of a screen pixel, so what it leaves out stays far below one. */
 static inline float camera_law_epsilon(float size, int height) { return 2 * size / (256.f * (height > 0 ? height : 1440)); }
 
+/* A game frame whose trajectory lands away from the view shown (the game moved its camera
+ * itself: an Automated Notifier's or a message's camera focus, a frame after a long stall the
+ * trajectory could not foresee) cuts the picture there. The display eases that difference out
+ * instead, over the game's frame time (until the next frame, which lands on its own pose):
+ * the view is the trajectory's pose plus the difference left, falling from all of it to none. */
+typedef struct { double start, duration; float dx, dy, dsize; } CameraGlide;
+
+/* Glides shorter than this many screen pixels cut. */
+#define CAMERA_GLIDE_MIN_PIXELS 2.0
+#define CAMERA_GLIDE_SHORTEST (1 / 120.0)
+#define CAMERA_GLIDE_LONGEST 0.1
+
+static inline CameraPose camera_glided(const CameraGlide *g, CameraPose p, double now)
+{
+    if (!(g->duration > 0) || !(now < g->start + g->duration)) return p;
+    double r = now <= g->start ? 0 : (now - g->start) / g->duration;
+    /* 1 - smoothstep: no jump in speed where it starts or ends. */
+    float left = (float)(1 - r * r * (3 - 2 * r));
+    p.x += g->dx * left;
+    p.y += g->dy * left;
+    p.size += g->dsize * left;
+    return p;
+}
+
+/* A frame handed over at `now`: from `was` (the view shown then, with any glide left) to `is`
+ * (the new trajectory's pose then), `pixels` apart on the screen. Returns 1 when it glides. */
+static inline int camera_glide_start(CameraGlide *g, CameraPose was, CameraPose is, double pixels, const CameraTrajectory *next, double now)
+{
+    g->duration = 0;
+    if (!(pixels > CAMERA_GLIDE_MIN_PIXELS) || !(was.size > 0) || !isfinite(was.x) || !isfinite(was.y)) return 0;
+    double time = next->frameTime > 0 ? next->frameTime : next->duration;
+    g->start = now;
+    g->duration = time < CAMERA_GLIDE_SHORTEST || !(time == time) ? CAMERA_GLIDE_SHORTEST : time > CAMERA_GLIDE_LONGEST ? CAMERA_GLIDE_LONGEST : time;
+    g->dx = was.x - is.x;
+    g->dy = was.y - is.y;
+    g->dsize = was.size - is.size;
+    return 1;
+}
+
 #endif

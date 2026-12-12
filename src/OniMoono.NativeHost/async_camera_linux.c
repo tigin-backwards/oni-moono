@@ -224,6 +224,8 @@ typedef struct Camera {
     double lastDisplayTick;
     CameraCounters counters;
     CameraMotionTracker motion;
+    /* A game frame's jump the display eases out (camera_glide_start); the display thread's, as `frame`. */
+    CameraGlide glide;
     /* Display timing (VK_GOOGLE_display_timing): which presents moved, by present ID. */
     int timing;
     uint32_t presentId, lastTimedId;
@@ -712,10 +714,15 @@ static int store_in_cache(Camera *c, Recording *r, const Image *picture, CameraP
 /* The view's jump as a game frame replaces the trajectory, while it moves (camera_motion). */
 static void count_snap(Camera *c, const CameraFrame *next, double now)
 {
-    if (c->first || next->generation != c->frame.generation || next->width != c->frame.width || next->height != c->frame.height) return;
+    if (c->first || next->generation != c->frame.generation || next->width != c->frame.width || next->height != c->frame.height) {
+        c->glide.duration = 0;
+        return;
+    }
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;
-    CameraPose was = camera_at(&c->frame.path, now), is = camera_at(&next->path, now);
-    camera_motion_snap(&c->motion, camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next->height), moving);
+    CameraPose was = camera_glided(&c->glide, camera_at(&c->frame.path, now), now), is = camera_at(&next->path, now);
+    double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next->height);
+    if (camera_glide_start(&c->glide, was, is, jump, &next->path, now)) camera_motion_glide(&c->motion, jump, moving);
+    else camera_motion_snap(&c->motion, jump, moving);
 }
 
 static int publish(Camera *c, const CameraFrame *next)
@@ -964,7 +971,7 @@ static int draw(Camera *c)
     /* A held pan can outlive a managed frame. Losing the focus releases the keys: the game's
      * next frame eases out what they added. */
     if (!foreground && !c->frame.keysWithoutFocus) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
-    CameraPose next = camera_at(&c->frame.path, tick + period);
+    CameraPose next = camera_glided(&c->glide, camera_at(&c->frame.path, tick + period), tick + period);
     float aspect = camera_frame_aspect(&c->frame);
     int drag = pointer.known && foreground && c->frame.dragButton && (pointer.mask & x11_button(c->frame.dragButton));
     int cursor = pointer.known && foreground && (drag || c->frame.hasPointer) && pointer.width && pointer.height;
