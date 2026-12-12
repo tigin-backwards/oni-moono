@@ -128,12 +128,37 @@ namespace OniMoono.Desktop.Gl
             thread.Start();
         }
 
+        /// Reports a command that threw through commandFailed, which must not end the thread: a
+        /// report that throws in turn (out of memory for its diagnostics, crashes#35, where the
+        /// device's memory figures threw OutOfMemoryException and the game ended with that in
+        /// place of the Direct3D 11 error) is logged with the command's error, and the frame goes
+        /// on.
+        internal void Failed(Exception e)
+        {
+            try
+            {
+                commandFailed(e);
+            }
+            catch (Exception report)
+            {
+                try
+                {
+                    OniMoono.Engine.EngineLog.Engine($"{thread?.Name ?? "GL"}: a command failed ({e.GetType().Name}: {e.Message}) and its report threw {report.GetType().Name}: {report.Message}");
+                }
+                catch (Exception)
+                {
+                    // Out of memory for the line too: the thread goes on regardless.
+                }
+            }
+        }
+
         /// A worker that only records (tests): no GL thread runs what is posted, and nothing is
         /// handed over; with `handedOver`, each Submit puts the recorded frame there and the next
         /// one records into a new frame.
-        internal GlWorker(List<Frame> handedOver = null)
+        internal GlWorker(List<Frame> handedOver = null, Action<Exception> commandFailed = null)
         {
             this.handedOver = handedOver;
+            this.commandFailed = commandFailed;
         }
 
         readonly List<Frame> handedOver;
@@ -312,7 +337,7 @@ namespace OniMoono.Desktop.Gl
                     if (frame == null)
                     {
                         try { idleBlocked = IdleWork?.Invoke() == false && HasIdleWork?.Invoke() == true; }
-                        catch (Exception e) { commandFailed(e); }
+                        catch (Exception e) { Failed(e); }
                         continue;
                     }
                     BatchStarting?.Invoke();
@@ -323,14 +348,14 @@ namespace OniMoono.Desktop.Gl
                         {
                             long c0 = GlTimings.Now;
                             try { command(); }
-                            catch (Exception e) { commandFailed(e); }
+                            catch (Exception e) { Failed(e); }
                             if (command.Target is not ResourceCommand) GlBatchProfile.Add("command " + (command.Target?.GetType().Name ?? "") + "." + command.Method.Name, GlTimings.Now - c0);
                         }
                     else
                         foreach (var command in frame.Commands)
                         {
                             try { command(); }
-                            catch (Exception e) { commandFailed(e); }
+                            catch (Exception e) { Failed(e); }
                         }
                     GlTimings.Busy += GlTimings.Now - start;
                     if (GlBatchProfile.Enabled) GlBatchProfile.BatchDone(GlTimings.Now - start);

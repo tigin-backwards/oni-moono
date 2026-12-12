@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using OniMoono.Desktop;
 using OniMoono.Desktop.D3d11;
@@ -119,9 +120,27 @@ namespace OniMoono.Tests
         {
             var machine = new OniMoono.Engine.MachineSample { RamAvailable = 400_000_000, RamTotal = 8_000_000_000, Committed = 15_900_000_000, CommitLimit = 16_000_000_000 };
             string line = OniMoono.Engine.LogTraces.MemoryAt("Direct3D 11's first E_OUTOFMEMORY", machine);
-            Assert.StartsWith("memory at Direct3D 11's first E_OUTOFMEMORY: working set ", line);
+            Assert.StartsWith("memory at Direct3D 11's first E_OUTOFMEMORY: ", line);
+            Assert.Contains("managed heap ", line);
             Assert.EndsWith("; the system: RAM 400 MB of 8,000 MB free, committed 15,900 MB of a 16,000 MB limit", line);
             Assert.StartsWith("memory at an OutOfMemoryException: ", OniMoono.Engine.LogTraces.MemoryAtOutOfMemory(machine));
+            Assert.StartsWith("memory at a failure: ", OniMoono.Engine.LogTraces.MemoryAt("a failure", null));
+        }
+
+        /// A failed command's report that throws (its memory figures out of memory, crashes#35)
+        /// does not end the device thread with that exception in place of the command's.
+        [Fact]
+        public void AReportThatThrowsLeavesTheDeviceThreadRunning()
+        {
+            var reported = new List<Exception>();
+            var worker = new OniMoono.Desktop.Gl.GlWorker(commandFailed: e =>
+            {
+                reported.Add(e);
+                throw new OutOfMemoryException();
+            });
+            var failure = new InvalidOperationException("CreateTexture2D failed (0x8007000E)");
+            worker.Failed(failure);
+            Assert.Same(failure, Assert.Single(reported));
         }
     }
 }

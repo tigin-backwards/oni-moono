@@ -224,7 +224,7 @@ namespace OniMoono.Tests
             Assert.True(at >= 0, text);
             // The original's format first, the engine's frames still left out of it.
             Assert.DoesNotContain(lines.Skip(at).TakeWhile(l => l != ""), l => l.Contains("OniMoono"));
-            Assert.Matches(new Regex(@"\n\[engine\] memory at an OutOfMemoryException: working set [\d,]+ MB \(peak [\d,]+ MB\), private [\d,]+ MB, managed heap [\d,]+ MB \(committed [\d,]+ MB, fragmented [\d,]+ MB\), collections \d+/\d+/\d+"), text);
+            Assert.Matches(new Regex(@"\n\[engine\] memory at an OutOfMemoryException: working set [\d,]+ MB, private [\d,]+ MB, managed heap [\d,]+ MB \(committed [\d,]+ MB, fragmented [\d,]+ MB\), collections \d+/\d+/\d+"), text);
             Assert.Matches(new Regex(@"\n\[engine\] engine fault: System\.OutOfMemoryException: Insufficient memory to continue the execution of the program\.\n\s+at OniMoono\.Tests\.LogTracesTests\.ThrowInEngine"), text);
         }
 

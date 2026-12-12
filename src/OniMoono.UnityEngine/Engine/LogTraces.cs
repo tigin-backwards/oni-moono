@@ -257,18 +257,38 @@ namespace OniMoono.Engine
         /// The memory figures at an OutOfMemoryException, in MB.
         internal static string MemoryAtOutOfMemory(MachineSample machine) => MemoryAt("an OutOfMemoryException", machine);
 
-        /// The memory figures at `when` ("memory at {when}: ..."), in MB.
+        /// The memory figures at `when` ("memory at {when}: ..."), in MB. Called on failure
+        /// paths (an OutOfMemoryException, Direct3D 11's E_OUTOFMEMORY), so it never throws: the
+        /// process's figures come from MachineStats.ProcessMemory (one system call each, where
+        /// Process.WorkingSet64 snapshots every process on the machine into a buffer it allocates,
+        /// which threw OutOfMemoryException on a machine out of commit, crashes#35), a figure
+        /// that cannot be read is left out, and a line that cannot be made says so.
         internal static string MemoryAt(string when, MachineSample machine)
         {
-            var gc = GC.GetGCMemoryInfo();
-            using var self = Process.GetCurrentProcess();
-            var text = new StringBuilder($"memory at {when}: ");
-            text.Append($"working set {self.WorkingSet64 / 1_000_000:N0} MB (peak {self.PeakWorkingSet64 / 1_000_000:N0} MB), private {self.PrivateMemorySize64 / 1_000_000:N0} MB, ");
-            text.Append($"managed heap {gc.HeapSizeBytes / 1_000_000:N0} MB (committed {gc.TotalCommittedBytes / 1_000_000:N0} MB, fragmented {gc.FragmentedBytes / 1_000_000:N0} MB), ");
-            text.Append($"collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
-            if (machine.RamTotal > 0) text.Append($"; the system: RAM {machine.RamAvailable / 1_000_000:N0} MB of {machine.RamTotal / 1_000_000:N0} MB free");
-            if (machine.CommitLimit > 0) text.Append($", committed {machine.Committed / 1_000_000:N0} MB of a {machine.CommitLimit / 1_000_000:N0} MB limit");
-            return text.ToString();
+            try
+            {
+                var text = new StringBuilder($"memory at {when}: ");
+                long privateBytes = -1, workingSet = -1;
+                try
+                {
+                    MachineStats.ProcessMemory(out privateBytes, out workingSet, out _, out _, out _);
+                }
+                catch (Exception)
+                {
+                }
+                if (workingSet >= 0) text.Append($"working set {workingSet / 1_000_000:N0} MB, ");
+                if (privateBytes >= 0) text.Append($"private {privateBytes / 1_000_000:N0} MB, ");
+                var gc = GC.GetGCMemoryInfo();
+                text.Append($"managed heap {gc.HeapSizeBytes / 1_000_000:N0} MB (committed {gc.TotalCommittedBytes / 1_000_000:N0} MB, fragmented {gc.FragmentedBytes / 1_000_000:N0} MB), ");
+                text.Append($"collections {GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)}");
+                if (machine != null && machine.RamTotal > 0) text.Append($"; the system: RAM {machine.RamAvailable / 1_000_000:N0} MB of {machine.RamTotal / 1_000_000:N0} MB free");
+                if (machine != null && machine.CommitLimit > 0) text.Append($", committed {machine.Committed / 1_000_000:N0} MB of a {machine.CommitLimit / 1_000_000:N0} MB limit");
+                return text.ToString();
+            }
+            catch (Exception)
+            {
+                return "memory unreadable";
+            }
         }
 
         /// The script message the engine called when an exception left it (Lifecycle's catch,
