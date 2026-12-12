@@ -208,6 +208,11 @@ only pictures shown during motion (`async_camera_metrics.h`):
   from each event to the first moved picture after it; `stalled steers` are those that came
   while the game had sent no frame for 100 ms (a collection, a slow frame).
 
+`scripts/smooth-camera-pans.sh` (Windows, through runq) measures these on a colony: full
+screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30), 40 s of pan keys,
+clicks and right drags posted to the sandbox's launcher window (the drag's pointer moves every
+8 ms, as a real mouse's do), then a summary of the 5 s windows; `SAVE` names the fixture.
+
 One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
 without a moved picture). `scripts/frame-split.py` sums them into a table per log.
 
