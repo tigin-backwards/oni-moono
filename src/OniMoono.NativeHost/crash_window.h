@@ -44,6 +44,7 @@ typedef struct
     char version[64];            /* OniMoono's release (or commit), as the game gave it */
     char game_build[32];
     char gpu[128];               /* the renderer the game used, or empty */
+    char hardware[128];          /* the memory's type and speed ("DDR4-3600 (XMP/EXPO or OC)"), or empty */
     int32_t mods;                /* enabled mods, -1 unknown */
     uint64_t play_seconds;       /* the session's length, ~0 unknown */
     char log_path[1024];

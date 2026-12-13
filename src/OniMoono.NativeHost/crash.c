@@ -98,6 +98,7 @@ typedef struct
     wchar_t fault_module[64];        /* the noted fault's module, for the crash window */
     /* For the crash window (moono_crash_describe), as the game gives them. */
     wchar_t version[64], game_build[32], language[16], gpu[128];
+    wchar_t hardware[128];           /* the memory's type and speed for the details: "DDR4-3600 (XMP/EXPO or OC)" */
     volatile LONG mods;              /* enabled mods; -1 unknown */
     volatile LONG dialog_off;        /* --crash-dialog off (or a run with --run-home) */
     volatile ULONG64 window;         /* the game's window (HWND), 0 before it opens */
@@ -1247,7 +1248,8 @@ __declspec(dllexport) int moono_crash_wer(const wchar_t *folder, int test_run, w
 
 /* What the crash window shows, from the player (NativeCrashes.Describe) as it learns it: `version`
  * (the release or commit), `build` (the game's), `language` (its code), `mods` (enabled), `gpu`
- * (GL_RENDERER), `window` (the HWND, hexadecimal), `dialog` (`off`: no window) and `save` (the
+ * (GL_RENDERER), `hardware` (the memory's type and speed, after the RAM size; HardwareFacts),
+ * `window` (the HWND, hexadecimal), `dialog` (`off`: no window) and `save` (the
  * save last loaded or written, its full path, for the zip). */
 __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_t *value)
 {
@@ -1256,6 +1258,7 @@ __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_
     else if (wcscmp(key, L"build") == 0) wcsncpy_s(shared->game_build, 32, value, _TRUNCATE);
     else if (wcscmp(key, L"language") == 0) wcsncpy_s(shared->language, 16, value, _TRUNCATE);
     else if (wcscmp(key, L"gpu") == 0) wcsncpy_s(shared->gpu, 128, value, _TRUNCATE);
+    else if (wcscmp(key, L"hardware") == 0) wcsncpy_s(shared->hardware, 128, value, _TRUNCATE);
     else if (wcscmp(key, L"mods") == 0) shared->mods = _wtoi(value);
     else if (wcscmp(key, L"window") == 0) shared->window = _wcstoui64(value, NULL, 16);
     else if (wcscmp(key, L"window-hidden") == 0) shared->window_hidden = _wtoi(value);
@@ -2860,7 +2863,7 @@ static void gl_driver_events(out_t *o, DWORD pid, ULONG64 ended, DWORD age_ms)
 
 /* The record's strings as the watcher uses them, read once at the game's end: each cut to its
  * field (the game may leave out the terminating NUL) and without control characters. */
-static wchar_t taken_version[64], taken_build[32], taken_language[16], taken_gpu[128], taken_module[64];
+static wchar_t taken_version[64], taken_build[32], taken_language[16], taken_gpu[128], taken_hardware[128], taken_module[64];
 /* The record's fault lines as the log gets them (take_text). */
 static char taken_text[TEXT_MOST + TEXT_MOST / 2];
 
@@ -2911,6 +2914,7 @@ static void take_strings(void)
     take_field(taken_build, shared->game_build, _countof(taken_build));
     take_field(taken_language, shared->language, _countof(taken_language));
     take_field(taken_gpu, shared->gpu, _countof(taken_gpu));
+    take_field(taken_hardware, shared->hardware, _countof(taken_hardware));
     take_field(taken_module, shared->fault_module, _countof(taken_module));
     take_text();
 }
@@ -3024,6 +3028,7 @@ static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int act
     wcscpy_s(r.version, _countof(r.version), taken_version);
     wcscpy_s(r.game_build, _countof(r.game_build), taken_build);
     wcscpy_s(r.gpu, _countof(r.gpu), taken_gpu);
+    wcscpy_s(r.hardware, _countof(r.hardware), taken_hardware);
     r.mods = shared->mods;
     FILETIME created, ended, kernel, user;
     r.play_seconds = ~0ull;

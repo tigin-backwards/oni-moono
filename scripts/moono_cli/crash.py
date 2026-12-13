@@ -221,6 +221,7 @@ def text(record):
     out.append(f'  machine   {log.get("machine") or "?"}')
     out.append(f'  GPU       {log.get("gpu") or "?"}, driver {log.get("gpu_driver") or "?"}')
     out.append(f'  RAM       {round(log["ram_mb"] / 1024)} GB ({log["ram_mb"]:,} MB)' if log.get('ram_mb') else '  RAM       ?')
+    out.append(f'  sticks    {log.get("ram_sticks") or "? (no ram line: a build before it, or it was not read)"}')
     out.append('Session')
     why = f' - {log["renderer_why"]}' if log.get('renderer_why') else ''
     out.append(f'  renderer  {log.get("renderer") or "?"}{why}')

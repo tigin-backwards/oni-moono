@@ -152,6 +152,8 @@ def summarize(text):
     s['cpu_count'] = info.get('CPUcount') or first(lines, r'\[engine\] processors: (\d+) logical')
     s['machine'] = info.get('CPUmodel')
     s['ram_mb'] = int(info['SystemMemoryMegs']) if (info.get('SystemMemoryMegs') or '').isdigit() else None
+    # HardwareFacts' start-up line: the memory sticks (type, speed, voltage, XMP/EXPO, mixed sticks).
+    s['ram_sticks'] = first(lines, r'\[engine\] ram: (.*)')
     s['gpu'], s['gpu_driver'] = gpu(lines, info)
     renderer = first(lines, r'\[engine\] renderer: (.*)')
     if renderer:

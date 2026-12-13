@@ -4862,6 +4862,26 @@ Our engine logs through `Brutal.Logging` into the same Player.log-style file
 `[engine]`. GL debug output is enabled in debug builds. Unlike Unity's, the file is capped at
 about 60 MB (D36).
 
+**The hardware facts** (`Engine/Platform/HardwareFacts.cs`). At start-up a background thread
+logs the memory sticks for crash triage (memory run above its JEDEC standard by an XMP/EXPO
+profile is the commonest cause of crashes nothing else explains):
+
+```
+[engine] ram: 32 GB in 2 of 4 slots: 2 × 16 GB DDR4 at 3600 MT/s, 1.35 V (rated 3600; above the standard 3200 MT/s and 1.2 V: XMP/EXPO or overclocked), Corsair CMK16GX4M2B3600C18
+```
+
+- **Windows** reads the firmware's SMBIOS memory device records (type 17) through
+  `GetSystemFirmwareTable('RSMB')`, which needs no administrator rights: size, type, rated and
+  running speed, running voltage, maker and part number per stick. The line flags a running
+  speed above the type's top JEDEC bin (DDR3 2133, DDR4 3200, DDR5 6400: DDR5's bins go on to
+  8800, but desktop JEDEC modules stop at 6400) or a voltage over 50 mV above its standard
+  (DDR3 1.5 V, DDR4 1.2 V, DDR5 1.1 V, which catches DDR5 EXPO at 6000), and mixed sticks
+  (sizes, speeds, makers or part numbers differ). LPDDR is not judged. The crash window gets the
+  short form after the RAM size (`NativeCrashes.Describe("hardware", ...)`).
+- **Linux** needs root for the sticks (dmidecode), so the line gives the total, the EDAC
+  driver's DIMMs when one is loaded, and says so.
+- **macOS** logs nothing.
+
 **The memory line** (`Engine/MemoryLine.cs`, always on). While a colony is loaded, a minute
 after each load and then every 10 minutes of real time, Player.log gets two lines, so a crash
 zip after hours of play shows which part of memory grew:
@@ -5514,7 +5534,8 @@ has:
   Reporting as `0xC0000409 (fast fail) in SimDLL.dll`; an unhandled managed exception's type,
   method and message; or the exit code and its name, as `0xC0000409 (fast fail)`.
 - **Show details:** Moono's release, the game's build, Windows, the GPU and its driver,
-  installed memory, the session's length, the enabled mods, the files.
+  installed memory with its type and running speed on Windows (`32 GB DDR4-3600 (XMP/EXPO or
+  OC)`, from the hardware facts, HardwareFacts), the session's length, the enabled mods, the files.
 - A box for what the player was doing.
 - A check box to include the dump and the session's hang dumps (their size together; left out
   when there are none, grayed when the dump is over 96 MB).

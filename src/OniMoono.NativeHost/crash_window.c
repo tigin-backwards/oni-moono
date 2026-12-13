@@ -524,6 +524,8 @@ void cw_details_text(const cw_report *r, const cw_system *sys, int language, cha
     append(out, most, sys->os);
     if (sys->gpu[0]) { append(out, most, " \xC2\xB7 "); append(out, most, sys->gpu); }
     if (sys->ram_gb) { snprintf(part, sizeof part, " \xC2\xB7 %llu GB", (unsigned long long)sys->ram_gb); append(out, most, part); }
+    /* The memory's type and speed after its size ("32 GB DDR4-3600 (XMP/EXPO or OC)"). */
+    if (r->hardware[0]) { append(out, most, sys->ram_gb ? " " : " \xC2\xB7 "); append(out, most, r->hardware); }
     int line = 0;
     if (r->play_seconds != ~0ull)
     {

@@ -50,7 +50,7 @@ reply.
    >
    > I'm closing this since it isn't something Moono can fix, but let me know if it keeps crashing after the BIOS update and I'll take another look.
 
-1b. **CPU or memory instability, other CPUs** (a fault no software state can produce, e.g. a register instruction reported as a bad read, a jump landing mid-instruction; not reproducible with the same save and mods) → `upstream` (+ `cannot reproduce` if tried):
+1b. **CPU or memory instability, other CPUs** (a fault no software state can produce, e.g. a register instruction reported as a bad read, a jump landing mid-instruction; not reproducible with the same save and mods; `moono crash`'s `sticks` line, Player.log's `[engine] ram:`, shows memory above its JEDEC speed or voltage, or mixed sticks) → `upstream` (+ `cannot reproduce` if tried):
    > Thanks for the crash zip. The dump shows the processor failing on an instruction that can't fail in working hardware, which points to CPU or memory instability rather than Moono, a mod or the game. {I also couldn't make it crash by {what was tried} with your colony and mods.}
    >
    > Things that usually fix this: turn off XMP/EXPO and any overclock in the BIOS, update the BIOS, and run a memory test (for example MemTest86). {CPU-specific note, e.g. first-generation Ryzen 7 1700 chips also had a known random-crash problem in some batches.} If it keeps crashing after that, let me know and I'll take another look.

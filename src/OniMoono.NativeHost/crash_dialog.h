@@ -48,6 +48,7 @@ typedef struct
     wchar_t version[64];         /* OniMoono's release (or commit), as the game gave it */
     wchar_t game_build[32];
     wchar_t gpu[128];            /* the renderer the game used (GL_RENDERER), or empty */
+    wchar_t hardware[128];       /* the memory's type and speed (HardwareFacts), or empty */
     LONG mods;                   /* enabled mods, -1 unknown */
     ULONG64 play_seconds;        /* the session's length, ~0 unknown */
     wchar_t log_path[1024];

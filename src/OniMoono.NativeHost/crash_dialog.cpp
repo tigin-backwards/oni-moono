@@ -1454,6 +1454,7 @@ void prepare(const crash_report_t *r)
     to_utf8(r->version, c.version, sizeof c.version);
     to_utf8(r->game_build, c.game_build, sizeof c.game_build);
     to_utf8(r->gpu, c.gpu, sizeof c.gpu);
+    to_utf8(r->hardware, c.hardware, sizeof c.hardware);
     c.mods = r->mods;
     c.play_seconds = r->play_seconds;
     to_utf8(r->log_path, c.log_path, sizeof c.log_path);

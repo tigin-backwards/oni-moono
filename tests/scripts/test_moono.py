@@ -18,6 +18,7 @@ LOG = """\
 [engine] option game tweaks on (default): fast-jobs, fast-sublimation
 [engine] gc: Server GC with DATAS (up to 16 heaps), concurrent: the gc option is fast (default)
 [engine] processors: 16 logical for this process (the game starts one job thread fewer)
+[engine] ram: 32 GB in 2 of 4 slots: 2 × 16 GB DDR5 at 6000 MT/s, 1.35 V (rated 6000; above the standard 1.1 V: XMP/EXPO or overclocked), G Skill Intl F5-6000J3038F16G
 [engine] d3d11: gpu option default: the device is made on NVIDIA GeForce RTX 5060 Ti (vendor 0x10de, device 0x2d04, luid e7e3, driver 32.0.16.2140)
 [engine] renderer: OpenGL (Vulkan unavailable: it did not finish starting in an earlier run)
 [engine] game tweak fast-jobs
@@ -64,6 +65,7 @@ class Summary(unittest.TestCase):
         self.assertEqual(s['os'], 'Windows 11  (10.0.26200) 64bit')
         self.assertEqual((s['cpu_vendor'], s['cpu_count'], s['machine']), ('AMD', '16', 'System Product Name (ASUS)'))
         self.assertEqual(s['ram_mb'], 32455)
+        self.assertTrue(s['ram_sticks'].startswith('32 GB in 2 of 4 slots: 2 × 16 GB DDR5 at 6000 MT/s'))
         self.assertEqual((s['gpu'], s['gpu_driver']), ('NVIDIA GeForce RTX 5060 Ti', '32.0.16.2140'))
 
     def test_version_from_the_update_check(self):

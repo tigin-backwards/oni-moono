@@ -20,6 +20,8 @@ namespace OniMoono.Host
         {
             StartupStats.Mark("player starts");
             QuitSignals.Install();
+            // The memory sticks for crash triage, on a thread of their own.
+            HardwareFacts.Start(memory => NativeCrashes.Describe("hardware", memory));
             AssetSystem.Initialize(dataDir);
             ProjectSettings.Load();
             QualitySettings.RestoreSavedLevel();
