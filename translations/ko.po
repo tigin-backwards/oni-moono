@@ -2523,12 +2523,12 @@ msgid "Smooth camera"
 msgstr "부드러운 카메라"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
-msgid "Experimental. The camera moves apart from the game's frame rate, so panning and zooming consistently feel smooth. Uses more video memory."
-msgstr "실험적 기능입니다. 카메라가 게임의 프레임 레이트와 따로 움직여 이동과 확대·축소가 꾸준히 부드럽게 느껴집니다. 비디오 메모리를 더 사용합니다."
+msgid "Experimental. The camera moves apart from the game's frame rate, so it consistently feels smooth."
+msgstr "실험적 기능입니다. 카메라가 게임의 프레임 레이트와 따로 움직여 꾸준히 부드럽게 느껴집니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
-msgstr "Vulkan을 사용합니다. Windows에서는 Direct3D 화면 출력을 켜세요. 다음 실행부터 적용됩니다. Steam 등의 FPS 표시는 게임이 아니라 디스플레이의 속도를 보여 줍니다."
+msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "비디오 메모리를 더 사용합니다. Vulkan을 사용합니다. Windows에서는 Direct3D 화면 출력을 켜세요. 다음 실행부터 적용됩니다. Steam 등의 FPS 표시는 게임이 아니라 디스플레이의 속도를 보여 줍니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"
