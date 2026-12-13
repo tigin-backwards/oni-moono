@@ -34,6 +34,15 @@
 
 #include <math.h>
 #include <string.h>
+#ifndef MOONO_NO_TEST_HOOKS
+#include <stdio.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <time.h>
+#endif
+#endif
 
 /* Interval histogram: quarter-millisecond buckets up to 100 ms, then one for longer. */
 #define CAMERA_MOTION_BUCKETS 401
@@ -92,7 +101,58 @@ typedef struct {
      * drawn for and its velocity (pixels a second); `path`: how many of those are set. */
     double pathX, pathY, pathZoom, pathAt, velocityX, velocityY, velocityZoom;
     int path;
+    /* The last picture's present time, for the trace's line (camera_motion_path). */
+    double traceShown;
 } CameraMotionTracker;
+
+/* The trace (the test hooks; scripts/camera-smoothness.py): with ONI_TEST_CAMERA_TRACE=PATH the
+ * display thread appends a line to PATH for each picture presented, game frame handed over during
+ * motion, input event steered and display count, with times on the display thread's clock:
+ *   P shown at moved x y size height period   a picture presented at `shown`, drawn for the
+ *                                             refresh at `at`: the view's center and half height
+ *                                             in world units, the picture's height in pixels
+ *   H time jump glided moving                 a game frame handed over: the view's jump in pixels
+ *   I time                                    an input event that steered the view
+ *   D pictures refreshes                      the display's count for a run of moved pictures
+ * Buffered; flushed with each report (camera_motion_take). Release builds leave it out. */
+#ifndef MOONO_NO_TEST_HOOKS
+static FILE *camera_trace_file;
+static int camera_trace_state; /* 0 not looked at, 1 open, -1 off */
+
+/* The trace's file once the display thread opened it (`open`: open it now if asked for). */
+static inline FILE *camera_trace(int open)
+{
+    if (camera_trace_state == 0 && open) {
+        const char *path = getenv("ONI_TEST_CAMERA_TRACE");
+        camera_trace_file = path && *path ? fopen(path, "a") : NULL;
+        camera_trace_state = camera_trace_file ? 1 : -1;
+        if (camera_trace_file) {
+            setvbuf(camera_trace_file, NULL, _IOFBF, 1 << 16);
+            fputs("# moono camera trace 1\n", camera_trace_file);
+        }
+    }
+    return camera_trace_state == 1 ? camera_trace_file : NULL;
+}
+
+static inline double camera_trace_now(void)
+{
+#ifdef _WIN32
+    LARGE_INTEGER t, f;
+    QueryPerformanceCounter(&t);
+    QueryPerformanceFrequency(&f);
+    return (double)t.QuadPart / (double)f.QuadPart;
+#else
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec + t.tv_nsec * 1e-9;
+#endif
+}
+#define CAMERA_TRACE(open, ...) do { FILE *trace_ = camera_trace(open); if (trace_) fprintf(trace_, __VA_ARGS__); } while (0)
+#define CAMERA_TRACE_FLUSH() do { FILE *trace_ = camera_trace(0); if (trace_) fflush(trace_); } while (0)
+#else
+#define CAMERA_TRACE(open, ...) do { } while (0)
+#define CAMERA_TRACE_FLUSH() do { } while (0)
+#endif
 
 static inline void camera_motion_reset(CameraMotionAccumulator *a) { memset(a, 0, sizeof *a); }
 
@@ -188,6 +248,7 @@ static inline long long camera_motion_refreshes(double interval, double period)
  * `period`: the display's refresh period. */
 static inline void camera_motion_picture(CameraMotionTracker *t, double time, int moved, double period)
 {
+    t->traceShown = time;
     /* An unusable period: the last usable one, else the picture is left out. */
     if (!camera_motion_period_ok(period)) {
         if (!camera_motion_period_ok(t->period)) return;
@@ -236,6 +297,7 @@ static inline void camera_motion_picture(CameraMotionTracker *t, double time, in
  * the burst; unmoved pictures and those outside a burst count nothing. */
 static inline void camera_motion_path(CameraMotionTracker *t, int moved, double at, float x, float y, float size, int height)
 {
+    CAMERA_TRACE(1, "P %.6f %.6f %d %.5f %.5f %.5f %d %.7f\n", t->traceShown, at, moved, x, y, size, height, t->period);
     if (!moved || !t->inBurst || !(size > 0) || height <= 0 || !(t->period > 0)) return;
     /* World units to the screen's pixels at this size; the zoom as the edges' offset from the center. */
     double scale = height / (2.0 * size), zoom = log(size) * height / 2.0;
@@ -281,6 +343,7 @@ static inline void camera_motion_path(CameraMotionTracker *t, int moved, double 
 static inline void camera_motion_displayed(CameraMotionTracker *t, long long pictures, long long refreshes)
 {
     if (pictures <= 0 || refreshes <= 0) return;
+    CAMERA_TRACE(0, "D %lld %lld\n", pictures, refreshes);
     long long missed = refreshes > pictures ? refreshes - pictures : 0;
     CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
     for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {
@@ -291,8 +354,11 @@ static inline void camera_motion_displayed(CameraMotionTracker *t, long long pic
 }
 
 /* A game frame handed over: the view's jump in screen pixels, counted while moving. */
-static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int moving)
+static inline void camera_motion_snap_traced(CameraMotionTracker *t, double pixels, int moving, double traced, int glided)
 {
+    (void)traced;
+    (void)glided;
+    if (moving || t->inBurst) CAMERA_TRACE(0, "H %.6f %.3f %d %d\n", camera_trace_now(), traced, glided, moving);
     if (!moving && !t->inBurst) return;
     CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
     for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {
@@ -302,11 +368,16 @@ static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int
     }
 }
 
+static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int moving)
+{
+    camera_motion_snap_traced(t, pixels, moving, pixels, 0);
+}
+
 /* A game frame's jump the display eased out (camera_glide_start): `pixels` before it. The snap,
  * what the screen shows of it, is counted as none. */
 static inline void camera_motion_glide(CameraMotionTracker *t, double pixels, int moving)
 {
-    camera_motion_snap(t, 0, moving);
+    camera_motion_snap_traced(t, 0, moving, pixels, 1);
     if (!moving && !t->inBurst) return;
     CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
     for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {
@@ -320,6 +391,7 @@ static inline void camera_motion_glide(CameraMotionTracker *t, double pixels, in
  * `lastHandover`: when the game's last frame came. */
 static inline void camera_motion_steer(CameraMotionTracker *t, double time, double lastHandover)
 {
+    if (time > 0) CAMERA_TRACE(0, "I %.6f\n", time);
     if (!(time > 0) || t->steeredAt > 0) return;
     t->steeredAt = time;
     t->steeredStalled = lastHandover > 0 && time - lastHandover > CAMERA_MOTION_STALL;
@@ -333,6 +405,7 @@ static inline void camera_motion_take(CameraMotionTracker *t, double now, Camera
     *out = t->pending;
     memset(&t->pending, 0, sizeof t->pending);
     camera_motion_reset(&t->window);
+    CAMERA_TRACE_FLUSH();
 }
 
 /* The view's jump between two poses, in pixels of a picture `height` high showing `size`. */

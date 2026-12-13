@@ -42,7 +42,14 @@ namespace OniMoono.TestHooks
                 var gate = new object();
                 TestHookSeam.SandboxNotShown = what => { lock (gate) File.AppendAllText(opened, what + "\n"); };
             }
-            TestHookSeam.FirstGameEnvironment = () => TestAppRestart.At >= 0 ? [("ONI_TEST_APP_RESTART", TestAppRestart.Value)] : [];
+            // The sandboxed game's camera trace (TestCameraTrace) goes to its Player.log.
+            TestHookSeam.FirstGameEnvironment = () =>
+            {
+                var list = new System.Collections.Generic.List<(string, string)>();
+                if (TestAppRestart.At >= 0) list.Add(("ONI_TEST_APP_RESTART", TestAppRestart.Value));
+                if (TestCameraTrace.Path != null) list.Add(("ONI_TEST_CAMERA_TRACE", TestCameraTrace.Path));
+                return list;
+            };
             TestHookSeam.CrashesInstalled = options =>
             {
                 if (options.TestNativeCrash == null || options.TestNativeCrashFrame >= 0) return false;
@@ -70,6 +77,7 @@ namespace OniMoono.TestHooks
             {
                 TestHang.Frame(frame);
                 TestCameraInput.Frame(frame);
+                TestCameraTrace.Frame();
                 TestAppRestart.Frame(frame);
                 TestGitHubUpdate.Frame(frame);
             };

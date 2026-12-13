@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""How smooth the view moved, as a player sees it, from the camera trace (ONI_TEST_CAMERA_TRACE;
+docs/tweaks/smooth-camera.md, "How smoothness is measured"): the view's position on screen at each
+display refresh, set against an ideal path fitted to it, during motion.
+
+    camera-smoothness.py [--trace FILE] [--log Player.log] [--pans pans.log] [--period S]
+                         [--drop-every N] [--json] [--worst N]
+
+--trace: the display thread's lines (P, H, I, D; async_camera_metrics.h). --log: the game's
+`camera trace: G` lines (TestCameraTrace), the pictures when there is no display thread (the smooth
+camera off). --pans: scripts/smooth-camera-pans.sh's pans.log, for the latency of its key presses
+and a row per case (CASES=1). --drop-every N leaves out every Nth moved picture (a synthetic
+stutter, to check the metrics). Not part of the product.
+
+Metrics (over the refreshes during motion; px are screen pixels, a zoom counted as the picture's
+edges' motion):
+- error p50/p99/max (px): the shown position's distance from the ideal path, a local quadratic
+  least-squares fit over +-100 ms of refreshes; a step, a hitch or a stray picture shows here.
+  Input may change the motion at once: no fit crosses an input's span (the trace's I lines and
+  pans.log's keys, clicks and drags, those 50 ms apart merged) and the RESPONSE after it, and
+  those refreshes are not sampled (the latency covers them).
+- jitter (%): the RMS of each refresh's motion less the ideal path's, over the ideal path's mean
+  motion a refresh (refreshes moving at least 0.5 px).
+- held (%): refreshes that showed the last picture again in the middle of a motion (moves of
+  0.5 px or more the same way before and after).
+- jank (%): refreshes whose motion differs from the ideal path's by more than 1 px + 25 % of it
+  (a visible hitch); `major` (/min): those off by over 4 px, a minute of motion.
+- latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
+  view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
+  first refresh whose motion changed by 0.5 px.
+A game frame landing FLIGHT px or more off (the game moved the camera itself: a message focusing
+it, the Home key) is eased by design; the refreshes in the FLIGHT_TIME after it are left out."""
+
+import argparse
+import bisect
+import json
+import math
+import os
+import re
+import sys
+
+VISIBLE = 1 / 16  # px: async_camera_metrics.h's CAMERA_MOTION_VISIBLE_PIXELS
+FIT = 0.1  # s: the ideal path's half window
+BURST_GAP = 0.15  # s without motion ends a burst (at least 4 refreshes)
+RESPONSE = 0.12  # s after an input's span that belong to its response
+FLIGHT = 500  # px: a game frame this far off moved the camera itself (a message focusing it)
+FLIGHT_TIME = 0.25  # s after it left out
+DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
+
+
+def read_trace(path):
+    pictures, handovers, inputs = [], [], []
+    with open(path, errors='replace') as f:
+        for line in f:
+            p = line.split()
+            if not p or p[0].startswith('#'):
+                continue
+            try:
+                if p[0] == 'P' and len(p) >= 9:
+                    pictures.append(
+                        {
+                            'shown': float(p[1]),
+                            'at': float(p[2]),
+                            'moved': int(p[3]),
+                            'x': float(p[4]),
+                            'y': float(p[5]),
+                            'size': float(p[6]),
+                            'height': int(p[7]),
+                            'period': float(p[8]),
+                        }
+                    )
+                elif p[0] == 'H' and len(p) >= 5:
+                    handovers.append((float(p[1]), float(p[2]), int(p[3])))
+                elif p[0] == 'I' and len(p) >= 2:
+                    inputs.append(float(p[1]))
+            except ValueError:
+                continue
+    return pictures, handovers, inputs
+
+
+def read_game(path):
+    """The game's pictures (`camera trace: G`) and the screen's refresh rate."""
+    pictures, hz = [], 0.0
+    with open(path, errors='replace') as f:
+        for line in f:
+            i = line.find('camera trace: ')
+            if i < 0:
+                continue
+            p = line[i + 14 :].split()
+            try:
+                if p[0] == 'refresh':
+                    hz = float(p[1])
+                elif p[0] == 'G' and len(p) >= 6:
+                    t = float(p[1])
+                    pictures.append(
+                        {'shown': t, 'at': t, 'moved': 1, 'x': float(p[2]), 'y': float(p[3]), 'size': float(p[4]), 'height': int(p[5]), 'period': 0.0}
+                    )
+            except (ValueError, IndexError):
+                continue
+    return pictures, hz
+
+
+def read_pans(path):
+    """Key presses (time, direction), cases (name, start, end) and input spans (start, end: a key's
+    or button's change, a drag from down to up) from pans.log."""
+    keys, cases, spans, current, drag = [], [], [], None, None
+    with open(path, errors='replace') as f:
+        for line in f:
+            m = re.match(r'([0-9.]+) (key [wasd]|rclick|rdrag|click) (down|up)?', line)
+            if m:
+                t = float(m.group(1))
+                if m.group(2) == 'rdrag' and m.group(3) == 'down':
+                    drag = t
+                elif m.group(2) == 'rdrag' and drag is not None:
+                    spans.append((drag, t))
+                    drag = None
+                else:
+                    spans.append((t, t))
+                if m.group(2).startswith('key') and m.group(3) == 'down':
+                    keys.append((t, DIRECTIONS[m.group(2)[-1]]))
+                continue
+            m = re.match(r'([0-9.]+) case (\S+)', line)
+            if m:
+                t, name = float(m.group(1)), m.group(2)
+                if name == 'end' and current:
+                    cases.append((current[0], current[1], t + 1.5))
+                    current = None
+                elif name != 'end':
+                    current = (name, t)
+    return keys, cases, spans
+
+
+def refreshes(pictures, period, game=False):
+    """The position shown at each refresh: a list of (index, (X, Y, Z)), refresh times index * period.
+    A picture shows from the refresh it was drawn for, or the first one after its present when it
+    came late, and each picture takes a refresh of its own (a flip queue with sync interval 1). X
+    and Y are summed from each picture's step at its own scale; Z is the zoom as the edges' offset."""
+    shown, last, prev = {}, None, None
+    pos = [0.0, 0.0, 0.0]
+    for p in pictures:
+        if not (p['size'] > 0) or p['height'] <= 0:
+            continue
+        scale = p['height'] / (2 * p['size'])
+        if prev is not None:
+            pos[0] += (p['x'] - prev['x']) * scale
+            pos[1] += (p['y'] - prev['y']) * scale
+        pos[2] = math.log(p['size']) * p['height'] / 2
+        prev = p
+        if game:
+            n = math.ceil(p['shown'] / period - 1e-6)
+        else:
+            late = max(0, math.ceil((p['shown'] - p['at']) / period - 1e-3))
+            n = round((p['at'] + late * period) / period)
+        if last is not None and n <= last:
+            n = last + 1
+        shown[n] = tuple(pos)
+        last = n
+    if not shown:
+        return []
+    out, first, held = [], min(shown), None
+    for n in range(first, last + 1):
+        held = shown.get(n, held)
+        out.append((n, held))
+    return out
+
+
+def dist(a, b):
+    return math.sqrt(sum((x - y) ** 2 for x, y in zip(a, b)))
+
+
+def step(pos, m):
+    return [pos[m][d] - pos[m - 1][d] for d in range(3)]
+
+
+def norm(v):
+    return math.sqrt(sum(x * x for x in v))
+
+
+def bursts(series, period):
+    """(start, end) indices into series of each motion: from the first refresh that moved until
+    BURST_GAP (at least 4 refreshes) passes without one."""
+    gap = max(4, math.ceil(BURST_GAP / period))
+    out, start, lastmove = [], None, None
+    for i in range(1, len(series)):
+        moved = dist(series[i][1], series[i - 1][1]) >= VISIBLE
+        if moved:
+            if start is None:
+                start = i
+            lastmove = i
+        elif start is not None and i - lastmove > gap:
+            out.append((start, lastmove))
+            start = None
+    if start is not None:
+        out.append((start, lastmove))
+    return [(a, b) for a, b in out if b - a >= 2]
+
+
+def fit(series, i, k, segment):
+    """The ideal path at refresh i: a quadratic least-squares fit to the positions within k
+    refreshes in the same segment (none across an input's span). Its position and its motion over
+    the refresh before (px), or None with fewer than 3 points."""
+    xs = [j - i for j in range(max(0, i - k), min(len(series), i + k + 1)) if segment[j] == segment[i]]
+    if len(xs) < 3:
+        return None
+    degree = 2 if len(xs) >= 5 else 1
+    # The normal equations of the polynomial in x (a 2x2 or 3x3 system, solved per axis).
+    powers = [sum(x**e for x in xs) for e in range(2 * degree + 1)]
+    m = [[powers[r + c] for c in range(degree + 1)] for r in range(degree + 1)]
+    pos, motion = [], []
+    for d in range(3):
+        rhs = [sum(x**r * series[i + x][1][d] for x in xs) for r in range(degree + 1)]
+        c = solve(m, rhs)
+        if c is None:
+            return None
+        c2 = c[2] if degree == 2 else 0.0
+        pos.append(c[0])
+        motion.append(c[1] - c2)  # the derivative halfway to the refresh before
+    return pos, motion
+
+
+def solve(m, rhs):
+    n = len(rhs)
+    a = [row[:] + [rhs[r]] for r, row in enumerate(m)]
+    for col in range(n):
+        piv = max(range(col, n), key=lambda r: abs(a[r][col]))
+        if abs(a[piv][col]) < 1e-12:
+            return None
+        a[col], a[piv] = a[piv], a[col]
+        for r in range(n):
+            if r != col:
+                f = a[r][col] / a[col][col]
+                a[r] = [x - f * y for x, y in zip(a[r], a[col])]
+    return [a[r][n] / a[r][r] for r in range(n)]
+
+
+def spans_of(events, spans, gap=0.05):
+    """Input spans (start, end) from single events and spans, those closer than `gap` merged."""
+    merged = []
+    for a, b in sorted([(t, t) for t in events] + list(spans)):
+        if merged and a - merged[-1][1] <= gap:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], b))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def percentile(values, share):
+    if not values:
+        return 0.0
+    s = sorted(values)
+    return s[min(len(s) - 1, max(0, math.ceil(share * len(s)) - 1))]
+
+
+class Samples:
+    """Per-refresh samples during motion: time, error, deviation of the motion, ideal motion, held."""
+
+    def __init__(self):
+        self.rows = []
+        self.flights = 0
+
+    def add(self, t, err, dev, speed, held):
+        self.rows.append((t, err, dev, speed, held))
+
+    def within(self, a, b):
+        s = Samples()
+        s.rows = [r for r in self.rows if a <= r[0] < b]
+        return s
+
+    def summary(self, period):
+        rows = self.rows
+        out = {'refreshes': len(rows), 'seconds': len(rows) * period}
+        if not rows:
+            return out
+        errs = [r[1] for r in rows]
+        out['error_p50'], out['error_p99'], out['error_max'] = percentile(errs, 0.5), percentile(errs, 0.99), max(errs)
+        fast = [r for r in rows if r[3] >= 0.5]
+        mean = sum(r[3] for r in fast) / len(fast) if fast else 0
+        out['jitter'] = 100 * math.sqrt(sum(r[2] ** 2 for r in fast) / len(fast)) / mean if mean else 0.0
+        out['held'] = 100 * sum(1 for r in rows if r[4]) / len(rows)
+        janky = [r for r in rows if r[2] > 1 + 0.25 * r[3]]
+        minutes = out['seconds'] / 60
+        out['jank'] = 100 * len(janky) / len(rows)
+        out['major'] = sum(1 for r in janky if r[2] > 4) / minutes if minutes else 0.0
+        events = [(r[0], r[2]) for r in janky]
+        out['events'] = sorted(events, key=lambda e: -e[1])
+        return out
+
+
+def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), spans=()):
+    series = refreshes(pictures, period, game)
+    k = max(2, round(FIT / period))
+    samples = Samples()
+    flights = sorted(h[0] for h in handovers if h[1] >= FLIGHT)
+    # Refreshes during an input's span and RESPONSE after it are the input's (its latency): the
+    # ideal path may change its motion there, so no fit crosses them and they are not sampled.
+    zones = [(a, b + RESPONSE) for a, b in spans_of(inputs, spans)]
+    starts = [z[0] for z in zones]
+    segment, current, inside = [], 0, False
+    for n, _ in series:
+        t = n * period
+        z = bisect.bisect_right(starts, t) - 1
+        if z >= 0 and t <= zones[z][1]:
+            segment.append(None)
+            inside = True
+            continue
+        if inside:
+            current += 1
+            inside = False
+        segment.append(current)
+    pos = [p for _, p in series]
+    for a, b in bursts(series, period):
+        for i in range(max(a, 1), b + 1):
+            if segment[i] is None:
+                continue
+            t = series[i][0] * period
+            f = bisect.bisect_right(flights, t) - 1
+            if (f >= 0 and t - flights[f] < FLIGHT_TIME) or bisect.bisect_right(flights, t + FIT + period) > f + 1:
+                samples.flights += 1
+                continue
+            ideal = fit(series, i, k, segment)
+            if ideal is None:
+                continue
+            v = step(pos, i)
+            speed = norm(ideal[1])
+            dev = norm([v[d] - ideal[1][d] for d in range(3)])
+            # A refresh that showed the last picture again while the motion went on around it: the
+            # moves before and after it at least 0.5 px, the same way (not a stop and a new start).
+            held = False
+            if a < i < b and norm(v) < VISIBLE:
+                before = next((step(pos, m) for m in range(i - 1, a - 1, -1) if norm(step(pos, m)) >= VISIBLE), None)
+                after = next((step(pos, m) for m in range(i + 1, b + 1) if norm(step(pos, m)) >= VISIBLE), None)
+                held = before is not None and after is not None and norm(before) >= 0.5 and norm(after) >= 0.5 and sum(x * y for x, y in zip(before, after)) > 0
+            samples.add(t, dist(pos[i], ideal[0]), dev, speed, held)
+    latencies = []
+    times = [n * period for n, _ in series]
+    if keys:
+        for t, (dx, dy) in keys:
+            i = bisect.bisect_left(times, t)
+            while i < len(series) and times[i] - t <= 0.5:
+                if i > 0:
+                    v = [series[i][1][d] - series[i - 1][1][d] for d in range(2)]
+                    if v[0] * dx + v[1] * dy >= 0.5:
+                        latencies.append(times[i] - t)
+                        break
+                i += 1
+    else:
+        for t in inputs:
+            i = bisect.bisect_left(times, t)
+            while i < len(series) and times[i] - t <= 0.5:
+                if i > 1:
+                    v = [series[i][1][d] - series[i - 1][1][d] for d in range(3)]
+                    w = [series[i - 1][1][d] - series[i - 2][1][d] for d in range(3)]
+                    if dist(v, w) >= 0.5:
+                        latencies.append(times[i] - t)
+                        break
+                i += 1
+    return samples, latencies, [h[0] for h in handovers]
+
+
+def fmt(s, latencies=None):
+    if not s.get('refreshes'):
+        return 'no motion'
+    text = (
+        f"error p50 {s['error_p50']:.2f} / p99 {s['error_p99']:.1f} / max {s['error_max']:.0f} px, "
+        f"jitter {s['jitter']:.0f} %, held {s['held']:.1f} %, jank {s['jank']:.1f} % (major {s['major']:.0f}/min)"
+    )
+    if latencies:
+        ms = [1000 * x for x in latencies]
+        text += f", latency p50 {percentile(ms, 0.5):.0f} / p95 {percentile(ms, 0.95):.0f} ms ({len(ms)})"
+    return text + f" over {s['seconds']:.1f} s of motion"
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    ap.add_argument('--trace')
+    ap.add_argument('--log')
+    ap.add_argument('--pans')
+    ap.add_argument('--period', type=float)
+    ap.add_argument('--drop-every', type=int, default=0)
+    ap.add_argument('--worst', type=int, default=5)
+    ap.add_argument('--json', action='store_true')
+    a = ap.parse_args(argv)
+    pictures, handovers, inputs, game, hz = [], [], [], False, 0.0
+    if a.trace:
+        try:
+            pictures, handovers, inputs = read_trace(a.trace)
+        except OSError:
+            pass
+    if not pictures and a.log:
+        pictures, hz = read_game(a.log)
+        game = True
+    if not pictures:
+        print('camera smoothness: no camera trace')
+        return 1
+    periods = sorted(p['period'] for p in pictures if 1e-3 < p['period'] < 1)
+    period = a.period or (periods[len(periods) // 2] if periods else 1 / hz if hz > 0 else 1 / 60)
+    if a.drop_every > 0:
+        moved = [i for i, p in enumerate(pictures) if p['moved']]
+        drop = set(moved[a.drop_every - 1 :: a.drop_every])
+        pictures = [p for i, p in enumerate(pictures) if i not in drop]
+    keys, cases, spans = read_pans(a.pans) if a.pans and os.path.exists(a.pans) else ([], [], [])
+    samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans)
+    total = samples.summary(period)
+    source = 'the game\'s frames' if game else 'the display thread'
+    if a.json:
+        total.pop('events', None)
+        total['latency_p50'] = 1000 * percentile(latencies, 0.5) if latencies else None
+        total['latency_p95'] = 1000 * percentile(latencies, 0.95) if latencies else None
+        json.dump({'source': source, 'period': period, 'flights': samples.flights, **total}, sys.stdout)
+        print()
+        return 0
+    left = f'; {samples.flights} refreshes after the game moved the camera left out' if samples.flights else ''
+    print(f'camera smoothness ({source}, {1 / period:.0f} Hz): {fmt(total, latencies)}{left}')
+    if cases:
+        print(f"  {'case':12} {'error p99':>9} {'max':>5} {'jitter':>6} {'held':>5} {'jank':>6} {'major/min':>9}")
+        for name, start, end in cases:
+            s = samples.within(start, end).summary(period)
+            if not s.get('refreshes'):
+                print(f'  {name:12} no motion')
+                continue
+            print(f"  {name:12} {s['error_p99']:7.1f} px {s['error_max']:5.0f} {s['jitter']:5.0f} % {s['held']:4.1f} {s['jank']:4.1f} % {s['major']:9.0f}")
+    if a.worst and total.get('events'):
+        start = keys[0][0] if keys else (cases[0][1] if cases else samples.rows[0][0])
+        worst = []
+        for t, dev in total['events'][: a.worst]:
+            near = [h for h in handover_times if 0 <= t - h < 3 * period]
+            worst.append(f"{t - start:.2f} s {dev:.0f} px{' (handover)' if near else ''}")
+        print('  worst jank: ' + ', '.join(worst))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

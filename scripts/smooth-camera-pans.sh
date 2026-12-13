@@ -12,7 +12,11 @@
 # window, so the same cycle comes from the game's input script (--input) at frame boundaries,
 # the drag's pointer moving each frame, with --smooth-camera-raw-input off. RAW=1: outside the
 # sandbox with raw input steering; the test hooks play pan keys and wheel turns between frames
-# (ONI_TEST_CAMERA_INPUT), no pointer buttons. Output in $RUNQ_OUT (runq's job folder).
+# as WM_INPUT's records, through the same decoding, with the game's window counted as the
+# foreground one (ONI_TEST_CAMERA_INPUT), no pointer buttons. Every run writes the camera trace
+# (ONI_TEST_CAMERA_TRACE) and ends with scripts/camera-smoothness.py's report: the view's error
+# against an ideal path, jitter, held refreshes, jank and key latency at each display refresh.
+# Output in $RUNQ_OUT (runq's job folder).
 # STALLS=1: a blocking collection every 5 s of the cycle.
 # CASES=1 (the sandbox only): in place of the cycle, odd cases one after another, named in pans.log
 # (a steady pan, a long one into the world's edge and back, changing speed and pausing during a
@@ -24,6 +28,7 @@
 #   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
 summary() {
     python3 -I - "$@" <<'PY'
 import os, re, sys, statistics
@@ -38,7 +43,7 @@ for path in sys.argv[1:]:
     for l in t.splitlines():
         if "smooth camera: motion, last" in l:
             m = re.search(r"moving ([0-9.]+) s, refreshes (\d+), missed (\d+), coverage ([0-9.]+) %", l)
-            if m and float(m.group(1)) > 4:
+            if m and float(m.group(1)) > 1:
                 cov.append(float(m.group(4)))
                 snap.append(num(l, "snap max"))
                 glide.append(num(l, "glide max"))
@@ -81,6 +86,14 @@ for path in sys.argv[1:]:
               f"{sum(num(l, 'jolts') for l in mine):6.0f} {sum(num(l, 'reversals') for l in mine):10.0f} "
               f"{max(num(l, 'steer max') for l in mine):7.1f} ms")
 PY
+    # The camera trace's smoothness at each refresh (scripts/camera-smoothness.py), when the run left one.
+    local log dir
+    for log in "$@"; do
+        dir="$(dirname "$log")"
+        [ -f "$dir/camera-trace.txt" ] || grep -q 'camera trace: G' "$log" || continue
+        python3 "$here/camera-smoothness.py" --trace "$dir/camera-trace.txt" --log "$log" \
+            ${dir:+--pans "$dir/pans.log"} || true
+    done
 }
 if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -104,8 +117,11 @@ save="$root/tests/e2e/fixtures/$fixture.sav"
 [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/$fixture.sav"
 [ -f "$save" ] || { echo "no fixture $fixture"; exit 1; }
 out="${RUNQ_OUT:-$root/out/smooth-camera-pans}"; mkdir -p "$out"
-export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN"
+# The camera trace (scripts/camera-smoothness.py): the display thread's pictures in the stage
+# folder, the game's frames in Player.log.
+rm -f "$stage/camera-trace.txt"
+export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1 ONI_TEST_CAMERA_TRACE="$stage_win\\camera-trace.txt"
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_CAMERA_TRACE"
 cat > "$out/pans.ps1" <<'PS'
 param([string]$RunHome, [string]$Video, [string]$Scripted, [string]$Cases)
 Add-Type @"
@@ -274,4 +290,5 @@ set -e
 wait "$pans" || true
 tr -d '\r' < "$out/pans.txt" > "$out/pans.log"; rm -f "$out/pans.txt"
 cp "$log" "$out/Player.log"
+[ -f "$stage/camera-trace.txt" ] && cp "$stage/camera-trace.txt" "$out/"
 summary "$out/Player.log"

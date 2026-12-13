@@ -1,0 +1,143 @@
+"""scripts/camera-smoothness.py: smoothness from the camera trace, ranking known-bad motion worse."""
+
+import io, contextlib, json, os, tempfile, unittest
+
+import helpers
+
+cs = helpers.script('camera-smoothness.py')
+
+PERIOD = 1 / 60
+HEIGHT = 1440
+SIZE = 36.0  # half height in world units: 20 px a world unit
+START = 1000.0
+
+
+def ease(t):
+    """A pan of 600 px/s that starts and stops over 0.15 s, 2 s long, from t=0.2 s; x in world units."""
+
+    def speed(s):
+        if s < 0.2 or s > 2.35:
+            return 0.0
+        if s < 0.35:
+            return (s - 0.2) / 0.15
+        if s > 2.2:
+            return (2.35 - s) / 0.15
+        return 1.0
+
+    x, out, s = 0.0, [], 0.0
+    while s < 2.8:
+        out.append(x)
+        x += speed(s) * 30 * PERIOD
+        s += PERIOD
+    return out
+
+
+def trace(xs, every=1, late=(), offsets=None, handovers=()):
+    """A display trace: a picture each refresh (or each `every`th: a lower rate), presented on
+    time except at the refreshes in `late` (shown 1.2 refreshes after it was drawn for, and the
+    thread, held by it, draws none for the next refresh)."""
+    lines = ['# moono camera trace 1']
+    last = None
+    for n, x in enumerate(xs):
+        if n % every or n - 1 in late:
+            continue
+        at = START + n * PERIOD
+        shown = at - 0.5 * PERIOD + (1.2 * PERIOD if n in late else 0)
+        x += (offsets or {}).get(n, 0)
+        lines.append(f'P {shown:.6f} {at:.6f} {int(last != x)} {x:.5f} 0 {SIZE} {HEIGHT} {PERIOD:.7f}')
+        last = x
+    for n in handovers:
+        lines.append(f'H {START + n * PERIOD - 0.1 * PERIOD:.6f} 0 0 1')
+    return '\n'.join(lines) + '\n'
+
+
+def game_log(xs, every):
+    lines = ['[engine] camera trace: refresh 60']
+    for n in range(0, len(xs), every):
+        lines.append(f'[engine] camera trace: G {START + n * PERIOD - 0.3 * PERIOD:.6f} {xs[n]:.5f} 0 {SIZE} {HEIGHT}')
+    return '\n'.join(lines) + '\n'
+
+
+class CameraSmoothnessTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.xs = ease(0)
+
+    def write(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, 'w') as f:
+            f.write(text)
+        return path
+
+    def run_json(self, *args):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cs.main([*args, '--json']), 0)
+        return json.loads(out.getvalue())
+
+    def metrics(self, text, *extra):
+        return self.run_json('--trace', self.write(f'{len(os.listdir(self.dir))}.txt', text), *extra)
+
+    def test_a_steady_eased_pan_is_smooth(self):
+        m = self.metrics(trace(self.xs))
+        self.assertAlmostEqual(m['seconds'], 2.15, delta=0.1)
+        self.assertLess(m['error_p99'], 1)
+        self.assertLess(m['jitter'], 5)
+        self.assertEqual(m['held'], 0)
+        self.assertEqual(m['jank'], 0)
+
+    def test_held_refreshes_rank_worse(self):
+        good = self.metrics(trace(self.xs))
+        # Every 10th picture late: shown a refresh later, the refresh before holds the last one.
+        late = self.metrics(trace(self.xs, late=set(range(5, len(self.xs), 10))))
+        dropped = self.run_json('--trace', self.write('d.txt', trace(self.xs)), '--drop-every', '10')
+        for bad in (late, dropped):
+            self.assertGreater(bad['held'], 5)
+            self.assertGreater(bad['jitter'], good['jitter'] + 20)
+            self.assertGreater(bad['jank'], 10)
+            self.assertGreater(bad['error_p99'], good['error_p99'] + 2)
+
+    def test_a_snap_shows_as_error_and_a_major_jank(self):
+        # A game frame landing 1 world unit (20 px) off for a refresh.
+        m = self.metrics(trace(self.xs, offsets={60: 1.0}))
+        self.assertGreater(m['error_max'], 10)
+        self.assertGreater(m['major'], 0)
+
+    def test_the_game_frames_at_15_fps_rank_worse_than_the_display_thread(self):
+        good = self.metrics(trace(self.xs))
+        off = self.run_json('--log', self.write('Player.log', game_log(self.xs, 4)))
+        self.assertGreater(off['held'], 60)
+        self.assertGreater(off['jitter'], 100)
+        self.assertGreater(off['error_p99'], 5)
+        self.assertGreater(off['jank'], 80)
+        # 30 fps sits between.
+        thirty = self.run_json('--log', self.write('Player30.log', game_log(self.xs, 2)))
+        self.assertLess(thirty['jitter'], off['jitter'])
+        self.assertGreater(thirty['jitter'], good['jitter'])
+
+    def test_latency_from_a_key_press_to_motion_its_way(self):
+        pans = self.write('pans.log', f'{START + 0.2 - 0.03:.4f} key d down\n{START + 0.2 - 0.03:.4f} key a down\n')
+        m = self.metrics(trace(self.xs), '--pans', pans)
+        # D: the pan starts 0.2 s in and moves 0.5 px by its second refresh; A never moves that way.
+        self.assertGreater(m['latency_p50'], 30)
+        self.assertLess(m['latency_p50'], 80)
+
+    def test_cases_and_worst_jank_in_the_text_report(self):
+        pans = self.write('pans.log', f'{START:.4f} case steady\n{START + 2.5:.4f} case end\n')
+        path = self.write('t.txt', trace(self.xs, offsets={60: 1.0}, handovers=(60,)))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cs.main(['--trace', path, '--pans', pans])
+        text = out.getvalue()
+        self.assertIn('camera smoothness (the display thread, 60 Hz)', text)
+        self.assertRegex(text, r'steady +\d')
+        self.assertIn('(handover)', text)
+
+    def test_no_trace(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(cs.main(['--trace', os.path.join(self.dir, 'none')]), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

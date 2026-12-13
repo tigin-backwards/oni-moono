@@ -369,6 +369,67 @@ One `smooth camera: motion burst: …` line follows for each motion that ended (
 without a moved picture), ending with its start on the display thread's clock (`from … s`: the
 `QueryPerformanceCounter` seconds the script's `pans.log` uses on Windows). `scripts/frame-split.py` sums them into a table per log.
 
+### How smoothness is measured
+
+The counts above say how often something went wrong, not how it looked. `scripts/camera-smoothness.py`
+measures what the screen showed: the view's position at each display refresh during motion, set
+against an ideal path. With `ONI_TEST_CAMERA_TRACE=PATH` (the test hooks) the display thread
+writes a line to PATH for each picture it presents (when, for which refresh, the pose), each game
+frame handed over and each input event it steered (`async_camera_metrics.h`), and the game logs
+where its camera was at each frame (`camera trace: G` in `Player.log`), which are the pictures
+when the smooth camera is off. `scripts/smooth-camera-pans.sh` sets it and ends with the report.
+
+The ideal path is a quadratic least-squares fit to the shown positions over 100 ms either side of
+each refresh. Input may change the motion at once, so no fit crosses an input event (a key, a
+button, a wheel turn, a drag) and the 120 ms after it; those refreshes count only toward latency.
+A game frame landing 500 px or more away is the game moving the camera itself (a message focusing
+it), eased by design, and the 250 ms after it are left out. A zoom counts as the picture's edges'
+motion. The metrics, over the refreshes during motion:
+
+| Metric | What it is | What a player notices |
+|---|---|---|
+| error p99 (px) | The shown position's distance from the ideal path, 99th percentile; p50 and max beside it | Under 2 px: nothing. 5 to 10 px: an occasional nudge. Over 20 px: a visible jump |
+| jitter (%) | RMS of each refresh's motion less the ideal path's, over the ideal path's mean motion a refresh (refreshes moving 0.5 px or more) | Under 10 %: an even glide. Over 50 %: judder, the stepping of a low frame rate |
+| held (%) | Refreshes that showed the last picture again in the middle of a motion | Each one is a stutter: the view stops for a refresh, then catches up |
+| jank (%) and major (/min) | Refreshes whose motion is off the ideal path's by more than 1 px + 25 % of it; major: those off by over 4 px, a minute of motion | A visible hitch; majors are the ones a player points at |
+| latency p50/p95 (ms) | From each pan key's press (`pans.log`) to the first refresh that moved the view 0.5 px its way | Under 50 ms feels attached to the key; over 100 ms feels sluggish |
+
+Where the numbers come from: frame-time tools rank smoothness by the slow tail (the 1 % lows and
+percentile curves of [NVIDIA's stutter analysis](https://developer.nvidia.com/content/analysing-stutter-%E2%80%93-mining-more-percentiles-0),
+CapFrameX's stutter rule of a frame over 2.5 times the average), and PresentMon's animation error
+compares how far the game moved the scene with how long the picture showed
+([PresentMon's metrics](https://github.com/GameTechDev/PresentMon/blob/main/README-CaptureApplication.md),
+[Gamers Nexus on animation error](https://gamersnexus.net/gpus-gn-extras-cpus/problem-gpu-benchmarks-reality-vs-numbers-animation-error-methodology-white)).
+Here the display thread presents every refresh, so frame times say little; the error and jank
+apply the same idea to positions on screen. Judder grows with speed and with lower frame rates
+([Daly et al., SMPTE 2015](https://journal.smpte.org/periodicals/SMPTE%20Motion%20Imaging%20Journal/124/7/21/),
+[Chapiro et al., 2019](https://achapiro.github.io/Cha19a/cha19a.pdf)), which is why jitter is
+relative to speed. Speed discrimination holds at a roughly constant fraction of the speed (5 to
+10 %, [McKee and Nakayama](https://pmc.ncbi.nlm.nih.gov/articles/PMC6725555)); a single refresh's
+change is harder to see, so jank takes 25 % plus a pixel. On a sample-and-hold display each picture
+smears by the distance moved over one refresh ([Blur Busters](https://www.blurbusters.com/persistence-vs-motion-blur/)),
+so a few pixels of error at a fast pan hide in that blur, and the same error in a slow pan does not.
+
+Checked on the late-game colony (RTX 3090, 2560x1440 at 59 Hz, speed 3), each a single run of
+40 s; lower is better:
+
+| Run | error p99 | jitter | held | jank (major) | latency p50/p95 |
+|---|---|---|---|---|---|
+| Smooth camera off, 15 fps | 85 px | 203 % | 65 % | 74 % (2,400/min) | 73/121 ms |
+| On, 15 fps | 5.1 px | 9 % | 0.3 % | 1.6 % (33/min) | 22/50 ms |
+| On, 30 fps | 11.4 px | 16 % | 0.6 % | 1.7 % (52/min) | 29/50 ms |
+| `CASES=1` at 30 fps, before 4a2b3ccdf | 34 px | 26 % | 1.4 % | 3.5 % (123/min) | 17/45 ms |
+| `CASES=1` at 30 fps, after it | 6.2 px | 5 % | 0 % | 1.2 % (35/min) | 27/55 ms |
+| On, 30 fps, every 20th picture dropped (`--drop-every 20`) | 30 px | 40 % | 4.5 % | 9.9 % (315/min) | |
+
+The rows with the smooth camera on at 15 and 30 fps are current master's baseline. The smooth camera takes the
+game's frame rate out of the picture: 15 and 30 fps differ less than two runs of the same setup
+can, and the 40 s cycle's clicks and drags make single runs noisy, so an A/B of a change to
+steady motion is best made with `CASES=1`. Latency follows input, not smoothness: it separates the
+smooth camera on from off and nothing else. Most of the jank left comes after the pan button goes
+up (a right click or the end of a drag) and around a pan key's press or release: game frames land
+10 to 40 px from the view shown and are eased in.
+
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
 and the option does nothing (`Player.log`: `smooth camera: off (…)`).
 
@@ -429,6 +490,8 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
   thread's pictures through a blocking collection and an autosave in a late-game colony.
 - `src/OniMoono.NativeHost/async_camera_test.c`: the display model and the motion metrics, run by
   the Linux executable's build.
+- `tests/scripts/test_camera_smoothness.py`: `scripts/camera-smoothness.py` ranks held, late and
+  stray pictures and a 15 fps game worse than an even pan, and times a key's latency.
 - `tests/OniMoono.UnityEngine.Tests/CameraSteerTests.cs` and
   `SandboxCameraFrameTests.cs`: the sandbox launcher's key and wheel steering and its checks of
   the game's frames.
