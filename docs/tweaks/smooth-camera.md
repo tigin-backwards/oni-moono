@@ -348,7 +348,9 @@ only pictures shown during motion (`async_camera_metrics.h`):
   At a drag's end (the frame that takes the button's up, or the launcher's steer of it) the jump
   is from the picture shown then, which a drag puts where the pointer holds the world, and a
   gap is eased from it as a glide: an up the launcher did not steer (raw input off, Wayland)
-  does not cut to the game's release pose.
+  does not cut to the game's release pose. Since #205 the jump counts a change of zoom too, as
+  the picture's edges move by it (`camera_pose_gap`); before, it was the center's alone, so
+  snaps from older builds' logs are not comparable during a zoom.
 - `glides`: game frames that landed more than 2 pixels away and were eased in, with the mean
   and largest distance eased.
 - `speed step`: how much the view's speed on screen changes from one moved picture to the next,
