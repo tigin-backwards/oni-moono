@@ -351,12 +351,16 @@ pan, switching asteroids, the camera's Home key, the pause menu opened and close
 held, and last the window losing the focus with a key held. `NOSANDBOX=1` runs the game outside the sandbox, which ignores input posted to its window: the
 game's input script plays the same cycle at frame boundaries. The display thread there learns of
 a key only from the next frame, so each key down and up shows as glides; its coverage and late
-pictures still compare (with `--smooth-camera-raw-input off`). `RAW=1` runs it outside the
-sandbox with raw input: the test hooks' `ONI_TEST_CAMERA_INPUT` plays pan keys with a
-keyboard's auto-repeat and wheel turns from a thread of the display's DLL, each at its own time
-between frames, and hands each to the game's window at its next read, as a real event's message.
-That checks the matching, the steering and where the frames land; not Windows' raw input itself,
-which needs a person at the keyboard.
+pictures still compare (with `--smooth-camera-raw-input off`). `RAW=1` runs it outside the sandbox
+with raw input: the test hooks' `ONI_TEST_CAMERA_INPUT` plays pan keys with a keyboard's auto-repeat
+and wheel turns from a thread of the display's DLL, each at its own time between frames, as
+`WM_INPUT`'s records read by the same decoding as the system's, and hands each to the game's window
+at its next read, as a real event's message. While it plays, the game's window counts as the
+foreground one, as it does for a person at the keyboard (a test run never takes the focus), and the
+window's copy of each key carries the key's scan code, as GLFW's do (with none, the game's keyboard
+layout mapped it to no key and saw each held key as a tap). That checks the decoding, the matching,
+the steering and where the frames land; not Windows' delivery of `WM_INPUT` nor pointer drags, which
+need a person at the keyboard and mouse.
 
 Measured with `CASES=1` on a late-game colony (RTX 3090, 2560x1440, speed 3), a held key's
 frames handing the display the trajectory it showed: a 3 s steady pan glided 1 to 3 times (5 to
@@ -421,14 +425,20 @@ Checked on the late-game colony (RTX 3090, 2560x1440 at 59 Hz, speed 3), each a 
 | `CASES=1` at 30 fps, before 4a2b3ccdf | 34 px | 26 % | 1.4 % | 3.5 % (123/min) | 17/45 ms |
 | `CASES=1` at 30 fps, after it | 6.2 px | 5 % | 0 % | 1.2 % (35/min) | 27/55 ms |
 | On, 30 fps, every 20th picture dropped (`--drop-every 20`) | 30 px | 40 % | 4.5 % | 9.9 % (315/min) | |
+| `RAW=1` at 30 fps, the old test source (held keys seen as taps) | 41 px | 215 % | 0.5 % | 16.7 % (485/min) | 25/477 ms |
+| `RAW=1` at 30 fps, its keys held | 22 px | 24 % | 1.0 % | 4.0 % (115/min) | 19/44 ms |
 
-The rows with the smooth camera on at 15 and 30 fps are current master's baseline. The smooth camera takes the
-game's frame rate out of the picture: 15 and 30 fps differ less than two runs of the same setup
-can, and the 40 s cycle's clicks and drags make single runs noisy, so an A/B of a change to
+The rows with the smooth camera on at 15 and 30 fps are current master's baseline. The smooth camera
+takes the game's frame rate out of the picture: 15 and 30 fps differ less than two runs of the same
+setup can, and the 40 s cycle's clicks and drags make single runs noisy, so an A/B of a change to
 steady motion is best made with `CASES=1`. Latency follows input, not smoothness: it separates the
-smooth camera on from off and nothing else. Most of the jank left comes after the pan button goes
-up (a right click or the end of a drag) and around a pan key's press or release: game frames land
-10 to 40 px from the view shown and are eased in.
+smooth camera on from off and nothing else. Most of the jank left comes after the pan button goes up
+(a right click or the end of a drag) and around a pan key's press or release: game frames land 10 to
+40 px from the view shown and are eased in. Outside the sandbox, with raw input, there is about
+twice as much (`RAW=1`), most of it as game frames are handed over.
+
+`RAW=1`'s latency runs from each steered event (the trace's I lines; key releases and wheel turns
+too) to the first change in the view's motion.
 
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
 and the option does nothing (`Player.log`: `smooth camera: off (…)`).

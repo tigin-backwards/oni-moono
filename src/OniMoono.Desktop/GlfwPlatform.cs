@@ -1447,7 +1447,9 @@ namespace OniMoono.Desktop
                 if (kind == CameraInput.KindKey)
                 {
                     CameraInput.TookKey((GlfwKey)code, action, CameraInput.Now);
-                    KeyEvent((GlfwKey)code, 0, (GlfwKeyAction)action, 0);
+                    // The key's own scancode: the layout maps printable keys by it (scancode 0
+                    // maps to no key, and the game then never saw the key held).
+                    KeyEvent((GlfwKey)code, Glfw.GetKeyScanCode(code), (GlfwKeyAction)action, 0);
                 }
                 else if (kind == CameraInput.KindScroll)
                 {
