@@ -298,6 +298,37 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AHeldPanLandsAfterAZoomThatStoppedAnUlpShort()
+        {
+            // ONI's zoom eases in by Mathf.Lerp, whose step rounds to nothing an ulp or two short
+            // of the target: after a wheel zoom the size stays unequal to its target for good. A
+            // held pan's frames still land where the view was shown (AsyncCamera.ShownAt).
+            float target = 8, stuck = MathF.BitDecrement(target);
+            Assert.Equal(stuck, Mathf.Lerp(stuck, target, ZoomSpeed * (1f / 15)));
+            var game = new Game { Position = new(60, 120, 0), Size = stuck, TargetSize = target, Right = true, SmoothDt = 1f / 15 };
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    game.Update(1f / 15);
+                    AsyncCamera.NoteScene(1, 100 + k, game.Scene(20 + k / 15.0, 1f / 15));
+                }
+                Assert.NotEqual(target, game.Size);
+                double next = 20 + 4 / 15.0;
+                var shown = AsyncCamera.ShownAt(next);
+                Assert.NotNull(shown);
+                var landed = AsyncCamera.ShownPathAt(next, new(shown.Value.x, shown.Value.y, game.Size));
+                Assert.NotNull(landed);
+                Assert.Equal(shown.Value.x, landed.Value.At(next).X, 3);
+                // A zoom still under way is not steady: those frames keep their own trajectory.
+                Assert.False(AsyncCamera.SteadySize(8.01f, target));
+                Assert.True(AsyncCamera.SteadySize(stuck, target));
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
+        [Fact]
         public void AJitteringFrameTimeStaysWithinATenthOfAStep()
         {
             // ±15% from frame to frame: the next frame's time is not known, so the shown pose

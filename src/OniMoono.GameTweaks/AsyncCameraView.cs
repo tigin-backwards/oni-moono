@@ -674,7 +674,7 @@ namespace OniMoono.GameTweaks
         {
             if (ShownAfterGrab == null || !wallClockPan() || c.isTargetPosSet || c.followTarget != null ||
                 (c.FreeCameraEnabled && c.cinemaCamEnabled) || c.baseCamera == null ||
-                c.baseCamera.orthographicSize != c.targetOrthographicSize || !Ready(c, out var world) ||
+                !SteadySize(c) || !Ready(c, out var world) ||
                 ShownAfterGrab(frameStart()) is not { } grab) return false;
             var (shown, down) = grab;
             var p = c.transform.position;
@@ -691,6 +691,11 @@ namespace OniMoono.GameTweaks
             NotePan(c, world);
             return true;
         }
+
+        // The size at its zoom's target as far as the view shows (AsyncCamera.SteadySize): ONI's
+        // Lerp leaves it an ulp or two short of the target for good after a wheel zoom.
+        static bool SteadySize(CameraController c) =>
+            Math.Abs(c.baseCamera.orthographicSize - c.targetOrthographicSize) <= 1e-5f * Math.Abs(c.targetOrthographicSize);
 
         [MirrorsGame("System.Void CameraController::NormalCamUpdate()")]
         static void AccountForHeldPan(CameraController c)
@@ -715,7 +720,7 @@ namespace OniMoono.GameTweaks
             bool timed = HeldByTime(keys, dt, previousSpeed, out var held);
             var rest = remainingPan(c);
             if (!timed && (rest.x != 0 || rest.y != 0) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld) &&
-                c.baseCamera.orthographicSize == c.targetOrthographicSize && ShownAt?.Invoke(frameStart()) is Vector4 eased)
+                SteadySize(c) && ShownAt?.Invoke(frameStart()) is Vector4 eased)
             {
                 // The pan's eased tail after the keys went up: ONI eases a share of it each frame,
                 // however short, where the launcher's display thread eases it by the frame time it
@@ -732,7 +737,7 @@ namespace OniMoono.GameTweaks
                 // every frame (ONI pans whole frames, and a key it takes up a frame late).
                 Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
-                if (timed && c.baseCamera.orthographicSize == c.targetOrthographicSize && ShownAt?.Invoke(frameStart()) is Vector4 shown)
+                if (timed && SteadySize(c) && ShownAt?.Invoke(frameStart()) is Vector4 shown)
                 {
                     // The launcher's display thread showed the pan by the camera's rule at its own
                     // steps, from each key's time down and up; the frame lands where it showed it,

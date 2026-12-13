@@ -250,11 +250,18 @@ namespace OniMoono.Engine.Rendering
         /// camera's rule at a steady size then. Game thread.
         public static Vector4? ShownAt(double time)
         {
-            if (!SteeredByLauncher || !ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || path.To.Size != path.From.Size ||
+            if (!SteeredByLauncher || !ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || !SteadySize(path.From.Size, path.To.Size) ||
                 time < path.Start || !path.StateAt(time, out var s)) return null;
             lock (gate) shownPaths[shownNext++ & (shownPaths.Length - 1)] = (time, path);
             return new Vector4(s.X, s.Y, s.PanX, s.PanY);
         }
+
+        /// The camera's size at its zoom's target, as far as the view shows: ONI's zoom eases
+        /// in by Mathf.Lerp, which stops an ulp or two short of the target once the step rounds to
+        /// nothing, so after a wheel zoom the size and the target can stay unequal for good.
+        /// Compared exactly, no key pan landed after the first zoom (AsyncCameraView's copy is
+        /// the same).
+        internal static bool SteadySize(float size, float target) => Math.Abs(size - target) <= 1e-5f * Math.Abs(target);
 
         // The trajectories the last ShownAt calls read the view from, and their times (the newest
         // at shownNext - 1): a frame that lands there (AsyncCameraView.AccountForHeldPan,
@@ -278,7 +285,7 @@ namespace OniMoono.Engine.Rendering
                 var pose = path.At(time);
                 // The frame rendered where the view was shown (not clamped, not moved since).
                 float tolerance = CameraTrajectory.Epsilon(camera.Size, 1440) * 4;
-                if (Math.Abs(pose.X - camera.X) > tolerance || Math.Abs(pose.Y - camera.Y) > tolerance || pose.Size != camera.Size) return null;
+                if (Math.Abs(pose.X - camera.X) > tolerance || Math.Abs(pose.Y - camera.Y) > tolerance || !SteadySize(pose.Size, camera.Size)) return null;
                 return path.Advanced(time);
             }
         }

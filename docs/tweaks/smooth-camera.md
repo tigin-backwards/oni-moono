@@ -205,6 +205,10 @@ the launcher shows the view, in the sandbox:
   with the launcher while it holds the button, for after the up.
 - A pan's eased tail after the keys went up lands where the launcher showed it too: ONI eases a
   share of it each frame however short the frame, the launcher by time.
+- These hold after a wheel zoom too. ONI eases the zoom in by a lerp that stops an ulp or two
+  short of its target and stays there, so the view counts as zoomed in once the size is within
+  a hundred-thousandth of the target. Compared exactly, no frame landed after the first zoom of
+  a session and each key press and drag end glided.
 - The pointer picks (a tool's preview, the hover, a drag's end) in the view the launcher will
   show when the frame is handed over, from the same trajectory, so what the frame draws at the
   pointer is under it then. A click picks in the view the launcher showed at the click.
