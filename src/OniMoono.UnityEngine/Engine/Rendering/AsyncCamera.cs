@@ -84,7 +84,9 @@ namespace OniMoono.Engine.Rendering
             // CameraSteer's conditions: the keys move the camera; a frame with a grip
             // (Frame.DragButton) follows the pointer until the button's up.
             notedSteers = (scene.CameraKeys & 1) != 0;
-            lock (gate) notedGripped = scene.Panning && grip.Button != 0;
+            // The grip the frame hands over (FrameGrip, the display's and the launcher's
+            // Frame.Anchor): a world edge's correction included.
+            lock (gate) notedGrip = scene.Panning && grip.Button != 0 ? frameGrip : default;
         }
 
         // Keep the world point and the pointer separately. The zoom can change before the up.
@@ -92,7 +94,7 @@ namespace OniMoono.Engine.Rendering
         static readonly List<GrabTime> grabTimes = new();
         static int grabButton;
         static float gripX, gripY;
-        static bool notedGripped;
+        static Grip notedGrip;
 
         /// A pointer button from the sandbox's launcher at its `time` (GLFW's button: 1 right, 2
         /// middle; `u`, `v` the pointer, 0..1 from the left and the bottom), in the view it sent
@@ -142,7 +144,7 @@ namespace OniMoono.Engine.Rendering
             grabLanded = grabCount;
             var last = grabTimes[^1];
             // An up needs the grip the last frame had, or its down in the same frame.
-            if (last.Grab < 0 && !notedGripped && !(fresh >= 2 && grabTimes.Count >= 2 && grabTimes[^2].Grab > 0)) return null;
+            if (last.Grab < 0 && notedGrip.Button == 0 && !(fresh >= 2 && grabTimes.Count >= 2 && grabTimes[^2].Grab > 0)) return null;
             return ShownAt(time) is Vector4 shown ? (shown, last.Grab > 0) : null;
         }
 
@@ -169,18 +171,22 @@ namespace OniMoono.Engine.Rendering
         {
             path = gameMotion.Path;
             if (notedFrame < 0) return false;
-            if (PanKeyTime != null && notedSteers) path = SteerByKeys(path, time, notedHeight, PanKeyTime, grabTimes, notedGripped);
+            if (PanKeyTime != null && notedSteers) path = SteerByKeys(path, time, notedHeight, PanKeyTime, grabTimes, notedGrip);
             return true;
         }
 
         /// `path` with the pan keys' changes after its start and up to `time` (`keyTime`: when
         /// each pan key, left, right, up, down, last went down and up), each from its time, as
         /// CameraSteer.Steer applies the launcher's key events; and the pan buttons'
-        /// (`grabs`; `gripped`: the path's frame had a grip): a down stops the pans, an up goes
-        /// on from the view's center it left with the pans held then.
+        /// (`grabs`; `held`: the grip the path's frame handed over, if any): a down stops the
+        /// pans, an up goes on from the view's center it left with the pans held then. As in
+        /// CameraSteer, the up holds the frame's grip (its anchor, with a world edge's
+        /// correction), else the down's.
         internal static CameraTrajectory SteerByKeys(CameraTrajectory path, double time, int height, Func<int, (double Down, double Up)> keyTime,
-            IReadOnlyList<GrabTime> grabs = null, bool gripped = false)
+            IReadOnlyList<GrabTime> grabs = null, Grip held = default)
         {
+            bool gripped = held.Button != 0;
+            float anchorX = held.X, anchorY = held.Y;
             if (!(path.FrameTime > 0) || time <= path.Start) return path;
             bool known = false;
             for (int d = 0; d < 4 && !known; d++) known = HeldAt(keyTime, d, time) != null;
@@ -212,12 +218,12 @@ namespace OniMoono.Engine.Rendering
                     if (g.Grab > 0 && !gripped)
                     {
                         path = path.Rebase(at, height, q => q with { DriveX = 0, DriveY = 0, DriveFrames = 0, PanX = 0, PanY = 0, Flight = 0 });
-                        (gripped, x, y) = (true, 0, 0);
+                        (gripped, x, y, anchorX, anchorY) = (true, 0, 0, g.X, g.Y);
                     }
                     else if (g.Grab < 0 && gripped)
                     {
-                        float fx = dx, fy = dy;
-                        path = path.Rebase(at, height, q => q.AtGrip(g.X, g.Y, g.U, g.V, q.Aspect) with
+                        float fx = dx, fy = dy, ax = anchorX, ay = anchorY;
+                        path = path.Rebase(at, height, q => q.AtGrip(ax, ay, g.U, g.V, q.Aspect) with
                         {
                             PanX = 0,
                             PanY = 0,
@@ -814,7 +820,6 @@ namespace OniMoono.Engine.Rendering
                 if (grip.Button != 0)
                 {
                     grip = grip with { X = grip.X + dx, Y = grip.Y + dy };
-                    if (grabButton != 0) (gripX, gripY) = (grip.X, grip.Y);
                     if (frameGrip.Button == grip.Button) frameGrip = frameGrip with { X = frameGrip.X + dx, Y = frameGrip.Y + dy };
                 }
         }

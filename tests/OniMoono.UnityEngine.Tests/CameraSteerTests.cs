@@ -190,6 +190,55 @@ namespace OniMoono.Tests
             Assert.Equal(held, s.Steer(f, out _, out _).Path.At(10.5));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void TheFirstFrameAfterTheUpLandsWhereTheLauncherShowedIt(bool frameTookTheDown)
+        {
+            // A right drag in a 1280x720 window: down at (320, 270), the game zooms from 10 to 8
+            // during it, up at (960, 450). The game reads the pointer as Input.mousePosition
+            // (GlfwPlatform: the bottom row 0) and lands the first frame after the up on
+            // AsyncCamera.ShownAfterGrab; the launcher showed CameraSteer's trajectory. A frame
+            // that took the down carries the grip the game moved at the world's edge.
+            const int width = 1280, height = 720;
+            const float aspect = 16f / 9;
+            var s = Steer();
+            s.Pointer(320.0 / width, 270.0 / height);
+            var view = new AsyncCamera.Area(100 - 10 * aspect, 90, 20 * aspect, 20);
+            double downAt = frameTookTheDown ? 9.9 : 10.1;
+            Assert.True(s.Button(1, 1, downAt, view, out ushort down));
+            float GameV(double y) => OniMoono.Engine.Platform.PointerPixels.Screen(new(0, (float)y), height).y / height;
+            float u0 = 320f / width, v0 = GameV(270);
+            // AsyncCamera.SteerGrab's grip at the down; the frame's, moved 1.5 cells right at the edge.
+            float gripX = view.Left + u0 * view.Width, gripY = view.Bottom + v0 * view.Height;
+            var grip = frameTookTheDown ? new AsyncCamera.Grip(2, gripX + 1.5f, gripY) : default;
+            var f = Frame(frameTookTheDown ? down : (ushort)0, height: height) with
+            {
+                Width = width,
+                RenderHeight = height,
+                DragButton = grip.Button,
+                AnchorX = grip.X,
+                AnchorY = grip.Y,
+            };
+            f.Path = f.Path with { From = new(101, 99, 8), To = new(101, 99, 8) };
+            s.Pointer(960.0 / width, 450.0 / height);
+            var shown = new AsyncCamera.Area(0, 0, 16 * aspect, 16);
+            Assert.True(s.Button(1, 0, 10.5, shown, out _));
+            var launcher = s.Steer(f, out _, out _).Path;
+            var grabs = new[]
+            {
+                new AsyncCamera.GrabTime(downAt, 1, gripX, gripY),
+                new AsyncCamera.GrabTime(10.5, -1, gripX, gripY, 960f / width, GameV(450)),
+            };
+            (double, double) NoKeys(int slot) => (double.NaN, double.NaN);
+            foreach (var t in new[] { 10.5, 10.5 + 1d / 60, 10.6, 11 })
+            {
+                var game = AsyncCamera.SteerByKeys(f.Path, t, height, NoKeys, grabs, grip).At(t);
+                Assert.Equal(launcher.At(t).X, game.X, 4);
+                Assert.Equal(launcher.At(t).Y, game.Y, 4);
+            }
+        }
+
         [Fact]
         public void APanButtonTheFrameTookIsLetGoAtItsTime()
         {
