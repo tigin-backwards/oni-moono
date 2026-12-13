@@ -1,6 +1,6 @@
 # The sandbox on Linux
 
-**Experimental, off by default.** Turn it on with the [Moono launcher](LAUNCHER.md)'s Sandbox page,
+**Off by default.** Turn it on with the [Moono launcher](LAUNCHER.md)'s Sandbox page,
 the policy file's `level`, or the launch option `--sandbox off|relaxed|standard|strict`. The level is
 chosen only there, outside the game ([SANDBOX.md](SANDBOX.md#choosing-the-level)).
 

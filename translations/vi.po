@@ -2522,12 +2522,12 @@ msgid "Smooth camera"
 msgstr "Camera mượt"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
-msgid "Pan and zoom between game frames."
-msgstr "Di chuyển và thu phóng giữa các khung hình của trò chơi."
+msgid "Experimental. The camera moves apart from the game's frame rate, so panning and zooming consistently feel smooth. Uses more video memory."
+msgstr "Thử nghiệm. Camera di chuyển tách khỏi tốc độ khung hình của trò chơi, nên kéo và thu phóng mượt mà ổn định. Dùng nhiều bộ nhớ video hơn."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start."
-msgstr "Dùng Vulkan. Trên Windows, hãy bật đầu ra Direct3D. Có hiệu lực từ lần khởi động tiếp theo."
+msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "Dùng Vulkan. Trên Windows, hãy bật đầu ra Direct3D. Có hiệu lực từ lần khởi động tiếp theo. Bộ đếm FPS như của Steam hiển thị tốc độ của màn hình, không phải của trò chơi."
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"

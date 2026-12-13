@@ -577,12 +577,12 @@ msgstr ""
 
 #. The line under the title (smooth-camera)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
-msgid "Pan and zoom between game frames."
+msgid "Experimental. The camera moves apart from the game's frame rate, so panning and zooming consistently feel smooth. Uses more video memory."
 msgstr ""
 
 #. Tooltip: how it works (smooth-camera)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start."
+msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
 msgstr ""
 
 #. Row title (smooth-camera-margin)

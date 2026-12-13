@@ -7,8 +7,6 @@ Seatbelt profile ([SANDBOX-MACOS.md](../SANDBOX-MACOS.md)), or on Linux under La
 so mods can't start programs, persist, or read the player's files. Off by default, from the next
 start. It is an option, not a `--game-tweak`: it changes nothing in the game's code.
 
-It is experimental on all three systems.
-
 The levels differ in the internet: Relaxed lets the game reach it directly; Standard lets it reach
 the game's sites, common mod sites and the policy file's, through the launcher; Strict leaves out
 the mod sites.

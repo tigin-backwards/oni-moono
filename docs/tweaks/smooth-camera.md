@@ -12,6 +12,11 @@ Panning (drag, held keys) and wheel zoom follow ONI's rules: its zoom target, cu
 easing speed, key pan speed, camera bounds and bookmarks. The game still handles every click,
 selection, menu, key binding and tool on its next frame.
 
+FPS counters that count presented frames (Steam's overlay, RivaTuner and the like) show the
+display's refresh rate while the smooth camera is on, not the game's frame rate: the display
+thread presents a picture every refresh. `--frame-stats` logs the game's frame rate in
+`Player.log`.
+
 Between game frames the view moves by the game's own camera rule
 (`CameraController.NormalCamUpdate` and `ConstrainToWorld`): from the pose each game frame
 rendered, with the game's camera state after it (its smoothed frame time, the held keys and the

@@ -4,7 +4,7 @@ What the sandbox is for, its levels, the policy file, the network broker and the
 same as on Windows ([SANDBOX.md](SANDBOX.md)). This page is what differs on a Mac: how the game is
 put in the sandbox, what it may and may not do there, and what was measured.
 
-**The macOS sandbox is experimental and off by default.** Turn it on with the
+**The macOS sandbox is off by default.** Turn it on with the
 [Moono launcher](LAUNCHER.md)'s Sandbox page (Moono Tweaks shows "Run in a sandbox (Seatbelt)"
 grayed out; Seatbelt is macOS's sandbox engine, named to tell the row apart from the game's own
 Sandbox mode), the policy file

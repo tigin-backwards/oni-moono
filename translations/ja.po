@@ -2523,12 +2523,12 @@ msgid "Smooth camera"
 msgstr "スムーズカメラ"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.EFFECT"
-msgid "Pan and zoom between game frames."
-msgstr "ゲームのフレーム間でもカメラの移動とズームができます。"
+msgid "Experimental. The camera moves apart from the game's frame rate, so panning and zooming consistently feel smooth. Uses more video memory."
+msgstr "実験的機能です。カメラがゲームのフレームレートとは別に動くため、移動やズームが一貫して滑らかに感じられます。ビデオメモリをより多く使います。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start."
-msgstr "Vulkan を使用します。Windows では Direct3D による画面出力を有効にしてください。次回の起動時に適用されます。"
+msgid "Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "Vulkan を使用します。Windows では Direct3D による画面出力を有効にしてください。次回の起動時に適用されます。Steam などの FPS 表示は、ゲームではなくディスプレイのレートを示します。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"

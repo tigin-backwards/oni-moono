@@ -258,8 +258,12 @@ unless the command line gives `--auto-hdr`.
 
 ## Smooth camera
 
-**Smooth camera** (off by default) pans and zooms the view between game frames, so the camera
-moves at the display's refresh rate when the game runs slower. The game still handles clicks,
+**Smooth camera** (experimental, off by default) pans and zooms the view between game frames,
+so the camera moves at the display's refresh rate when the game runs slower. It uses more video
+memory: about 250 MB at 1920x1080 with the normal margin, for the world's picture, its maps
+and the margin's pictures. FPS counters that count presented frames, such as Steam's overlay, show the
+display's refresh rate while it is on, not the game's frame rate; `--frame-stats` logs the game's
+in `Player.log`. The game still handles clicks,
 tools and menus on its frames, and screen captures show the screen as it looks.
 
 It needs Vulkan on Linux, or Vulkan with Present through Direct3D on Windows; with another
@@ -274,7 +278,7 @@ each game frame while the smooth camera is on; off and wide are the other choice
 
 ## The sandbox
 
-**Run in a sandbox** (experimental, off by default) runs the game in a sandbox, so mods can't
+**Run in a sandbox** (off by default) runs the game in a sandbox, so mods can't
 start programs or read your files outside the game's folders. The row is named after the
 system's sandbox, to tell it apart from the game's own Sandbox mode: "Run in a sandbox
 (AppContainer)" on Windows, "(Seatbelt)" on macOS and "(Landlock)" on Linux. Its levels differ in
