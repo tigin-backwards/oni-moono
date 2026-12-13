@@ -476,12 +476,10 @@ struct Camera
         int handover = camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton);
         if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(drawnFor > 0))) return;
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
-        // A drag's end: from the picture drawn last, still on the screen until the next one.
-        bool fromDrawn = handover == CAMERA_HANDOVER_FROM_DRAWN;
-        double at = fromDrawn ? std::max(drawnFor, now) : now;
-        Pose was = fromDrawn ? drawn : camera_glided(&glide, frame.path.at(now), now), is = next.path.at(at);
-        double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height);
-        if (camera_glide_start(&glide, was, is, jump, &next.path, at)) camera_motion_glide(&motion, jump, moving);
+        const Pose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &drawn : nullptr;
+        double jump;
+        if (camera_glide_handover(&glide, &frame.path, &next.path, released, drawnFor, next.height, now, &jump))
+            camera_motion_glide(&motion, jump, moving);
         else camera_motion_snap(&motion, jump, moving);
     }
 
@@ -1235,6 +1233,7 @@ SteerFrame steerFrame(const Frame &f)
     s.width = f.width;
     s.height = f.height;
     s.renderHeight = f.renderHeight;
+    s.generation = f.generation;
     s.dragButton = f.dragButton;
     s.releaseSequence = f.releaseSequence;
     s.anchorX = f.anchorX;
@@ -1266,7 +1265,7 @@ void steerAttached(double time);
 SteerArea shownView()
 {
     std::lock_guard view(viewLock);
-    return {displayed.left, displayed.bottom, displayed.width, displayed.height};
+    return {displayed.left, displayed.bottom, displayed.width, displayed.height, displayed.generation};
 }
 
 void pointerAt(bool centered = false)
@@ -1478,6 +1477,12 @@ ENTRY int camera_input_took(int kind, int code, int action, double now, double *
     std::lock_guard l(input::lock);
     return camera_input_match(&input::state, kind, code, action, now, time);
 }
+ENTRY int camera_input_took_grab(int button, int action, double now, CameraGrab *grab)
+{
+    std::lock_guard l(input::lock);
+    return camera_input_match_grab(&input::state, button, action, now, grab);
+}
+
 // The last event the game took (Frame.inputSequence), mod 65536.
 ENTRY int camera_input_taken()
 {
@@ -1659,8 +1664,7 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
     // The picture drawn last can be past where the steered trajectory has the view then: ease from it.
     if (glide && c->drawnFor > 0) {
         Pose is = c->frame.path.at(c->drawnFor);
-        double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
-            std::fabs(c->drawn.size - is.size) * c->frame.height / (2 * std::max(is.size, 1e-6f));
+        double pixels = camera_pose_gap(c->drawn, is, c->frame.height);
         camera_glide_steer(&c->glide, c->drawn, c->drawnFor, pixels, &c->frame.path);
     }
     camera_motion_steer(&c->motion, eventTime, c->lastHandover);

@@ -29,6 +29,7 @@
     moono_camera_input_bindings;
     moono_camera_input_poll;
     moono_camera_input_took;
+    moono_camera_input_took_grab;
     moono_camera_input_taken;
     moono_camera_input_report;
     moono_camera_input_registrations;

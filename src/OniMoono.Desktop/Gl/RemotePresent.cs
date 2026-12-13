@@ -224,26 +224,58 @@ namespace OniMoono.Desktop.Gl
         public static double CameraTime() => (On || CameraInput.Steering) && InputTakenAt > 0 ? InputTakenAt :
             (double)OniMoono.Engine.PlayerLoop.FrameStartedAt / System.Diagnostics.Stopwatch.Frequency;
 
-        // When each key (Unity's KeyCode) last went down and up in the launcher's window, on the
-        // Stopwatch clock in seconds (NaN: not since the start). Game thread.
-        static readonly double[] keyDown = Unknown(), keyUp = Unknown();
-        static double[] Unknown()
+        // Record the pan action, not the physical key. An unrelated shortcut can
+        // contain a pan key and fit entirely between two frames. Game thread.
+        internal sealed class PanTimes
         {
-            var a = new double[512];
-            Array.Fill(a, double.NaN);
-            return a;
+            readonly CameraSteer.KeyState keys = new();
+            readonly (double Down, double Up)[] times = new (double, double)[4];
+            int[] bindings;
+
+            public PanTimes() => Clear();
+
+            void Clear()
+            {
+                keys.Rebind();
+                Array.Fill(times, (double.NaN, double.NaN));
+            }
+
+            public void KeyAt(int key, bool down, double time, int[] current)
+            {
+                if (!double.IsFinite(time)) return;
+                if (bindings != current)
+                {
+                    bindings = current;
+                    Clear();
+                }
+                // The first word is the version, followed by CameraSteer's list.
+                int action = keys.Take(current is { Length: > 1 } ? current.AsSpan(1) : default, key, down);
+                int slot = action switch
+                {
+                    CameraSteer.PanLeft => 0,
+                    CameraSteer.PanRight => 1,
+                    CameraSteer.PanUp => 2,
+                    CameraSteer.PanDown => 3,
+                    _ => -1,
+                };
+                if (slot < 0) return;
+                if (down) times[slot].Down = time;
+                else times[slot].Up = time;
+            }
+
+            public (double Down, double Up) Get(int slot) =>
+                (uint)slot < times.Length ? times[slot] : (double.NaN, double.NaN);
         }
+
+        static readonly PanTimes pans = new();
 
         internal static void KeyAt(int key, bool down, double time)
         {
-            if ((uint)key < (uint)keyDown.Length && double.IsFinite(time)) (down ? keyDown : keyUp)[key] = time;
+            if (OniMoono.Engine.Rendering.AsyncCamera.CameraBindings is { } bindings)
+                pans.KeyAt(key, down, time, bindings());
         }
 
-        /// When the key last went down and up in the launcher's window (Stopwatch seconds; NaN
-        /// when not since the start, or outside the sandbox): the game carries a pan key's time
-        /// held during a long frame as the launcher's display thread showed it.
-        public static (double Down, double Up) KeyTimes(int key) =>
-            (uint)key < (uint)keyDown.Length ? (keyDown[key], keyUp[key]) : (double.NaN, double.NaN);
+        public static (double Down, double Up) KeyTimes(int slot) => pans.Get(slot);
 
         /// The game presents its pictures itself from here on (GiveUp): its window is shown.
         public static event Action Ended;
@@ -276,7 +308,7 @@ namespace OniMoono.Desktop.Gl
         Char = 2,       // A code point, D mods
         Button = 3,     // A button, B action, D mods, X when (Stopwatch seconds), Y its input number (InputSequence)
         CursorPos = 4,  // X, Y (window points)
-        Scroll = 5,     // X, Y; A its input number (InputSequence)
+        Scroll = 5,     // X, Y; A its input number (InputSequence), B:C when (ScrollTime)
         Focus = 6,      // A 1 focused, 0 not
         Size = 7,       // A width, B height (the window's, points)
         Close = 8,
@@ -285,8 +317,9 @@ namespace OniMoono.Desktop.Gl
         Position = 11,  // A x, B y (the window's client area, screen points)
         Maximize = 12,  // A 1 maximized, 0 restored
         Composition = 13, // E bytes of UTF-16 follow: the IME's composition ("" when it ends)
-        CameraView = 14, // A generation, X and Y float pairs (RemotePresent.CameraViewRecord): the
-                         // view the launcher's async camera showed as the next button event came
+        // The view at the next button event. A is its generation, X and Y are
+        // float pairs (RemotePresent.CameraViewRecord).
+        CameraView = 14,
     }
 
     /// One GLFW event of the launcher's window, as sent to the game: 40 bytes, and E bytes after
@@ -297,6 +330,18 @@ namespace OniMoono.Desktop.Gl
         public int A, B, C, D, E;
         public double X, Y;
         public string Text;
+
+        // Scroll uses both axes. Preserve the timestamp in two otherwise unused slots.
+        public double ScrollTime
+        {
+            readonly get => BitConverter.Int64BitsToDouble((long)C << 32 | (uint)B);
+            set
+            {
+                long bits = BitConverter.DoubleToInt64Bits(value);
+                B = (int)bits;
+                C = (int)(bits >> 32);
+            }
+        }
 
         public const int Size = 40;
 

@@ -179,6 +179,11 @@ held, and the first camera action of the key is taken, zoom before the pans. The
 until the next frame make one zoom step, by the sign of their sum, as `KInputController` reads
 the wheel once a frame.
 
+The game records the times of the bound pan actions. A key release ends the action chosen
+at the press, even if a modifier was released first. For example, Alt+S toggles the HUD
+without adding a downward pan to the next frame. The launcher and the game share the
+binding lookup, including alternate keys.
+
 From each event's time, the launcher applies it to the last frame's trajectory by the same
 camera rule. Each frame carries the number of the last key or wheel event the game took. The
 launcher applies the later ones to that frame's trajectory before the thread takes it, so each
@@ -201,8 +206,13 @@ the launcher shows the view, in the sandbox:
 - A pan button (right or middle) holds the view from the button's own time, also while a pan
   key is held, and lets it go from where the pointer left it, with the pans held then going on.
   ONI takes the button a frame or two later: the first game frame after the down and after the
-  up lands where the launcher showed the view, so the view does not snap back. The keys stay
-  with the launcher while it holds the button, for after the up.
+  up lands where the launcher showed the view. If a zoom is still approaching the same
+  target, that frame takes the position and zoom from the same step. Otherwise a short
+  drag could vanish on the next game frame. The keys stay with the launcher while it
+  holds the button, for after the up.
+- After a stall the game can read a release and the next press together. The old drag ends
+  in `PlayerController.LateUpdate`. The camera keeps the new grip while that button is
+  held and dragging is allowed, without changing the tool's drag state.
 - A pan's eased tail after the keys went up lands where the launcher showed it too: ONI eases a
   share of it each frame however short the frame, the launcher by time.
 - These hold after a wheel zoom too. ONI eases the zoom in by a lerp that stops an ulp or two
@@ -245,6 +255,11 @@ XWayland windows only (below). macOS is planned.
   was showing, as in the sandbox. A raw event that comes after the window's (the game read its
   input between the two) is taken at once and not steered again; one the window never brought
   (Steam's overlay took it) is let go after a whole read of the game's input has passed.
+- For a pan button the game takes the original world point from the matched press and the
+  pointer position from the matched release. The display may already have moved the view
+  when the game reads the press. Picking in that later view would apply part of the drag
+  twice. A press and release between game frames also ends the display's hold. A grip
+  belongs to the view generation that supplied it and cannot carry into another world.
 - Its window is never the foreground one, so it registers with `RIDEV_INPUTSINK` and acts
   only while the game's window is the foreground one (input typed in other programs is
   counted, nothing more). When the window loses it, the keys and buttons held go up, as the
@@ -284,6 +299,17 @@ after the window's, N the game never took, N without the window's focus`. Every 
 `smooth camera: raw input: alive (...)` once the first raw events come with the window in the
 foreground. When the window brings 8 key and button presses and raw input none, the log says
 `smooth camera: raw input: fault: ...` and the view moves from the game's frames again.
+
+During a pan or wheel zoom, the game takes the pose and remaining pan at the input time
+from the same trajectory as the display. This includes a pan after a zoom: ONI's size can
+stay a few floating-point steps from the target indefinitely. A wheel turn takes effect at its
+event time only if the game accepted the zoom. A new target or a focus flight still belongs
+to the game. A zoom moves the edges even when its center stands still, so a handover
+measures the change of scale too.
+
+On Windows the smooth camera asks the D3D11 presentation device to do its work inline.
+A driver thread may otherwise hold up `Present` for several refreshes while the game
+collects. A device that refuses the flag is retried with the normal settings.
 
 A game frame can still land away from the view shown: the game moved its camera itself (an
 Automated Notifier or a message focusing the camera on something, the first frame after a long

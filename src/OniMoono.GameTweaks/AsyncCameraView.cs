@@ -21,6 +21,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Prefix | GameUse.Postfix | GameUse.Mirrors, "System.Void CameraController::ConstrainToWorld()", "2deb257e9c4862c1 linux-766087 win-766087 linux-766861 win-766861")]
     // The key ups the launcher steers; BeforeKeyUp reads panning before it clears it.
     [GameMember(GameUse.Prefix | GameUse.Mirrors, "System.Void CameraController::OnKeyUp(KButtonEvent)", "cbee4caa7ff0527b linux-766087 win-766087 linux-766861 win-766861")]
+    [GameMember(GameUse.Uses, "System.Void CameraController::set_OrthographicSize(System.Single)")]
     [GameMember(GameUse.Mirrors, "System.Void CameraController::NormalCamUpdate()", "a45bfd8d51763c92 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Mirrors, "UnityEngine.Vector3 CameraController::PointUnderCursor(UnityEngine.Vector3,UnityEngine.Camera)", "f76c3bc6f02c2318 linux-766087 win-766087 linux-766861 win-766861")]
     // The key downs, the wheel and the pan buttons the launcher steers, in their order.
@@ -35,6 +36,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Prefix, "System.Void PlayerController::OnKeyDown(KButtonEvent)", "92c39942a9f28b94 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Mirrors, "System.Void PlayerController::Update()", "92cefb688429df99 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Uses, "UnityEngine.Vector3 PlayerController::prevMousePos")]
+    [GameMember(GameUse.Uses, "System.Boolean PlayerController::draggingAllowed")]
     [GameMember(GameUse.Postfix, "System.Boolean KAnimBatch::Register(KAnimConverter/IAnimConverter)")]
     // BeforeLightEffect: the compositor samples the cluster's UVs it sets for the clean world.
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void LightBufferCompositor::OnRenderImage(UnityEngine.RenderTexture,UnityEngine.RenderTexture)", "3fa5239715819145 linux-766087 win-766087 linux-766861 win-766861")]
@@ -95,13 +97,11 @@ namespace OniMoono.GameTweaks
         /// The lead's scale (AsyncCamera.LeadScale; 0: off): the world drawn again a little wider
         /// than the screen, shifted toward where the camera goes, for the display thread.
         public static Func<float> LeadScale;
-        /// AsyncCamera.ShownAt: where the display thread showed a key pan at a time (x, y, pan
-        /// left x, y).
-        public static Func<double, Vector4?> ShownAt;
-        /// AsyncCamera.ShownAfterGrab: in the sandbox, once for the first frame after a pan
-        /// button's down or up in the launcher, where the launcher showed the view at `time`.
-        public static Func<double, (Vector4 Shown, bool Down)?> ShownAfterGrab;
-        /// AsyncCamera.LauncherGrips: the sandbox's launcher holds a pan button.
+        /// The view the display reached by the frame's input time, including a continuing zoom.
+        public static Func<double, Vector4, (Vector4 Pan, float Size)?> ShownMotion;
+        /// The display's position and size at the first frame after a pan button's down or up.
+        public static Func<double, float, (Vector4 Shown, float Size, bool Down, bool Restarted)?> ShownAfterGrab;
+        /// AsyncCamera.LauncherGrips: the launcher or raw input holds a pan button.
         public static Func<bool> LauncherGrips;
         /// AsyncGPUReadback.CopyOffThread: a done read-back's texels copied on a pool thread, so
         /// the overview photographs' 64 MB copies stay off the game's frame.
@@ -194,6 +194,7 @@ namespace OniMoono.GameTweaks
             renderSource = null;
             sourceCamera = null;
             previousPanFrame = lastWorld = uploadedWorld = -1;
+            restartedDrag = false;
             lastCameraTime = 0;
             previousPanKeys = lastCameraKeys = 0;
         }
@@ -617,6 +618,10 @@ namespace OniMoono.GameTweaks
             return true;
         }
 
+        static bool restartedDrag;
+        static readonly AccessTools.FieldRef<PlayerController, bool> draggingAllowed =
+            AccessTools.FieldRefAccess<PlayerController, bool>("draggingAllowed");
+
         // A complete drag can start and end between two renders. Observe ONI's decision
         // before OnKeyUp clears panning, even when no scene snapshot saw the press.
         static void BeforeKeyUp(CameraController __instance, KButtonEvent e)
@@ -674,11 +679,15 @@ namespace OniMoono.GameTweaks
         {
             if (ShownAfterGrab == null || !wallClockPan() || c.isTargetPosSet || c.followTarget != null ||
                 (c.FreeCameraEnabled && c.cinemaCamEnabled) || c.baseCamera == null ||
-                !SteadySize(c) || !Ready(c, out var world) ||
-                ShownAfterGrab(frameStart()) is not { } grab) return false;
-            var (shown, down) = grab;
+                ShownAfterGrab(frameStart(), c.targetOrthographicSize) is not { } grab || !Ready(c, out var world)) return false;
+            var (shown, size, down, restarted) = grab;
+            // An up followed by another down in the same poll queues the old
+            // drag's end for PlayerController.LateUpdate. That clears dragAction
+            // even while the new button is held. Keep only the camera's grip.
+            restartedDrag = restarted && PlayerController.Instance != null && PlayerController.Instance.CanDrag();
             var p = c.transform.position;
             c.transform.position = new Vector3(shown.x, shown.y, p.z);
+            if (size != c.baseCamera.orthographicSize) c.OrthographicSize = size;
             var rest = remainingPan(c);
             if (down)
             {
@@ -719,37 +728,29 @@ namespace OniMoono.GameTweaks
             float dt = Time.unscaledDeltaTime;
             bool timed = HeldByTime(keys, dt, previousSpeed, out var held);
             var rest = remainingPan(c);
-            if (!timed && (rest.x != 0 || rest.y != 0) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld) &&
-                SteadySize(c) && ShownAt?.Invoke(frameStart()) is Vector4 eased)
+            bool continuing = previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld);
+            float size = c.baseCamera.orthographicSize;
+            bool zooming = !SteadySize(c);
+            // Without a timestamp the game is the first to know about a changed key.
+            if (continuing && (timed || keys == previousPanKeys && (rest.x != 0 || rest.y != 0 || zooming)) &&
+                ShownMotion?.Invoke(frameStart(), Zoom(c, c.baseCamera, zooming)) is { } shown)
             {
-                // The pan's eased tail after the keys went up: ONI eases a share of it each frame,
-                // however short, where the launcher's display thread eases it by the frame time it
-                // expects; a frame sooner than that jumped ahead of the view. The frame lands where
-                // the display showed the tail.
+                // A long frame's input time and unscaledDeltaTime can arrive a frame apart.
+                // Land on the display's step before ONI clamps, including its cursor anchor
+                // and the pan it has left. The controller sets all its cameras together.
                 var p = c.transform.position;
-                c.transform.position = new Vector3(eased.x, eased.y, p.z);
-                remainingPan(c) = new Vector3(eased.z, eased.w, rest.z);
+                c.transform.position = new Vector3(shown.Pan.x, shown.Pan.y, p.z);
+                remainingPan(c) = new Vector3(shown.Pan.z, shown.Pan.w, rest.z);
+                if (shown.Size != size) c.OrthographicSize = shown.Size;
             }
-            else if ((dt > vanillaBudget || timed) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld))
+            else if ((dt > vanillaBudget || timed) && continuing)
             {
                 // In the sandbox the launcher's display thread moved the view from each key's own
                 // time (CameraSteer): the keys' times say how long each pan was held, in
                 // every frame (ONI pans whole frames, and a key it takes up a frame late).
                 Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
-                if (timed && SteadySize(c) && ShownAt?.Invoke(frameStart()) is Vector4 shown)
-                {
-                    // The launcher's display thread showed the pan by the camera's rule at its own
-                    // steps, from each key's time down and up; the frame lands where it showed it,
-                    // with the pan it has left. ONI's single step over a collection's frame eases
-                    // another distance than the rule's steps, and ONI takes a key up after its
-                    // camera update: the view jumped, back after a key was let go.
-                    var p = c.transform.position;
-                    c.transform.position = new Vector3(shown.x, shown.y, p.z);
-                    var tail = remainingPan(c);
-                    remainingPan(c) = new Vector3(shown.z, shown.w, tail.z);
-                }
-                else if (timed)
+                if (timed)
                 {
                     // As if ONI had taken it with the frame's own pan: into its eased pan, of which
                     // this frame moves the share NormalCamUpdate moved (Lerp by smoothDt times the
@@ -766,6 +767,18 @@ namespace OniMoono.GameTweaks
             NotePan(c, world);
         }
 
+        static bool Zooming(float size, float target) =>
+            target > 0 && size != target && Mathf.Abs(size - target) * Screen.height >= size * .1f;
+
+        // The zoom preserves the point under the cursor, or the center with a speed override.
+        static Vector4 Zoom(CameraController c, Camera cam, bool zooming)
+        {
+            float speed = overrideSpeed(c);
+            var anchor = zooming && speed == 0 ? cam.ScreenToViewportPoint(KInputManager.GetMousePos()) : new Vector3(.5f, .5f);
+            return new Vector4((anchor.x - .5f) * 2 * cam.aspect, (anchor.y - .5f) * 2,
+                c.targetOrthographicSize, speed != 0 ? speed : c.zoomSpeed);
+        }
+
         // The pan this frame took, for the next frame's AccountForHeldPan.
         static void NotePan(CameraController c, WorldContainer world)
         {
@@ -776,12 +789,12 @@ namespace OniMoono.GameTweaks
             (previousPanFrame, lastPanWorld, previousPan, previousPanKeys, previousSpeed) = (Time.frameCount, world, velocity, keys, speed);
         }
 
-        /// When the pan key `slot` (left, right, up, down; its first binding) last went down and up
-        /// in the sandbox's launcher window (NaN: unknown, or outside the sandbox).
+        /// When the bound pan action (left, right, up, down) started and ended
+        /// in the launcher or raw input. NaN when the event time is unknown.
         public static (double Down, double Up) PanKeyTime(int slot) =>
-            panKeys == null || keyTimes == null || (uint)slot > 3 || panKeys[slot] == 0 ? (double.NaN, double.NaN) : keyTimes(panKeys[slot]);
+            keyTimes == null ? (double.NaN, double.NaN) : keyTimes(slot);
 
-        // A pan flagged in ONI, by the key's times in the sandbox: ONI takes a key up after its
+        // A pan flagged in ONI, by the action's times: ONI takes a key up after its
         // camera update, so the frame that drains it still has the pan flagged, though the
         // launcher's display thread let it go at the key's time.
         static bool Flagged(bool flag, int slot, double time)
@@ -792,12 +805,11 @@ namespace OniMoono.GameTweaks
         }
 
         // The distance the pans flagged during the frame or the last one cover at `speed` per
-        // second, from the times their keys (the first binding of each) went down and up in the
-        // sandbox's launcher window; false without those times (outside the sandbox).
+        // second, from the times their bindings went down and up; false without those times.
         static bool HeldByTime(int keys, float dt, float speed, out Vector2 held)
         {
             held = default;
-            if (panKeys == null) return false;
+            if (cameraBindings == null || keyTimes == null) return false;
             // From the last frame's time: in the sandbox, when each frame took its input.
             double end = frameStart(), start = lastCameraTime > 0 && lastCameraTime < end ? lastCameraTime : end - dt;
             lastCameraTime = end;
@@ -810,7 +822,7 @@ namespace OniMoono.GameTweaks
                 // frame that drains it still pans with the key flagged; a key that went down and
                 // up between two frames never is, but the launcher panned while it was held (the
                 // last frame let pans through).
-                var (down, up) = keyTimes(panKeys[d]);
+                var (down, up) = PanKeyTime(d);
                 bool tapped = (lastCameraKeys & 1) != 0 && down > start && down <= end;
                 if (!was && !isHeld && !tapped) continue;
                 if (double.IsNaN(down)) return false;
@@ -1064,8 +1076,7 @@ namespace OniMoono.GameTweaks
                     flightOverride != 0f ? flightOverride : c.zoomSpeed);
             }
             float size = cam.orthographicSize, target = c.targetOrthographicSize;
-            if (size == target || target <= 0 || Mathf.Abs(size - target) * Screen.height < size * .1f ||
-                c.panning || c.followTarget != null) return default;
+            if (!Zooming(size, target) || c.panning || c.followTarget != null) return default;
             var center = cam.transform.position;
             bool cinematic = c.FreeCameraEnabled && c.cinemaCamEnabled;
             float speed = overrideSpeed(c);
@@ -1096,7 +1107,6 @@ namespace OniMoono.GameTweaks
         static bool bindingsDirty = true;
         static int bindingsVersion;
         static int[] cameraBindings;
-        static int[] panKeys;
         static Vector4 zoomLimits;
 
         static void Rebound() => bindingsDirty = true;
@@ -1122,7 +1132,6 @@ namespace OniMoono.GameTweaks
             bindingsDirty = false;
             zoomLimits = limits;
             var list = new List<int> { 0, 0 };
-            var keys = new int[4];
             foreach (var b in controllerBindings(controller))
             {
                 int action = b.mAction switch
@@ -1140,16 +1149,12 @@ namespace OniMoono.GameTweaks
                 list.Add((int)b.mKeyCode);
                 list.Add((int)b.mModifier);
                 list[1]++;
-                // HeldByTime's order: left, right, up, down.
-                int slot = action switch { 2 => 0, 3 => 1, 0 => 2, 1 => 3, _ => -1 };
-                if (slot >= 0 && keys[slot] == 0) keys[slot] = (int)b.mKeyCode;
             }
             list.Add(BitConverter.SingleToInt32Bits(limits.x));
             list.Add(BitConverter.SingleToInt32Bits(limits.y));
             list.Add(BitConverter.SingleToInt32Bits(limits.z));
             list.Add(BitConverter.SingleToInt32Bits(limits.w));
             list[0] = ++bindingsVersion;
-            panKeys = keys;
             cameraBindings = list.ToArray();
         }
 
@@ -1250,22 +1255,22 @@ namespace OniMoono.GameTweaks
             int panY = (Flagged(c.panUp, 2, inputTime) ? 1 : 0) - (Flagged(c.panDown, 3, inputTime) ? 1 : 0);
             bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled) && !c.DisableUserCameraControl;
             var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, c.keyPanningSpeed / 20f) : default;
-            float zoomOverride = overrideSpeed(c);
-            var law = default(Vector4);
-            if (normalPan)
-            {
-                // The zoom keeps the point under the cursor (the screen's center with an override).
-                var anchor = zoomOverride != 0 ? new Vector3(.5f, .5f) : cam.ScreenToViewportPoint(KInputManager.GetMousePos());
-                law = new Vector4(Time.unscaledDeltaTime, smoothDt(c), (anchor.x - .5f) * 2 * cam.aspect, (anchor.y - .5f) * 2);
-            }
-            var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, zoomOverride != 0 ? zoomOverride : c.zoomSpeed) : default;
+            var zoom = normalPan ? Zoom(c, cam, true) : default;
+            var law = normalPan ? new Vector4(Time.unscaledDeltaTime, smoothDt(c), zoom.x, zoom.y) : default;
+            var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, zoom.z, zoom.w) : default;
             var limits = Limits(c, cam, world);
             UpdateBindings(c);
+            lastCameraKeys = CameraKeys(c, normalPan);
+            // CanDrag also requires a live dragAction. For a restart, keep
+            // checking the tool's permission independently of that stale up.
+            if (restartedDrag)
+                restartedDrag = (lastCameraKeys & 1) != 0 && !c.isTargetPosSet && (LauncherGrips?.Invoke() ?? false) &&
+                    PlayerController.Instance != null && draggingAllowed(PlayerController.Instance);
             // A new rocket interior can reuse a world slot and bounds in the same session.
             return (Game.Instance.GetInstanceID(), world.GetInstanceID(), Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
-                c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
-                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, lastCameraKeys = CameraKeys(c, normalPan));
+                restartedDrag || c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
+                panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, lastCameraKeys);
         }
 
     }

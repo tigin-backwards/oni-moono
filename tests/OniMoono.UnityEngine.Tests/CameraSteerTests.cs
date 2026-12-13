@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using OniMoono.Desktop.Gl;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
 using OniMoono.Desktop;
@@ -46,6 +47,43 @@ namespace OniMoono.Tests
             Path = new CameraTrajectory(10, 0, new(100, 100, 10), new(100, 100, 10), 1f / 60, 1f / 60, ZoomSpeed, 0, 0, 0, 0, 0, 0, 0,
                 1f / 20, 6, 0, default, 16f / 9),
         };
+
+        [Fact]
+        public void AScrollKeepsBothAxesItsTimeAndItsNumber()
+        {
+            var input = new RemoteInput { Kind = RemoteKind.Scroll, A = 65535, X = .25, Y = -1.5, ScrollTime = 12345.012345 };
+            Span<byte> data = stackalloc byte[40];
+            input.Write(data);
+            var received = RemoteInput.Read(data);
+            Assert.Equal(input.Kind, received.Kind);
+            Assert.Equal(input.A, received.A);
+            Assert.Equal(input.X, received.X);
+            Assert.Equal(input.Y, received.Y);
+            Assert.Equal(input.ScrollTime, received.ScrollTime);
+            Assert.Equal(0, received.E);
+        }
+
+        [Theory]
+        [InlineData(10.13)]
+        [InlineData(10.23)]
+        [InlineData(10.31)]
+        public void AScrollBeforeDuringOrAfterAPanMatchesTheLauncher(double turn)
+        {
+            var s = Steer();
+            var f = Frame();
+            s.Pointer(.75, .25);
+            if (turn < 10.2) s.Scroll(1, turn, out _);
+            s.Key(W, 1, 10.2, out _);
+            if (turn > 10.2 && turn < 10.3) s.Scroll(1, turn, out _);
+            s.Key(W, 0, 10.3, out _);
+            if (turn > 10.3) s.Scroll(1, turn, out _);
+            var expected = s.Steer(f, out _, out _).Path;
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, 10.3) : (double.NaN, double.NaN);
+            var wheel = new AsyncCamera.Wheel(turn, new(.5f * f.Path.Aspect, .5f, f.Size / Factor, ZoomSpeed));
+            var actual = AsyncCamera.SteerByKeys(f.Path, 10.35, f.Height, Keys, wheel: wheel);
+            for (double t = 10.35; t < 11; t += 1.0 / 180)
+                Assert.Equal(expected.At(t), actual.At(t));
+        }
 
         [Fact]
         public void TheGameFollowsTheLaunchersSteerOfAPanAndItsRelease()
@@ -293,6 +331,210 @@ namespace OniMoono.Tests
             float a = p.At(10.6).Y, b = p.At(11).Y;
             Assert.True(a > 100 && b > a);
             Assert.Equal(100, p.At(11).X, 3);
+        }
+
+        [Theory]
+        [InlineData(308)] // left and right Alt
+        [InlineData(307)]
+        [InlineData(306)] // Ctrl
+        [InlineData(304)] // Shift
+        [InlineData(301)] // Caps Lock
+        [InlineData(96)]  // backquote
+        public void AShortcutIsNotReplayedAsAPanAfterItsModifierGoesUp(int modifier)
+        {
+            // Alt+S toggles the HUD. A game frame may take all four events at once.
+            const int S = 115;
+            int[] bindings = [1, .. Bindings((CameraSteer.PanDown, S, 0))];
+            var times = new RemotePresent.PanTimes();
+            var steer = new CameraSteer();
+            Assert.Null(steer.SetBindings(bindings.AsSpan(1)));
+            void Key(int key, bool down, double time)
+            {
+                times.KeyAt(key, down, time, bindings);
+                Assert.False(steer.Key(key, down ? 1 : 0, time, out _));
+            }
+            Key(modifier, true, 10.01);
+            Key(S, true, 10.02);
+            Key(modifier, false, 10.03);
+            Assert.True(double.IsNaN(times.Get(3).Down));
+            Key(S, false, 10.04);
+            var f = Frame();
+            var actual = AsyncCamera.SteerByKeys(f.Path, 10.1, f.Height, times.Get);
+            Assert.Equal(f.Path, actual);
+            Assert.True(double.IsNaN(times.Get(3).Up));
+
+            // Plain S still pans. Holding a modifier later cannot swallow its up.
+            times.KeyAt(S, true, 10.12, bindings);
+            times.KeyAt(modifier, true, 10.13, bindings);
+            times.KeyAt(S, false, 10.16, bindings);
+            Assert.Equal((10.12, 10.16), times.Get(3));
+            Assert.True(AsyncCamera.SteerByKeys(f.Path, 10.2, f.Height, times.Get).At(10.2).Y < 100);
+        }
+
+        [Fact]
+        public void ReplayUsesThePanBindingAtThePressIncludingAnAlternateKey()
+        {
+            const int S = 115;
+            int[] bindings = [1, .. Bindings((CameraSteer.PanDown, S, 0), (CameraSteer.PanUp, W, 0), (CameraSteer.PanUp, S, 4))];
+            var times = new RemotePresent.PanTimes();
+            times.KeyAt(LeftShift, true, 10.1, bindings);
+            times.KeyAt(S, true, 10.2, bindings);
+            times.KeyAt(LeftShift, false, 10.3, bindings);
+            times.KeyAt(S, false, 10.4, bindings);
+            Assert.Equal((10.2, 10.4), times.Get(2));
+            Assert.True(double.IsNaN(times.Get(3).Down));
+            int[] rebound = [2, .. Bindings((CameraSteer.PanRight, S, 0))];
+            times.KeyAt(S, true, 10.5, rebound);
+            Assert.True(double.IsNaN(times.Get(2).Down));
+            Assert.Equal(10.5, times.Get(1).Down);
+        }
+
+        [Theory]
+        [InlineData(1, 15, 0, .6f, .9f)]
+        [InlineData(1, 30, 1, 1f, 1f)]
+        [InlineData(1, 30, 0, .8f, -.8f)]
+        [InlineData(2, 60, 1, .5f, 0f)]
+        [InlineData(1, 15, 1, .6f, .9f, 59.99f)]
+        [InlineData(1, 30, 1, -.5f, -.8f, 48f)]
+        [InlineData(2, 60, 0, -.5f, .8f, 72f)]
+        public void ACompleteDragBetweenPollsUsesTheGripBeforeTheViewMoved(int button, int fps, int overlay, float moved, float release, float target = 60)
+        {
+            // The input thread saw down at the center, then moved the picture.
+            // At the game's poll the same pointer pixel is over a different tile.
+            const int height = 1440;
+            const float size = 60, aspect = 16f / 9;
+            float dt = 1f / fps;
+            var scene = new AsyncCamera.Scene(91, 4, overlay, new(0, 0, 500, 500), new(200, 200, size), aspect,
+                SampleTime: 50, KeyPan: new(0, 0, 9, .05f), PixelHeight: height, CameraKeys: 3, WheelZoom: true,
+                WallClockPan: true, Law: new(dt, dt, 0, 0), LawTarget: new(0, 0, target, ZoomSpeed));
+            var oldTimes = AsyncCamera.PanKeyTime;
+            var oldView = AsyncCamera.NativeView;
+            bool previous = AsyncCamera.SteeredByLauncher, supported = AsyncCamera.Supported;
+            try
+            {
+                AsyncCamera.SteeredByLauncher = AsyncCamera.Supported = true;
+                AsyncCamera.PanKeyTime = _ => (double.NaN, double.NaN);
+                int version = AsyncCamera.Observe(scene);
+                var view = scene.Camera.View(aspect);
+                AsyncCamera.NativeView = () => (version, view with { Bottom = view.Bottom - moved * 12 }, default);
+                AsyncCamera.NoteScene(version, fps, scene);
+                int vk = button == 1 ? 2 : 4;
+                var press = new CameraInput.Grab { Time = 50.001, Generation = version, X = 200, Y = 200, ViewHeight = 120, U = .5f, V = .5f };
+                var lift = new CameraInput.Grab { Time = 50 + .9 * dt, Generation = version, U = .5f, V = .5f + .1f * release };
+                press.Apply(vk, true, height, true);
+                lift.Apply(vk, false, height, true);
+                AsyncCamera.AcceptRelease();
+                float expected = 200 - release * 12;
+                Assert.Equal(expected, AsyncCamera.TakeRelease()!.Value.y, 3);
+                var landed = AsyncCamera.ShownAfterGrab(50 + dt, target);
+                Assert.True(landed.HasValue && !landed.Value.Down);
+                // Even in the last fraction of a zoom the original world point
+                // must still project to the release pixel at the new size.
+                float scale = landed.Value.Size;
+                Assert.InRange(scale, Math.Min(size, target), Math.Max(size, target));
+                if (size != target) Assert.NotEqual(size, scale);
+                float point = 200 - 2 * size / height;
+                float pixel = (point - landed.Value.Shown.y) * height / (2 * scale);
+                Assert.Equal(.1f * release * height - 1, pixel, 2);
+                Assert.False(landed.Value.Restarted);
+                Assert.Null(AsyncCamera.ShownAfterGrab(50 + 2 * dt, target));
+
+                AsyncCamera.Observe(scene with { World = 5 });
+                press.Apply(vk, true, height, true);
+                Assert.False(AsyncCamera.LauncherGrips);
+            }
+            finally
+            {
+                AsyncCamera.Observe(default);
+                AsyncCamera.SteeredByLauncher = previous;
+                AsyncCamera.Supported = supported;
+                AsyncCamera.PanKeyTime = oldTimes;
+                AsyncCamera.NativeView = oldView;
+            }
+        }
+
+        [Theory]
+        [InlineData(15, 2)]
+        [InlineData(30, 4)]
+        public void AnotherPressInTheReleasePollCarriesTheNewGripAcrossTheLateStop(int fps, int button)
+        {
+            float dt = 1f / fps;
+            var scene = new AsyncCamera.Scene(91, 4, 1, new(0, 0, 500, 500), new(200, 200, 60), 1,
+                SampleTime: 80, KeyPan: new(0, 0, 9, .05f), PixelHeight: 1440, CameraKeys: 3, WheelZoom: true,
+                WallClockPan: true, Law: new(dt, dt, 0, 0), LawTarget: new(0, 0, 60, ZoomSpeed));
+            var oldTimes = AsyncCamera.PanKeyTime;
+            var oldView = AsyncCamera.NativeView;
+            bool previous = AsyncCamera.SteeredByLauncher, supported = AsyncCamera.Supported;
+            try
+            {
+                AsyncCamera.SteeredByLauncher = AsyncCamera.Supported = true;
+                AsyncCamera.PanKeyTime = _ => (double.NaN, double.NaN);
+                int version = AsyncCamera.Observe(scene);
+                AsyncCamera.NativeView = () => (version, scene.Camera.View(1), default);
+                AsyncCamera.NoteScene(version, 1, scene);
+                AsyncCamera.GripButton(button, true, .5f, .5f, time: 80.01);
+                Assert.False(AsyncCamera.ShownAfterGrab(80.02, 60)!.Value.Restarted);
+                scene = scene with { Panning = true, SampleTime = 80.02 };
+                AsyncCamera.Observe(scene);
+                AsyncCamera.NoteScene(version, 2, scene);
+
+                // One long frame, an up and another down. The late stop
+                // belongs to the old drag. The current grip is at y=212.
+                AsyncCamera.GripButton(button, false, .5f, .4f, time: 80.04);
+                AsyncCamera.GripButton(button, true, .5f, .5f, true, 80.23, new(button, 200, 212));
+                var held = AsyncCamera.ShownAfterGrab(80.27, 60)!.Value;
+                Assert.True(held.Down && held.Restarted);
+                Assert.Equal(212, held.Shown.y, 3);
+                AsyncCamera.TakeRelease();
+                scene = scene with { Panning = held.Restarted, Camera = new(200, 212, 60), SampleTime = 80.27 };
+                AsyncCamera.Observe(scene);
+                AsyncCamera.NoteScene(version, 3, scene);
+                Assert.Equal(212, AsyncCamera.FrameGrip(version).Y);
+                AsyncCamera.GripButton(button, false, .5f, .55f, time: 80.28);
+                var up = AsyncCamera.ShownAfterGrab(80.30, 60)!.Value;
+                Assert.False(up.Down || up.Restarted);
+                Assert.Equal(206, up.Shown.y, 3);
+                Assert.False(AsyncCamera.LauncherGrips);
+            }
+            finally
+            {
+                AsyncCamera.Observe(default);
+                AsyncCamera.SteeredByLauncher = previous;
+                AsyncCamera.Supported = supported;
+                AsyncCamera.PanKeyTime = oldTimes;
+                AsyncCamera.NativeView = oldView;
+            }
+        }
+
+        [Fact]
+        public void ADelayedDragCannotMoveAnotherWorld()
+        {
+            var s = Steer();
+            var view = new AsyncCamera.Area(90, 90, 20, 20);
+            Assert.True(s.Button(1, 1, 10.001, view, out _, 23));
+            s.Pointer(.5, .65);
+            Assert.True(s.Button(1, 0, 10.012, view, out _, 23));
+            var f = Frame() with { Generation = 24 };
+            var result = s.Steer(f, out bool changed, out _);
+            Assert.False(changed);
+            Assert.Equal(f.Path, result.Path);
+            Assert.Equal(f.ReleaseSequence, result.ReleaseSequence);
+        }
+
+        [Fact]
+        public void AShortDragEndsTheDisplayHoldEvenIfNoGameFrameSawTheDown()
+        {
+            var s = Steer();
+            var f = Frame() with { ReleaseSequence = 7 };
+            var view = new AsyncCamera.Area(90, 90, 20, 20);
+            Assert.True(s.Button(1, 1, 10.001, view, out _));
+            Assert.Equal(2, s.Steer(f, out _, out _).DragButton);
+            s.Pointer(.5, .65);
+            Assert.True(s.Button(1, 0, 10.012, view, out _));
+            var released = s.Steer(f, out _, out _);
+            Assert.Equal(0, released.DragButton);
+            Assert.Equal(8, released.ReleaseSequence);
+            Assert.Equal(103, released.Path.At(10.05).Y, 3);
         }
 
         [Fact]

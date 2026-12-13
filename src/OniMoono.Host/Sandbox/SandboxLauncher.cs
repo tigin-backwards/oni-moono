@@ -424,7 +424,10 @@ namespace OniMoono.Host.Sandbox
                 }
                 else
                 {
-                    server.Present = present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
+                    server.Present = present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); })
+                    {
+                        SmoothCamera = o.AsyncCamera ?? c.Settings.AsyncCamera ?? EffectiveOptions.DefaultAsyncCamera,
+                    };
                     lines.Add("sandbox: the launcher presents the game's pictures in its own window, where Steam's overlay draws (--sandbox-present-game: the game presents them itself)");
                     Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");
                 }

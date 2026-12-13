@@ -498,6 +498,7 @@ namespace OniMoono.Host.Sandbox
         readonly Action<string> log;
         LauncherWindow? window;
         readonly BlockingCollection<RemoteInput> events = new(4096);
+        public bool SmoothCamera { get; init; }
         DxgiSwapChain? chain;
         void* shared, keyedMutex;
         int capacityWidth, capacityHeight, shows;
@@ -650,12 +651,13 @@ namespace OniMoono.Host.Sandbox
                     (e.X, e.Y) = (now, key);
                     break;
                 case RemoteKind.Button:
-                    steers = steer.Button(e.A, e.B, now, camera != IntPtr.Zero ? shown.View : default, out ushort button);
+                    steers = steer.Button(e.A, e.B, now, camera != IntPtr.Zero ? shown.View : default, out ushort button, shown.Generation);
                     (e.X, e.Y) = (now, button);
                     break;
                 case RemoteKind.Scroll:
                     steers = steer.Scroll(e.Y, now, out ushort turn);
                     e.A = turn;
+                    e.ScrollTime = now;
                     break;
                 case RemoteKind.CursorPos when window is { Width: > 0, Height: > 0 } w:
                     steers = steer.Pointer(e.X / w.Width, e.Y / w.Height);
@@ -1128,7 +1130,7 @@ namespace OniMoono.Host.Sandbox
             if (window == null) return "no window";
             if (chain == null)
             {
-                chain = DxgiSwapChain.Open(luid, out string reason);
+                chain = DxgiSwapChain.Open(luid, out string reason, SmoothCamera);
                 if (chain == null) return reason;
                 chain.Sharing = "the sandboxed game renders into a texture of the launcher's (NT handle, keyed mutex)";
                 reason = chain.AttachWindow(window.Hwnd, Math.Max(1, window.Width), Math.Max(1, window.Height));
