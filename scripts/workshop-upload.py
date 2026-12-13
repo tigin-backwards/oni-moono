@@ -4,7 +4,10 @@ docs/WORKSHOP-UPLOAD.md).
 
     workshop-upload.py notes ITEM NOTES-DIR OUT        the change note, from the releases' notes
     workshop-upload.py vdf --item ID|new --description FILE [--content DIR] [--preview FILE]
-                           [--changenote FILE] [--visibility keep|...] [--title T] OUT
+                           [--changenote FILE] [--visibility keep|...] [--title T] [--live JSON] OUT
+        The description and title go in only when they differ from the live item's, read from
+        the public GetPublishedFileDetails (or --live, a saved response); if that read fails,
+        they go in, with a warning. A new item gets both.
     workshop-upload.py login [--cached] [--check] VDF OUT
         steamcmd's login script, from the environment: --cached signs in with the session cached
         in steamcmd's config.vdf (no password); otherwise the password, with a Steam Guard code if
@@ -27,6 +30,8 @@ import re
 import struct
 import sys
 import time
+import urllib.parse
+import urllib.request
 
 APP_ID = 457140
 # ERemoteStoragePublishedFileVisibility. Leaving the key out keeps the item's visibility.
@@ -40,6 +45,8 @@ STEAM_CHARS = "23456789BCDFGHJKMNPQRTVWXY"
 # steamcmd splits a script line at whitespace and ';', and drops what follows '//'.
 LOGIN_NAME = re.compile(r"[A-Za-z0-9_]{3,64}")
 PASSWORD = re.compile(r"[A-Za-z0-9._~@#%^*+=:,!?-]{8,128}")
+# Public, no Web API key; answers with the title and description of a public item.
+DETAILS_URL = "https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/"
 
 
 def fail(message):
@@ -59,9 +66,55 @@ def utf8_len(text):
     return len(text.encode("utf-8"))
 
 
-def vdf(item, description, content=None, preview=None, changenote=None, visibility="keep", title=None):
+def live_details(response, item):
+    """{"title", "description"} of item from a GetPublishedFileDetails response, or a failure
+    (ValueError) saying why there are none."""
+    try:
+        r = response["response"]
+        if r.get("result") != 1 or r.get("resultcount") != 1:
+            raise ValueError(f"result {r.get('result')}, {r.get('resultcount')} items")
+        d = r["publishedfiledetails"][0]
+    except (KeyError, IndexError, TypeError, AttributeError) as e:
+        raise ValueError(f"unexpected response ({e!r})") from None
+    if d.get("result") != 1 or d.get("publishedfileid") != item:
+        raise ValueError(f"item {d.get('publishedfileid')}: result {d.get('result')}")
+    if not isinstance(d.get("title"), str) or not isinstance(d.get("description"), str):
+        raise ValueError("no title or description in the response")
+    return {"title": d["title"], "description": d["description"]}
+
+
+def fetch_live(item, attempts=3):
+    """The live item's title and description (live_details), or a ValueError."""
+    body = urllib.parse.urlencode({"itemcount": 1, "publishedfileids[0]": item}).encode()
+    error = None
+    for attempt in range(attempts):
+        if attempt:
+            time.sleep(5)
+        try:
+            with urllib.request.urlopen(DETAILS_URL, data=body, timeout=30) as r:
+                return live_details(json.load(r), item)
+        except (OSError, ValueError) as e:
+            error = e
+    raise ValueError(f"GetPublishedFileDetails: {error}")
+
+
+def same_text(ours, live):
+    """Equal as Steam stores them: it keeps the text as sent (BBCode and all; checked on the item
+    2026-12-13, byte for byte), so only line endings and trailing whitespace are set aside."""
+
+    def norm(text):
+        return text.replace("\r\n", "\n").rstrip()
+
+    return norm(ours) == norm(live)
+
+
+def vdf(item, description, content=None, preview=None, changenote=None, visibility="keep", title=None, live=None, log=None):
     """The workshop_build_item VDF. item is a published file ID, or "new" to create one (with a
-    title, and private unless a visibility is given)."""
+    title, and private unless a visibility is given).
+
+    live: the item's {"title", "description"} as Steam has them (live_details); each goes in
+    only when it differs, since steamcmd changes only the fields the VDF holds. None (a new
+    item, or the live text unknown) puts both in. log, a list, gets a line for each."""
     if item == "new":
         if not title:
             fail("a new item needs a title")
@@ -96,11 +149,21 @@ def vdf(item, description, content=None, preview=None, changenote=None, visibili
         fail(f"{content} is not a folder")
     if visibility != "keep":
         fields.append(("visibility", str(VISIBILITY[visibility])))
+    log = [] if log is None else log
     if title is not None:
         if utf8_len(title) > TITLE_MAX or "\n" in title:
             fail("the title must be one line of at most 128 bytes")
-        fields.append(("title", vdf_value("title", title)))
-    fields.append(("description", vdf_value("description", description)))
+        vdf_value("title", title)
+    vdf_value("description", description)
+    for key, text in (("title", title), ("description", description)):
+        if text is None:
+            log.append(f"{key}: not given, not sent")
+        elif live is not None and same_text(text, live[key]):
+            log.append(f"{key}: unchanged, not sent")
+        else:
+            fields.append((key, text))
+            why = "new item" if item == "new" else "live text unknown" if live is None else "changed"
+            log.append(f"{key}: {why}, sent ({utf8_len(text)} bytes)")
     if changenote:
         if utf8_len(changenote) > CHANGENOTE_MAX:
             fail(f"the change note is {utf8_len(changenote)} bytes; Steam takes {CHANGENOTE_MAX}")
@@ -232,6 +295,7 @@ def main():
     p.add_argument("--changenote")
     p.add_argument("--visibility", default="keep")
     p.add_argument("--title")
+    p.add_argument("--live", help="a saved GetPublishedFileDetails response, read in place of fetching it")
     p.add_argument("out")
     p = sub.add_parser("login")
     p.add_argument("--cached", action="store_true", help="the cached login in steamcmd's config.vdf, no password")
@@ -242,6 +306,16 @@ def main():
     if args.command == "notes":
         write(args.out, change_note(item_releases(args.item, args.notes_dir)) + "\n")
     elif args.command == "vdf":
+        live, log, warning = None, [], None
+        if re.fullmatch(r"[1-9][0-9]{0,19}", args.item):
+            try:
+                if args.live:
+                    with open(args.live, encoding="utf-8") as f:
+                        live = live_details(json.load(f), args.item)
+                else:
+                    live = fetch_live(args.item)
+            except (OSError, ValueError) as e:
+                warning = f"The live item's text could not be read ({e}), so the description and title are sent as on master."
         text = vdf(
             args.item,
             read(args.description).rstrip("\n"),
@@ -250,8 +324,17 @@ def main():
             read(args.changenote).rstrip("\n") if args.changenote else None,
             args.visibility,
             args.title,
+            live,
+            log,
         )
         write(args.out, text)
+        lines = log + ([f"WARNING: {warning}"] if warning else [])
+        if warning:
+            print(f"::warning title=Workshop text::{warning}")
+        print("\n".join(lines))
+        if os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+                f.write("".join(f"- {l}\n" for l in lines))
     else:
         env = os.environ
         vdf_path = None if args.check else os.path.abspath(args.vdf)

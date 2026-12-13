@@ -336,7 +336,8 @@ The Workshop page's description is `ci/workshop/description.bbcode` (Steam's BBC
 if present, stands for the item's ID).
 
 - **Edit the file, never the Steam page.** Steam keeps no history of descriptions.
-  `workshop-upload.yml` uploads master's copy with every item
+  `workshop-upload.yml` uploads master's copy with an item when it differs from the live
+  description, and leaves the description out of the VDF otherwise
   ([WORKSHOP-UPLOAD.md](WORKSHOP-UPLOAD.md)).
 - **Escaping.** steamcmd reads the VDF raw. It does not unescape backslashes, so `\\` would show
   doubled, and a double quote can't be written at all (`scripts/workshop-upload.py` refuses

@@ -22,12 +22,33 @@ gh workflow run workshop-upload.yml -r master -f run=RUN_ID -f mode=upload
    `workshop.yml`, every file against it, and nothing extra. It also checks
    that the attestation was signed by that same run.
 3. Writes the VDF (`scripts/workshop-upload.py`):
-   - **description:** master's `ci/workshop/description.bbcode`, as written;
+   - **description:** master's `ci/workshop/description.bbcode`, as written, only when it
+     differs from the live item's (below);
+   - **title:** only for a new item (`STEAM_WORKSHOP_TITLE`, or Moono), so a title set on the
+     Steam page stays;
    - **change note:** the notes of the release whose tag is in the item. A tag without a
      published release is refused, so an item built from a dry run is never uploaded;
    - **preview:** master's `ci/workshop/preview.gif`, only with `-f preview=true`;
    - **visibility:** left out by default, so Steam keeps the item's current visibility.
      `-f visibility=private|friends|unlisted|public` sets it.
+
+   steamcmd changes only the fields the VDF holds, so a description left out stays as it is on
+   Steam. Each upload otherwise sends the whole description to Steam's text check again. Before
+   writing the VDF, the script reads the live item's title and description from the public
+   `ISteamRemoteStorage/GetPublishedFileDetails` (no Web API key) and compares them with
+   master's, after `ITEM_ID` is replaced and trailing newlines are dropped. Steam stores the text
+   as sent, BBCode included, so the comparison sets aside only line endings and trailing
+   whitespace. The step's output and the run summary say which went in:
+
+   ```
+   title: not given, not sent
+   description: unchanged, not sent
+   description: changed, sent (994 bytes)
+   ```
+
+   A new item always gets both. If the live item can't be read (Steam is down, or the item
+   isn't public), both go in, as before this check, and the run shows a warning saying so;
+   leaving them out blindly could keep a stale description forever.
 4. Installs steamcmd from Valve's bootstrap archive, checked against a pinned SHA-256
    (`scripts/workshop-upload.sh`). steamcmd then updates itself from Valve, which can't be pinned.
    The dry run stops here.

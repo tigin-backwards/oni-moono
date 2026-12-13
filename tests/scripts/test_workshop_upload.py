@@ -1,6 +1,7 @@
 """scripts/workshop-upload.py: the VDF steamcmd reads raw (values as written, backslashes kept,
 a double quote refused, visibility left out to keep it), the change note from the releases'
-notes, Steam Guard's code from a shared_secret, and the login script."""
+notes, Steam Guard's code from a shared_secret, and the login script. The description and title
+go in only when they differ from the live item's."""
 
 import json, os, stat, subprocess, sys, tempfile, unittest
 from unittest import mock
@@ -119,12 +120,124 @@ class VdfTests(unittest.TestCase):
         with open(desc, 'w') as f:
             f.write(DESCRIPTION)
         out = os.path.join(self.dir, 'item.vdf')
+        live = os.path.join(self.dir, 'live.json')
+        with open(live, 'w') as f:
+            json.dump(details('7', 'Moono', 'old text'), f)
         p = subprocess.run(
-            [sys.executable, '-I', SCRIPT, 'vdf', '--item', '7', '--description', desc, '--content', self.dir, out], capture_output=True, text=True
+            [sys.executable, '-I', SCRIPT, 'vdf', '--item', '7', '--description', desc, '--content', self.dir, '--live', live, out],
+            capture_output=True,
+            text=True,
+            env=dict(os.environ, GITHUB_STEP_SUMMARY=os.path.join(self.dir, 'summary.md')),
         )
         self.assertEqual(p.returncode, 0, p.stderr)
         with open(out) as f:
             self.assertIn('oni-moono[/i]."\n}', f.read())
+        with open(os.path.join(self.dir, 'summary.md')) as f:
+            self.assertEqual(f.read(), '- title: not given, not sent\n- description: changed, sent (76 bytes)\n')
+
+    def test_cli_unchanged_and_unreadable(self):
+        desc = os.path.join(self.dir, 'description.bbcode')
+        with open(desc, 'w') as f:
+            f.write('see ITEM_ID\n')
+        live = os.path.join(self.dir, 'live.json')
+        run = lambda out, *extra: subprocess.run(
+            [sys.executable, '-I', SCRIPT, 'vdf', '--item', '7', '--description', desc, *extra, os.path.join(self.dir, out)],
+            capture_output=True,
+            text=True,
+        )
+        with open(live, 'w') as f:
+            json.dump(details('7', 'Moono', 'see 7'), f)
+        p = run('a.vdf', '--live', live)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('description: unchanged, not sent', p.stdout)
+        with open(os.path.join(self.dir, 'a.vdf')) as f:
+            self.assertNotIn('description', f.read())
+        with open(live, 'w') as f:
+            json.dump({'response': {'result': 1, 'resultcount': 1, 'publishedfiledetails': [{'publishedfileid': '7', 'result': 9}]}}, f)
+        p = run('b.vdf', '--live', live)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn('::warning title=Workshop text::', p.stdout)
+        self.assertIn('description: live text unknown, sent (5 bytes)', p.stdout)
+        with open(os.path.join(self.dir, 'b.vdf')) as f:
+            self.assertIn('"description"\t\t"see 7"', f.read())
+
+
+def details(item, title, description):
+    """A GetPublishedFileDetails response for one public item."""
+    d = {'publishedfileid': item, 'result': 1, 'title': title, 'description': description, 'visibility': 0}
+    return {'response': {'result': 1, 'resultcount': 1, 'publishedfiledetails': [d]}}
+
+
+class LiveTextTests(unittest.TestCase):
+    LIVE = {'title': 'Moono', 'description': 'Make game go fast\n[list]\n[*]one\n[/list]'}
+
+    def test_unchanged_is_left_out(self):
+        log = []
+        text = upload.vdf('42', 'Make game go fast\n[list]\n[*]one\n[/list]', title='Moono', live=self.LIVE, log=log)
+        self.assertNotIn('"description"', text)
+        self.assertNotIn('"title"', text)
+        self.assertEqual(log, ['title: unchanged, not sent', 'description: unchanged, not sent'])
+
+    def test_compared_after_item_id_and_line_endings(self):
+        live = dict(self.LIVE, description='item 42\r\nend\n')
+        log = []
+        self.assertNotIn('"description"', upload.vdf('42', 'item ITEM_ID\nend ', live=live, log=log))
+        self.assertEqual(log, ['title: not given, not sent', 'description: unchanged, not sent'])
+
+    def test_changed_is_sent(self):
+        log = []
+        text = upload.vdf('42', 'Make game go faster', title='Moono 2', live=self.LIVE, log=log)
+        self.assertIn('\t"title"\t\t"Moono 2"\n', text)
+        self.assertIn('\t"description"\t\t"Make game go faster"\n', text)
+        self.assertEqual(log, ['title: changed, sent (7 bytes)', 'description: changed, sent (19 bytes)'])
+        # BBCode is stored as sent, so a tag differing is a change.
+        self.assertIn('"description"', upload.vdf('42', 'Make game go fast\n[list]\n[*] one\n[/list]', live=self.LIVE))
+
+    def test_unknown_live_text_is_sent(self):
+        log = []
+        text = upload.vdf('42', 'd', title='Moono', log=log)
+        self.assertIn('"title"\t\t"Moono"', text)
+        self.assertIn('"description"\t\t"d"', text)
+        self.assertEqual(log, ['title: live text unknown, sent (5 bytes)', 'description: live text unknown, sent (1 bytes)'])
+
+    def test_new_item_sends_both(self):
+        log = []
+        text = upload.vdf('new', 'd', title='Moono', log=log)
+        self.assertIn('"title"\t\t"Moono"', text)
+        self.assertIn('"description"\t\t"d"', text)
+        self.assertEqual(log, ['title: new item, sent (5 bytes)', 'description: new item, sent (1 bytes)'])
+
+    def test_unchanged_text_is_still_checked(self):
+        with self.assertRaises(SystemExit):
+            upload.vdf('42', 'say "hi"', live={'title': 'Moono', 'description': 'say "hi"'})
+
+    def test_live_details(self):
+        self.assertEqual(upload.live_details(details('42', 'Moono', 'd'), '42'), {'title': 'Moono', 'description': 'd'})
+        bad = [
+            details('43', 'Moono', 'd'),
+            {'response': {'result': 1, 'resultcount': 1, 'publishedfiledetails': [{'publishedfileid': '42', 'result': 9}]}},
+            {'response': {'result': 1, 'resultcount': 1, 'publishedfiledetails': [{'publishedfileid': '42', 'result': 1}]}},
+            {'response': {'result': 2}},
+            {},
+            [],
+        ]
+        for response in bad:
+            with self.assertRaises(ValueError):
+                upload.live_details(response, '42')
+
+    def test_fetch_failure_is_a_value_error(self):
+        with mock.patch.object(upload.urllib.request, 'urlopen', side_effect=OSError('no network')), mock.patch.object(upload.time, 'sleep'):
+            with self.assertRaises(ValueError) as e:
+                upload.fetch_live('42')
+        self.assertIn('no network', str(e.exception))
+
+    def test_fetch(self):
+        import io
+
+        body = io.BytesIO(json.dumps(details('42', 'Moono', 'd')).encode())
+        with mock.patch.object(upload.urllib.request, 'urlopen', return_value=body) as urlopen:
+            self.assertEqual(upload.fetch_live('42'), {'title': 'Moono', 'description': 'd'})
+        self.assertEqual(urlopen.call_args.kwargs['data'], b'itemcount=1&publishedfileids%5B0%5D=42')
 
 
 class ChangeNoteTests(unittest.TestCase):
