@@ -37,9 +37,14 @@
 #             presents the game's pictures; screenshots of both in OUT
 #   present   (not in all) the launcher presents the game's pictures (ONI_TEST_SANDBOX_PRESENT,
 #             docs/research/sandbox-overlay.md); a screenshot of the screen in OUT
+#   display   (not in all) the launcher presents and the game, which has no display, takes the
+#             launcher's main display for its own (present-display): full screen at the display's
+#             pixels, on the runner's own display (1x), then on a 2x virtual display made the main
+#             one (scripts/e2e-macos/virtual-display.m) when the window server allows it, full
+#             screen and windowed (the launcher's window in points, the pictures in pixels)
 #   own       a policy folder holding Moono's data folder, shared for writing: written but for
 #             that folder, and the game can't write the policy file (TestSandboxOwnFolders)
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|own|local|local-off|present|launcher|all]
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|own|local|local-off|present|launcher|display|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -98,7 +103,7 @@ play() {
     # shellcheck disable=SC2086  # $tweaks: --game-tweak words, or none for the users' defaults
     ONI_NO_CONTENT=1 ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_DIALOG=off ONI_UPDATE_RELEASES_URL=none ONI_MOONO_SANDBOX_NO_OPEN=${NO_OPEN:-1} \
         within "$limit" "${start[@]}" --sandbox "$level" --game "$game" --run-home "$home" ${log_args[@]+"${log_args[@]}"} --native-override "steam_api=$steam" \
-        ${tweaks---game-tweak none} --splash none --log-paths full --no-tweaks-menu -screen-width 960 -screen-height 540 -screen-fullscreen 0 "$@" \
+        ${tweaks---game-tweak none} --splash none --log-paths full --no-tweaks-menu ${screen--screen-width 960 -screen-height 540 -screen-fullscreen 0} "$@" \
         > "$home.out" 2>&1 < /dev/null
     status=$?
     echo "== $name ($level): exit $status"
@@ -432,6 +437,55 @@ if [ "$which" = present ]; then
     expect "present: the game drew into the shared memory" "$log" 'present: the launcher presents the game.s pictures \([0-9]+x[0-9]+, through'
     expect "present: pictures went through" "$log" 'pictures 1-600'
     expect "present: the launcher's window" "$log" 'sandbox: the launcher.s window [0-9]+x[0-9]+'
+fi
+# display (not in all): the game, on GLFW's null platform, takes the launcher's main display
+# (present-display) rather than the null one's made-up 1920x1080. display_run NAME PIXELS SCREEN:
+# the player in full screen at the desktop's size (SCREEN, -screen-* words) or windowed.
+display_run() {
+    local name=$1 pixels=$2
+    screen=$3 play "$name" standard 300 --frames 900 &
+    local pid=$!
+    sleep 90
+    screencapture -x "$out/$name.png" 2> /dev/null && pass "$name: screenshot $out/$name.png" || fail "$name: screencapture failed"
+    wait "$pid"
+    log="$out/$name/Player.log"
+    expect "$name: ran its frames" "$log" 'Exiting after 900 frames'
+    expect "$name: the launcher presents" "$log" 'sandbox: the launcher presents with Metal on'
+    expect "$name: the game took the launcher's display ($pixels)" "$log" "window: the launcher's monitor, $pixels at [0-9]+ Hz \([1-9][0-9]* modes\)"
+    refuse "$name: no picture at the null display's 1920x1080" "$log" 'present: the launcher presents the game.s pictures \(1920x1080,'
+}
+if [ "$which" = display ]; then
+    python3 -I "$(dirname "$0")/e2e-macos/display.py" | head -1 | tee "$out/display-1x.txt"
+    px=$(sed -nE '1s/.*\(([0-9]+x[0-9]+) pixels.*/\1/p' "$out/display-1x.txt")
+    [ -n "$px" ] && [ "$px" != 1920x1080 ] && pass "display: the runner's display is $px" || fail "display: the runner's display is '$px' (wanted one not 1920x1080)"
+    display_run display-1x "$px" "-screen-fullscreen 1"
+    expect "display-1x: full screen at the display's pixels" "$log" "present: the launcher presents the game.s pictures \($px,"
+    # A 2x display: the launcher's window in points, the game's pictures and pointer in pixels.
+    vd="$out/virtual-display"
+    if clang -fobjc-arc -framework Foundation -framework CoreGraphics -framework AppKit "$(dirname "$0")/e2e-macos/virtual-display.m" -o "$vd" 2> "$out/virtual-display.build.out"; then
+        mkfifo "$out/vd.in"
+        "$vd" 1280 800 < "$out/vd.in" > "$out/virtual-display.out" 2>&1 &
+        vd_pid=$!
+        exec 7> "$out/vd.in"
+        for _ in $(seq 1 30); do [ -s "$out/virtual-display.out" ] && break; sleep 1; done
+        cat "$out/virtual-display.out"
+        if grep -q '^main display .*scale 2$' "$out/virtual-display.out"; then
+            px2=$(sed -nE 's/.* ([0-9]+x[0-9]+) pixels.*/\1/p' "$out/virtual-display.out")
+            display_run display-2x "$px2" "-screen-fullscreen 1"
+            expect "display-2x: full screen at the display's pixels" "$log" "present: the launcher presents the game.s pictures \($px2,"
+            expect "display-2x: the launcher's window at 2x" "$log" 'sandbox: the (launcher.s window [0-9]+x[0-9]+ at .*\(2x: [0-9]+x[0-9]+ points\)|game.s window .*: the launcher.s window is now 1280x800 points \(2x\))'
+            display_run display-2x-windowed "$px2" "-screen-width 960 -screen-height 540 -screen-fullscreen 0"
+            expect "display-2x-windowed: 960x540 pictures" "$log" 'present: the launcher presents the game.s pictures \(960x540,'
+            expect "display-2x-windowed: the launcher's window 480x270 points" "$log" 'sandbox: the launcher.s window 960x540 at .*\(2x: 480x270 points\)'
+        else
+            echo "SKIP display-2x: no 2x virtual display on this machine ($(head -1 "$out/virtual-display.out"))"
+        fi
+        exec 7>&-
+        kill "$vd_pid" 2> /dev/null
+        wait "$vd_pid" 2> /dev/null
+    else
+        echo "SKIP display-2x: virtual-display.m did not build ($(head -3 "$out/virtual-display.build.out" | tr '\n' ' '))"
+    fi
 fi
 if [ "$which" = local-off ]; then
     level=off local_saves local-off

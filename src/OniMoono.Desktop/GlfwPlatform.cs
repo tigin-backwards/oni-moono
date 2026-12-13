@@ -99,10 +99,10 @@ namespace OniMoono.Desktop
 
         readonly bool scripted;
 
-        /// PROTOTYPE (Gl.RemotePresent), Linux: the launcher's monitor, which stands in for GLFW's
-        /// null platform's (a made-up 1920x1080, one mode): the game's desktop mode, resolutions
-        /// and DPI, and the size of its fullscreen window. Read once, as the window opens. Null
-        /// elsewhere, and when the launcher could not say.
+        /// PROTOTYPE (Gl.RemotePresent), Linux and macOS: the launcher's monitor, which stands in
+        /// for GLFW's null platform's (a made-up 1920x1080, one mode): the game's desktop mode,
+        /// resolutions and DPI, and the size of its fullscreen window. Read once, as the window
+        /// opens. Null elsewhere, and when the launcher could not say.
         readonly Gl.RemoteDisplay remoteDisplay;
 
         const int GLFW_ANY_PLATFORM = 0x00060000;
@@ -634,7 +634,7 @@ namespace OniMoono.Desktop
         /// 2x display (3840x2160 pixels, 1920x1080 points) a 960x540 window was 480x270 points
         /// and rendered 960x540, Screen.currentResolution and Display.systemWidth/Height read
         /// 3840x2160 and Screen.dpi 184 (macos-metal.md §19).
-        static float PixelsPerPoint(GlfwMonitor monitor)
+        internal static float PixelsPerPoint(GlfwMonitor monitor)
         {
             if (!OperatingSystem.IsMacOS() || monitor.IsNull()) return 1f;
             float scale = monitor.ContentScale.X;

@@ -555,15 +555,26 @@ namespace OniMoono.Host.Sandbox
             return new JsonObject { ["ok"] = true };
         }
 
-        /// `present-display` (Linux): the launcher's monitor, which the game, without a display,
-        /// takes for its own. Read on the window's thread once it has one; before, on the
-        /// caller's, which is then the only one using GLFW (the game asks before its window).
+        /// `present-display` (Linux and macOS): the launcher's monitor, which the game, without a
+        /// display, takes for its own. Read on the window's thread once it has one; before (the
+        /// game asks before its window), on macOS on the main thread, which GLFW's Cocoa platform
+        /// requires (MainDispatcher), elsewhere on the caller's, which is then the only one using
+        /// GLFW.
         public JsonObject Display()
         {
             RemoteDisplay? display = null;
             try
             {
                 if (window != null) window.OnWindowThread(() => display = RemoteDisplay.Read());
+                else if (OperatingSystem.IsMacOS())
+                {
+                    if (MainDispatcher.Active)
+                        MainDispatcher.Invoke(() =>
+                        {
+                            display = RemoteDisplay.Read();
+                            MainDispatcher.GlfwStarted();
+                        });
+                }
                 else lock (displayLock) display = RemoteDisplay.Read();
             }
             catch (InvalidOperationException e)

@@ -172,7 +172,12 @@ the measurements and the prior art: [research/sandbox-overlay.md](research/sandb
   them for its own: its resolutions, its fullscreen size and the pointer match the real monitor.
   A monitor plugged in or changed later reaches the game at its next start.
 - **macOS:** the launcher shares memory (a descriptor, as the Steam ring's), which both sides
-  wrap in a Metal buffer; the launcher copies it into its `CAMetalLayer`.
+  wrap in a Metal buffer; the launcher copies it into its `CAMetalLayer`. The game has no
+  display here either, so the launcher sends its main display as on Linux, in pixels: its
+  desktop mode and resolutions as Klei's Mac player lists them, and its DPI. On a Retina display
+  the launcher's window, sized in points, takes the game's sizes and gives the pointer's
+  positions in pixels, so the game renders and shows pixel for pixel, as it does outside the
+  sandbox.
 - **Input:** the window's events (keys, characters, the mouse, focus, size, the IME's
   composition) go to the game as fixed records; the game's requests (the cursor, the IME's state
   and caret, the window's size and mode, the clipboard on Linux and macOS) come back as fixed

@@ -91,9 +91,9 @@ namespace OniMoono.Desktop.Gl
         /// are done).
         bool CameraAcquire();
 
-        /// Linux: the launcher's monitor, which the game takes for its own (it has no display:
-        /// GLFW's null platform, whose one monitor is a made-up 1920x1080); null when the launcher
-        /// could not say.
+        /// Linux and macOS: the launcher's monitor, which the game takes for its own (it has no
+        /// display: GLFW's null platform, whose one monitor is a made-up 1920x1080); null when the
+        /// launcher could not say.
         RemoteDisplay Display();
     }
 
@@ -112,10 +112,27 @@ namespace OniMoono.Desktop.Gl
             if (monitor.IsNull()) return null;
             var mode = monitor.VideoMode;
             if (mode.Width <= 0 || mode.Height <= 0) return null;
+            // macOS: GLFW gives the monitor's sizes in points; the game's are pixels (its null
+            // monitor has one pixel a point), as Klei's Mac player reports them, so the desktop
+            // and its modes go in pixels (CoreGraphics' list, MacDisplayModes) and the launcher's
+            // window converts (LauncherWindow.scale).
+            float scale = GlfwPlatform.PixelsPerPoint(monitor);
+            var desktop = GlfwPlatform.PointsToPixels(new int2(mode.Width, mode.Height), scale);
             var modes = new List<(int, int, int)>();
-            foreach (var m in monitor.VideoModes)
-                if (modes.Count < MostModes) modes.Add((m.Width, m.Height, m.RefreshRate));
-            return new RemoteDisplay(mode.Width, mode.Height, mode.RefreshRate, GlfwPlatform.MonitorDpiOf(monitor), modes.ToArray());
+            if (OperatingSystem.IsMacOS()
+                && MacDisplayModes.Read(Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaMonitor(monitor), new(desktop.X, desktop.Y, (uint)mode.RefreshRate, 1)) is { Length: > 0 } mac)
+            {
+                foreach (var m in mac)
+                    if (modes.Count < MostModes) modes.Add((m.Width, m.Height, (int)m.RefreshNumerator));
+            }
+            else
+                foreach (var m in monitor.VideoModes)
+                    if (modes.Count < MostModes)
+                    {
+                        var size = GlfwPlatform.PointsToPixels(new int2(m.Width, m.Height), scale);
+                        modes.Add((size.X, size.Y, m.RefreshRate));
+                    }
+            return new RemoteDisplay(desktop.X, desktop.Y, mode.RefreshRate, GlfwPlatform.MonitorDpiOf(monitor), modes.ToArray());
         }
 
         public JsonObject ToJson()
@@ -408,8 +425,14 @@ namespace OniMoono.Desktop.Gl
         public GlfwWindow Native => window;
         /// Linux: the window's X11 id (0 on another window system), for the async camera's thread.
         public ulong X11Window => OperatingSystem.IsLinux() && Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11 ? window.GetX11Window() : 0;
+        /// The window's size as the game takes it: in pixels (macOS: its points at `scale`).
         public int Width { get; private set; }
         public int Height { get; private set; }
+        /// macOS: the pixels a point of the window has (its screen's backing scale). The game's
+        /// window, on GLFW's null platform, has one pixel a point and sizes the pictures by it,
+        /// so its sizes and the pointer's positions are this window's points at this scale: a
+        /// Retina screen gets the game's pictures pixel for pixel. 1 elsewhere.
+        float scale = 1f;
         /// The window's close button: true when the launcher handled it (the game did not answer
         /// Windows and was ended), false to pass it to the game.
         public Func<bool> CloseHung;
@@ -480,8 +503,9 @@ namespace OniMoono.Desktop.Gl
                     },
                     e => log?.Invoke($"sandbox: the launcher's IME: {e.Message}"));
             }
+            if (OperatingSystem.IsMacOS()) scale = ScaleOf(window.ContentScale.X);
             Geometry(x, y, width, height, flags);
-            var size = window.Size;
+            var size = GlfwPlatform.PointsToPixels(window.Size, scale);
             Width = size.X;
             Height = size.Y;
             window.OnKey += (_, key, scancode, action, mods) =>
@@ -493,15 +517,19 @@ namespace OniMoono.Desktop.Gl
             };
             window.OnChar += (_, codepoint) => send(new RemoteInput { Kind = RemoteKind.Char, A = (int)codepoint });
             window.OnMouseButton += (_, button, action, mods) => send(new RemoteInput { Kind = RemoteKind.Button, A = (int)button, B = (int)action, D = (int)mods });
-            window.OnCursorPos += (_, pos) => send(new RemoteInput { Kind = RemoteKind.CursorPos, X = pos.X, Y = pos.Y });
+            window.OnCursorPos += (_, pos) => send(new RemoteInput { Kind = RemoteKind.CursorPos, X = pos.X * scale, Y = pos.Y * scale });
             window.OnScroll += (_, offset) => send(new RemoteInput { Kind = RemoteKind.Scroll, X = offset.X, Y = offset.Y });
             window.OnFocus += (_, focused) => send(new RemoteInput { Kind = RemoteKind.Focus, A = focused == GlfwFocusEvent.GainFocus ? 1 : 0 });
-            window.OnSize += (_, s) =>
-            {
-                Width = s.X;
-                Height = s.Y;
-                send(new RemoteInput { Kind = RemoteKind.Size, A = s.X, B = s.Y });
-            };
+            window.OnSize += (_, s) => Resized(s);
+            // macOS: moved to a screen of another backing scale, the same points are other pixels.
+            if (OperatingSystem.IsMacOS())
+                window.OnContentScale += (w, s) =>
+                {
+                    float now = ScaleOf(s.X);
+                    if (now == scale) return;
+                    scale = now;
+                    Resized(w.Size);
+                };
             window.OnPosition += (_, p) => send(new RemoteInput { Kind = RemoteKind.Position, A = p.X, B = p.Y });
             window.OnMaximize += (_, m) => send(new RemoteInput { Kind = RemoteKind.Maximize, A = window.IsMaximised ? 1 : 0 });
             window.OnIconify += (_, iconified) => send(new RemoteInput { Kind = RemoteKind.Iconify, A = iconified == GlfwIconifyEvent.Restored ? 0 : 1 });
@@ -513,7 +541,18 @@ namespace OniMoono.Desktop.Gl
                 if (CloseHung?.Invoke() != true) send(new RemoteInput { Kind = RemoteKind.Close });
             };
             window.Visible = true;
-            log?.Invoke($"sandbox: the launcher's window {Width}x{Height} at {x},{y} shows the game{(noFocus ? " (not focused)" : "")}");
+            log?.Invoke($"sandbox: the launcher's window {Width}x{Height} at {x},{y}{(scale != 1f ? $" ({scale}x: {window.Size.X}x{window.Size.Y} points)" : "")} shows the game{(noFocus ? " (not focused)" : "")}");
+        }
+
+        static float ScaleOf(float contentScale) => float.IsFinite(contentScale) && contentScale > 1f ? contentScale : 1f;
+
+        /// The window's new size (points on macOS), to the game in its pixels.
+        void Resized(int2 points)
+        {
+            var s = GlfwPlatform.PointsToPixels(points, scale);
+            Width = s.X;
+            Height = s.Y;
+            send(new RemoteInput { Kind = RemoteKind.Size, A = s.X, B = s.Y });
         }
 
         readonly ConcurrentQueue<TaskCompletionSourceLite> clipboardReads = new();
@@ -593,7 +632,7 @@ namespace OniMoono.Desktop.Gl
                     break;
                 case RemoteControlKind.Geometry:
                     Geometry(c.A, c.B, c.C, c.D, c.E);
-                    log?.Invoke($"sandbox: the game's window {c.C}x{c.D} at {c.A},{c.B} ({(GeometryFlags)c.E}): the launcher's window is now {window.Size.X}x{window.Size.Y} at {window.Position.X},{window.Position.Y}");
+                    log?.Invoke($"sandbox: the game's window {c.C}x{c.D} at {c.A},{c.B} ({(GeometryFlags)c.E}): the launcher's window is now {window.Size.X}x{window.Size.Y}{(scale != 1f ? $" points ({scale}x)" : "")} at {window.Position.X},{window.Position.Y}");
                     break;
                 case RemoteControlKind.Hide:
                 case RemoteControlKind.PresentSelf:
@@ -661,6 +700,9 @@ namespace OniMoono.Desktop.Gl
                 }
                 else
                 {
+                    // macOS: the game's pixels as this window's points.
+                    var points = GlfwPlatform.PixelsToPoints(new int2(width, height), scale);
+                    (width, height) = (points.X, points.Y);
                     width = Math.Min(width, area.X);
                     height = Math.Min(height, area.Y);
                     x = areaAt.X + (area.X - width) / 2;
