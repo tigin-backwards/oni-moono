@@ -5278,7 +5278,11 @@ with the game.
     ```
 
     The recovered hang's line ends with the same breadcrumb, and every crash record (Windows, Linux, macOS) has the
-    breadcrumbs line before the end's line. The watcher decodes the record defensively (the
+    breadcrumbs line before the end's line. After a crash it names the callback without a time
+    ("the main thread was in Game.LateUpdate when the game crashed (frame: LateUpdate)"): the
+    time would count on while Windows Error Reporting or a crash reporter holds the process,
+    seconds that read as a stall. A kill or an exit keeps the time; Linux, which has no hang
+    watch, gives none. The watcher decodes the record defensively (the
     game may have written anything there): ids and offsets are bounds-checked, names pass
     through the record's printable filter. Game systems the scripts run (the sim's updaters,
     the brains) are not recorded: they run inside one callback (`Game.Update`), and naming

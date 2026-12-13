@@ -33,12 +33,14 @@ int main(int argc, char **argv)
     static char text[2048];
     crash_out o = { text, 0, sizeof text };
     crash_crumb_sample s = { 0 };
-    /* argv: frame, then "take FRAME MS" and "main MS" / "device" steps */
+    /* argv: "take FRAME MS", "main MS", "crashed", "untimed" and "device" steps */
     for (int i = 1; i < argc; i++)
     {
         if (!strcmp(argv[i], "take")) { crash_crumb_take(&s, &c, atoi(argv[i + 1]), strtoull(argv[i + 2], NULL, 10)); i += 2; }
         else if (!strcmp(argv[i], "set-main")) { c.main = atoi(argv[++i]); }
         else if (!strcmp(argv[i], "seq")) { c.main_seq++; }
+        else if (!strcmp(argv[i], "crashed")) { crash_put_main_crumb(&o, &c, &s, CRASH_CRUMB_CRASHED); crash_put(&o, "|"); }
+        else if (!strcmp(argv[i], "untimed")) { crash_put_main_crumb(&o, &c, &s, CRASH_CRUMB_UNTIMED); crash_put(&o, "|"); }
         else if (!strcmp(argv[i], "main")) { crash_put_main_crumb(&o, &c, &s, strtoull(argv[++i], NULL, 10)); crash_put(&o, "|"); }
         else if (!strcmp(argv[i], "device")) { crash_put_device_crumb(&o, &c); crash_put(&o, "|"); }
     }
@@ -105,6 +107,16 @@ class CrashCrumbs(unittest.TestCase):
         self.assertIn("for at least 2,000 ms", self.run_driver(rec, "take", 1, 1000, "take", 2, 2000, "main", 4000))
         self.assertIn("for at least 2,000 ms", self.run_driver(rec, "take", 1, 1000, "seq", "take", 1, 2000, "main", 4000))
         self.assertIn("Other.Update for at least 1,000 ms", self.run_driver(rec, "take", 1, 1000, "set-main", callback(3, 1), "take", 1, 3000, "main", 4000))
+
+    def test_a_crash_has_no_time(self):
+        # A crashed process can be held for seconds (Windows Error Reporting): its line names the
+        # callback without a time that would read as a stall.
+        rec = record(["LateUpdate", "frame: LateUpdate", "Game"], main=callback(3, 1), phase=2)
+        self.assertEqual(self.run_driver(rec, "take", 1, 1000, "crashed"), "the main thread was in Game.LateUpdate when the game crashed (frame: LateUpdate)|")
+        self.assertEqual(self.run_driver(rec, "take", 1, 1000, "untimed"), "the main thread was in Game.LateUpdate (frame: LateUpdate)|")
+        rec = record(["between frames"], phase=1)
+        self.assertEqual(self.run_driver(rec, "take", 1, 0, "crashed"), "the main thread was in no script's callback when the game crashed (between frames)|")
+        self.assertEqual(self.run_driver(record([]), "take", 1, 0, "crashed"), "|")
 
     def test_no_callback_and_nothing(self):
         rec = record(["between frames"], phase=1)

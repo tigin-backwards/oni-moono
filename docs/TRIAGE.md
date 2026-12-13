@@ -26,7 +26,9 @@ closes every `fixed in next release` issue as completed (the Close fixed issues 
   commit it, its log, dumps or save); run `scripts/moono crash` on it; check for duplicates.
 - **A hang** (0xCFFFFFFF, "not responding", a `hang-….dmp`): the crash record's `native crash:
   hang:` line names the script callback and frame phase the main thread was in, and the
-  `breadcrumbs:` line the device thread's last graphics operation, with or without a dump.
+  `breadcrumbs:` line the device thread's last graphics operation, with or without a dump. After
+  a crash the `breadcrumbs:` line says "when the game crashed" with no time: only the `hang:`
+  line's "for at least N ms" measures a stall.
   `moono crash` then reads the main thread's managed stack from the hang dump ("busy hang in
   managed code: …"). macOS cores get each thread's native frames.
 - **Crash without its zip:** reply exactly "Please attach the crash zip". A private crash ID in the

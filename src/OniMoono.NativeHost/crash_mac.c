@@ -1544,23 +1544,25 @@ static void crumb_look(void)
     crash_crumb_take(&crumb_seen, &shared->crumbs, shared->hang.frame, monotonic_ms());
 }
 
-/* "the main thread was in Type.Message for at least N ms (phase)" into `to`, or "". */
-static void crumb_text(char *to, uint32_t most)
+/* "the main thread was in Type.Message for at least N ms (phase)" into `to`, or ""; "... when
+ * the game crashed (phase)" when `crashed`: the time would count on while the crashed process is
+ * held, and read as a stall. */
+static void crumb_text(char *to, uint32_t most, int crashed)
 {
     crumb_look();
     crash_out c = { to, 0, most };
     to[0] = 0;
-    crash_put_main_crumb(&c, &shared->crumbs, &crumb_seen, monotonic_ms());
+    crash_put_main_crumb(&c, &shared->crumbs, &crumb_seen, crashed ? CRASH_CRUMB_CRASHED : monotonic_ms());
 }
 
 /* The breadcrumbs at the end, as on Windows (crash.c's crumb_record). */
-static void crumb_record(crash_out *o, int in_hang)
+static void crumb_record(crash_out *o, int in_hang, int crashed)
 {
     static char line[1024];
     crash_out c = { line, 0, sizeof line };
     char main[512];
     main[0] = 0;
-    if (!in_hang) crumb_text(main, sizeof main);
+    if (!in_hang) crumb_text(main, sizeof main, crashed);
     if (main[0]) crash_put(&c, main);
     if (shared->crumbs.device > 0)
     {
@@ -1636,7 +1638,7 @@ static void hang_tick(void)
     {
         hang.quiet = 0;
         hang.last = now;
-        crumb_text(hang.crumb, sizeof hang.crumb);
+        crumb_text(hang.crumb, sizeof hang.crumb, 0);
         if (hang.active) return;
         hang.active = 1;
         hang.first = now;
@@ -2040,7 +2042,9 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
     else if (have_report && sig && sig != SIGKILL) crash_report_put_stack(&o, 0);
     if (runtime.length) crash_put(&o, runtime.text);
     int hang_dumped = hang_record(&o, end);
-    crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS));
+    /* A crash, not a kill or an exit: the breadcrumb without its time (crumb_text). */
+    int crashed = used_fault || runtime.length || (sig && (is_fault(sig) || sig == SIGABRT));
+    crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS), crashed);
     crash_put(&o, "[engine] native crash: the process ended with ");
     if (sig)
     {

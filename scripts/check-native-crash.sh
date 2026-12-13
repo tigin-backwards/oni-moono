@@ -1268,6 +1268,10 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                     if [ "$kind" = sim ]; then
                         expect "windows sim (loaded): fault in SimDLL" "$log" 'native crash: 0xC0000005 [a-z -]+ .* in SimDLL\.dll\+0x[0-9A-F]+'
                         expect "windows sim (loaded): end" "$log" 'native crash: the process ended with 0xC0000005'
+                        # A crash's breadcrumb has no time: it would count on while Windows
+                        # Error Reporting holds the process, and read as a stall.
+                        expect "windows sim (loaded): breadcrumb" "$log" 'native crash: breadcrumbs: the main thread was in [^;]+ when the game crashed'
+                        refuse "windows sim (loaded): breadcrumb without a time" "$log" 'native crash: breadcrumbs: [^;]*for at least'
                         dumped "sim (loaded)" 0xC0000005
                     else crashed "$kind (loaded)" 0xC0000005 '[[:space:]]*$'; fi; }
             done

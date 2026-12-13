@@ -2386,13 +2386,15 @@ static void crumb_look(void)
     crash_crumb_take(&crumb_seen, &shared->crumbs, shared->hang.frame, GetTickCount64());
 }
 
-/* "the main thread was in Type.Message for at least N ms (phase)" into `to`, or "". */
-static void crumb_text(char *to, DWORD most)
+/* "the main thread was in Type.Message for at least N ms (phase)" into `to`, or ""; "... when
+ * the game crashed (phase)" when `crashed`: the time would count on while the crashed process is
+ * held, and read as a stall. */
+static void crumb_text(char *to, DWORD most, int crashed)
 {
     crumb_look();
     crash_out c = { to, 0, most };
     to[0] = 0;
-    crash_put_main_crumb(&c, &shared->crumbs, &crumb_seen, GetTickCount64());
+    crash_put_main_crumb(&c, &shared->crumbs, &crumb_seen, crashed ? CRASH_CRUMB_CRASHED : GetTickCount64());
 }
 
 /* The game's window is there, its own, shown, not being debugged, and Windows calls it hung. */
@@ -2486,7 +2488,7 @@ static void hang_tick(void)
     {
         hang.quiet = 0;
         hang.last = now;
-        crumb_text(hang.crumb, sizeof hang.crumb);
+        crumb_text(hang.crumb, sizeof hang.crumb, 0);
         if (hang.active) return;
         hang.active = 1;
         hang.first = now;
@@ -2624,13 +2626,13 @@ static int hang_record(out_t *o, ULONGLONG end)
 /* The breadcrumbs at the end: "[engine] native crash: breadcrumbs: the main thread was in ...;
  * the device thread's last operation started: ..."; the main thread's part left to the hang's
  * own line when `in_hang`. Nothing when neither was recorded. */
-static void crumb_record(out_t *o, int in_hang)
+static void crumb_record(out_t *o, int in_hang, int crashed)
 {
     static char line[1024];
     crash_out c = { line, 0, sizeof line };
     char main[512];
     main[0] = 0;
-    if (!in_hang) crumb_text(main, sizeof main);
+    if (!in_hang) crumb_text(main, sizeof main, crashed);
     if (main[0]) crash_put(&c, main);
     if (shared->crumbs.device > 0)
     {
@@ -3344,7 +3346,9 @@ int crash_watch(int argc, wchar_t **argv)
             gl_driver_events(&o, GetProcessId(game), ((ULONG64)ended.dwHighDateTime << 32) | ended.dwLowDateTime, 600000);
     }
     int hang_dumped = hang_record(&o, end);
-    crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS));
+    /* A crash, not a kill or an exit: the breadcrumb without its time (crumb_text). */
+    int crashed = explained || runtime.length || shared->fail_fast || shared->fatal_tick || is_fault(code) || code == 0xE0434352u;
+    crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS), crashed);
     put(&o, "[engine] native crash: the process ended with ");
     if (code < 0x10000) put_dec(&o, code); else put_hex(&o, code, 8);
     const char *name = exception_name(code);

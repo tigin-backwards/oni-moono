@@ -318,8 +318,12 @@ int crash_put_main_crumb(crash_out *o, const crash_crumbs *c, const crash_crumb_
         crash_put_crumb_name(o, c, s->main & ((1 << CRASH_CRUMB_MESSAGE_BITS) - 1));
     }
     else crash_put(o, "no script's callback");
-    crash_put(o, " for at least ");
-    put_ms(o, now_ms >= s->since_ms ? now_ms - s->since_ms : 0);
+    if (now_ms == CRASH_CRUMB_CRASHED) crash_put(o, " when the game crashed");
+    else if (now_ms != CRASH_CRUMB_UNTIMED)
+    {
+        crash_put(o, " for at least ");
+        put_ms(o, now_ms >= s->since_ms ? now_ms - s->since_ms : 0);
+    }
     if (s->phase)
     {
         crash_put(o, " (");

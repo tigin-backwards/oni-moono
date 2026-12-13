@@ -125,9 +125,16 @@ void crash_crumb_take(crash_crumb_sample *s, const crash_crumbs *c, int32_t fram
 /* Name `id`, or "#ID" when the record has none for it. */
 void crash_put_crumb_name(crash_out *o, const crash_crumbs *c, int32_t id);
 
+/* crash_put_main_crumb's `now_ms` for an end that was a crash: "when the game crashed" in place
+ * of the time, which would count on while the crashed process is held (Windows Error Reporting,
+ * a crash reporter) and read as a stall; and for a line without a time. */
+#define CRASH_CRUMB_CRASHED UINT64_MAX
+#define CRASH_CRUMB_UNTIMED (UINT64_MAX - 1)
+
 /* "the main thread was in Type.Message for at least N ms (P)", "the main thread was in no
- * script's callback for at least N ms (P)", P the phase; nothing when it has
- * never been anywhere (returns 0). */
+ * script's callback for at least N ms (P)", P the phase; "... when the game crashed (P)" for
+ * CRASH_CRUMB_CRASHED, "... (P)" for CRASH_CRUMB_UNTIMED; nothing when it has never been
+ * anywhere (returns 0). */
 int crash_put_main_crumb(crash_out *o, const crash_crumbs *c, const crash_crumb_sample *s, uint64_t now_ms);
 
 /* "the device thread's last operation started: NAME (thread T, operation N)", or nothing when

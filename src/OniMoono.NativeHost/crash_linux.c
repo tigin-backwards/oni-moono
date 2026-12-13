@@ -1370,20 +1370,8 @@ static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int a
         crash_out c = { line, 0, sizeof line };
         crash_crumb_sample now = { 0 };
         crash_crumb_take(&now, &shared->crumbs, 0, 0);
-        if (now.main > 0)
-        {
-            crash_put(&c, "the main thread was in ");
-            crash_put_crumb_name(&c, &shared->crumbs, now.main >> CRASH_CRUMB_MESSAGE_BITS);
-            crash_put(&c, ".");
-            crash_put_crumb_name(&c, &shared->crumbs, now.main & ((1 << CRASH_CRUMB_MESSAGE_BITS) - 1));
-        }
-        if (now.phase > 0)
-        {
-            if (now.main <= 0) crash_put(&c, "the main thread was in no script's callback");
-            crash_put(&c, " (");
-            crash_put_crumb_name(&c, &shared->crumbs, now.phase);
-            crash_put(&c, ")");
-        }
+        int crashed = used_fault || runtime.length || (sig && (is_fault(sig) || sig == SIGABRT || sig == SIGTRAP));
+        crash_put_main_crumb(&c, &shared->crumbs, &now, crashed ? CRASH_CRUMB_CRASHED : CRASH_CRUMB_UNTIMED);
         if (shared->crumbs.device > 0)
         {
             if (c.length) crash_put(&c, "; ");
