@@ -30,6 +30,7 @@ typedef struct {
     int pans;            /* it changed them */
     float zoom;          /* signed wheel delta in notches, +/-1 for a zoom key */
     float u, v;          /* the pointer, 0..1 from the left and the bottom (NAN: unknown) */
+    int generation;      /* world the pan button gripped */
     int button, grab;    /* a pan button (GLFW's 1 right, 2 middle): +1 down, -1 up */
     float x, y, viewHeight; /* world point gripped on down, before the render-row adjustment */
 } SteerEvent;
@@ -52,14 +53,14 @@ typedef struct {
 /* What the steer reads of a frame and changes in it. */
 typedef struct {
     CameraTrajectory path;
-    int width, height, dragButton, releaseSequence, renderHeight;
+    int width, height, dragButton, releaseSequence, renderHeight, generation;
     float anchorX, anchorY;
     unsigned char keysWithoutFocus, cameraKeys;
     unsigned short inputSequence;
 } SteerFrame;
 
 /* The view shown, for a pan button's grip. */
-typedef struct { float left, bottom, width, height; } SteerArea;
+typedef struct { float left, bottom, width, height; int generation; } SteerArea;
 
 static inline void camera_steer_init(CameraSteer *s)
 {
@@ -232,6 +233,7 @@ static inline int camera_steer_button(CameraSteer *s, int button, int action, do
     SteerEvent e;
     memset(&e, 0, sizeof e);
     e.number = *numbered; e.time = time; e.u = s->pointerU; e.v = s->pointerV;
+    e.generation = view.generation;
     if (action == 1) {
         if (s->grabButton != 0 || !(view.width > 0 && view.height > 0) ||
             !(s->pointerU >= 0 && s->pointerU <= 1 && s->pointerV >= 0 && s->pointerV <= 1)) return 0;
@@ -312,7 +314,7 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
     int grab = -1, released = 0;
     float grabX = f->anchorX, grabY = f->anchorY;
     if ((s->eventCount == 0 && (f->dragButton == 0 || s->grabButton == 0)) || !(p.frameTime > 0) || f->height < 1) return 0;
-    int held = f->dragButton != 0, gripped = held;
+    int gripped = f->dragButton != 0;
     /* The frame owns a down it has taken, including any correction at the
      * world bounds. Match the display's bottom pixel row (PointerPixels). */
     float row = f->renderHeight > 0 ? 1.f / f->renderHeight : 0;
@@ -321,6 +323,7 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
     float turns = 0;
     for (int i = 0; i < s->eventCount; i++) {
         const SteerEvent *e = &s->events[i];
+        if (e->grab && e->generation != f->generation) continue;
         if (keys && e->grab > 0 && !gripped) {
             /* CameraController: panning drops the key pan and what it had left. */
             p = camera_law_rebase(&p, e->time);
@@ -341,7 +344,8 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
             camera_steer_settle(&p, f->height);
             gripped = 0;
             changed = 1;
-            grab = 0; grabX = grabY = 0; released = held;
+            /* Even a down and up between game frames must end the display's hold. */
+            grab = 0; grabX = grabY = 0; released = 1;
             continue;
         }
         if (!gripped && keys && e->pans) {
@@ -534,6 +538,34 @@ static inline int camera_input_match(CameraInput *in, int kind, int code, int ac
         in->ahead[in->aheadCount++] = p;
     }
     *time = now;
+    return 0;
+}
+
+/* A game-frame poll can see a view already moved by the very drag it is
+ * taking. Return the original world grip and release pointer with the time.
+ * The steer keeps these events until the frame acknowledges their numbers.
+ * No extra queue, and only pan buttons need the lookup. CameraInput.Grab. */
+typedef struct {
+    double time;
+    int generation;
+    float x, y, viewHeight, u, v;
+} CameraGrab;
+
+static inline int camera_input_match_grab(CameraInput *in, int button, int action, double now, CameraGrab *out)
+{
+    memset(out, 0, sizeof *out);
+    if (!camera_input_match(in, INPUT_BUTTON, button, action, now, &out->time)) return 0;
+    for (int i = in->steer.eventCount - 1; i >= 0; --i) {
+        const SteerEvent *e = &in->steer.events[i];
+        if (e->number != in->taken || e->button != button || e->grab != (action ? 1 : -1) || e->time != out->time) continue;
+        out->generation = e->generation;
+        out->x = e->x;
+        out->y = e->y;
+        out->viewHeight = e->viewHeight;
+        out->u = e->u;
+        out->v = e->v;
+        return 1;
+    }
     return 0;
 }
 

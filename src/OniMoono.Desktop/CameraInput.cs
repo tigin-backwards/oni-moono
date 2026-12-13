@@ -72,6 +72,7 @@ namespace OniMoono.Desktop
             [NotNative(Abi)] public static delegate* unmanaged<int*, int, int> Bindings;
             [NotNative(Abi)] public static delegate* unmanaged<double, void> Poll;
             [NotNative(Abi)] public static delegate* unmanaged<int, int, int, double, double*, int> Took;
+            [NotNative(Abi)] public static delegate* unmanaged<int, int, double, Grab*, int> TookGrab;
             [NotNative(Abi)] public static delegate* unmanaged<int> Taken;
             [NotNative(Abi)] public static delegate* unmanaged<Report*, void> ReportCounts;
             [NotNative(Abi)] public static delegate* unmanaged<int*, int*, long*, void> Registrations;
@@ -94,6 +95,7 @@ namespace OniMoono.Desktop
                 Bindings = (delegate* unmanaged<int*, int, int>)found[3];
                 Poll = (delegate* unmanaged<double, void>)found[4];
                 Took = (delegate* unmanaged<int, int, int, double, double*, int>)found[5];
+                TookGrab = (delegate* unmanaged<int, int, double, Grab*, int>)Get("took_grab");
                 Taken = (delegate* unmanaged<int>)found[6];
                 ReportCounts = (delegate* unmanaged<Report*, void>)found[7];
                 Registrations = (delegate* unmanaged<int*, int*, long*, void>)found[8];
@@ -139,6 +141,7 @@ namespace OniMoono.Desktop
         [NotNative(Abi), DllImport(Library)] static extern int camera_input_bindings(int* data, int length);
         [NotNative(Abi), DllImport(Library)] static extern void camera_input_poll(double now);
         [NotNative(Abi), DllImport(Library)] static extern int camera_input_took(int kind, int code, int action, double now, out double time);
+        [NotNative(Abi), DllImport(Library)] static extern int camera_input_took_grab(int button, int action, double now, out Grab grab);
         [NotNative(Abi), DllImport(Library)] static extern int camera_input_taken();
         [NotNative(Abi), DllImport(Library)] static extern void camera_input_report(out Report report);
         [NotNative(Abi), DllImport(Library)] static extern void camera_input_test_play(double seconds);
@@ -236,11 +239,43 @@ namespace OniMoono.Desktop
             return time;
         }
 
-        public static double TookButton(int button, int action, double now)
+        // A button can wait in the window queue for a whole drag. Use the same
+        // world point on down and pointer on up that the native thread used.
+        [NotNative(Abi), StructLayout(LayoutKind.Sequential)]
+        internal struct Grab
         {
-            double time = Took(KindButton, button, action, now);
+            public double Time;
+            public int Generation;
+            public float X, Y, ViewHeight, U, V;
+
+            public readonly void Apply(int button, bool down, int height, bool focused)
+            {
+                if (!AsyncCamera.Current(Generation)) return;
+                // The same bottom pixel row as camera_steer_apply (PointerPixels).
+                float row = height > 0 ? 1f / height : 0;
+                AsyncCamera.GripButton(button, down, U, V - row, focused, Time,
+                    down ? new AsyncCamera.Grip(button, X, Y - row * ViewHeight) : default);
+            }
+        }
+
+        static bool noGrabSample;
+        public static double TookButton(int button, int action, double now, out Grab? sample)
+        {
             if (action == 1) windowPresses++;
-            return time;
+            sample = null;
+            if (button is 1 or 2 && !noGrabSample && (!linux || Linux.TookGrab != null))
+            {
+                try
+                {
+                    Grab grab;
+                    int matched = linux ? Linux.TookGrab(button, action, now, &grab) :
+                        camera_input_took_grab(button, action, now, out grab);
+                    if (matched != 0) sample = grab;
+                    return grab.Time;
+                }
+                catch (EntryPointNotFoundException) { noGrabSample = true; } // an older camera DLL
+            }
+            return Took(KindButton, button, action, now);
         }
 
         public static double TookScroll(double dy, double now)

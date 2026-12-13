@@ -651,7 +651,7 @@ namespace OniMoono.Host.Sandbox
                     (e.X, e.Y) = (now, key);
                     break;
                 case RemoteKind.Button:
-                    steers = steer.Button(e.A, e.B, now, camera != IntPtr.Zero ? shown.View : default, out ushort button);
+                    steers = steer.Button(e.A, e.B, now, camera != IntPtr.Zero ? shown.View : default, out ushort button, shown.Generation);
                     (e.X, e.Y) = (now, button);
                     break;
                 case RemoteKind.Scroll:

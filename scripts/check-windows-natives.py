@@ -7,7 +7,7 @@ and shaderc_shared.dll (scripts/build-native-libs.sh) export exactly the C API t
 packages' builds do (src/OniMoono.NativeLibs/*.exports); OniMoonoWer.dll, Windows Error Reporting's
 helper (src/OniMoono.NativeHost/wer_helper.c), is there with its three callbacks, importing
 KERNEL32.dll alone; OniMoonoAsyncCamera.dll, the async camera's display thread
-(src/OniMoono.NativeHost/async-camera.cpp), is there with its twenty exports (two more, the raw input test source's, with the test hooks); and SPIRV-Tools-shared.dll, which the player never loads, is not there.
+(src/OniMoono.NativeHost/async-camera.cpp), is there with its twenty-one exports (two more, the raw input test source's, with the test hooks); and SPIRV-Tools-shared.dll, which the player never loads, is not there.
 
     scripts/check-windows-natives.py out/win/host
 
@@ -85,6 +85,7 @@ def main():
             "camera_input_bindings",
             "camera_input_poll",
             "camera_input_took",
+            "camera_input_took_grab",
             "camera_input_taken",
             "camera_input_report",
             "camera_input_registrations",

@@ -535,7 +535,7 @@ static void drag_release(void)
         CameraInput in;
         input_setup(&in);
         camera_steer_pointer(&in.steer, .25, .375);
-        CHECK(camera_input_button(&in, b, 1, 10, (SteerArea){ 20, 30, 20 * aspect, 20 }));
+        CHECK(camera_input_button(&in, b, 1, 10, (SteerArea){ 20, 30, 20 * aspect, 20, 0 }));
         float x = 20 + 5 * aspect, y = 42.5f, size = sizes[i];
         float cx = x - .5f * size * aspect, cy = y + .25f * size;
         SteerFrame f = input_frame(taken ? in.steer.number : 0), out;
@@ -552,7 +552,7 @@ static void drag_release(void)
         CHECK(camera_steer_apply(&in.steer, &f, &out));
         NEAR(camera_law_at(&out.path, 10.4).x, cx, 1e-4);
         NEAR(camera_law_at(&out.path, 10.4).y, cy, 1e-4);
-        CHECK(camera_input_button(&in, b, 0, 10.5, (SteerArea){ cx - size * aspect, cy - size, 2 * size * aspect, 2 * size }));
+        CHECK(camera_input_button(&in, b, 0, 10.5, (SteerArea){ cx - size * aspect, cy - size, 2 * size * aspect, 2 * size, 0 }));
         CHECK(camera_steer_apply(&in.steer, &f, &out));
         CHECK(!out.dragButton);
         for (int k = 0; k <= 12; k++) {
@@ -570,7 +570,7 @@ static void zoom_while_dragging(void)
     CameraInput in;
     input_setup(&in);
     camera_steer_pointer(&in.steer, .5, .5);
-    SteerArea view = { 100 - 10 * 16 / 9.f, 90, 20 * 16 / 9.f, 20 };
+    SteerArea view = { 100 - 10 * 16 / 9.f, 90, 20 * 16 / 9.f, 20, 0 };
     CHECK(camera_input_button(&in, 1, 1, 10, view));
     SteerFrame f = input_frame(in.steer.number), out;
     f.dragButton = 2;
@@ -597,6 +597,54 @@ static float input_y(CameraInput *in, int taken, double t)
     SteerFrame f = input_frame(taken), out;
     camera_steer_apply(&in->steer, &f, &out);
     return camera_law_at(&out.path, t).y;
+}
+
+/* Both buttons can arrive at the game's next poll after the display has
+ * already moved. Its next frame must use the original grip, even if the
+ * pointer has moved again, and the up must end the display's hold. */
+static void delayed_drag(void)
+{
+    for (int b = 1; b <= 2; b++) for (int taken = 0; taken <= 1; taken++) {
+        CameraInput in;
+        input_setup(&in);
+        SteerFrame f = input_frame(0), out;
+        f.generation = 45;
+        f.releaseSequence = 3;
+        f.renderHeight = 720;
+        SteerArea view = { 80, 90, 40, 20, f.generation };
+        camera_steer_pointer(&in.steer, .5, .5);
+        CHECK(camera_input_button(&in, b, 1, 10.01, view));
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        CameraGrab press, up;
+        if (taken) {
+            CHECK(camera_input_match_grab(&in, b, 1, 10.012, &press));
+            f.inputSequence = in.taken;
+            f.dragButton = out.dragButton;
+            f.anchorX = out.anchorX;
+            f.anchorY = out.anchorY;
+        }
+        camera_steer_pointer(&in.steer, .5, .35);
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        NEAR(out.path.from.y, 97, 1e-4);
+        view.bottom -= 3;
+        camera_steer_pointer(&in.steer, .5, .6);
+        CHECK(camera_input_button(&in, b, 0, 10.025, view));
+        camera_steer_pointer(&in.steer, .5, .1);
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        CHECK(!out.dragButton && out.releaseSequence == f.releaseSequence + 1);
+        NEAR(out.path.from.y, 102, 1e-4);
+        if (!taken) CHECK(camera_input_match_grab(&in, b, 1, 10.055, &press));
+        CHECK(camera_input_match_grab(&in, b, 0, 10.056, &up));
+        CHECK(press.generation == f.generation && up.generation == f.generation);
+        CHECK(press.time == 10.01 && up.time == 10.025);
+        NEAR(press.y, 100, 1e-4);
+        NEAR(press.y - (up.v - .5f) * press.viewHeight, out.path.from.y, 1e-4);
+        CHECK(!camera_input_match_grab(&in, b, 0, 10.065, &up) && up.time == 10.065);
+        /* A view from a different world cannot move the new one. */
+        f.generation++;
+        f.dragButton = 0;
+        CHECK(!camera_steer_apply(&in.steer, &f, &out));
+    }
 }
 
 static void input(void)
@@ -683,7 +731,7 @@ static void input(void)
     camera_steer_pointer(&in.steer, .5, .5);
     camera_input_key(&in, 87, 119, 1, 10.2);
     float at = input_y(&in, 0, 10.4);
-    SteerArea view = { 100 - 10 * 16 / 9.f, at - 10, 20 * 16 / 9.f, 20 };
+    SteerArea view = { 100 - 10 * 16 / 9.f, at - 10, 20 * 16 / 9.f, 20, 0 };
     CHECK(camera_input_button(&in, 1, 1, 10.4, view));
     {
         SteerFrame f = input_frame(0), out;
@@ -744,6 +792,7 @@ int main(void)
     centered_zoom();
     input();
     drag_release();
+    delayed_drag();
     zoom_while_dragging();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);

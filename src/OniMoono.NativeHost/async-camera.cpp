@@ -1233,6 +1233,7 @@ SteerFrame steerFrame(const Frame &f)
     s.width = f.width;
     s.height = f.height;
     s.renderHeight = f.renderHeight;
+    s.generation = f.generation;
     s.dragButton = f.dragButton;
     s.releaseSequence = f.releaseSequence;
     s.anchorX = f.anchorX;
@@ -1264,7 +1265,7 @@ void steerAttached(double time);
 SteerArea shownView()
 {
     std::lock_guard view(viewLock);
-    return {displayed.left, displayed.bottom, displayed.width, displayed.height};
+    return {displayed.left, displayed.bottom, displayed.width, displayed.height, displayed.generation};
 }
 
 void pointerAt(bool centered = false)
@@ -1476,6 +1477,12 @@ ENTRY int camera_input_took(int kind, int code, int action, double now, double *
     std::lock_guard l(input::lock);
     return camera_input_match(&input::state, kind, code, action, now, time);
 }
+ENTRY int camera_input_took_grab(int button, int action, double now, CameraGrab *grab)
+{
+    std::lock_guard l(input::lock);
+    return camera_input_match_grab(&input::state, button, action, now, grab);
+}
+
 // The last event the game took (Frame.inputSequence), mod 65536.
 ENTRY int camera_input_taken()
 {

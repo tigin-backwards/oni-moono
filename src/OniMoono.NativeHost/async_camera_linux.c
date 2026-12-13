@@ -1671,7 +1671,7 @@ static unsigned xi_request(uint8_t opcode, int hasReply, void *body, size_t size
 
 static CameraFrame input_steered(const CameraFrame *f, int *changed)
 {
-    SteerFrame in = { .path = f->path, .width = f->width, .height = f->height, .renderHeight = f->renderHeight, .dragButton = f->dragButton,
+    SteerFrame in = { .path = f->path, .generation = f->generation, .width = f->width, .height = f->height, .renderHeight = f->renderHeight, .dragButton = f->dragButton,
         .releaseSequence = f->releaseSequence, .anchorX = f->anchorX, .anchorY = f->anchorY,
         .keysWithoutFocus = f->keysWithoutFocus, .cameraKeys = f->cameraKeys, .inputSequence = f->inputSequence }, out;
     *changed = camera_steer_apply(&input.state.steer, &in, &out) != 0;
@@ -1699,7 +1699,7 @@ static void input_steer_attached(double time)
 static SteerArea input_shown_view(void)
 {
     pthread_mutex_lock(&viewLock);
-    SteerArea a = { displayed.left, displayed.bottom, displayed.width, displayed.height };
+    SteerArea a = { displayed.left, displayed.bottom, displayed.width, displayed.height, displayed.generation };
     pthread_mutex_unlock(&viewLock);
     return a;
 }
@@ -2043,6 +2043,14 @@ EXPORT int moono_camera_input_took(int kind, int code, int action, double now, d
     if (kind == INPUT_KEY && action == 2) { *time = now; return 0; }
     pthread_mutex_lock(&input.lock);
     int matched = camera_input_match(&input.state, kind, code, action, now, time);
+    pthread_mutex_unlock(&input.lock);
+    return matched;
+}
+
+EXPORT int moono_camera_input_took_grab(int button, int action, double now, CameraGrab *grab)
+{
+    pthread_mutex_lock(&input.lock);
+    int matched = camera_input_match_grab(&input.state, button, action, now, grab);
     pthread_mutex_unlock(&input.lock);
     return matched;
 }

@@ -35,8 +35,6 @@ namespace OniMoono.Desktop
         const int Alt = 1, Ctrl = 2, Shift = 4, CapsLock = 8, Backtick = 16;
         const int LeftAlt = 308, RightAlt = 307, LeftControl = 306, RightControl = 305, LeftShift = 304, RightShift = 303, CapsLockKey = 301, BackQuote = 96;
 
-        readonly record struct Binding(int Action, int Key, int Modifier);
-
         struct Event
         {
             public ushort Number;
@@ -45,16 +43,16 @@ namespace OniMoono.Desktop
             public bool Pans;           // it changed them
             public float Zoom;          // signed wheel delta in notches, +/-1 for a zoom key
             public float U, V;          // the pointer, 0..1 from the left and the bottom (NaN: unknown)
+            public int Generation;      // view that supplied the grip
             public int Button;          // GLFW's pointer button of a Grab
             public int Grab;            // a pan button (CameraController: MouseRight, MouseMiddle): +1 down, -1 up
             public float X, Y, ViewHeight; // world point gripped on down, before the render-row adjustment
         }
 
         readonly object gate = new();
-        Binding[] bindings = [];
+        int[] bindings = [];
+        readonly KeyState keys = new();
         float zoomFactor, minSize, maxSize, zoomSpeed;
-        readonly HashSet<int> held = new();
-        readonly HashSet<(int Key, int Modifier)> down = new();
         int left, right, up, downKey;
         ushort number;
         readonly List<Event> events = new();
@@ -71,23 +69,21 @@ namespace OniMoono.Desktop
         public string? SetBindings(ReadOnlySpan<int> data)
         {
             if (data.Length < 1 || data[0] is < 0 or > MostBindings || data.Length != 1 + 3 * data[0] + 4) return "a binding list out of range";
-            var list = new Binding[data[0]];
-            for (int i = 0; i < list.Length; i++)
+            for (int i = 0; i < data[0]; i++)
             {
                 int action = data[1 + 3 * i], key = data[2 + 3 * i], modifier = data[3 + 3 * i];
                 if (action is < PanUp or > ZoomOut || key is < 0 or > ScrollUp || modifier is < 0 or > 31) return "a binding out of range";
-                list[i] = new(action, key, modifier);
             }
-            int z = 1 + 3 * list.Length;
+            int z = 1 + 3 * data[0];
             float factor = BitConverter.Int32BitsToSingle(data[z]), min = BitConverter.Int32BitsToSingle(data[z + 1]),
                 max = BitConverter.Int32BitsToSingle(data[z + 2]), speed = BitConverter.Int32BitsToSingle(data[z + 3]);
             if (!(factor >= 1 && factor <= 100) || !(min > 0 && min <= max && max < 1e6f) || !(speed >= 0 && speed < 1e6f)) return "zoom limits out of range";
             lock (gate)
             {
-                bindings = list;
+                bindings = data[..z].ToArray();
                 (zoomFactor, minSize, maxSize, zoomSpeed) = (factor, min, max, speed);
                 // As RebindControls: the keys down are let go.
-                down.Clear();
+                keys.Rebind();
                 left = right = up = downKey = 0;
                 Version++;
             }
@@ -127,33 +123,18 @@ namespace OniMoono.Desktop
                 numbered = ++number;
                 if (action == 2) return false;
                 bool press = action == 1;
-                if (press) held.Add(key); else held.Remove(key);
+                int actionTaken = keys.Take(bindings, key, press);
+                if (actionTaken < 0) return false;
                 var e = new Event { Number = numbered, Time = time, U = pointerU, V = pointerV };
                 int before = Drive();
-                if (press)
+                switch (actionTaken)
                 {
-                    int mods = Modifiers();
-                    if (!down.Add((key, mods))) return false;
-                    int actions = Actions(key, mods);
-                    // CameraController.OnKeyDown: the zooms, then the pans, the first one taken.
-                    if ((actions & (1 << ZoomIn)) != 0) e.Zoom = 1;
-                    else if ((actions & (1 << ZoomOut)) != 0) e.Zoom = -1;
-                    else if ((actions & (1 << PanLeft)) != 0) left = 1;
-                    else if ((actions & (1 << PanRight)) != 0) right = 1;
-                    else if ((actions & (1 << PanUp)) != 0) up = 1;
-                    else if ((actions & (1 << PanDown)) != 0) downKey = 1;
-                }
-                else
-                {
-                    // KInputController: every key definition of the key that is down goes up.
-                    int actions = 0;
-                    foreach (var d in down) if (d.Key == key) actions |= Actions(key, d.Modifier);
-                    down.RemoveWhere(d => d.Key == key);
-                    // CameraController.OnKeyUp: the first pan taken.
-                    if ((actions & (1 << PanLeft)) != 0) left = 0;
-                    else if ((actions & (1 << PanRight)) != 0) right = 0;
-                    else if ((actions & (1 << PanUp)) != 0) up = 0;
-                    else if ((actions & (1 << PanDown)) != 0) downKey = 0;
+                    case ZoomIn: e.Zoom = 1; break;
+                    case ZoomOut: e.Zoom = -1; break;
+                    case PanLeft: left = press ? 1 : 0; break;
+                    case PanRight: right = press ? 1 : 0; break;
+                    case PanUp: up = press ? 1 : 0; break;
+                    case PanDown: downKey = press ? 1 : 0; break;
                 }
                 e.Pans = Drive() != before;
                 (e.DriveX, e.DriveY) = (right - left, up - downKey);
@@ -173,7 +154,7 @@ namespace OniMoono.Desktop
                 numbered = ++number;
                 if (dy == 0 || !float.IsFinite((float)dy) || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
                 int zoom = dy > 0 ? 1 : -1;
-                if ((Actions(zoom > 0 ? ScrollUp : ScrollDown, Modifiers()) & (1 << (zoom > 0 ? ZoomIn : ZoomOut))) == 0) return false;
+                if ((keys.Actions(bindings, zoom > 0 ? ScrollUp : ScrollDown) & (1 << (zoom > 0 ? ZoomIn : ZoomOut))) == 0) return false;
                 events.Add(new Event { Number = numbered, Time = time, Zoom = (float)dy, U = pointerU, V = pointerV, DriveX = right - left, DriveY = up - downKey });
                 Version++;
                 return true;
@@ -186,13 +167,13 @@ namespace OniMoono.Desktop
         /// the key pan, ONI's keyPanDelta too, until it goes up) grips the world under the pointer
         /// there: the view holds it from the button's time, not from the frame that takes it.
         /// True: it changed what the view does.
-        public bool Button(int button, int action, double time, AsyncCamera.Area view, out ushort numbered)
+        public bool Button(int button, int action, double time, AsyncCamera.Area view, out ushort numbered, int generation = 0)
         {
             lock (gate)
             {
                 numbered = ++number;
                 if (button is not (1 or 2) || action is not (0 or 1)) return false;
-                var e = new Event { Number = numbered, Time = time, U = pointerU, V = pointerV };
+                var e = new Event { Number = numbered, Time = time, U = pointerU, V = pointerV, Generation = generation };
                 if (action == 1)
                 {
                     if (grabButton != 0 || !view.Valid || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
@@ -215,22 +196,60 @@ namespace OniMoono.Desktop
 
         int Drive() => (right - left + 1) * 3 + (up - downKey + 1);
 
-        int Actions(int key, int modifier)
+        // The launcher steers a key immediately. The game must replay the same action
+        // even if the modifiers have changed by the time it takes the frame.
+        internal sealed class KeyState
         {
-            int actions = 0;
-            foreach (var b in bindings) if (b.Key == key && b.Modifier == modifier) actions |= 1 << b.Action;
-            return actions;
-        }
+            readonly HashSet<int> held = new();
+            readonly Dictionary<int, int> down = new();
 
-        int Modifiers()
-        {
-            int m = 0;
-            if (held.Contains(LeftAlt) || held.Contains(RightAlt)) m |= Alt;
-            if (held.Contains(LeftControl) || held.Contains(RightControl)) m |= Ctrl;
-            if (held.Contains(LeftShift) || held.Contains(RightShift)) m |= Shift;
-            if (held.Contains(CapsLockKey)) m |= CapsLock;
-            if (held.Contains(BackQuote)) m |= Backtick;
-            return m;
+            public void Rebind() => down.Clear();
+
+            public int Take(ReadOnlySpan<int> bindings, int key, bool press)
+            {
+                int actions;
+                if (press)
+                {
+                    held.Add(key);
+                    actions = Actions(bindings, key);
+                    if (!down.TryAdd(key, actions)) return -1;
+                    // CameraController.OnKeyDown takes zoom before pan.
+                    if ((actions & (1 << ZoomIn)) != 0) return ZoomIn;
+                    if ((actions & (1 << ZoomOut)) != 0) return ZoomOut;
+                }
+                else
+                {
+                    held.Remove(key);
+                    // The release belongs to the binding of the press.
+                    if (!down.Remove(key, out actions)) return -1;
+                }
+                if ((actions & (1 << PanLeft)) != 0) return PanLeft;
+                if ((actions & (1 << PanRight)) != 0) return PanRight;
+                if ((actions & (1 << PanUp)) != 0) return PanUp;
+                if ((actions & (1 << PanDown)) != 0) return PanDown;
+                return -1;
+            }
+
+            // Count, then (action, key, modifier) triples from CameraBindings.
+            public int Actions(ReadOnlySpan<int> bindings, int key)
+            {
+                if (bindings.IsEmpty) return 0;
+                int actions = 0, modifier = Modifiers();
+                for (int i = 1; i <= 3 * bindings[0]; i += 3)
+                    if (bindings[i + 1] == key && bindings[i + 2] == modifier) actions |= 1 << bindings[i];
+                return actions;
+            }
+
+            int Modifiers()
+            {
+                int m = 0;
+                if (held.Contains(LeftAlt) || held.Contains(RightAlt)) m |= Alt;
+                if (held.Contains(LeftControl) || held.Contains(RightControl)) m |= Ctrl;
+                if (held.Contains(LeftShift) || held.Contains(RightShift)) m |= Shift;
+                if (held.Contains(CapsLockKey)) m |= CapsLock;
+                if (held.Contains(BackQuote)) m |= Backtick;
+                return m;
+            }
         }
 
         /// The frame with the events it did not take applied to its trajectory, from each one's
@@ -272,7 +291,7 @@ namespace OniMoono.Desktop
                 if ((events.Count == 0 && (f.DragButton == 0 || grabButton == 0)) || !(p.FrameTime > 0) || f.Height < 1) return p;
                 // A frame that took a pan button down follows the pointer (the display thread's
                 // drag) until the button's up; only that up steers it.
-                bool held = f.DragButton != 0, gripped = held;
+                bool gripped = f.DragButton != 0;
                 // A frame that took the down also carries any correction at the world bounds.
                 float gripX = f.AnchorX, gripY = f.AnchorY;
                 float row = f.RenderHeight > 0 ? 1f / f.RenderHeight : 0;
@@ -282,6 +301,7 @@ namespace OniMoono.Desktop
                 float turns = 0;
                 foreach (var e in events)
                 {
+                    if (e.Grab != 0 && e.Generation != f.Generation) continue;
                     if (keys && e.Grab > 0 && !gripped)
                     {
                         // CameraController: panning drops the key pan and what it had left.
@@ -308,7 +328,8 @@ namespace OniMoono.Desktop
                         });
                         gripped = false;
                         changed = true;
-                        grab = new(0, 0, 0, held);
+                        // The display can have held the grip even if no game frame took the down.
+                        grab = new(0, 0, 0, true);
                         continue;
                     }
                     if (!gripped && keys && e.Pans)

@@ -96,33 +96,8 @@ namespace OniMoono.Engine.Rendering
         // Keep the world point and the pointer separately. The zoom can change before the up.
         internal readonly record struct GrabTime(double Time, int Grab, float X, float Y, float U = .5f, float V = .5f);
         static readonly List<GrabTime> grabTimes = new();
-        static int grabButton;
-        static float gripX, gripY;
         static Grip notedGrip;
-
-        /// A pointer button from the sandbox's launcher at its `time` (GLFW's button: 1 right, 2
-        /// middle; `u`, `v` the pointer, 0..1 from the left and the bottom), in the view it sent
-        /// with it (PointerSnapshot): as CameraSteer.Button, a pan button grips the world
-        /// there from its time. Game thread.
-        public static void SteerGrab(int button, bool down, double time, float u, float v)
-        {
-            if (button is not (1 or 2) || !double.IsFinite(time)) return;
-            if (down)
-            {
-                var view = PointerSnapshot().View;
-                if (grabButton != 0 || !view.Valid || !(u is >= 0 and <= 1 && v is >= 0 and <= 1)) return;
-                grabButton = button;
-                (gripX, gripY) = (view.Left + u * view.Width, view.Bottom + v * view.Height);
-                NoteGrab(new(time, 1, gripX, gripY));
-            }
-            else if (grabButton == button)
-            {
-                grabButton = 0;
-                if (!float.IsFinite(u)) u = .5f;
-                if (!float.IsFinite(v)) v = .5f;
-                NoteGrab(new(time, -1, gripX, gripY, u, v));
-            }
-        }
+        static bool timedGrip;
 
         static void NoteGrab(GrabTime g)
         {
@@ -134,14 +109,14 @@ namespace OniMoono.Engine.Rendering
         // The grabs noted, and those a frame landed on (ShownAfterGrab).
         static long grabCount, grabLanded;
 
-        /// The launcher holds a pan button (SteerGrab): the keys it steers wait for the button's up.
-        public static bool LauncherGrips => grabButton != 0;
+        /// A pan button steered from its input time holds the keys until the button's up.
+        public static bool LauncherGrips => timedGrip;
 
-        /// For the first frame after a pan button's down or up in the sandbox's launcher, at or
-        /// before `time`: where the launcher showed the view then (ShownAt: held from the down's
+        /// For the first frame after a timed pan button's down or up at or before
+        /// `time`: where the display showed the view then (held from the down's
         /// time; from the up's, at the view's center the pointer left, with the pans held), and
         /// whether the button went down. Once per button. Else null. Game thread.
-        public static (Vector4 Shown, bool Down)? ShownAfterGrab(double time)
+        public static (Vector4 Shown, float Size, bool Down, bool Restarted)? ShownAfterGrab(double time, float targetSize)
         {
             if (grabTimes.Count == 0 || grabLanded == grabCount || grabTimes[^1].Time > time) return null;
             long fresh = grabCount - grabLanded;
@@ -149,15 +124,21 @@ namespace OniMoono.Engine.Rendering
             var last = grabTimes[^1];
             // An up needs the grip the last frame had, or its down in the same frame.
             if (last.Grab < 0 && notedGrip.Button == 0 && !(fresh >= 2 && grabTimes.Count >= 2 && grabTimes[^2].Grab > 0)) return null;
-            return ShownAt(time) is Vector4 shown ? (shown, last.Grab > 0) : null;
+            // The release changed the path even when a zoom is still converging.
+            // Land position and scale together once, including a path that has
+            // just settled. A new zoom target or flight belongs to the game.
+            if (!SteeredByLauncher || !notedSteers || !ShownPath(time, out var path) || path.To.Size != targetSize) return null;
+            if (SampleShown(path, time) is not { } shown) return null;
+            bool down = last.Grab > 0;
+            return (shown.Pan, shown.Size, down, down && fresh > 1 && releasePending);
         }
 
         /// The sandbox's launcher presents and steers the view (GlfwPlatform sets it each frame):
         /// ShownAt and ShownAfterGrab answer then only.
         public static bool SteeredByLauncher;
 
-        /// In the sandbox, when each pan key (left, right, up, down: AsyncCameraView.PanKeyTime)
-        /// last went down and up in the launcher's window (Stopwatch seconds, NaN: unknown).
+        /// When each pan action (left, right, up, down: AsyncCameraView.PanKeyTime)
+        /// started and ended in the launcher or raw input (Stopwatch seconds, NaN: unknown).
         public static Func<int, (double Down, double Up)> PanKeyTime;
 
         // Whether the pan key `slot` was down at `time` by its times; null when unknown.
@@ -292,7 +273,7 @@ namespace OniMoono.Engine.Rendering
             // Without raw input there are no events to replay, but a held pan still
             // follows the native display's trajectory between game frames.
             if (!SteeredByLauncher && (!notedWallClockPan || !zoom.HasValue)) return null;
-            if (!ShownPath(time, out var path, zoom) || !(path.FrameTime > 0) || path.Flight != 0 || time < path.Start) return null;
+            if (!ShownPath(time, out var path, zoom)) return null;
             if (zoom is { } z)
             {
                 // A settled path no longer steps its remaining pan or size. Let the game
@@ -301,7 +282,12 @@ namespace OniMoono.Engine.Rendering
             }
             else if (!SteadySize(path.From.Size, path.To.Size))
                 return null;
-            if (!path.StateAt(time, out var s)) return null;
+            return SampleShown(path, time);
+        }
+
+        static (Vector4 Pan, float Size)? SampleShown(CameraTrajectory path, double time)
+        {
+            if (path.Flight != 0 || time < path.Start || !path.StateAt(time, out var s)) return null;
             // Both the game and render thread can sample this frame. Advance it once,
             // outside the lock, and retain the exact pose we just evaluated.
             var advanced = path.Advanced(time);
@@ -798,7 +784,10 @@ namespace OniMoono.Engine.Rendering
                 {
                     if (next.Bounds.Valid) SelectBackground(next);
                     generation++;
-                    grip = frameGrip = default;
+                    grip = frameGrip = notedGrip = default;
+                    timedGrip = false;
+                    grabTimes.Clear();
+                    grabLanded = grabCount;
                     releasePending = false;
                     releaseCenter = null;
                     presented = default;
@@ -853,25 +842,40 @@ namespace OniMoono.Engine.Rendering
         /// list; a new array when they change. Null outside the game's camera tweak.
         public static Func<int[]> CameraBindings;
 
-        public static void GripButton(int button, bool down, float u, float v, bool focused = true)
+        // The frame's grip and the trajectory replay must use the same event. A
+        // raw down already gripped the world before the window took the button.
+        // The sandbox sends its view with the event. Otherwise use the window's.
+        public static void GripButton(int button, bool down, float u, float v, bool focused = true, double time = 0, Grip original = default)
         {
-            var snap = PointerSnapshot();
+            var snap = down && original.Button == button ? default : PointerSnapshot();
+            bool timed = time > 0 && double.IsFinite(time);
             lock (gate)
             {
                 if (!down)
                 {
-                    if (grip.Button == button)
+                    if (grip.Button != button) return;
+                    releasePending = true;
+                    releaseCenter = null;
+                    releaseAccepted = scene.Panning;
+                    if (focused && Open && snap.Generation == generation && snap.View.Valid && NativeView != null &&
+                        float.IsFinite(u) && float.IsFinite(v))
                     {
-                        releasePending = true;
-                        releaseAccepted = scene.Panning;
-                        if (focused && Open && snap.Generation == generation && snap.View.Valid && NativeView != null)
-                            releaseCenter = new(grip.X - (u - .5f) * snap.View.Width, grip.Y - (v - .5f) * snap.View.Height);
-                        grip = default;
+                        releaseCenter = new(grip.X - (u - .5f) * snap.View.Width, grip.Y - (v - .5f) * snap.View.Height);
+                        if (timedGrip && timed) NoteGrab(new(time, -1, grip.X, grip.Y, u, v));
                     }
+                    timedGrip = false;
+                    grip = default;
                     return;
                 }
-                if (!focused || snap.Generation != generation || !snap.View.Valid) return;
-                grip = new(button, snap.View.Left + u * snap.View.Width, snap.View.Bottom + v * snap.View.Height);
+                if (!focused || grip.Button != 0 || button is not (2 or 4)) return;
+                if (original.Button == button) grip = original;
+                else
+                {
+                    if (snap.Generation != generation || !snap.View.Valid || !(u is >= 0 and <= 1 && v is >= 0 and <= 1)) return;
+                    grip = new(button, snap.View.Left + u * snap.View.Width, snap.View.Bottom + v * snap.View.Height);
+                }
+                timedGrip = timed;
+                if (timedGrip) NoteGrab(new(time, 1, grip.X, grip.Y));
             }
         }
 

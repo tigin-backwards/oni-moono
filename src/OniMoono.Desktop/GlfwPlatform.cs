@@ -419,10 +419,13 @@ namespace OniMoono.Desktop
                     TestInputTrace?.Invoke($"button {(int)button} action {(int)action} mods {(int)mods}");
                     var held = Modifiers();
                     bool steering = CameraInput.Steering;
-                    double time = steering ? CameraInput.TookButton((int)button, (int)action, CameraInput.Now) : 0;
+                    CameraInput.Grab? sample = null;
+                    double time = steering ? CameraInput.TookButton((int)button, (int)action, CameraInput.Now, out sample) : 0;
                     if (AsyncCamera.Open)
                     {
-                        if ((int)button is 1 or 2)
+                        if (sample is { } raw)
+                            raw.Apply((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, FramebufferHeight, window.IsFocused);
+                        else if ((int)button is 1 or 2)
                         {
                             double2 pos;
                             if (OperatingSystem.IsWindows() && Win32Cursor.ButtonPosition(Win32Handle, out int mx, out int my))
@@ -434,9 +437,7 @@ namespace OniMoono.Desktop
                             }
                             var pixel = ToPixels(pos);
                             float u = pixel.x / Math.Max(1, FramebufferWidth), v = pixel.y / Math.Max(1, FramebufferHeight);
-                            // As the sandbox's launcher's buttons: raw input gripped the view at the button's time.
-                            if (steering) AsyncCamera.SteerGrab((int)button, action == GlfwButtonAction.Press, time, u, v);
-                            AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, u, v, window.IsFocused);
+                            AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, u, v, window.IsFocused, time);
                         }
                         var view = AsyncCamera.PointerSnapshot();
                         Report(() => { AsyncCamera.LatchPointer(view); OnMouseButton(button, action, held); });
@@ -588,6 +589,9 @@ namespace OniMoono.Desktop
         bool remoteFocused;
         // The launcher's window's latest pointer position (window points).
         double2 remoteCursor;
+        // The launcher sends the view and its button as two records. A poll
+        // can end between them. The next frame must not replace that view.
+        (int Generation, AsyncCamera.Area View)? remoteButtonView;
 
         /// Screen.dpi (ScreenDpi): the window's logical DPI on Windows, the RandR output's
         /// physical one on X11, else the monitor's physical one.
@@ -1490,6 +1494,8 @@ namespace OniMoono.Desktop
                         var held = Modifiers();
                         var button = (GlfwMouseButton)e.A;
                         var action = (GlfwButtonAction)e.B;
+                        var sent = remoteButtonView;
+                        remoteButtonView = null;
                         Gl.RemotePresent.InputSequence = (ushort)e.Y;
                         // The button reaches the game in scripted runs too (the launcher's
                         // window is not the one scripted input ignores): so do its grip and view.
@@ -1500,12 +1506,14 @@ namespace OniMoono.Desktop
                             // (CameraView, sent just before). Without the launcher window's focus
                             // too: the launcher holds the grip under the pointer itself then
                             // (CameraSteer), where the display thread's drag does not.
-                            if ((int)button is 1 or 2)
+                            bool current = sent == null || AsyncCamera.Current(sent.Value.Generation);
+                            if (current && sent is { } snapshot)
+                                Gl.RemotePresent.SetCameraView(snapshot.Generation, snapshot.View);
+                            if (current && (int)button is 1 or 2)
                             {
                                 var pixel = ToPixels(remoteCursor);
                                 float u = pixel.x / Math.Max(1, FramebufferWidth), v = pixel.y / Math.Max(1, FramebufferHeight);
-                                AsyncCamera.SteerGrab((int)button, action == GlfwButtonAction.Press, e.X, u, v);
-                                AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, u, v);
+                                AsyncCamera.GripButton((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, u, v, time: e.X);
                             }
                             var view = AsyncCamera.PointerSnapshot();
                             Report(() => { AsyncCamera.LatchPointer(view); OnMouseButton(button, action, held); });
@@ -1517,7 +1525,7 @@ namespace OniMoono.Desktop
                     {
                         var (left, bottom, width, height) = Gl.RemotePresent.CameraViewOf(e);
                         if (float.IsFinite(left) && float.IsFinite(bottom) && float.IsFinite(width) && float.IsFinite(height))
-                            Gl.RemotePresent.SetCameraView(e.A, new AsyncCamera.Area(left, bottom, width, height));
+                            remoteButtonView = (e.A, new AsyncCamera.Area(left, bottom, width, height));
                         break;
                     }
                     case Gl.RemoteKind.CursorPos:
@@ -1542,6 +1550,7 @@ namespace OniMoono.Desktop
                             foreach (var key in remoteKeys.ToArray())
                             {
                                 remoteKeys.Remove(key);
+                                Gl.RemotePresent.KeyAt((int)KeyMap.ToUnity(key), false, Gl.RemotePresent.InputTakenAt);
                                 KeyEvent(key, 0, GlfwKeyAction.Release, 0);
                             }
                         ContentsDamaged?.Invoke();
@@ -1673,6 +1682,7 @@ namespace OniMoono.Desktop
             if (remoteEnded)
             {
                 remoteEnded = false;
+                remoteButtonView = null;
                 window.Visible = true;
                 if (OperatingSystem.IsWindows() && ime == null) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);
                 if (!scripted) window.OnCursorEnter += (_, entered) => Report(() => InputState.Instance.MousePresent = entered);
