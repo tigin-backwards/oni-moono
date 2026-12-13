@@ -132,6 +132,12 @@ swap interval (the measured period, so 59.95 Hz stays 59.95), as a swap would; a
 as a swap does, was tried as well: the game then lost refreshes (43 to 52 fps at 60 Hz) and
 the view jolted more.
 
+Each picture the display thread presents takes a refresh of its own (a sync interval of 1: the
+pictures show in order), so each is drawn for the refresh after the last one's. One drawn less
+than half a refresh after the last (an input event waking the thread, a present that came late)
+was drawn for the same refresh as the last one and showed the view a refresh behind: a 30 to
+37 px step in a fast pan, 13 to 29 times in a 40 s run of pans and drags.
+
 ### In the sandbox
 
 The sandbox's launcher owns the window and presents the game's pictures

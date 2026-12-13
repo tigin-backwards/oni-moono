@@ -119,12 +119,16 @@ static inline void camera_photographed(CameraPhotos *p, int newest, int slot, in
 }
 
 /* The display tick a picture is drawn for (async-camera.cpp's draw): motion advances by whole
- * refreshes from the last tick, with its phase corrected slowly toward the wake-up time. */
+ * refreshes from the last tick, with its phase corrected slowly toward the wake-up time. A
+ * picture presented less than half a refresh after the last one (an input event waking the
+ * thread, a present that came late) still takes a refresh of its own: with a sync interval of 1
+ * it shows after the last one, so it is drawn for the refresh after the last one's, not for the
+ * same one, which showed the view a refresh behind (a 30 px speed step at a fast pan). */
 static inline double camera_tick(double now, double lastTick, double period)
 {
     if (!(lastTick > 0) || now - lastTick >= 4 * period) return now;
     double slots = floor((now - lastTick) / period + .5);
-    if (slots < 0) slots = 0;
+    if (slots < 1) slots = 1;
     double nominal = lastTick + slots * period;
     double tick = nominal + camera_clampd(now - nominal, -.5 * period, .5 * period) / 32;
     return tick > lastTick ? tick : lastTick;

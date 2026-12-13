@@ -942,7 +942,9 @@ struct Camera
             // DXGI tells us when a slot is free. CPU wake-up time within that slot
             // varies with the game frame's GPU work. Advance motion by refreshes;
             // slowly correct phase for fractional-Hz and variable-refresh displays.
-            double slots = std::max(0., std::round((now - lastDisplayTick) / period));
+            // A picture takes a refresh of its own (camera_tick): one presented less than half
+            // a refresh after the last shows after it, not for the same refresh.
+            double slots = std::max(1., std::round((now - lastDisplayTick) / period));
             double nominal = lastDisplayTick + slots * period;
             tick = std::max(lastDisplayTick, nominal + std::clamp(now - nominal, -.5 * period, .5 * period) / 32);
         }

@@ -128,7 +128,11 @@ static void ticks(void)
     /* Woken a little late: motion advances by a whole refresh, the phase by 1/32 of the error. */
     double t = camera_tick(1 + period + .002, 1, period);
     NEAR(t, 1 + period + .002 / 32, 1e-9);
-    CHECK(camera_tick(1.001, 1, period) >= 1);
+    /* Woken again soon after a present (an input event, a present that came late): the picture
+     * shows after the last one, so it is for the next refresh, not the same one again. */
+    NEAR(camera_tick(1.001, 1, period), 1 + period - period / 64, 1e-9);
+    NEAR(camera_tick(1 + .45 * period, 1, period), 1 + period - period / 64, 1e-9);
+    CHECK(camera_tick(1 + .6 * period, 1, period) > 1 + .9 * period);
 }
 
 static void constants(void)
