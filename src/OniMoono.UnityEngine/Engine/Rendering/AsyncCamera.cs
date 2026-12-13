@@ -246,23 +246,29 @@ namespace OniMoono.Engine.Rendering
         {
             if (!SteeredByLauncher || !ShownPath(time, out var path) || !(path.FrameTime > 0) || path.Flight != 0 || path.To.Size != path.From.Size ||
                 time < path.Start || !path.StateAt(time, out var s)) return null;
-            lock (gate) shownPath = (time, path);
+            lock (gate) shownPaths[shownNext++ & (shownPaths.Length - 1)] = (time, path);
             return new Vector4(s.X, s.Y, s.PanX, s.PanY);
         }
 
-        // The trajectory the last ShownAt read the view from, and its time: a frame that lands
-        // there (AsyncCameraView.AccountForHeldPan, LandGrab) hands the display that trajectory
-        // again, so the display goes on as it was showing (AsyncCameraMotion.Sample). Its own
-        // trajectory, from the frame's time with this frame's time step, eased the pan by another
-        // step than the display's and drifted 5 to 25 px from it each frame of a held pan.
-        static (double Time, CameraTrajectory Path) shownPath;
+        // The trajectories the last ShownAt calls read the view from, and their times (the newest
+        // at shownNext - 1): a frame that lands there (AsyncCameraView.AccountForHeldPan,
+        // LandGrab) hands the display that trajectory again, so the display goes on as it was
+        // showing (AsyncCameraMotion.Sample). Its own trajectory, from the frame's time with this
+        // frame's time step, eased the pan by another step than the display's and drifted 5 to
+        // 25 px from it each frame of a held pan. Several, as the presenter's render thread can
+        // sample a frame after the game thread read the view for the next one: with the last one
+        // alone that frame did not land, and the display glided 50 px away and back.
+        static readonly (double Time, CameraTrajectory Path)[] shownPaths = new (double, CameraTrajectory)[4];
+        static int shownNext;
 
         internal static CameraTrajectory? ShownPathAt(double time, Pose camera)
         {
             lock (gate)
             {
-                var (at, path) = shownPath;
-                if (at != time || !(path.FrameTime > 0)) return null;
+                CameraTrajectory path = default;
+                for (int k = 1; k <= shownPaths.Length && !(path.FrameTime > 0); k++)
+                    if (shownPaths[(shownNext - k) & (shownPaths.Length - 1)] is var (at, p) && at == time) path = p;
+                if (!(path.FrameTime > 0)) return null;
                 var pose = path.At(time);
                 // The frame rendered where the view was shown (not clamped, not moved since).
                 float tolerance = CameraTrajectory.Epsilon(camera.Size, 1440) * 4;

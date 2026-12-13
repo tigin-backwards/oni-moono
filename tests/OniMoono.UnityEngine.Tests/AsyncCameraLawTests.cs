@@ -272,6 +272,32 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AFrameSampledAfterTheNextViewWasReadStillLands()
+        {
+            // The presenter's render thread can sample a frame after the game thread read the
+            // view for the next one (AsyncCamera.ShownAt): that frame still lands where the view
+            // was shown at its own time.
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12, Right = true, SmoothDt = 1f / 15 };
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                for (int k = 0; k < 4; k++)
+                {
+                    game.Update(1f / 15);
+                    AsyncCamera.NoteScene(1, k, game.Scene(10 + k / 15.0, 1f / 15));
+                }
+                double first = 10 + 4 / 15.0, second = first + 1 / 15.0;
+                var shown = AsyncCamera.ShownAt(first);
+                Assert.NotNull(shown);
+                Assert.NotNull(AsyncCamera.ShownAt(second));
+                var landed = AsyncCamera.ShownPathAt(first, new(shown.Value.x, shown.Value.y, 12));
+                Assert.NotNull(landed);
+                Assert.Equal(shown.Value.x, landed.Value.At(first).X, 3);
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
+        [Fact]
         public void AJitteringFrameTimeStaysWithinATenthOfAStep()
         {
             // ±15% from frame to frame: the next frame's time is not known, so the shown pose
