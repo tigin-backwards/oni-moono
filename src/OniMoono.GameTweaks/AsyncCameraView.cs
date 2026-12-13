@@ -103,6 +103,9 @@ namespace OniMoono.GameTweaks
         public static Func<double, (Vector4 Shown, bool Down)?> ShownAfterGrab;
         /// AsyncCamera.LauncherGrips: the sandbox's launcher holds a pan button.
         public static Func<bool> LauncherGrips;
+        /// AsyncGPUReadback.CopyOffThread: a done read-back's texels copied on a pool thread, so
+        /// the overview photographs' 64 MB copies stay off the game's frame.
+        public static Func<UnityEngine.Rendering.AsyncGPUReadbackRequest, Task<byte[]>> CopyReadback;
         static System.Action<MaterialPropertyBlock, bool, bool> markOrbitalBatch;
         static readonly AccessTools.FieldRef<OrbitalObject, OrbitalData> orbitData =
             AccessTools.FieldRefAccess<OrbitalObject, OrbitalData>("orbitData");
@@ -936,14 +939,19 @@ namespace OniMoono.GameTweaks
                 a.orthographicSize = b.orthographicSize = size.y * .5f;
                 c.RenderForTimelapser(ref rt);
                 // Queue the copy while the target still belongs to this pass. The callback's
-                // data expires next frame. Only the owned bytes may leave the game thread.
-                var pixels = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                // data expires next frame unless CopyReadback holds it while a pool thread
+                // copies it. Only the owned bytes may leave the game thread.
+                var pixels = new TaskCompletionSource<Task<byte[]>>(TaskCreationOptions.RunContinuationsAsynchronously);
                 UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request =>
                 {
-                    try { pixels.SetResult(request.hasError ? null : request.GetData<byte>().ToArray()); }
+                    try
+                    {
+                        pixels.SetResult(request.hasError ? Task.FromResult<byte[]>(null)
+                            : CopyReadback?.Invoke(request) ?? Task.FromResult(request.GetData<byte>().ToArray()));
+                    }
                     catch (Exception e) { pixels.SetException(e); }
                 });
-                return (pixels.Task, w, h);
+                return (pixels.Task.Unwrap(), w, h);
             }
             finally
             {

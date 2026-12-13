@@ -168,5 +168,37 @@ namespace OniMoono.Tests
             Frame();
             Object.DestroyImmediate(rt);
         }
+
+        /// The smooth camera's overview photographs: the callback hands the copy to a pool
+        /// thread, and the device keeps the texels past the frame after until the copy is done.
+        [Fact]
+        public async System.Threading.Tasks.Task ACopyOffTheMainThreadKeepsTheTexelsUntilItIsDone()
+        {
+            var device = new RecordingDevice();
+            GraphicsDevice.Install(device);
+            FakeReadback read = null;
+            device.OnBeginReadback = (_, w, h, format) => read = new FakeReadback(polls: 1, size: w * h * 4);
+            var rt = new RenderTexture(4, 2, 0, RenderTextureFormat.ARGB32);
+            rt.Create();
+            Func<byte[]> work = null;
+            var gate = new System.Threading.Tasks.TaskCompletionSource<byte[]>();
+            System.Threading.Tasks.Task<byte[]> copy = null;
+            AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, r =>
+                copy = AsyncGPUReadback.CopyOffThread(r, w => { work = w; return gate.Task; }));
+            for (int i = 0; i < 3; i++) Frame();
+            Assert.NotNull(copy);
+            // The copy has not run: the texels stay however many frames pass.
+            Frame();
+            Frame();
+            Assert.Equal(0, read.Releases);
+            gate.SetResult(work());
+            Assert.True(copy.IsCompletedSuccessfully);
+            var bytes = await copy;
+            Assert.Equal(32, bytes.Length);
+            Assert.Equal((byte)(5 * 7), bytes[5]);
+            Frame();
+            Assert.Equal(1, read.Releases);
+            Object.DestroyImmediate(rt);
+        }
     }
 }

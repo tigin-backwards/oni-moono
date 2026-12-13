@@ -61,6 +61,7 @@ namespace OniMoono.Host
             type.GetField("ShownAt")!.SetValue(null, (Func<double, UnityEngine.Vector4?>)AsyncCamera.ShownAt);
             type.GetField("ShownAfterGrab")!.SetValue(null, (Func<double, (UnityEngine.Vector4, bool)?>)(t => AsyncCamera.ShownAfterGrab(t)));
             type.GetField("LauncherGrips")!.SetValue(null, (Func<bool>)(() => AsyncCamera.LauncherGrips));
+            type.GetField("CopyReadback")!.SetValue(null, (Func<UnityEngine.Rendering.AsyncGPUReadbackRequest, Task<byte[]>>)UnityEngine.Rendering.AsyncGPUReadback.CopyOffThread);
             AsyncCamera.PanKeyTime = type.GetMethod("PanKeyTime")!.CreateDelegate<Func<int, (double, double)>>();
             AsyncCamera.HoverRoot = type.GetMethod("HoverRoot")!.CreateDelegate<Func<UnityEngine.Transform>>();
             var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(Task<byte[]>, int, int)>>();

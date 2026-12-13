@@ -115,7 +115,7 @@ namespace UnityEngine.Rendering
         };
 
         /// Requests whose frame has come are done (their callbacks run); a done request's data is
-        /// released the frame after.
+        /// released the frame after, or once its copy off the main thread is done (CopyOffThread).
         static void Advance()
         {
             int frame = Time.frameCount;
@@ -127,8 +127,33 @@ namespace UnityEngine.Rendering
                     if (device != null && !device.Ready) device.Poll();
                     if (frame >= state.DueFrame && (device == null || device.Ready)) Complete(state);
                 }
-                else if (frame > state.DoneFrame) Release(state);
+                else if (frame > state.DoneFrame && state.Copy?.IsCompleted != false) Release(state);
             }
+        }
+
+        /// From a done request's callback: its texels copied into a new array on a pool thread,
+        /// the request keeping them until the copy is done. The smooth camera's overview
+        /// photographs are two 64 MB read-backs done in the same frame; copied in the callbacks
+        /// they took 14 to 126 ms of it (a unit timing on Linux).
+        internal static System.Threading.Tasks.Task<byte[]> CopyOffThread(AsyncGPUReadbackRequest request) =>
+            CopyOffThread(request, copy => System.Threading.Tasks.Task.Run(copy));
+
+        internal static unsafe System.Threading.Tasks.Task<byte[]> CopyOffThread(AsyncGPUReadbackRequest request,
+            Func<Func<byte[]>, System.Threading.Tasks.Task<byte[]>> run)
+        {
+            var state = request.Shared;
+            if (state == null || !state.Done || state.HasError || state.Released || state.Copy != null)
+                throw new InvalidOperationException("Cannot access the data as it is not available");
+            byte* data = state.Data;
+            int size = state.Size;
+            var copy = run(() =>
+            {
+                var bytes = GC.AllocateUninitializedArray<byte>(size);
+                new ReadOnlySpan<byte>(data, size).CopyTo(bytes);
+                return bytes;
+            });
+            state.Copy = copy;
+            return copy;
         }
 
         /// Runs the callback, first waiting for the device's texels if they are not there yet
@@ -167,6 +192,8 @@ namespace UnityEngine.Rendering
         internal sealed unsafe class State
         {
             public Action<AsyncGPUReadbackRequest> Callback;
+            /// A copy of the data off the main thread (CopyOffThread): the data stays until it is done.
+            public System.Threading.Tasks.Task Copy;
             public int DueFrame, DoneFrame;
             public bool Done, HasError, Released;
             public byte* Data;
@@ -178,6 +205,7 @@ namespace UnityEngine.Rendering
         readonly State state;
 
         internal AsyncGPUReadbackRequest(State state) => this.state = state;
+        internal State Shared => state;
 
         public bool done => state == null || state.Done;
         public bool hasError => state == null || state.HasError;

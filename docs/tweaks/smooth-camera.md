@@ -54,8 +54,10 @@ this order:
    memory, made on first use; up to two are kept for the current world, so going back to a
    recent overlay shows its colors at once. Overlay colors are prepared a little beyond the
    screen during a pan. The two background passes for a photograph share a frame. On Vulkan
-   the GPU reads them back asynchronously. A worker combines the bytes while the game keeps
-   drawing. Until the photograph is ready, the presenter fills from the views it has.
+   the GPU reads them back asynchronously. A worker copies and combines the bytes while the
+   game keeps drawing: copied on the game's thread, the two 64 MB read-backs took 14 to 126 ms
+   of the frame they arrived in (a unit timing). Until the photograph is ready, the presenter
+   fills from the views it has.
    The current photograph survives window resizes and menus. On Windows its GPU copy does too
    (in the sandbox, the launcher's). A return to the previous world can reuse its photograph
    until the garbage collector reclaims it. Loading another colony or the main menu drops
