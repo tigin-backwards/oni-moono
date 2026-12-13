@@ -472,6 +472,7 @@ struct Camera
             drawnFor = 0;
             return;
         }
+        camera_motion_limits(&motion, next.path.left, next.path.bottom, next.path.width, next.path.height, next.path.aspect);
         int handover = camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton);
         if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(drawnFor > 0))) return;
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;

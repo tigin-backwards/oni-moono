@@ -396,6 +396,12 @@ when the smooth camera is off. `scripts/smooth-camera-pans.sh` sets it and ends 
 The ideal path is a quadratic least-squares fit to the shown positions over 100 ms either side of
 each refresh. Input may change the motion at once, so no fit crosses an input event (a key, a
 button, a wheel turn, a drag) and the 120 ms after it; those refreshes count only toward latency.
+Nor does one cross the refresh where the view comes to the world's edge: ONI's
+`ConstrainToWorld` stops it there from one frame to the next, at full speed. The trace gives the
+limits (an `L` line whenever a frame's limits change), and the script works out where the view is held
+by them. In the edge case this took the jank of a run from 7.3 to 2.3 % and from 11.0 to 9.9 %.
+What is left is the last refreshes before the stop, which slow from 30 px a refresh to 2 to 5
+over four refreshes before the view is held.
 A game frame landing 500 px or more away is the game moving the camera itself (a message focusing
 it), eased by design, and the 250 ms after it are left out. A zoom counts as the picture's edges'
 motion. The metrics, over the refreshes during motion:

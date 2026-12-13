@@ -133,6 +133,26 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertRegex(text, r'steady +\d')
         self.assertIn('(handover)', text)
 
+    def test_a_stop_at_the_worlds_edge_is_no_jank(self):
+        # A steady 600 px/s pan that ConstrainToWorld stops dead at x = 40 (its right limit:
+        # left + width - 0.34 * size * aspect), as ONI does from one frame to the next.
+        xs, x = [], 0.0
+        for n in range(150):
+            xs.append(x)
+            x = min(x + (30 * PERIOD if n >= 12 else 0), 40.0)
+        edge = 40.0 + 0.34 * SIZE * 16 / 9
+        stop = trace(xs) + f'I {START + 11 * PERIOD:.6f}\n'  # the key that starts it
+        unmarked = self.metrics(stop)
+        self.assertGreater(unmarked['jank'], 0)
+        # With the trace's L line the stop at the edge is the motion's end, not a hitch.
+        limits = stop + f'L {START - 1:.6f} {edge - 400:.5f} -500 400 1000 {16 / 9:.6f}\n'
+        marked = self.metrics(limits)
+        self.assertEqual(marked['jank'], 0)
+        self.assertLess(marked['error_p99'], 1)
+        # The same stop short of the edge (the limit elsewhere) is still a hitch.
+        elsewhere = stop + f'L {START - 1:.6f} {edge - 300:.5f} -500 400 1000 {16 / 9:.6f}\n'
+        self.assertGreater(self.metrics(elsewhere)['jank'], 0)
+
     def test_no_trace(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

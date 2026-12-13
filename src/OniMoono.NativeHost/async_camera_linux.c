@@ -732,6 +732,7 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
         c->drawnFor = 0;
         return;
     }
+    camera_motion_limits(&c->motion, next->path.left, next->path.bottom, next->path.width, next->path.height, next->path.aspect);
     int handover = camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton);
     if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(c->drawnFor > 0))) return;
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;

@@ -18,7 +18,9 @@ edges' motion):
   least-squares fit over +-100 ms of refreshes; a step, a hitch or a stray picture shows here.
   Input may change the motion at once: no fit crosses an input's span (the trace's I lines and
   pans.log's keys, clicks and drags, those 50 ms apart merged) and the RESPONSE after it, and
-  those refreshes are not sampled (the latency covers them).
+  those refreshes are not sampled (the latency covers them). Nor does one cross the refresh where
+  the view comes to a world edge (the trace's L lines give the limits): ConstrainToWorld stops it
+  there from one frame to the next, as ONI does.
 - jitter (%): the RMS of each refresh's motion less the ideal path's, over the ideal path's mean
   motion a refresh (refreshes moving at least 0.5 px).
 - held (%): refreshes that showed the last picture again in the middle of a motion (moves of
@@ -48,7 +50,7 @@ FLIGHT_TIME = 0.25  # s after it left out
 DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
 
 
-def read_trace(path):
+def read_trace(path, limits=None):
     pictures, handovers, inputs = [], [], []
     with open(path, errors='replace') as f:
         for line in f:
@@ -73,6 +75,8 @@ def read_trace(path):
                     handovers.append((float(p[1]), float(p[2]), int(p[3])))
                 elif p[0] == 'I' and len(p) >= 2:
                     inputs.append(float(p[1]))
+                elif p[0] == 'L' and len(p) >= 7 and limits is not None:
+                    limits.append(tuple(float(v) for v in p[1:7]))
             except ValueError:
                 continue
     return pictures, handovers, inputs
@@ -128,6 +132,35 @@ def read_pans(path):
                 elif name != 'end':
                     current = (name, t)
     return keys, cases, spans
+
+
+def clamped(p, limit):
+    """Whether ConstrainToWorld holds the picture's view at an edge of `limit` (time, left, bottom,
+    width, height, aspect; async_camera_law.h's camera_law_constrain)."""
+    _, left, bottom, width, height, aspect = limit
+    my = 0.34 * p['size']
+    mx = my * aspect
+    if not (width > 0 and height > 0 and 2 * mx <= width and 2 * my <= height):
+        return False
+    near = lambda a, b: abs(a - b) <= 1e-4 * max(1.0, abs(b))
+    return near(p['x'], left + mx) or near(p['x'], left + width - mx) or near(p['y'], bottom + my) or near(p['y'], (bottom + height) * 1.1 - my)
+
+
+def edge_stops(pictures, limits, period):
+    """The refreshes where the view came to a world edge (the trace's L lines): ONI's
+    ConstrainToWorld stops it there from one frame to the next, at whatever speed, so the motion
+    changes at once as it does on an input event."""
+    if not limits:
+        return []
+    times = [l[0] for l in limits]
+    out, was = [], True
+    for p in pictures:
+        i = bisect.bisect_right(times, p['shown']) - 1
+        now = i >= 0 and clamped(p, limits[i])
+        if now and not was:
+            out.append(p['at'])
+        was = now
+    return out
 
 
 def refreshes(pictures, period, game=False):
@@ -286,14 +319,16 @@ class Samples:
         return out
 
 
-def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), spans=()):
+def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), spans=(), limits=()):
     series = refreshes(pictures, period, game)
     k = max(2, round(FIT / period))
     samples = Samples()
     flights = sorted(h[0] for h in handovers if h[1] >= FLIGHT)
     # Refreshes during an input's span and RESPONSE after it are the input's (its latency): the
-    # ideal path may change its motion there, so no fit crosses them and they are not sampled.
-    zones = [(a, b + RESPONSE) for a, b in spans_of(inputs, spans)]
+    # ideal path may change its motion there, so no fit crosses them and they are not sampled. A
+    # stop at the world's edge changes the motion at once too.
+    edges = [(t, t) for t in edge_stops(pictures, sorted(limits), period)]
+    zones = [(a, b + RESPONSE) for a, b in spans_of(inputs, list(spans) + edges)]
     starts = [z[0] for z in zones]
     segment, current, inside = [], 0, False
     for n, _ in series:
@@ -380,10 +415,10 @@ def main(argv=None):
     ap.add_argument('--worst', type=int, default=5)
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
-    pictures, handovers, inputs, game, hz = [], [], [], False, 0.0
+    pictures, handovers, inputs, game, hz, limits = [], [], [], False, 0.0, []
     if a.trace:
         try:
-            pictures, handovers, inputs = read_trace(a.trace)
+            pictures, handovers, inputs = read_trace(a.trace, limits)
         except OSError:
             pass
     if not pictures and a.log:
@@ -399,7 +434,7 @@ def main(argv=None):
         drop = set(moved[a.drop_every - 1 :: a.drop_every])
         pictures = [p for i, p in enumerate(pictures) if i not in drop]
     keys, cases, spans = read_pans(a.pans) if a.pans and os.path.exists(a.pans) else ([], [], [])
-    samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans)
+    samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans, limits)
     total = samples.summary(period)
     source = 'the game\'s frames' if game else 'the display thread'
     if a.json:

@@ -103,6 +103,8 @@ typedef struct {
     int path;
     /* The last picture's present time, for the trace's line (camera_motion_path). */
     double traceShown;
+    /* The world's limits the trace's last L line gave (camera_motion_limits). */
+    float traceLimits[5];
 } CameraMotionTracker;
 
 /* The trace (the test hooks; scripts/camera-smoothness.py): with ONI_TEST_CAMERA_TRACE=PATH the
@@ -114,6 +116,9 @@ typedef struct {
  *   H time jump glided moving                 a game frame handed over: the view's jump in pixels
  *   I time                                    an input event that steered the view
  *   D pictures refreshes                      the display's count for a run of moved pictures
+ *   L time left bottom width height aspect    the limits ConstrainToWorld keeps the view in from
+ *                                             the game frame handed over then on (when changed;
+ *                                             width 0: none): where the view stops at an edge
  * Buffered; flushed with each report (camera_motion_take). Release builds leave it out. */
 #ifndef MOONO_NO_TEST_HOOKS
 static FILE *camera_trace_file;
@@ -385,6 +390,17 @@ static inline void camera_motion_glide(CameraMotionTracker *t, double pixels, in
         both[i]->glideSum += pixels;
         if (pixels > both[i]->glideMax) both[i]->glideMax = pixels;
     }
+}
+
+/* A game frame's limits (the trajectory's ConstrainToWorld limits and aspect), for the trace's L
+ * line when they changed: the trace's reader tells a stop at the world's edge, which ONI makes
+ * from one frame to the next, from a hitch. */
+static inline void camera_motion_limits(CameraMotionTracker *t, float left, float bottom, float width, float height, float aspect)
+{
+    float l[5] = { left, bottom, width, height, aspect };
+    if (!memcmp(l, t->traceLimits, sizeof l)) return;
+    memcpy(t->traceLimits, l, sizeof l);
+    CAMERA_TRACE(0, "L %.6f %.5f %.5f %.5f %.5f %.6f\n", camera_trace_now(), left, bottom, width, height, aspect);
 }
 
 /* An input event at `time` that moves the view (camera_steer): timed to the next moved picture.
