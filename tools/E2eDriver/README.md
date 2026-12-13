@@ -513,10 +513,11 @@ so this checks what the game and the UI do with input, not how the player reads 
   deactivated, which sends `onEndEdit`.
 - `input.focus`: the focus only. Result `{focused}`.
 
-### screen.capture `{name}`
+### screen.capture `{name, super?, path?}`
 
 The frame as a PNG through `ScreenCapture.CaptureScreenshot`, at
-`Path.GetTempPath()/e2e-shots/PORT-NAME.png`, in any scene (OniMcp shoots in a colony only).
+`Path.GetTempPath()/e2e-shots/PORT-NAME.png` or at `path`, `super` times the screen's size
+(ScreenCapture's superSize, default 1), in any scene (OniMcp shoots in a colony only).
 Answers once the file is complete. Result: `{path, w, h}`.
 
 ### mac.window

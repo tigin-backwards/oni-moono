@@ -208,25 +208,31 @@ namespace E2eDriver
         }
     }
 
-    /// screen.capture {name}: the frame as a PNG through ScreenCapture, in the run's temporary
-    /// folder (Path.GetTempPath()/e2e-shots); answers with its path once the file is complete.
+    /// screen.capture {name, super?, path?}: the frame as a PNG through ScreenCapture, in the
+    /// run's temporary folder (Path.GetTempPath()/e2e-shots) or at `path`, `super` times the
+    /// screen's size (ScreenCapture's superSize); answers with its path once the file is complete.
     static class ScreenShot
     {
         public static void Capture(Request request)
         {
             var name = (string)request.Args["name"] ?? throw new DriverError("screen.capture needs name");
-            var folder = Path.Combine(Path.GetTempPath(), "e2e-shots");
-            Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, $"{Driver.Port}-{name}.png");
+            int superSize = (int?)request.Args["super"] ?? 1;
+            var path = (string)request.Args["path"];
+            if (path == null)
+            {
+                var folder = Path.Combine(Path.GetTempPath(), "e2e-shots");
+                Directory.CreateDirectory(folder);
+                path = Path.Combine(folder, $"{Driver.Port}-{name}.png");
+            }
             if (File.Exists(path)) File.Delete(path);
-            ScreenCapture.CaptureScreenshot(path);
+            ScreenCapture.CaptureScreenshot(path, superSize);
             long size = -1;
             request.Pending = r =>
             {
                 if (!File.Exists(path)) return Time.frameCount - r.StartFrame > 600 ? throw new DriverError("screen.capture wrote no file") : false;
                 long now = new FileInfo(path).Length;
                 if (now == 0 || now != size) { size = now; return false; }
-                r.State = new JObject { ["path"] = path, ["w"] = Screen.width, ["h"] = Screen.height };
+                r.State = new JObject { ["path"] = path, ["w"] = Screen.width * superSize, ["h"] = Screen.height * superSize };
                 return true;
             };
         }
