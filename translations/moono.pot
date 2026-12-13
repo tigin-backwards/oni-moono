@@ -1710,6 +1710,11 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
 msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
 msgstr ""
 
+#. Message box before the game starts when a game assembly is not a valid .NET file (damaged on disk, or changed by a tool); {0}: the game's folder, {1}: the file. The steps name Steam's menus and buttons as Steam shows them in the language
+msgctxt "STRINGS.MOONO.START.GAME_FILE_DAMAGED"
+msgid "The game's file {1} looks damaged or modified, and Moono can't load it. The game's folder:\n{0}\n\nTo restore it, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. If you have the game from Epic, reinstall it. Then start Moono again."
+msgstr ""
+
 #. Message box (Windows) or dialog (Linux, macOS) when no renderer could start and the game quits; {0}: each renderer and why it failed, one per line, in English; {1}: the log's path
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"

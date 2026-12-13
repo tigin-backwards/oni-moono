@@ -26,6 +26,7 @@ namespace OniMoono.Host.Launch
             WriteDeniedOther = "WRITE_DENIED_OTHER", WriteDeniedStays = "WRITE_DENIED_STAYS", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
+            GameFileDamaged = "GAME_FILE_DAMAGED",
             EpicRestart = "EPIC_RESTART";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
@@ -89,6 +90,11 @@ namespace OniMoono.Host.Launch
                 "Denied: {1}\n\n" +
                 "Their permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again.",
                 "Message box before the game starts when files of the game exist but can't be read (their permissions, an antivirus); {0}: the game's folder, {1}: the files"),
+            (GameFileDamaged,
+                "The game's file {1} looks damaged or modified, and Moono can't load it. The game's folder:\n{0}\n\n" +
+                "To restore it, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. " +
+                "If you have the game from Epic, reinstall it. Then start Moono again.",
+                "Message box before the game starts when a game assembly is not a valid .NET file (damaged on disk, or changed by a tool); {0}: the game's folder, {1}: the file. The steps name Steam's menus and buttons as Steam shows them in the language"),
             (NoGraphics,
                 "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\n" +
                 "Check that your graphics driver is installed and working. After a driver update, restart the computer.\n\n" +

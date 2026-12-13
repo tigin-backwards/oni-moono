@@ -1318,6 +1318,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILES_UNREADABLE"
 msgid "Moono couldn't read files of Oxygen Not Included: access was denied. The game's folder:\n{0}\n\nDenied: {1}\n\nTheir permissions don't let Moono read them, or an antivirus blocks them. Check both, then start Moono again."
 msgstr "Moono n'a pas pu lire des fichiers d'Oxygen Not Included : l'accès a été refusé. Le dossier du jeu :\n{0}\n\nRefusés : {1}\n\nLeurs autorisations ne permettent pas à Moono de les lire, ou un antivirus les bloque. Vérifiez les deux, puis relancez Moono."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILE_DAMAGED"
+msgid "The game's file {1} looks damaged or modified, and Moono can't load it. The game's folder:\n{0}\n\nTo restore it, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. If you have the game from Epic, reinstall it. Then start Moono again."
+msgstr "Le fichier du jeu {1} semble endommagé ou modifié, et Moono ne peut pas le charger. Le dossier du jeu :\n{0}\n\nPour le restaurer, dans votre bibliothèque Steam, faites un clic droit sur Oxygen Not Included → Propriétés → Fichiers installés → Vérifier l'intégrité des fichiers du jeu. Si vous avez le jeu sur Epic, réinstallez-le. Puis relancez Moono."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono n'a pas pu démarrer les graphismes du jeu. Chaque moteur de rendu a échoué :\n{0}\n\nVérifie que ton pilote graphique est installé et fonctionne. Après une mise à jour du pilote, redémarre l'ordinateur.\n\nLe journal en dit plus :\n{1}"

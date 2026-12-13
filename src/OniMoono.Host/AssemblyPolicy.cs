@@ -117,10 +117,19 @@ namespace OniMoono.Host
             if (replacedPackages.Contains(simple)) return context.LoadFromAssemblyPath(Path.Combine(packagesDir, simple + ".dll"));
             var path = Path.Combine(managedDir, simple + ".dll");
             if (!File.Exists(path)) return null;
+            // A file the runtime refuses is the player's message to verify the game's files
+            // (GameImage), not a .NET exception.
+            return Launch.GameImage.Load(path, cached => LoadGameImage(context, path, simple, cached), EngineLog.Engine);
+        }
+
+        /// A game assembly from Managed/, its image adjusted as on Mono. `cached`: its conversions
+        /// may come from the cache.
+        static Assembly LoadGameImage(AssemblyLoadContext context, string path, string simple, bool cached)
+        {
             var image = MonoFieldSemantics.Adjust(path);
             // Its conversions of floats to integers give Mono's values out of range (MonoConversions)
             // and its directory listings come in Mono's order (MonoDirectoryListing).
-            if (MonoConversions.AdjustGame(image ?? File.ReadAllBytes(path), path) is { } converted) image = converted;
+            if (MonoConversions.AdjustGame(image ?? File.ReadAllBytes(path), path, cached) is { } converted) image = converted;
             // A development build's [Debuggable(DisableOptimizations)] is ignored, as Mono ignores it
             // (MonoJitOptimizer).
             if (MonoJitOptimizer.Adjust(image ?? File.ReadAllBytes(path), path) is { } optimized)

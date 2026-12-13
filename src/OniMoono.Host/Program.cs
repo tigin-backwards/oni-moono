@@ -351,7 +351,18 @@ namespace OniMoono.Host
             if (effective.EnabledTweaks.Contains(GameTweaks.ExactWorldgen.Name)) GameTweaks.ExactWorldgen.Enable();
             AssemblyPolicy.Install(layout, AppContext.BaseDirectory);
             if (options.CheckNatives) return NativeCheck.Run(layout, AssemblyPolicy.RuntimeAssemblyPaths(), options.NativeArch ?? AssemblyPolicy.ProcessCpu, options.NativeDir);
-            var assemblies = AssemblyPolicy.PreloadScriptingAssemblies(dataDir);
+            List<Assembly> assemblies;
+            try
+            {
+                assemblies = AssemblyPolicy.PreloadScriptingAssemblies(dataDir);
+            }
+            catch (Exception e) when (Launch.GameImage.Find(e) is { } damaged)
+            {
+                // A game assembly the runtime refuses: the player verifies the game's files.
+                EngineLog.Engine($"game files: {damaged.Path} is damaged or modified: {e}");
+                Launch.StandaloneLaunch.Tell(Launch.GameImage.Message(options.GameDir, damaged.Path), error: true, test: false);
+                return 2;
+            }
             EngineConfig.BuildAssemblies = AssemblyPolicy.BuildAssemblyNames(dataDir);
             EngineLog.Engine($"Preloaded {assemblies.Count} scripting assemblies");
             StartupStats.Mark("assemblies preloaded");

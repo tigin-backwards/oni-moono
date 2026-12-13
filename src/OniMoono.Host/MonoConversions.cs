@@ -79,8 +79,9 @@ namespace OniMoono.Host
         /// A game assembly's image with its conversions of floats calling the helpers, or null when
         /// it has none. Rewriting Assembly-CSharp takes about two seconds, so the result is kept in
         /// the player's cache folder, under the image's hash and this host build's (CachePrune
-        /// deletes the entries no longer used).
-        internal static byte[]? AdjustGame(byte[] image, string path)
+        /// deletes the entries no longer used). `useCache`: false makes it again and replaces the
+        /// entry (one the runtime refused to load, GameImage).
+        internal static byte[]? AdjustGame(byte[] image, string path, bool useCache = true)
         {
             if (!MayConvertFloats(image) && !MonoDirectoryListing.MayList(image) && !MonoModHelperDrop.MayDrop(image) && !MonoModSpanPointers.MayHaveSpans(image) && !MonoThreadAbort.MayAbort(image)
                 && !MonoMarshalledDelegates.MayMarshal(image)
@@ -101,7 +102,7 @@ namespace OniMoono.Host
                           // In the sandbox on macOS MonoMod's drop asks the launcher.
                           + (Sandbox.MonoModHelper.Active ? "-sandbox" : "");
                 cached = Path.Combine(EngineConfig.TemporaryCachePath, "oni-moono", "conversions", Path.GetFileNameWithoutExtension(path) + "-" + key + ".dll");
-                if (File.Exists(cached))
+                if (useCache && File.Exists(cached))
                 {
                     var bytes = File.ReadAllBytes(cached);
                     CachePrune.Used(cached);
