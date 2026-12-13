@@ -64,6 +64,50 @@
     },
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-125742-a10c799a",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T12:57:43",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-125742-a10c799a",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T12:59:15",
+    "lane": 2,
+    "reference_run": "20261212-125742-a10c799a",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "asteroids": {
+      "differences": 0
+     },
+     "details": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1831179100": {
+    "No Boulders.dll": "818aeecb2165bb8e8507ee8369cb08f6bffb74ed948051bddd498983c9870086"
+   }
+  }
  }
 }

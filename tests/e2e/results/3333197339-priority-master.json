@@ -58,6 +58,47 @@
     },
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-145908-a732dd51",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:59:09",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-145908-a732dd51",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:00:43",
+    "lane": 2,
+    "reference_run": "20261212-145908-a732dd51",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "priority-screen": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3333197339": {
+    "PriorityMaster.dll": "a923735e43b8a67486e38bef07204307f25f360bdc82a8fe2bbb2f3abd441c59"
+   }
+  }
  }
 }

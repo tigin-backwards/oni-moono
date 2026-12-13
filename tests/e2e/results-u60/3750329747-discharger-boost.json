@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-160542-3d6f5e91",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:05:43",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-160542-3d6f5e91",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:06:58",
+    "lane": 2,
+    "reference_run": "20261212-160542-3d6f5e91",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3750329747": {
+    "DischargerBoost.dll": "84df237a2233255f49e90e98a2d36cf4b44f923a76fe1a25d9b8255279f84625"
+   }
+  }
  }
 }

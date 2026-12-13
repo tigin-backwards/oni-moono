@@ -50,6 +50,46 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-171549-e4d57eef",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T17:15:50",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-171549-e4d57eef",
+    "index": 1,
+    "verdict": "fail",
+    "date": "2026-12-12T17:16:56",
+    "lane": 2,
+    "reasons": [
+     "1 log signature(s) the original lacks"
+    ],
+    "reference_run": "20261212-171549-e4d57eef",
+    "new_signatures": 1,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "failed",
+  "why": "a run of ours failed",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3845187392": {
+    "RemoteWarpConduit.dll": "89b05eea0e8ac6aa1e53d9b697b6710b69a6874d422723f78909e9afa3b515f5"
+   }
+  }
  }
 }

@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-200550-a3718ebc",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:05:51",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-200550-a3718ebc",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:07:38",
+    "lane": 2,
+    "reference_run": "20261212-200550-a3718ebc",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "947db5da",
+  "mod_dlls": {
+   "3807166922": {
+    "OniMcp.dll": "fe981cf3f83db5c7af3b56e968014bddd831fa3aab432ba69b9232899b92b79b"
+   }
+  }
  }
 }

@@ -66,6 +66,52 @@
     },
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-131745-b5faa6ae",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:17:45",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-131745-b5faa6ae",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:18:53",
+    "lane": 1,
+    "reference_run": "20261212-131745-b5faa6ae",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "title-bar": {
+      "differences": 0
+     },
+     "header": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1838445101": {
+    "DGSM.dll": "a0ad93e8f326baa9d502f6d1554b0fe5254f0ea39ecf5ec74dfd52167d4d0db0",
+    "DGSM_Scripts.dll": "8f3302c2f0aef24c4cee66e2e14c816e1794031d58c6ae023943969153aaed67",
+    "Ony.OxygenNotIncluded.Scripts.dll": "a59122bb7d22e019ca0f482786874245f5f31bf425b36d0208a6286492efce03"
+   }
+  }
  }
 }

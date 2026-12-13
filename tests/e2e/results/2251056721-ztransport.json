@@ -63,6 +63,50 @@
      "power-menu": 0.0
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-140904-7b0ed45d",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:12:12",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-140904-7b0ed45d",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:13:39",
+    "lane": 1,
+    "reference_run": "20261212-140904-7b0ed45d",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "options": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "power-menu": 0.0
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "2251056721": {
+    "PLib.dll": "8e82d13eb0e00fe29fbc639f15f8edc572cc72332369f64150cdc07b86ad9bc4",
+    "ZTransport.dll": "d1ac788278d2d95d1021800052bc9207e80e6277f566bf6b5f3a52076831084c"
+   }
+  }
  }
 }

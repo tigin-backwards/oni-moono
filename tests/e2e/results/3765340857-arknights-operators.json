@@ -51,6 +51,44 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-161110-10a4f245",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:15:40",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-161110-10a4f245",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:17:06",
+    "lane": 1,
+    "reference_run": "20261212-161110-10a4f245",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3765340857": {
+    "ArknightsOperatorsMod.dll": "16afbb3d370475449855111a39488c75d9b9375b5f0a49b9e8964460e5694d8a",
+    "PLib.dll": "55ce409618e6d102a1bcd0298911f3df49dda9a94ee153d02403035a1d6101d6"
+   }
+  }
  }
 }

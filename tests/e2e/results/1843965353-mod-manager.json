@@ -59,6 +59,48 @@
     },
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-200227-fd242424",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:02:28",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-200227-fd242424",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:03:18",
+    "lane": 2,
+    "reference_run": "20261212-200227-fd242424",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "filter": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "947db5da",
+  "mod_dlls": {
+   "1843965353": {
+    "Mod Manager.dll": "7153826ec1d8f42a4344c8296a63ffdf6578085a597bfc1f1d34af139cc3af91",
+    "NickBuhro.Translit.dll": "74bd7d4cbd38e5fd8b1d504792637c8085825efd8451c054e702636cac5f4a67"
+   }
+  }
  }
 }

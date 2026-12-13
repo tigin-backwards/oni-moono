@@ -51,6 +51,47 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-160542-3d6f5e91",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:06:07",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-160542-3d6f5e91",
+    "index": 1,
+    "verdict": "fail",
+    "date": "2026-12-12T16:07:38",
+    "lane": 1,
+    "reasons": [
+     "2 log signature(s) the original lacks"
+    ],
+    "reference_run": "20261212-160542-3d6f5e91",
+    "new_signatures": 2,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "failed",
+  "why": "a run of ours failed",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3752842483": {
+    "DiscordRP.dll": "561ddbde285bf68a455406f5a94f9761d5938153177cfca78231f136863c0497",
+    "DiscordRPC.dll": "8d6cb8c6ac9f169d62c72170bbdb7210b1d9e74ed7c286a5744c1d95b62772a3"
+   }
+  }
  }
 }

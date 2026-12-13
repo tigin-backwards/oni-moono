@@ -68,6 +68,52 @@
      "screen": 0.00012
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-142715-340930cb",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:27:16",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-142715-340930cb",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:28:13",
+    "lane": 2,
+    "reference_run": "20261212-142715-340930cb",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "panel": {
+      "differences": 0
+     },
+     "panel-second": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "screen": 1.2e-05
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "2965547030": {
+    "SkillsMaster.dll": "003ff0001db10d615c8c88ee70f9ef5e31ccb14026f4962b0750fc8e15d93169"
+   }
+  }
  }
 }

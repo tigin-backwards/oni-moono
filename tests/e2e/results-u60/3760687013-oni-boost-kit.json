@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-161110-10a4f245",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:11:11",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-161110-10a4f245",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:16:12",
+    "lane": 2,
+    "reference_run": "20261212-161110-10a4f245",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3760687013": {
+    "GCSentinel.dll": "9021def6a6938a7418a758202e5bc73551a5fe432fb47a83a47b7194a26cadbf"
+   }
+  }
  }
 }

@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-184159-7ae49803",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T18:41:59",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-184159-7ae49803",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T18:43:20",
+    "lane": 1,
+    "reference_run": "20261212-184159-7ae49803",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3851065026": {
+    "OniMulti.dll": "3484054a03b5d23a44c4981e08bcca76b9cc835e2b0c9b18631a6a5f1460845b"
+   }
+  }
  }
 }

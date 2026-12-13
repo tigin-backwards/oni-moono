@@ -38,6 +38,52 @@
     "signatures": 1
    }
   ],
-  "ours": []
+  "ours": [],
+  "sandbox_original": [
+   {
+    "run": "20261212-152455-5eb7cd41",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:24:56",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-152455-5eb7cd41",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:32:50",
+    "lane": 2,
+    "reference_run": "20261212-152455-5eb7cd41",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "lobby": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
+  ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3635632392": {
+    "Antigravity.Client.dll": "372d8c65d3cb7a9eb5d9a56446eaee789d40ff3dca7c9818704abaf8d537304d",
+    "Antigravity.Core.dll": "67a42bd06300716ac36be7c2449968c96f4128d65e4bd874771bb098fa3ca4ed",
+    "Antigravity.Patches.dll": "5d87a6420d5799e74cee165e005bb6f6dba75d589ef30b807ae7fbc184470fd6",
+    "Antigravity.Server.dll": "6cec8c226508d1d7722b32310946b7dcac94f1a8f7f4eea040998a1b339ffa15",
+    "Antigravity.dll": "9407a2b203982eb75069166c84e2f021d90acaa1e169010098ba427a0210cb4c",
+    "LiteNetLib.dll": "4eaee7d3c87c276ca83b8108a24d135516866397e22318f461034f51597eff6f"
+   }
+  }
  }
 }

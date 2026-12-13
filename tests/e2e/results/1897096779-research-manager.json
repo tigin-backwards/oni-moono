@@ -70,6 +70,49 @@
      "queue": 0.000108
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-140904-7b0ed45d",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:09:04",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-140904-7b0ed45d",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:10:15",
+    "lane": 1,
+    "reference_run": "20261212-140904-7b0ed45d",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "queue": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "queue": 0.006487
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1897096779": {
+    "ResearchManager.dll": "e55ea78c768384a0ff15e14d551015045c0114c33f9e30e659c92fec4b32b3f4"
+   }
+  }
  }
 }

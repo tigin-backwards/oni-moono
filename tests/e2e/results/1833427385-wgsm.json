@@ -58,6 +58,47 @@
     },
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-125742-a10c799a",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T12:58:18",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-125742-a10c799a",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T12:59:14",
+    "lane": 1,
+    "reference_run": "20261212-125742-a10c799a",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "buttons": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1833427385": {
+    "WGSM.dll": "127404538df274d50ce79cf1165563ee78661bf5a15e7a0a2423f0a9319c112b"
+   }
+  }
  }
 }

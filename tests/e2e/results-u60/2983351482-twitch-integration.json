@@ -74,6 +74,55 @@
      "pocket-button": 0.015759
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-142715-340930cb",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:29:48",
+    "lane": 2,
+    "signatures": 2
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-142715-340930cb",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:34:50",
+    "lane": 2,
+    "reference_run": "20261212-142715-340930cb",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "pause": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "panel": 0.012419,
+     "pokeshell-button": 0.000205,
+     "athletics-button": 0.016231,
+     "research-button": 0.022572,
+     "oxygen-button": 0.024863,
+     "flood-button": 0.02472,
+     "pocket-button": 0.018365
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "2983351482": {
+    "ONITwitch.dll": "f6d76dd6495d65da47ccbfaaad72522c1b2641a2da0266f79efd7e717d5e0caa"
+   }
+  }
  }
 }

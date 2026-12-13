@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-131745-b5faa6ae",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:20:53",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-131745-b5faa6ae",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:21:42",
+    "lane": 1,
+    "reference_run": "20261212-131745-b5faa6ae",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1844888487": {
+    "Smart Dig .dll": "cc926682318579559240c495949996b6c03d813e2d8617715745fcf511c51038"
+   }
+  }
  }
 }

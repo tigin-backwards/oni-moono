@@ -68,6 +68,52 @@
      "title": 0.0
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-134230-90f748b8",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:42:31",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-134230-90f748b8",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T13:43:40",
+    "lane": 2,
+    "reference_run": "20261212-134230-90f748b8",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "title": {
+      "differences": 0
+     },
+     "saved": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "title": 0.0
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1865119054": {
+    "ScheduleMaster.dll": "3f0c1267eeebe5259b843cb1e1eb49edb3edc0321e1919257e53837c27c652e9"
+   }
+  }
  }
 }

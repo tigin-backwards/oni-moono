@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-200227-fd242424",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:02:27",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-200227-fd242424",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:03:33",
+    "lane": 1,
+    "reference_run": "20261212-200227-fd242424",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "947db5da",
+  "mod_dlls": {
+   "3415553359": {
+    "ArchipelagoNotIncluded.dll": "9e25d862d0691cad0d8d92fdf24c91985a41d70cdd445374c95dbd902d489f59"
+   }
+  }
  }
 }

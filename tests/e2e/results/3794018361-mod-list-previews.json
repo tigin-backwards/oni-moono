@@ -70,6 +70,55 @@
      "mods": 0.002754
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-163655-f5b32776",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:36:56",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-163655-f5b32776",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:37:22",
+    "lane": 2,
+    "reference_run": "20261212-163655-f5b32776",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "row": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "mods": 0.002829
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "2854869130": {
+    "SaveGameModLoader.dll": "2fe75eb26d79e2ea78903ddfcf66b8b11c8be33ee708f17daf8dfd4290d64561"
+   },
+   "2018291283": {
+    "ModUpdateDate.dll": "afbebdd8abfce0a72e40998575ee32a7a614f33d366a9917e075d652da33f616"
+   },
+   "3794018361": {
+    "ModListPreviews.dll": "c23fbc8c163579df89f6a0545b3e199d16d3091ca1fda4b08e2c8224a5b47d67"
+   }
+  }
  }
 }

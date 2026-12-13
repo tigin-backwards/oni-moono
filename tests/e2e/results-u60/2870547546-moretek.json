@@ -51,6 +51,44 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-142715-340930cb",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:27:15",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-142715-340930cb",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:28:32",
+    "lane": 1,
+    "reference_run": "20261212-142715-340930cb",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "2870547546": {
+    "MoreTek.dll": "f4d5d7ab24f331205df7f51df065c36c723c4e2acacb7337cf0aee5f32b657e4",
+    "PLib.dll": "d87814a7d5d74fa0e94bc5435cd770d3746438f494208b6f356a2ab999169c52"
+   }
+  }
  }
 }

@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-151033-eac19dd5",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:10:34",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-151033-eac19dd5",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:11:43",
+    "lane": 2,
+    "reference_run": "20261212-151033-eac19dd5",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3509802691": {
+    "fastfirepole.dll": "0fbe9d7634b2fafad6d432add5ad29ae49f490bb4890f62eb2afa5263b21681e"
+   }
+  }
  }
 }

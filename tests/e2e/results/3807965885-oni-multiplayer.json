@@ -25,6 +25,51 @@
     "signatures": 0
    }
   ],
-  "ours": []
+  "ours": [],
+  "sandbox_original": [
+   {
+    "run": "20261212-164041-823aa6df",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:44:18",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-164041-823aa6df",
+    "index": 1,
+    "verdict": "fail",
+    "date": "2026-12-12T16:44:53",
+    "lane": 2,
+    "reasons": [
+     "1 log signature(s) the original lacks",
+     "required log lines missing: tcp: connect to 127\\.0\\.0\\.1:1 failed"
+    ],
+    "reference_run": "20261212-164041-823aa6df",
+    "new_signatures": 1,
+    "findings": [],
+    "ui_dump": {
+     "hub": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
+  ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "failed",
+  "why": "a run of ours failed",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3807965885": {
+    "OniMp.dll": "67a9c7bea75d833f10f8381a345ddc55dd8a4a650e01179d27bc27cc81cd1533"
+   }
+  }
  }
 }

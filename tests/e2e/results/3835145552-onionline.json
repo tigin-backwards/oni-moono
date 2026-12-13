@@ -59,6 +59,44 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-171236-3311f9da",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T17:12:57",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-171236-3311f9da",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T17:13:41",
+    "lane": 2,
+    "reference_run": "20261212-171236-3311f9da",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3835145552": {
+    "OniOnline.Framework.dll": "c9fd0fc34377565c81dd47d6a873e1cd01dcc78e78cc36d27add52b8a42c3686",
+    "OniOnline.dll": "1dcc76431286a6100d5ec1e0f0055086435a8769b278246e8230e657f1d28aa0"
+   }
+  }
  }
 }

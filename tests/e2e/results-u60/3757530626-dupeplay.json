@@ -50,6 +50,46 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-161110-10a4f245",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T16:11:10",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-161110-10a4f245",
+    "index": 1,
+    "verdict": "fail",
+    "date": "2026-12-12T16:13:37",
+    "lane": 1,
+    "reasons": [
+     "1 log signature(s) the original lacks"
+    ],
+    "reference_run": "20261212-161110-10a4f245",
+    "new_signatures": 1,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "failed",
+  "why": "a run of ours failed",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3757530626": {
+    "DupePlay.dll": "c6778d6d58ae2353febac260beb1b0a68fad8dcc5946adafa3f00e47afc52aac"
+   }
+  }
  }
 }

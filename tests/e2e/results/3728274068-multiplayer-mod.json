@@ -26,6 +26,48 @@
     "signatures": 0
    }
   ],
-  "ours": []
+  "ours": [],
+  "sandbox_original": [
+   {
+    "run": "20261212-152455-5eb7cd41",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:29:47",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-152455-5eb7cd41",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:30:23",
+    "lane": 1,
+    "reference_run": "20261212-152455-5eb7cd41",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "panel": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
+  ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3728274068": {
+    "OniMultiplayer.Core.dll": "9c95644e2d797c470b00b328934e5a5f69d54cf2a6b25d66927de37edae6e5a4",
+    "OniMultiplayer.Mod.dll": "7cf05b5e3ec48d5edcc212eaefd36941974a932994e80c2fbcd5947d373448b2"
+   }
+  }
  }
 }

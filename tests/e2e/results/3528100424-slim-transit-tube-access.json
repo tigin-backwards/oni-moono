@@ -54,6 +54,45 @@
      "base-menu": 0.0
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-152455-5eb7cd41",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:24:55",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-152455-5eb7cd41",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T15:27:29",
+    "lane": 1,
+    "reference_run": "20261212-152455-5eb7cd41",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {
+     "base-menu": 2e-05
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3528100424": {
+    "slimtubelauncher.dll": "6a6adba8b7b2eddbfb4bfcf610e7a36ccf71ff1e383c95da2628d2a4455bbccd"
+   }
+  }
  }
 }

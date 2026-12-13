@@ -50,6 +50,43 @@
     "ui_dump": {},
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-145249-c7f37ec6",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:52:50",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-145249-c7f37ec6",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:53:43",
+    "lane": 2,
+    "reference_run": "20261212-145249-c7f37ec6",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "3215097987": {
+    "SpaceStore.dll": "6283d214f0076ce1d233ad9a6aee42e0f9dab8c846d07b43efc4eaa54b5def74"
+   }
+  }
  }
 }

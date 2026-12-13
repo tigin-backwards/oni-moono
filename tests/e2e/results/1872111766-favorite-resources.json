@@ -70,6 +70,49 @@
      "pinned": 0.024777
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-140034-59396024",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:00:34",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-140034-59396024",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T14:01:48",
+    "lane": 1,
+    "reference_run": "20261212-140034-59396024",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "coal-row": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "pinned": 0.0
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "07f9ea4b",
+  "mod_dlls": {
+   "1872111766": {
+    "FavoriteResources.dll": "78cba65a3395cb13292431d8daee4023417b78dce7fb752f1eda7c99078b574c"
+   }
+  }
  }
 }
