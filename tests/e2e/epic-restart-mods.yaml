@@ -1,0 +1,53 @@
+# #181: mod changes on a start with Epic's one-time login (Legendary's --wrapper, the Epic Games
+# Launcher's start), which App.Restart can't start again, so a restart quits instead
+# (RestartOnce.OneTimeEpicLogin). The original restarts for mod changes once, when the Mods
+# screen closes (ModsScreen.Exit: KMod.Manager.RestartDialog, RESTART or CONTINUE), not per
+# toggle: the player makes every change first, and CONTINUE keeps the game running.
+#
+# From a first start with Epic's login arguments and two Local test mods: both toggled off
+# in the Mods screen, the game still runs; closing the screen opens the restart dialog, whose
+# restart button says QUIT (the main menu's Quit, the game's own string), not CLOSE, which reads as
+# closing the dialog. QUIT ends the game once, with both changes in the in-game state the game
+# saved (ModsScreen.Exit's KMod.Manager.Save). Ours only: the original's restart starts its
+# Restarter.
+from: main-menu
+test_mods: [CommandLineTestMod, PatchTypesTestMod]
+game_args: [-AUTH_LOGIN=unused, -AUTH_PASSWORD=code, -AUTH_TYPE=exchangecode, -epicapp=Lotus, -epicenv=Prod, -EpicPortal]
+expect_log:
+  - 'CommandLineTest: after the executable: .*-AUTH_TYPE=exchangecode'
+  - 'restart once: Epic.s one-time login: 3 of 3 restart buttons say Quit'
+  - 'restart once: App\.Restart from ConfirmDialogScreen\.OnSelect_OK: not started again'
+forbid_log:
+  - 'restart once: App\.Restart again'
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {text: "MODS", under: "**/MainMenuButtons"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  - ui_dump: {name: mods, root: "**/ModsScreen/Panel"}
+  - click: {ui: "**/ModsScreen/**/Content/Command Line Test/**/EnabledToggle"}
+  - click: {ui: "**/ModsScreen/**/Content/Patch Types/**/EnabledToggle"}
+  - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
+  # Two changes, no quit: the screen is still there and both mods are off.
+  - expect_ui:
+      "**/ModsScreen/Panel": {active: true}
+      "**/ConfirmDialog": {exists: false}
+  - expect_state:
+      "count:Global.Instance.modManager.mods[*] if .staticID == CommandLineTestMod and .IsEnabledForActiveDlc() == false": 1
+      "count:Global.Instance.modManager.mods[*] if .staticID == PatchTypesTestMod and .IsEnabledForActiveDlc() == false": 1
+  - click: {ui: "**/ModsScreen/**/CloseButton", index: 0}
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel", cond: stable}
+  - ui_dump: {name: restart, root: "**/ConfirmDialog/GameObject/Panel"}
+  - expect_ui:
+      "**/ConfirmDialog/GameObject/Panel/OKButton/*": {any_text: "QUIT"}
+      "**/ConfirmDialog/GameObject/Panel/CancelButton/*": {any_text: "CONTINUE"}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/OKButton", quits: true}
+  - expect_exit: {seconds: 120}
+  # Both changes are in the mods file the game wrote as the screen closed: each test mod is off
+  # for Spaced Out, the DLC the game ran.
+  - expect_state:
+      "file:mods/mods.json":
+        - {contains: "\"enabledForDlc\": [\n        \"\"\n      ],\n      \"crash_count\": 0,\n      \"reinstall_path\": null,\n      \"staticID\": \"CommandLineTestMod\""}
+        - {contains: "\"enabledForDlc\": [\n        \"\"\n      ],\n      \"crash_count\": 0,\n      \"reinstall_path\": null,\n      \"staticID\": \"PatchTypesTestMod\""}

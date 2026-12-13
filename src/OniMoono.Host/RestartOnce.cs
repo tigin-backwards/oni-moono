@@ -73,7 +73,7 @@ namespace OniMoono.Host
             own = ownRestart;
             var app = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp-firstpass")?.GetType("App");
             if (app == null || !Patch(app)) EngineLog.Engine("restart once: App.Restart or App.Quit not found; each call starts a Restarter");
-            if (OneTimeEpicLogin(Arguments())) InstallCloseLabels();
+            if (OneTimeEpicLogin(Arguments())) InstallQuitLabels();
         }
 
         /// The game's labels of buttons that call App.Restart (U60-766861): the Mods screen's and
@@ -88,14 +88,18 @@ namespace OniMoono.Host
             ("STRINGS.UI+FRONTEND+METRICS_OPTIONS_SCREEN", "RESTART_BUTTON"),
         ];
 
-        /// The game's "CLOSE" (the mod errors screen's button), in the game's language.
-        internal static readonly (string Type, string Field) CloseLabel = ("STRINGS.UI+FRONTEND+MOD_ERRORS", "CLOSE");
+        /// The game's "QUIT" (the main menu's Quit button), in the game's language. Not the mod
+        /// errors screen's "CLOSE", which these buttons said first: beside the dialogs' other
+        /// button (CONTINUE, LATER, CANCEL) it read as closing the dialog, not the game (#181).
+        internal static readonly (string Type, string Field) QuitLabel = ("STRINGS.UI+FRONTEND+MAINMENU", "QUITTODESKTOP");
 
         /// #181: with Epic's one-time login a restart quits (Prefix), so the buttons that restart
-        /// say Close: each RestartLabels LocString becomes CloseLabel's text (its key kept), at
+        /// say Quit: each RestartLabels LocString becomes QuitLabel's text (its key kept), at
         /// install and after each Localization.OverloadStrings (the game's language, and a
-        /// translation mod's, replace the LocStrings).
-        static void InstallCloseLabels()
+        /// translation mod's, replace the LocStrings). Where the game restarts stays the game's:
+        /// the Mods screen asks once, as it closes, after every change, and its CONTINUE (Moono
+        /// Tweaks' LATER) keeps the game running with the changes saved for the next start.
+        static void InstallQuitLabels()
         {
             var game = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
             if (game == null) return;
@@ -104,7 +108,7 @@ namespace OniMoono.Host
             var overload = game.GetType("Localization")?.GetMethod("OverloadStrings", BindingFlags.Public | BindingFlags.Static, [typeof(Dictionary<string, string>)]);
             if (overload != null)
                 new Harmony("OniMoono.Host.RestartOnce").Patch(overload, postfix: new HarmonyMethod(typeof(RestartOnce), nameof(OverloadStringsPostfix)));
-            EngineLog.Engine($"restart once: Epic's one-time login: {swapped} of {RestartLabels.Length} restart buttons say Close"
+            EngineLog.Engine($"restart once: Epic's one-time login: {swapped} of {RestartLabels.Length} restart buttons say Quit"
                 + (overload == null ? " (Localization.OverloadStrings not found: a language load puts Restart back)" : ""));
         }
 
@@ -116,11 +120,11 @@ namespace OniMoono.Host
         }
 
         /// Sets each RestartLabels field to a new LocString (the type of the field) with
-        /// CloseLabel's text and the field's key; how many it set (RestartOnceTests, on stand-ins).
+        /// QuitLabel's text and the field's key; how many it set (RestartOnceTests, on stand-ins).
         internal static int SwapRestartLabels(Func<string, Type?> type)
         {
-            var close = type(CloseLabel.Type)?.GetField(CloseLabel.Field, BindingFlags.Public | BindingFlags.Static);
-            var text = close?.GetValue(null) is { } closeString ? Text(closeString) : null;
+            var quit = type(QuitLabel.Type)?.GetField(QuitLabel.Field, BindingFlags.Public | BindingFlags.Static);
+            var text = quit?.GetValue(null) is { } quitString ? Text(quitString) : null;
             if (string.IsNullOrEmpty(text)) return 0;
             int swapped = 0;
             foreach (var (typeName, fieldName) in RestartLabels)

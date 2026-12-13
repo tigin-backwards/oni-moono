@@ -4607,11 +4607,16 @@ U60's are the same in this; from U60-761654 they also pass the arguments (below)
   with the same command line failed Epic's login (`AuthExchangeCodeNotFound`) and started the
   game with every DLC off (#181). The game quits, and once its window has left the screen the
   player is told to start it again (`StartText.EpicRestart`, through `PlayerLoop.QuitError`).
-  The buttons that restart say Close: `RestartOnce.SwapRestartLabels` gives the game's
+  The buttons that restart say Quit: `RestartOnce.SwapRestartLabels` gives the game's
   `MOD_DIALOGS.RESTART.OK` (the mod dialogs', and Moono's update and Moono Tweaks dialogs'),
   `TRANSLATIONS_SCREEN.RESTART` and `METRICS_OPTIONS_SCREEN.RESTART_BUTTON` the text of
-  `MOD_ERRORS.CLOSE` in the game's language, at install and after each
-  `Localization.OverloadStrings`; Moono Tweaks' apply button says `CLOSE_TO_APPLY`, and the GitHub update's ready dialog
+  `MAINMENU.QUITTODESKTOP` (the main menu's Quit) in the game's language, at install and after
+  each `Localization.OverloadStrings`. They said `MOD_ERRORS.CLOSE` first, which beside the
+  dialogs' CONTINUE or LATER read as closing the dialog, not the game. Where the game asks stays the original's: the Mods screen asks once, when it
+  closes (`ModsScreen.Exit`), after every toggle, and its CONTINUE keeps the game running with
+  the changes saved for the next start; the Spaced Out toggle restarts at once after its own
+  confirmation (`DlcManager.SetContentSettingEnabled`), as it is one change
+  (`tests/e2e/epic-restart-mods.yaml`); Moono Tweaks' apply button says `CLOSE_TO_APPLY`, and the GitHub update's ready dialog
   `GITHUB_READY` (no "The game restarts now").
   The game's Epic layer (Klei's, in the Epic build only) was not at hand to see whether it takes
   another credential, such as EOS's `PersistentAuth`.

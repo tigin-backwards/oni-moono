@@ -120,8 +120,9 @@ AuthExchangeCodeNotFound` and `[EPIC] Failed to login, unable to check DLC owner
 - **Restarts.** A restart (a mod change, a Moono update, the language) can't use the start's
   code again. When the game was started with one (`-AUTH_TYPE=exchangecode`), Moono doesn't
   start it again: the game's restart buttons (mod changes, language, data collection, Moono's
-  update and Moono Tweaks) say Close, the game closes, and a message says "Please restart the
-  game." (`RestartOnce`, #181).
+  update and Moono Tweaks) say Quit, the game closes, and a message says "Please restart the
+  game." (`RestartOnce`, #181). To make several changes first, pick Continue (Later in Moono
+  Tweaks): they are saved, and the next start has them all.
 
 ### Starting from a shortcut
 

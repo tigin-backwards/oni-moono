@@ -272,26 +272,26 @@ namespace OniMoono.Tests
 
         static class StandInModDialogsRestart { public static StandInLocString OK = new("RESTART"); }
         static class StandInTranslationsScreen { public static StandInLocString RESTART = new("NEU STARTEN"); }
-        static class StandInModErrors { public static StandInLocString CLOSE = new("SCHLIESSEN"); }
+        static class StandInMainMenu { public static StandInLocString QUITTODESKTOP = new("BEENDEN"); }
 
         [Fact]
-        public void WithEpicsOneTimeLoginTheRestartButtonsSayClose()
+        public void WithEpicsOneTimeLoginTheRestartButtonsSayQuit()
         {
             StandInModDialogsRestart.OK.SetKey("STRINGS.UI.FRONTEND.MOD_DIALOGS.RESTART.OK");
             var types = new Dictionary<string, Type>
             {
                 ["STRINGS.UI+FRONTEND+MOD_DIALOGS+RESTART"] = typeof(StandInModDialogsRestart),
                 ["STRINGS.UI+FRONTEND+TRANSLATIONS_SCREEN"] = typeof(StandInTranslationsScreen),
-                ["STRINGS.UI+FRONTEND+MOD_ERRORS"] = typeof(StandInModErrors),
+                ["STRINGS.UI+FRONTEND+MAINMENU"] = typeof(StandInMainMenu),
                 // METRICS_OPTIONS_SCREEN missing: skipped.
             };
             Assert.Equal(2, RestartOnce.SwapRestartLabels(name => types.GetValueOrDefault(name)));
-            Assert.Equal("SCHLIESSEN", StandInModDialogsRestart.OK.text);
+            Assert.Equal("BEENDEN", StandInModDialogsRestart.OK.text);
             Assert.Equal("STRINGS.UI.FRONTEND.MOD_DIALOGS.RESTART.OK", StandInModDialogsRestart.OK.key);
-            Assert.Equal("SCHLIESSEN", StandInTranslationsScreen.RESTART.text);
-            // No Close label: nothing changes.
+            Assert.Equal("BEENDEN", StandInTranslationsScreen.RESTART.text);
+            // No Quit label: nothing changes.
             StandInTranslationsScreen.RESTART = new("NEU STARTEN");
-            types.Remove("STRINGS.UI+FRONTEND+MOD_ERRORS");
+            types.Remove("STRINGS.UI+FRONTEND+MAINMENU");
             Assert.Equal(0, RestartOnce.SwapRestartLabels(name => types.GetValueOrDefault(name)));
             Assert.Equal("NEU STARTEN", StandInTranslationsScreen.RESTART.text);
         }
