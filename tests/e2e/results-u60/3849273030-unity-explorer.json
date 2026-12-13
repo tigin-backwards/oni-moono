@@ -1,0 +1,207 @@
+{
+ "spec": "mods/3849273030-unity-explorer.yaml",
+ "mods": [
+  "3849273030"
+ ],
+ "verdict": "failed",
+ "why": "a run of ours failed",
+ "findings": [],
+ "note": "at the main menu (the mod breaks the game's start-up upstream): Unity Explorer comes up, F7 hides and shows it, and Object Search finds MainMenu objects as in the original, its settings in its own folder; fails in ours: the Inspector's widget for a Unity object throws InvalidProgramException (UnityObjectWidget.GetUnityWidget), so the GameObject and Canvas inspectors differ, and the C# Console's Time.time logs no result",
+ "updated": "2026-12-12",
+ "commit": "209ee7bd6",
+ "mod_dlls": {
+  "3849273030": {
+   "Mono.Cecil.Mdb.dll": "28cb367972bdc1cd43e4006306af2fd96d37f4ed4b239ee90e1dc7237a93af7f",
+   "Mono.Cecil.Pdb.dll": "a332332633fbcb20e8d50e49b4db7bd1557721417122cf0c5f4c42f2332391d0",
+   "Mono.Cecil.Rocks.dll": "bf992f3dce364ebcc3200fa7832ef07e20b4e2dbc3a8a6213ce44e3d239db984",
+   "Mono.Cecil.dll": "831dca77470d85cb6ffbea3072daa7a3df5b7c9fcfd9c3f43674a9be99d4bfcf",
+   "Mono.Security.dll": "40fcfc31f013a19c0b924540df8151754d84c27a034e29bc3fe404c34468ec5e",
+   "MonoMod.Backports.dll": "b3fc7aac52ffe6579ae1009a285a3d892b167151b0e18b5c1066ccb88e8b44a4",
+   "MonoMod.Core.dll": "0587c8beb4e8af1ef517213041a50f6525b9f2671b9e030f2422dbf2908aa520",
+   "MonoMod.ILHelpers.dll": "a13590452f2bdf72718f43b410f43e110f273fce57fabd58ac5043a59b9be049",
+   "MonoMod.Iced.dll": "cafe74382607ff0edaf36a47c6333a03e051392342f50deb3a70f308234b861b",
+   "MonoMod.RuntimeDetour.dll": "0428425facbddde02bcc9515629c1fa1e81fbd5f72d8e5b3b55e813ef3ad2a71",
+   "MonoMod.Utils.dll": "461029d12dfdef566e388413d1e22b30afb8e6a06658dc862ac5775397d96a93",
+   "Tomlet.dll": "12af441ccca41d74d3b8f9f6a79552ebc48b1323957b3699d9ce025574ee96db",
+   "UnityExplorer.dll": "ef679e02c3119f8848146f73d5b06c00e76efdaa69bc945cf95abcb7367b15f3",
+   "mcs.dll": "ee8506ef528aadf42bd03875fb1a18aaee90c093f30a5d6690f519dbb435df61"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261212-203543-8898a534",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:35:43",
+    "lane": 1,
+    "signatures": 6
+   },
+   {
+    "run": "20261212-203543-8898a534",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-12T20:36:23",
+    "lane": 1,
+    "signatures": 6
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261212-203543-8898a534",
+    "index": 1,
+    "verdict": "fail",
+    "date": "2026-12-12T20:36:58",
+    "lane": 1,
+    "reasons": [
+     "2 log signature(s) the original lacks",
+     "required log lines missing: Invoked REPL, result: \\d",
+     "ui_dump scene-explorer: 29 difference(s)",
+     "ui_dump inspect-gameobject: 13 difference(s)",
+     "ui_dump inspect-component: 1276 difference(s)"
+    ],
+    "reference_run": "20261212-203543-8898a534",
+    "new_signatures": 2,
+    "findings": [],
+    "ui_dump": {
+     "navbar": {
+      "differences": 0
+     },
+     "scene-explorer": {
+      "differences": 29
+     },
+     "inspect-gameobject": {
+      "differences": 13
+     },
+     "inspect-component": {
+      "differences": 1276
+     }
+    },
+    "shots": {
+     "navbar": 0.0,
+     "scene-explorer": 0.019979,
+     "search": 0.0,
+     "inspect-gameobject": 0.001214,
+     "inspect-component": 0.138102,
+     "console": 0.044369
+    }
+   },
+   {
+    "run": "20261212-203543-8898a534",
+    "index": 2,
+    "verdict": "fail",
+    "date": "2026-12-12T20:37:20",
+    "lane": 1,
+    "reasons": [
+     "2 log signature(s) the original lacks",
+     "required log lines missing: Invoked REPL, result: \\d",
+     "ui_dump scene-explorer: 26 difference(s)",
+     "ui_dump inspect-gameobject: 13 difference(s)",
+     "ui_dump inspect-component: 1276 difference(s)"
+    ],
+    "reference_run": "20261212-203543-8898a534",
+    "new_signatures": 2,
+    "findings": [],
+    "ui_dump": {
+     "navbar": {
+      "differences": 0
+     },
+     "scene-explorer": {
+      "differences": 26
+     },
+     "inspect-gameobject": {
+      "differences": 13
+     },
+     "inspect-component": {
+      "differences": 1276
+     }
+    },
+    "shots": {
+     "navbar": 0.0,
+     "scene-explorer": 0.017376,
+     "search": 0.0,
+     "inspect-gameobject": 0.001214,
+     "inspect-component": 0.138102,
+     "console": 0.04534
+    }
+   }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-211935-f769784e",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T21:19:35",
+    "lane": 1,
+    "signatures": 6
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-211935-f769784e",
+    "index": 1,
+    "verdict": "fail",
+    "date": "2026-12-12T21:20:13",
+    "lane": 1,
+    "reasons": [
+     "2 log signature(s) the original lacks",
+     "required log lines missing: Invoked REPL, result: \\d",
+     "ui_dump scene-explorer: 26 difference(s)",
+     "ui_dump inspect-gameobject: 13 difference(s)",
+     "ui_dump inspect-component: 1276 difference(s)"
+    ],
+    "reference_run": "20261212-211935-f769784e",
+    "new_signatures": 2,
+    "findings": [],
+    "ui_dump": {
+     "navbar": {
+      "differences": 0
+     },
+     "scene-explorer": {
+      "differences": 26
+     },
+     "inspect-gameobject": {
+      "differences": 13
+     },
+     "inspect-component": {
+      "differences": 1276
+     }
+    },
+    "shots": {
+     "navbar": 0.0,
+     "scene-explorer": 0.017376,
+     "search": 0.0,
+     "inspect-gameobject": 0.001214,
+     "inspect-component": 0.138102,
+     "console": 0.04534
+    },
+    "level": "standard"
+   }
+  ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "failed",
+  "why": "a run of ours failed",
+  "updated": "2026-12-12",
+  "commit": "209ee7bd6",
+  "mod_dlls": {
+   "3849273030": {
+    "Mono.Cecil.Mdb.dll": "28cb367972bdc1cd43e4006306af2fd96d37f4ed4b239ee90e1dc7237a93af7f",
+    "Mono.Cecil.Pdb.dll": "a332332633fbcb20e8d50e49b4db7bd1557721417122cf0c5f4c42f2332391d0",
+    "Mono.Cecil.Rocks.dll": "bf992f3dce364ebcc3200fa7832ef07e20b4e2dbc3a8a6213ce44e3d239db984",
+    "Mono.Cecil.dll": "831dca77470d85cb6ffbea3072daa7a3df5b7c9fcfd9c3f43674a9be99d4bfcf",
+    "Mono.Security.dll": "40fcfc31f013a19c0b924540df8151754d84c27a034e29bc3fe404c34468ec5e",
+    "MonoMod.Backports.dll": "b3fc7aac52ffe6579ae1009a285a3d892b167151b0e18b5c1066ccb88e8b44a4",
+    "MonoMod.Core.dll": "0587c8beb4e8af1ef517213041a50f6525b9f2671b9e030f2422dbf2908aa520",
+    "MonoMod.ILHelpers.dll": "a13590452f2bdf72718f43b410f43e110f273fce57fabd58ac5043a59b9be049",
+    "MonoMod.Iced.dll": "cafe74382607ff0edaf36a47c6333a03e051392342f50deb3a70f308234b861b",
+    "MonoMod.RuntimeDetour.dll": "0428425facbddde02bcc9515629c1fa1e81fbd5f72d8e5b3b55e813ef3ad2a71",
+    "MonoMod.Utils.dll": "461029d12dfdef566e388413d1e22b30afb8e6a06658dc862ac5775397d96a93",
+    "Tomlet.dll": "12af441ccca41d74d3b8f9f6a79552ebc48b1323957b3699d9ce025574ee96db",
+    "UnityExplorer.dll": "ef679e02c3119f8848146f73d5b06c00e76efdaa69bc945cf95abcb7367b15f3",
+    "mcs.dll": "ee8506ef528aadf42bd03875fb1a18aaee90c093f30a5d6690f519dbb435df61"
+   }
+  }
+ }
+}

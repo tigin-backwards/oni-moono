@@ -1,0 +1,119 @@
+{
+ "spec": "mods/2854869130-mod-profile-manager.yaml",
+ "mods": [
+  "2018291283",
+  "2854869130"
+ ],
+ "verdict": "played",
+ "why": "passed once in the original and twice in ours",
+ "findings": [],
+ "note": "with Mod Updater: from a colony to the main menu's Mods screen, the Mod Profiles button opens its window with the save's profile, which opens its mod list; the window's layout as in the original",
+ "updated": "2026-12-12",
+ "commit": "209ee7bd6",
+ "mod_dlls": {
+  "2018291283": {
+   "ModUpdateDate.dll": "afbebdd8abfce0a72e40998575ee32a7a614f33d366a9917e075d652da33f616"
+  },
+  "2854869130": {
+   "SaveGameModLoader.dll": "2fe75eb26d79e2ea78903ddfcf66b8b11c8be33ee708f17daf8dfd4290d64561"
+  }
+ },
+ "runs": {
+  "original": [
+   {
+    "run": "20261212-203222-5eada9dc",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:32:22",
+    "lane": 1,
+    "signatures": 0
+   },
+   {
+    "run": "20261212-203222-5eada9dc",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-12T20:33:08",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "ours": [
+   {
+    "run": "20261212-203222-5eada9dc",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T20:33:48",
+    "lane": 1,
+    "reference_run": "20261212-203222-5eada9dc",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "profiles": {
+      "differences": 0
+     }
+    },
+    "shots": {}
+   },
+   {
+    "run": "20261212-203222-5eada9dc",
+    "index": 2,
+    "verdict": "pass",
+    "date": "2026-12-12T20:34:15",
+    "lane": 1,
+    "reference_run": "20261212-203222-5eada9dc",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "profiles": {
+      "differences": 0
+     }
+    },
+    "shots": {}
+   }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261212-211615-d5712bb5",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T21:16:15",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261212-211615-d5712bb5",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-12T21:16:58",
+    "lane": 1,
+    "reference_run": "20261212-211615-d5712bb5",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "profiles": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
+  ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-12",
+  "commit": "209ee7bd6",
+  "mod_dlls": {
+   "2018291283": {
+    "ModUpdateDate.dll": "afbebdd8abfce0a72e40998575ee32a7a614f33d366a9917e075d652da33f616"
+   },
+   "2854869130": {
+    "SaveGameModLoader.dll": "2fe75eb26d79e2ea78903ddfcf66b8b11c8be33ee708f17daf8dfd4290d64561"
+   }
+  }
+ }
+}
