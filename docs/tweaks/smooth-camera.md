@@ -21,7 +21,10 @@ Between game frames the view moves by the game's own camera rule
 (`CameraController.NormalCamUpdate` and `ConstrainToWorld`): from the pose each game frame
 rendered, with the game's camera state after it (its smoothed frame time, the held keys and the
 pan they have left, the flight or zoom target), the presenter steps the rule at the game's frame
-time and moves in a straight line from one step to the next. At the next game frame's time the
+time and moves in a straight line from one step to the next. At the world's edge the line runs to
+where the step was before `ConstrainToWorld` and is clamped, so a pan keeps its speed up to the
+edge and stops there, as the game's frames do; clamping each step and joining them slowed the
+last frame's stretch from 30 px a refresh to 2 to 5 at a 30 fps cap. At the next game frame's time the
 view is where that frame puts the camera, so a new frame changes nothing on screen when the
 input and the frame time stayed the same. A key pressed or let go, a wheel detent or a new
 flight shows from the frame that sees it; a frame that comes earlier or later than the last ones
@@ -431,8 +434,6 @@ Nor does one cross the refresh where the view comes to the world's edge: ONI's
 `ConstrainToWorld` stops it there from one frame to the next, at full speed. The trace gives the
 limits (an `L` line whenever a frame's limits change), and the script works out where the view is held
 by them. In the edge case this took the jank of a run from 7.3 to 2.3 % and from 11.0 to 9.9 %.
-What is left is the last refreshes before the stop, which slow from 30 px a refresh to 2 to 5
-over four refreshes before the view is held.
 A game frame landing 500 px or more away is the game moving the camera itself (a message focusing
 it), eased by design, and the 250 ms after it are left out. A zoom counts as the picture's edges'
 motion. The metrics, over the refreshes during motion:

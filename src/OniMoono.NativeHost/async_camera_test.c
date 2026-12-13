@@ -89,6 +89,48 @@ static void trajectory(void)
     CHECK(clamped.x == -50 && clamped.y == 500);
 }
 
+/* A held pan into the world's edge: the view keeps the pan's speed up to the edge and stops
+ * there, between two of the game's frames as at one, instead of slowing over the last frame
+ * (ConstrainToWorld clamps the step, not the straight line to it). Rebasing there (a key event)
+ * starts from the same pose. */
+static void edge_stop(void)
+{
+    CameraTrajectory t = { 0 };
+    t.duration = INFINITY;
+    t.from = t.to = (CameraPose) { 50, 80, 8 };
+    t.frameTime = t.smoothDt = 1 / 15.f;
+    t.zoomRate = 5;
+    t.driveY = 1;
+    t.panSpeed = .02f;
+    t.easing = 9;
+    t.driveFrames = INFINITY;
+    t.width = 200;
+    t.height = 90;
+    t.aspect = 1;
+    float top = 99 - .34f * 8;
+    double refresh = 1 / 60.0, speed = 0;
+    CameraPose last = camera_at(&t, 0);
+    int stopped = 0;
+    for (int i = 1; i < 600 && !stopped; i++) {
+        double now = i * refresh;
+        CameraPose p = camera_at(&t, now);
+        CHECK(p.y <= top);
+        double step = p.y - last.y;
+        if (p.y < top) {
+            /* Short of the edge the view moves as without it: no slower than the frame before. */
+            if (i > 60) CHECK(step >= speed * .97);
+            speed = step;
+        } else {
+            stopped = i;
+            NEAR(camera_at(&t, now + .5).y, top, 1e-4);
+        }
+        CameraTrajectory q = camera_law_rebase(&t, now);
+        NEAR(camera_at(&q, now).y, p.y, 1e-4);
+        last = p;
+    }
+    CHECK(stopped > 60 && speed > 0);
+}
+
 static void drag_and_history(void)
 {
     CameraFrame f = { 0 };
@@ -808,6 +850,7 @@ static void input(void)
 int main(void)
 {
     trajectory();
+    edge_stop();
     drag_and_history();
     photographs();
     ticks();

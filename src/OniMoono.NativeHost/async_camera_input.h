@@ -268,9 +268,8 @@ static inline CameraTrajectory camera_law_rebase(const CameraTrajectory *p, doub
     if (t > 0) camera_law_step(p, &s, n + 1 <= p->driveFrames);
     CameraTrajectory q = *p;
     q.start = time;
-    q.from.x = a.x + (s.x - a.x) * t;
-    q.from.y = a.y + (s.y - a.y) * t;
-    q.from.size = a.size + (s.size - a.size) * t;
+    CameraPose from = { a.x, a.y, a.size };
+    q.from = t > 0 ? camera_law_between(p, &a, &s, t) : from;
     q.smoothDt = a.smooth + (s.smooth - a.smooth) * t;
     q.panX = a.panX + (s.panX - a.panX) * t;
     q.panY = a.panY + (s.panY - a.panY) * t;

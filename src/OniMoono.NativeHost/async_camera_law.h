@@ -28,7 +28,8 @@ typedef struct CameraTrajectory {
     float left, bottom, width, height, aspect; /* ConstrainToWorld's limits (width 0: none) */
 } CameraTrajectory;
 
-typedef struct { float x, y, size, smooth, panX, panY; int flight; } CameraLawState;
+/* freeX, freeY: the step's position before ConstrainToWorld (camera_law_between). */
+typedef struct { float x, y, size, smooth, panX, panY; int flight; float freeX, freeY; } CameraLawState;
 
 /* Enough for a minute at 60 Hz; later the pose holds. */
 #define CAMERA_LAW_MAX_FRAMES 3600
@@ -96,6 +97,8 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
         s->x += t->driveX * rest;
         s->y += t->driveY * rest;
     }
+    s->freeX = s->x;
+    s->freeY = s->y;
     CameraPose p = { s->x, s->y, s->size };
     p = camera_law_constrain(t, p);
     s->x = p.x;
@@ -104,8 +107,19 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
 
 static inline CameraLawState camera_law_begin(const CameraTrajectory *t)
 {
-    CameraLawState s = { t->from.x, t->from.y, t->from.size, t->smoothDt, t->panX, t->panY, t->flight != 0 };
+    CameraLawState s = { t->from.x, t->from.y, t->from.size, t->smoothDt, t->panX, t->panY, t->flight != 0, t->from.x, t->from.y };
     return s;
+}
+
+/* The pose `r` of the way from step state `a` to the next one, `b`: a straight line to where `b`
+ * was before ConstrainToWorld, then constrained. At a world edge the view goes on at the step's
+ * speed and stops there, as the game's frames do, rather than crawling the step's last stretch
+ * (30 px a refresh slowed to 2 to 5 over the last frame's refreshes); away from one, the same
+ * line. At r 0 and 1 it is the steps' own poses. */
+static inline CameraPose camera_law_between(const CameraTrajectory *t, const CameraLawState *a, const CameraLawState *b, float r)
+{
+    CameraPose p = { a->x + (b->freeX - a->x) * r, a->y + (b->freeY - a->y) * r, a->size + (b->size - a->size) * r };
+    return camera_law_constrain(t, p);
 }
 
 static inline CameraPose camera_law_at(const CameraTrajectory *t, double now)
@@ -131,9 +145,9 @@ static inline CameraPose camera_law_at(const CameraTrajectory *t, double now)
     for (int i = 1; i <= n; i++) camera_law_step(t, &s, i <= t->driveFrames);
     CameraPose a = { s.x, s.y, s.size };
     if (r <= 0) return a;
+    CameraLawState was = s;
     camera_law_step(t, &s, n + 1 <= t->driveFrames);
-    CameraPose p = { a.x + (s.x - a.x) * r, a.y + (s.y - a.y) * r, a.size + (s.size - a.size) * r };
-    return p;
+    return camera_law_between(t, &was, &s, r);
 }
 
 /* Seconds after `start` until the rule moves the view less than `epsilon` (world units) a

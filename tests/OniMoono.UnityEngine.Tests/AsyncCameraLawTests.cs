@@ -240,6 +240,39 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void APanIntoTheWorldsEdgeKeepsItsSpeedUpToTheEdge()
+        {
+            // ConstrainToWorld clamps the game's step, not the straight line to it: between two
+            // frames the view goes on at the pan's speed and stops at the edge (async_camera_law.h
+            // camera_law_between), and the rule's state, a key's rebase and the pose agree there.
+            var path = new CameraTrajectory(0, double.PositiveInfinity, new(60, 300, 12), new(60, 300, 12), 1f / 15, 1f / 15, ZoomSpeed, 0, 0, 0,
+                0, 0, 0, 1, KeyPanningSpeed / 20, KeyPanningEasing, float.PositiveInfinity, new(0, 0, 256, 320), Aspect);
+            float top = 320 * 1.1f - .34f * 12;
+            double refresh = 1 / 60.0;
+            float last = path.At(0).Y, speed = 0;
+            int stopped = 0;
+            for (int i = 1; i < 600 && stopped == 0; i++)
+            {
+                double now = i * refresh;
+                var p = path.At(now);
+                Assert.True(p.Y <= top + 1e-4f);
+                Assert.True(path.StateAt(now, out var state));
+                Assert.Equal(p.Y, state.Y, 4);
+                Assert.Equal(p.Y, path.WithKeys(now, Height, 0, 1).At(now).Y, 3);
+                float step = p.Y - last;
+                if (p.Y < top - 1e-4f)
+                {
+                    if (i > 30) Assert.True(step >= speed * .97f, $"refresh {i}: {step} after {speed}");
+                    speed = step;
+                }
+                else stopped = i;
+                last = p.Y;
+            }
+            Assert.True(stopped > 30 && speed > 0);
+            Assert.Equal(top, path.At(stopped * refresh + 1).Y, 3);
+        }
+
+        [Fact]
         public void AnAdvancedTrajectoryShowsTheSamePoses()
         {
             // A landed frame hands the display the trajectory it showed (AsyncCamera.ShownPathAt),

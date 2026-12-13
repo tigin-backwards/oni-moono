@@ -1003,9 +1003,18 @@ namespace OniMoono.Engine.Rendering
         {
             public float X, Y, Size, Smooth, PanX, PanY;
             public bool Flight;
+            // The step's position before ConstrainToWorld (Between).
+            public float FreeX, FreeY;
         }
 
-        internal State Begin() => new() { X = From.X, Y = From.Y, Size = From.Size, Smooth = SmoothDt, PanX = PanX, PanY = PanY, Flight = Flight != 0 };
+        internal State Begin() => new() { X = From.X, Y = From.Y, Size = From.Size, Smooth = SmoothDt, PanX = PanX, PanY = PanY, Flight = Flight != 0, FreeX = From.X, FreeY = From.Y };
+
+        // camera_law_between: the pose `t` of the way from step state `a` to the next, `b`, in a
+        // straight line to where `b` was before ConstrainToWorld, then constrained. At a world
+        // edge the view goes on at the step's speed and stops there, as the game's frames do,
+        // instead of crawling the step's last stretch.
+        internal AsyncCamera.Pose Between(in State a, in State b, float t) =>
+            Constrain(new(a.X + (b.FreeX - a.X) * t, a.Y + (b.FreeY - a.Y) * t, a.Size + (b.Size - a.Size) * t));
 
         static float Clamp01(float t) => t < 0 ? 0 : t > 1 ? 1 : t;
 
@@ -1089,6 +1098,8 @@ namespace OniMoono.Engine.Rendering
                 s.X += DriveX * rest;
                 s.Y += DriveY * rest;
             }
+            s.FreeX = s.X;
+            s.FreeY = s.Y;
             var p = Constrain(new(s.X, s.Y, s.Size));
             s.X = p.X;
             s.Y = p.Y;
@@ -1127,7 +1138,7 @@ namespace OniMoono.Engine.Rendering
             return p with
             {
                 Start = time,
-                From = new(Mix(a.X, s.X, t), Mix(a.Y, s.Y, t), Mix(a.Size, s.Size, t)),
+                From = t > 0 ? p.Between(a, s, t) : new(a.X, a.Y, a.Size),
                 SmoothDt = Mix(a.Smooth, s.Smooth, t),
                 PanX = Mix(a.PanX, s.PanX, t),
                 PanY = Mix(a.PanY, s.PanY, t),
@@ -1176,9 +1187,8 @@ namespace OniMoono.Engine.Rendering
             state = s;
             if (t <= 0) return true;
             Step(ref s, n + 1 <= DriveFrames);
-            state.X += (s.X - state.X) * t;
-            state.Y += (s.Y - state.Y) * t;
-            state.Size += (s.Size - state.Size) * t;
+            var pose = Between(state, s, t);
+            (state.X, state.Y, state.Size) = (pose.X, pose.Y, pose.Size);
             state.PanX += (s.PanX - state.PanX) * t;
             state.PanY += (s.PanY - state.PanY) * t;
             return true;
@@ -1203,10 +1213,10 @@ namespace OniMoono.Engine.Rendering
             float t = (float)(frames - n);
             var s = Begin();
             for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
-            var a = new AsyncCamera.Pose(s.X, s.Y, s.Size);
-            if (t <= 0) return a;
+            if (t <= 0) return new(s.X, s.Y, s.Size);
+            var a = s;
             Step(ref s, n + 1 <= DriveFrames);
-            return new(a.X + (s.X - a.X) * t, a.Y + (s.Y - a.Y) * t, a.Size + (s.Size - a.Size) * t);
+            return Between(a, s, t);
         }
 
         // Seconds after Start until the rule moves the view less than `epsilon` (world units) a
