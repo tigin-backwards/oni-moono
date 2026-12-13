@@ -135,6 +135,32 @@ static void ticks(void)
     CHECK(camera_tick(1 + .6 * period, 1, period) > 1 + .9 * period);
 }
 
+static void display_wait(void)
+{
+    CameraTrajectory path = { 0 };
+    CameraGlide glide = { 0 };
+    path.start = 10;
+    /* A stationary view sleeps until the next handover. With a visible pointer it
+     * must still wake on that handover, even just after an unchanged pointer poll. */
+    CHECK(camera_wait(&path, &glide, 10, 0, 0) == CAMERA_WAIT_FRAME);
+    CHECK(camera_wait(&path, &glide, 10, 0, 1) == CAMERA_POLL_POINTER);
+    CHECK(camera_wait(&path, &glide, 10, 1, 1) == CAMERA_WAIT_REFRESH);
+    path.duration = .25;
+    CHECK(camera_wait(&path, &glide, 10.1, 0, 0) == CAMERA_WAIT_REFRESH);
+    CHECK(camera_wait(&path, &glide, 10.1, 0, 1) == CAMERA_WAIT_REFRESH);
+    CHECK(camera_wait(&path, &glide, 10.25, 0, 1) == CAMERA_POLL_POINTER);
+    /* The path can be over while a correction from the last handover still moves. */
+    glide.start = 10.25;
+    glide.duration = .05;
+    CHECK(camera_wait(&path, &glide, 10.26, 0, 1) == CAMERA_WAIT_REFRESH);
+    CHECK(camera_wait(&path, &glide, 10.31, 0, 1) == CAMERA_POLL_POINTER);
+    CHECK(camera_wait(&path, &glide, 10.31, 0, 0) == CAMERA_WAIT_FRAME);
+    /* A grip can cancel a glide whose start is the next picture's display time. */
+    glide.start = 10.32;
+    camera_glide_tracks_path(&glide, 0, 1);
+    CHECK(camera_wait(&path, &glide, 10.31, 0, 1) == CAMERA_POLL_POINTER);
+}
+
 static void constants(void)
 {
     CameraFrame f = { 0 };
@@ -785,6 +811,7 @@ int main(void)
     drag_and_history();
     photographs();
     ticks();
+    display_wait();
     constants();
     counters();
     motion();

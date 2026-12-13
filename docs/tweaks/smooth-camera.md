@@ -12,10 +12,10 @@ Panning (drag, held keys) and wheel zoom follow ONI's rules: its zoom target, cu
 easing speed, key pan speed, camera bounds and bookmarks. The game still handles every click,
 selection, menu, key binding and tool on its next frame.
 
-FPS counters that count presented frames (Steam's overlay, RivaTuner and the like) show the
-display's refresh rate while the smooth camera is on, not the game's frame rate: the display
-thread presents a picture every refresh. `--frame-stats` logs the game's frame rate in
-`Player.log`.
+FPS counters such as Steam's overlay and RivaTuner count pictures presented to the display.
+While the camera moves, the display thread aims for one picture per refresh. With the camera
+and pointer still, it only presents new game frames. `--frame-stats` logs the game's frame
+rate in `Player.log`.
 
 Between game frames the view moves by the game's own camera rule
 (`CameraController.NormalCamUpdate` and `ConstrainToWorld`): from the pose each game frame
@@ -131,6 +131,12 @@ swap interval (the measured period, so 59.95 Hz stays 59.95), as a swap would; a
 `--max-frame-rate` still wins. Waiting in the handover for the display thread's next picture,
 as a swap does, was tried as well: the game then lost refreshes (43 to 52 fps at 60 Hz) and
 the view jolted more.
+
+On Windows the display thread polls a visible pointer once per refresh between game frames.
+When the camera is still, a new frame wakes that wait as soon as DXGI has a slot for it.
+Waiting until the next pointer poll let a second game frame replace the first before either
+was shown. During a drag, pan, zoom or glide the thread keeps its refresh deadline across
+handovers so that a new game frame cannot bring a step of the motion forward.
 
 Each picture the display thread presents takes a refresh of its own (a sync interval of 1: the
 pictures show in order), so each is drawn for the refresh after the last one's. One drawn less
