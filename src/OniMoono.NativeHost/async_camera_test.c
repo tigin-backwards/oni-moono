@@ -413,6 +413,18 @@ static void glide(void)
     NEAR(shownX, camera_at(&let, drawnFor + 11 * period).x, 1e-5);
     /* Unchanged under the picture: no glide. */
     CHECK(!camera_glide_steer(&steer, drawn, drawnFor, 0, &held));
+
+    /* A correction from the last keyboard trajectory must never reappear
+     * when the pointer releases a stationary view. Test both handover orders. */
+    for (int button = 2; button <= 4; button += 2) {
+        for (int i = 0; i < 3; i++) {
+            CameraGlide old = { 10, .1, 5, -4, .3f };
+            CHECK(!camera_glide_tracks_path(&old, i == 0 ? 0 : button, i == 2 ? 0 : button));
+            for (int k = 0; k < 12; k++)
+                CHECK(camera_same_pose(camera_glided(&old, drawn, 10 + k / 144.), drawn));
+        }
+    }
+    CHECK(camera_glide_tracks_path(&steer, 0, 0));
 }
 
 
@@ -445,6 +457,75 @@ static SteerFrame input_frame(int taken)
     f.path.easing = 6;
     f.path.aspect = 16 / 9.f;
     return f;
+}
+
+/* The pointer stops after a zoomed drag. The point under it must stay there
+ * through the button up, even while the game still sends held frames. */
+static void drag_release(void)
+{
+    const float sizes[] = { 8, 10, 14 };
+    const int rates[] = { 15, 30, 60, 120 };
+    const float aspect = 16 / 9.f;
+    for (int b = 1; b <= 2; b++) for (int taken = 0; taken <= 1; taken++)
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 4; j++) {
+        CameraInput in;
+        input_setup(&in);
+        camera_steer_pointer(&in.steer, .25, .375);
+        CHECK(camera_input_button(&in, b, 1, 10, (SteerArea){ 20, 30, 20 * aspect, 20 }));
+        float x = 20 + 5 * aspect, y = 42.5f, size = sizes[i];
+        float cx = x - .5f * size * aspect, cy = y + .25f * size;
+        SteerFrame f = input_frame(taken ? in.steer.number : 0), out;
+        f.width = 1200;
+        f.path.from = f.path.to = (CameraPose){ x, y, size };
+        f.path.frameTime = 1.f / rates[j];
+        if (taken) {
+            f.dragButton = b == 1 ? 2 : 4;
+            f.renderHeight = 720;
+            f.anchorX = x - 3; f.anchorY = y + 2;
+            cx -= 3; cy += 2 + 2 * size / f.renderHeight;
+        }
+        camera_steer_pointer(&in.steer, .75, .625);
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        NEAR(camera_law_at(&out.path, 10.4).x, cx, 1e-4);
+        NEAR(camera_law_at(&out.path, 10.4).y, cy, 1e-4);
+        CHECK(camera_input_button(&in, b, 0, 10.5, (SteerArea){ cx - size * aspect, cy - size, 2 * size * aspect, 2 * size }));
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        CHECK(!out.dragButton);
+        for (int k = 0; k <= 12; k++) {
+            CameraPose p = camera_law_at(&out.path, 10.5 + k / 144.);
+            NEAR(p.x, cx, 1e-4);
+            NEAR(p.y, cy, 1e-4);
+        }
+    }
+}
+
+/* Replay through a game-thread stall. A turn, its reversal and the up all
+ * precede the next frame. Check the world coordinate at each refresh. */
+static void zoom_while_dragging(void)
+{
+    CameraInput in;
+    input_setup(&in);
+    camera_steer_pointer(&in.steer, .5, .5);
+    SteerArea view = { 100 - 10 * 16 / 9.f, 90, 20 * 16 / 9.f, 20 };
+    CHECK(camera_input_button(&in, 1, 1, 10, view));
+    SteerFrame f = input_frame(in.steer.number), out;
+    f.dragButton = 2;
+    f.anchorX = f.anchorY = 100;
+    f.path.smoothDt = f.path.frameTime = 1 / 30.f;
+    CHECK(camera_input_scroll(&in, 1, 10.01));
+    for (int k = 1; k <= 36; k++) {
+        double t = 10.01 + k / 144.;
+        float u = .5f + (k < 14 ? k : 14) / 64.f, v = .5f - (k < 14 ? k : 14) / 96.f;
+        if (k <= 14) camera_steer_pointer(&in.steer, u, 1 - v);
+        if (k == 10) CHECK(camera_input_scroll(&in, -2, t));
+        if (k == 14) CHECK(camera_input_button(&in, 1, 0, t, view));
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        CameraPose p = camera_law_at(&out.path, t);
+        if (k == 9) CHECK(p.size < 10);
+        if (k == 36) CHECK(p.size > 10);
+        NEAR(p.x + (u - .5f) * 2 * p.size * out.path.aspect, 100, .002f);
+        NEAR(p.y + (v - .5f) * 2 * p.size, 100, .002f);
+    }
 }
 
 static float input_y(CameraInput *in, int taken, double t)
@@ -502,6 +583,21 @@ static void input(void)
     float stopped = input_y(&in, 0, 10.6), later = input_y(&in, 0, 11.5);
     CHECK(later >= stopped && later - input_y(&in, 0, 11.4) < .01f);
     CHECK(input_y(&in, 0, 10.4) > 100.5f);
+
+    /* A high-resolution wheel can turn back more often than forward yet still zoom in. */
+    input_setup(&in);
+    camera_steer_pointer(&in.steer, .5, .5);
+    camera_input_scroll(&in, 1, 10.1);
+    camera_input_scroll(&in, -.25, 10.11);
+    camera_input_scroll(&in, -.25, 10.12);
+    {
+        SteerFrame f = input_frame(0), out;
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        NEAR(out.path.to.size, 10 / 1.2f, 1e-4);
+        camera_input_scroll(&in, -.5, 10.13);
+        CHECK(camera_steer_apply(&in.steer, &f, &out));
+        NEAR(out.path.to.size, 10, 1e-4);
+    }
 
     /* A wheel turn zooms at the pointer; without one in the window, not. */
     input_setup(&in);
@@ -582,6 +678,8 @@ int main(void)
     motion();
     glide();
     input();
+    drag_release();
+    zoom_while_dragging();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

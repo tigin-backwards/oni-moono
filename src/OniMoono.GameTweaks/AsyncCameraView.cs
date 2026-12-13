@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Threading.Tasks;
 using HarmonyLib;
 using OniMoono.Tweaks;
 using UnityEngine;
@@ -179,6 +180,20 @@ namespace OniMoono.GameTweaks
         static long reads;
         static CameraController checkedCamera;
         static System.Action<string> standDown;
+
+        // Only on scene replacement. A menu or a trip to another planetoid still
+        // uses the colony's cameras and overlay textures.
+        public static void ReleaseScene()
+        {
+            checkedCamera = null;
+            lastPanWorld = null;
+            overlaySource = null;
+            renderSource = null;
+            sourceCamera = null;
+            previousPanFrame = lastWorld = uploadedWorld = -1;
+            lastCameraTime = 0;
+            previousPanKeys = lastCameraKeys = 0;
+        }
 
         /// The methods another owner's patch makes the async camera stand down (ModOverlaps):
         /// those it patches, rewrites or mirrors. Not ConstrainToWorld: a mod's patch there is
@@ -873,9 +888,29 @@ namespace OniMoono.GameTweaks
             return hover != null && hover.gameObject.activeInHierarchy ? hover.transform : null;
         }
 
+        // Once per photograph. The biome also covers unexplored space and space
+        // hidden behind tiles that the player can later remove.
+        public static int? SpaceBottom()
+        {
+            var world = ClusterManager.Instance?.activeWorld;
+            var zones = World.Instance?.zoneRenderData;
+            if (world == null || world.IsModuleInterior || zones == null) return null;
+            var origin = world.WorldOffset;
+            var size = world.WorldSize;
+            if (origin.x < 0 || origin.y < 0 || origin.x + size.x > Grid.WidthInCells ||
+                origin.y + size.y > Grid.HeightInCells) return null;
+            for (int y = origin.y; y < origin.y + size.y; y++)
+            {
+                int start = Grid.XYToCell(origin.x, y);
+                for (int x = 0; x < size.x; x++)
+                    if (zones.GetSubWorldZoneType(start + x) == ProcGen.SubWorld.ZoneType.Space) return y;
+            }
+            return null;
+        }
+
         // One off-screen uncolored colony photograph per world. The game cameras return to
         // their exact poses before the ordinary frame or any input is processed.
-        public static (byte[], int, int) CaptureOverview()
+        public static (Task<byte[]>, int, int) CaptureOverview()
         {
             var c = CameraController.Instance;
             if (!Ready(c, out var world) || worldPrepared != Time.frameCount || tilesPrepared != Time.frameCount) return default;
@@ -893,7 +928,6 @@ namespace OniMoono.GameTweaks
             float az = a.orthographicSize, bz = b.orthographicSize;
             var previous = RenderTexture.active;
             var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32);
-            Texture2D pixels = null;
             try
             {
                 var offset = world.WorldOffset;
@@ -901,10 +935,15 @@ namespace OniMoono.GameTweaks
                 b.transform.position = new Vector3(a.transform.position.x, a.transform.position.y, bp.z);
                 a.orthographicSize = b.orthographicSize = size.y * .5f;
                 c.RenderForTimelapser(ref rt);
-                RenderTexture.active = rt;
-                pixels = new Texture2D(w, h, TextureFormat.RGBA32, false);
-                pixels.ReadPixels(new Rect(0, 0, w, h), 0, 0, false);
-                return (pixels.GetRawTextureData(), w, h);
+                // Queue the copy while the target still belongs to this pass. The callback's
+                // data expires next frame. Only the owned bytes may leave the game thread.
+                var pixels = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+                UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, TextureFormat.RGBA32, request =>
+                {
+                    try { pixels.SetResult(request.hasError ? null : request.GetData<byte>().ToArray()); }
+                    catch (Exception e) { pixels.SetException(e); }
+                });
+                return (pixels.Task, w, h);
             }
             finally
             {
@@ -913,7 +952,6 @@ namespace OniMoono.GameTweaks
                 a.orthographicSize = az;
                 b.orthographicSize = bz;
                 RenderTexture.active = previous;
-                if (pixels != null) UnityEngine.Object.Destroy(pixels);
                 UnityEngine.Object.Destroy(rt);
             }
         }
@@ -1210,7 +1248,8 @@ namespace OniMoono.GameTweaks
             var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, zoomOverride != 0 ? zoomOverride : c.zoomSpeed) : default;
             var limits = Limits(c, cam, world);
             UpdateBindings(c);
-            return (Game.Instance.GetInstanceID(), world.id, Overlay(), offset.x, offset.y, size.x, size.y,
+            // A new rocket interior can reuse a world slot and bounds in the same session.
+            return (Game.Instance.GetInstanceID(), world.GetInstanceID(), Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
                 c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
                 panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, lastCameraKeys = CameraKeys(c, normalPan));

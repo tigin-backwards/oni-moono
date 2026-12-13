@@ -43,11 +43,11 @@ namespace OniMoono.Desktop
             public double Time;
             public int DriveX, DriveY;  // the held pans after it (keys)
             public bool Pans;           // it changed them
-            public int Zoom;            // +1 a turn up (ZoomIn), -1 down, 0 none
+            public float Zoom;          // signed wheel delta in notches, +/-1 for a zoom key
             public float U, V;          // the pointer, 0..1 from the left and the bottom (NaN: unknown)
             public int Button;          // GLFW's pointer button of a Grab
             public int Grab;            // a pan button (CameraController: MouseRight, MouseMiddle): +1 down, -1 up
-            public float X, Y;          // its grip (down) or the view's center it leaves (up), world units
+            public float X, Y, ViewHeight; // world point gripped on down, before the render-row adjustment
         }
 
         readonly object gate = new();
@@ -59,9 +59,8 @@ namespace OniMoono.Desktop
         ushort number;
         readonly List<Event> events = new();
         float pointerU = float.NaN, pointerV = float.NaN;
-        // The pan button held (GLFW's: 1 right, 2 middle; 0 none), its grip and the view's size then.
+        // The pan button held (GLFW's: 1 right, 2 middle; 0 none).
         int grabButton;
-        float gripX, gripY, gripWidth, gripHeight;
 
         /// Changes since the last Steer (SandboxPresentServer steers again after a handover).
         public int Version { get; private set; }
@@ -172,10 +171,10 @@ namespace OniMoono.Desktop
             lock (gate)
             {
                 numbered = ++number;
-                if (dy == 0 || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
+                if (dy == 0 || !float.IsFinite((float)dy) || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
                 int zoom = dy > 0 ? 1 : -1;
                 if ((Actions(zoom > 0 ? ScrollUp : ScrollDown, Modifiers()) & (1 << (zoom > 0 ? ZoomIn : ZoomOut))) == 0) return false;
-                events.Add(new Event { Number = numbered, Time = time, Zoom = zoom, U = pointerU, V = pointerV, DriveX = right - left, DriveY = up - downKey });
+                events.Add(new Event { Number = numbered, Time = time, Zoom = (float)dy, U = pointerU, V = pointerV, DriveX = right - left, DriveY = up - downKey });
                 Version++;
                 return true;
             }
@@ -198,16 +197,14 @@ namespace OniMoono.Desktop
                 {
                     if (grabButton != 0 || !view.Valid || !(pointerU is >= 0 and <= 1 && pointerV is >= 0 and <= 1)) return false;
                     grabButton = button;
-                    (gripX, gripY, gripWidth, gripHeight) = (view.Left + pointerU * view.Width, view.Bottom + pointerV * view.Height, view.Width, view.Height);
-                    (e.Grab, e.Button, e.X, e.Y) = (1, button, gripX, gripY);
+                    (e.Grab, e.Button) = (1, button);
+                    (e.X, e.Y, e.ViewHeight) = (view.Left + pointerU * view.Width, view.Bottom + pointerV * view.Height, view.Height);
                 }
                 else
                 {
                     if (grabButton != button) return false;
                     grabButton = 0;
-                    // AsyncCamera.GripButton's release: the grip under the pointer where it went up.
-                    float u = float.IsFinite(pointerU) ? pointerU : .5f, v = float.IsFinite(pointerV) ? pointerV : .5f;
-                    (e.Grab, e.Button, e.X, e.Y) = (-1, button, gripX - (u - .5f) * gripWidth, gripY - (v - .5f) * gripHeight);
+                    (e.Grab, e.Button) = (-1, button);
                 }
                 (e.DriveX, e.DriveY) = (right - left, up - downKey);
                 events.Add(e);
@@ -276,9 +273,13 @@ namespace OniMoono.Desktop
                 // A frame that took a pan button down follows the pointer (the display thread's
                 // drag) until the button's up; only that up steers it.
                 bool held = f.DragButton != 0, gripped = held;
+                // A frame that took the down also carries any correction at the world bounds.
+                float gripX = f.AnchorX, gripY = f.AnchorY;
+                float row = f.RenderHeight > 0 ? 1f / f.RenderHeight : 0;
                 // The game camera's aspect: the picture can be stretched to another (NativeAsyncCamera.Frame.RenderHeight).
                 float target = p.To.Size, aspect = p.Aspect > 0 ? p.Aspect : (float)f.Width / f.Height;
-                int notch = 0, turns = 0;
+                int notch = 0;
+                float turns = 0;
                 foreach (var e in events)
                 {
                     if (keys && e.Grab > 0 && !gripped)
@@ -287,16 +288,17 @@ namespace OniMoono.Desktop
                         p = Rebase(p, e.Time, f.Height, q => q with { DriveX = 0, DriveY = 0, DriveFrames = 0, PanX = 0, PanY = 0, Flight = 0 });
                         gripped = changed = true;
                         // The display thread's drag button: Windows' VK_RBUTTON or VK_MBUTTON, as the game's grip.
-                        grab = new(e.Button == 1 ? 2 : 4, e.X, e.Y, false);
+                        (gripX, gripY) = (e.X, e.Y - row * e.ViewHeight);
+                        grab = new(e.Button == 1 ? 2 : 4, gripX, gripY, false);
                         continue;
                     }
                     if (e.Grab < 0 && gripped)
                     {
                         // From the view's center where the button went up, with the pans held then.
-                        float cx = e.X, cy = e.Y, dx = keys ? e.DriveX : 0, dy = keys ? e.DriveY : 0;
-                        p = Rebase(p, e.Time, f.Height, q => q with
+                        float dx = keys ? e.DriveX : 0, dy = keys ? e.DriveY : 0;
+                        float x = gripX, y = gripY, u = e.U, v = e.V - row, ratio = aspect;
+                        p = Rebase(p, e.Time, f.Height, q => q.AtGrip(x, y, u, v, ratio) with
                         {
-                            From = new(cx, cy, q.From.Size),
                             PanX = 0,
                             PanY = 0,
                             Flight = 0,
@@ -309,8 +311,7 @@ namespace OniMoono.Desktop
                         grab = new(0, 0, 0, held);
                         continue;
                     }
-                    if (gripped) continue;
-                    if (keys && e.Pans)
+                    if (!gripped && keys && e.Pans)
                     {
                         float dx = e.DriveX, dy = e.DriveY;
                         p = Rebase(p, e.Time, f.Height, q => q with { DriveX = dx, DriveY = dy, DriveFrames = dx == 0 && dy == 0 ? 0 : float.PositiveInfinity });
@@ -335,8 +336,16 @@ namespace OniMoono.Desktop
                 {
                     // The grip under the pointer, as the display thread's own drag holds it; for a
                     // window without the pointer button's state (posted input), the trajectory too.
-                    float cx = gripX - (pointerU - .5f) * gripWidth, cy = gripY - (pointerV - .5f) * gripHeight;
-                    p = Rebase(p, p.Start, f.Height, q => q with { From = new(cx, cy, q.From.Size), PanX = 0, PanY = 0, DriveX = 0, DriveY = 0, DriveFrames = 0, Flight = 0 });
+                    p = p.AtGrip(gripX, gripY, pointerU, pointerV - row, aspect) with
+                    {
+                        PanX = 0,
+                        PanY = 0,
+                        DriveX = 0,
+                        DriveY = 0,
+                        DriveFrames = 0,
+                        Flight = 0,
+                    };
+                    p = p with { Duration = p.Settle(CameraTrajectory.Epsilon(p.From.Size, f.Height)) };
                     changed = true;
                 }
                 return p;

@@ -175,6 +175,16 @@ static inline float camera_law_epsilon(float size, int height) { return 2 * size
  * the view is the trajectory's pose plus the difference left, falling from all of it to none. */
 typedef struct { double start, duration; float dx, dy, dsize; } CameraGlide;
 
+/* During a drag the live pointer replaces the trajectory's center. Easing
+ * between two such trajectories can reveal a hidden offset on the first
+ * refresh after the up. The grip supplies its own continuous handover. */
+static inline int camera_glide_tracks_path(CameraGlide *g, int previousButton, int nextButton)
+{
+    if (!previousButton && !nextButton) return 1;
+    g->duration = 0;
+    return 0;
+}
+
 /* Glides shorter than this many screen pixels cut. */
 #define CAMERA_GLIDE_MIN_PIXELS 2.0
 #define CAMERA_GLIDE_SHORTEST (1 / 120.0)

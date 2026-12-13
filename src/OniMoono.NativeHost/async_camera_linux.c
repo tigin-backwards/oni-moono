@@ -348,7 +348,9 @@ static int stage_upload(Camera *c, Upload *u, const uint8_t *pixels, uint32_t wi
     u->pending = 0;
     VkDeviceSize size = (VkDeviceSize)width * height * 4;
     VkBufferCreateInfo info = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, NULL, 0, size, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, VK_SHARING_MODE_EXCLUSIVE, 0, NULL };
-    if (!OK(c->vk.vkCreateBuffer(c->device, &info, NULL, &u->staging))) return 0;
+    VkBuffer staging;
+    if (!OK(c->vk.vkCreateBuffer(c->device, &info, NULL, &staging))) return 0;
+    u->staging = staging;
     VkMemoryRequirements req;
     c->vk.vkGetBufferMemoryRequirements(c->device, u->staging, &req);
     int type = memory_type(c, req.memoryTypeBits, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
@@ -375,6 +377,11 @@ static int record_upload(Camera *c, VkCommandBuffer cb, Upload *u, Image *into)
 {
     if (!u->pending) return 1;
     u->pending = 0;
+    /* Draws in flight may sample the picture replaced. A pending upload without
+     * a buffer clears it, so the frame falls back to its own captured map. */
+    if (into->image) c->vk.vkQueueWaitIdle(c->queue);
+    destroy_image(c, into);
+    if (!u->staging) return 1;
     Image made = { 0 };
     if (!make_image(c, cb, &made, u->image.width, u->image.height, 0)) {
         free_buffer(c, &u->staging, &u->stagingMemory);
@@ -391,9 +398,6 @@ static int record_upload(Camera *c, VkCommandBuffer cb, Upload *u, Image *into)
             break;
         }
     free_buffer(c, &u->staging, &u->stagingMemory);
-    /* Draws in flight may sample the picture replaced. */
-    if (into->image) c->vk.vkQueueWaitIdle(c->queue);
-    destroy_image(c, into);
     *into = made;
     return 1;
 }
@@ -728,6 +732,7 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
         c->drawnFor = 0;
         return;
     }
+    if (!camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton)) return;
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;
     CameraPose was = camera_glided(&c->glide, camera_at(&c->frame.path, now), now), is = camera_at(&next->path, now);
     double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next->height);
@@ -761,6 +766,7 @@ static int publish(Camera *c, const CameraFrame *next)
         c->textureW = w;
         c->textureH = h;
     }
+    int replaceTerrain = !next->overlay && c->pendingTerrain.pending;
     int contentChanged = next->generation != c->frame.generation || next->overlay != c->frame.overlay ||
         (c->cachedSky && next->hasSky && next->hasSky != c->cachedSky);
     double now = seconds();
@@ -779,7 +785,8 @@ static int publish(Camera *c, const CameraFrame *next)
         /* The outgoing foreground is the last rendered state of the area we are leaving. */
         if (c->frame.historyReady && history_image(c, &c->frame)) {
             if (!remember_detail(c, cb, &c->frame)) return 0;
-            if (atlas(c, &c->frame)->view) {
+            /* Do not record commands using an image this handover is about to retire. */
+            if (!replaceTerrain && atlas(c, &c->frame)->view) {
                 if (!refresh_background(c, r, &c->frame, history_image(c, &c->frame))) return 0;
                 c->lastAtlasUpdate = now;
             }
@@ -809,7 +816,6 @@ static int publish(Camera *c, const CameraFrame *next)
     }
     int cleanSample = next->historyReady && next->cleanHeight > 0 && history_image(c, next);
     if (cleanSample && !remember_detail(c, cb, next)) return 0;
-    int replaceTerrain = !next->overlay && c->pendingTerrain.pending;
     if (replaceTerrain && !record_upload(c, cb, &c->pendingTerrain, &c->terrainAtlas)) c->pendingTerrain.pending = 0;
     if (next->overlay || !c->terrainAtlas.view) select_captured_map(c, cb, next);
     if (next->historyReady && atlas(c, next)->view && (cleanSample || now - c->lastAtlasUpdate >= 2.0) && history_image(c, next)) {
@@ -982,8 +988,6 @@ static int draw(Camera *c)
      * next frame eases out what they added. */
     if (!foreground && !c->frame.keysWithoutFocus) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
     CameraPose next = camera_glided(&c->glide, camera_at(&c->frame.path, tick + period), tick + period);
-    c->drawn = next;
-    c->drawnFor = tick + period;
     float aspect = camera_frame_aspect(&c->frame);
     int drag = pointer.known && foreground && c->frame.dragButton && (pointer.mask & x11_button(c->frame.dragButton));
     int cursor = pointer.known && foreground && (drag || c->frame.hasPointer) && pointer.width && pointer.height;
@@ -1003,6 +1007,8 @@ static int draw(Camera *c)
         if (pointer.known && foreground && !(pointer.mask & x11_button(c->heldButton))) next = c->current;
         else c->heldButton = 0;
     }
+    c->drawn = next;
+    c->drawnFor = tick + period;
     c->active = now < c->frame.path.start + c->frame.path.duration || (foreground && c->frame.hasPointer && pointer.known) || drag;
     if (!c->dirty && dx == c->pointerDeltaX && dy == c->pointerDeltaY && camera_same_pose(next, c->current)) {
         pthread_mutex_unlock(&c->lock);
@@ -1466,13 +1472,14 @@ EXPORT int moono_camera_steer(Camera *c, unsigned handovers, const CameraFrame *
         c->frame.path = steered->path;
         c->frame.keysWithoutFocus = steered->keysWithoutFocus;
         /* A pan button the frame did not take: its grip, and a release's end of the hold. */
+        int glide = camera_glide_tracks_path(&c->glide, c->frame.dragButton, steered->dragButton);
         c->frame.dragButton = steered->dragButton;
         c->frame.anchorX = steered->anchorX;
         c->frame.anchorY = steered->anchorY;
         if (c->frame.releaseSequence != steered->releaseSequence) c->heldButton = 0;
         c->frame.releaseSequence = steered->releaseSequence;
         /* The picture drawn last can be past where the steered trajectory has the view then: ease from it. */
-        if (c->drawnFor > 0) {
+        if (glide && c->drawnFor > 0) {
             CameraPose is = camera_at(&c->frame.path, c->drawnFor);
             double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
                 fabs(c->drawn.size - is.size) * c->frame.height / (2 * fmax(is.size, 1e-6));
@@ -1500,7 +1507,15 @@ EXPORT int moono_camera_warning(Camera *c, const uint8_t *pixels, uint32_t width
 EXPORT int moono_camera_background(Camera *c, const uint8_t *pixels, uint32_t width, uint32_t height)
 {
     pthread_mutex_lock(&c->lock);
-    int ok = pixels && width && height && stage_upload(c, &c->pendingTerrain, pixels, width, height);
+    Upload *u = &c->pendingTerrain;
+    int ok = pixels && width && height && stage_upload(c, u, pixels, width, height);
+    if (!ok) {
+        /* No photograph yet, or an upload failed. Supersede even an unconsumed
+         * upload, but keep the outgoing frame's picture until publish. */
+        free_buffer(c, &u->staging, &u->stagingMemory);
+        u->pending = 1;
+        ok = !pixels && !width && !height;
+    }
     pthread_mutex_unlock(&c->lock);
     return ok;
 }
@@ -1654,7 +1669,7 @@ static unsigned xi_request(uint8_t opcode, int hasReply, void *body, size_t size
 
 static CameraFrame input_steered(const CameraFrame *f, int *changed)
 {
-    SteerFrame in = { .path = f->path, .width = f->width, .height = f->height, .dragButton = f->dragButton,
+    SteerFrame in = { .path = f->path, .width = f->width, .height = f->height, .renderHeight = f->renderHeight, .dragButton = f->dragButton,
         .releaseSequence = f->releaseSequence, .anchorX = f->anchorX, .anchorY = f->anchorY,
         .keysWithoutFocus = f->keysWithoutFocus, .cameraKeys = f->cameraKeys, .inputSequence = f->inputSequence }, out;
     *changed = camera_steer_apply(&input.state.steer, &in, &out) != 0;

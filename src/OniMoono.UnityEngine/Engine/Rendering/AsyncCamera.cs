@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace OniMoono.Engine.Rendering
@@ -37,7 +38,8 @@ namespace OniMoono.Engine.Rendering
         // An overlay also colors the map-edge hatching. Keep its final color in the world image.
         public static bool SeparateBorder => (!OverlayActive || CapturingSky) && WarningPattern.Pixels != null && (SeparateWorld || CapturingSky ||
             WhiteBackdrop || GuardDarkBackdrop || CapturingAtlas);
-        public static Func<(byte[] Pixels, int Width, int Height)> CaptureOverview;
+        public static Func<(Task<byte[]> Pixels, int Width, int Height)> CaptureOverview;
+        public static Func<int?> SpaceBottom;
         public sealed class Overview
         {
             public byte[] Pixels { get; }
@@ -85,12 +87,11 @@ namespace OniMoono.Engine.Rendering
             lock (gate) notedGripped = scene.Panning && grip.Button != 0;
         }
 
-        // In the sandbox, the pan buttons' downs (+1, the grip) and ups (-1, the view's center
-        // they leave) as CameraSteer.Button steers them, by the launcher's times. Game thread.
-        internal readonly record struct GrabTime(double Time, int Grab, float X, float Y);
+        // Keep the world point and the pointer separately. The zoom can change before the up.
+        internal readonly record struct GrabTime(double Time, int Grab, float X, float Y, float U = .5f, float V = .5f);
         static readonly List<GrabTime> grabTimes = new();
         static int grabButton;
-        static float gripX, gripY, gripWidth, gripHeight;
+        static float gripX, gripY;
         static bool notedGripped;
 
         /// A pointer button from the sandbox's launcher at its `time` (GLFW's button: 1 right, 2
@@ -105,7 +106,7 @@ namespace OniMoono.Engine.Rendering
                 var view = PointerSnapshot().View;
                 if (grabButton != 0 || !view.Valid || !(u is >= 0 and <= 1 && v is >= 0 and <= 1)) return;
                 grabButton = button;
-                (gripX, gripY, gripWidth, gripHeight) = (view.Left + u * view.Width, view.Bottom + v * view.Height, view.Width, view.Height);
+                (gripX, gripY) = (view.Left + u * view.Width, view.Bottom + v * view.Height);
                 NoteGrab(new(time, 1, gripX, gripY));
             }
             else if (grabButton == button)
@@ -113,7 +114,7 @@ namespace OniMoono.Engine.Rendering
                 grabButton = 0;
                 if (!float.IsFinite(u)) u = .5f;
                 if (!float.IsFinite(v)) v = .5f;
-                NoteGrab(new(time, -1, gripX - (u - .5f) * gripWidth, gripY - (v - .5f) * gripHeight));
+                NoteGrab(new(time, -1, gripX, gripY, u, v));
             }
         }
 
@@ -215,10 +216,9 @@ namespace OniMoono.Engine.Rendering
                     }
                     else if (g.Grab < 0 && gripped)
                     {
-                        float cx = g.X, cy = g.Y, fx = dx, fy = dy;
-                        path = path.Rebase(at, height, q => q with
+                        float fx = dx, fy = dy;
+                        path = path.Rebase(at, height, q => q.AtGrip(g.X, g.Y, g.U, g.V, q.Aspect) with
                         {
-                            From = new(cx, cy, q.From.Size),
                             PanX = 0,
                             PanY = 0,
                             Flight = 0,
@@ -540,7 +540,7 @@ namespace OniMoono.Engine.Rendering
 
         // Two renders with identical foreground and different backdrops give the fraction
         // of background transmitted by each pixel, including glass, gas and the map edge.
-        internal static Overview BuildOverview(byte[] dark, byte[] light, int w, int h, Area bounds)
+        internal static Overview BuildOverview(byte[] dark, byte[] light, int w, int h, Area bounds, int? spaceBottom = null)
         {
             var votes = new System.Collections.Generic.Dictionary<long, int>();
             long reference = 0;
@@ -567,35 +567,74 @@ namespace OniMoono.Engine.Rendering
                 float t = Math.Min((r * dr + g * dg + b * db) * inverse,
                     Math.Min((r + 2) * invR, Math.Min((g + 2) * invG, (b + 2) * invB)));
                 if (t <= .012f) { dark[i + 3] = 255; continue; }
-                if (first == h) first = i / (4 * w);
+                // A moving effect can differ slightly between passes far underground.
+                // Use the space biome or an earlier fully exposed pixel for culling.
+                // Without biome data keep the first hint of sky, as before.
+                if (first == h && (!spaceBottom.HasValue || t >= .988f)) first = i / (4 * w);
                 if (t >= .988f) { dark[i] = dark[i + 1] = dark[i + 2] = dark[i + 3] = 0; continue; }
                 dark[i] = (byte)Math.Clamp(MathF.Round(dark[i] - br * t), 0, 255);
                 dark[i + 1] = (byte)Math.Clamp(MathF.Round(dark[i + 1] - bg * t), 0, 255);
                 dark[i + 2] = (byte)Math.Clamp(MathF.Round(dark[i + 2] - bb * t), 0, 255);
                 dark[i + 3] = (byte)MathF.Round(255 * (1 - t));
             }
-            return new(dark, w, h, bounds.Bottom + first * bounds.Height / h - 4);
+            float sky = bounds.Bottom + first * bounds.Height / h;
+            return new(dark, w, h, Math.Min(sky, spaceBottom ?? sky) - 4);
         }
         static volatile Overview Background;
+        static Task<Overview> building;
+
+        // Both views are drawn in the same frame. Once their readbacks complete, all
+        // the work here is on owned byte arrays. No Unity calls or writes to scene state.
+        static async Task<Overview> ComposeOverview(Task<byte[]> dark, Task<byte[]> light, int w, int h, Area bounds, int? spaceBottom)
+        {
+            var pixels = await dark.ConfigureAwait(false);
+            var white = await light.ConfigureAwait(false);
+            return pixels != null && pixels.Length == (long)w * h * 4 && white?.Length == pixels.Length
+                ? BuildOverview(pixels, white, w, h, bounds, spaceBottom) : null;
+        }
         public static WeakReference<Overview> ActiveBackgroundReference => Background?.UploadReference;
         // The photograph covers the world's bounds at its own aspect ratio.
         static (int Session, int World, Area Bounds) BackgroundKey(Scene s) => (s.Session, s.World, s.Bounds);
         static (int Session, int World, Area Bounds)? backgroundKey, pendingBackground;
+        static ((int Session, int World, Area Bounds) Key, WeakReference<Overview> Image)? previousBackground;
         static int captureAttempts;
-        public static bool NeedsBackground => Open && NativeView != null && !OverlayActive &&
+        public static bool NeedsBackground => Open && NativeView != null && !OverlayActive && building == null &&
             backgroundKey != BackgroundKey(scene);
+
+        // One step back without retaining another 16 MP photograph. If a collection
+        // reclaimed it, taking the ordinary pair of views is always safe.
+        static void SelectBackground(Scene next)
+        {
+            var key = BackgroundKey(next);
+            if (backgroundKey == key) return;
+            Overview restored = null;
+            if (previousBackground is { } previous && previous.Key == key)
+                previous.Image.TryGetTarget(out restored);
+            previousBackground = Background is { } old && backgroundKey is { } from &&
+                from.Session == key.Session && from.World != key.World ? (from, old.UploadReference) : null;
+            Background = restored;
+            backgroundKey = restored != null ? key : null;
+            pendingBackground = null;
+        }
 
         // A temporary loss of the world view (cluster map, timelapse) is not a scene unload.
         internal static void ReleaseBackground()
         {
             ReleaseLayers();
             Background = null;
+            building = null;
+            previousBackground = null;
             backgroundKey = pendingBackground = null;
             captureAttempts = 0;
         }
 
         public static void PrepareBackground()
         {
+            if (building != null)
+            {
+                if (!building.IsCompleted) return;
+                FinishOverview();
+            }
             if (!NeedsBackground || CaptureOverview == null) return;
             var key = BackgroundKey(scene);
             if (pendingBackground != key) { pendingBackground = key; captureAttempts = 0; }
@@ -606,13 +645,16 @@ namespace OniMoono.Engine.Rendering
                 if (WarningPattern.Pixels == null && BorderTexture != null) WarningPattern = BorderTexture();
                 CapturingAtlas = true;
                 var (pixels, w, h) = CaptureOverview();
-                if (pixels != null && pixels.Length == (long)w * h * 4)
+                if (pixels != null)
                 {
                     WhiteBackdrop = true;
                     var (white, sw, sh) = CaptureOverview();
-                    if (sw == w && sh == h && white?.Length == pixels.Length)
-                        Background = BuildOverview(pixels, white, w, h, scene.Bounds);
                     backgroundKey = key;
+                    if (sw == w && sh == h && white != null)
+                    {
+                        building = ComposeOverview(pixels, white, w, h, scene.Bounds, SpaceBottom?.Invoke());
+                        if (building.IsCompleted) FinishOverview();
+                    }
                 }
                 else if (captureAttempts >= 3)
                 {
@@ -624,6 +666,17 @@ namespace OniMoono.Engine.Rendering
             }
             catch (Exception e) { backgroundKey = key; EngineLog.Engine($"smooth camera: overview capture unavailable: {e.Message}"); }
             finally { CapturingAtlas = WhiteBackdrop = false; }
+        }
+
+        static void FinishOverview()
+        {
+            var ready = building;
+            building = null;
+            if (!ready.IsCompletedSuccessfully)
+                EngineLog.Engine($"smooth camera: overview unavailable: {ready.Exception?.GetBaseException().Message}");
+            // A new world can arrive while the device is still reading the previous one.
+            else if (pendingBackground != null && pendingBackground == backgroundKey)
+                Background = ready.Result;
         }
 
         public static Overview CurrentBackground(Scene s) =>
@@ -669,6 +722,7 @@ namespace OniMoono.Engine.Rendering
                 // The old complete picture remains presentable until the new one arrives.
                 if (changedView)
                 {
+                    if (next.Bounds.Valid) SelectBackground(next);
                     generation++;
                     grip = frameGrip = default;
                     releasePending = false;
@@ -754,6 +808,7 @@ namespace OniMoono.Engine.Rendering
                 if (grip.Button != 0)
                 {
                     grip = grip with { X = grip.X + dx, Y = grip.Y + dy };
+                    if (grabButton != 0) (gripX, gripY) = (grip.X, grip.Y);
                     if (frameGrip.Button == grip.Button) frameGrip = frameGrip with { X = frameGrip.X + dx, Y = frameGrip.Y + dy };
                 }
         }
@@ -890,6 +945,16 @@ namespace OniMoono.Engine.Rendering
                 return new(x, y, view.Size);
             }
             return view;
+        }
+
+        // camera_steer_grip: project at this instant's zoom and keep the same
+        // point under the pointer through any remaining zoom after the up.
+        public CameraTrajectory AtGrip(float x, float y, float u, float v, float aspect)
+        {
+            float ax = float.IsFinite(u) ? (u - .5f) * 2 * aspect : 0;
+            float ay = float.IsFinite(v) ? (v - .5f) * 2 : 0;
+            var pose = Constrain(new(x - ax * From.Size, y - ay * From.Size, From.Size));
+            return this with { From = pose, AnchorX = ax, AnchorY = ay };
         }
 
         // One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held.

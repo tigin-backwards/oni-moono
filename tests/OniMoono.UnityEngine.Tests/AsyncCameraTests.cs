@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -37,6 +38,27 @@ namespace OniMoono.Tests
             byte[] light = [220, 230, 240, 255, 91, 62, 33, 255, 160, 175, 190, 255];
             var atlas = AsyncCamera.BuildOverview(dark, light, 3, 1, new(0, 0, 3, 1));
             Assert.Equal(new byte[] { 0, 0, 0, 0, 91, 62, 33, 255, 50, 60, 70, 128 }, atlas.Pixels);
+        }
+
+        [Fact]
+        public void UndergroundDifferencesDoNotMoveTheSpaceBiomeOrChangeCoverage()
+        {
+            // A weak change near the bottom, then uncovered sky in the top row.
+            byte[] light = new byte[40];
+            light[4] = light[5] = light[6] = 4;
+            light[36] = light[37] = light[38] = 255;
+            var bounds = new Area(10, 100, 10, 100);
+            var fallback = AsyncCamera.BuildOverview(new byte[40], light, 1, 10, bounds);
+            var known = AsyncCamera.BuildOverview(new byte[40], light, 1, 10, bounds, 180);
+            Assert.Equal(106f, fallback.SkyBottom);
+            Assert.Equal(176f, known.SkyBottom);
+            Assert.Equal(fallback.Pixels, known.Pixels);
+
+            // An unexpected opening below the biome must still draw the sky.
+            light[16] = light[17] = light[18] = 255;
+            Assert.Equal(136f, AsyncCamera.BuildOverview(new byte[40], light, 1, 10, bounds, 180).SkyBottom);
+            // Even a completely roofed biome may reopen after the photograph.
+            Assert.Equal(176f, AsyncCamera.BuildOverview(new byte[40], new byte[40], 1, 10, bounds, 180).SkyBottom);
         }
 
         [Fact]
@@ -264,6 +286,71 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void OverviewWaitsForBothViewsAndNeverReplacesAnotherWorld()
+        {
+            var a = new AsyncCamera.Scene(42, 1, 0, new(0, 0, 10, 10), new(5, 5, 1), 1);
+            var b = a with { World = 2 };
+            var supported = AsyncCamera.Supported;
+            var native = AsyncCamera.NativeView;
+            var capture = AsyncCamera.CaptureOverview;
+            try
+            {
+                AsyncCamera.Supported = true;
+                AsyncCamera.NativeView = () => default;
+                var dark = new TaskCompletionSource<byte[]>();
+                var light = new TaskCompletionSource<byte[]>();
+                int calls = 0;
+                AsyncCamera.CaptureOverview = () => (++calls % 2 == 1 ? dark.Task : light.Task, 1, 1);
+                AsyncCamera.Observe(a);
+                AsyncCamera.PrepareBackground();
+                light.SetResult(new byte[] { 255, 255, 255, 255 });
+                AsyncCamera.PrepareBackground();
+                Assert.False(AsyncCamera.NeedsBackground);
+                Assert.Null(AsyncCamera.CurrentBackground(a));
+                Assert.Equal(2, calls);
+                dark.SetResult(new byte[4]);
+                Assert.True(System.Threading.SpinWait.SpinUntil(() =>
+                {
+                    AsyncCamera.PrepareBackground();
+                    return AsyncCamera.CurrentBackground(a) != null;
+                }, 5000));
+                var original = AsyncCamera.CurrentBackground(a);
+
+                // Return before the second world's GPU copy completes. Even when the
+                // bounds match, its bytes may never replace the restored photograph.
+                light = new TaskCompletionSource<byte[]>();
+                AsyncCamera.Observe(b);
+                AsyncCamera.PrepareBackground();
+                Assert.Null(AsyncCamera.CurrentBackground(b));
+                AsyncCamera.Observe(a);
+                Assert.Same(original, AsyncCamera.CurrentBackground(a));
+                light.SetResult(new byte[4]);
+                AsyncCamera.Observe(b);
+                Assert.True(System.Threading.SpinWait.SpinUntil(() =>
+                {
+                    AsyncCamera.PrepareBackground();
+                    return AsyncCamera.CurrentBackground(b) != null;
+                }, 5000));
+                Assert.Equal(6, calls);
+                Assert.NotSame(original, AsyncCamera.CurrentBackground(b));
+                AsyncCamera.Observe(a);
+                Assert.Same(original, AsyncCamera.CurrentBackground(a));
+                Assert.False(AsyncCamera.NeedsBackground);
+                AsyncCamera.Observe(b with { Session = 43 });
+                Assert.True(AsyncCamera.NeedsBackground);
+                Assert.Null(AsyncCamera.CurrentBackground(b with { Session = 43 }));
+            }
+            finally
+            {
+                AsyncCamera.ReleaseBackground();
+                AsyncCamera.CaptureOverview = capture;
+                AsyncCamera.NativeView = native;
+                AsyncCamera.Observe(default);
+                AsyncCamera.Supported = supported;
+            }
+        }
+
+        [Fact]
         public void WorldPhotographSurvivesOverlayAndViewportChanges()
         {
             var scene = new AsyncCamera.Scene(91, 4, 0, new(0, 0, 100, 100), new(50, 75, 4), 1);
@@ -276,7 +363,7 @@ namespace OniMoono.Tests
                 AsyncCamera.NativeView = () => default;
                 int renders = 0;
                 AsyncCamera.CaptureOverview = () =>
-                    (++renders % 2 == 0 ? new byte[] { 255, 255, 255, 255 } : new byte[4], 1, 1);
+                    (Task.FromResult(++renders % 2 == 0 ? new byte[] { 255, 255, 255, 255 } : new byte[4]), 1, 1);
                 AsyncCamera.Observe(scene);
                 AsyncCamera.PrepareBackground();
                 var terrain = AsyncCamera.CurrentBackground(scene);
@@ -324,7 +411,7 @@ namespace OniMoono.Tests
             {
                 AsyncCamera.Supported = true;
                 AsyncCamera.NativeView = () => default;
-                AsyncCamera.CaptureOverview = () => (new byte[4], 1, 1);
+                AsyncCamera.CaptureOverview = () => (Task.FromResult(new byte[4]), 1, 1);
                 AsyncCamera.Observe(scene);
                 AsyncCamera.PrepareBackground();
                 var first = AsyncCamera.CurrentBackground(scene);

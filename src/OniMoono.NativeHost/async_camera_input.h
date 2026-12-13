@@ -28,10 +28,10 @@ typedef struct {
     double time;
     int driveX, driveY;  /* the held pans after it (keys) */
     int pans;            /* it changed them */
-    int zoom;            /* +1 a turn up (ZoomIn), -1 down */
+    float zoom;          /* signed wheel delta in notches, +/-1 for a zoom key */
     float u, v;          /* the pointer, 0..1 from the left and the bottom (NAN: unknown) */
     int button, grab;    /* a pan button (GLFW's 1 right, 2 middle): +1 down, -1 up */
-    float x, y;          /* its grip (down) or the view's center it leaves (up) */
+    float x, y, viewHeight; /* world point gripped on down, before the render-row adjustment */
 } SteerEvent;
 
 typedef struct {
@@ -46,14 +46,13 @@ typedef struct {
     int eventCount;
     float pointerU, pointerV;
     int grabButton;
-    float gripX, gripY, gripWidth, gripHeight;
     int version;
 } CameraSteer;
 
 /* What the steer reads of a frame and changes in it. */
 typedef struct {
     CameraTrajectory path;
-    int width, height, dragButton, releaseSequence;
+    int width, height, dragButton, releaseSequence, renderHeight;
     float anchorX, anchorY;
     unsigned char keysWithoutFocus, cameraKeys;
     unsigned short inputSequence;
@@ -216,7 +215,7 @@ static inline int camera_steer_scroll(CameraSteer *s, double dy, double time, un
     if (!(steer_actions(s, zoom > 0 ? STEER_SCROLL_UP : STEER_SCROLL_DOWN, steer_modifiers(s)) & (1 << (zoom > 0 ? STEER_ZOOM_IN : STEER_ZOOM_OUT)))) return 0;
     SteerEvent e;
     memset(&e, 0, sizeof e);
-    e.number = *numbered; e.time = time; e.zoom = zoom; e.u = s->pointerU; e.v = s->pointerV;
+    e.number = *numbered; e.time = time; e.zoom = (float)dy; e.u = s->pointerU; e.v = s->pointerV;
     e.driveX = s->right - s->left; e.driveY = s->up - s->downKey;
     steer_add(s, &e);
     s->version++;
@@ -237,18 +236,14 @@ static inline int camera_steer_button(CameraSteer *s, int button, int action, do
         if (s->grabButton != 0 || !(view.width > 0 && view.height > 0) ||
             !(s->pointerU >= 0 && s->pointerU <= 1 && s->pointerV >= 0 && s->pointerV <= 1)) return 0;
         s->grabButton = button;
-        s->gripX = view.left + s->pointerU * view.width;
-        s->gripY = view.bottom + s->pointerV * view.height;
-        s->gripWidth = view.width;
-        s->gripHeight = view.height;
-        e.grab = 1; e.button = button; e.x = s->gripX; e.y = s->gripY;
+        e.x = view.left + s->pointerU * view.width;
+        e.y = view.bottom + s->pointerV * view.height;
+        e.viewHeight = view.height;
+        e.grab = 1; e.button = button;
     } else {
         if (s->grabButton != button) return 0;
         s->grabButton = 0;
-        float u = isfinite(s->pointerU) ? s->pointerU : .5f, v = isfinite(s->pointerV) ? s->pointerV : .5f;
         e.grab = -1; e.button = button;
-        e.x = s->gripX - (u - .5f) * s->gripWidth;
-        e.y = s->gripY - (v - .5f) * s->gripHeight;
     }
     if (taken) return 0;
     e.driveX = s->right - s->left; e.driveY = s->up - s->downKey;
@@ -288,6 +283,17 @@ static inline void camera_steer_settle(CameraTrajectory *q, int height)
     q->duration = camera_law_settle(q, camera_law_epsilon(q->from.size, height));
 }
 
+/* Project the grip at the trajectory's current zoom. Its remaining zoom must
+ * continue about the same pointer, including after the button goes up. */
+static inline void camera_steer_grip(CameraTrajectory *p, float x, float y, float u, float v, float aspect)
+{
+    p->anchorX = isfinite(u) ? (u - .5f) * 2 * aspect : 0;
+    p->anchorY = isfinite(v) ? (v - .5f) * 2 : 0;
+    p->from.x = x - p->anchorX * p->from.size;
+    p->from.y = y - p->anchorY * p->from.size;
+    p->from = camera_law_constrain(p, p->from);
+}
+
 /* The frame with the events it did not take applied to its trajectory, from each one's time
  * (CameraSteer.Steer); the events it took are let go. Returns 1 when they moved it. */
 static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerFrame *out)
@@ -304,11 +310,15 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
     int panning = keys && (s->right != s->left || s->up != s->downKey);
     if (panning) out->keysWithoutFocus = 1;
     int grab = -1, released = 0;
-    float grabX = 0, grabY = 0;
+    float grabX = f->anchorX, grabY = f->anchorY;
     if ((s->eventCount == 0 && (f->dragButton == 0 || s->grabButton == 0)) || !(p.frameTime > 0) || f->height < 1) return 0;
     int held = f->dragButton != 0, gripped = held;
+    /* The frame owns a down it has taken, including any correction at the
+     * world bounds. Match the display's bottom pixel row (PointerPixels). */
+    float row = f->renderHeight > 0 ? 1.f / f->renderHeight : 0;
     float target = p.to.size, aspect = p.aspect > 0 ? p.aspect : (float)f->width / f->height;
-    int notch = 0, turns = 0;
+    int notch = 0;
+    float turns = 0;
     for (int i = 0; i < s->eventCount; i++) {
         const SteerEvent *e = &s->events[i];
         if (keys && e->grab > 0 && !gripped) {
@@ -318,13 +328,13 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
             camera_steer_settle(&p, f->height);
             gripped = changed = 1;
             /* The display thread's drag button: Windows' VK_RBUTTON or VK_MBUTTON. */
-            grab = e->button == 1 ? 2 : 4; grabX = e->x; grabY = e->y; released = 0;
+            grab = e->button == 1 ? 2 : 4; grabX = e->x; grabY = e->y - row * e->viewHeight; released = 0;
             continue;
         }
         if (e->grab < 0 && gripped) {
             float dx = keys ? (float)e->driveX : 0, dy = keys ? (float)e->driveY : 0;
             p = camera_law_rebase(&p, e->time);
-            p.from.x = e->x; p.from.y = e->y;
+            camera_steer_grip(&p, grabX, grabY, e->u, e->v - row, aspect);
             p.panX = p.panY = p.flight = 0;
             p.driveX = dx; p.driveY = dy;
             p.driveFrames = dx == 0 && dy == 0 ? 0 : INFINITY;
@@ -334,8 +344,7 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
             grab = 0; grabX = grabY = 0; released = held;
             continue;
         }
-        if (gripped) continue;
-        if (keys && e->pans) {
+        if (!gripped && keys && e->pans) {
             p = camera_law_rebase(&p, e->time);
             p.driveX = (float)e->driveX; p.driveY = (float)e->driveY;
             p.driveFrames = e->driveX == 0 && e->driveY == 0 ? 0 : INFINITY;
@@ -358,9 +367,7 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
         }
     }
     if (gripped && s->grabButton != 0 && isfinite(s->pointerU) && isfinite(s->pointerV)) {
-        float cx = s->gripX - (s->pointerU - .5f) * s->gripWidth, cy = s->gripY - (s->pointerV - .5f) * s->gripHeight;
-        p = camera_law_rebase(&p, p.start);
-        p.from.x = cx; p.from.y = cy;
+        camera_steer_grip(&p, grabX, grabY, s->pointerU, s->pointerV - row, aspect);
         p.panX = p.panY = p.driveX = p.driveY = p.driveFrames = p.flight = 0;
         camera_steer_settle(&p, f->height);
         changed = 1;

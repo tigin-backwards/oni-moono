@@ -464,6 +464,7 @@ struct Camera
             drawnFor = 0;
             return;
         }
+        if (!camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton)) return;
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
         Pose was = camera_glided(&glide, frame.path.at(now), now), is = next.path.at(now);
         double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height);
@@ -939,8 +940,6 @@ struct Camera
         // Keys from input that does not go through the window keep panning in the game.
         if (!foreground && !frame.keysWithoutFocus) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
         Pose next = camera_glided(&glide, frame.path.at(tick + period), tick + period);
-        drawn = next;
-        drawnFor = tick + period;
         const float aspect = frame.aspect();
         bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
         POINT point{};
@@ -966,6 +965,8 @@ struct Camera
             else
                 heldButton = 0;
         }
+        drawn = next;
+        drawnFor = tick + period;
         active = now < frame.path.start + frame.path.duration || (foreground && frame.hasPointer) || drag;
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
@@ -1218,6 +1219,7 @@ SteerFrame steerFrame(const Frame &f)
     s.path = f.path;
     s.width = f.width;
     s.height = f.height;
+    s.renderHeight = f.renderHeight;
     s.dragButton = f.dragButton;
     s.releaseSequence = f.releaseSequence;
     s.anchorX = f.anchorX;
@@ -1605,13 +1607,14 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
     c->frame.path = steered->path;
     c->frame.keysWithoutFocus = steered->keysWithoutFocus;
     // A pan button the frame did not take: its grip, and a release's end of the hold.
+    bool glide = camera_glide_tracks_path(&c->glide, c->frame.dragButton, steered->dragButton);
     c->frame.dragButton = steered->dragButton;
     c->frame.anchorX = steered->anchorX;
     c->frame.anchorY = steered->anchorY;
     if (c->frame.releaseSequence != steered->releaseSequence) c->heldButton = 0;
     c->frame.releaseSequence = steered->releaseSequence;
     // The picture drawn last can be past where the steered trajectory has the view then: ease from it.
-    if (c->drawnFor > 0) {
+    if (glide && c->drawnFor > 0) {
         Pose is = c->frame.path.at(c->drawnFor);
         double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
             std::fabs(c->drawn.size - is.size) * c->frame.height / (2 * std::max(is.size, 1e-6f));

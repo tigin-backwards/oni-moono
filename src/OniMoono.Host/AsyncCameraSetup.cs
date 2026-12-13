@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using HarmonyLib;
 using OniMoono.Host.GameTweaks;
 using OniMoono.Engine.Rendering;
@@ -62,7 +63,8 @@ namespace OniMoono.Host
             type.GetField("LauncherGrips")!.SetValue(null, (Func<bool>)(() => AsyncCamera.LauncherGrips));
             AsyncCamera.PanKeyTime = type.GetMethod("PanKeyTime")!.CreateDelegate<Func<int, (double, double)>>();
             AsyncCamera.HoverRoot = type.GetMethod("HoverRoot")!.CreateDelegate<Func<UnityEngine.Transform>>();
-            var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(byte[], int, int)>>();
+            var captureOverview = type.GetMethod("CaptureOverview")!.CreateDelegate<Func<(Task<byte[]>, int, int)>>();
+            AsyncCamera.SpaceBottom = type.GetMethod("SpaceBottom")!.CreateDelegate<Func<int?>>();
             AsyncCamera.CaptureOverview = () =>
             {
                 using var capture = FrameRenderer.BeginColonyCapture();
@@ -90,7 +92,13 @@ namespace OniMoono.Host
                     block.ColonyOrbitalBackdrop = (first || block.ColonyOrbitalBackdrop) && orbital), (Func<bool>)WallClockPan,
                 (Func<int, (double, double)>)OniMoono.Desktop.Gl.RemotePresent.KeyTimes,
                 (Func<double>)OniMoono.Desktop.Gl.RemotePresent.CameraTime]);
-            OniMoono.Engine.SceneLoader.LoadStarting += _ => AsyncCamera.ReleaseBackground();
+            var releaseScene = type.GetMethod("ReleaseScene")!.CreateDelegate<Action>();
+            OniMoono.Engine.SceneLoader.LoadStarting += _ =>
+            {
+                releaseScene();
+                AsyncCamera.WorldCamera = null;
+                AsyncCamera.ReleaseBackground();
+            };
         }
 
         static bool keysWithoutFocus;

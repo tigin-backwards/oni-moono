@@ -27,7 +27,7 @@ waits, teardown, output), the settings in the environment, verdicts and the resu
 """
 
 import contextlib, ctypes, fcntl, glob, hashlib, importlib.util, itertools, json, os, re, shlex, shutil, signal, socket, subprocess, sys
-import secrets, struct, threading, time, urllib.error, urllib.request, zipfile, zlib
+import secrets, struct, tempfile, threading, time, urllib.error, urllib.request, zipfile, zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPECS = os.path.join(ROOT, 'tests', 'e2e')
@@ -4396,8 +4396,10 @@ def original_player(executable, lane, root=OUT):
             continue
         target = os.path.join(folder, name)
         if name == os.path.basename(executable):
-            if not os.path.exists(target) or os.path.getmtime(target) < os.path.getmtime(executable) or os.path.getsize(target) != os.path.getsize(executable):
-                shutil.copy2(executable, target)
+            # Two installs can ship different players with the same size and timestamp.
+            # Replace the lane copy without writing through a link left by another install.
+            with tempfile.TemporaryDirectory(dir=folder) as staging:
+                os.replace(shutil.copy2(executable, staging), target)
         elif not os.path.lexists(target):
             os.symlink(os.path.join(source, name), target)
         elif os.path.islink(target) and os.readlink(target) != os.path.join(source, name):

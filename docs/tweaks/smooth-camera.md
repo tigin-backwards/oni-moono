@@ -53,9 +53,13 @@ this order:
    when there is none, a map built from the views the game drew. Each map takes 16 MB of GPU
    memory, made on first use; up to two are kept for the current world, so going back to a
    recent overlay shows its colors at once. Overlay colors are prepared a little beyond the
-   screen during a pan. The photograph is taken once per world and kept through window resizes
-   and menus; on Windows the display thread's GPU copy is kept too (in the sandbox, the
-   launcher's). Loading another colony or the main menu releases both.
+   screen during a pan. The two background passes for a photograph share a frame. On Vulkan
+   the GPU reads them back asynchronously. A worker combines the bytes while the game keeps
+   drawing. Until the photograph is ready, the presenter fills from the views it has.
+   The current photograph survives window resizes and menus. On Windows its GPU copy does too
+   (in the sandbox, the launcher's). A return to the previous world can reuse its photograph
+   until the garbage collector reclaims it. Loading another colony or the main menu drops
+   both references and discards any pending result.
 
 Where the game frame or the cache meets the fill of 2 and 3, the two blend over 45 pixels at
 1080 lines (scaled with the window's height), so the fill's lower resolution shows no hard edge.
@@ -84,6 +88,11 @@ over it. To separate the two, the world camera's frame is drawn a second time ag
 backdrop and the difference gives how much sky shows through each pixel. Paths, building ranges
 and placement guides drawn on the world camera are kept apart from the terrain so turning one off
 shows the terrain under it.
+
+For views inside the map, the camera skips the sky passes below the space biome or the
+lowest fully exposed sky in the photograph, whichever comes first, with a four-cell margin.
+The biome is checked once per photograph so a flickering effect underground cannot move
+that boundary. Without a space biome the camera keeps the first trace of sky as its limit.
 
 ## Where it runs
 

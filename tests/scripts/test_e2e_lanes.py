@@ -235,6 +235,7 @@ class OriginalPlayerFolder(unittest.TestCase):
                 os.makedirs(os.path.join(install, 'OxygenNotIncluded_Data'))
                 with open(os.path.join(install, 'OxygenNotIncluded'), 'w') as f:
                     f.write('player ' + name)
+                os.utime(os.path.join(install, 'OxygenNotIncluded'), (100, 100))
                 installs.append(install)
             root = os.path.join(d, 'out')
             first = e2e.original_player(os.path.join(installs[0], 'OxygenNotIncluded'), 3, root=root)
