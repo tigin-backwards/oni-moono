@@ -736,12 +736,10 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
     int handover = camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton);
     if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(c->drawnFor > 0))) return;
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;
-    /* A drag's end: from the picture drawn last, still on the screen until the next one. */
-    double at = handover == CAMERA_HANDOVER_FROM_DRAWN ? fmax(c->drawnFor, now) : now;
-    CameraPose was = handover == CAMERA_HANDOVER_FROM_DRAWN ? c->drawn : camera_glided(&c->glide, camera_at(&c->frame.path, now), now);
-    CameraPose is = camera_at(&next->path, at);
-    double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next->height);
-    if (camera_glide_start(&c->glide, was, is, jump, &next->path, at)) camera_motion_glide(&c->motion, jump, moving);
+    const CameraPose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &c->drawn : NULL;
+    double jump;
+    if (camera_glide_handover(&c->glide, &c->frame.path, &next->path, released, c->drawnFor, next->height, now, &jump))
+        camera_motion_glide(&c->motion, jump, moving);
     else camera_motion_snap(&c->motion, jump, moving);
 }
 
@@ -1486,8 +1484,7 @@ EXPORT int moono_camera_steer(Camera *c, unsigned handovers, const CameraFrame *
         /* The picture drawn last can be past where the steered trajectory has the view then: ease from it. */
         if (glide && c->drawnFor > 0) {
             CameraPose is = camera_at(&c->frame.path, c->drawnFor);
-            double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
-                fabs(c->drawn.size - is.size) * c->frame.height / (2 * fmax(is.size, 1e-6));
+            double pixels = camera_pose_gap(c->drawn, is, c->frame.height);
             camera_glide_steer(&c->glide, c->drawn, c->drawnFor, pixels, &c->frame.path);
         }
         camera_motion_steer(&c->motion, eventTime, c->counters.lastHandover);

@@ -246,7 +246,9 @@ namespace OniMoono.Desktop
         public static double TookScroll(double dy, double now)
         {
             if (dy == 0) return now;
-            return Took(KindScroll, 0, Math.Sign(dy), now);
+            double time = Took(KindScroll, 0, Math.Sign(dy), now);
+            AsyncCamera.SteerWheel(dy, time);
+            return time;
         }
 
         /// The test source's next event for the game's window (GlfwPlatform.DrainTestInput).

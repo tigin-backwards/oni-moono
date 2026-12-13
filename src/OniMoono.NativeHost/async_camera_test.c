@@ -342,6 +342,39 @@ static void motion(void)
     CHECK(r.window.pictures == 0 && r.window.missed == 0);
 }
 
+/* When only the zoom changed, the center stays still while the edges jump.
+ * The following frames keep that zoom. Let its correction finish exactly once. */
+static void centered_zoom(void)
+{
+    CameraTrajectory z = flight();
+    z.flight = 0;
+    z.frameTime = z.smoothDt = 1.f / 180;
+    z.from = (CameraPose) { 50, 40, 16 };
+    z.to = (CameraPose) { 50, 40, 12.8f };
+    CameraTrajectory still = z;
+    still.to = still.from;
+    /* Same zoom at every phase of the refresh interval, even if the game hands
+     * it over just as the presenter finishes the previous picture. */
+    for (int phase = 0; phase <= 8; phase++) {
+        CameraGlide g = { 0 };
+        CameraPose last = z.from;
+        double start = z.start + 4.0 / 180, jump;
+        double delivery = start - phase / (8.0 * 180);
+        CHECK(camera_glide_handover(&g, &still, &z, NULL, start, 1440, delivery, &jump));
+        CHECK(jump > 10);
+        for (int i = 1; i <= 20; i++) {
+            double now = start + i / 180.0;
+            CameraPose p = camera_at(&z, now);
+            CHECK(!camera_glide_handover(&g, &z, &z, NULL, now, 1440, now, &jump));
+            CameraPose shown = camera_glided(&g, p, now);
+            double step = (last.size - shown.size) * 720 / shown.size;
+            CHECK(step > 0 && step < 6);
+            if (i == 20) CHECK(camera_same_pose(shown, p));
+            last = shown;
+        }
+    }
+}
+
 /* A game frame that lands away from the view shown (an Automated Notifier's camera focus while a
  * pan key is held, a frame after a long stall): the display eases the difference out over the
  * frame time instead of cutting; at the end it is on the new trajectory. */
@@ -708,6 +741,7 @@ int main(void)
     counters();
     motion();
     glide();
+    centered_zoom();
     input();
     drag_release();
     zoom_while_dragging();

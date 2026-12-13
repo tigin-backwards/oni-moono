@@ -476,12 +476,10 @@ struct Camera
         int handover = camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton);
         if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(drawnFor > 0))) return;
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
-        // A drag's end: from the picture drawn last, still on the screen until the next one.
-        bool fromDrawn = handover == CAMERA_HANDOVER_FROM_DRAWN;
-        double at = fromDrawn ? std::max(drawnFor, now) : now;
-        Pose was = fromDrawn ? drawn : camera_glided(&glide, frame.path.at(now), now), is = next.path.at(at);
-        double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height);
-        if (camera_glide_start(&glide, was, is, jump, &next.path, at)) camera_motion_glide(&motion, jump, moving);
+        const Pose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &drawn : nullptr;
+        double jump;
+        if (camera_glide_handover(&glide, &frame.path, &next.path, released, drawnFor, next.height, now, &jump))
+            camera_motion_glide(&motion, jump, moving);
         else camera_motion_snap(&motion, jump, moving);
     }
 
@@ -1659,8 +1657,7 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
     // The picture drawn last can be past where the steered trajectory has the view then: ease from it.
     if (glide && c->drawnFor > 0) {
         Pose is = c->frame.path.at(c->drawnFor);
-        double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
-            std::fabs(c->drawn.size - is.size) * c->frame.height / (2 * std::max(is.size, 1e-6f));
+        double pixels = camera_pose_gap(c->drawn, is, c->frame.height);
         camera_glide_steer(&c->glide, c->drawn, c->drawnFor, pixels, &c->frame.path);
     }
     camera_motion_steer(&c->motion, eventTime, c->lastHandover);

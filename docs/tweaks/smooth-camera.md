@@ -285,6 +285,17 @@ after the window's, N the game never took, N without the window's focus`. Every 
 foreground. When the window brings 8 key and button presses and raw input none, the log says
 `smooth camera: raw input: fault: ...` and the view moves from the game's frames again.
 
+During a pan or wheel zoom, the game takes the pose and remaining pan at the input time
+from the same trajectory as the display. This includes a pan after a zoom: ONI's size can
+stay a few floating-point steps from the target indefinitely. A wheel turn takes effect at its
+event time only if the game accepted the zoom. A new target or a focus flight still belongs
+to the game. A zoom moves the edges even when its center stands still, so a handover
+measures the change of scale too.
+
+On Windows the smooth camera asks the D3D11 presentation device to do its work inline.
+A driver thread may otherwise hold up `Present` for several refreshes while the game
+collects. A device that refuses the flag is retried with the normal settings.
+
 A game frame can still land away from the view shown: the game moved its camera itself (an
 Automated Notifier or a message focusing the camera on something, the first frame after a long
 stall). On Windows and Linux the display thread then eases the difference out over the game's

@@ -313,8 +313,7 @@ namespace OniMoono.Desktop
                     }
                     if (!gripped && keys && e.Pans)
                     {
-                        float dx = e.DriveX, dy = e.DriveY;
-                        p = Rebase(p, e.Time, f.Height, q => q with { DriveX = dx, DriveY = dy, DriveFrames = dx == 0 && dy == 0 ? 0 : float.PositiveInfinity });
+                        p = p.WithKeys(e.Time, f.Height, e.DriveX, e.DriveY);
                         changed = true;
                     }
                     if (wheel && e.Zoom != 0)
@@ -327,8 +326,7 @@ namespace OniMoono.Desktop
                         notch = now;
                         float size = now > 0 ? Math.Max(target / zoomFactor, minSize) : now < 0 ? Math.Min(target * zoomFactor, maxSize) : target;
                         float ax = float.IsFinite(e.U) ? (e.U - .5f) * 2 * aspect : 0, ay = float.IsFinite(e.V) ? (e.V - .5f) * 2 : 0;
-                        float rate = zoomSpeed;
-                        p = Rebase(p, e.Time, f.Height, q => q with { To = new(q.To.X, q.To.Y, size), Flight = 0, ZoomRate = rate, AnchorX = ax, AnchorY = ay });
+                        p = p.WithZoom(e.Time, f.Height, ax, ay, size, zoomSpeed);
                         changed = true;
                     }
                 }

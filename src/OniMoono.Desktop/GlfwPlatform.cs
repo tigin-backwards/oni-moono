@@ -1530,6 +1530,7 @@ namespace OniMoono.Desktop
                     case Gl.RemoteKind.Scroll:
                     {
                         Gl.RemotePresent.InputSequence = (ushort)e.A;
+                        if (AsyncCamera.Open) AsyncCamera.SteerWheel(e.Y, e.ScrollTime);
                         var offset = new Vector2((float)e.X, (float)e.Y);
                         Report(() => feed.Scrolled(offset, MouseGuiPosition()));
                         break;

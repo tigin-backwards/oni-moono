@@ -21,6 +21,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Prefix | GameUse.Postfix | GameUse.Mirrors, "System.Void CameraController::ConstrainToWorld()", "2deb257e9c4862c1 linux-766087 win-766087 linux-766861 win-766861")]
     // The key ups the launcher steers; BeforeKeyUp reads panning before it clears it.
     [GameMember(GameUse.Prefix | GameUse.Mirrors, "System.Void CameraController::OnKeyUp(KButtonEvent)", "cbee4caa7ff0527b linux-766087 win-766087 linux-766861 win-766861")]
+    [GameMember(GameUse.Uses, "System.Void CameraController::set_OrthographicSize(System.Single)")]
     [GameMember(GameUse.Mirrors, "System.Void CameraController::NormalCamUpdate()", "a45bfd8d51763c92 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Mirrors, "UnityEngine.Vector3 CameraController::PointUnderCursor(UnityEngine.Vector3,UnityEngine.Camera)", "f76c3bc6f02c2318 linux-766087 win-766087 linux-766861 win-766861")]
     // The key downs, the wheel and the pan buttons the launcher steers, in their order.
@@ -95,9 +96,8 @@ namespace OniMoono.GameTweaks
         /// The lead's scale (AsyncCamera.LeadScale; 0: off): the world drawn again a little wider
         /// than the screen, shifted toward where the camera goes, for the display thread.
         public static Func<float> LeadScale;
-        /// AsyncCamera.ShownAt: where the display thread showed a key pan at a time (x, y, pan
-        /// left x, y).
-        public static Func<double, Vector4?> ShownAt;
+        /// The view the display reached by the frame's input time, including a continuing zoom.
+        public static Func<double, Vector4, (Vector4 Pan, float Size)?> ShownMotion;
         /// AsyncCamera.ShownAfterGrab: in the sandbox, once for the first frame after a pan
         /// button's down or up in the launcher, where the launcher showed the view at `time`.
         public static Func<double, (Vector4 Shown, bool Down)?> ShownAfterGrab;
@@ -719,37 +719,29 @@ namespace OniMoono.GameTweaks
             float dt = Time.unscaledDeltaTime;
             bool timed = HeldByTime(keys, dt, previousSpeed, out var held);
             var rest = remainingPan(c);
-            if (!timed && (rest.x != 0 || rest.y != 0) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld) &&
-                SteadySize(c) && ShownAt?.Invoke(frameStart()) is Vector4 eased)
+            bool continuing = previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld);
+            float size = c.baseCamera.orthographicSize;
+            bool zooming = !SteadySize(c);
+            // Without a timestamp the game is the first to know about a changed key.
+            if (continuing && (timed || keys == previousPanKeys && (rest.x != 0 || rest.y != 0 || zooming)) &&
+                ShownMotion?.Invoke(frameStart(), Zoom(c, c.baseCamera, zooming)) is { } shown)
             {
-                // The pan's eased tail after the keys went up: ONI eases a share of it each frame,
-                // however short, where the launcher's display thread eases it by the frame time it
-                // expects; a frame sooner than that jumped ahead of the view. The frame lands where
-                // the display showed the tail.
+                // A long frame's input time and unscaledDeltaTime can arrive a frame apart.
+                // Land on the display's step before ONI clamps, including its cursor anchor
+                // and the pan it has left. The controller sets all its cameras together.
                 var p = c.transform.position;
-                c.transform.position = new Vector3(eased.x, eased.y, p.z);
-                remainingPan(c) = new Vector3(eased.z, eased.w, rest.z);
+                c.transform.position = new Vector3(shown.Pan.x, shown.Pan.y, p.z);
+                remainingPan(c) = new Vector3(shown.Pan.z, shown.Pan.w, rest.z);
+                if (shown.Size != size) c.OrthographicSize = shown.Size;
             }
-            else if ((dt > vanillaBudget || timed) && previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld))
+            else if ((dt > vanillaBudget || timed) && continuing)
             {
                 // In the sandbox the launcher's display thread moved the view from each key's own
                 // time (CameraSteer): the keys' times say how long each pan was held, in
                 // every frame (ONI pans whole frames, and a key it takes up a frame late).
                 Vector2 missed = timed ? held - velocity * Math.Min(dt, vanillaBudget) :
                     previousPan.sqrMagnitude > 0 ? previousPan * dt - velocity * vanillaBudget : Vector2.zero;
-                if (timed && SteadySize(c) && ShownAt?.Invoke(frameStart()) is Vector4 shown)
-                {
-                    // The launcher's display thread showed the pan by the camera's rule at its own
-                    // steps, from each key's time down and up; the frame lands where it showed it,
-                    // with the pan it has left. ONI's single step over a collection's frame eases
-                    // another distance than the rule's steps, and ONI takes a key up after its
-                    // camera update: the view jumped, back after a key was let go.
-                    var p = c.transform.position;
-                    c.transform.position = new Vector3(shown.x, shown.y, p.z);
-                    var tail = remainingPan(c);
-                    remainingPan(c) = new Vector3(shown.z, shown.w, tail.z);
-                }
-                else if (timed)
+                if (timed)
                 {
                     // As if ONI had taken it with the frame's own pan: into its eased pan, of which
                     // this frame moves the share NormalCamUpdate moved (Lerp by smoothDt times the
@@ -764,6 +756,18 @@ namespace OniMoono.GameTweaks
                 else c.transform.position += new Vector3(missed.x, missed.y, 0);
             }
             NotePan(c, world);
+        }
+
+        static bool Zooming(float size, float target) =>
+            target > 0 && size != target && Mathf.Abs(size - target) * Screen.height >= size * .1f;
+
+        // The zoom preserves the point under the cursor, or the center with a speed override.
+        static Vector4 Zoom(CameraController c, Camera cam, bool zooming)
+        {
+            float speed = overrideSpeed(c);
+            var anchor = zooming && speed == 0 ? cam.ScreenToViewportPoint(KInputManager.GetMousePos()) : new Vector3(.5f, .5f);
+            return new Vector4((anchor.x - .5f) * 2 * cam.aspect, (anchor.y - .5f) * 2,
+                c.targetOrthographicSize, speed != 0 ? speed : c.zoomSpeed);
         }
 
         // The pan this frame took, for the next frame's AccountForHeldPan.
@@ -1064,8 +1068,7 @@ namespace OniMoono.GameTweaks
                     flightOverride != 0f ? flightOverride : c.zoomSpeed);
             }
             float size = cam.orthographicSize, target = c.targetOrthographicSize;
-            if (size == target || target <= 0 || Mathf.Abs(size - target) * Screen.height < size * .1f ||
-                c.panning || c.followTarget != null) return default;
+            if (!Zooming(size, target) || c.panning || c.followTarget != null) return default;
             var center = cam.transform.position;
             bool cinematic = c.FreeCameraEnabled && c.cinemaCamEnabled;
             float speed = overrideSpeed(c);
@@ -1250,15 +1253,9 @@ namespace OniMoono.GameTweaks
             int panY = (Flagged(c.panUp, 2, inputTime) ? 1 : 0) - (Flagged(c.panDown, 3, inputTime) ? 1 : 0);
             bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled) && !c.DisableUserCameraControl;
             var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, c.keyPanningSpeed / 20f) : default;
-            float zoomOverride = overrideSpeed(c);
-            var law = default(Vector4);
-            if (normalPan)
-            {
-                // The zoom keeps the point under the cursor (the screen's center with an override).
-                var anchor = zoomOverride != 0 ? new Vector3(.5f, .5f) : cam.ScreenToViewportPoint(KInputManager.GetMousePos());
-                law = new Vector4(Time.unscaledDeltaTime, smoothDt(c), (anchor.x - .5f) * 2 * cam.aspect, (anchor.y - .5f) * 2);
-            }
-            var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, c.targetOrthographicSize, zoomOverride != 0 ? zoomOverride : c.zoomSpeed) : default;
+            var zoom = normalPan ? Zoom(c, cam, true) : default;
+            var law = normalPan ? new Vector4(Time.unscaledDeltaTime, smoothDt(c), zoom.x, zoom.y) : default;
+            var lawTarget = normalPan ? new Vector4(c.targetPos.x, c.targetPos.y, zoom.z, zoom.w) : default;
             var limits = Limits(c, cam, world);
             UpdateBindings(c);
             // A new rocket interior can reuse a world slot and bounds in the same session.

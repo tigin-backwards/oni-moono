@@ -149,12 +149,12 @@ namespace OniMoono.Desktop.Gl
         /// A D3D11 device on the adapter `luid`, without a swap chain yet (AttachWindow makes it,
         /// once the device's interop has been shown to work); null, with the reason, when any step
         /// fails (what was made is released).
-        public static DxgiSwapChain Open(long luid, out string reason)
+        public static DxgiSwapChain Open(long luid, out string reason, bool smoothCamera = false)
         {
             var chain = new DxgiSwapChain(luid);
             try
             {
-                reason = chain.OpenDevice();
+                reason = chain.OpenDevice(smoothCamera);
             }
             catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException)
             {
@@ -165,7 +165,14 @@ namespace OniMoono.Desktop.Gl
             return null;
         }
 
-        string OpenDevice()
+        // The camera thread has a display deadline, a driver's helper thread does not.
+        // On a busy collection Present waited for that thread for several refreshes,
+        // even with DO_NOT_WAIT. Ask for the work inline on this presentation device
+        // only. This is not SINGLETHREADED: the game's handovers still use the device.
+        internal static uint DeviceFlags(bool smoothCamera) => smoothCamera
+            ? (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_PREVENT_INTERNAL_THREADING_OPTIMIZATIONS : 0;
+
+        string OpenDevice(bool smoothCamera)
         {
             var iid = Dxgi.IIDFactory2;
             void* f;
@@ -182,7 +189,16 @@ namespace OniMoono.Desktop.Gl
             if (!Dxgi.Failed(Dxgi.GetDesc1(adapter, &desc1))) AdapterName = desc1.Name;
             void* d = null, c = null;
             int level = 0;
-            hr = Faulty("device") ? unchecked((int)0x887A0004) : Dxgi.D3D11CreateDevice(adapter, Dxgi.DriverTypeUnknown, IntPtr.Zero, 0, null, 0, Dxgi.D3D11SdkVersion, &d, &level, &c);
+            if (Faulty("device")) hr = unchecked((int)0x887A0004);
+            else
+            {
+                hr = Dxgi.D3D11CreateDevice(adapter, Dxgi.DriverTypeUnknown, IntPtr.Zero, DeviceFlags(smoothCamera), null, 0, Dxgi.D3D11SdkVersion, &d, &level, &c);
+                if (smoothCamera && Dxgi.Failed(hr))
+                {
+                    EngineLog.Engine($"present: D3D11CreateDevice with the smooth camera's threading flag failed ({Dxgi.Hr(hr)}), trying the default");
+                    hr = Dxgi.D3D11CreateDevice(adapter, Dxgi.DriverTypeUnknown, IntPtr.Zero, 0, null, 0, Dxgi.D3D11SdkVersion, &d, &level, &c);
+                }
+            }
             Dxgi.Release(ref adapter);
             if (Dxgi.Failed(hr)) return $"D3D11CreateDevice on {AdapterName} failed ({Dxgi.Hr(hr)})";
             device = d;

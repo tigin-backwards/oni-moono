@@ -226,14 +226,50 @@ static inline int camera_glide_start(CameraGlide *g, CameraPose was, CameraPose 
     return 1;
 }
 
+#define CAMERA_STEER_GLIDE_MIN_PIXELS (1 / 16.0)
+
+/* A zoom moves the edge of the picture even when the center stands still. */
+static inline double camera_pose_gap(CameraPose a, CameraPose b, int height)
+{
+    if (!(b.size > 0)) return 0;
+    double x = a.x - b.x, y = a.y - b.y;
+    return (sqrt(x * x + y * y) + fabs(a.size - b.size)) * height / (2.0 * b.size);
+}
+
+/* A new frame on the same path must not restart a correction already in flight.
+ * In particular, when a wheel turn first arrives with a frame (no raw steering)
+ * we have to catch up with the zoom it already rendered, over several refreshes. */
+static inline int camera_glide_handover(CameraGlide *g, const CameraTrajectory *last, const CameraTrajectory *next,
+                                        const CameraPose *released, double drawnFor, int height, double now, double *jump)
+{
+    /* A picture already drawn for the next refresh is ahead of the CPU clock. Starting
+     * the correction behind it can show two steps in the first refresh of a zoom. At a
+     * drag's end the pointer supplied that picture's center instead of the trajectory. */
+    now = fmax(now, drawnFor);
+    CameraPose previous = released ? *released : camera_law_at(last, now);
+    CameraPose is = camera_law_at(next, now);
+    if (g->duration > 0 && now < g->start + g->duration) {
+        *jump = camera_pose_gap(previous, is, height);
+        if (*jump <= CAMERA_STEER_GLIDE_MIN_PIXELS) return 0;
+    }
+    CameraPose was = camera_glided(g, previous, now);
+    *jump = camera_pose_gap(was, is, height);
+    if (!camera_glide_start(g, was, is, *jump, next, now)) return 0;
+    if (next->frameTime > 0 && !next->flight && (is.size - was.size) * (next->to.size - is.size) > 0) {
+        /* Smoothstep's peak slope is 1.5. Allow a quarter of the zoom's initial
+         * speed for the correction, still subject to the normal upper bound. */
+        double speed = next->zoomRate * fabs(next->to.size - was.size);
+        if (speed > 0) g->duration = fmin(CAMERA_GLIDE_LONGEST, fmax(g->duration, 6 * fabs(g->dsize) / speed));
+    }
+    return 1;
+}
+
 /* An input event steered from its own time (a pan key let go, CameraSteer) changes the
  * trajectory under the picture already drawn for a later refresh: drawn with the key still held,
  * that picture showed the view past where the new trajectory has it then, and the next one
  * stepped back (10 px at 15 fps). The display eases that difference out from the drawn picture
  * (`drawn`, for `drawnFor`) instead, over the game's frame time, as a game frame's glide; it
  * never jumps back. `pixels`: the two poses apart on the screen. Returns 1 when it glides. */
-#define CAMERA_STEER_GLIDE_MIN_PIXELS (1 / 16.0)
-
 static inline int camera_glide_steer(CameraGlide *g, CameraPose drawn, double drawnFor, double pixels, const CameraTrajectory *next)
 {
     CameraPose is = camera_law_at(next, drawnFor);

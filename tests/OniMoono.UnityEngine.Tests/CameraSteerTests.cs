@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using OniMoono.Desktop.Gl;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine.Rendering;
 using OniMoono.Desktop;
@@ -46,6 +47,43 @@ namespace OniMoono.Tests
             Path = new CameraTrajectory(10, 0, new(100, 100, 10), new(100, 100, 10), 1f / 60, 1f / 60, ZoomSpeed, 0, 0, 0, 0, 0, 0, 0,
                 1f / 20, 6, 0, default, 16f / 9),
         };
+
+        [Fact]
+        public void AScrollKeepsBothAxesItsTimeAndItsNumber()
+        {
+            var input = new RemoteInput { Kind = RemoteKind.Scroll, A = 65535, X = .25, Y = -1.5, ScrollTime = 12345.012345 };
+            Span<byte> data = stackalloc byte[40];
+            input.Write(data);
+            var received = RemoteInput.Read(data);
+            Assert.Equal(input.Kind, received.Kind);
+            Assert.Equal(input.A, received.A);
+            Assert.Equal(input.X, received.X);
+            Assert.Equal(input.Y, received.Y);
+            Assert.Equal(input.ScrollTime, received.ScrollTime);
+            Assert.Equal(0, received.E);
+        }
+
+        [Theory]
+        [InlineData(10.13)]
+        [InlineData(10.23)]
+        [InlineData(10.31)]
+        public void AScrollBeforeDuringOrAfterAPanMatchesTheLauncher(double turn)
+        {
+            var s = Steer();
+            var f = Frame();
+            s.Pointer(.75, .25);
+            if (turn < 10.2) s.Scroll(1, turn, out _);
+            s.Key(W, 1, 10.2, out _);
+            if (turn > 10.2 && turn < 10.3) s.Scroll(1, turn, out _);
+            s.Key(W, 0, 10.3, out _);
+            if (turn > 10.3) s.Scroll(1, turn, out _);
+            var expected = s.Steer(f, out _, out _).Path;
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, 10.3) : (double.NaN, double.NaN);
+            var wheel = new AsyncCamera.Wheel(turn, new(.5f * f.Path.Aspect, .5f, f.Size / Factor, ZoomSpeed));
+            var actual = AsyncCamera.SteerByKeys(f.Path, 10.35, f.Height, Keys, wheel: wheel);
+            for (double t = 10.35; t < 11; t += 1.0 / 180)
+                Assert.Equal(expected.At(t), actual.At(t));
+        }
 
         [Fact]
         public void TheGameFollowsTheLaunchersSteerOfAPanAndItsRelease()

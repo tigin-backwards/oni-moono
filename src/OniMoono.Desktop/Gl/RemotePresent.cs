@@ -276,7 +276,7 @@ namespace OniMoono.Desktop.Gl
         Char = 2,       // A code point, D mods
         Button = 3,     // A button, B action, D mods, X when (Stopwatch seconds), Y its input number (InputSequence)
         CursorPos = 4,  // X, Y (window points)
-        Scroll = 5,     // X, Y; A its input number (InputSequence)
+        Scroll = 5,     // X, Y; A its input number (InputSequence), B:C when (ScrollTime)
         Focus = 6,      // A 1 focused, 0 not
         Size = 7,       // A width, B height (the window's, points)
         Close = 8,
@@ -297,6 +297,18 @@ namespace OniMoono.Desktop.Gl
         public int A, B, C, D, E;
         public double X, Y;
         public string Text;
+
+        // Scroll uses both axes. Preserve the timestamp in two otherwise unused slots.
+        public double ScrollTime
+        {
+            readonly get => BitConverter.Int64BitsToDouble((long)C << 32 | (uint)B);
+            set
+            {
+                long bits = BitConverter.DoubleToInt64Bits(value);
+                B = (int)bits;
+                C = (int)(bits >> 32);
+            }
+        }
 
         public const int Size = 40;
 

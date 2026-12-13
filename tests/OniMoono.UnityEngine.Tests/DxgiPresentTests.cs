@@ -12,6 +12,13 @@ namespace OniMoono.Tests
     /// "Presentation on Windows").
     public class DxgiPresentTests
     {
+        [Fact]
+        public void OnlyTheSmoothCameraAsksTheDriverToPresentInline()
+        {
+            Assert.Equal(0u, DxgiSwapChain.DeviceFlags(false));
+            Assert.Equal(0x8u, DxgiSwapChain.DeviceFlags(true));
+        }
+
         static readonly (uint, string, bool)[] Adapters =
         [
             (0x10DE, "NVIDIA GeForce RTX 3090", false),

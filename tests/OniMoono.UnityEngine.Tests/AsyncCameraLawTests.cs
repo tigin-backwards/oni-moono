@@ -271,6 +271,126 @@ namespace OniMoono.Tests
             Assert.True(late.Duration >= 0);
         }
 
+        [Theory]
+        [InlineData(30, 19.999996f, 20f, true)]
+        [InlineData(180, 16.000027f, 16f, true)]
+        [InlineData(15, 17f, 20f, true)]
+        [InlineData(180, 20f, 16f, true)]
+        [InlineData(30, 19.999996f, 20f, false)]
+        [InlineData(180, 16.000027f, 16f, false)]
+        public void AZoomingPanContinuesTheShownPathAcrossAStall(int fps, float size, float target, bool steering)
+        {
+            // A wheel zoom can stay a few ulps from its target indefinitely. A collection
+            // holds up input, then turns up in the NEXT frame's delta. Neither frame should
+            // restart the trajectory or apply the pan a second time.
+            float dt = 1f / fps;
+            var game = new Game
+            {
+                Position = new(60, 120, 0), Size = size, TargetSize = target, Right = true,
+                Mouse = new(.8f, .3f), SmoothDt = dt
+            };
+            var display = new AsyncCameraMotion();
+            double now = 15;
+            AsyncCamera.SteeredByLauncher = steering;
+            try
+            {
+                var scene = game.Scene(now, dt);
+                AsyncCamera.NoteScene(71, 0, scene);
+                display.Sample(71, 0, scene, now);
+                var uninterrupted = display.Path;
+                int frame = 0;
+                foreach ((double elapsed, float reported) in new[] { (.139 + dt, dt), (.006, .139f + dt), (.011, .006f), (.018, .011f) })
+                {
+                    now += elapsed;
+                    game.Update(reported);
+                    var landed = AsyncCamera.ShownMotion(now, new Vector4(0, 0, target, ZoomSpeed));
+                    Assert.True(landed.HasValue);
+                    var (pan, zoom) = landed.Value;
+                    game.Position = new(pan.x, pan.y, 0);
+                    game.KeyPanDelta = new(pan.z, pan.w, 0);
+                    game.Size = zoom;
+                    scene = game.Scene(now, reported);
+                    AsyncCamera.NoteScene(71, ++frame, scene);
+                    display.Sample(71, frame, scene, now);
+                    for (int tick = 0; tick <= 6; tick++)
+                    {
+                        double at = now + tick / 180.0;
+                        var expected = uninterrupted.At(at);
+                        var actual = display.Path.At(at);
+                        Assert.Equal(expected.X, actual.X, 3);
+                        Assert.Equal(expected.Y, actual.Y, 3);
+                        Assert.Equal(expected.Size, actual.Size, 3);
+                    }
+                }
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
+        [Fact]
+        public void ANewZoomTargetOrFlightDoesNotInheritTheOldPan()
+        {
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 9, SmoothDt = 1f / 60 };
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                AsyncCamera.NoteScene(72, 0, game.Scene(20, 1f / 60));
+                Assert.Null(AsyncCamera.ShownMotion(20.02, new Vector4(0, 0, 14, ZoomSpeed)));
+                Assert.Null(AsyncCamera.ShownAt(20.02));
+                Assert.NotNull(AsyncCamera.ShownMotion(20.02, new Vector4(0, 0, 9, ZoomSpeed)));
+                game.TargetPosSet = true;
+                game.TargetPos = new(30, 150, 0);
+                AsyncCamera.NoteScene(72, 1, game.Scene(20.03, 1f / 60));
+                Assert.Null(AsyncCamera.ShownMotion(20.04, new Vector4(0, 0, 9, ZoomSpeed)));
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
+        [Fact]
+        public void ASettledZoomCanFinishAndTheNextGrabCanLand()
+        {
+            var game = new Game { Position = new(70, 120, 0), Size = 16.000027f, TargetSize = 16, SmoothDt = 1f / 180 };
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                AsyncCamera.NoteScene(73, 0, game.Scene(25, 1f / 180));
+                Assert.Null(AsyncCamera.ShownMotion(25.02, new Vector4(0, 0, 16, ZoomSpeed)));
+                Assert.NotNull(AsyncCamera.ShownAt(25.02));
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
+        [Theory]
+        [InlineData(0, false)]
+        [InlineData(1, false)]
+        [InlineData(3, true)]
+        public void OnlyAnAcceptedWheelTurnUsesItsTime(int keys, bool acceptsWheel)
+        {
+            // A second notch before the next poll is part of the same turn. Its first
+            // event sets the time, the game sets the target. A panel can own the wheel.
+            var game = new Game { Position = new(70, 120, 0), Size = 12, TargetSize = 12, SmoothDt = 1f / 30 };
+            var times = AsyncCamera.PanKeyTime;
+            AsyncCamera.PanKeyTime = _ => (double.NaN, double.NaN);
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                var scene = game.Scene(30, 1f / 30) with { CameraKeys = keys };
+                AsyncCamera.NoteScene(74, 0, scene);
+                AsyncCamera.SteerWheel(1, 30.01);
+                AsyncCamera.SteerWheel(1, 30.02);
+                Assert.Null(AsyncCamera.ShownMotion(30.03, new Vector4(0, 0, 12, ZoomSpeed)));
+                var turn = AsyncCamera.ShownMotion(30.03, new Vector4(0, 0, 10, ZoomSpeed));
+                Assert.Equal(acceptsWheel, turn.HasValue);
+                if (acceptsWheel) Assert.Equal(11.8f, turn.Value.Size, 3);
+                AsyncCamera.NoteScene(74, 1, scene with { SampleTime = 30.04 });
+                Assert.Null(AsyncCamera.ShownMotion(30.05, new Vector4(0, 0, 10, ZoomSpeed)));
+            }
+            finally
+            {
+                AsyncCamera.SteeredByLauncher = false;
+                AsyncCamera.PanKeyTime = times;
+            }
+        }
+
         [Fact]
         public void AFrameSampledAfterTheNextViewWasReadStillLands()
         {
