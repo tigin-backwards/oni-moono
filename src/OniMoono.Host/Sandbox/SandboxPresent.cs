@@ -498,7 +498,6 @@ namespace OniMoono.Host.Sandbox
         readonly Action<string> log;
         LauncherWindow? window;
         readonly BlockingCollection<RemoteInput> events = new(4096);
-        public bool SmoothCamera { get; init; }
         DxgiSwapChain? chain;
         void* shared, keyedMutex;
         int capacityWidth, capacityHeight, shows;
@@ -1130,7 +1129,7 @@ namespace OniMoono.Host.Sandbox
             if (window == null) return "no window";
             if (chain == null)
             {
-                chain = DxgiSwapChain.Open(luid, out string reason, SmoothCamera);
+                chain = DxgiSwapChain.Open(luid, out string reason);
                 if (chain == null) return reason;
                 chain.Sharing = "the sandboxed game renders into a texture of the launcher's (NT handle, keyed mutex)";
                 reason = chain.AttachWindow(window.Hwnd, Math.Max(1, window.Width), Math.Max(1, window.Height));
