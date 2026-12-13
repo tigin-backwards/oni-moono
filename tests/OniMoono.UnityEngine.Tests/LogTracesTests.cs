@@ -68,6 +68,28 @@ namespace LogTraceSubjects
         void Update() => throw new InvalidOperationException("from update");
     }
 
+    // As a mod's patch under a Harmony-patched method (No Drop): the exception passes through the
+    // replacement, a dynamic method with an owner type, whose frame has no metadata token.
+    public class ThrowsUnderReplacement : MonoBehaviour
+    {
+        public static readonly Action Replacement = Emit();
+
+        static Action Emit()
+        {
+            var method = new System.Reflection.Emit.DynamicMethod("DMD<ThrowsUnderReplacement::Patched>", typeof(void), Type.EmptyTypes, typeof(ThrowsUnderReplacement), true);
+            var il = method.GetILGenerator();
+            il.Emit(System.Reflection.Emit.OpCodes.Newobj, typeof(NullReferenceException).GetConstructor(Type.EmptyTypes)!);
+            il.Emit(System.Reflection.Emit.OpCodes.Throw);
+            return method.CreateDelegate<Action>();
+        }
+
+        void Update()
+        {
+            Replacement();
+            enabled = false; // not tail position: the message keeps its frame
+        }
+    }
+
     // As Transit Tube Overlay's overlay mode: OverlayScreen.LateUpdate's last call is
     // `mode.Update()`, an override the host made a throw stub of (MonoMissingTypes).
     public class Step
@@ -324,6 +346,22 @@ namespace OniMoono.Tests
             Assert.Equal(LogType.Exception, type);
             Assert.Equal("InvalidOperationException: from update", condition);
             Assert.Matches(new Regex(@"^LogTraceSubjects\.ThrowsInUpdate\.Update \(\) \(at .+:\d+\)\n$"), stack);
+        }
+
+        // #203: the frame of a patched method's replacement has no metadata token, and reading
+        // it while looking for the message's frame threw from the logger and ended the game.
+        [Fact]
+        public void AnExceptionThroughAPatchedMethodsReplacementIsLogged()
+        {
+            var go = new GameObject("lt-replacement");
+            go.AddComponent<ThrowsUnderReplacement>();
+            string text = null;
+            var got = Received(() => text = LogText(() => Frame()), "NullReferenceException");
+            UnityEngine.Object.DestroyImmediate(go);
+            var (condition, stack, type) = Assert.Single(got);
+            Assert.Equal(LogType.Exception, type);
+            Assert.Contains("(wrapper dynamic-method) DMD<ThrowsUnderReplacement::Patched> ()", text);
+            Assert.Matches(new Regex(@"LogTraceSubjects\.ThrowsUnderReplacement\.Update \(\) \(at .+:\d+\)\n$"), stack);
         }
 
         [Fact]

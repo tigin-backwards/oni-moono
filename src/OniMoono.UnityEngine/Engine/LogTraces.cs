@@ -310,9 +310,15 @@ namespace OniMoono.Engine
         {
             if (messageMethod is not { } message || !ReferenceEquals(e, messageException) || IsEngine(message)) return null;
             for (int f = 0; f < end; f++)
-                if (frames[f].GetMethod() is { } m && m.MetadataToken == message.MetadataToken && m.Module == message.Module) return null;
+                if (frames[f].GetMethod() is { } m && SameMethod(m, message)) return null;
             return message;
         }
+
+        /// A and B are one method. A dynamic method (the frame of a Harmony-patched method's
+        /// replacement) has no metadata token: reading it throws, and the logging of a mod's
+        /// exception thrown under one ended the game (#203).
+        static bool SameMethod(MethodBase a, MethodBase b) =>
+            a == b || (a is not DynamicMethod && b is not DynamicMethod && a.Module == b.Module && a.MetadataToken == b.MetadataToken);
 
         /// The IL offset of METHOD's call in tail position (followed by `ret`) to CALLEE, which an
         /// override of it is enough for; else of its only call in tail position; else 0.
