@@ -195,5 +195,84 @@ namespace OniMoono.Tests
             // Texels in memory (no file to read from): all of them, the upload starting past level 0.
             Assert.Equal(64L * 32 * 4, u.Base);
         }
+
+        /// A draw's claim of a texture whose texels are read from a slow disk: the main thread
+        /// waits taking the window's messages, whether a reader reads them or a worker reads them
+        /// for it (anonymous hang reports: a claim read for 28 s, and Windows ended the game).
+        [Fact]
+        public void AClaimWaitingForAReaderTakesTheWindowsMessages()
+        {
+            GlBackgroundUploads.Start(worker, device);
+            var previous = OniMoono.Engine.Platform.PlatformServices.Current;
+            var platform = new TexelReadPumpTests.CountingPlatform();
+            OniMoono.Engine.Platform.PlatformServices.Install(platform);
+            using var reading = new ManualResetEvent(false);
+            GlBackgroundUploads.ReadingForTests = () =>
+            {
+                reading.Set();
+                Thread.Sleep(400);
+            };
+            try
+            {
+                var g = Queued(8, 8);
+                Assert.True(reading.WaitOne(TimeSpan.FromSeconds(10)), "no reader took the texture");
+                GlBackgroundUploads.Claim(g, worker);
+                Assert.Null(g.Background);
+                Assert.True(platform.Pumps > 0, "no messages taken while waiting 400 ms for the read");
+                Assert.False(GlBackgroundUploads.Pending);
+            }
+            finally
+            {
+                GlBackgroundUploads.ReadingForTests = null;
+                OniMoono.Engine.Platform.PlatformServices.Install(previous);
+            }
+        }
+
+        [Fact]
+        public void AClaimReadingTexelsItselfReadsOnAWorkerTakingTheWindowsMessages()
+        {
+            GlBackgroundUploads.Start(worker, device);
+            var previous = OniMoono.Engine.Platform.PlatformServices.Current;
+            var platform = new TexelReadPumpTests.CountingPlatform();
+            OniMoono.Engine.Platform.PlatformServices.Install(platform);
+            int readers = Math.Max(2, Environment.ProcessorCount / 4), busy = 0, main = Environment.CurrentManagedThreadId, readOn = -1;
+            using var release = new ManualResetEvent(false);
+            GlBackgroundUploads.ReadingForTests = () =>
+            {
+                if (Thread.CurrentThread.Name == "Texel reader")
+                {
+                    Interlocked.Increment(ref busy);
+                    release.WaitOne(TimeSpan.FromSeconds(10));
+                    return;
+                }
+                readOn = Environment.CurrentManagedThreadId;
+                Thread.Sleep(400);
+            };
+            try
+            {
+                // Every reader held on a texture of its own: the next one stays queued.
+                for (int i = 0; i < readers; i++) Queued(4, 4);
+                var clock = Stopwatch.StartNew();
+                while (Volatile.Read(ref busy) < readers)
+                {
+                    if (clock.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException($"{busy} of {readers} readers busy");
+                    Thread.Yield();
+                }
+                var g = Queued(8, 8);
+                GlBackgroundUploads.Claim(g, worker);
+                Assert.Null(g.Background);
+                Assert.NotEqual(-1, readOn);
+                Assert.NotEqual(main, readOn);
+                Assert.True(platform.Pumps > 0, "no messages taken during a 400 ms read");
+            }
+            finally
+            {
+                GlBackgroundUploads.ReadingForTests = null;
+                release.Set();
+                OniMoono.Engine.Platform.PlatformServices.Install(previous);
+            }
+            RunUntil(readers);
+            Assert.False(GlBackgroundUploads.Pending);
+        }
     }
 }

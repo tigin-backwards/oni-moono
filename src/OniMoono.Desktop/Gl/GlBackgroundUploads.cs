@@ -31,6 +31,7 @@ namespace OniMoono.Desktop.Gl
         /// The texels in Upload (reader thread, or the main thread when it takes a queued one).
         public void ReadTexels()
         {
+            GlBackgroundUploads.ReadingForTests?.Invoke();
             try
             {
                 Upload.Memory = Memory ?? Source.Value.ReadMemory();
@@ -166,7 +167,8 @@ namespace OniMoono.Desktop.Gl
             return true;
         }
 
-        /// Tests: runs on a reader once it has taken a texture to read, before it reads it.
+        /// Tests: runs on whichever thread reads a texture's texels (a reader, or a worker for the
+        /// main thread's claim), before it reads them.
         internal static Action ReadingForTests;
 
         static void ReadLoop()
@@ -180,7 +182,6 @@ namespace OniMoono.Desktop.Gl
                 lock (budgetGate)
                     while (Interlocked.Read(ref readyBytes) > ReadAhead) Monitor.Wait(budgetGate, 50);
                 if (Interlocked.CompareExchange(ref job.State, BackgroundUpload.Reading, BackgroundUpload.Queued) != BackgroundUpload.Queued) continue;
-                ReadingForTests?.Invoke();
                 job.ReadTexels();
                 // Dropped while read (Claim with nothing to record into): nobody waits for it.
                 if (Interlocked.CompareExchange(ref job.State, BackgroundUpload.Ready, BackgroundUpload.Reading) != BackgroundUpload.Reading)
@@ -212,6 +213,9 @@ namespace OniMoono.Desktop.Gl
         /// limit change drops and queues again every texture in load order, the readers' order,
         /// so waiting for each read made the main thread follow the readers through the whole
         /// backlog without the window's messages: minutes from a slow disk at start-up (#156).
+        /// A read the main thread needs (its own or a reader's) is waited for taking the window's
+        /// messages (ReadPumping, WaitPumping): in anonymous hang reports a draw's claim read texels
+        /// from a slow disk for 28 s, and Windows ended the game as not responding.
         public static void Claim(DeviceTexture g, GlWorker recordTo)
         {
             var job = g.Background;
@@ -221,7 +225,7 @@ namespace OniMoono.Desktop.Gl
             if (Interlocked.CompareExchange(ref job.State, BackgroundUpload.Taken, BackgroundUpload.Queued) == BackgroundUpload.Queued)
             {
                 mine = true;
-                if (recordTo != null) job.ReadTexels();
+                if (recordTo != null) ReadPumping(job);
                 else
                 {
                     job.Memory?.Free();
@@ -236,7 +240,7 @@ namespace OniMoono.Desktop.Gl
             }
             else
             {
-                job.Read.Wait();
+                WaitPumping(job.Read);
                 mine = Interlocked.CompareExchange(ref job.State, BackgroundUpload.Taken, BackgroundUpload.Ready) == BackgroundUpload.Ready;
                 if (mine) Spent(job);
             }
@@ -249,6 +253,33 @@ namespace OniMoono.Desktop.Gl
             }
             GlTextures.PostUpload(recordTo, g, job.Upload);
             GlTextures.PostSampler(recordTo, g, job.Sampler);
+        }
+
+        /// The texels of a texture the main thread took before any reader: read on a worker while
+        /// the main thread takes the window's messages every 100 ms (MainThreadPump). Off the
+        /// main thread, or with ONI_PUMP_EVENTS=0, read here.
+        static void ReadPumping(BackgroundUpload job)
+        {
+            if (!OniMoono.Engine.Threads.IsMainThread || !OniMoono.Engine.Platform.MainThreadPump.Enabled)
+            {
+                job.ReadTexels();
+                return;
+            }
+            var read = System.Threading.Tasks.Task.Run(job.ReadTexels);
+            while (!((IAsyncResult)read).AsyncWaitHandle.WaitOne(50)) OniMoono.Engine.Platform.MainThreadPump.Maybe();
+            OniMoono.Engine.Platform.MainThreadPump.Maybe();
+        }
+
+        /// A reader's read the main thread needs, waited for as ReadPumping waits.
+        static void WaitPumping(ManualResetEventSlim read)
+        {
+            if (!OniMoono.Engine.Threads.IsMainThread || !OniMoono.Engine.Platform.MainThreadPump.Enabled)
+            {
+                read.Wait();
+                return;
+            }
+            while (!read.Wait(50)) OniMoono.Engine.Platform.MainThreadPump.Maybe();
+            OniMoono.Engine.Platform.MainThreadPump.Maybe();
         }
 
         static void Done(BackgroundUpload job)

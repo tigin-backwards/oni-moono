@@ -3402,7 +3402,10 @@ second and throw off the game's time-based UI animation.
 - **A texture still queued.** A draw that samples it takes it back and records its upload into
   the frame ahead of the draw, as every upload was recorded before. So does a change to the
   texture, and a release drops it. The texture gives up its texels when queued (a non-readable
-  texture keeps no CPU copy once uploaded, and the game cannot read it).
+  texture keeps no CPU copy once uploaded, and the game cannot read it). The main thread waits
+  for such a read taking the window's messages (`MainThreadPump`): a texture no reader has
+  started is read on a worker, and one a reader is reading is waited for. From a slow disk a
+  draw's reads took 28 s, and Windows ended the game as not responding.
 - **Other textures.** Readable textures, and textures loaded on other threads, are uploaded by
   the main thread before the next frame renders. When many are pending at once their texels are
   read on worker threads first and the uploads go to the GL thread in batches.

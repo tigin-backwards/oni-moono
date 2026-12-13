@@ -82,7 +82,7 @@ namespace OniMoono.Tests
             Assert.Null(MainThreadPump.FirstFrameEnded());
         }
 
-        sealed class CountingPlatform : IPlatform
+        internal sealed class CountingPlatform : IPlatform
         {
             readonly HeadlessPlatform inner = new(64, 64);
             public int Pumps;
