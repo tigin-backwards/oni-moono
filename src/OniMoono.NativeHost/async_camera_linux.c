@@ -732,6 +732,7 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
         c->drawnFor = 0;
         return;
     }
+    if (!camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton)) return;
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;
     CameraPose was = camera_glided(&c->glide, camera_at(&c->frame.path, now), now), is = camera_at(&next->path, now);
     double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next->height);
@@ -987,8 +988,6 @@ static int draw(Camera *c)
      * next frame eases out what they added. */
     if (!foreground && !c->frame.keysWithoutFocus) camera_law_release(&c->frame.path, now, camera_law_epsilon(c->frame.camera.size, c->frame.height));
     CameraPose next = camera_glided(&c->glide, camera_at(&c->frame.path, tick + period), tick + period);
-    c->drawn = next;
-    c->drawnFor = tick + period;
     float aspect = camera_frame_aspect(&c->frame);
     int drag = pointer.known && foreground && c->frame.dragButton && (pointer.mask & x11_button(c->frame.dragButton));
     int cursor = pointer.known && foreground && (drag || c->frame.hasPointer) && pointer.width && pointer.height;
@@ -1008,6 +1007,8 @@ static int draw(Camera *c)
         if (pointer.known && foreground && !(pointer.mask & x11_button(c->heldButton))) next = c->current;
         else c->heldButton = 0;
     }
+    c->drawn = next;
+    c->drawnFor = tick + period;
     c->active = now < c->frame.path.start + c->frame.path.duration || (foreground && c->frame.hasPointer && pointer.known) || drag;
     if (!c->dirty && dx == c->pointerDeltaX && dy == c->pointerDeltaY && camera_same_pose(next, c->current)) {
         pthread_mutex_unlock(&c->lock);
@@ -1471,13 +1472,14 @@ EXPORT int moono_camera_steer(Camera *c, unsigned handovers, const CameraFrame *
         c->frame.path = steered->path;
         c->frame.keysWithoutFocus = steered->keysWithoutFocus;
         /* A pan button the frame did not take: its grip, and a release's end of the hold. */
+        int glide = camera_glide_tracks_path(&c->glide, c->frame.dragButton, steered->dragButton);
         c->frame.dragButton = steered->dragButton;
         c->frame.anchorX = steered->anchorX;
         c->frame.anchorY = steered->anchorY;
         if (c->frame.releaseSequence != steered->releaseSequence) c->heldButton = 0;
         c->frame.releaseSequence = steered->releaseSequence;
         /* The picture drawn last can be past where the steered trajectory has the view then: ease from it. */
-        if (c->drawnFor > 0) {
+        if (glide && c->drawnFor > 0) {
             CameraPose is = camera_at(&c->frame.path, c->drawnFor);
             double pixels = camera_motion_jump(c->drawn.x, c->drawn.y, is.x, is.y, is.size, c->frame.height) +
                 fabs(c->drawn.size - is.size) * c->frame.height / (2 * fmax(is.size, 1e-6));
@@ -1667,7 +1669,7 @@ static unsigned xi_request(uint8_t opcode, int hasReply, void *body, size_t size
 
 static CameraFrame input_steered(const CameraFrame *f, int *changed)
 {
-    SteerFrame in = { .path = f->path, .width = f->width, .height = f->height, .dragButton = f->dragButton,
+    SteerFrame in = { .path = f->path, .width = f->width, .height = f->height, .renderHeight = f->renderHeight, .dragButton = f->dragButton,
         .releaseSequence = f->releaseSequence, .anchorX = f->anchorX, .anchorY = f->anchorY,
         .keysWithoutFocus = f->keysWithoutFocus, .cameraKeys = f->cameraKeys, .inputSequence = f->inputSequence }, out;
     *changed = camera_steer_apply(&input.state.steer, &in, &out) != 0;

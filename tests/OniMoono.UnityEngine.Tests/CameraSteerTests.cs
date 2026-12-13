@@ -112,6 +112,84 @@ namespace OniMoono.Tests
             }
         }
 
+        [Theory]
+        [InlineData(1, 15, 8f, true)]
+        [InlineData(2, 30, 14f, true)]
+        [InlineData(1, 60, 8f, false)]
+        [InlineData(2, 120, 10f, false)]
+        public void DragKeepsItsWorldPointAcrossZoomAndRelease(int button, int fps, float size, bool taken)
+        {
+            var s = Steer();
+            const float aspect = 16f / 9;
+            s.Pointer(.25, .375);
+            Assert.True(s.Button(button, 1, 10, new(20, 30, 20 * aspect, 20), out ushort down));
+            float x = 20 + 5 * aspect, y = 42.5f;
+            s.Pointer(.75, .625);
+            var f = Frame(taken ? down : (ushort)0);
+            f.Width = 1200; // Stretched output, world projection still 16:9.
+            f.Path = f.Path with { From = new(x, y, size), To = new(x, y, size), FrameTime = 1f / fps };
+            if (taken) (f.DragButton, f.AnchorX, f.AnchorY) = (button == 1 ? 2 : 4, x, y);
+            var held = s.Steer(f, out _, out _).Path.At(10.4);
+            float cx = x - .5f * size * aspect, cy = y + .25f * size;
+            Assert.Equal(cx, held.X, 4);
+            Assert.Equal(cy, held.Y, 4);
+            Assert.True(s.Button(button, 0, 10.5, new(cx - size * aspect, cy - size, 2 * size * aspect, 2 * size), out _));
+            var released = s.Steer(f, out _, out _);
+            Assert.Equal(0, released.DragButton);
+            // An older game frame can arrive before the game takes the up.
+            foreach (var time in new[] { 10.5, 10.5 + 1d / 144, 10.5 + 1d / fps, 11 })
+            {
+                var pose = released.Path.At(time);
+                Assert.Equal(cx, pose.X, 4);
+                Assert.Equal(cy, pose.Y, 4);
+            }
+        }
+
+        [Theory]
+        [InlineData(15, 1)]
+        [InlineData(30, 2)]
+        [InlineData(60, 1)]
+        [InlineData(120, 2)]
+        public void ZoomFollowsTheMovingGripThroughTheRelease(int rate, int button)
+        {
+            var s = Steer();
+            var view = new AsyncCamera.Area(100 - 10 * 16f / 9, 90, 20 * 16f / 9, 20);
+            Assert.True(s.Button(button, 1, 10, view, out ushort down));
+            var f = Frame(down) with { DragButton = button == 1 ? 2 : 4, AnchorX = 100, AnchorY = 100 };
+            f.Path = f.Path with { FrameTime = 1f / rate, SmoothDt = 1f / rate };
+            Assert.True(s.Scroll(1, 10.01, out _));
+            for (int i = 1; i <= 36; i++)
+            {
+                double t = 10.01 + i / 144d;
+                float u = .5f + Math.Min(i, 14) / 64f, v = .5f - Math.Min(i, 14) / 96f;
+                if (i <= 14) s.Pointer(u, 1 - v);
+                if (i == 10) Assert.True(s.Scroll(-2, t, out _));
+                if (i == 14) Assert.True(s.Button(button, 0, t, view, out _));
+                var path = s.Steer(f, out _, out _).Path;
+                var pose = path.At(t);
+                if (i == 9) Assert.True(pose.Size < 10);
+                if (i == 36) Assert.True(pose.Size > 10);
+                Assert.InRange(Math.Abs(pose.X + (u - .5f) * 2 * pose.Size * path.Aspect - 100), 0, .002f);
+                Assert.InRange(Math.Abs(pose.Y + (v - .5f) * 2 * pose.Size - 100), 0, .002f);
+            }
+        }
+
+        [Fact]
+        public void ReleaseKeepsTheFramesAdjustedGripOnAStretchedDisplay()
+        {
+            var s = Steer();
+            var view = new AsyncCamera.Area(80, 90, 40, 20);
+            Assert.True(s.Button(1, 1, 10, view, out ushort down));
+            // The game adjusted the grip at the world edge. The bottom row is zero.
+            var f = Frame(down) with { Width = 1200, RenderHeight = 720, DragButton = 2, AnchorX = 97, AnchorY = 103 };
+            s.Pointer(.75, .25);
+            var held = s.Steer(f, out _, out _).Path.At(10.3);
+            Assert.Equal(97 - 5 * 16f / 9, held.X, 4);
+            Assert.Equal(103 - (.25f - 1f / 720) * 20, held.Y, 4);
+            Assert.True(s.Button(1, 0, 10.4, view, out _));
+            Assert.Equal(held, s.Steer(f, out _, out _).Path.At(10.5));
+        }
+
         [Fact]
         public void APanButtonTheFrameTookIsLetGoAtItsTime()
         {

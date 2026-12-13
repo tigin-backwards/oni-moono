@@ -87,12 +87,11 @@ namespace OniMoono.Engine.Rendering
             lock (gate) notedGripped = scene.Panning && grip.Button != 0;
         }
 
-        // In the sandbox, the pan buttons' downs (+1, the grip) and ups (-1, the view's center
-        // they leave) as CameraSteer.Button steers them, by the launcher's times. Game thread.
-        internal readonly record struct GrabTime(double Time, int Grab, float X, float Y);
+        // Keep the world point and the pointer separately. The zoom can change before the up.
+        internal readonly record struct GrabTime(double Time, int Grab, float X, float Y, float U = .5f, float V = .5f);
         static readonly List<GrabTime> grabTimes = new();
         static int grabButton;
-        static float gripX, gripY, gripWidth, gripHeight;
+        static float gripX, gripY;
         static bool notedGripped;
 
         /// A pointer button from the sandbox's launcher at its `time` (GLFW's button: 1 right, 2
@@ -107,7 +106,7 @@ namespace OniMoono.Engine.Rendering
                 var view = PointerSnapshot().View;
                 if (grabButton != 0 || !view.Valid || !(u is >= 0 and <= 1 && v is >= 0 and <= 1)) return;
                 grabButton = button;
-                (gripX, gripY, gripWidth, gripHeight) = (view.Left + u * view.Width, view.Bottom + v * view.Height, view.Width, view.Height);
+                (gripX, gripY) = (view.Left + u * view.Width, view.Bottom + v * view.Height);
                 NoteGrab(new(time, 1, gripX, gripY));
             }
             else if (grabButton == button)
@@ -115,7 +114,7 @@ namespace OniMoono.Engine.Rendering
                 grabButton = 0;
                 if (!float.IsFinite(u)) u = .5f;
                 if (!float.IsFinite(v)) v = .5f;
-                NoteGrab(new(time, -1, gripX - (u - .5f) * gripWidth, gripY - (v - .5f) * gripHeight));
+                NoteGrab(new(time, -1, gripX, gripY, u, v));
             }
         }
 
@@ -217,10 +216,9 @@ namespace OniMoono.Engine.Rendering
                     }
                     else if (g.Grab < 0 && gripped)
                     {
-                        float cx = g.X, cy = g.Y, fx = dx, fy = dy;
-                        path = path.Rebase(at, height, q => q with
+                        float fx = dx, fy = dy;
+                        path = path.Rebase(at, height, q => q.AtGrip(g.X, g.Y, g.U, g.V, q.Aspect) with
                         {
-                            From = new(cx, cy, q.From.Size),
                             PanX = 0,
                             PanY = 0,
                             Flight = 0,
@@ -810,6 +808,7 @@ namespace OniMoono.Engine.Rendering
                 if (grip.Button != 0)
                 {
                     grip = grip with { X = grip.X + dx, Y = grip.Y + dy };
+                    if (grabButton != 0) (gripX, gripY) = (grip.X, grip.Y);
                     if (frameGrip.Button == grip.Button) frameGrip = frameGrip with { X = frameGrip.X + dx, Y = frameGrip.Y + dy };
                 }
         }
@@ -946,6 +945,16 @@ namespace OniMoono.Engine.Rendering
                 return new(x, y, view.Size);
             }
             return view;
+        }
+
+        // camera_steer_grip: project at this instant's zoom and keep the same
+        // point under the pointer through any remaining zoom after the up.
+        public CameraTrajectory AtGrip(float x, float y, float u, float v, float aspect)
+        {
+            float ax = float.IsFinite(u) ? (u - .5f) * 2 * aspect : 0;
+            float ay = float.IsFinite(v) ? (v - .5f) * 2 : 0;
+            var pose = Constrain(new(x - ax * From.Size, y - ay * From.Size, From.Size));
+            return this with { From = pose, AnchorX = ax, AnchorY = ay };
         }
 
         // One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held.
