@@ -304,6 +304,7 @@ DRIVER_COMMANDS = {
     'input.submit',
     'input.focus',
     'screen.capture',
+    'map.capture',
     'mac.window',
 }
 
