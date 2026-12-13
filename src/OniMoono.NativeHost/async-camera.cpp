@@ -464,11 +464,15 @@ struct Camera
             drawnFor = 0;
             return;
         }
-        if (!camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton)) return;
+        int handover = camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton);
+        if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(drawnFor > 0))) return;
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
-        Pose was = camera_glided(&glide, frame.path.at(now), now), is = next.path.at(now);
+        // A drag's end: from the picture drawn last, still on the screen until the next one.
+        bool fromDrawn = handover == CAMERA_HANDOVER_FROM_DRAWN;
+        double at = fromDrawn ? std::max(drawnFor, now) : now;
+        Pose was = fromDrawn ? drawn : camera_glided(&glide, frame.path.at(now), now), is = next.path.at(at);
         double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next.height);
-        if (camera_glide_start(&glide, was, is, jump, &next.path, now)) camera_motion_glide(&motion, jump, moving);
+        if (camera_glide_start(&glide, was, is, jump, &next.path, at)) camera_motion_glide(&motion, jump, moving);
         else camera_motion_snap(&motion, jump, moving);
     }
 

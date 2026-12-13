@@ -732,11 +732,15 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
         c->drawnFor = 0;
         return;
     }
-    if (!camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton)) return;
+    int handover = camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton);
+    if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(c->drawnFor > 0))) return;
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;
-    CameraPose was = camera_glided(&c->glide, camera_at(&c->frame.path, now), now), is = camera_at(&next->path, now);
+    /* A drag's end: from the picture drawn last, still on the screen until the next one. */
+    double at = handover == CAMERA_HANDOVER_FROM_DRAWN ? fmax(c->drawnFor, now) : now;
+    CameraPose was = handover == CAMERA_HANDOVER_FROM_DRAWN ? c->drawn : camera_glided(&c->glide, camera_at(&c->frame.path, now), now);
+    CameraPose is = camera_at(&next->path, at);
     double jump = camera_motion_jump(was.x, was.y, is.x, is.y, is.size, next->height);
-    if (camera_glide_start(&c->glide, was, is, jump, &next->path, now)) camera_motion_glide(&c->motion, jump, moving);
+    if (camera_glide_start(&c->glide, was, is, jump, &next->path, at)) camera_motion_glide(&c->motion, jump, moving);
     else camera_motion_snap(&c->motion, jump, moving);
 }
 

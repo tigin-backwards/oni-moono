@@ -419,12 +419,39 @@ static void glide(void)
     for (int button = 2; button <= 4; button += 2) {
         for (int i = 0; i < 3; i++) {
             CameraGlide old = { 10, .1, 5, -4, .3f };
-            CHECK(!camera_glide_tracks_path(&old, i == 0 ? 0 : button, i == 2 ? 0 : button));
+            CHECK(camera_glide_tracks_path(&old, i == 0 ? 0 : button, i == 2 ? 0 : button) ==
+                (i == 2 ? CAMERA_HANDOVER_FROM_DRAWN : CAMERA_HANDOVER_GRIP));
             for (int k = 0; k < 12; k++)
                 CHECK(camera_same_pose(camera_glided(&old, drawn, 10 + k / 144.), drawn));
         }
     }
-    CHECK(camera_glide_tracks_path(&steer, 0, 0));
+    CHECK(camera_glide_tracks_path(&steer, 0, 0) == CAMERA_HANDOVER_PATH);
+
+    /* An up the launcher did not steer (raw input off, Wayland): the display held the view where
+     * the pointer left it, and the game's release frame puts it 30 px away. The handover is
+     * measured from the picture drawn last and eases from it, never cutting to the new pose. */
+    CameraTrajectory released = { 0 };
+    released.from = released.to = (CameraPose) { 100 + 30 * 40 / 1440.f, 50, 20 };
+    released.frameTime = 1 / 15.f;
+    released.aspect = 16 / 9.f;
+    CameraPose heldView = { 100, 50, 20 };
+    double heldFor = 2 + period, handedAt = 2;
+    CameraGlide up = { 0 };
+    CHECK(camera_glide_tracks_path(&up, 2, 0) == CAMERA_HANDOVER_FROM_DRAWN);
+    double upAt = fmax(heldFor, handedAt);
+    CameraPose landed = camera_at(&released, upAt);
+    double gap = camera_motion_jump(heldView.x, heldView.y, landed.x, landed.y, landed.size, 1440);
+    NEAR(gap, 30, 1e-3);
+    CHECK(camera_glide_start(&up, heldView, landed, gap, &released, upAt));
+    NEAR(camera_glided(&up, camera_at(&released, heldFor), heldFor).x, heldView.x, 1e-5);
+    float lastX = heldView.x;
+    for (int k = 1; k <= 8; k++) {
+        double t = heldFor + k * period;
+        float x = camera_glided(&up, camera_at(&released, t), t).x;
+        CHECK(x >= lastX && x - lastX < .5f * 30 * 40 / 1440.f); /* no step takes the whole gap */
+        lastX = x;
+    }
+    NEAR(lastX, landed.x, 1e-5);
 }
 
 

@@ -312,6 +312,10 @@ only pictures shown during motion (`async_camera_metrics.h`):
   Duplication) makes DWM compose them while it runs.
 - `interval mean`, `p99`, `longest`: time between moved pictures.
 - `snap`: how far the view jumps, in screen pixels, when a game frame replaces the trajectory.
+  At a drag's end (the frame that takes the button's up, or the launcher's steer of it) the jump
+  is from the picture shown then, which a drag puts where the pointer holds the world, and a
+  gap is eased from it as a glide: an up the launcher did not steer (raw input off, Wayland)
+  does not cut to the game's release pose.
 - `glides`: game frames that landed more than 2 pixels away and were eased in, with the mean
   and largest distance eased.
 - `speed step`: how much the view's speed on screen changes from one moved picture to the next,

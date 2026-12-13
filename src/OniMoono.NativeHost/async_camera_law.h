@@ -175,14 +175,23 @@ static inline float camera_law_epsilon(float size, int height) { return 2 * size
  * the view is the trajectory's pose plus the difference left, falling from all of it to none. */
 typedef struct { double start, duration; float dx, dy, dsize; } CameraGlide;
 
-/* During a drag the live pointer replaces the trajectory's center. Easing
- * between two such trajectories can reveal a hidden offset on the first
- * refresh after the up. The grip supplies its own continuous handover. */
+/* During a drag the live pointer replaces the trajectory's center, so the trajectory is not
+ * what was shown. Easing between two such trajectories can reveal a hidden offset on the first
+ * refresh after the up: a handover into a drag or within one glides nothing, the grip supplies
+ * its own continuous handover (CAMERA_HANDOVER_GRIP). At the drag's end (a game frame without
+ * the button, or the launcher's steer of the up) the picture drawn last is where the view was:
+ * the handover measures its jump from that picture and eases from it
+ * (CAMERA_HANDOVER_FROM_DRAWN), so a gap between the held view and the game's release pose (an
+ * up the launcher did not steer, raw input off, Wayland) neither cuts nor goes uncounted.
+ * Without a drag either side, the trajectories meet as usual (CAMERA_HANDOVER_PATH). Any glide
+ * left from before is dropped but the path's. */
+enum { CAMERA_HANDOVER_GRIP, CAMERA_HANDOVER_PATH, CAMERA_HANDOVER_FROM_DRAWN };
+
 static inline int camera_glide_tracks_path(CameraGlide *g, int previousButton, int nextButton)
 {
-    if (!previousButton && !nextButton) return 1;
+    if (!previousButton && !nextButton) return CAMERA_HANDOVER_PATH;
     g->duration = 0;
-    return 0;
+    return previousButton && !nextButton ? CAMERA_HANDOVER_FROM_DRAWN : CAMERA_HANDOVER_GRIP;
 }
 
 /* Glides shorter than this many screen pixels cut. */
