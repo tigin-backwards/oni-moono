@@ -42,9 +42,9 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
   # The onimaxxing data the mod gate reads: 764961, the newest build it publishes (none for
-  # 766087 yet). The signature budget is the Mac build's, 766087.
+  # 766087 yet). The signature budget is the Mac build's, 766861.
   ONI_GAME_BUILD: "764961"
-  BUDGET_BUILD: "766087"
+  BUDGET_BUILD: "766861"
 
 jobs:
   verify:

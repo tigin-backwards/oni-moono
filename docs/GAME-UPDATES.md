@@ -76,6 +76,8 @@ don't read that one, tag it or add builds to it.
   `-all-platforms=false`; one platform is its default. Retry a dropped connection; success is its
   `Total downloaded` line, not its exit code. Check that the main depot's manifest and
   `Assembly-CSharp.dll` match the live install's.
+- [ ] **macOS:** the same, `-app 457140 -os macos -dir E:\oni-builds\oni-mac-BUILD` (8 depots,
+  about 4.3 GB). CI's macOS workflows need it in §5's Mac refs.
 - [ ] **Linux-side copies:** `~/projects/oni-linux-BUILD` (the Linux download without the DLC
   `StreamingAssets` entries that `~/projects/oni-dlc-OLD` holds) and `~/projects/oni-dlc-BUILD`
   (those entries from `oni-win-BUILD`).
@@ -186,8 +188,30 @@ As in `13b5e5b9` and the commits after it (`u60-763023.md`, "Moono's commits for
   Python `zstandard` module at level 19 makes the same format); a refs release
   `game/BUILD-SHA16` with the archive and its `SHA256SUMS`; `ci/game-content.json`. Check with
   `scripts/fetch-game-content.py game OUT`.
+- [ ] **Mac refs** (every macOS workflow fetches these; without them each stops at "macos build
+  BUILD is not in game-content.json"). With the branch's `tools/GameStrip` and
+  `tools/ShaderSurvey` (Release), from `APP=E:\oni-builds\oni-mac-BUILD/OxygenNotIncluded.app`,
+  each folder archived as above without `--transform` (`tar … -cf - DIR | zstd -19`), and each
+  release made with `gh release create TAG -R tigin-backwards/oni-moono-refs --latest=false
+  ASSET… SHA256SUMS`:
+  - the stripped bundle: `GameStrip strip APP OUT/BUILD-mac`, archived as `oni-BUILD-mac.tar.zst`;
+  - the shader pack: `ShaderSurvey pack APP/Contents/Resources/Data shaders-BUILD-mac.pack`;
+    both in release `game/BUILD-mac-SHA16` (the bundle archive's hash), one `SHA256SUMS`;
+  - Klei's own player's bundle: `GameStrip strip-player APP OUT/BUILD-mac-player`, archived as
+    `oni-BUILD-mac-player.tar.zst`, release `game/BUILD-mac-player-SHA16`;
+  - the banks with their samples: `APP/Contents/Resources/Data/StreamingAssets/*.bank` copied
+    into `OUT/BUILD-mac-banks`, archived as `oni-BUILD-mac-banks.tar.zst`, release
+    `game/BUILD-mac-banks-SHA16`.
+
+  Then `ci/game-content.json`'s `macos` entry for BUILD (OLD kept): tag, asset, size and SHA-256
+  of each, `shaders`, `player` and `banks` included. The macOS workflows take the top-level
+  `default_build` unless the `macos` section names its own; that is only a stopgap to keep them on
+  OLD while BUILD's Mac refs are missing, so drop it once they are uploaded. Check with
+  `scripts/fetch-game-content.py game OUT --platform macos` (and `player`, `banks`, `shaders`).
+  `tests/scripts/test_game_content.py` (in `scripts/check.sh`) fails while `Directory.Build.props`' build lacks a Linux or Mac entry,
+  either manifest defaults to another build, or the `macos` section's own `default_build` lags.
 - [ ] `ci/game-tests/budget/BUILD.txt`, `.github/workflows/workshop.yml`'s refs build,
-  `docs/RELEASES.md`.
+  `BUDGET_BUILD` in `macos-e2e.yml` and `macos-compat.yml`, `docs/RELEASES.md`.
 - [ ] **Mod table:** the build ranges in `scripts/modtable.py`, then
   `scripts/modtable.py > docs/MOD_COMPATIBILITY.md`.
 - [ ] Fix what breaks; `scripts/check.sh` green (it runs check-tweaks on every frozen build of
