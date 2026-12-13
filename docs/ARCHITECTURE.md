@@ -5051,7 +5051,8 @@ with .NET 10 (`--test-native-crash`):
 | Native stack overflow on such a thread | the same | line, stack (`(x95)` for the recursion), dump |
 | Heap corruption (0xC0000374) | raised to the vectored handlers just before the heap ends the process | line, stack, dump |
 | `__fastfail`, a /GS check, `abort()`, an invalid parameter to the C runtime (0xC0000409) | nothing in the process; Windows Error Reporting records it (its Application Error event 1000) and calls our helper in WerFault.exe before the process ends | the line from that record (module, offset and the fast fail's code, as `0xC0000409 fast fail 5 (an invalid parameter to the C runtime) in SimDLL.dll+0x9F1CB`; its values by name on Windows 11, by position on Windows 10, whose event leaves them unnamed, #139), the exit code, a dump through the helper (`--test-native-crash fastfail-reported`, `gs`, `abort`; `fastfail` turns Windows Error Reporting off, and with it the helper: no dump) |
-| `TerminateProcess` by another module | nothing | the exit code alone |
+| `TerminateProcess` by another module, or from outside (`taskkill /F` ends a game with 1) | nothing | the exit code, `by TerminateProcess: from outside ... or from native code`; no crash window unless a hang dump came with it, as for -1 below (`--test-native-crash terminate`) |
+| `ExitProcess` from native code (a C runtime's `exit()`) | our DLL's detach at the process's end (`DllMain`), which `TerminateProcess` never makes | the exit code, `ExitProcess from native code` (`--test-native-crash exit`) |
 | A fault noted at first chance (a native stack overflow its thread handles), then an end with another code that no handler saw: a second fault on a thread with no stack left to run handlers on, or `TerminateProcess` (#117) | our vectored handler, for the first fault only | the first fault's line and stack as an earlier fault, with how long before the end it was; then as when nothing saw the end (Windows Error Reporting's record, if it has one; the exit code with `; no handler saw it`); no dump, as nothing asked for one before the process was gone (`--test-native-crash earlier-fault`) |
 | `Environment.FailFast`; a stack overflow on a managed thread (in managed code or native code it called) | the runtime's text (`Process terminated.`, `Stack overflow.`), which it handles first | that text with the managed stack, the exit code, a dump (a stack overflow's with its exception, from our first vectored handler) |
 | A file Windows' application control refuses (Smart App Control, #135): .NET's FileLoadException for a player assembly, uncaught | the runtime's text (`Unhandled exception.`) | that text, `Windows blocked NAME (...)`, the exit code; the crash window's page for a blocked file (`--test-native-crash blocked`) |
@@ -5230,9 +5231,13 @@ with the game.
     watcher wrote count.
   - **Ended from outside.** An end with 0xFFFFFFFF (`Stop-Process`, `Process.Kill`) shows no
     crash window, unless a hang dump was written in that episode: then there is something to
-    report. `EndTask(window, FALSE, TRUE)` on a hung window, the call Task Manager's End task
-    was built on, ends the game with 0 (measured), an end without the player's own exit, which
-    shows the window as before. End task on a window that answers asks it to close instead.
+    report. So does an end with a small code (below 0x10000) that nothing explains and that
+    came without `ExitProcess`: `taskkill /F` ends a game with 1 (measured), and such ends
+    were reported as "exit code 1" crashes with nothing in them (oni-moono-crashes#14).
+    `EndTask(window, FALSE, TRUE)` on a hung window, the call Task Manager's End task was
+    built on, ends the game with 0 (measured), an end without the player's own exit and
+    without `ExitProcess`: no crash window unless its hang dump came with it. End task on a
+    window that answers asks it to close instead.
   - **False positives.** Any unpumped stretch over 5 s counts: native work in game code (FMOD
     loading its banks) and long managed steps with no engine call (Window messages during long
     frames, §3). Windows offers "Close the program" for those too, and their dump shows what

@@ -29,7 +29,7 @@ namespace OniMoono.TestHooks
         /// FileLoadException .NET throws when Windows' application control (Smart App Control)
         /// refuses a player assembly (#135), uncaught, as the crash window tells apart. On Linux and macOS `main` and
         /// `worker` fault in libc (strlen of address 1), `heap` is a double free glibc finds, and
-        /// `exit` (_exit(3) in native code) and `kill9` (SIGKILL) are Linux's and macOS's; on
+        /// `exit` is _exit(3) in native code (ExitProcess(3) on Windows), `kill9` (SIGKILL) is Linux's and macOS's; on
         /// macOS `fastfail` is a trap instruction (SIGTRAP), `heap` a double free libmalloc finds,
         /// and `hang`, `hang-recover` and `hang-later` stop the main run loop as below, ended by
         /// SIGKILL as Force Quit ends a game that does not answer; `fastfail`, `gs`,

@@ -133,6 +133,9 @@ typedef struct
      * of its own (PROTOTYPE, docs/research/sandbox-overlay.md), and the game's thread still takes
      * its hidden window's messages, which is what IsHungAppWindow asks. */
     volatile LONG window_hidden;
+    /* The game ended through ExitProcess (DllMain's detach at the process's end): an exit from
+     * inside, which TerminateProcess (taskkill /F, Process.Kill) never makes. */
+    volatile LONG exit_process;
 } shared_t;
 
 /* The sandbox's launcher's own values for the watcher (moono_crash_child_trust): in the sandbox
@@ -278,6 +281,7 @@ static int is_fault(DWORD code)
 /* ---- the game's side ---------------------------------------------------------------------- */
 
 static shared_t *shared;
+static int is_game;                         /* this process is the game (not its watcher) */
 static HANDLE dump_wanted, dump_written;   /* events: game to watcher, watcher to game */
 static HANDLE watcher;                      /* the watcher process, once started */
 static HANDLE shared_map;                   /* the shared record's mapping */
@@ -817,6 +821,7 @@ static int crash_adopt(void)
     HANDLE map = (HANDLE)(ULONG_PTR)h[0];
     shared = (shared_t *)MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
     if (!shared) return 1;
+    is_game = 1;
     shared_map = map;
     shared->pointers.ExceptionRecord = &shared->record;
     shared->pointers.ContextRecord = &shared->context;
@@ -866,6 +871,7 @@ HANDLE crash_start(const wchar_t *exe)
     shared_map = map;
     shared = (shared_t *)MapViewOfFile(map, FILE_MAP_READ | FILE_MAP_WRITE, 0, 0, sizeof(shared_t));
     if (!shared) { CloseHandle(map); return kept; }
+    is_game = 1;
     shared->pointers.ExceptionRecord = &shared->record;
     shared->pointers.ContextRecord = &shared->context;
     shared->pointers_in_game = (ULONG64)&shared->pointers;
@@ -1074,6 +1080,18 @@ __declspec(dllexport) int moono_crash_child_watch(HANDLE child, const wchar_t *e
     for (int i = 0; i < 5; i++)
         if (*mine[i]) { CloseHandle(*mine[i]); *mine[i] = NULL; }
     return ok;
+}
+
+/* ExitProcess (the C runtimes' exit(), a library's own call, Environment.Exit after its handlers)
+ * detaches every DLL, this one with `reserved` set, on the exiting thread once the others have
+ * ended; TerminateProcess detaches none. So the record tells an end from inside the game from one
+ * from outside (taskkill /F ends a process with 1, measured, as a native exit(1) would). One store,
+ * under the loader lock. */
+BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, LPVOID reserved)
+{
+    (void)instance;
+    if (reason == DLL_PROCESS_DETACH && reserved && is_game && shared) InterlockedExchange(&shared->exit_process, 1);
+    return TRUE;
 }
 
 void crash_exiting(DWORD code)
@@ -1369,7 +1387,8 @@ static DWORD WINAPI hang_ender(void *unused)
 /* Faults on purpose, in native code: `access-violation` and `recursion` (a stack overflow) on the
  * calling thread, `thread` on a new native thread, `thread-async` there without waiting for it (the
  * main thread goes on, as for a crash on a worker thread of the game's), `stack-overflow` there too, `fastfail`, `heap`,
- * `gs`, `abort`, `terminate`; `fastfail-reported` is `fastfail` with Windows Error Reporting on,
+ * `gs`, `abort`, `terminate` (as taskkill /F ends a process), `exit` (ExitProcess(3), as a native
+ * exit(3)); `fastfail-reported` is `fastfail` with Windows Error Reporting on,
  * as in play (SEM_NOGPFAULTERRORBOX turns it off, and with it the helper), as are `gs` and
  * `abort`; `earlier-fault` a stack overflow a native thread handles (noted at first chance),
  * then TerminateProcess with 0xC0000005, an end with
@@ -1409,6 +1428,7 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
         HeapFree(heap, 0, block);
     }
     else if (wcscmp(what, L"terminate") == 0) TerminateProcess(GetCurrentProcess(), 1);
+    else if (wcscmp(what, L"exit") == 0) ExitProcess(3);
     else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0 || wcscmp(what, L"hang-later") == 0)
     {
         if (!shared) return 0;
@@ -2564,12 +2584,14 @@ static void system_memory(crash_system_memory *m)
 
 /* The crash window: -1 none (ONI_MOONO_CRASH_DIALOG=off, --crash-dialog off, a run with
  * --run-home, a test run's ONI_HOST_NO_DIALOG=1, an end by Ctrl+C, by Windows or from outside
- * with -1, unless that came during a hang with a dump: `hang_dumped`, something to report), 1
- * shown and activated, 0 shown without taking the focus (ONI_MOONO_CRASH_DIALOG=inactive, for
- * test runs). ONI_MOONO_CRASH_DIALOG wins over ONI_HOST_NO_DIALOG and the option. */
-static int dialog_wanted(DWORD code, int hang_dumped)
+ * with -1, or `outside`, an end with a small code nothing explains and no ExitProcess made
+ * (taskkill /F: oni-moono-crashes#14), unless either came during a hang with a dump:
+ * `hang_dumped`, something to report), 1 shown and activated, 0 shown without taking the focus
+ * (ONI_MOONO_CRASH_DIALOG=inactive, for test runs). ONI_MOONO_CRASH_DIALOG wins over
+ * ONI_HOST_NO_DIALOG and the option. */
+static int dialog_wanted(DWORD code, int hang_dumped, int outside)
 {
-    if (code == 0xC000013A || code == 0x40010004 || (code == 0xFFFFFFFF && !hang_dumped)) return -1;
+    if (code == 0xC000013A || code == 0x40010004 || ((code == 0xFFFFFFFF || outside) && !hang_dumped)) return -1;
     wchar_t value[16];
     if (GetEnvironmentVariableW(L"ONI_MOONO_CRASH_DIALOG", value, 16))
     {
@@ -3225,7 +3247,8 @@ int crash_watch(int argc, wchar_t **argv)
                 : "; a fast fail skips every handler and leaves no dump");
     else if (unexplained)
         put(&o, code == STATUS_STACK_BUFFER_OVERRUN_CODE ? "; a fast fail skips every handler, so nothing more is known"
-                : code < 0x10000 ? " without the player's own exit (ExitProcess or TerminateProcess from native code, or from outside)"
+                : code < 0x10000 && shared->exit_process ? " without the player's own exit: ExitProcess from native code (a C runtime's exit())"
+                : code < 0x10000 ? " without the player's own exit, by TerminateProcess: from outside (taskkill /F ends with 1) or from native code"
                 : is_fault(code) ? "; no handler saw it" : "");
     if (ended_dying) put(&o, "; the watcher ended it, still running 20 s after its fatal error (in the sandbox, Windows Error Reporting keeps it waiting)");
     put(&o, "\r\n");
@@ -3271,7 +3294,7 @@ int crash_watch(int argc, wchar_t **argv)
         if (listed) put(&o, "\r\n");
     }
     write_log(text, o.length);
-    int activate = dialog_wanted(code, hang_dumped);
+    int activate = dialog_wanted(code, hang_dumped, unexplained && !reported && code < 0x10000 && !shared->exit_process);
     if (activate >= 0) show_dialog(code, explained, &monitor, activate);
     return 0;
 }

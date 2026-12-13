@@ -1323,7 +1323,10 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         # does when the names find nothing (ONI_TEST_WER_POSITIONAL skips them).
         name=fastfail-positional positional=1 run fastfail-reported && expect "windows fastfail-reported by position: fault line" "$log" \
             'native crash: 0xC0000409 fast fail 7 \(abort\(\) or a fatal app exit\) in OniMoonoHost\.dll\+0x[0-9A-F]+ \([0-9.]+, [^)]+\), as Windows Error Reporting recorded it'
-        run terminate && expect "windows terminate: end" "$log" "native crash: the process ended with 1 without the player's own exit"
+        # TerminateProcess with 1, as taskkill /F ends a game (crash report #14), against
+        # ExitProcess from native code: told apart by the host DLL's detach at the end.
+        run terminate && expect "windows terminate: end" "$log" "native crash: the process ended with 1 without the player's own exit, by TerminateProcess: from outside"
+        run exit && expect "windows exit: end" "$log" "native crash: the process ended with 3 without the player's own exit: ExitProcess from native code"
         # A fault noted at first chance (a stack overflow a native thread handles), then an end
         # with another code no handler saw (#117): the noted fault kept as an earlier one, the end
         # still unexplained; no dump, as the game was gone before anything asked for one.
