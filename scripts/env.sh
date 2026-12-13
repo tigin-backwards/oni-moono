@@ -17,3 +17,18 @@ win_echo() {
     [ "$v" = "%$1%" ] && v=""
     printf '%s\n' "$v"
 }
+# windows_steam_double RUN_HOME: the steam_api64.dll (a WSL path) for a Windows run of the run
+# home: ONI_STEAM_STUB when set; for a save that needs DLC (RUN_HOME/save-dlc, from
+# scripts/windows-run-home.sh) the all-DLC double, out/local-tools/steamstub-dlc-win (the main
+# checkout's); else out/win/steamstub's, which owns no DLC. With such a save and no all-DLC
+# double, a warning: the game would load the save without its DLC (a Spaced Out one in base-game
+# mode, where SimDLL fast-fails, as in the original game).
+windows_steam_double() {
+    local plain="$root/out/win/steamstub/steam_api64.dll" dlc
+    if [ -n "${ONI_STEAM_STUB:-}" ]; then printf '%s\n' "$ONI_STEAM_STUB"; return; fi
+    if [ ! -s "$1/save-dlc" ]; then printf '%s\n' "$plain"; return; fi
+    dlc="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../out/local-tools/steamstub-dlc-win/steam_api64.dll"
+    if [ -f "$dlc" ]; then printf '%s\n' "$(realpath "$dlc")"; return; fi
+    echo "WARNING: the save needs DLC ($(cat "$1/save-dlc")), but there is no all-DLC Steam double at $dlc: out/win/steamstub owns none, so the game loads the save without it (Spaced Out: base-game mode, where SimDLL fast-fails). Set ONI_STEAM_STUB to one." >&2
+    printf '%s\n' "$plain"
+}

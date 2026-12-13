@@ -31,10 +31,12 @@ cp -rL "$root/out/win/host" "$root/out/win/steamstub" "$stage/"
 # The validation layer scripts/get-vulkan-validation.sh fetched, for --vulkan-validation.
 vvl="$root/out/local-tools/vulkan-validation/windows"
 [ -f "$vvl/VkLayer_khronos_validation.json" ] && cp -r "$vvl" "$stage/host/vulkan-validation"
-# ONI_STEAM_STUB=PATH: another steam_api64.dll for the run (a local test setup's).
-[ -n "${ONI_STEAM_STUB:-}" ] && cp "$ONI_STEAM_STUB" "$stage/steamstub/steam_api64.dll"
 stub=steamstub
 run_home="${ONI_RUN_HOME:-$win_temp\\oni-brutal\\run-home}"
+# The Steam double for the run home's save (windows_steam_double, scripts/env.sh): the all-DLC
+# one for a save that needs DLC; ONI_STEAM_STUB=PATH another steam_api64.dll (a local test setup's).
+double=$(windows_steam_double "$(wslpath "$run_home")")
+cmp -s "$double" "$stage/steamstub/steam_api64.dll" || cp "$double" "$stage/steamstub/steam_api64.dll"
 # In a runq job, the run's game settings have every volume at 0 (the run home may have been
 # prepared after runq set it up, by scripts/windows-run-home.sh).
 [ -z "${RUNQ_JOB:-}" ] || python3 -I "$root/scripts/runqlib/winenv.py" mute "$(wslpath "$run_home")"

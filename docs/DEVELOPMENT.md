@@ -236,7 +236,10 @@ data, Steam account and speakers:
   `HKCU\Software\OniMoonoTests\<run home>` (runq removes its jobs' keys). One value is real: the
   Windows Error Reporting helper's, which Windows reads from one key only; the watcher removes
   it when the run's game added it (ARCHITECTURE §7, "Native crashes")
-- the Steam stub replaces `steam_api64.dll` (`ONI_STEAM_STUB` names another one)
+- the Steam stub replaces `steam_api64.dll` (`ONI_STEAM_STUB` names another one). It owns no
+  DLC; for a run home whose save needs DLC (`windows-run-home.sh` reads the save's header)
+  `run-windows.sh` takes the all-DLC one in `out/local-tools/steamstub-dlc-win`, and warns when
+  there is none: without it a Spaced Out save loads in base-game mode, where SimDLL fast-fails
 - `--audio-wav` (the test hooks') writes the game's sound to `fmodoutput.wav` there
 
 To compare against the original Windows player under the same isolation:

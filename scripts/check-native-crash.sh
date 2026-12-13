@@ -1255,7 +1255,9 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         # SIM_Initialize), which would park the faulting thread for good: set aside, ours stays
         # first, and a fault on a native thread (waited for or not) or inside SimDLL itself ends
         # the game with our record and dump. The save resumed from the menu (windows-run-home.sh),
-        # windowed on the second monitor without the focus, with the offline Steam double.
+        # windowed on the second monitor without the focus, with the offline Steam double that
+        # owns the save's DLC (windows_steam_double: without it a Spaced Out save loads in
+        # base-game mode, where SimDLL fast-fails).
         save="$root/tests/e2e/fixtures/early-base.sav"
         [ -f "$save" ] || save="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)/../tests/e2e/fixtures/early-base.sav"
         if [ -f "$save" ] && [ -f "$root/out/win/steamstub/steam_api64.dll" ]; then
@@ -1263,6 +1265,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             play="--native-override steam_api64=$wstage\\steamstub\\steam_api64.dll -screen-fullscreen 0 -monitor 2 --no-focus"
             for kind in thread thread-async sim; do
                 bash "$root/scripts/windows-run-home.sh" "$stage/$kind-loaded" "$save" > /dev/null
+                cp "$(windows_steam_double "$stage/$kind-loaded")" "$stage/steamstub/steam_api64.dll"
                 name=$kind-loaded run "$kind:300" && {
                     expect "windows $kind (loaded): SimDLL's filter set aside" "$log" 'test native crash: crash filters set aside, ours first: SimDLL\.dll [0-9]+'
                     if [ "$kind" = sim ]; then
@@ -1281,6 +1284,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             # framework-dependent player (out/win/host) has no runtime of its own beside it for
             # the watcher's data access library: the installed one's, registered with dbghelp.
             bash "$root/scripts/windows-run-home.sh" "$stage/hang-update" "$save" > /dev/null
+            cp "$(windows_steam_double "$stage/hang-update")" "$stage/steamstub/steam_api64.dll"
             dac=$([ -f "$stage/host/coreclr.dll" ] || echo system) name=hang-update run hang-update:5 && {
                 expect "windows hang-update: breadcrumb" "$log" 'native crash: hang: the main thread was in OniMoono\.TestHooks\.HangingScript\.Update for at least [0-9,]+ ms \(frame: Update\)'
                 expect "windows hang-update: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
