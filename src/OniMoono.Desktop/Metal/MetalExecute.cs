@@ -10,8 +10,9 @@ using static OniMoono.Desktop.Metal.ObjC;
 
 namespace OniMoono.Desktop.Metal
 {
-    /// The device thread's encoding. One command buffer per frame; within it, render passes and
-    /// blit passes in the order the work was recorded. A render pass starts at the first draw
+    /// The device thread's encoding. One command buffer per frame (more for a frame past
+    /// MetalEncoderBudget's passes); within it, render passes and blit passes in the order the
+    /// work was recorded. A render pass starts at the first draw
     /// after its target is set (or a clear asked for: a clear before the pass's first draw is
     /// its load action, one after its draws ends the pass and starts it again with clear load
     /// actions); every pass stores, and a pass started again loads, so a target drawn in parts
@@ -155,6 +156,31 @@ namespace OniMoono.Desktop.Metal
             return commandBuffer;
         }
 
+        /// Passes in the command buffer being encoded, at most MetalEncoderBudget.Limit each.
+        readonly MetalEncoderBudget encoderBudget = new(MetalEncoderBudget.DefaultLimit);
+        bool budgetSplitLogged;
+
+        /// The command buffer a new pass (render or blit encoder) goes into, with no encoder
+        /// open: once the one being encoded holds the budget's passes it is committed, as a
+        /// readback commits it, and the pass starts the next one (MetalEncoderBudget). 0 while the
+        /// queue gives none.
+        nint PassBuffer()
+        {
+            if (encoderBudget.Full && commandBuffer != 0)
+            {
+                Commit(wait: false);
+                encoderBudget.Committed(full: true);
+                if (!budgetSplitLogged)
+                {
+                    budgetSplitLogged = true;
+                    EngineLog.Engine($"metal: a frame's command buffer reached {encoderBudget.Limit} passes; committed, its next passes go into another");
+                }
+            }
+            var buffer = CommandBuffer();
+            if (buffer != 0) encoderBudget.Started();
+            return buffer;
+        }
+
         /// Ends the open encoder, if any.
         void EndEncoder()
         {
@@ -212,7 +238,7 @@ namespace OniMoono.Desktop.Metal
         {
             if (blitEncoder != 0) return blitEncoder;
             if (renderEncoder != 0) EndRenderPass();
-            var buffer = CommandBuffer();
+            var buffer = PassBuffer();
             if (buffer == 0) return 0;
             blitEncoder = Send(buffer, S.blitCommandEncoder);
             blits++;
@@ -283,6 +309,7 @@ namespace OniMoono.Desktop.Metal
             CommitUploads(wait);
             long started = presenting ? MetalTimings.Start() : 0;
             Call(commandBuffer, S.commit);
+            encoderBudget.Committed();
             MetalTimings.Add(ref MetalTimings.CommitCalls, started);
             long committed = encodingSerial;
             if (wait)
@@ -361,7 +388,7 @@ namespace OniMoono.Desktop.Metal
             bool attached = depthTexture != 0;
             for (int i = 0; i < colorCount; i++) attached |= colorTextures[i] != 0;
             if (!attached && colorCount > 0) return 0;
-            var buffer = CommandBuffer();
+            var buffer = PassBuffer();
             if (buffer == 0) return 0;
             long started = MetalTimings.Start();
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);

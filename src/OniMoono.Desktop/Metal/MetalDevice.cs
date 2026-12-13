@@ -81,7 +81,8 @@ namespace OniMoono.Desktop.Metal
     /// Its main-thread side is the other devices': GlDrawRecorder records each draw and GlWorker
     /// hands frames to the device thread, which alone encodes into the device's one command
     /// queue (IResourceWork for the resources). Each frame is one command buffer, committed at
-    /// Present; a readback commits it early and waits. Uploads are blits in the command buffer's
+    /// Present; a readback commits it early and waits, and a frame of more passes than
+    /// MetalEncoderBudget allows goes on in another. Uploads are blits in the command buffer's
     /// order, so a draw recorded before an upload reads the texture as it was (OpenGL's
     /// semantics, which Metal does not give a CPU write); a mesh upload is a new buffer (the
     /// command buffer keeps the old one while it runs). A draw's constant blocks that changed are
@@ -522,7 +523,8 @@ namespace OniMoono.Desktop.Metal
                           + $"constant blocks set {boundBytes.Set / n}, unchanged {boundBytes.Unchanged / n}, pipelines {pipelinesMade}, programs {livePrograms.Count}, "
                           + $"textures {liveTextures.Count}, meshes {liveMeshes.Count}, texture uploads of changed rows {partialUploads / (double)n:F1}, unchanged {unchangedUploads / (double)n:F1}, ")
                           + traffic.Take(n) + string.Create(CultureInfo.InvariantCulture, $", multisampled textures {MultisampledTextures()}, passes kept for the same target {passesKept / (double)n:F1}, depth clears drawn {clearsDrawn / (double)n:F1}; since start: libraries compiled {MetalPrograms.Compiled} "
-                          + $"({MetalPrograms.CompileTicks * 1000 / System.Diagnostics.Stopwatch.Frequency} ms), pipelines made {pipelinesMade} ({MetalTimings.PipelineTicksTotal * 1000 / System.Diagnostics.Stopwatch.Frequency} ms)");
+                          + $"({MetalPrograms.CompileTicks * 1000 / System.Diagnostics.Stopwatch.Frequency} ms), pipelines made {pipelinesMade} ({MetalTimings.PipelineTicksTotal * 1000 / System.Diagnostics.Stopwatch.Frequency} ms), "
+                          + $"most passes in a frame {encoderBudget.MostInFrame}, in one command buffer {encoderBudget.MostInBuffer}, command buffers committed full {encoderBudget.Splits}");
             draws = passes = blits = uploadBreaks = passesKept = clearsDrawn = 0;
             boundBytes.Set = boundBytes.Unchanged = 0;
             partialUploads = unchangedUploads = 0;

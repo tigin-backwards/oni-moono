@@ -239,6 +239,7 @@ namespace OniMoono.Desktop.Metal
             if (remoteMap) remotePose = DrawRemoteMap(CommandBuffer(), shownScreen);
             else if (remote) DrawPicture(CommandBuffer(), remoteTexture, shownScreen);
             Commit(wait: remote, next: false);
+            encoderBudget.FrameEnded();
             if (RemotePresent.On) drawingMapHud = false;
             else FinishMapPresent();
             if (remote && !RemotePresent.Presenter.Show(remoteWidth, remoteHeight, interval, out _, out _, out string why))

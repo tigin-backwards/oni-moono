@@ -21,8 +21,8 @@ namespace OniMoono.Host
     /// (Hidden/BlitCopy, Klei/PostFX/FullScreen) and render textures read as textures, GL.Begin
     /// geometry, mesh draws with byte colors, blending, depth tests, face culling into a render
     /// texture and into the back buffer, the stencil (UI/Default's stencil properties), color
-    /// write masks, and readback of render textures and of the back buffer, whose rows the
-    /// devices store in opposite orders.
+    /// write masks, readback of render textures and of the back buffer, whose rows the devices
+    /// store in opposite orders, and a frame with more passes than one Metal command buffer takes.
     internal static class DeviceScenes
     {
         const int Size = 64;
@@ -89,6 +89,7 @@ namespace OniMoono.Host
             Scene("depth-clear-between", DepthClearBetween);
             Scene("write-mask", WriteMask);
             Scene("texture-chain", TextureChain);
+            Scene("many-passes", ManyPasses);
             Scene("screen", Screen);
             // A few frames presented (the window's layer or swap chain), the last picture's
             // back buffer as the scene drew it.
@@ -454,6 +455,23 @@ namespace OniMoono.Host
             var c = Target();
             FullScreen(b, c);
             CheckQuadrants(run, Read(run, c), "and through Klei/PostFX/FullScreen", upsideDown: true);
+        }
+
+        /// Far more passes in one frame than a command buffer takes on Metal (MetalEncoderBudget):
+        /// the quadrants blitted back and forth between two render textures 600 times, a render
+        /// pass each, with no readback between them, then read. The passes run in their order
+        /// across the command buffers the frame is split into, so the picture is the quadrants.
+        static void ManyPasses(SceneRun run)
+        {
+            var a = Target(0);
+            var b = Target(0);
+            Graphics.Blit(Quadrants(), a);
+            for (int i = 0; i < 300; i++)
+            {
+                Graphics.Blit(a, b);
+                Graphics.Blit(b, a);
+            }
+            CheckQuadrants(run, Read(run, a), "600 blits between two render textures");
         }
 
         /// The back buffer: the quadrants blitted to the screen, read back (its rows are stored

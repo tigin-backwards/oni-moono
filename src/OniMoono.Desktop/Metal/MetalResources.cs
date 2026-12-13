@@ -304,7 +304,7 @@ namespace OniMoono.Desktop.Metal
         /// command buffer and Metal an encoder (MetalRefusals).
         void ClearPass(nint rpd, string what)
         {
-            var buffer = CommandBuffer();
+            var buffer = PassBuffer();
             if (buffer == 0) return;
             var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => $"renderCommandEncoderWithDescriptor, {what}");
             if (encoder == 0) return;

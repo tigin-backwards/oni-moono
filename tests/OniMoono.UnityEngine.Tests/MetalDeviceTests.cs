@@ -26,6 +26,45 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void EncoderBudgetSplitsAFrameIntoFullCommandBuffers()
+        {
+            // #207: a frame of 300 passes with a budget of 128 goes into command buffers of 128,
+            // 128 and 44; a commit for another reason (a readback) starts the count again.
+            var budget = new MetalEncoderBudget(128);
+            int buffers = 1;
+            var sizes = new List<int>();
+            int inBuffer = 0;
+            for (int pass = 0; pass < 300; pass++)
+            {
+                if (budget.Full)
+                {
+                    budget.Committed(full: true);
+                    sizes.Add(inBuffer);
+                    inBuffer = 0;
+                    buffers++;
+                }
+                budget.Started();
+                inBuffer++;
+            }
+            sizes.Add(inBuffer);
+            Assert.Equal([128, 128, 44], sizes);
+            Assert.Equal(3, buffers);
+            Assert.Equal(2, budget.Splits);
+            Assert.Equal(128, budget.MostInBuffer);
+            Assert.Equal(300, budget.MostInFrame);
+
+            budget.Committed();
+            budget.FrameEnded();
+            for (int pass = 0; pass < 100; pass++) budget.Started();
+            budget.Committed();
+            Assert.False(budget.Full);
+            for (int pass = 0; pass < 100; pass++) budget.Started();
+            Assert.False(budget.Full);
+            Assert.Equal(2, budget.Splits);
+            Assert.Equal(300, budget.MostInFrame);
+        }
+
+        [Fact]
         public void StructsHaveApplesLayouts()
         {
             // MTLTypes.h, MTLRenderCommandEncoder.h, MTLRenderPass.h: NSUInteger and double fields.
