@@ -212,7 +212,8 @@ the launcher shows the view, in the sandbox:
   holds the button, for after the up.
 - After a stall the game can read a release and the next press together. The old drag ends
   in `PlayerController.LateUpdate`. The camera keeps the new grip while that button is
-  held and dragging is allowed, without changing the tool's drag state.
+  held, ONI's camera pans with it and dragging is allowed, without changing the tool's drag
+  state. A press a screen took pans nothing, so the view does not follow it.
 - A pan's eased tail after the keys went up lands where the launcher showed it too: ONI eases a
   share of it each frame however short the frame, the launcher by time.
 - These hold after a wheel zoom too. ONI eases the zoom in by a lerp that stops an ulp or two

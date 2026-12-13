@@ -1269,7 +1269,7 @@ namespace OniMoono.GameTweaks
             // A new rocket interior can reuse a world slot and bounds in the same session.
             return (Game.Instance.GetInstanceID(), world.GetInstanceID(), Overlay(), offset.x, offset.y, size.x, size.y,
                 p.x, p.y, cam.orthographicSize, (float)Screen.width / Math.Max(1, Screen.height), Camera.main,
-                restartedDrag || c.panning && PlayerController.Instance != null && PlayerController.Instance.CanDrag(),
+                AsyncCameraDrag.Follows(c.panning, restartedDrag, PlayerController.Instance != null && PlayerController.Instance.CanDrag()),
                 panX, panY, MotionTarget(c, cam), pan, limits, !c.isTargetPosSet, law, lawTarget, lastCameraKeys);
         }
 

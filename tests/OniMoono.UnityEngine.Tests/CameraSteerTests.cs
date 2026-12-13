@@ -506,6 +506,19 @@ namespace OniMoono.Tests
             }
         }
 
+        // The release's poll took an up and another down (ShownAfterGrab's Restarted), but a
+        // screen took that second press: ONI's camera does not pan, so the display must not
+        // follow the pointer either, or the view snaps back at the button's up (#205).
+        [Theory]
+        [InlineData(true, true, false, true)]   // a restarted drag ONI pans: followed, PlayerController's stale up aside
+        [InlineData(false, true, true, false)]  // a screen took the second press
+        [InlineData(false, true, false, false)]
+        [InlineData(true, false, true, true)]   // an ordinary drag
+        [InlineData(true, false, false, false)] // a tool that does not drag
+        [InlineData(false, false, true, false)]
+        public void ARestartedDragIsFollowedOnlyWhileTheCameraPans(bool panning, bool restarted, bool canDrag, bool follows) =>
+            Assert.Equal(follows, OniMoono.GameTweaks.AsyncCameraDrag.Follows(panning, restarted, canDrag));
+
         [Fact]
         public void ADelayedDragCannotMoveAnotherWorld()
         {
