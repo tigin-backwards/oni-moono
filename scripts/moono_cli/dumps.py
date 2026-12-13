@@ -20,12 +20,161 @@ SOS_NAME = 'moonosos'
 
 def kind_of(path):
     with open(path, 'rb') as f:
-        head = f.read(4)
-    if head == b'MDMP':
+        head = f.read(16)
+    if head[:4] == b'MDMP':
         return 'minidump'
-    if head == b'\x7fELF':
+    if head[:4] == b'\x7fELF':
         return 'elf-core'
+    if len(head) == 16 and struct.unpack_from('<I', head)[0] == MH_MAGIC_64 and struct.unpack_from('<I', head, 12)[0] == MH_CORE:
+        return 'macho-core'
     return None
+
+
+# ---------------------------------------------------------------- macOS Mach-O cores
+
+MH_MAGIC_64, MH_CORE = 0xFEEDFACF, 4
+LC_SEGMENT_64, LC_THREAD, LC_NOTE = 0x19, 0x4, 0x31
+CPU_ARM64, CPU_X86_64 = 0x0100000C, 0x01000007
+ARM_THREAD_STATE64, X86_THREAD_STATE64 = 6, 4
+
+
+def macho_core_info(path, frames_most=40):
+    """{arch, threads: [{pc, lr, sp, frames: [module+offset or 0xADDRESS]}], images: [(load
+    address, uuid, path)]} of a Mach-O core (MH_CORE: crash_core_mac.c's own, createdump's):
+    each LC_THREAD's registers and a frame-pointer walk of its stack through the core's
+    memory (LC_SEGMENT_64), the modules from its "all image infos" LC_NOTE (lldb's corefile
+    format). The crashed thread is the first (crash_core_mac.c writes it first, as lldb selects
+    the first). Read through mmap: a core can be GBs."""
+    import bisect, mmap
+
+    with open(path, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as d:
+        _, cpu, _, _, ncmds, _, _, _ = struct.unpack_from('<IiiIIIII', d, 0)
+        arch = {CPU_ARM64: 'arm64', CPU_X86_64: 'x86_64'}.get(cpu & 0xFFFFFFFF, f'cpu 0x{cpu & 0xFFFFFFFF:x}')
+        off, segs, states, note = 32, [], [], None
+        for _ in range(min(ncmds, 1 << 20)):
+            if off + 8 > len(d):
+                break
+            cmd, size = struct.unpack_from('<II', d, off)
+            if size < 8:
+                break
+            if cmd == LC_SEGMENT_64:
+                _, vmaddr, vmsize, fileoff, filesize = struct.unpack_from('<16sQQQQ', d, off + 8)
+                if filesize:
+                    segs.append((vmaddr, vmaddr + min(vmsize, filesize), fileoff))
+            elif cmd == LC_THREAD:
+                at = off + 8
+                while at + 8 <= off + size:
+                    flavor, count = struct.unpack_from('<II', d, at)
+                    if flavor == ARM_THREAD_STATE64 and count >= 66:
+                        r = struct.unpack_from('<33Q', d, at + 8)  # x0-x28, fp, lr, sp, pc
+                        states.append({'fp': r[29], 'lr': r[30], 'sp': r[31], 'pc': r[32]})
+                        break
+                    if flavor == X86_THREAD_STATE64 and count >= 42:
+                        r = struct.unpack_from('<21Q', d, at + 8)  # rax rbx rcx rdx rdi rsi rbp rsp r8-r15 rip
+                        states.append({'fp': r[6], 'lr': 0, 'sp': r[7], 'pc': r[16]})
+                        break
+                    at += 8 + 4 * count
+                else:
+                    states.append(None)
+            elif cmd == LC_NOTE:
+                owner = bytes(d[off + 8 : off + 24]).rstrip(b'\0')
+                if owner == b'all image infos':
+                    note = struct.unpack_from('<QQ', d, off + 24)
+            off += size
+        segs.sort()
+        starts = [s[0] for s in segs]
+
+        def q(a):
+            i = bisect.bisect_right(starts, a) - 1
+            if i < 0 or a + 8 > segs[i][1]:
+                return None
+            return struct.unpack_from('<Q', d, segs[i][2] + a - segs[i][0])[0]
+
+        images = []
+        if note:
+            o = note[0]
+            _, count, entries, entry_size, _ = struct.unpack_from('<IIQII', d, o)
+            for i in range(min(count, 8192)):
+                at = entries + i * entry_size
+                if at + 48 > len(d):
+                    break
+                name_at, uuid, load, segments_at, segment_count, _ = struct.unpack_from('<Q16sQQII', d, at)
+                end = d.find(b'\0', name_at, name_at + 4096) if name_at < len(d) else -1
+                name = bytes(d[name_at:end]).decode('utf-8', 'replace') if end > 0 else '?'
+                # The image's extent: up to its last segment but __LINKEDIT (whose size the note
+                # leaves out) and 8 MB past that segment's start.
+                last = load
+                for j in range(min(segment_count, 64)):
+                    if segments_at + 32 * j + 32 > len(d):
+                        break
+                    seg, vmaddr, _ = struct.unpack_from('<16sQQ', d, segments_at + 32 * j)
+                    if not seg.startswith(b'__LINKEDIT') and not seg.startswith(b'__PAGEZERO'):
+                        last = max(last, vmaddr)
+                images.append((load, uuid.hex(), name, last + (8 << 20)))
+        images.sort()
+        loads = [i[0] for i in images]
+
+        def where(a):
+            a &= 0x0000FFFFFFFFFFFF  # arm64e's pointer authentication bits
+            i = bisect.bisect_right(loads, a) - 1
+            if i < 0 or a >= images[i][3]:
+                return f'0x{a:x}'
+            return f'{images[i][2].rsplit("/", 1)[-1]}+0x{a - loads[i]:x}'
+
+        threads = []
+        for st in states:
+            if not st:
+                threads.append({'frames': []})
+                continue
+            frames = [where(st['pc'])]
+            if st['lr']:
+                frames.append(where(st['lr']))
+            fp, n = st['fp'], 0
+            while fp and n < frames_most:
+                nfp, ret = q(fp), q(fp + 8)
+                if nfp is None or ret is None:
+                    break
+                if ret:
+                    frames.append(where(ret))
+                if nfp <= fp:
+                    break
+                fp, n = nfp, n + 1
+            # The link register's return is the first frame's when the walk starts at a frame
+            # that saved it: no repeat.
+            dedup = [f for i, f in enumerate(frames) if i == 0 or f != frames[i - 1]]
+            threads.append({'pc': f'0x{st["pc"]:x}', 'sp': f'0x{st["sp"]:x}', 'frames': dedup})
+        return {'arch': arch, 'threads': threads, 'images': [i[:3] for i in images]}
+
+
+def macho_lines(info, threads_most=12, frames_most=25):
+    """The lines worth printing of a Mach-O core: the crashed (first) thread's frames, then the
+    other threads' top frames, frames outside every image (generated code: managed or JIT) as
+    runs."""
+
+    def frames_text(frames, most):
+        out, run = [], 0
+        for f in frames[:most]:
+            if f.startswith('0x'):
+                run += 1
+                continue
+            if run:
+                out.append(f'{run} frame{"s" if run > 1 else ""} outside every image (managed or generated code)')
+                run = 0
+            out.append(f)
+        if run:
+            out.append(f'{run} frame{"s" if run > 1 else ""} outside every image (managed or generated code)')
+        return out
+
+    lines = [f'{info["arch"]}, {len(info["threads"])} threads, {len(info["images"])} images']
+    for i, t in enumerate(info['threads'][:threads_most]):
+        head = "crashed thread (the core's first)" if i == 0 else f'thread {i}'
+        frames = frames_text(t['frames'], frames_most if i == 0 else 8)
+        lines.append(f'{head}:')
+        lines += ['  ' + f for f in frames] or ['  (no registers)']
+    graphics = sorted({name.rsplit('/', 1)[-1] for _, _, name in info['images'] if re.search(r'AGX|IOGPU|Metal|GPU', name.rsplit('/', 1)[-1])})
+    if graphics:
+        lines.append('graphics images: ' + ', '.join(graphics[:12]))
+    return lines
 
 
 # ---------------------------------------------------------------- Windows minidumps
@@ -472,8 +621,42 @@ def cdb_highlights(text, hang=None, fault_text=None, name_method=None):
     return picks
 
 
-def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash', name_method=None):
-    """Runs cdb on DUMP with the release's symbols; for a dump whose fault the runtime saved in a
+def module_stamp(dump, name):
+    """The time stamp of module NAME (its file name) in minidump DUMP's module list, or None."""
+    with open(dump, 'rb') as f:
+        d = f.read()
+    count, rva = struct.unpack_from('<II', d, 8)
+    for i in range(count):
+        kind, _, at = struct.unpack_from('<III', d, rva + 12 * i)
+        if kind != 4:
+            continue
+        for j in range(struct.unpack_from('<I', d, at)[0]):
+            m = at + 4 + 108 * j
+            name_at = struct.unpack_from('<I', d, m + 20)[0]
+            text = d[name_at + 4 : name_at + 4 + struct.unpack_from('<I', d, name_at)[0]].decode('utf-16-le', 'replace')
+            if text.rsplit('\\', 1)[-1].lower() == name:
+                return struct.unpack_from('<I', d, m + 16)[0]
+    return None
+
+
+def installed_runtime(stamp):
+    """The folder of the installed .NET runtime (Windows' Program Files) whose coreclr.dll has
+    time stamp STAMP, or None."""
+    for folder in sorted(glob.glob('/mnt/c/Program Files/dotnet/shared/Microsoft.NETCore.App/*')):
+        try:
+            with open(os.path.join(folder, 'coreclr.dll'), 'rb') as f:
+                head = f.read(4096)
+        except OSError:
+            continue
+        nt = struct.unpack_from('<I', head, 0x3C)[0]
+        if stamp is not None and nt + 12 <= len(head) and struct.unpack_from('<I', head, nt + 8)[0] == stamp:
+            return folder
+    return None
+
+
+def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash', name_method=None, symbols=None):
+    """Runs cdb on DUMP with the release's symbols (SYMBOLS: a local player folder in their
+    place, a build of our own); for a dump whose fault the runtime saved in a
     FaultingExceptionFrame (saved_fault), a second pass on the fault's context. Returns (raw
     output path, highlights) or raises Failure with why it was skipped. NAME_METHOD(module,
     token): see fault_highlights."""
@@ -483,13 +666,25 @@ def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash',
     temp = wsl_windows_temp()
     if not temp:
         raise Failure('no Windows %TEMP% (not on WSL)')
-    if not version or not re.fullmatch(r'\d{4}\.\d\d\.\d\d\.\d\d', version):
-        raise Failure(f'no release to take symbols from (version {version!r})')
-    symbols = release_symbols(version)
-    stage = os.path.join(temp, 'moono', 'symbols', version)
-    if not os.path.exists(os.path.join(stage, '.complete')):
+    if symbols:
+        # A local build's folder, staged afresh (it changes from build to build).
+        version = 'local-' + hashlib.sha1(os.path.abspath(symbols).encode()).hexdigest()[:12]
+        stage = os.path.join(temp, 'moono', 'symbols', version)
         shutil.rmtree(stage, ignore_errors=True)
-        shutil.copytree(symbols, stage)
+        shutil.copytree(symbols, stage, ignore=shutil.ignore_patterns('*.dmp', 'packages', 'engine', 'translations', 'FacadeGen'))
+        if not os.path.exists(os.path.join(stage, 'mscordaccore.dll')):
+            # A framework-dependent build: the installed runtime the dump's coreclr.dll is.
+            runtime = installed_runtime(module_stamp(dump, 'coreclr.dll'))
+            for f in glob.glob(os.path.join(runtime, 'coreclr.dll')) + glob.glob(os.path.join(runtime, 'mscordaccore*.dll')) if runtime else []:
+                shutil.copy(f, stage)
+    else:
+        if not version or not re.fullmatch(r'\d{4}\.\d\d\.\d\d\.\d\d', version):
+            raise Failure(f'no release to take symbols from (version {version!r})')
+        symbols = release_symbols(version)
+        stage = os.path.join(temp, 'moono', 'symbols', version)
+        if not os.path.exists(os.path.join(stage, '.complete')):
+            shutil.rmtree(stage, ignore_errors=True)
+            shutil.copytree(symbols, stage)
     dumps = os.path.join(temp, 'moono', 'dumps', key)
     os.makedirs(dumps, exist_ok=True)
     staged = os.path.join(dumps, os.path.basename(dump))

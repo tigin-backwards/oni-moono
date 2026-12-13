@@ -582,6 +582,53 @@ class Debugger(unittest.TestCase):
         self.assertEqual(info['mapped'], ['libGLX_nvidia.so.580.1', 'libc.so.6'])
         self.assertEqual(info['graphics'], ['NVIDIA 580.1'])
 
+    def test_macho_core(self):
+        # An arm64 Mach-O core (MH_CORE) as crash_core_mac.c writes one: a thread whose stack
+        # holds two frame records (a return into the image, then one outside every image), the
+        # stack's memory, and the "all image infos" note naming the image.
+        load, stack, fp0 = 0x1_0000_0000, 0x1_6F00_0000, 0x1_6F00_0100
+        memory = bytearray(0x400)
+        struct.pack_into('<QQ', memory, 0x100, fp0 + 0x100, load + 0x500)
+        struct.pack_into('<QQ', memory, 0x200, 0, 0x2_0000_0000)
+        regs = [0] * 29 + [fp0, load + 0x500, stack + 0x80, load + 0x10]
+        thread = struct.pack('<II', 6, 68) + struct.pack('<33Q', *regs) + struct.pack('<II', 0, 0)
+        lc_thread = struct.pack('<II', 4, 8 + len(thread)) + thread
+        lc_segment_size, lc_note_size = 72, 40
+        commands = len(lc_thread) + lc_segment_size + lc_note_size
+        data_at = 32 + commands
+        note_at = data_at + len(memory)
+        name = b'/usr/lib/libdriver.dylib\0'
+        entries_at = note_at + 24
+        segments_at = entries_at + 48
+        name_at = segments_at + 64
+        note = struct.pack('<IIQII', 1, 1, entries_at, 48, 0)
+        note += struct.pack('<Q16sQQII', name_at, bytes(range(16)), load, segments_at, 2, 0)
+        note += struct.pack('<16sQQ', b'__TEXT', load, 0) + struct.pack('<16sQQ', b'__LINKEDIT', load + 0x10_0000, 0) + name
+        lc_segment = struct.pack('<II16sQQQQIIII', 0x19, lc_segment_size, b'', stack, len(memory), data_at, len(memory), 3, 3, 0, 0)
+        lc_note = struct.pack('<II16sQQ', 0x31, lc_note_size, b'all image infos', note_at, len(note))
+        header = struct.pack('<IiiIIIII', 0xFEEDFACF, 0x0100000C, 0, 4, 3, commands, 0, 0)
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.dmp') as f:
+            f.write(header + lc_thread + lc_segment + lc_note + bytes(memory) + note)
+        try:
+            self.assertEqual(dumps.kind_of(f.name), 'macho-core')
+            info = dumps.macho_core_info(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(info['arch'], 'arm64')
+        self.assertEqual(info['images'], [(load, bytes(range(16)).hex(), '/usr/lib/libdriver.dylib')])
+        self.assertEqual(info['threads'][0]['frames'], ['libdriver.dylib+0x10', 'libdriver.dylib+0x500', '0x200000000'])
+        lines = dumps.macho_lines(info)
+        self.assertEqual(lines[0], 'arm64, 1 threads, 1 images')
+        self.assertEqual(
+            lines[1:],
+            [
+                "crashed thread (the core's first):",
+                '  libdriver.dylib+0x10',
+                '  libdriver.dylib+0x500',
+                '  1 frame outside every image (managed or generated code)',
+            ],
+        )
+
 
 class Compare(unittest.TestCase):
     def test_spec(self):

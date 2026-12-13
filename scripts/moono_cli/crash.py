@@ -95,7 +95,7 @@ def find_files(files):
     return logs, dumpfiles, reports, saves
 
 
-def analyze(target, run_debugger=True, find_dupes=True):
+def analyze(target, run_debugger=True, find_dupes=True, symbols=None):
     """The crash report's record, as a dict (what --json prints)."""
     source = crashzip.resolve(target)
     issue = source.issue
@@ -155,12 +155,21 @@ def analyze(target, run_debugger=True, find_dupes=True):
                         int(m.group(1)) if m else None,
                         source.key,
                         method_namer(summary.get('game_build_number'), log_text),
+                        symbols,
                     )
                     entry['cdb_output'], entry['cdb'] = raw, highlights
                 except Failure as e:
                     entry['cdb_skipped'] = str(e)
             else:
                 entry['cdb_skipped'] = '--no-debugger'
+        elif kind == 'macho-core':
+            try:
+                info = dumps.macho_core_info(path)
+                entry['info'] = {'arch': info['arch'], 'threads': len(info['threads']), 'images': len(info['images'])}
+                entry['macho'] = dumps.macho_lines(info)
+                entry['images'] = [{'load': f'0x{a:x}', 'uuid': u, 'path': n} for a, u, n in info['images']]
+            except (OSError, ValueError, struct.error) as e:
+                entry['debugger_skipped'] = f'the Mach-O core could not be read: {e}'
         elif kind == 'elf-core':
             info = dumps.linux_pass(path)
             entry['info'] = {k: v for k, v in info.items() if k != 'gdb'}
@@ -272,6 +281,8 @@ def text(record):
             libs = [m for m in info.get('mapped', []) if '.so' in m][:30]
             if libs:
                 out.append('  libraries: ' + ', '.join(libs))
+        for line in d.get('macho') or []:
+            out.append('  ' + line)
         for line in d.get('cdb') or []:
             out.append('  ' + line)
         for key in ('cdb_output', 'gdb_output'):
@@ -303,8 +314,9 @@ def main(argv):
     p.add_argument('--json', action='store_true', help='print the record as JSON')
     p.add_argument('--no-debugger', action='store_true', help='skip cdb, gdb and lldb')
     p.add_argument('--no-duplicates', action='store_true', help='skip the issue search')
+    p.add_argument('--symbols', metavar='DIR', help="a local player folder (a build of our own: out/win/host) in place of the release's for cdb")
     opts = p.parse_args(argv)
-    record = analyze(opts.target, run_debugger=not opts.no_debugger, find_dupes=not opts.no_duplicates)
+    record = analyze(opts.target, run_debugger=not opts.no_debugger, find_dupes=not opts.no_duplicates, symbols=opts.symbols)
     if opts.json:
         print(json.dumps(record, indent=1, ensure_ascii=False))
     else:

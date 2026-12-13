@@ -327,7 +327,11 @@ Nothing from the zip is run. Then it prints:
   `out/moono-cache/sos/`. The raw output goes beside the zip as `cdb-DUMP.txt`. A
   Linux createdump core gets its signal, its thread count and the files it mapped, the
   graphics drivers among them, plus its `crashreport.json` when the zip has one. gdb or lldb
-  runs on it when installed.
+  runs on it when installed. A macOS Mach-O core (the game's own or createdump's) gets its
+  threads, the crashed one first, each walked by its frame records and named by the core's
+  `all image infos` note (image and offset; generated code as frames outside every image), and
+  the graphics images it mapped. `--symbols DIR` takes a local player folder in place of the
+  release's (a build of our own, `out/win/host`).
 - **Likely duplicates.** Issues of oni-moono and oni-moono-crashes, open and closed, ranked by
   the same crash window signature or title, the same faulting module and offset, shared top
   managed frames and the same exception type.
