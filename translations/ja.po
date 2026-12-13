@@ -2555,8 +2555,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "速くスクロールしても鮮明に見えるよう、画面の端の外側をどこまで描画するか。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Wide takes a little longer each game frame than Normal; with Normal, fast pans may show blurry edges. Off costs the least and blurs the most. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
-msgstr "広いは標準よりゲームの各フレームが少し長くかかります。標準では速くスクロールすると端がぼやけることがあります。オフは負荷が最も小さく、最もぼやけます。標準は画面の幅と高さの1.2倍、広いは1.4倍を描画し、ゲームの各フレームが約1 ms長くなります。次回の起動から有効です。"
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
+msgstr "標準は画面の1.2倍を描画し、ゲームの各フレームに約1 ms加わります。広いは1.4倍を描画し、少し多くかかります。標準では速くスクロールすると端がぼやけることがあり、オフが最もぼやけます。次回の起動から有効です。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"

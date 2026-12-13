@@ -273,9 +273,9 @@ the camera or the parts of rendering it relies on, it turns itself off for the s
 `Player.log` says which mod. How it works: [tweaks/smooth-camera.md](tweaks/smooth-camera.md).
 
 **Smooth camera margin** (normal by default) sets how far past the screen's edge the world is
-drawn, so fast pans stay sharp. Wide takes a little longer each game frame than normal; with
-normal, fast pans may show blurry edges; off costs the least and blurs the most. Normal takes
-about 1 ms of each game frame. The row does nothing without the smooth camera, so it is grayed
+drawn, so fast pans stay sharp. Normal draws 1.2 times the screen and adds about 1 ms per game
+frame; wide draws 1.4 times and a bit more. With normal, fast pans may show blurry edges; off
+blurs them most. The row does nothing without the smooth camera, so it is grayed
 out while Smooth camera is off.
 
 ## The sandbox

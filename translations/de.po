@@ -2555,8 +2555,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "Wie weit über den Bildschirmrand hinaus gezeichnet wird, damit schnelles Schwenken scharf bleibt."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Wide takes a little longer each game frame than Normal; with Normal, fast pans may show blurry edges. Off costs the least and blurs the most. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
-msgstr "Breit dauert pro Spielbild etwas länger als Normal; mit Normal können beim schnellen Schwenken die Ränder unscharf sein. Aus kostet am wenigsten und ist am unschärfsten. Normal zeichnet das 1,2-Fache der Breite und Höhe des Bildschirms, breit das 1,4-Fache; jedes Spielbild dauert dann etwa 1 ms länger. Gilt ab dem nächsten Start."
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
+msgstr "Normal zeichnet das 1,2-Fache des Bildschirms und kostet pro Spielbild etwa 1 ms mehr; Breit zeichnet das 1,4-Fache und etwas mehr. Mit Normal können beim schnellen Schwenken die Ränder unscharf sein; Aus ist am unschärfsten. Gilt ab dem nächsten Start."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"

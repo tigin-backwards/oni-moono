@@ -151,7 +151,7 @@ namespace OniMoono.Host.GameTweaks
             new(AsyncCameraRow, OptionsGraphics, "Smooth camera", "Experimental. The camera moves apart from the game's frame rate, so it consistently feels smooth.",
                 "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's.", IsTweak: false, OnlyOn: ["linux", "windows"]),
             new(SmoothCameraMarginRow, OptionsGraphics, "Smooth camera margin", "How far past the screen's edge to draw, so fast pans stay sharp.",
-                "Wide takes a little longer each game frame than Normal; with Normal, fast pans may show blurry edges. Off costs the least and blurs the most. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start.",
+                "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start.",
                 IsTweak: false, Choices: ["off", "normal", "wide"], OnlyOn: ["linux", "windows"], Requires: AsyncCameraRow),
             new(AutoHdrRow, OptionsGraphics, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),

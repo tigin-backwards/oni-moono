@@ -2554,8 +2554,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "Vẽ ra ngoài mép màn hình bao xa, để camera di chuyển nhanh vẫn sắc nét."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Wide takes a little longer each game frame than Normal; with Normal, fast pans may show blurry edges. Off costs the least and blurs the most. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
-msgstr "Rộng tốn thêm một chút thời gian mỗi khung hình của game so với Bình thường; với Bình thường, khi di chuyển camera nhanh mép có thể bị mờ. Tắt tốn ít nhất và mờ nhiều nhất. Bình thường vẽ gấp 1,2 lần chiều rộng và chiều cao màn hình, rộng gấp 1,4 lần; mỗi khung hình của game mất thêm khoảng 1 ms. Có hiệu lực từ lần mở sau."
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
+msgstr "Bình thường vẽ gấp 1,2 lần màn hình và thêm khoảng 1 ms mỗi khung hình của game; Rộng vẽ gấp 1,4 lần và tốn hơn một chút. Với Bình thường, khi di chuyển camera nhanh mép có thể bị mờ; Tắt mờ nhiều nhất. Có hiệu lực từ lần khởi động tiếp theo."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"

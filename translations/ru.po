@@ -2555,8 +2555,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "Насколько далеко за краем экрана рисовать, чтобы при быстрой прокрутке картинка оставалась чёткой."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Wide takes a little longer each game frame than Normal; with Normal, fast pans may show blurry edges. Off costs the least and blurs the most. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
-msgstr "«Широкий» занимает на каждый кадр игры немного больше времени, чем «обычный»; с «обычным» при быстрой прокрутке края могут быть размытыми. «Выкл.» нагружает меньше всего и размывает сильнее всего. «Обычный» рисует 1,2 ширины и высоты экрана, «широкий» — 1,4; каждый кадр игры занимает примерно на 1 мс больше. Действует со следующего запуска."
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
+msgstr "«Обычный» рисует 1,2 экрана и добавляет около 1 мс на кадр игры; «Широкий» рисует 1,4 экрана и чуть больше. С «обычным» при быстрой прокрутке края могут быть размытыми; «Выкл.» размывает сильнее всего. Вступает в силу после перезапуска."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"

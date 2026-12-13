@@ -2555,8 +2555,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "Até onde desenhar além da borda da tela, para que movimentos rápidos da câmera fiquem nítidos."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Wide takes a little longer each game frame than Normal; with Normal, fast pans may show blurry edges. Off costs the least and blurs the most. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start."
-msgstr "Amplo leva um pouco mais a cada quadro do jogo que Normal; com Normal, movimentos rápidos da câmera podem mostrar bordas borradas. Desligado custa menos e borra mais. Normal desenha 1,2 vez a largura e a altura da tela, amplo 1,4 vez; cada quadro do jogo leva cerca de 1 ms a mais. Vale a partir da próxima inicialização."
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
+msgstr "Normal desenha 1,2 vez a tela e adiciona cerca de 1 ms por quadro do jogo; Amplo desenha 1,4 vez e um pouco mais. Com Normal, movimentos rápidos da câmera podem mostrar bordas borradas; Desligado borra mais. Vale a partir da próxima inicialização."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"
