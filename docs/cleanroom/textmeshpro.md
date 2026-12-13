@@ -1472,7 +1472,10 @@ The shipped package:
   `ILayoutElement`, and `LayoutUtility` gives it preferred sizes 0.
 - **The text disabled:** its sub-meshes are disabled with it (`enabled` false), and enabled
   again with it. Deactivating the text's object leaves the sub-mesh's `enabled` false until the
-  object is active again.
+  object is active again. A clone of a deactivated text gets its saved sub-meshes disabled, and
+  they are enabled with the clone (Mod Profile Manager's copy of the language screen,
+  `tests/e2e/mods/2854869130-mod-profile-manager.yaml`: its labels' sub-meshes are enabled in
+  the original), so the text's enable enables every sub-mesh it holds.
 - **A clone:** `Instantiate` of a text with a sub-mesh gives a copy whose cloned sub-mesh stays
   empty (vertex count 0). The copy's first layout makes a second sub-mesh for the glyphs.
 
@@ -1537,7 +1540,8 @@ The "now" column is the submesh probe in this player (2026-10-23), and `TmpSubMe
   - Sub-meshes made at run time are `DontSave`. A text adopts only the sub-meshes saved with it
     (without `DontSave`), so a clone's copy of a run-time sub-mesh stays empty and the clone
     makes its own.
-  - The text's disable disables the sub-meshes it holds, and its enable enables those again.
+  - The text's disable disables the sub-meshes it holds, and its enable enables every one it
+    holds, also those a clone copied disabled.
   - An unused sub-mesh keeps its mesh; its renderer is given an empty mesh, so it draws
     nothing.
   - The expected effect in the game: a sub-mesh is hit only after code sets its

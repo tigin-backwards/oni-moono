@@ -17,9 +17,6 @@ namespace TMPro
         // drop it.
         bool m_RaycastListed;
 
-        // Disabled by its text's OnDisable, to be enabled again by its OnEnable.
-        internal bool DisabledWithText;
-
         // What the canvas renderer gets while no glyph uses the sub-mesh: the sub-mesh's own mesh
         // keeps its last fill.
         static Mesh s_EmptyMesh;

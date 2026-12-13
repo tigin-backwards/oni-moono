@@ -73,13 +73,11 @@ namespace TMPro
             m_CanvasCache = null;
             m_havePropertiesChanged = true;
             m_ParseRequired = true;
-            // The sub-meshes disabled with the text are enabled with it (measured).
+            // Its sub-meshes are enabled with it (measured), also a clone's that were copied
+            // disabled from a deactivated text: Mod Profile Manager clones a deactivated copy of
+            // the language screen, whose label sub-meshes are enabled in the original.
             foreach (var s in m_SubMeshes)
-            {
-                if (s == null || !s.DisabledWithText) continue;
-                s.DisabledWithText = false;
-                s.enabled = true;
-            }
+                if (s != null && !s.enabled) s.enabled = true;
             SetAllDirty();
             Canvas.willRenderCanvases -= RescaleIfScaleChanged;
             // Called only while the scale may have changed (TextScaleWatch).
@@ -94,11 +92,7 @@ namespace TMPro
             Canvas.willRenderCanvases -= RescaleIfScaleChanged;
             // Its sub-meshes are disabled with it, also when its object is deactivated (measured).
             foreach (var s in m_SubMeshes)
-            {
-                if (s == null || !s.enabled) continue;
-                s.enabled = false;
-                s.DisabledWithText = true;
-            }
+                if (s != null && s.enabled) s.enabled = false;
         }
 
         protected override void OnDestroy()
@@ -565,7 +559,6 @@ namespace TMPro
             sub.Configure(slot.Material, slot.Asset, i);
             if (!sub.gameObject.activeSelf) sub.gameObject.SetActive(true);
             if (!sub.enabled) sub.enabled = true;
-            sub.DisabledWithText = false;
             // Every generation that fills the sub-mesh gives it the text's raycastTarget,
             // through the property: a change to true lists it as a raycast target (measured).
             sub.raycastTarget = raycastTarget;

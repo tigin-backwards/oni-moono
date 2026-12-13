@@ -377,6 +377,20 @@ namespace OniMoono.Tests
             Assert.True(sub.mesh.vertexCount > 0);
         }
 
+        // A clone of a deactivated text copies its saved sub-mesh disabled; the clone's enable
+        // enables it (Mod Profile Manager's copy of the language screen, in the original).
+        [Fact]
+        public void ACloneOfADeactivatedTextEnablesItsSubMesh()
+        {
+            var t = SavedText(true);
+            t.gameObject.SetActive(false);
+            Assert.False(SubMesh(t).enabled);
+            var copy = Object.Instantiate(t.gameObject, m_Canvas.transform, false);
+            copy.SetActive(true);
+            Frame();
+            Assert.True(SubMesh(copy.GetComponent<TextMeshProUGUI>()).enabled);
+        }
+
         // Its object and components.
         [Fact]
         public void ARunTimeSubMeshIsDontSaveWithItsComponentsInOrder()
