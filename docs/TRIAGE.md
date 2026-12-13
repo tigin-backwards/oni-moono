@@ -24,6 +24,11 @@ closes every `fixed in next release` issue as completed (the Close fixed issues 
 
 - **Crash with its zip:** add `investigating`; download the zip to `out/crash-zips/` (never
   commit it, its log, dumps or save); run `scripts/moono crash` on it; check for duplicates.
+- **A hang** (0xCFFFFFFF, "not responding", a `hang-….dmp`): the crash record's `native crash:
+  hang:` line names the script callback and frame phase the main thread was in, and the
+  `breadcrumbs:` line the device thread's last graphics operation, with or without a dump.
+  `moono crash` then reads the main thread's managed stack from the hang dump ("busy hang in
+  managed code: …"). macOS cores get each thread's native frames.
 - **Crash without its zip:** reply exactly "Please attach the crash zip". A private crash ID in the
   zip field counts as attached: fetch it with `scripts/crash-zip ID`.
 - **The same crash filed again:** label it like the first and close it as a duplicate of the first

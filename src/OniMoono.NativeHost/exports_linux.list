@@ -4,6 +4,7 @@
     moono_crash_install;
     moono_crash_describe;
     moono_crash_exiting;
+    moono_crash_crumbs;
     moono_crash_test;
     moono_sandbox_applied;
     moono_sandbox_support;

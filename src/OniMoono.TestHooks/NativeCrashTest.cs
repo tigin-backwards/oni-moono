@@ -35,7 +35,8 @@ namespace OniMoono.TestHooks
         /// SIGKILL as Force Quit ends a game that does not answer; `fastfail`, `gs`,
         /// `terminate`, `hang` (a window that stops answering, then an end with 0xCFFFFFFF, as
         /// Windows' "Close the program"), `hang-recover` (a window that stops answering for
-        /// 9 s and goes on) and `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) are Windows'.
+        /// 9 s and goes on) and `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) are Windows'; `hang-update` a
+        /// script whose Update spins (HangingScript), Windows' and macOS's.
         public static void Test(string what)
         {
             EngineLog.Engine($"test native crash: {what}");
@@ -77,6 +78,9 @@ namespace OniMoono.TestHooks
                     return;
                 case "sim":
                     SimFault();
+                    return;
+                case "hang-update":
+                    HangingScript.Begin(what);
                     return;
                 case "worker":
                     var worker = new Thread(() => Fault("access-violation")) { Name = "Test worker" };

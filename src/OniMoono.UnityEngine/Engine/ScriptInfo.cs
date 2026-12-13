@@ -34,6 +34,9 @@ namespace OniMoono.Engine
         /// mod's) its [DefaultExecutionOrder], inherited; 0 when neither sets one.
         public int ExecutionOrder;
 
+        /// The type's name id in the breadcrumbs (Breadcrumbs.Name), for its coroutines'.
+        public int Crumb;
+
         static readonly ConcurrentDictionary<Type, ScriptInfo> cache = new();
         static readonly ConcurrentDictionary<string, int> executionOrders = new(StringComparer.Ordinal);
 
@@ -48,6 +51,7 @@ namespace OniMoono.Engine
         static ScriptInfo Build(Type type)
         {
             var info = new ScriptInfo(type);
+            info.Crumb = Breadcrumbs.Name(type.FullName ?? type.Name);
             info.ExecutionOrder = executionOrders.TryGetValue(type.FullName ?? type.Name, out var order) ? order : DefaultOrder(type);
             info.Awake = Void(type, "Awake");
             info.OnEnable = Void(type, "OnEnable");
@@ -77,12 +81,14 @@ namespace OniMoono.Engine
             var start = Find(type, "Start", Type.EmptyTypes);
             if (start != null)
             {
-                if (typeof(IEnumerator).IsAssignableFrom(start.ReturnType)) info.StartCoroutine = Bind<Func<MonoBehaviour, IEnumerator>>(start, nameof(Thunks.Func));
-                else info.Start = Bind<Action<MonoBehaviour>>(start, nameof(Thunks.Action0));
+                int crumb = Breadcrumbs.Callback(info.Crumb, Breadcrumbs.Start);
+                if (typeof(IEnumerator).IsAssignableFrom(start.ReturnType)) info.StartCoroutine = Bind<Func<MonoBehaviour, IEnumerator>>(start, nameof(Thunks.Func), crumb);
+                else info.Start = Bind<Action<MonoBehaviour>>(start, nameof(Thunks.Action0), crumb);
             }
 
             var renderImage = Find(type, "OnRenderImage", [typeof(RenderTexture), typeof(RenderTexture)]);
-            if (renderImage != null) info.OnRenderImage = Bind<Action<MonoBehaviour, RenderTexture, RenderTexture>>(renderImage, nameof(Thunks.Action2));
+            if (renderImage != null)
+                info.OnRenderImage = Bind<Action<MonoBehaviour, RenderTexture, RenderTexture>>(renderImage, nameof(Thunks.Action2), Breadcrumbs.Callback(info.Crumb, Breadcrumbs.Message("OnRenderImage")));
             return info;
         }
 
@@ -121,21 +127,25 @@ namespace OniMoono.Engine
         static Action<MonoBehaviour> Void(Type type, string name)
         {
             var m = Find(type, name, Type.EmptyTypes);
-            return m == null ? null : Bind<Action<MonoBehaviour>>(m, nameof(Thunks.Action0));
+            return m == null ? null : Bind<Action<MonoBehaviour>>(m, nameof(Thunks.Action0), CrumbOf(type, name));
         }
 
         static Action<MonoBehaviour, bool> Bool(Type type, string name)
         {
             var m = Find(type, name, [typeof(bool)]);
-            return m == null ? null : Bind<Action<MonoBehaviour, bool>>(m, nameof(Thunks.Action1Bool));
+            return m == null ? null : Bind<Action<MonoBehaviour, bool>>(m, nameof(Thunks.Action1Bool), CrumbOf(type, name));
         }
 
-        /// Builds an open delegate over the declaring type and wraps it to take MonoBehaviour.
-        static TDelegate Bind<TDelegate>(MethodInfo method, string thunk) where TDelegate : Delegate
+        /// The breadcrumb of TYPE's message NAME (Breadcrumbs.Callback).
+        static int CrumbOf(Type type, string name) => Breadcrumbs.Callback(Breadcrumbs.Name(type.FullName ?? type.Name), Breadcrumbs.Message(name));
+
+        /// Builds an open delegate over the declaring type and wraps it to take MonoBehaviour; the
+        /// wrapper keeps the main thread's breadcrumb CRUMB while the message runs (Breadcrumbs).
+        static TDelegate Bind<TDelegate>(MethodInfo method, string thunk, int crumb) where TDelegate : Delegate
         {
             var declaring = method.DeclaringType!;
             var factory = typeof(Thunks).GetMethod(thunk, BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!.MakeGenericMethod(declaring);
-            var bound = (TDelegate)factory.Invoke(null, [method])!;
+            var bound = (TDelegate)factory.Invoke(null, [method, crumb])!;
             messages.AddOrUpdate(bound, method);
             return bound;
         }
@@ -149,38 +159,69 @@ namespace OniMoono.Engine
 
         // The thunks are compiled without profile-guided optimization (AggressiveOptimization), so
         // the JIT never inlines a script's message into them: its frame stays in the stack traces
-        // of its exceptions (LogTraces), as on Mono.
+        // of its exceptions (LogTraces), as on Mono. Each keeps the main thread's breadcrumb (an id,
+        // three stores) while its message runs, and gives back the one before, exception or not.
         static class Thunks
         {
-            public static Action<MonoBehaviour> Action0<T>(MethodInfo m) where T : MonoBehaviour
+            public static Action<MonoBehaviour> Action0<T>(MethodInfo m, int crumb) where T : MonoBehaviour
             {
                 if (m.ReturnType == typeof(void))
                 {
                     var d = m.CreateDelegate<Action<T>>();
-                    return [MethodImpl(MethodImplOptions.AggressiveOptimization)] (MonoBehaviour b) => d((T)b);
+                    return [MethodImpl(MethodImplOptions.AggressiveOptimization)] (MonoBehaviour b) =>
+                    {
+                        int was = Breadcrumbs.Enter(crumb);
+                        try { d((T)b); }
+                        finally { Breadcrumbs.Leave(was); }
+                    };
                 }
                 // Messages with a non-void return (e.g. bool Awake()) still run; the result is ignored.
-                return b => m.Invoke(b, null);
+                return b =>
+                {
+                    int was = Breadcrumbs.Enter(crumb);
+                    try { m.Invoke(b, null); }
+                    finally { Breadcrumbs.Leave(was); }
+                };
             }
 
-            public static Action<MonoBehaviour, bool> Action1Bool<T>(MethodInfo m) where T : MonoBehaviour
+            public static Action<MonoBehaviour, bool> Action1Bool<T>(MethodInfo m, int crumb) where T : MonoBehaviour
             {
                 if (m.ReturnType == typeof(void))
                 {
                     var d = m.CreateDelegate<Action<T, bool>>();
-                    return [MethodImpl(MethodImplOptions.AggressiveOptimization)] (MonoBehaviour b, bool v) => d((T)b, v);
+                    return [MethodImpl(MethodImplOptions.AggressiveOptimization)] (MonoBehaviour b, bool v) =>
+                    {
+                        int was = Breadcrumbs.Enter(crumb);
+                        try { d((T)b, v); }
+                        finally { Breadcrumbs.Leave(was); }
+                    };
                 }
-                return (b, v) => m.Invoke(b, [v]);
+                return (b, v) =>
+                {
+                    int was = Breadcrumbs.Enter(crumb);
+                    try { m.Invoke(b, [v]); }
+                    finally { Breadcrumbs.Leave(was); }
+                };
             }
 
-            public static Action<MonoBehaviour, RenderTexture, RenderTexture> Action2<T>(MethodInfo m) where T : MonoBehaviour
+            public static Action<MonoBehaviour, RenderTexture, RenderTexture> Action2<T>(MethodInfo m, int crumb) where T : MonoBehaviour
             {
                 var d = m.CreateDelegate<Action<T, RenderTexture, RenderTexture>>();
-                return [MethodImpl(MethodImplOptions.AggressiveOptimization)] (MonoBehaviour b, RenderTexture s, RenderTexture t) => d((T)b, s, t);
+                return [MethodImpl(MethodImplOptions.AggressiveOptimization)] (MonoBehaviour b, RenderTexture s, RenderTexture t) =>
+                {
+                    int was = Breadcrumbs.Enter(crumb);
+                    try { d((T)b, s, t); }
+                    finally { Breadcrumbs.Leave(was); }
+                };
             }
 
-            public static Func<MonoBehaviour, IEnumerator> Func<T>(MethodInfo m) where T : MonoBehaviour
-                => b => (IEnumerator)m.Invoke(b, null);
+            public static Func<MonoBehaviour, IEnumerator> Func<T>(MethodInfo m, int crumb) where T : MonoBehaviour
+                => b =>
+                {
+                    int was = Breadcrumbs.Enter(crumb);
+                    try { return (IEnumerator)m.Invoke(b, null); }
+                    finally { Breadcrumbs.Leave(was); }
+                };
         }
 
         /// SendMessage / StartCoroutine(string) lookup: by name with zero or one parameter.

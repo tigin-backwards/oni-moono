@@ -90,6 +90,7 @@ namespace OniMoono.Desktop.Gl
                 else Glfw.SwapInterval(interval);
                 swapInterval = interval;
             }
+            OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.GlSwap);
             if (win32 != null) win32.SwapBuffers(again ? 0 : interval);
             else window.SwapBuffers();
             if (!again && interval > 0)

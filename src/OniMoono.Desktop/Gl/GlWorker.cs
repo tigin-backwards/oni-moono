@@ -315,10 +315,12 @@ namespace OniMoono.Desktop.Gl
             {
                 // The device thread (Metal's, on macOS): the main thread waits on its frames.
                 OniMoono.Engine.ThreadQos.Enter(OniMoono.Engine.ThreadRole.Frame);
+                OniMoono.Engine.Breadcrumbs.DeviceThreadIsThis();
                 enter();
                 while (true)
                 {
                     Frame frame;
+                    OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.Waiting);
                     lock (gate)
                     {
                         while (submitted == null && !stopping && (HasIdleWork?.Invoke() != true || idleBlocked))
@@ -336,10 +338,12 @@ namespace OniMoono.Desktop.Gl
                     }
                     if (frame == null)
                     {
+                        OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.Idle);
                         try { idleBlocked = IdleWork?.Invoke() == false && HasIdleWork?.Invoke() == true; }
                         catch (Exception e) { Failed(e); }
                         continue;
                     }
+                    OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.Batch);
                     BatchStarting?.Invoke();
                     long start = GlTimings.Now;
                     busyFrom = start;

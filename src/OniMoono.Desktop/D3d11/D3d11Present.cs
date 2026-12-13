@@ -245,6 +245,7 @@ namespace OniMoono.Desktop.D3d11
                 EngineLog.Engine($"d3d11: {lost}");
                 return false;
             }
+            Breadcrumbs.Device(DeviceCrumbs.D3d11Present);
             int hr = kind == ShowKind.Repeat ? Out.PresentRepeat() : Out.Present(interval);
             DrainDebugMessages(kind == ShowKind.Frame ? "Present" : $"Present ({kind})");
             // DXGI may take the exclusive chain out of full screen by itself ("DXGI may change the

@@ -5176,10 +5176,24 @@ with the game.
   not the game's, a game under a debugger, and the quit (the player clears the window before
   it hides it).
   - **The dump.** On the first tick that sees the window hung, about 5-6 s after the last
-    message, the watcher writes one small dump, `hang-YYYYMMDD-hhmmss.dmp`, even with
+    message, the watcher writes one triage dump, `hang-YYYYMMDD-hhmmss.dmp`, even with
     `--crash-dumps full`, as a full one would suspend a colony for a long time. Its comment
-    stream names the main thread and the frame. One per episode (an episode ends after two
-    ticks not hung), at most 3 a session, the two newest kept apart from the crash dumps.
+    stream names the main thread, the frame and the breadcrumb (below). One per episode (an
+    episode ends after two ticks not hung), at most 3 a session, the two newest kept apart from
+    the crash dumps.
+  - **A triage dump** is what the runtime's `createdump --triage` writes: a small dump with
+    dbghelp's privacy filters (`MiniDumpFilterTriage`, `MiniDumpFilterMemory`,
+    `MiniDumpFilterModulePaths`, `MiniDumpWithoutOptionalData`), and the runtime's data
+    access library asked for its triage set (`CLRDATA_ENUM_MEM_TRIAGE`: the threads' managed
+    stacks without the heap's objects). The watcher writes it itself, with the handles and
+    `coreclr.dll`'s statics as a crash dump has them: createdump.exe on Windows takes no
+    process ID since .NET 10 (only the runtime starts it, for its own crash), and dbghelp asks
+    only a runtime registered under `MiniDumpAuxiliaryDlls` for data, which a self-contained
+    player is not. Measured on a late-game colony on Windows (`ONI_TEST_HANG_DUMP=both`
+    writes the small dump beside it): 6.7 MB and a 2.1 s pause, against 6.7 MB and 1.8 s for
+    the small dump; SOS reads the main thread's managed stack from both. Module paths come
+    without their folders and handles without their names: the user name appeared twice in
+    it (pieces of stack memory) against 296 times in the small dump.
   - **Unreadable memory.** dbghelp leaves out memory it cannot read without a word: one hang
     dump in oni-moono-crashes#2 had the threads' registers and stack ranges but no stacks. So
     the watcher reads the top of the main thread's stack itself after the write, and counts
@@ -5247,6 +5261,36 @@ with the game.
     ran.
   - **Cost.** One `IsHungAppWindow` call a second in the watcher; in the game one store and
     one load a frame, and the suspension only while it is already hung.
+  - **The breadcrumbs** (`Engine/Breadcrumbs.cs`, `crash_crumbs` in crash_common.h). A hang
+    dump can be cut short or missing (`--crash-dumps off`, 3 a session), so the hang line
+    itself names what the main thread is in: the script callback (the type and message, from
+    `ScriptInfo`'s thunks and the coroutines), the frame's phase (`PlayerLoop`: "frame:
+    Update", "frame: render", "between frames"; the start-up and load steps), and the
+    renderer's device thread's last operation (below). The game writes ids into the shared
+    page; each name is written there once, when it is first used, with its id. The watcher
+    reads the record 4 times a second; a callback whose id and entry count have not changed
+    since the last read is the same call, so it says "for at least" the time since it first
+    saw it:
+
+    ```
+    [engine] native crash: hang: the main thread was in OniMoono.TestHooks.HangingScript.Update for at least 4,984 ms (frame: Update)
+    [engine] native crash: breadcrumbs: the device thread's last operation started: device: waiting for work (thread 62692, operation 17353)
+    ```
+
+    The recovered hang's line ends with the same breadcrumb, and every crash record (Windows, Linux, macOS) has the
+    breadcrumbs line before the end's line. The watcher decodes the record defensively (the
+    game may have written anything there): ids and offsets are bounds-checked, names pass
+    through the record's printable filter. Game systems the scripts run (the sim's updaters,
+    the brains) are not recorded: they run inside one callback (`Game.Update`), and naming
+    each would cost a store per updater. Cost: an Enter/Leave pair is a load and three stores
+    with no allocation or formatting. On a late-game colony on Windows, over the 120 frames after
+    the load: 5,675 callbacks a frame at 1.3 ns a pair, about 7 µs of a 31 ms frame (0.02%).
+    `--test-native-crash hang-update` logs these numbers before it spins.
+  - **The device thread** (GlWorker, every renderer's: GL, Vulkan, D3D11, Metal) records the
+    operation it starts: waiting for work, a batch, Metal's command buffer, render and blit
+    encoders, commit, wait, next drawable, present and readback, Vulkan's queue submit and
+    fence wait, D3D11's and GL's present. On a crash or hang in the driver the line names the
+    last one, and its thread, which a dump's thread list matches.
   - Linux has no hung state the system acts on (a compositor's "not responding" dialog ends
     the game with SIGKILL, which the record names), so hangs are Windows' and macOS's (below).
 - **Formatting.** A note copies the fault into the shared page and a thread made at start
@@ -5315,7 +5359,8 @@ data it was about 0.6 MB at start-up, 3.6-4.6 MB at the main menu and 5.7 MB in 
   DLLs (`setsymbolserver -directory FOLDER`), which give the method names and source lines.
 - **Privacy.** These are small pieces of the game's memory, so the dump can hold whatever the
   game had in them: parts of file paths, names, text. The handles' names include the paths of
-  the files and registry keys the game has open. The rest of the heap is left out. It is
+  the files and registry keys the game has open. A hang's triage dump leaves out the handles'
+  names, the modules' folders and memory dbghelp's filters drop (above). The rest of the heap is left out. It is
   written only on a crash or a hang and never sent anywhere. It is on by default, as a player
   sends it only by attaching it to a report, and `--crash-dumps off` leaves it out.
 - **Kept dumps.** The watcher keeps the two newest dumps of each kind, full ones included:
@@ -5521,7 +5566,10 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   ```
 
   A game whose run loop never ran (headless) is never hung; nor one exiting, after a fault, or
-  under a debugger (`P_TRACED`).
+  under a debugger (`P_TRACED`). The watcher reads the breadcrumbs 4 times a second and adds
+  the hang and breadcrumbs lines as on Windows. Reading a core: `scripts/moono crash` lists its
+  threads with a frame-pointer walk of each stack, named by the `all image infos` note's images
+  (generated code shows as frames outside every image).
 - **Standard error, the watcher, Steam.** As on Linux: standard error through the watcher,
   `ONI_MOONO_STDERR` for a restarted player, the watcher's command line `OniMoono
   --crash-watch`, SIGTERM and SIGHUP passed on, SIGINT and SIGQUIT left to the game, its exit

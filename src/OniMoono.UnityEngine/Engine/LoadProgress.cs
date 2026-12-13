@@ -77,7 +77,16 @@ namespace OniMoono.Engine
             if (index != 0 && (phase < 0 || index <= phase)) return;
             marks[index] = Stopwatch.GetTimestamp();
             phase = index;
+            Breadcrumbs.Phase(crumbs[index]);
         }
+
+        /// The phases as the breadcrumbs name them (Breadcrumbs.Phase).
+        static readonly int[] crumbs =
+        [
+            Breadcrumbs.Name("save load: scene switch"), Breadcrumbs.Name("save load: reading the save"), Breadcrumbs.Name("save load: decompression"),
+            Breadcrumbs.Name("save load: world set-up"), Breadcrumbs.Name("save load: objects"), Breadcrumbs.Name("save load: after the objects"),
+            Breadcrumbs.Name("save load: Start pass"),
+        ];
 
         /// The Start pass begins with `count` behaviors (main thread, BehaviourManager): after
         /// SaveManager.Load, it is the Start phase.

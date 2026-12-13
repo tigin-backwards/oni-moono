@@ -59,6 +59,7 @@ namespace OniMoono.Engine
             lock (gate)
             {
                 if (name == "bundle") name = "bundle" + ++bundles;
+                if (Threads.IsMainThread) Breadcrumbs.Phase(Breadcrumbs.Name("start-up: after " + name));
                 reached.Add((name, clock.Elapsed.TotalMilliseconds));
                 fraction = -1;
                 if (name != "menu") return;

@@ -20,6 +20,7 @@ EXPORTS = (
     "moono_crash_install",
     "moono_crash_describe",
     "moono_crash_exiting",
+    "moono_crash_crumbs",
     "moono_sandbox_applied",
     "moono_sandbox_support",
     # The async camera's display thread (async_camera_linux.c, VkNativeCamera.cs).

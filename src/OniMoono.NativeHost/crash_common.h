@@ -82,6 +82,58 @@ typedef struct
  * own lines, into `out` (always NUL-terminated, cut at its end); its length. */
 size_t crash_scrub(const crash_hide *h, const char *text, size_t n, char *out, size_t most);
 
+
+/* Breadcrumbs (ARCHITECTURE §7, "Breadcrumbs"): what the game's main thread and its renderer's
+ * device thread are in, kept by the game in the page it shares with the watcher
+ * (OniMoono.Engine.Breadcrumbs writes it; moono_crash_crumbs gives it to the game), read by the
+ * watcher on a hang or crash. The hot path is a store or two: an id per callback, per phase, per
+ * device operation. Names are written once, when an id is made: a type's or message's, a phase's,
+ * an operation's. Ids start at 1; 0 is none. Message ids are below 64 (CRASH_CRUMB_MESSAGE_BITS),
+ * so a callback is (type id << 6) | message id in one int. The game writes it, so the watcher
+ * reads every field as untrusted: offsets and counts checked, text through crash_put_line. */
+#define CRASH_CRUMB_MESSAGE_BITS 6
+#define CRASH_CRUMB_NAMES_MOST 8192
+#define CRASH_CRUMB_POOL (256 * 1024)
+#define CRASH_CRUMB_NAME_MOST 200   /* bytes of a name the record takes */
+typedef struct
+{
+    volatile int32_t main;           /* the main thread's callback: (type << 6) | message; 0 none */
+    volatile int32_t main_seq;       /* callbacks the main thread has entered, wrapping */
+    volatile int32_t phase;          /* a name: the main thread's coarse phase (frame part, load step) */
+    volatile int32_t device;         /* a name: the device thread's operation started last */
+    volatile int32_t device_seq;     /* operations the device thread has started, wrapping */
+    volatile int32_t names;          /* names written: ids 1..names; moved after each is whole */
+    volatile uint32_t device_thread; /* the device thread's id (as the dumps name threads); 0 none */
+    int32_t reserved;
+    uint32_t name_at[CRASH_CRUMB_NAMES_MOST];   /* name id's offset in pool (UTF-8, NUL-ended) */
+    char pool[CRASH_CRUMB_POOL];
+} crash_crumbs;
+
+/* The watcher's view of the main thread's breadcrumb over time: the callback, its sequence and
+ * the frame as last seen, and since when (ms, the watcher's clock) they have stayed the same. */
+typedef struct
+{
+    int seen;
+    int32_t main, main_seq, phase, frame;
+    uint64_t since_ms;
+} crash_crumb_sample;
+
+/* A look at the breadcrumbs at `now_ms`, the game's frame `frame`: `since_ms` moves when the
+ * callback, its sequence, the phase or the frame changed. */
+void crash_crumb_take(crash_crumb_sample *s, const crash_crumbs *c, int32_t frame, uint64_t now_ms);
+
+/* Name `id`, or "#ID" when the record has none for it. */
+void crash_put_crumb_name(crash_out *o, const crash_crumbs *c, int32_t id);
+
+/* "the main thread was in Type.Message for at least N ms (P)", "the main thread was in no
+ * script's callback for at least N ms (P)", P the phase; nothing when it has
+ * never been anywhere (returns 0). */
+int crash_put_main_crumb(crash_out *o, const crash_crumbs *c, const crash_crumb_sample *s, uint64_t now_ms);
+
+/* "the device thread's last operation started: NAME (thread T, operation N)", or nothing when
+ * none was recorded (returns 0). */
+int crash_put_device_crumb(crash_out *o, const crash_crumbs *c);
+
 #ifdef __cplusplus
 }
 #endif

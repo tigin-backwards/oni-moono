@@ -266,3 +266,80 @@ size_t crash_scrub(const crash_hide *h, const char *text, size_t n, char *out, s
     }
     return o.length;
 }
+
+/* ---- breadcrumbs ---------------------------------------------------------------------------- */
+
+void crash_crumb_take(crash_crumb_sample *s, const crash_crumbs *c, int32_t frame, uint64_t now_ms)
+{
+    int32_t main = c->main, seq = c->main_seq, phase = c->phase;
+    if (!s->seen || s->main != main || s->main_seq != seq || s->phase != phase || s->frame != frame)
+    {
+        s->seen = 1;
+        s->main = main;
+        s->main_seq = seq;
+        s->phase = phase;
+        s->frame = frame;
+        s->since_ms = now_ms;
+    }
+}
+
+void crash_put_crumb_name(crash_out *o, const crash_crumbs *c, int32_t id)
+{
+    int32_t names = c->names;
+    if (names > CRASH_CRUMB_NAMES_MOST - 1) names = CRASH_CRUMB_NAMES_MOST - 1;
+    uint32_t at = id > 0 && id <= names ? c->name_at[id] : CRASH_CRUMB_POOL;
+    if (at >= CRASH_CRUMB_POOL)
+    {
+        crash_put(o, "#");
+        crash_put_dec(o, id < 0 ? 0 : (uint64_t)id);
+        return;
+    }
+    size_t n = 0, most = CRASH_CRUMB_POOL - at < CRASH_CRUMB_NAME_MOST ? CRASH_CRUMB_POOL - at : CRASH_CRUMB_NAME_MOST;
+    while (n < most && c->pool[at + n]) n++;
+    if (!n) { crash_put(o, "#"); crash_put_dec(o, (uint64_t)id); return; }
+    crash_put_line(o, c->pool + at, n);
+}
+
+/* `ms` with a comma between each three digits. */
+static void put_ms(crash_out *o, uint64_t ms)
+{
+    put_grouped(o, ms);
+    crash_put(o, " ms");
+}
+
+int crash_put_main_crumb(crash_out *o, const crash_crumbs *c, const crash_crumb_sample *s, uint64_t now_ms)
+{
+    if (!s->seen || (!s->main && !s->phase)) return 0;
+    crash_put(o, "the main thread was in ");
+    if (s->main > 0)
+    {
+        crash_put_crumb_name(o, c, s->main >> CRASH_CRUMB_MESSAGE_BITS);
+        crash_put(o, ".");
+        crash_put_crumb_name(o, c, s->main & ((1 << CRASH_CRUMB_MESSAGE_BITS) - 1));
+    }
+    else crash_put(o, "no script's callback");
+    crash_put(o, " for at least ");
+    put_ms(o, now_ms >= s->since_ms ? now_ms - s->since_ms : 0);
+    if (s->phase)
+    {
+        crash_put(o, " (");
+        crash_put_crumb_name(o, c, s->phase);
+        crash_put(o, ")");
+    }
+    return 1;
+}
+
+int crash_put_device_crumb(crash_out *o, const crash_crumbs *c)
+{
+    int32_t device = c->device;
+    if (device <= 0) return 0;
+    crash_put(o, "the device thread's last operation started: ");
+    crash_put_crumb_name(o, c, device);
+    crash_put(o, " (");
+    uint32_t thread = c->device_thread;
+    if (thread) { crash_put(o, "thread "); crash_put_dec(o, thread); crash_put(o, ", "); }
+    crash_put(o, "operation ");
+    crash_put_dec(o, (uint32_t)c->device_seq);
+    crash_put(o, ")");
+    return 1;
+}

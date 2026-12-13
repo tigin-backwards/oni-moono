@@ -67,6 +67,7 @@ namespace OniMoono.Engine
                 if (!state.Owner.Alive) { Finish(state); return; }
                 var top = state.Stack.Peek();
                 bool moved;
+                int was = Breadcrumbs.Enter(Breadcrumbs.Callback(state.Owner.EngineScript?.Crumb ?? 0, Breadcrumbs.Coroutine));
                 try
                 {
                     moved = Step(top);
@@ -76,6 +77,10 @@ namespace OniMoono.Engine
                     Debug.LogException(e, state.Owner);
                     Finish(state);
                     return;
+                }
+                finally
+                {
+                    Breadcrumbs.Leave(was);
                 }
                 if (state.Done) return; // stopped from inside its own MoveNext
                 if (!moved)

@@ -144,6 +144,8 @@ typedef struct
 #else
     x86_thread_state64_t seen_state;
 #endif
+    /* What the main thread and the device thread are in (crash_common.h, Breadcrumbs.cs). */
+    crash_crumbs crumbs;
 } shared_t;
 
 /* ---- the launcher's values for the watcher -------------------------------------------------- */
@@ -1001,6 +1003,12 @@ EXPORT hang_slot_t *moono_crash_hang_slot(void)
     return shared && watched ? &shared->hang : NULL;
 }
 
+/* The breadcrumbs (crash_crumbs), for the player's Breadcrumbs; NULL without the watcher. */
+EXPORT crash_crumbs *moono_crash_crumbs(void)
+{
+    return shared && watched ? &shared->crumbs : NULL;
+}
+
 /* ---- the test hook (--test-native-crash) ---------------------------------------------------- */
 
 /* Release builds leave it out (MOONO_NO_TEST_HOOKS: scripts/release.sh, docs/DEVELOPMENT.md
@@ -1523,9 +1531,47 @@ static struct
     char path[PATH_MOST + 64];
     uint64_t size;
     double paused;
+    char crumb[512];                 /* the main thread's breadcrumb at the last hung tick, or "" */
 } hang;
 
 static volatile int game_over;
+
+/* The main thread's breadcrumb as the watcher last looked (crumb_look, 4 times a second). */
+static crash_crumb_sample crumb_seen;
+
+static void crumb_look(void)
+{
+    crash_crumb_take(&crumb_seen, &shared->crumbs, shared->hang.frame, monotonic_ms());
+}
+
+/* "the main thread was in Type.Message for at least N ms (phase)" into `to`, or "". */
+static void crumb_text(char *to, uint32_t most)
+{
+    crumb_look();
+    crash_out c = { to, 0, most };
+    to[0] = 0;
+    crash_put_main_crumb(&c, &shared->crumbs, &crumb_seen, monotonic_ms());
+}
+
+/* The breadcrumbs at the end, as on Windows (crash.c's crumb_record). */
+static void crumb_record(crash_out *o, int in_hang)
+{
+    static char line[1024];
+    crash_out c = { line, 0, sizeof line };
+    char main[512];
+    main[0] = 0;
+    if (!in_hang) crumb_text(main, sizeof main);
+    if (main[0]) crash_put(&c, main);
+    if (shared->crumbs.device > 0)
+    {
+        if (main[0]) crash_put(&c, "; ");
+        crash_put_device_crumb(&c, &shared->crumbs);
+    }
+    if (!c.length) return;
+    crash_put(o, "[engine] native crash: breadcrumbs: ");
+    crash_put(o, line);
+    crash_put(o, "\n");
+}
 
 static int game_debugged(void)
 {
@@ -1590,6 +1636,7 @@ static void hang_tick(void)
     {
         hang.quiet = 0;
         hang.last = now;
+        crumb_text(hang.crumb, sizeof hang.crumb);
         if (hang.active) return;
         hang.active = 1;
         hang.first = now;
@@ -1649,6 +1696,7 @@ static void hang_tick(void)
         if (hang.frame >= 0) { crash_put(&o, ", after frame "); crash_put_dec(&o, (uint64_t)hang.frame); }
         else crash_put(&o, ", before the first frame");
         crash_put(&o, ")");
+        if (hang.crumb[0]) { crash_put(&o, "; "); crash_put(&o, hang.crumb); }
         put_hang_dump(&o, 1);
         __sync_synchronize();
         shared->hang.state = HANG_RECOVERED;
@@ -1661,10 +1709,13 @@ static void *hang_watch(void *unused)
     (void)unused;
     /* Utility, not background: background QoS throttles the disk the hang dumps go to. */
     pthread_set_qos_class_self_np(QOS_CLASS_UTILITY, 0);
-    while (!game_over)
+    /* The breadcrumbs looked at 4 times a second (crumb_look), the rest once a second. */
+    for (int tick = 0; !game_over; tick++)
     {
-        sleep(1);
-        if (!game_over) hang_tick();
+        usleep(250000);
+        if (game_over) break;
+        crumb_look();
+        if (tick % 4 == 3) hang_tick();
     }
     return NULL;
 }
@@ -1693,6 +1744,12 @@ static int hang_record(crash_out *o, uint64_t end)
     put_hang_where(o);
     put_hang_dump(o, 0);
     crash_put(o, "\n");
+    if (hang.crumb[0])
+    {
+        crash_put(o, "[engine] native crash: hang: ");
+        crash_put(o, hang.crumb);
+        crash_put(o, "\n");
+    }
     if (!hang.dump_at) return 0;
     if (!crash_dump[0])
     {
@@ -1983,6 +2040,7 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
     else if (have_report && sig && sig != SIGKILL) crash_report_put_stack(&o, 0);
     if (runtime.length) crash_put(&o, runtime.text);
     int hang_dumped = hang_record(&o, end);
+    crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS));
     crash_put(&o, "[engine] native crash: the process ended with ");
     if (sig)
     {

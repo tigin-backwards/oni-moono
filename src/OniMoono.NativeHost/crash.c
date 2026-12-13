@@ -136,6 +136,8 @@ typedef struct
     /* The game ended through ExitProcess (DllMain's detach at the process's end): an exit from
      * inside, which TerminateProcess (taskkill /F, Process.Kill) never makes. */
     volatile LONG exit_process;
+    /* What the main thread and the device thread are in (crash_common.h, Breadcrumbs.cs). */
+    crash_crumbs crumbs;
 } shared_t;
 
 /* The sandbox's launcher's own values for the watcher (moono_crash_child_trust): in the sandbox
@@ -1291,6 +1293,12 @@ __declspec(dllexport) hang_slot_t *moono_crash_hang_slot(void)
     return shared ? &shared->hang : NULL;
 }
 
+/* The breadcrumbs (crash_crumbs), for the player's Breadcrumbs; NULL without the watcher. */
+__declspec(dllexport) crash_crumbs *moono_crash_crumbs(void)
+{
+    return shared ? &shared->crumbs : NULL;
+}
+
 /* The player's own exit (Player.ProcessExit, AppDomain.ProcessExit), with its exit code. */
 __declspec(dllexport) void moono_crash_exiting(DWORD code)
 {
@@ -1618,6 +1626,7 @@ static const GUID iid_enum_memory_regions = { 0x471c35b4, 0x7c2f, 0x4ef0, { 0xa9
 #define DAC_REGIONS_MOST (1 << 20)
 #define DAC_BYTES_MOST (256ull << 20)
 #define CLRDATA_ENUM_MEM_MINI 0
+#define CLRDATA_ENUM_MEM_TRIAGE 2
 
 typedef struct { ULONG64 at; ULONG size; } dac_range;
 static dac_range *dac_found;
@@ -1880,7 +1889,7 @@ static const wchar_t *dac_mode(void)
 
 /* The runtime's regions for a minidump of type `type` into dac_found (merge_regions sorts and
  * merges them), the game suspended; nothing when the game has no runtime yet or its library will not load. */
-static void dac_memory(MINIDUMP_TYPE type)
+static void dac_memory(MINIDUMP_TYPE type, ULONG32 flags)
 {
     dac_count = dac_next = 0;
     dac_bytes = 0;
@@ -1903,7 +1912,7 @@ static void dac_memory(MINIDUMP_TYPE type)
     {
         if (create && SUCCEEDED(create(&iid_enum_memory_regions, &dac_target_object, (void **)&regions)) && regions)
         {
-            regions->v->EnumMemoryRegions(regions, &dac_regions_object, (ULONG32)type, CLRDATA_ENUM_MEM_MINI);
+            regions->v->EnumMemoryRegions(regions, &dac_regions_object, (ULONG32)type, flags);
             regions->v->Release(regions);
         }
     }
@@ -2119,7 +2128,13 @@ static void prune_dumps(const wchar_t *folder, const wchar_t *name, const wchar_
  * the dump's exception; 0 for none. `full`: with the process's
  * memory (--crash-dumps full). `comment`: a comment stream (what the dump is of), or NULL. Under
  * dump_lock. */
-static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int full, const wchar_t *comment,
+/* The kinds of dump_file's dumps. */
+enum { DUMP_SMALL, DUMP_FULL, DUMP_TRIAGE };
+#ifndef MiniDumpFilterTriage
+#define MiniDumpFilterTriage ((MINIDUMP_TYPE)0x00100000)
+#endif
+
+static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int kind, const wchar_t *comment,
                       ULONG budget_ms, wchar_t *path, ULONG64 *size_out, double *paused)
 {
     HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
@@ -2176,8 +2191,18 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
      * mapped images and files, which the debugger reads from disk) with the modules' data
      * sections (ntdll's heap globals and its record of a heap failure, which !heap needs to
      * decode the heaps), and the layout of all memory (!address). */
+    int full = kind == DUMP_FULL;
     MINIDUMP_TYPE type = MiniDumpNormal | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules
                        | MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithHandleData;
+    /* A triage dump (a hang's): createdump's --triage set, as the runtime's own triage dumps
+     * are made: the threads' stacks only as far as walking them needs (MiniDumpFilterMemory),
+     * no memory they point to, the modules' names without their folders, and the runtime's
+     * data for its triage (CLRDATA_ENUM_MEM_TRIAGE: its threads' managed stacks, without the
+     * heap's objects). With the handles and coreclr.dll's statics as a small dump has them. */
+    if (kind == DUMP_TRIAGE)
+        type = MiniDumpFilterTriage | MiniDumpFilterMemory | MiniDumpFilterModulePaths | MiniDumpWithoutOptionalData
+             | MiniDumpWithProcessThreadData | MiniDumpWithThreadInfo | MiniDumpWithUnloadedModules | MiniDumpWithHandleData
+             | MiniDumpIgnoreInaccessibleMemory;
     if (full)
         type |= MiniDumpWithPrivateReadWriteMemory | MiniDumpWithDataSegs | MiniDumpWithFullMemoryInfo
                 | MiniDumpIgnoreInaccessibleMemory;
@@ -2192,7 +2217,7 @@ static void dump_file(const wchar_t *prefix, ULONG64 fault_at, DWORD thread, int
     if (!full && wcscmp(dac, L"system"))
     {
         type |= MiniDumpWithoutAuxiliaryState;
-        if (wcscmp(dac, L"off")) dac_memory(type);
+        if (wcscmp(dac, L"off")) dac_memory(type, kind == DUMP_TRIAGE ? CLRDATA_ENUM_MEM_TRIAGE : CLRDATA_ENUM_MEM_MINI);
     }
     /* A full dump has the modules' data sections (MiniDumpWithDataSegs); a small one gets the
      * runtime's. */
@@ -2247,7 +2272,7 @@ static int write_dump(ULONG64 fault_at, DWORD thread)
     if (!dumped && shared->installed && shared->dumps)
     {
         dumped = wrote = 1;
-        dump_file(L"crash", fault_at, thread, shared->dumps == 2, NULL, 0, dump_path, &dump_size, NULL);
+        dump_file(L"crash", fault_at, thread, shared->dumps == 2 ? DUMP_FULL : DUMP_SMALL, NULL, 0, dump_path, &dump_size, NULL);
     }
     LeaveCriticalSection(&dump_lock);
     return wrote;
@@ -2347,7 +2372,28 @@ static struct
     HRESULT read_status;             /* the first one's */
     DWORD stack_error;               /* our read of the main thread's stack after it: its error */
     int cut;                         /* it stopped adding memory at its limit (dump_cut) */
+    char crumb[512];                 /* the main thread's breadcrumb at the last hung tick, or "" */
+    ULONG64 small_size;              /* ONI_TEST_HANG_DUMP=both: the small dump's size, */
+    double small_paused;             /* its pause, */
+    int small_cut;                   /* and whether it was cut */
 } hang;
+
+/* The main thread's breadcrumb as the watcher last looked (crumb_look, 4 times a second). */
+static crash_crumb_sample crumb_seen;
+
+static void crumb_look(void)
+{
+    crash_crumb_take(&crumb_seen, &shared->crumbs, shared->hang.frame, GetTickCount64());
+}
+
+/* "the main thread was in Type.Message for at least N ms (phase)" into `to`, or "". */
+static void crumb_text(char *to, DWORD most)
+{
+    crumb_look();
+    crash_out c = { to, 0, most };
+    to[0] = 0;
+    crash_put_main_crumb(&c, &shared->crumbs, &crumb_seen, GetTickCount64());
+}
 
 /* The game's window is there, its own, shown, not being debugged, and Windows calls it hung. */
 static int window_hung(void)
@@ -2407,6 +2453,14 @@ static void put_hang_dump(out_t *o, int with_path)
             put_hex(o, (ULONG)hang.read_status, 8);
             put(o, "), so it holds less of it");
         }
+        if (hang.small_size)
+        {
+            put(o, "; a small dump beside it (ONI_TEST_HANG_DUMP=both): ");
+            put_dec(o, (hang.small_size + 1023) / 1024);
+            put(o, " KB, the game paused ");
+            put_dec(o, (ULONG64)(hang.small_paused + 0.5));
+            put(o, hang.small_cut ? " ms, cut" : " ms");
+        }
         if (hang.cut && !hang.stack_error)
         {
             put(o, "; it stopped adding the runtime's memory after ");
@@ -2432,6 +2486,7 @@ static void hang_tick(void)
     {
         hang.quiet = 0;
         hang.last = now;
+        crumb_text(hang.crumb, sizeof hang.crumb);
         if (hang.active) return;
         hang.active = 1;
         hang.first = now;
@@ -2458,22 +2513,42 @@ static void hang_tick(void)
         else if (dumped) hang.no_dump = "the crash's dump came first";
         else
         {
-            /* Small even with --crash-dumps full: a full one is GBs in a colony, the game
-             * suspended all the while. */
+            /* A triage dump even with --crash-dumps full: a full one is GBs in a colony, the
+             * game suspended all the while. */
             hang.dumps++;
-            wchar_t comment[200];
-            swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld",
-                       (unsigned)(HANG_RULE_MS / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame", hang.frame);
+            wchar_t comment[800], crumb[512];
+            if (!MultiByteToWideChar(CP_UTF8, 0, hang.crumb, -1, crumb, _countof(crumb))) crumb[0] = 0;
+            swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld%ls%ls",
+                       (unsigned)(HANG_RULE_MS / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame", hang.frame,
+                       crumb[0] ? L"; " : L"", crumb);
             EnterCriticalSection(&dump_lock);
-            if (!dumped) dump_file(L"hang", 0, 0, 0, comment, DUMP_HANG_ADD_MS, hang.path, &hang.size, &hang.paused);
+            int kind = DUMP_TRIAGE;
+#ifndef MOONO_NO_TEST_HOOKS
+            /* ONI_TEST_HANG_DUMP (test builds): "small", the small dump in place of the triage
+             * dump (as before); "both", a small one after it too (hangsmall-...), to compare. */
+            wchar_t which[16];
+            if (!GetEnvironmentVariableW(L"ONI_TEST_HANG_DUMP", which, 16)) which[0] = 0;
+            if (!wcscmp(which, L"small")) kind = DUMP_SMALL;
+#endif
+            if (!dumped) dump_file(L"hang", 0, 0, kind, comment, DUMP_HANG_ADD_MS, hang.path, &hang.size, &hang.paused);
+            hang.read_failures = dump_read_failures;
+            hang.read_status = dump_read_status;
+            hang.stack_error = dump_stack_error;
+            hang.cut = dump_cut;
+#ifndef MOONO_NO_TEST_HOOKS
+            hang.small_size = 0;
+            hang.small_paused = 0;
+            if (!dumped && !wcscmp(which, L"both"))
+            {
+                static wchar_t small[PATH_MOST];
+                dump_file(L"hangsmall", 0, 0, DUMP_SMALL, comment, DUMP_HANG_ADD_MS, small, &hang.small_size, &hang.small_paused);
+                hang.small_cut = dump_cut;
+            }
+#endif
             LeaveCriticalSection(&dump_lock);
             if (hang.path[0])
             {
                 hang.dump_at = GetTickCount64();
-                hang.read_failures = dump_read_failures;
-                hang.read_status = dump_read_status;
-                hang.stack_error = dump_stack_error;
-                hang.cut = dump_cut;
                 if (session_hang_count < CRASH_HANG_DUMPS_MOST) wcscpy_s(session_hangs[session_hang_count++], PATH_MOST, hang.path);
             }
             else hang.no_dump = "it could not be written";
@@ -2492,6 +2567,7 @@ static void hang_tick(void)
         if (hang.frame >= 0) { put(&o, ", after frame "); put_dec(&o, (ULONG64)hang.frame); }
         else put(&o, ", before the first frame");
         put(&o, ")");
+        if (hang.crumb[0]) { put(&o, "; "); put(&o, hang.crumb); }
         put_hang_dump(&o, 1);
         InterlockedExchange(&shared->hang.state, HANG_RECOVERED);
         InterlockedIncrement(&shared->hang.episodes);
@@ -2522,6 +2598,12 @@ static int hang_record(out_t *o, ULONGLONG end)
     put_hang_where(o);
     put_hang_dump(o, 0);
     put(o, "\r\n");
+    if (hang.crumb[0])
+    {
+        put(o, "[engine] native crash: hang: ");
+        put(o, hang.crumb);
+        put(o, "\r\n");
+    }
     if (!hang.dump_at) return 0;
     if (!dump_path[0])
     {
@@ -2537,6 +2619,28 @@ static int hang_record(out_t *o, ULONGLONG end)
         put(o, " KB)\r\n");
     }
     return 1;
+}
+
+/* The breadcrumbs at the end: "[engine] native crash: breadcrumbs: the main thread was in ...;
+ * the device thread's last operation started: ..."; the main thread's part left to the hang's
+ * own line when `in_hang`. Nothing when neither was recorded. */
+static void crumb_record(out_t *o, int in_hang)
+{
+    static char line[1024];
+    crash_out c = { line, 0, sizeof line };
+    char main[512];
+    main[0] = 0;
+    if (!in_hang) crumb_text(main, sizeof main);
+    if (main[0]) crash_put(&c, main);
+    if (shared->crumbs.device > 0)
+    {
+        if (main[0]) crash_put(&c, "; ");
+        crash_put_device_crumb(&c, &shared->crumbs);
+    }
+    if (!c.length) return;
+    put(o, "[engine] native crash: breadcrumbs: ");
+    put(o, line);
+    put(o, "\r\n");
 }
 
 /* This session's hang dump `i` (session_hangs): its size now, 0 when it is gone. */
@@ -3122,9 +3226,17 @@ int crash_watch(int argc, wchar_t **argv)
 
     HANDLE waits[2] = { game, wanted };
     RECT monitor = { 0, 0, 0, 0 };
+    ULONGLONG ticked = GetTickCount64();
     for (;;)
     {
-        DWORD woke = WaitForMultipleObjects(2, waits, FALSE, 1000);
+        /* The breadcrumbs looked at 4 times a second (crumb_look), the rest once a second. */
+        DWORD woke = WaitForMultipleObjects(2, waits, FALSE, 250);
+        if (woke == WAIT_TIMEOUT)
+        {
+            crumb_look();
+            if (GetTickCount64() - ticked < 1000) continue;
+            ticked = GetTickCount64();
+        }
         if (woke == WAIT_OBJECT_0 + 1)
         {
             /* The helper's crash (wer_helper.c), its exception in the shared record, or the game's. */
@@ -3232,6 +3344,7 @@ int crash_watch(int argc, wchar_t **argv)
             gl_driver_events(&o, GetProcessId(game), ((ULONG64)ended.dwHighDateTime << 32) | ended.dwLowDateTime, 600000);
     }
     int hang_dumped = hang_record(&o, end);
+    crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS));
     put(&o, "[engine] native crash: the process ended with ");
     if (code < 0x10000) put_dec(&o, code); else put_hex(&o, code, 8);
     const char *name = exception_name(code);

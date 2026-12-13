@@ -284,6 +284,7 @@ namespace OniMoono.Desktop.Vulkan
                 fixed (VkCommandBufferSubmitInfo* b = buffers)
                 {
                     var submit = new VkSubmitInfo2 { CommandBufferInfoCount = n, CommandBufferInfos = b };
+                    OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.VulkanSubmit);
                     vk.Queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), endFrame ? s.Fence : default);
                 }
                 Submits++;
@@ -302,6 +303,7 @@ namespace OniMoono.Desktop.Vulkan
             if (s.Pending)
             {
                 var fence = s.Fence;
+                OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.VulkanWaitFences);
                 VkCheck.Ok(VkFenceWait.Wait(vk, fence, "frames: a frame slot's fence", current), "vkWaitForFences");
                 vk.Device.PInvoke.vkResetFences.Invoke(vk.Device.Handle, 1, &fence);
                 s.Pending = false;

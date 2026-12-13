@@ -43,6 +43,7 @@ CRASH_EXPORTS = (
     "moono_crash_child_prepare",
     "moono_crash_child_watch",
     "moono_crash_child_trust",
+    "moono_crash_crumbs",
 )
 # The test hooks' (NativeCrashTest), which release builds leave out (MOONO_NO_TEST_HOOKS).
 TEST_EXPORTS = ("moono_crash_test",)

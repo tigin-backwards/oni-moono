@@ -95,6 +95,13 @@ namespace OniMoono.Engine
         /// `ONI_SLOW_FRAME_MS`.
         static readonly double SlowFrameMs = double.TryParse(Environment.GetEnvironmentVariable("ONI_SLOW_FRAME_MS"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var slow) ? slow : 250;
 
+        /// The frame's parts as the breadcrumbs name them (Breadcrumbs.Phase).
+        static readonly int crumbStart = Breadcrumbs.Name("frame: start, FixedUpdate"), crumbUpdate = Breadcrumbs.Name("frame: Update"),
+            crumbAfterUpdate = Breadcrumbs.Name("frame: after Update (Starts, Invoke, coroutines)"), crumbLate = Breadcrumbs.Name("frame: animation, LateUpdate"),
+            crumbPostLate = Breadcrumbs.Name("frame: after LateUpdate (canvases)"), crumbParticles = Breadcrumbs.Name("frame: particles"),
+            crumbRender = Breadcrumbs.Name("frame: render"), crumbGui = Breadcrumbs.Name("frame: OnGUI"), crumbEndOfFrame = Breadcrumbs.Name("frame: end of frame"),
+            crumbPresent = Breadcrumbs.Name("frame: present"), crumbBetween = Breadcrumbs.Name("between frames");
+
         static void Mark(int phase)
         {
             if (!FrameStats) return;
@@ -217,6 +224,7 @@ namespace OniMoono.Engine
         {
             if (!started) throw new InvalidOperationException("PlayerLoop.Initialize must run first");
             FrameStartedAt = System.Diagnostics.Stopwatch.GetTimestamp();
+            Breadcrumbs.Phase(crumbStart);
             FrameTimingManager.BeginFrame(FrameStartedAt);
             if (FrameStats) statClock.Restart();
             // The device's texel copies from the last frame finish before scripts can write texels.
@@ -258,7 +266,9 @@ namespace OniMoono.Engine
             }
 
             Mark(4);
+            Breadcrumbs.Phase(crumbUpdate);
             BehaviourManager.RunUpdate();
+            Breadcrumbs.Phase(crumbAfterUpdate);
             // Update.ScriptRunDelayedDynamicFrameRate: Start for behaviors enabled before or
             // during Update (so they start before LateUpdate), then the destruction point, Invoke
             // calls due and the coroutines resumed after Update.
@@ -284,6 +294,7 @@ namespace OniMoono.Engine
             RunPhase(DirectorUpdate);
 
             Mark(5);
+            Breadcrumbs.Phase(crumbLate);
             RunPhase(AnimationUpdate);
             // Behaviours enabled after the Update pass (by coroutines, animation events) get
             // LateUpdate this frame, those with it starting just before it; the others start
@@ -297,20 +308,26 @@ namespace OniMoono.Engine
             // carried out after LateUpdate.
             Lifecycle.ProcessDestroyQueue();
             Mark(6);
+            Breadcrumbs.Phase(crumbPostLate);
             RunPhase(PostLateUpdate);
             Mark(7);
+            Breadcrumbs.Phase(crumbParticles);
             RunPhase(ParticleUpdate);
             Mark(8);
+            Breadcrumbs.Phase(crumbRender);
             FrameTimingManager.Submitting(System.Diagnostics.Stopwatch.GetTimestamp());
             RunPhase(Render);
             Mark(0);
+            Breadcrumbs.Phase(crumbGui);
             RunPhase(GUI);
             Mark(1);
+            Breadcrumbs.Phase(crumbEndOfFrame);
             // Destroy called after LateUpdate's destruction point waits for the next one: called
             // in OnGUI or at WaitForEndOfFrame, it is carried out after the next frame's Update
             // pass, and that Update still finds the parts (observed in Unity's player).
             Coroutines.RunEndOfFramePhase();
             Mark(2);
+            Breadcrumbs.Phase(crumbPresent);
             FrameTimingManager.PresentCalled(System.Diagnostics.Stopwatch.GetTimestamp());
             Present?.Invoke();
             FrameTimingManager.FrameComplete(System.Diagnostics.Stopwatch.GetTimestamp());
@@ -328,6 +345,7 @@ namespace OniMoono.Engine
                 else QuitRequested = false;
             }
             Mark(3);
+            Breadcrumbs.Phase(crumbBetween);
             EndStats();
             DeviceThreadStats.FrameEnd(Time.frameCount);
         }

@@ -279,6 +279,7 @@ namespace OniMoono.Desktop.Metal
         void Show(ScreenTexture picture)
         {
             long waited = MetalTimings.Start();
+            Breadcrumbs.Device(DeviceCrumbs.MetalNextDrawable);
             var (done, fetched) = TakeDrawable();
             MetalTimings.Add(ref MetalTimings.DrawableWait, waited);
             // Not in time: no picture this frame (MetalDrawableFetch).
@@ -393,7 +394,11 @@ namespace OniMoono.Desktop.Metal
             }
             Call(encoder, S.endEncoding);
             if (MetalPassLog.On) passLog.Ended();
-            if (schedule) Call(buffer, S.presentDrawable, drawable);
+            if (schedule)
+            {
+                Breadcrumbs.Device(DeviceCrumbs.MetalPresent);
+                Call(buffer, S.presentDrawable, drawable);
+            }
             return true;
         }
     }

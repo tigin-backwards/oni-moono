@@ -122,9 +122,9 @@ PY
 # runtime's statics, the server GC's join state among them, #174): "coreclr data N KB in K
 # sections", else what is missing. The sections' layout from the module's file (its path in the
 # dump's module list, through wslpath).
-dump_runtime_data() {
-    python3 -I - "$1" <<'PY'
-import struct, subprocess, sys
+dump_runtime_data() { # dump_runtime_data DUMP [CORECLR...]
+    python3 -I - "$@" <<'PY'
+import glob, struct, subprocess, sys
 d = open(sys.argv[1], 'rb').read()
 if d[:4] != b'MDMP': print('not a minidump'); sys.exit()
 u32 = lambda o: struct.unpack_from('<I', d, o)[0]
@@ -138,9 +138,18 @@ base = path = None
 for i in range(u32(streams[4])):
     m = streams[4] + 4 + 108 * i
     name = d[u32(m + 20) + 4:u32(m + 20) + 4 + u32(u32(m + 20))].decode('utf-16-le')
-    if name.lower().endswith('\\coreclr.dll'): base, path = u64(m), name
+    if name.lower() == 'coreclr.dll' or name.lower().endswith('\\coreclr.dll'): base, path, stamp = u64(m), name, u32(m + 16)
 if base is None: print('no coreclr.dll module'); sys.exit()
-pe = open(subprocess.run(['wslpath', '-u', path], capture_output=True, text=True, check=True).stdout.strip(), 'rb').read()
+if '\\' in path: pe = open(subprocess.run(['wslpath', '-u', path], capture_output=True, text=True, check=True).stdout.strip(), 'rb').read()
+else:
+    # A triage dump names modules without their folders: the coreclr.dll here whose header
+    # has the module's time stamp (the player's own, or an installed runtime's).
+    pe = None
+    for f in sys.argv[2:] + sorted(glob.glob('/mnt/c/Program Files/dotnet/shared/Microsoft.NETCore.App/*/coreclr.dll')):
+        try: b = open(f, 'rb').read()
+        except OSError: continue
+        if struct.unpack_from('<I', b, struct.unpack_from('<I', b, 0x3C)[0] + 8)[0] == stamp: pe = b; break
+    if pe is None: print('no coreclr.dll with the module\'s time stamp'); sys.exit()
 nt = struct.unpack_from('<I', pe, 0x3C)[0]
 count, optional = struct.unpack_from('<H12xH', pe, nt + 6)
 mem = sorted((u64(streams[5] + 4 + 16 * i), u32(streams[5] + 12 + 16 * i)) for i in range(u32(streams[5])))
@@ -1190,6 +1199,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             [ -n "${positional:-}" ] && env="$env \$env:ONI_TEST_WER_POSITIONAL = '1';"
             [ -n "${no_read:-}" ] && env="$env \$env:ONI_TEST_DUMP_NO_READ = '1';"
             [ -n "${add_ms:-}" ] && env="$env \$env:ONI_TEST_DUMP_ADD_MS = '$add_ms';"
+            [ -n "${dac:-}" ] && env="$env \$env:ONI_MOONO_DUMP_DAC = '$dac';"
             # shellcheck disable=SC2016  # PowerShell's $false and $psi, written literally
             [ -n "${2:-}" ] && { shell='$false'; redirect="\$psi.RedirectStandardError = \$true;"; }
             local case="${name:-$1${2:+-$2}${extra:+-full}}" try
@@ -1261,6 +1271,24 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                         dumped "sim (loaded)" 0xC0000005
                     else crashed "$kind (loaded)" 0xC0000005 '[[:space:]]*$'; fi; }
             done
+            # A hang inside a named callback: a script's Update spins in a loaded colony. The
+            # watcher's hang line names the callback from the breadcrumbs, and its triage dump
+            # gives `moono crash` the main thread's managed stack, down to the spinning method. A
+            # framework-dependent player (out/win/host) has no runtime of its own beside it for
+            # the watcher's data access library: the installed one's, registered with dbghelp.
+            bash "$root/scripts/windows-run-home.sh" "$stage/hang-update" "$save" > /dev/null
+            dac=$([ -f "$stage/host/coreclr.dll" ] || echo system) name=hang-update run hang-update:5 && {
+                expect "windows hang-update: breadcrumb" "$log" 'native crash: hang: the main thread was in OniMoono\.TestHooks\.HangingScript\.Update for at least [0-9,]+ ms \(frame: Update\)'
+                expect "windows hang-update: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
+                expect "windows hang-update: device thread" "$log" "native crash: breadcrumbs: .*the device thread's last operation started: device: "
+                if [ -n "$hdump" ]; then
+                    zip="$stage/hang-update.zip"
+                    (cd "$dir" && python3 -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1], "w"); [z.write(f) for f in sys.argv[2:]]' "$zip" Player.log "${hdump##*/}")
+                    read=$("$root/scripts/moono" crash --no-duplicates --symbols "$stage/host" "$zip" 2>&1) || true
+                    grep -q 'OniMoono\.TestHooks\.HangingScript\.SpinUntilEnded' <<< "$read" \
+                        && pass "windows hang-update: moono crash reads the managed stack from the triage dump ($(du -k "$hdump" | cut -f1) KB)" \
+                        || fail "windows hang-update: moono crash: $(grep -a 'managed stack\|debugger skipped' <<< "$read" | head -3 | tr '\n' ' ')"
+                else fail "windows hang-update: no hang dump"; fi; }
             unset play
         else fail "windows thread (loaded): no tests/e2e/fixtures/early-base.sav or out/win/steamstub"; fi
         run stack-overflow && crashed stack-overflow 0xC00000FD
@@ -1376,7 +1404,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
                 [ "$code" = none ] && pass "windows $1: hang dump, no exception ($(du -k "$hdump" | cut -f1) KB)" || fail "windows $1: hang dump exception $code"
                 [[ "$comment" =~ ^hang:\ the\ window\ has\ not\ answered\ Windows\ for\ 5\ s\;\ main\ thread\ [0-9]+ ]] \
                     && pass "windows $1: hang dump comment" || fail "windows $1: hang dump comment: $comment"
-                local data; data=$(dump_runtime_data "$hdump")
+                local data; data=$(dump_runtime_data "$hdump" "$stage/host/coreclr.dll")
                 [[ "$data" == coreclr\ data* ]] && pass "windows $1: hang dump holds the runtime's statics ($data)" || fail "windows $1: hang dump: $data"
                 local handles; handles=$(dump_handles "$hdump")
                 [[ "$handles" =~ ^[0-9]+\ handles\ \([1-9][0-9]*\ with\ a\ type\),\ [1-9][0-9]*\ events\ \([1-9] ]] && pass "windows $1: hang dump holds the handles ($handles)" || fail "windows $1: hang dump: $handles"

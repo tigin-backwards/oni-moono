@@ -211,7 +211,10 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   window off every screen (never activated, not on the taskbar) whose thread stops taking its
   messages, and check the hang dump, the record of an end by Windows (0xCFFFFFFF) or the line
   the game logs once it answers again, an end 12 s after a hang naming the session's hang dump,
-  `--crash-dumps off`, and that hang and crash dumps are pruned apart. It checks the crash
+  `--crash-dumps off`, and that hang and crash dumps are pruned apart. `hang-update`, in a
+  resumed colony, spins in a script's Update: the hang line must name
+  `HangingScript.Update` from the breadcrumbs, and `moono crash --symbols` must read the
+  spinning method from the triage hang dump's managed stack. It checks the crash
   window offscreen (`--crash-dialog-render` PNGs, its zip and issue link, a hang's zip with its
   hang dump, a session's hang dumps picked into the zip (`--hang-dump`), the page for a file Windows blocked) and that no crash
   case leaves one open. `fastfail-reported`, `gs` and `abort` run with Windows Error Reporting
@@ -555,7 +558,7 @@ deletes a copy an earlier build left. `scripts/release.sh` sets `MOONO_TEST_HOOK
 `build.sh` and `build.ps1`. The same switch builds the native executables with
 `MOONO_NO_TEST_HOOKS` (`build-linux.sh`, `build-mac.sh`, `build.cmd`). That define leaves out
 `moono_crash_test` and its export, which `--test-native-crash` calls, and the native test
-variables: `ONI_TEST_DUMP_NO_READ`, `ONI_TEST_DUMP_ADD_MS`, `ONI_TEST_WER_POSITIONAL`, `ONI_MOONO_TEST_MACOS_VERSION`,
+variables: `ONI_TEST_DUMP_NO_READ`, `ONI_TEST_DUMP_ADD_MS`, `ONI_TEST_HANG_DUMP`, `ONI_TEST_WER_POSITIONAL`, `ONI_MOONO_TEST_MACOS_VERSION`,
 `ONI_MOONO_TEST_ALERT_SECONDS` and the crash window's `ONI_MOONO_CRASH_OPEN`. It also compiles
 the loader mod without `ONI_MOONO_LOADER_TEST_FAILURE`: the Workshop workflow builds it with
 `-p:MoonoTestHooks=false`.

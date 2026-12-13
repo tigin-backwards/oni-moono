@@ -96,6 +96,8 @@ typedef struct
     uint32_t stack_length;
     unsigned char stack[STACK_COPY]; /* the faulting thread's stack from its stack pointer up */
     char save_path[PATH_MOST];       /* the save the game last loaded or wrote, for the crash zip */
+    /* What the main thread and the device thread are in (crash_common.h, Breadcrumbs.cs). */
+    crash_crumbs crumbs;
 } shared_t;
 
 static shared_t *shared;
@@ -867,6 +869,12 @@ EXPORT void moono_crash_exiting(uint32_t code)
     crash_exiting((int)code);
 }
 
+/* The breadcrumbs (crash_crumbs), for the player's Breadcrumbs; NULL without the watcher. */
+EXPORT crash_crumbs *moono_crash_crumbs(void)
+{
+    return shared && watched ? &shared->crumbs : NULL;
+}
+
 /* ---- the test hook (--test-native-crash) ---------------------------------------------------- */
 
 /* Release builds leave it out (MOONO_NO_TEST_HOOKS: scripts/release.sh, docs/DEVELOPMENT.md
@@ -1356,6 +1364,38 @@ static void watch(pid_t game, int pipe_read, int err_out, const char *exe, int a
     }
     else if (have_report && sig && sig != SIGKILL) crash_report_put_stack(&o, 0);
     if (runtime.length) crash_put(&o, runtime.text);
+    {
+        /* The breadcrumbs at the end (Linux has no hang watch: the callback without its time). */
+        static char line[1024];
+        crash_out c = { line, 0, sizeof line };
+        crash_crumb_sample now = { 0 };
+        crash_crumb_take(&now, &shared->crumbs, 0, 0);
+        if (now.main > 0)
+        {
+            crash_put(&c, "the main thread was in ");
+            crash_put_crumb_name(&c, &shared->crumbs, now.main >> CRASH_CRUMB_MESSAGE_BITS);
+            crash_put(&c, ".");
+            crash_put_crumb_name(&c, &shared->crumbs, now.main & ((1 << CRASH_CRUMB_MESSAGE_BITS) - 1));
+        }
+        if (now.phase > 0)
+        {
+            if (now.main <= 0) crash_put(&c, "the main thread was in no script's callback");
+            crash_put(&c, " (");
+            crash_put_crumb_name(&c, &shared->crumbs, now.phase);
+            crash_put(&c, ")");
+        }
+        if (shared->crumbs.device > 0)
+        {
+            if (c.length) crash_put(&c, "; ");
+            crash_put_device_crumb(&c, &shared->crumbs);
+        }
+        if (c.length)
+        {
+            crash_put(&o, "[engine] native crash: breadcrumbs: ");
+            crash_put(&o, line);
+            crash_put(&o, "\n");
+        }
+    }
     crash_put(&o, "[engine] native crash: the process ended with ");
     if (sig)
     {

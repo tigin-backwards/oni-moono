@@ -59,6 +59,9 @@ namespace OniMoono.Host
                 describe = (delegate* unmanaged<char*, char*, void>)describeAt;
             if (NativeLibrary.TryGetExport(exe, "moono_crash_hang_slot", out var hangAt))
                 hangSlot = ((delegate* unmanaged<int*>)hangAt)();
+            // The breadcrumbs (crash_common.h's crash_crumbs) in the page the watcher reads.
+            if (NativeLibrary.TryGetExport(exe, "moono_crash_crumbs", out var crumbsAt))
+                Breadcrumbs.Attach(((delegate* unmanaged<void*>)crumbsAt)());
             var prefixes = new StringBuilder();
             if (scrubber != null)
                 foreach (var (path, replacement) in HiddenFolders())
@@ -217,6 +220,11 @@ namespace OniMoono.Host
             Volatile.Write(ref hangSlot[2], frame);
             if (Volatile.Read(ref hangSlot[0]) != hangEpisodes) LogHang();
         }
+
+        /// The watcher's hang state (crash.c's HANG_*): HangHung once a hang's dump is written or
+        /// refused; -1 without the watcher (the test hooks' hang-update).
+        internal static int HangState => hangSlot == null ? -1 : Volatile.Read(ref hangSlot[1]);
+        internal const int HangHung = 1;
 
         /// Whether the watcher ended a hang episode not logged yet, logging it (the test hooks'
         /// hang-recover).
