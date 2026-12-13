@@ -2569,3 +2569,15 @@ msgstr "normal"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.WIDE"
 msgid "wide"
 msgstr "amplio"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW"
+msgid "NEEDS {0}"
+msgstr "REQUIERE {0}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW_TIP"
+msgid "Needs {0}."
+msgstr "Requiere {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_ROW"
+msgid "Needs {0}"
+msgstr "Requiere {0}"

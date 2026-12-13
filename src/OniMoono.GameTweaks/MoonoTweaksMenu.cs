@@ -62,6 +62,10 @@ namespace OniMoono.GameTweaks
         /// Why a row is locked beside the launch options (OniMoono.Host.TweakRowState.LockedBy):
         /// "launcher", "needs-launcher", "sandbox", "renderer" or "".
         internal static string[] LockedBy;
+        /// Each row's required row (OniMoono.Host.GameTweaks.TweakInfo.Requires) as its index, -1
+        /// for none: while that row shows off, this one is grayed out and not changeable, its
+        /// value kept (MoonoTweaksScreen.NeedsOther).
+        internal static int[] Requires;
         /// The player's options (not tweaks): their sections come first, above TWEAKS.
         internal static bool[] Options;
         /// Each row's value: 0 or 1 for a toggle, else the index in its Choices.
@@ -94,7 +98,8 @@ namespace OniMoono.GameTweaks
         /// run has it (0 or 1 for a toggle, else the index in its choices); `defaults`: as Reset
         /// to defaults sets it; `locked`: set by the command line (shown, not changeable, labeled
         /// LAUNCH OPTION); `unavailable`: locked too, as the tweak can't run on this game version
-        /// (grayed out, labeled NOT AVAILABLE). `save(ids, values)` writes the changeable rows to
+        /// (grayed out, labeled NOT AVAILABLE). `requires`: each row's required row (Requires).
+        /// `save(ids, values)` writes the changeable rows to
         /// the settings file, returning why it could not or null. The text (`groups` to `gains`,
         /// `choices`) is given as keys ("" for none) into `keys`, whose English is `englishTexts`;
         /// `resolveTexts` gives every key's text from a .po's strings (key to text, English where
@@ -102,7 +107,7 @@ namespace OniMoono.GameTweaks
         /// (null for none).
         public static void Install(Harmony harmony, string[] ids, string[] groups, string[] titles, string[] effects,
             string[] details, string[] gains, string[] notes, bool[] changesGameplay, bool[] bugFixes, string[][] choices, int[] running, int[] defaults, bool[] locked,
-            bool[] unavailable, string[] lockedBy, bool[] options, string settingsPath, Func<string[], int[], string> save,
+            bool[] unavailable, string[] lockedBy, int[] requires, bool[] options, string settingsPath, Func<string[], int[], string> save,
             string[] keys, string[] englishTexts, Func<Dictionary<string, string>, string[]> resolveTexts, string translations, string version)
         {
             Version = version;
@@ -129,6 +134,7 @@ namespace OniMoono.GameTweaks
             Locked = locked;
             Unavailable = unavailable;
             LockedBy = lockedBy;
+            Requires = requires;
             Options = options;
             SettingsPath = settingsPath;
             Save = save;
@@ -392,6 +398,21 @@ namespace OniMoono.GameTweaks
         KButton[] choiceButtons;
         /// Each row's "changed" mark.
         GameObject[] changedMarks;
+        /// The parts of the rows that gray out while their required row is off (null for the
+        /// others; Gray).
+        RowLook[] looks;
+
+        sealed class RowLook
+        {
+            public KImage Bg;
+            public LocText Title, Label;
+            public CanvasGroup Effect, Control;
+            public GameObject Toggle, Button;
+            /// The row's tooltips (its text's, its background's, its icon's), and whether the row
+            /// is grayed now (null before the first Gray).
+            public ToolTip[] Tips;
+            public bool? Grayed;
+        }
         /// The search box (null when the game has none to copy), each row and the text a search
         /// looks in (Searchable), each section's heading in the list with its rows (first, end),
         /// the line shown when nothing matches and the list's scroll view.
@@ -480,6 +501,7 @@ namespace OniMoono.GameTweaks
             toggles = new MultiToggle[shown.Length];
             choiceButtons = new KButton[shown.Length];
             changedMarks = new GameObject[shown.Length];
+            looks = new RowLook[shown.Length];
             rows = new GameObject[shown.Length];
             searchable = new string[shown.Length];
             string group = null;
@@ -917,11 +939,13 @@ namespace OniMoono.GameTweaks
         /// A row's tooltip, styled as the game's effect tooltips: why it is locked when the
         /// launcher sets it, how it works, then its measured gain in the game's positive color,
         /// then where that was measured and the launch option (if it has one).
-        static string Tooltip(int i)
+        static string Tooltip(int i, bool needsOther = false)
         {
             var text = MoonoTweaksMenu.Details[i];
             // A tweak this game version can't run says so first.
-            if (MoonoTweaksMenu.Unavailable[i])
+            if (needsOther)
+                text = NeedsTip(i) + (text.Length > 0 ? "\n\n" + text : "");
+            else if (MoonoTweaksMenu.Unavailable[i])
                 text = $"<color=#{Warning}>{MoonoTweaksMenu.Ui("NOT_AVAILABLE_TIP")}</color>" + (text.Length > 0 ? "\n\n" + text : "");
             else if (LockedTip(i) is { } locked)
                 text = locked + (text.Length > 0 ? "\n\n" + text : "");
@@ -944,6 +968,20 @@ namespace OniMoono.GameTweaks
             "renderer" => MoonoTweaksMenu.Ui("SMOOTH_CAMERA_RENDERER_TIP"),
             _ => null,
         };
+
+        /// What a row says while the row it requires is off: "Needs" and that row's title.
+        static string NeedsTip(int i) => string.Format(MoonoTweaksMenu.Ui("NEEDS_ROW_TIP"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]]);
+
+        /// A row the row it requires (MoonoTweaksMenu.Requires) leaves without effect, as that
+        /// row shows now: grayed out and not changeable, its value kept.
+        bool NeedsOther(int i) => MoonoTweaksMenu.Requires[i] is var r && r >= 0 && shown[r] == 0;
+
+        /// A row that can't be changed now: the launch options or the game lock it, or it
+        /// needs another row that is off.
+        bool Fixed(int i) => MoonoTweaksMenu.Locked[i] || NeedsOther(i);
+
+        /// The label beside the control of a row whose required row is off.
+        static string NeedsLabel(int i) => string.Format(MoonoTweaksMenu.Ui("NEEDS_ROW"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]].ToUpperInvariant());
 
         /// The label beside a locked row's toggle.
         static string LockedLabel(int i) => MoonoTweaksMenu.Unavailable[i] ? MoonoTweaksMenu.Ui("NOT_AVAILABLE")
@@ -1007,9 +1045,12 @@ namespace OniMoono.GameTweaks
             // heading says which tweaks change gameplay).
             var label = entry.GetReference<LocText>("Version");
             bool unavailable = MoonoTweaksMenu.Unavailable[i];
-            if (locked)
+            // A row that needs another (MoonoTweaksMenu.Requires): its parts, grayed by Gray
+            // while that row is off.
+            bool dependent = !locked && MoonoTweaksMenu.Requires[i] >= 0;
+            if (locked || dependent)
             {
-                label.text = LockedLabel(i);
+                label.text = dependent ? NeedsLabel(i) : LockedLabel(i);
                 label.fontSize = 12;
                 // One line: the effect beside it wraps instead.
                 label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
@@ -1018,8 +1059,16 @@ namespace OniMoono.GameTweaks
                 layout.flexibleWidth = 0f;
                 // As wide as its text, so that the effect beside it wraps short of it.
                 layout.minWidth = layout.preferredWidth = Mathf.Ceil(label.GetPreferredValues(label.text).x) + 4f;
+                if (dependent) label.gameObject.SetActive(false);
             }
             else label.gameObject.SetActive(false);
+            if (dependent)
+                looks[i] = new RowLook
+                {
+                    Bg = entry.GetReference<KImage>("BG"), Title = title, Label = label,
+                    Toggle = entry.GetReference<MultiToggle>("EnabledToggle").gameObject, Button = entry.GetReference<KButton>("ManageButton").gameObject,
+                    Effect = effect.gameObject.AddComponent<CanvasGroup>(),
+                };
             var toggle = entry.GetReference<MultiToggle>("EnabledToggle");
             // A tweak with mod overlaps: an icon left of its toggle, showing the row's tooltip.
             if (ModOverlapsCore.Worst(ModOverlaps.For(MoonoTweaksMenu.Ids[i])) is { } grade)
@@ -1053,16 +1102,46 @@ namespace OniMoono.GameTweaks
             }
             else
             {
+                if (looks[i] != null) looks[i].Control = toggle.gameObject.AddComponent<CanvasGroup>();
                 toggle.onClick += () =>
                 {
+                    if (NeedsOther(i)) return;
                     shown[i] = 1 - shown[i];
                     toggle.ChangeState(shown[i]);
                     Refresh();
                 };
-                if (tip != null) tip.OnToolTip = () => shown[i] != 0 ? UI.FRONTEND.MODS.TOOLTIPS.ENABLED : UI.FRONTEND.MODS.TOOLTIPS.DISABLED;
+                if (tip != null) tip.OnToolTip = () => NeedsOther(i) ? NeedsTip(i)
+                    : shown[i] != 0 ? UI.FRONTEND.MODS.TOOLTIPS.ENABLED : UI.FRONTEND.MODS.TOOLTIPS.DISABLED;
             }
             entry.gameObject.SetActive(true);
             return entry.gameObject;
+        }
+
+        /// A row that needs another (looks): grayed out as a locked row is, labeled and with its
+        /// tooltips saying which row it needs, while that row shows off; as before once it is on.
+        void Gray(int i)
+        {
+            var look = looks[i];
+            bool on = NeedsOther(i);
+            if (look == null || look.Grayed == on) return;
+            look.Grayed = on;
+            // (Found once the row is whole, the overlap icon's among them: every tooltip of the
+            // row but its control's, which say why themselves, and its label's.)
+            look.Tips ??= Array.FindAll(rows[i].GetComponentsInChildren<ToolTip>(true), t => t.gameObject != look.Toggle
+                && t.gameObject != look.Button && t.gameObject != look.Label.gameObject);
+            var c = look.Title.color;
+            look.Title.color = new Color(c.r, c.g, c.b, on ? 0.55f : 1f);
+            look.Effect.alpha = on ? 0.55f : 1f;
+            if (choiceButtons[i] != null) choiceButtons[i].isInteractable = !on;
+            else
+            {
+                look.Bg.defaultState = on ? KImage.ColorSelector.Disabled : KImage.ColorSelector.Inactive;
+                look.Bg.ColorState = look.Bg.defaultState;
+                if (look.Control != null) look.Control.alpha = on ? 0.45f : 1f;
+            }
+            if (look.Label.gameObject.activeSelf != on) look.Label.gameObject.SetActive(on);
+            var tooltip = Tooltip(i, on);
+            foreach (var tip in look.Tips) tip.toolTip = tooltip;
         }
 
         /// The "changed" mark right of a row's title: a small pink tag, shown while the row is
@@ -1132,9 +1211,11 @@ namespace OniMoono.GameTweaks
             else
             {
                 tip.toolTip = "";
-                tip.OnToolTip = () => string.Format(MoonoTweaksMenu.Ui("NEXT_CHOICE"), string.Join(MoonoTweaksMenu.Ui("LIST_SEPARATOR"), MoonoTweaksMenu.Choices[i]));
+                tip.OnToolTip = () => NeedsOther(i) ? NeedsTip(i)
+                    : string.Format(MoonoTweaksMenu.Ui("NEXT_CHOICE"), string.Join(MoonoTweaksMenu.Ui("LIST_SEPARATOR"), MoonoTweaksMenu.Choices[i]));
                 button.onClick += () =>
                 {
+                    if (NeedsOther(i)) return;
                     shown[i] = (shown[i] + 1) % MoonoTweaksMenu.Choices[i].Length;
                     ShowChoice(i);
                     Refresh();
@@ -1270,7 +1351,7 @@ namespace OniMoono.GameTweaks
         }
 
         /// A row the player can change that is off its default.
-        bool Changed(int i) => !MoonoTweaksMenu.Locked[i] && shown[i] != MoonoTweaksMenu.Defaults[i];
+        bool Changed(int i) => !Fixed(i) && shown[i] != MoonoTweaksMenu.Defaults[i];
 
         /// What the section's button does now: Reset section while a row is off its default; else,
         /// in a tweaks' section with a row on, Turn all off; else nothing (hidden).
@@ -1283,7 +1364,7 @@ namespace OniMoono.GameTweaks
             for (int i = first; i < end; i++)
             {
                 changed |= Changed(i);
-                anyOn |= !MoonoTweaksMenu.Locked[i] && MoonoTweaksMenu.Choices[i] == null && shown[i] != 0;
+                anyOn |= !Fixed(i) && MoonoTweaksMenu.Choices[i] == null && shown[i] != 0;
             }
             if (changed) return SectionDo.Reset;
             return !MoonoTweaksMenu.Options[first] && anyOn ? SectionDo.TurnAllOff : SectionDo.None;
@@ -1294,9 +1375,13 @@ namespace OniMoono.GameTweaks
             if (query.Trim().Length > 0) return;
             var (_, first, end) = sections[section];
             var action = ActionFor(section);
+            // (Which rows can change as the button was pressed: a row that needs another stays
+            // as it is, as in the launcher, even when that row comes on.)
+            var fixedNow = new bool[shown.Length];
+            for (int i = first; i < end; i++) fixedNow[i] = Fixed(i);
             for (int i = first; i < end; i++)
             {
-                if (MoonoTweaksMenu.Locked[i]) continue;
+                if (fixedNow[i]) continue;
                 if (action == SectionDo.Reset) shown[i] = MoonoTweaksMenu.Defaults[i];
                 else if (action == SectionDo.TurnAllOff && MoonoTweaksMenu.Choices[i] == null) shown[i] = 0;
                 else continue;
@@ -1311,6 +1396,7 @@ namespace OniMoono.GameTweaks
         /// marks, the sidebar's counts, and the pane's heading and section button follow.
         void Refresh()
         {
+            for (int i = 0; i < shown.Length; i++) Gray(i);
             apply.gameObject.SetActive(Differ(shown, MoonoTweaksMenu.Running));
             bool offDefault = false;
             for (int i = 0; i < shown.Length; i++)
@@ -1357,9 +1443,11 @@ namespace OniMoono.GameTweaks
         /// Every row the launch options did not set back to its default, as if toggled.
         void ResetToDefaults()
         {
+            var fixedNow = new bool[shown.Length];
+            for (int i = 0; i < shown.Length; i++) fixedNow[i] = Fixed(i);
             for (int i = 0; i < shown.Length; i++)
             {
-                if (MoonoTweaksMenu.Locked[i]) continue;
+                if (fixedNow[i]) continue;
                 shown[i] = MoonoTweaksMenu.Defaults[i];
                 if (choiceButtons[i] != null) ShowChoice(i);
                 else toggles[i].ChangeState(shown[i]);

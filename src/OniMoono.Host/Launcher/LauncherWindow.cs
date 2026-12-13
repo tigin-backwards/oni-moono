@@ -976,7 +976,7 @@ namespace OniMoono.Host.Launcher
                 float sw = ControlWidth(row);
                 if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
                     Say(L("COULDNT_SAVE", problem));
-                ui.Mark("choice:" + row.Id, label: title);
+                ui.Mark("choice:" + row.Id, label: title, description: locked && why.Length > 0 ? why : null);
             }
             else
             {

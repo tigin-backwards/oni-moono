@@ -84,6 +84,7 @@ namespace OniMoono.Host.Launcher
             ("SANDBOX_NEEDS_IT", "The sandbox needs it", "Beside the Use the Moono launcher row's switch while the sandbox is on"),
             ("NEEDS_VULKAN", "Needs Vulkan", "Beside the Smooth camera row's switch while the Renderer row is OpenGL or Direct3D 11"),
             ("NEEDS_DXGI", "Needs Direct3D presentation", "Beside the Smooth camera row's switch on Windows while Present through Direct3D on Windows is off"),
+            ("NEEDS_ROW", "Needs {0}", "Beside a row's control while another row it needs is off (Smooth camera margin while Smooth camera is off); {0}: that row's title"),
             ("LAUNCH_OPTION", "Launch option", "Beside a row's switch that the game's launch options set"),
 
             // The Mods page.

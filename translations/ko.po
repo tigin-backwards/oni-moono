@@ -2569,3 +2569,15 @@ msgstr "보통"
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.WIDE"
 msgid "wide"
 msgstr "넓게"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW"
+msgid "NEEDS {0}"
+msgstr "{0} 필요"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW_TIP"
+msgid "Needs {0}."
+msgstr "{0} 옵션이 필요합니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_ROW"
+msgid "Needs {0}"
+msgstr "{0} 필요"

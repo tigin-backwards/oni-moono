@@ -56,6 +56,20 @@ namespace OniMoono.Host
                 || (OperatingSystem.IsWindows() && !effective.Dxgi);
         }
 
+        /// The row `row` requires (TweakInfo.Requires) while it is off, as `valueOf` gives a row's
+        /// value by its ID (the in-game screen's shown value, the launcher's state): `row` then
+        /// shows grayed out, "Needs" and that row's title, its own value kept. Null otherwise.
+        public static TweakInfo? NeedsRow(TweakInfo row, Func<TweakInfo, int> valueOf)
+        {
+            if (row.Requires == null) return null;
+            var needed = Array.Find(GameTweakNames.Rows, r => r.Id == row.Requires)!;
+            return valueOf(needed) == 0 ? needed : null;
+        }
+
+        /// For the in-game screen: each row's required row as its index in `rows`, -1 for none.
+        public static int[] RequiredIndexes(TweakInfo[] rows) =>
+            Array.ConvertAll(rows, r => r.Requires == null ? -1 : Array.FindIndex(rows, n => n.Id == r.Requires));
+
         static bool SandboxOn(EffectiveOptions effective) => effective.Sandbox != EffectiveOptions.DefaultSandbox;
 
         /// Why a row is locked when the launch options didn't lock it (the screen's label and

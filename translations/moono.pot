@@ -110,6 +110,16 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.SMOOTH_CAMERA_RENDERER_TIP"
 msgid "Needs Vulkan (on Windows with Direct3D presentation)."
 msgstr ""
 
+#. Beside a row while another row it needs is off (Smooth camera margin while Smooth camera is off; one line); {0}: that row's title, in capitals
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW"
+msgid "NEEDS {0}"
+msgstr ""
+
+#. That row's tooltip, first line, and its control's tooltip; {0}: the row it needs, by its title
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW_TIP"
+msgid "Needs {0}."
+msgstr ""
+
 #. A row's tooltip, last line; {0}: the launch option
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION_LINE"
 msgid "Launch option: {0}"
@@ -2023,6 +2033,11 @@ msgstr ""
 #. Beside the Smooth camera row's switch on Windows while Present through Direct3D on Windows is off
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_DXGI"
 msgid "Needs Direct3D presentation"
+msgstr ""
+
+#. Beside a row's control while another row it needs is off (Smooth camera margin while Smooth camera is off); {0}: that row's title
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_ROW"
+msgid "Needs {0}"
 msgstr ""
 
 #. Beside a row's switch that the game's launch options set

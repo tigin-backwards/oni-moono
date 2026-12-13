@@ -33,17 +33,21 @@ namespace OniMoono.Host.GameTweaks
     /// partitioner-slot-quarantine).
     /// `WindowsOnly`: a player's option the screen shows on Windows only (Auto HDR); its strings
     /// are in the catalog on every OS. `OnlyOn`: the systems ("windows", "macos", "linux") whose
-    /// screen shows the row, in place of WindowsOnly (the sandbox).
+    /// screen shows the row, in place of WindowsOnly (the sandbox). `Requires`: the row (a toggle)
+    /// this one does nothing without (the smooth camera's margin, the smooth camera): while that
+    /// row shows off, or can't be changed on, this one shows grayed out with "Needs" and that
+    /// row's title, its value kept (TweakRowState.NeedsRow); hidden where that row is.
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
         string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false,
-        string[]? OnlyOn = null)
+        string[]? OnlyOn = null, string? Requires = null)
     {
         /// The game's files can take the row away (TweakChecks): a tweak, or the smooth camera,
         /// an option whose patches are checked as a tweak's are. Unavailable, it shows grayed out.
         public bool CheckedOnGame => IsTweak || Id == GameTweakNames.AsyncCameraRow;
 
-        /// The screen shows the row on this system.
-        public bool ShownHere => OnlyOn != null ? OnlyOn.Any(OperatingSystem.IsOSPlatform) : !WindowsOnly || OperatingSystem.IsWindows();
+        /// The screen shows the row on this system (and the row it requires).
+        public bool ShownHere => (OnlyOn != null ? OnlyOn.Any(OperatingSystem.IsOSPlatform) : !WindowsOnly || OperatingSystem.IsWindows())
+            && (Requires == null || GameTweakNames.Rows.First(r => r.Id == Requires).ShownHere);
 
         /// The launch option that sets this row (shown in its tooltip); "" for none (update checks).
         public string LaunchOption => Id switch
@@ -148,7 +152,7 @@ namespace OniMoono.Host.GameTweaks
                 "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's.", IsTweak: false, OnlyOn: ["linux", "windows"]),
             new(SmoothCameraMarginRow, OptionsGraphics, "Smooth camera margin", "Draws some of the world past the screen's edge in the direction you pan.",
                 "Fills the screen's edges while panning fast. Normal draws 1.2 times the screen's width and height, wide 1.4 times; each game frame takes about 1 ms longer. Applies from the next start.",
-                IsTweak: false, Choices: ["off", "normal", "wide"], OnlyOn: ["linux", "windows"]),
+                IsTweak: false, Choices: ["off", "normal", "wide"], OnlyOn: ["linux", "windows"], Requires: AsyncCameraRow),
             new(AutoHdrRow, OptionsGraphics, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
             new(LauncherRow, OptionsSystem, "Use the Moono launcher", "A window before the game for mods, updates and the sandbox.",

@@ -249,6 +249,16 @@ namespace OniMoono.Tests
         static string GainTip(Func<string, string> strings, string tweak) =>
             strings(TweakStrings.GainKey(GameTweakNames.GainText(GameTweakNames.Rows.First(r => r.Id == tweak))!.Value.Gain));
 
+        /// A row's text (TITLE, EFFECT, DETAIL) in the spec's language.
+        static string RowText(Func<string, string> strings, string id, string part) =>
+            strings(TweakStrings.RowKey(GameTweakNames.Rows.First(r => r.Id == id), part));
+
+        /// What a row says while the row it requires is off, and its tooltip then and once that
+        /// row is on (Smooth camera margin's: its details, then its launch option).
+        static string NeedsTip(Func<string, string> strings) => string.Format(Ui(strings)("NEEDS_ROW_TIP"), RowText(strings, GameTweakNames.AsyncCameraRow, "TITLE"));
+        static string MarginTip(Func<string, string> strings) => RowText(strings, GameTweakNames.SmoothCameraMarginRow, "DETAIL") + "\n"
+            + string.Format(Ui(strings)("LAUNCH_OPTION_LINE"), GameTweakNames.Rows.First(r => r.Id == GameTweakNames.SmoothCameraMarginRow).LaunchOption);
+
         /// The text of Moono's own screens that the specs quote (a `text:` or `value:`, as YAML
         /// reads it: `~TEXT` contained, `/REGEX/` matched, else the whole text), and what the
         /// screen shows there, from the catalog in the spec's language. A spec this branch does
@@ -259,6 +269,12 @@ namespace OniMoono.Tests
             ("moono-tweaks-search-zh.yaml", "没有与搜索匹配的调整项。", s => Ui(s)("NO_MATCHES")),
             ("moono-tweaks-unavailable.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
             ("smooth-camera-unreviewed.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
+            ("moono-tweaks-requires.yaml", "NEEDS SMOOTH CAMERA",
+                s => string.Format(Ui(s)("NEEDS_ROW"), RowText(s, GameTweakNames.AsyncCameraRow, "TITLE").ToUpperInvariant())),
+            ("moono-tweaks-requires.yaml", "Needs Smooth camera.", NeedsTip),
+            ("moono-tweaks-requires.yaml", "~Needs Smooth camera.", NeedsTip),
+            ("moono-tweaks-requires.yaml", @"/^Needs Smooth camera\.\n\n\S[\s\S]*--smooth-camera-margin/", s => NeedsTip(s) + "\n\n" + MarginTip(s)),
+            ("moono-tweaks-requires.yaml", "/^(?!Needs)/", MarginTip),
             ("smooth-camera-missing.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
             ("moono-tweaks-unavailable.yaml", "Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),
             ("moono-tweaks-unavailable.yaml", "~Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),

@@ -1,0 +1,61 @@
+# A row that needs another (TweakInfo.Requires): Smooth camera margin is grayed out while Smooth
+# camera shows off (its default), labeled NEEDS SMOOTH CAMERA, its button doing nothing and its
+# tooltips saying why; it wakes as soon as Smooth camera is turned on, and grays again, its value
+# kept, when it is turned off. The tweaks as a player has them (ONI_TWEAK_SETTINGS): rows
+# changeable, none set by the launch options. Ours only, on Vulkan (the renderer the smooth camera
+# needs):
+#   E2E_PLAYER_ARGS='--renderer vulkan' scripts/e2e.py --player ours moono-tweaks-requires
+from: main-menu
+tweaks_menu: true
+env: {ONI_TWEAK_SETTINGS: "1"}
+expect_log: ['renderer: Vulkan \(vulkan, ']
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_GRAPHICS"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Version": {active: true, text: "NEEDS SMOOTH CAMERA"}
+      "**/MoonoTweaksScreen/**/Content/smooth-camera/**/Version": {active: false}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponent<KButton>.isInteractable": false
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponentInChildren<LocText>.text": "NORMAL"
+  - shot: {name: grayed, crop: "**/MoonoTweaksScreen"}
+  # The button's tooltip, and a click that changes nothing.
+  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton", notches: 0}
+  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "Needs Smooth camera."}
+  - shot: {name: grayed-tip, pointer: stay}
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponentInChildren<LocText>.text": "NORMAL"
+  # The row's tooltip says it first, then how the margin works.
+  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Effect", notches: 0}
+  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~Needs Smooth camera."}
+  - expect_ui:
+      "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab": {active: true, text: "/^Needs Smooth camera\\.\\n\\n\\S[\\s\\S]*--smooth-camera-margin/"}
+  # Smooth camera on: the margin wakes, and its button steps to the next choice.
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/smooth-camera/**/EnabledToggle"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Version": {active: false}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponent<KButton>.isInteractable": true
+  - shot: {name: enabled, crop: "**/MoonoTweaksScreen"}
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponentInChildren<LocText>.text": "WIDE"
+  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Effect", notches: 0}
+  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~--smooth-camera-margin"}
+  - expect_ui:
+      "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab": {active: true, text: "/^(?!Needs)/"}
+  - shot: {name: enabled-tip, pointer: stay}
+  # Off again: grayed, its choice kept.
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/smooth-camera/**/EnabledToggle"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Version": {active: true, text: "NEEDS SMOOTH CAMERA"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponent<KButton>.isInteractable": false
+      "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponentInChildren<LocText>.text": "WIDE"
+  - shot: {name: grayed-again, crop: "**/MoonoTweaksScreen"}

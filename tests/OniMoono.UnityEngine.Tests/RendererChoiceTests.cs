@@ -26,6 +26,35 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void TheMarginGraysOutWhileTheSmoothCameraIsOff()
+        {
+            var camera = Array.Find(GameTweakNames.Rows, r => r.Id == GameTweakNames.AsyncCameraRow)!;
+            var margin = Array.Find(GameTweakNames.Rows, r => r.Id == GameTweakNames.SmoothCameraMarginRow)!;
+            Assert.Equal(GameTweakNames.AsyncCameraRow, margin.Requires);
+            // Off (or locked off: the renderer, the game version, the launch options): grayed.
+            Assert.Same(camera, TweakRowState.NeedsRow(margin, r => r == camera ? 0 : 1));
+            Assert.Null(TweakRowState.NeedsRow(margin, r => r == camera ? 1 : 0));
+            Assert.Null(TweakRowState.NeedsRow(camera, _ => 0));
+            // The in-game screen finds it by its index; shown wherever the margin is.
+            Assert.Equal([-1, 0, -1], TweakRowState.RequiredIndexes([camera, margin, GameTweakNames.Rows[0]]));
+            Assert.Equal([1, -1], TweakRowState.RequiredIndexes([margin, camera]));
+            Assert.True(!margin.ShownHere || camera.ShownHere);
+        }
+
+        [Fact]
+        public void ARequiredRowIsAToggleOfTheCatalog()
+        {
+            foreach (var row in GameTweakNames.Rows)
+            {
+                if (row.Requires == null) continue;
+                var needed = Array.Find(GameTweakNames.Rows, r => r.Id == row.Requires);
+                Assert.NotNull(needed);
+                Assert.Null(needed!.Choices);
+                Assert.Null(needed.Requires);
+            }
+        }
+
+        [Fact]
         public void TheTweaksScreenTakesARendererItDoesNotOffer()
         {
             // --renderer d3d11 off Windows (not one of the row's choices there): the row shows

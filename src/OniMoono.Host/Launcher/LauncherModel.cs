@@ -78,8 +78,17 @@ namespace OniMoono.Host.Launcher
         public IEnumerable<TweakInfo> RowsOf(TweakGroup group) => Rows.Where(r => r.Group == group);
 
         /// A row as the screen shows it: its value, default, and whether it can't be changed here
-        /// (the command line set it, or the game can't run it), with the label that says why.
+        /// (the command line set it, the game can't run it, or the row it requires is off), with
+        /// the label that says why.
         public (int Value, int Default, bool Locked, string Why) State(TweakInfo row)
+        {
+            var state = OwnState(row);
+            if (!state.Locked && TweakRowState.NeedsRow(row, r => Rows.Contains(r) ? State(r).Value : 0) is { } needed)
+                return (state.Value, state.Default, true, LauncherText.T("NEEDS_ROW", LauncherText.Tweak(TweakStrings.RowKey(needed, "TITLE"), needed.Title)));
+            return state;
+        }
+
+        (int Value, int Default, bool Locked, string Why) OwnState(TweakInfo row)
         {
             var (value, locked, byDefault) = TweakRowState.Of(row, Effective, Settings);
             if (row.CheckedOnGame && Unavailable.Contains(row.Id)) return (0, byDefault, true, LauncherText.T("NOT_AVAILABLE"));
