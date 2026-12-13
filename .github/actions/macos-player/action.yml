@@ -36,11 +36,16 @@ runs:
       with:
         path: ~/.nuget/packages
         key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+    # The Mac build (game-content.json's macos default_build), its reference assemblies too.
+    - id: build
+      shell: bash
+      run: echo "build=$(python3 -I scripts/fetch-game-content.py --print-default-build --platform macos)" >> "$GITHUB_OUTPUT"
     - id: refs
       uses: ./.github/actions/game-refs
       with:
         app-id: ${{ inputs.app-id }}
         app-key: ${{ inputs.app-key }}
+        build: ${{ steps.build.outputs.build }}
     - id: token
       uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
       with:

@@ -17,6 +17,7 @@
     }
   },
   "macos": {
+    "default_build": "766087",
     "comment": "The macOS build (docs/research/macos-metal.md \u00a77) for the macOS workflow: its stripped OxygenNotIncluded.app (tools/GameStrip, unpacked as OUT/OxygenNotIncluded.app) and its shader pack (tools/ShaderSurvey pack), two assets of one release named by the bundle archive's hash. Its `player` is the bundle Klei's own player runs (tools/GameStrip strip-player: every texture and video, the Unity player and Mono; the banks' samples dropped), a release of its own named by that archive's hash, for the original-player workflow (\u00a711). Its `banks` are the build's FMOD banks with their samples (every StreamingAssets/*.bank as shipped), laid over a bundle's sample-less ones for the sound checks (\u00a714), a release of their own. Private: never published.",
     "builds": {
       "766087": {

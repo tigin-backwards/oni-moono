@@ -21,7 +21,7 @@ ci/game-content.json and tests/e2e/fixtures.json.
         programs) as the file OUT, checked against its size and SHA-256
     scripts/fetch-game-content.py saves NAME...
         the fixtures NAME... into tests/e2e/fixtures, through scripts/fixtures.py and its cache
-    scripts/fetch-game-content.py --print-default-build
+    scripts/fetch-game-content.py --print-default-build [--platform macos]
 
 Both download with `gh release download`: with the token in GH_TOKEN when it is set (CI's
 GitHub App token), else the user's own gh login. The stripped game and the saves are private:
@@ -127,7 +127,9 @@ def download(m, tag, asset, work, what):
 
 def entry_of(m, build, platform):
     builds = m['builds'] if platform == 'linux' else m.get('macos', {}).get('builds', {})
-    build = build or m['default_build']
+    # The macOS workflows' build: the macos section's own default, as a Mac build is archived
+    # after the Linux one (or never, for a build they skip).
+    build = build or (m['default_build'] if platform == 'linux' else m.get('macos', {}).get('default_build', m['default_build']))
     entry = builds.get(build)
     if entry is None:
         raise ContentError(f'{platform} build {build} is not in game-content.json (it has {", ".join(sorted(builds)) or "none"})')
@@ -191,6 +193,9 @@ def fetch_saves(names):
 def main():
     if sys.argv[1:] == ['--print-default-build']:
         print(manifest()['default_build'])
+        return 0
+    if sys.argv[1:] == ['--print-default-build', '--platform', 'macos']:
+        print(entry_of(manifest(), None, 'macos')[0])
         return 0
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('what', choices=['game', 'player', 'banks', 'shaders', 'saves'])
