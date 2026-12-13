@@ -175,6 +175,17 @@ static inline float camera_law_epsilon(float size, int height) { return 2 * size
  * the view is the trajectory's pose plus the difference left, falling from all of it to none. */
 typedef struct { double start, duration; float dx, dy, dsize; } CameraGlide;
 
+/* What the next display tick is for. During motion keep the refresh deadline across
+ * handovers. At rest the timer only polls the pointer: a new frame can go first. */
+typedef enum { CAMERA_WAIT_FRAME, CAMERA_POLL_POINTER, CAMERA_WAIT_REFRESH } CameraWait;
+
+static inline CameraWait camera_wait(const CameraTrajectory *path, const CameraGlide *glide, double now, int drag, int pointer)
+{
+    if (drag || now < path->start + path->duration || (glide->duration > 0 && now < glide->start + glide->duration))
+        return CAMERA_WAIT_REFRESH;
+    return pointer ? CAMERA_POLL_POINTER : CAMERA_WAIT_FRAME;
+}
+
 /* During a drag the live pointer replaces the trajectory's center, so the trajectory is not
  * what was shown. Easing between two such trajectories can reveal a hidden offset on the first
  * refresh after the up: a handover into a drag or within one glides nothing, the grip supplies

@@ -177,7 +177,8 @@ struct Camera
     Frame frame{};
     Pose current{};
     int heldButton{};
-    bool dirty{}, first = true, active{};
+    bool dirty{}, first = true;
+    CameraWait wait = CAMERA_WAIT_FRAME; // display thread only
     // Handovers so far: camera_steer's frame is the one shown (the sandbox's launcher counts them).
     unsigned handovers{};
     // Diagnostics (camera_stats), under gpu: pictures presented, those whose pose moved, and
@@ -980,7 +981,7 @@ struct Camera
         }
         drawn = next;
         drawnFor = tick + period;
-        active = now < frame.path.start + frame.path.duration || (foreground && frame.hasPointer) || drag;
+        wait = camera_wait(&frame.path, &glide, now, drag, foreground && frame.hasPointer);
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
             return true;
@@ -1044,7 +1045,7 @@ struct Camera
         if (presented == DXGI_ERROR_WAS_STILL_DRAWING)
         {
             dirty = true;
-            active = true;
+            wait = CAMERA_WAIT_REFRESH;
             return true;
         }
         if (FAILED(presented))
@@ -1118,15 +1119,16 @@ struct Camera
             }
         } revert{task};
         HANDLE idle[] = {stop, wake};
-        HANDLE paced[] = {stop, timer};
+        HANDLE paced[] = {stop, timer, wake};
         HANDLE scanout[] = {stop, latencyWaitable};
         double due = 0;
         for (;;)
         {
-            if (!active)
+            if (wait == CAMERA_WAIT_FRAME)
             {
-                if (WaitForMultipleObjects(2, idle, FALSE, INFINITE) == WAIT_OBJECT_0)
-                    return;
+                DWORD result = WaitForMultipleObjects(2, idle, FALSE, INFINITE);
+                if (result == WAIT_OBJECT_0) return;
+                if (result == WAIT_FAILED) { failed = true; return; }
                 due = 0;
             }
             if (queued)
@@ -1150,8 +1152,12 @@ struct Camera
                     failed = true;
                     return;
                 }
-                if (WaitForMultipleObjects(2, paced, FALSE, INFINITE) == WAIT_OBJECT_0)
-                    return;
+                // At rest a handover needn't wait behind the pointer poll: another
+                // frame could replace it by then. DXGI has already freed the slot.
+                DWORD result = WaitForMultipleObjects(wait == CAMERA_POLL_POINTER ? 3 : 2, paced, FALSE, INFINITE);
+                if (result == WAIT_OBJECT_0) return;
+                if (result == WAIT_FAILED) { failed = true; return; }
+                if (result == WAIT_OBJECT_0 + 2) due = 0;
             }
             else if (WaitForSingleObject(stop, 0) == WAIT_OBJECT_0)
                 return;
@@ -1668,7 +1674,7 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
         camera_glide_steer(&c->glide, c->drawn, c->drawnFor, pixels, &c->frame.path);
     }
     camera_motion_steer(&c->motion, eventTime, c->lastHandover);
-    c->dirty = c->active = true;
+    c->dirty = true;
     SetEvent(c->wake);
     return 1;
 }
