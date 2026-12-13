@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -107,7 +106,7 @@ namespace OniMoono.Mods
             {
                 if (System.IO.File.Exists(source))
                 {
-                    using (var zip = ZipFile.OpenRead(source))
+                    using (var zip = OniMoono.Host.Launcher.ModArchive.OpenZip(source))
                         foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith("/", StringComparison.Ordinal) && !e.FullName.EndsWith("\\", StringComparison.Ordinal))
                                      .OrderBy(e => Normal(e.FullName), StringComparer.Ordinal))
                             using (var s = entry.Open())

@@ -166,6 +166,29 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void NamesInAnotherCodePageAreReadAsTheGameUnpacksThem()
+        {
+            // A Chinese mod's zip names its DLL in GBK, without the UTF-8 flag; the game's
+            // Ionic.Zip reads such names as IBM437 and unpacks the file under that name.
+            Make();
+            var gbk = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(936)!;
+            using (var zip = ZipFile.Open(Zip, ZipArchiveMode.Update, gbk))
+            using (var w = new StreamWriter(zip.CreateEntry("高倍缩放.dll").Open()))
+                w.Write(new string('c', 2000));
+            zipSize = new FileInfo(Zip).Length;
+            Acf();
+            const string Unpacked = "╕▀▒╢╦⌡╖┼.dll";
+            Write(Path.Combine(Copy(Legacy), Unpacked), new string('c', 2000));
+            Assert.Empty(Check());
+            // The launcher's install unpacks it as the game does, and hashes the zip and the
+            // folder alike.
+            var unpacked = Path.Combine(dir, "unpacked");
+            ModArchive.Extract(Zip, "", unpacked);
+            Assert.True(File.Exists(Path.Combine(unpacked, Unpacked)));
+            Assert.Equal(OniMoono.Mods.ModRecords.ContentHash(Zip), OniMoono.Mods.ModRecords.ContentHash(unpacked));
+        }
+
+        [Fact]
         public void ACutDll()
         {
             Make();

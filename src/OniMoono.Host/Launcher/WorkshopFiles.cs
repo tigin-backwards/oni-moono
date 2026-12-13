@@ -238,13 +238,13 @@ namespace OniMoono.Host.Launcher
             return Directory.EnumerateFiles(folder, "*_legacy.bin").FirstOrDefault();
         }
 
-        /// A source's files and sizes: a zip's entries (their `\` made `/`; folders left out), or
-        /// a folder's files.
+        /// A source's files and sizes: a zip's entries (their `\` made `/`, named as the game
+        /// unpacks them; folders left out), or a folder's files.
         static List<(string Name, long Size)> Contents(string source)
         {
             if (File.Exists(source))
             {
-                using var zip = ZipFile.OpenRead(source);
+                using var zip = ModArchive.OpenZip(source);
                 return zip.Entries.Where(z => !z.FullName.EndsWith('/') && !z.FullName.EndsWith('\\'))
                     .Select(z => (Normal(z.FullName), z.Length)).ToList();
             }

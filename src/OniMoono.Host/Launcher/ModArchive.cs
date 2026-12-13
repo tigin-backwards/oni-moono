@@ -37,6 +37,16 @@ namespace OniMoono.Host.Launcher
         public const long MaxZip = 512_000_000, MaxUnpacked = 2_000_000_000, MaxYaml = 256_000;
         public const int MaxFiles = 50_000;
 
+        /// The code page of a zip's names without the UTF-8 flag, as the game's Ionic.Zip reads
+        /// them (its ZipFile.DefaultEncoding, IBM437) when it unpacks a Workshop mod
+        /// (KMod.ZipFile.TryCopyTo): a Chinese name in GBK is on disk as IBM437 makes it, in the
+        /// original as here. .NET reads such names as UTF-8, most of their bytes as U+FFFD.
+        /// (The provider's, needing no registration.)
+        public static readonly Encoding ZipNames = CodePagesEncodingProvider.Instance.GetEncoding(437)!;
+
+        /// A mod's zip opened to read, its names as the game reads them (ZipNames).
+        public static ZipArchive OpenZip(string path) => ZipFile.Open(path, ZipArchiveMode.Read, ZipNames);
+
         /// The mods in a zip or a folder; empty when it holds none. Throws InvalidDataException
         /// for a file that isn't a zip or is over the limits.
         public static List<FoundMod> Scan(string path)
@@ -173,7 +183,7 @@ namespace OniMoono.Host.Launcher
                 if (new FileInfo(path).Length > MaxZip) throw new InvalidDataException($"larger than {MaxZip / 1_000_000} MB");
                 var name = Path.GetFileName(path);
                 ZipArchive archive;
-                try { archive = ZipFile.OpenRead(path); }
+                try { archive = OpenZip(path); }
                 catch (Exception e) when (e is InvalidDataException or IOException) { throw new InvalidDataException("not a zip: " + e.Message, e); }
                 // (Its version taken off: "SurvivalNotRequired_1.2.6" is SurvivalNotRequired's.)
                 var stem = name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? name[..^4] : name;
