@@ -2455,7 +2455,7 @@ static void put_hang_dump(out_t *o, int with_path)
         }
         if (hang.small_size)
         {
-            put(o, "; a small dump beside it (ONI_TEST_HANG_DUMP=both): ");
+            put(o, "; a small dump beside it too: ");
             put_dec(o, (hang.small_size + 1023) / 1024);
             put(o, " KB, the game paused ");
             put_dec(o, (ULONG64)(hang.small_paused + 0.5));
