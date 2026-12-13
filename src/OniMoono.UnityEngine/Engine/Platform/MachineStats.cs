@@ -61,7 +61,9 @@ namespace OniMoono.Engine
         /// open files is a kernel walk of /proc/self/fd, ~1 µs a file, so `fdTable` says the
         /// handle figure is the table's size). Windows: GetProcessMemoryInfo's PrivateUsage and
         /// WorkingSetSize, and GetProcessHandleCount; the thread count is left out (Windows counts
-        /// a process's threads only in a snapshot of every process's, milliseconds).
+        /// a process's threads only in a snapshot of every process's, milliseconds). macOS:
+        /// proc_pid_rusage's phys_footprint (what Activity Monitor calls the process's memory)
+        /// and resident size; handles and threads are left out.
         public static void ProcessMemory(out long privateBytes, out long workingSet, out long handles, out long threads, out bool fdTable)
         {
             privateBytes = workingSet = handles = threads = -1;
@@ -89,7 +91,33 @@ namespace OniMoono.Engine
                 }
                 if (GetProcessHandleCount(process, out uint count)) handles = count;
             }
+            else if (OperatingSystem.IsMacOS() && !macRusageFailed)
+            {
+                try
+                {
+                    MacProcessMemory(out privateBytes, out workingSet);
+                }
+                catch (Exception)
+                {
+                    macRusageFailed = true;
+                }
+            }
         }
+
+        static bool macRusageFailed;
+
+        /// proc_pid_rusage(RUSAGE_INFO_V0) on this process: struct rusage_info_v0 is a 16-byte
+        /// UUID and ten uint64s, ri_resident_size at byte 64 and ri_phys_footprint at 72.
+        static unsafe void MacProcessMemory(out long privateBytes, out long workingSet)
+        {
+            privateBytes = workingSet = -1;
+            var info = stackalloc ulong[12];
+            if (proc_pid_rusage(Environment.ProcessId, 0 /* RUSAGE_INFO_V0 */, info) != 0) return;
+            workingSet = (long)info[64 / 8];
+            privateBytes = (long)info[72 / 8];
+        }
+
+        [DllImport("/usr/lib/libSystem.B.dylib")] static extern unsafe int proc_pid_rusage(int pid, int flavor, ulong* buffer);
 
         /// The system's memory, bytes, -1 where unknown: RAM available and in all, committed and
         /// the commit limit (as Sample has them).
