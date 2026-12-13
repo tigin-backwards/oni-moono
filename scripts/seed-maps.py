@@ -5,7 +5,7 @@ after worldgen).
 
     seed-maps.py list [--game DIR]
     seed-maps.py specs [--seed N] [--out DIR] [--raw DIR] [--game-raw DIR] [--screen WxH] [--game DIR] [CLUSTER...]
-    seed-maps.py finish [--raw DIR] [--out DIR] [--max-mb N] [--build NAME] [--seed N] [--notes FILE]
+    seed-maps.py finish [--raw DIR] [--out DIR] [--max-bytes N] [--max-mp N] [--jobs N] [--build NAME] [--seed N] [--notes FILE]
 
 `list` prints the game's clusters (its worldgen/clusters, the DLC folders' included; the editor-only
 ones left out): coordinate prefix, id, category, Spaced Out or not, and the worlds with their sizes.
@@ -26,11 +26,12 @@ default renderer; --game-raw is RAW as Windows sees it):
 
 or on Linux with scripts/e2e.py (OpenGL, for trying things out).
 
-`finish` names the captures: worlds the wiki has a map image of get that file's exact name and
-format (JPEG at the highest quality under --max-mb, default 10; PNG scaled down to fit, the
-full-size PNG then in OUT/full-size/), in --out; every other world goes to OUT/new/ as
-"<Asteroid> Map.jpg", with "<Cluster> - " in front where the asteroid repeats. OUT/index.md lists
-them all.
+`finish` writes each capture at full size in the best form the wiki takes and displays: lossless
+WebP where it fits the upload limit (--max-bytes) and the thumbnail limit for non-JPEG images
+(--max-mp), else JPEG at the highest quality from 95 that fits. Worlds the wiki has a map image of
+get that file's name (its extension changed where the format did; index.md's "Renamed" table lists
+those), in --out; every other world goes to OUT/new/ as "<Asteroid> Map", with "<Cluster> - " in
+front where the asteroid repeats. OUT/index.md lists them all.
 
 Not part of the product: a tool for the wiki's images, at the build in out/local-tools/qa.env."""
 
@@ -39,6 +40,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -284,30 +286,61 @@ def cmd_specs(args):
         print(path)
 
 
-def save(image, path, max_mb):
-    """IMAGE at PATH in its extension's format under MAX_MB: a JPEG at the highest quality that
-    fits, a PNG at the largest of 1, 1/2, 1/3... of its size that fits. Returns (format note,
-    the scale kept)."""
-    from PIL import Image
-
-    if path.lower().endswith('.png'):
-        for k in range(1, 9):
-            scaled = image if k == 1 else image.resize((image.width // k, image.height // k), Image.LANCZOS)
-            scaled.save(path, optimize=True)
-            if os.path.getsize(path) <= max_mb * 1e6:
-                break
-        return 'PNG', k
-    for quality in range(92, 59, -4):
-        image.save(path, quality=quality, subsampling=0 if quality >= 88 else 2, optimize=True)
-        if os.path.getsize(path) <= max_mb * 1e6:
-            break
-    return f'JPEG {quality}', 1
-
-
-def cmd_finish(args):
+def encode(png, stem, max_bytes, max_mp):
+    """The capture PNG as STEM + .webp or .jpg, the best the wiki takes and displays: lossless
+    WebP where it fits under MAX_BYTES (the upload limit) and the image under MAX_MP megapixels
+    (the largest PNG or WebP the wiki thumbnails; JPEGs of any size get thumbnails), else a JPEG
+    at the highest quality from 95 down that fits, 4:4:4. Never scaled. Returns (path, format)."""
     from PIL import Image
 
     Image.MAX_IMAGE_PIXELS = None
+    image = Image.open(png).convert('RGB')
+    # Lossless WebP comes out at about 0.8 of the capture's PNG.
+    if image.width * image.height <= max_mp * 1e6 and os.path.getsize(png) * 0.7 <= max_bytes:
+        path = stem + '.webp'
+        image.save(path, lossless=True, quality=100, method=6)
+        if os.path.getsize(path) <= max_bytes:
+            return path, 'WebP lossless'
+        os.remove(path)
+    path = stem + '.jpg'
+
+    def fits(quality):
+        image.save(path, quality=quality, subsampling=0, optimize=True)
+        return os.path.getsize(path) <= max_bytes
+
+    best = None
+    if fits(95):
+        best = 95
+    else:
+        # The highest quality that fits: binary search over 60..94.
+        low, high = 60, 94
+        while low <= high:
+            quality = (low + high) // 2
+            if fits(quality):
+                best, low = quality, quality + 1
+            else:
+                high = quality - 1
+        if best is None:
+            raise SystemExit(f'{png}: no JPEG quality from 60 fits in {max_bytes} bytes')
+        fits(best)
+    return path, f'JPEG {best}'
+
+
+def finish_one(job):
+    png, stems, max_bytes, max_mp = job
+    path, kind = encode(png, os.path.splitext(stems[0])[0], max_bytes, max_mp)
+    ext = os.path.splitext(path)[1]
+    paths = [path]
+    for stem in stems[1:]:
+        paths.append(os.path.splitext(stem)[0] + ext)
+        shutil.copyfile(path, paths[-1])
+    print(', '.join(os.path.basename(p) for p in paths), kind, flush=True)
+    return paths, kind
+
+
+def cmd_finish(args):
+    import multiprocessing
+
     shots = []
     for meta in sorted(glob.glob(os.path.join(args.raw, '*', 'w*.png.json'))):
         with open(meta) as f:
@@ -330,53 +363,36 @@ def cmd_finish(args):
     for s in shots:
         if s['key'] not in WIKI:
             repeats[s['asteroid']] = repeats.get(s['asteroid'], 0) + 1
-    rows, made = [], set()
+    jobs = []
     for s in shots:
-        cluster = game.get(s['prefix'], {})
-        image = Image.open(s['png']).convert('RGB')
-        names = WIKI.get(s['key'])
-        targets = [(os.path.join(args.out, n), n) for n in names] if names else []
-        if not names:
-            stem = (f'{cluster.get("name", s["prefix"])} - ' if repeats[s['asteroid']] > 1 else '') + s['asteroid'] + ' Map.jpg'
-            targets = [(os.path.join(args.out, 'new', stem), 'new/' + stem)]
-        for path, label in targets:
-            kind, k = save(image, path, args.max_mb)
+        s['cluster'] = game.get(s['prefix'], {}).get('name', s['prefix'])
+        s['labels'] = list(WIKI.get(s['key']) or [])
+        if not s['labels']:
+            s['labels'] = ['new/' + (f'{s["cluster"]} - ' if repeats[s['asteroid']] > 1 else '') + s['asteroid'] + ' Map.jpg']
+        jobs.append((s['png'], [os.path.join(args.out, n) for n in s['labels']], args.max_bytes, args.max_mp))
+    with multiprocessing.Pool(args.jobs) as pool:
+        results = pool.map(finish_one, jobs, chunksize=1)
+    rows, renamed, made = [], [], set()
+    for s, (paths, kind) in zip(shots, results):
+        for label, path in zip(s['labels'], paths):
             made.add(label)
-            size = (image.width // k, image.height // k)
+            out = os.path.relpath(path, args.out).replace(os.sep, '/')
+            if out != label and not label.startswith('new/'):
+                renamed.append((label, out, kind))
             rows.append(
                 (
-                    label,
-                    cluster.get('name', s['prefix']),
+                    out,
+                    s['cluster'],
                     s['prefix'],
-                    s['asteroid'] if not names else re.sub(r'<[^>]+>', '', s['world']['name']),
+                    s['asteroid'] if label.startswith('new/') else re.sub(r'<[^>]+>', '', s['world']['name']),
                     s['world']['file'],
                     s['world']['size'],
-                    round(s['cell'] / k, 1),
-                    size,
+                    s['cell'],
+                    (s['w'], s['h']),
                     kind,
                     os.path.getsize(path),
                 )
             )
-            if k > 1:
-                # The full-size capture too, where the file had to be smaller.
-                full = os.path.join(args.out, 'full-size', os.path.basename(path))
-                os.makedirs(os.path.dirname(full), exist_ok=True)
-                image.save(full, optimize=True)
-                rows.append(
-                    (
-                        'full-size/' + os.path.basename(path),
-                        rows[-1][1],
-                        s['prefix'],
-                        rows[-1][3],
-                        s['world']['file'],
-                        s['world']['size'],
-                        s['cell'],
-                        image.size,
-                        'PNG',
-                        os.path.getsize(full),
-                    )
-                )
-            print(label)
     missing = sorted(n for names in WIKI.values() for n in names if n not in made)
     with open(os.path.join(args.out, 'index.md'), 'w') as f:
         f.write(f'# Asteroid maps, seed {args.seed}, {args.build}\n\n')
@@ -392,16 +408,32 @@ def cmd_finish(args):
         if args.notes:
             with open(args.notes) as n:
                 f.write(n.read().strip() + '\n\n')
+        if renamed:
+            f.write(
+                '## Renamed\n\nThese replace a wiki file in another format, so they carry its name with the new '
+                'extension: the pages that show the old file need their link changed to the new one.\n\n'
+                '| Wiki file | New file | Why |\n|---|---|---|\n'
+            )
+            for old, new, kind in sorted(renamed, key=lambda r: r[0].lower()):
+                if kind.startswith('WebP'):
+                    why = 'lossless WebP at full size fits the upload limit (smaller and sharper than a JPEG)'
+                elif old.lower().endswith('.png'):
+                    why = f'a lossless file at full size is over the upload limit; {kind} at full size fits'
+                else:
+                    why = kind
+                f.write(f'| {old} | {new} | {why} |\n')
+            f.write('\n')
         f.write(
-            'Files at the top level replace the wiki\'s map images of the same name; new/ has the worlds '
-            'the wiki has no map image of, or that it shows from another cluster.\n\n'
+            '## Files\n\nFiles at the top level replace the wiki\'s map images of the same name (or the renamed '
+            'ones above); new/ has the worlds the wiki has no map image of, or that it shows from another '
+            'cluster.\n\n'
         )
         seeds = {p: c['fixed_seed'] for p, c in game.items() if c['fixed_seed'] is not None}
         f.write('| File | Cluster | Coordinate | Asteroid | World file | Cells | Pixels a cell | Image | Format | Size |\n')
         f.write('|---|---|---|---|---|---|---|---|---|---|\n')
-        for label, cname, prefix, asteroid, file, size, cell, px, quality, nbytes in sorted(rows, key=lambda r: ('/' in r[0], r[0].lower())):
+        for label, cname, prefix, asteroid, file, size, cell, px, kind, nbytes in sorted(rows, key=lambda r: ('/' in r[0], r[0].lower())):
             f.write(
-                f'| {label} | {cname} | {prefix}-{seeds.get(prefix, args.seed)}-0-0-0 | {asteroid} | {file} | {size[0]}x{size[1]} | {cell} | {px[0]}x{px[1]} | {quality} | {nbytes / 1e6:.1f} MB |\n'
+                f'| {label} | {cname} | {prefix}-{seeds.get(prefix, args.seed)}-0-0-0 | {asteroid} | {file} | {size[0]}x{size[1]} | {cell} | {px[0]}x{px[1]} | {kind} | {nbytes / 1e6:.1f} MB |\n'
             )
         if missing or NOT_MADE:
             f.write('\n## Wiki map images not reproduced\n\n')
@@ -429,7 +461,9 @@ def main():
             s.add_argument('--seed', type=int, default=0)
             s.add_argument('--raw', default=os.path.join(ROOT, 'out', 'maps', 'raw'))
             s.add_argument('--out', default=os.path.join(ROOT, 'out', 'maps', 'final'))
-            s.add_argument('--max-mb', type=float, default=10)
+            s.add_argument('--max-bytes', type=int, default=15728640, help="the wiki's upload limit (default oxygennotincluded.wiki.gg's, 15 MiB)")
+            s.add_argument('--max-mp', type=float, default=64, help='the largest PNG or WebP the wiki thumbnails, in megapixels (wiki.gg: 64)')
+            s.add_argument('--jobs', type=int, default=4)
             s.add_argument('--build', default='U60-766861')
             s.add_argument('--notes', help='a Markdown file added to index.md after its first paragraph (how the captures were made)')
     args = p.parse_args()
