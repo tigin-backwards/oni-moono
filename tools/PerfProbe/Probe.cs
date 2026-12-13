@@ -1850,6 +1850,8 @@ namespace PerfProbe
             // `ab.txt`: a change against itself switched off, alternating in one run (Toggle).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "ab.txt"))) StartCoroutine(Toggle.Run(System.IO.Path.Combine(Path, "ab.txt")));
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "rebuild.txt"))) StartCoroutine(Rebuilds.Run(System.IO.Path.Combine(Path, "rebuild.txt")));
+            // `solid.txt`: the spike after a change to a cell's solidity or a building (SolidChanges).
+            if (System.IO.File.Exists(System.IO.Path.Combine(Path, "solid.txt"))) StartCoroutine(SolidChanges.Run(System.IO.Path.Combine(Path, "solid.txt")));
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "screens.txt"))) StartCoroutine(Screens.Run(System.IO.Path.Combine(Path, "screens.txt")));
             // `uilists.txt`: the long-list screens measured (UiLists).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "uilists.txt"))) StartCoroutine(UiLists.Run(System.IO.Path.Combine(Path, "uilists.txt")));
