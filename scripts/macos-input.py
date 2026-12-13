@@ -891,12 +891,23 @@ def graphics(run, fullscreen, in_game=False):
     if bool(run.state('UnityEngine.Screen.fullScreen')) != fullscreen:
         run.click('**/GraphicsOptionsScreen/**/FullscreenToggle')
     run.click('**/GraphicsOptionsScreen/**/Buttons/Apply')
+    applied = time.monotonic()
     run.keys.frames(30)
     settle_space(run, fullscreen)
-    # The window changed: aimed again before the next click.
-    run.aim()
+    # The window changed: aimed again before the next click, once its frame and the game's
+    # screen hold still (AppKit may still be animating the frame after the Space change).
+    aimed = settle_geometry(run)
+    since = time.monotonic() - applied
+    # The game reverts the change when its confirmation is not answered within 15 s
+    # (GraphicsOptionsScreen.Timer): the OK click then misses, and so does the close below.
+    if not [e for e in run.driver.find(path='**/ConfirmDialog/**/OKButton') if e.get('onscreen')]:
+        raise Failure(f'the confirmation was gone {since:.1f} s after Apply (aimed at {aimed}), before its OK was clicked')
     run.click('**/ConfirmDialog/**/OKButton')
     run.driver.wait('**/ConfirmDialog', 'gone')
+    kept = bool(run.state('UnityEngine.Screen.fullScreen')) == fullscreen
+    print(f'    graphics: OK clicked {since:.1f} s after Apply, aimed at {aimed}; the change {"kept" if kept else "reverted"}')
+    if not kept:
+        raise Failure(f'the confirmation reverted the change: OK clicked {since:.1f} s after Apply, aimed at {aimed}')
     run.click('**/GraphicsOptionsScreen/Content/TitleBar/CloseButton')
     run.driver.wait('**/GraphicsOptionsScreen', 'gone')
     # The options menu's own close.
@@ -918,6 +929,19 @@ def appkit_window(run):
     except Failure:
         return None
     return max(windows, key=lambda w: w['frame']['w'] * w['frame']['h'], default=None)
+
+
+def settle_geometry(run, seconds=4):
+    """Until the window's frame and Screen.width/height read the same twice, 5 frames apart (or
+    SECONDS pass); then aimed. What run.aim says."""
+    end = time.monotonic() + seconds
+    last = None
+    while True:
+        now = (run.screen(), tuple(sorted(run.keys.window(run.pid).items())))
+        if now == last or time.monotonic() > end:
+            return run.aim()
+        last = now
+        run.keys.frames(5)
 
 
 def settle_space(run, fullscreen, seconds=8):
