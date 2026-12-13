@@ -191,7 +191,12 @@ def sandbox_played(*folders):
 
 SANDBOXED = sandbox_played(RESULTS, RESULTS_U60)
 # Why a mod that works in ours fails in the sandbox (its record's sandbox verdict is failed).
-SANDBOX_NOTES = {}
+SANDBOX_NOTES = {
+    '3752842483': "Discord's socket is refused, so no rich presence shows",
+    '3757530626': 'its local HTTP server (port 7878) is refused, so nothing can drive it',
+    '3807965885': 'its TCP connections are refused, so it cannot host or join by IP address',
+    '3845187392': 'its connection to the relay server is refused, so no cargo reaches other colonies',
+}
 
 
 def sandbox_note(mid):

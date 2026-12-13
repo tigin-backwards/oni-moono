@@ -14,6 +14,9 @@ Workshop mods tried in this player, ranked by subscribers in
 - **Mods added to the catalog since:** by their rank on build 766087, tried on that build.
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`). Their notes say so.
+- **In the sandbox:** 46 mods that onimaxxing's analysis flags as writing files, using the
+  network or starting programs were also played in Moono's sandbox, at its standard level. A mod
+  that breaks only there says so in its Played note.
 
 Worldgen mods are checked for working content, not identical layouts.
 
@@ -1992,7 +1995,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 1934 | [No Minimum Temperature](https://steamcommunity.com/sharedfiles/filedetails/?id=2800997047) | ✅ | ✅ | ✅ | spec tests/e2e/mods/2800997047-no-minimum-temperature.yaml: the Electrolyzer's and Oxygen Diffuser's outputs have no minimum temperature, and both players log the same 26 reverts (its postfix reads new StackTrace(2), which needs the replacement's frame, ARCHITECTURE D19) |
 | 1935 | [火箭套娃](https://steamcommunity.com/sharedfiles/filedetails/?id=3454818548) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3454818548-rocket-nesting-dolls.yaml: the Rocket Platform and ports may be built in rocket interiors and attach to rockets; nesting was not flown |
 | 1936 | [Project Expedition](https://steamcommunity.com/sharedfiles/filedetails/?id=3803418607) | ✅ | ✅ | ⚠️ | spec tests/e2e/mods/3803418607-project-expedition.yaml: the Cave Entrance is built and its expedition window opens with its status, journal and crew as in the original but for the known scrollbar value. The spec does not reach a prospecting scan, which draws with Graphics.DrawMeshNow from NavPathDrawer.OnPostRender; tools/UnityProbe's drawmeshnow probe draws as the scan does and matches the original; known findings: `scroll-normalized-position` |
-| 1937 | [Discord Rich Presence](https://steamcommunity.com/sharedfiles/filedetails/?id=3752842483) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3752842483-discord-rich-presence.yaml: its clients open at load and its state text names the cycle and three Duplicants; no Discord to connect to |
+| 1937 | [Discord Rich Presence](https://steamcommunity.com/sharedfiles/filedetails/?id=3752842483) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3752842483-discord-rich-presence.yaml: its clients open at load and its state text names the cycle and three Duplicants; no Discord to connect to. In the sandbox (standard): Discord's socket is refused, so no rich presence shows |
 | 1938 | [](https://steamcommunity.com/sharedfiles/filedetails/?id=3095987024) | ⬜ | ⬜ | ⬜ | a translation: installed disabled, as a subscription leaves it; not swept |
 | 1939 | [Veggie Hatch eat Wood](https://steamcommunity.com/sharedfiles/filedetails/?id=2847963606) | ✅ | ✅ | ✅ | spec tests/e2e/mods/2847963606-veggie-hatch-eat-wood.yaml: the Sage Hatch's diet has the mod's entry that takes wood, as in the original |
 | 1939 | [Plant Pulverizer Enhancement](https://steamcommunity.com/sharedfiles/filedetails/?id=3023989556) | ❌ | ❌ | ⬜ | crashes vanilla at startup (onimaxxing analysis, not run here) |
@@ -3212,7 +3215,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3011 | [换衣衣架 / Clothes Rack](https://steamcommunity.com/sharedfiles/filedetails/?id=3839321847) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3012 | [Tamlin1014](https://steamcommunity.com/sharedfiles/filedetails/?id=2042309356) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 3012 | [My Building Blueprints](https://steamcommunity.com/sharedfiles/filedetails/?id=3835992999) | ✅ | ✅ | ⬜ | swept on U60, not played |
-| 3013 | [DupePlay](https://steamcommunity.com/sharedfiles/filedetails/?id=3757530626) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3757530626-dupeplay.yaml: the mod loads and the colony plays for 30 s (no requests are sent; one player at a time owns the port) |
+| 3013 | [DupePlay](https://steamcommunity.com/sharedfiles/filedetails/?id=3757530626) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3757530626-dupeplay.yaml: the mod loads and the colony plays for 30 s (no requests are sent; one player at a time owns the port). In the sandbox (standard): its local HTTP server (port 7878) is refused, so nothing can drive it |
 | 3013 | [ONI Together - Custom Notification Fix (Unofficial)](https://steamcommunity.com/sharedfiles/filedetails/?id=3762537046) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
 | 3014 | [test](https://steamcommunity.com/sharedfiles/filedetails/?id=3384389916) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3384389916-test-3384389916.yaml: the log line is written and the colony plays for 30 s |
 | 3015 | [adv test](https://steamcommunity.com/sharedfiles/filedetails/?id=2787783943) | ❌ | ❌ | ⬜ | broken on U60 (build 761015), in the original too: its generators' ConfigureBuildingTemplate writes ManualDeliveryKG.requestedItemTag, which U60 no longer exposes (FieldAccessException in RegisterBuilding), and the original exits (1) while loading a colony; not run in ours (spec tests/e2e/mods/2787783943-adv-test.yaml) |
@@ -3404,7 +3407,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3322 | [种植面板空白优化（Planter Panel Layout Fix）](https://steamcommunity.com/sharedfiles/filedetails/?id=3848643851) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3323 | [Strict Disallow](https://steamcommunity.com/sharedfiles/filedetails/?id=3841110739) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3327 | [ONI Real-time multiplayer (alpha)](https://steamcommunity.com/sharedfiles/filedetails/?id=3801215824) | ✅ | ✅ | ⬜ | swept on U60, not played |
-| 3328 | [RemoteWarpConduit 远程供给传送器](https://steamcommunity.com/sharedfiles/filedetails/?id=3845187392) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3845187392-remote-warp-conduit.yaml: no-save-gc's transpiler runs after the mod's save hook |
+| 3328 | [RemoteWarpConduit 远程供给传送器](https://steamcommunity.com/sharedfiles/filedetails/?id=3845187392) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3845187392-remote-warp-conduit.yaml: no-save-gc's transpiler runs after the mod's save hook. In the sandbox (standard): its connection to the relay server is refused, so no cargo reaches other colonies |
 | 3332 | [琥珀动物捕草 / Amber Critter Trap Plant](https://steamcommunity.com/sharedfiles/filedetails/?id=3853020170) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3333 | [Traduzione Italiana Completa (Base + Tutti i DLC)](https://steamcommunity.com/sharedfiles/filedetails/?id=3852868861) | ⬜ | ⬜ | ⬜ | a translation: installed disabled, as a subscription leaves it; not swept |
 | 3334 | [OniMulti - Multiplayer](https://steamcommunity.com/sharedfiles/filedetails/?id=3851065026) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3851065026-onimulti.yaml: Chore's patched type initializer stays unrun, as on Mono |
