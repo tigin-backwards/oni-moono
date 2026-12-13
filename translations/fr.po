@@ -798,6 +798,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.EFFECT"
 msgid "Building or removing pipes doesn't stall the game."
 msgstr "Construire ou retirer des conduites ne fige pas le jeu."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.TITLE"
+msgid "Faster critter crowding checks"
+msgstr "Vérifications de surpopulation plus rapides"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.EFFECT"
+msgid "Building or digging where many critters roam doesn't stall the game."
+msgstr "Construire ou creuser là où vivent beaucoup de créatures ne fige pas le jeu."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
+msgid "When a tile or building changes an area, each critter in it counts the area's critters again, so a herd of thousands took a long pause. Each count now goes on from the last one, with the same result."
+msgstr "Quand une case ou un bâtiment modifie une zone, chaque créature qui s'y trouve recompte les créatures de la zone : un troupeau de milliers de bêtes causait une longue pause. Chaque comptage reprend désormais là où le précédent s'est arrêté, avec le même résultat."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
+msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.1 s"
+msgstr "L'à-coup après une case modifiée près de 5 000 créatures ~1 s → ~0,1 s"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PIPES"
 msgid "Each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)"
 msgstr "Chaque reconstruction de réseau de conduites ~25 ms plus courte sur une colonie de 27 000 conduites (~57 → ~32 ms)"

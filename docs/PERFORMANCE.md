@@ -612,6 +612,7 @@ That gives the CPU side's direction, not player-facing frame rates.
 | `fast-anim-batches`<br>animation batches are written on worker threads | `World.LateUpdate` 0.96–1.01 → 0.90–0.98 ms | exact |
 | `fast-conveyor-paths`<br>the conveyor network's rebuild finds its paths from an index | the load, from the menu to the colony, 28.3–29.0 → 25.4–27.6 s | exact |
 | `fast-pipe-rebuilds` (U60)<br>one handler checks the rebuilt kind of pipes instead of every pipe handling every rebuild | a pipe network rebuild 50–66 → 28–41 ms (the handlers 6–10 ms of it)<br>frame unchanged: no rebuild in play without pipe edits | exact |
+| `fast-crowding-checks`<br>a critter's crowding count goes on from the cavity's last count when critters were only added since (#202) | Linux, 2026-12-13, a late-game Spaced Out colony with 5,000 critters in one open area, one off/on launch, four tile changes each: the crowding counts in the room prober's refresh 596–1,009 → 1–6 ms, the refresh 687–1,190 → 61–341 ms; pipe changes cost nothing either way<br>verify: 0 wrong in 36,865 carried counts | exact |
 | `compact-nav-links`<br>the pathfinding grids keep each cell's links packed | managed heap after the windows 8,129–8,337 → 7,891–8,104 MB<br>frame within noise | exact |
 | `fast-smi-lookups`<br>state machine lookups (`GetSMI<T>()`) are answered from earlier answers | frame within noise | exact |
 | `fast-save-roots`<br>a stored item leaves the save list by a reference search instead of `Equals` on every saved item of its kind | Linux, 2026-11-12, a late-game colony, six off/on pairs in one run: item hand-offs (`Pickupable.OnStore`) −19%, the conveyor rails' update −9%, the 200 ms sim step −3% | exact |
@@ -657,6 +658,12 @@ Notes on the rows (more in [TWEAKS.md](TWEAKS.md)):
   (13,526 gas, 13,823 liquid) it took a rebuild from 50–66 to 28–41 ms (30 forced rebuilds each
   way), and the rebuild after deconstructing 1,200 liquid pipes at once from 122 to 26 ms. Steady
   play made no rebuild in 330–390 game seconds either way (2026-11-10, Linux).
+- `fast-crowding-checks`: a tile, ladder or building that changes a cavity (an open area or
+  room) makes the room prober replace it, and each critter that was in it joins the new one and
+  recounts its critters and eggs (`OvercrowdingMonitor.Occupancy.Analyze`): N²/2 steps for N
+  critters. The original pauses the same way, 0.8–0.9 s for 5,000 critters in one cavity on the
+  same colony (#202). What is left of the refresh is the game's flood of the cavity and each
+  critter's two room updates (`RoomProber.UpdateRoom`, 40–110 ms).
 - `trim-anim-lists`: the batch groups' frame, frame element and symbol frame lists grew by
   doubling. On U60 with every DLC it cut 5,923 lists, 66.5 MB of unused slots, and c100's live
   managed heap at the load went from 8,251 to 8,186 MB (2026-11-03, Linux).

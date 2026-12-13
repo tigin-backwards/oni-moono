@@ -590,6 +590,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.EFFECT"
 msgid "Building or removing pipes doesn't stall the game."
 msgstr "建造或拆除管道不会让游戏卡顿。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.TITLE"
+msgid "Faster critter crowding checks"
+msgstr "更快的拥挤检查"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.EFFECT"
+msgid "Building or digging where many critters roam doesn't stall the game."
+msgstr "在大量小动物活动的地方建造或挖掘，不会让游戏卡顿。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
+msgid "When a tile or building changes an area, each critter in it counts the area's critters again, so a herd of thousands took a long pause. Each count now goes on from the last one, with the same result."
+msgstr "当地块或建筑改变某个区域时，区域内的每只小动物都会重新清点该区域的小动物，因此数千只的兽群会造成长时间停顿。现在每次清点都从上一次接着数，结果相同。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
+msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.1 s"
+msgstr "在 5,000 只小动物旁改动地块后的卡顿约 1 秒 → 约 0.1 秒"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PIPES"
 msgid "Each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)"
 msgstr "在有 27,000 段管道的殖民地上，每次管道网络重建缩短约 25 毫秒（约 57 → 约 32 毫秒）"

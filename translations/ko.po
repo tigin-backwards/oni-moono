@@ -798,6 +798,22 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_PIPE_REBUILDS.EFFECT"
 msgid "Building or removing pipes doesn't stall the game."
 msgstr "파이프를 짓거나 철거해도 게임이 멈칫하지 않습니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.TITLE"
+msgid "Faster critter crowding checks"
+msgstr "더 빠른 과밀 검사"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.EFFECT"
+msgid "Building or digging where many critters roam doesn't stall the game."
+msgstr "생물이 많은 곳에서 건설하거나 굴착해도 게임이 멈칫하지 않습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
+msgid "When a tile or building changes an area, each critter in it counts the area's critters again, so a herd of thousands took a long pause. Each count now goes on from the last one, with the same result."
+msgstr "타일이나 건물이 구역을 바꾸면 그 안의 생물이 각각 구역의 생물을 다시 세기 때문에, 수천 마리 무리에서는 긴 멈춤이 생겼습니다. 이제 각 집계는 지난 집계에서 이어서 세며, 결과는 같습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
+msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.1 s"
+msgstr "생물 5,000마리 옆에서 타일을 바꾼 뒤의 멈칫 ~1초 → ~0.1초"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PIPES"
 msgid "Each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)"
 msgstr "파이프 27,000개인 콜로니에서 파이프 네트워크 재구성 1회당 ~25 ms 단축(~57 → ~32 ms)"
