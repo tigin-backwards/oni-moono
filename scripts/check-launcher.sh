@@ -415,6 +415,8 @@ fi
 if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-spi-bus-launcher ] && python3 -c 'import dbus' 2> /dev/null; then
     : > "$log"
     (
+        # at-spi's settings in memory: the IsEnabled set below never reaches the user's dconf
+        export GSETTINGS_BACKEND=memory
         eval "$(dbus-launch --sh-syntax)"
         trap 'kill "$DBUS_SESSION_BUS_PID" 2> /dev/null || true' EXIT
         /usr/libexec/at-spi-bus-launcher --launch-immediately > "$out/atspi-bus.log" 2>&1 &

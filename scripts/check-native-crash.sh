@@ -1048,7 +1048,15 @@ linux_crash_window_a11y() {
     local lstage="$tmp/a11y" display xpid gpid bpid lpid mpid status=0 addr
     mkdir -p "$lstage/home/Downloads" "$lstage/live" "$lstage/run"
     chmod 700 "$lstage/run"
-    dbus-daemon --session --fork --nopidfile --print-address=3 --print-pid=4 3> "$lstage/bus.txt" 4> "$lstage/bus.pid" || { fail "linux crash window accessibility: no session bus"; return; }
+    # A session bus that starts nothing by activation: with the standard one, the GetAddress call
+    # below could start a second at-spi-bus-launcher (the bus's service file) before this one owns
+    # org.a11y.Bus, reading the user's dconf; won by it, assistive technology could be on from the
+    # start, and the ScreenReaderEnabled set below written to the user's settings.
+    printf '%s\n' '<busconfig><type>session</type>' "<listen>unix:dir=$lstage</listen><auth>EXTERNAL</auth>" \
+        '<policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy>' \
+        '</busconfig>' > "$lstage/bus.conf"
+    dbus-daemon --config-file="$lstage/bus.conf" --fork --nopidfile --print-address=3 --print-pid=4 3> "$lstage/bus.txt" 4> "$lstage/bus.pid" \
+        || { fail "linux crash window accessibility: no session bus"; return; }
     bpid=$(cat "$lstage/bus.pid")
     (
         export DBUS_SESSION_BUS_ADDRESS; DBUS_SESSION_BUS_ADDRESS=$(head -1 "$lstage/bus.txt")
