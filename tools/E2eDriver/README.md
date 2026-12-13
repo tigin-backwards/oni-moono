@@ -513,31 +513,11 @@ so this checks what the game and the UI do with input, not how the player reads 
   deactivated, which sends `onEndEdit`.
 - `input.focus`: the focus only. Result `{focused}`.
 
-### screen.capture `{name, super?, path?}`
+### screen.capture `{name}`
 
 The frame as a PNG through `ScreenCapture.CaptureScreenshot`, at
-`Path.GetTempPath()/e2e-shots/PORT-NAME.png` or at `path`, `super` times the screen's size
-(ScreenCapture's superSize, default 1), in any scene (OniMcp shoots in a colony only).
+`Path.GetTempPath()/e2e-shots/PORT-NAME.png`, in any scene (OniMcp shoots in a colony only).
 Answers once the file is complete. Result: `{path, w, h}`.
-
-### map.capture `{world, cell | long + max_cell?, path, screen?, reveal?}`
-
-One world of the colony as a PNG, whole and nothing else, as the game draws it: the asteroid
-maps of `scripts/seed-maps.py` (`MapCapture.cs`).
-
-- The first time (unless `reveal: false`): what worldgen placed is spawned
-  (`WorldGenSpawner.SpawnEverything`), the fog of war is off (`PropertyTextures.FogOfWarScale`
-  1), and the game's screenshot mode is on (`DebugHandler.ToggleScreenshotMode`: no UI, a free
-  camera; its own label hidden), as the debug mode does.
-- World `world` becomes the active one.
-- The pixels a cell: `cell`, or the size nearest to `long` pixels on the world's longer side (at
-  most `max_cell`, default 54) that a superSize up to 16 can give.
-- The window takes the world's shape (at most `screen`, default `[1280, 720]`), the camera frames
-  the world exactly, and the frame is captured `super` times larger.
-
-Answers once the file is complete, with `{path, w, h, super, cell, screen, world: {id, name,
-file, offset, size}}`, also written as PATH.json. Give the request a timeout that allows the
-capture (e2e.py: `timeout: 900` in the step's arguments).
 
 ### mac.window
 
