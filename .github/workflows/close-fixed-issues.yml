@@ -1,0 +1,37 @@
+name: Close fixed issues
+
+# When a release is published, every open issue labeled "fixed in next release" is fixed in it:
+# close it as completed, without a comment, and drop that label and "investigating"
+# (docs/RELEASES.md, "Writing the release notes"). Pre-releases leave them open.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: close-fixed-issues
+  cancel-in-progress: false
+
+jobs:
+  close:
+    name: Close the release's fixed issues
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-24.04
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: Close them
+        run: |
+          numbers=$(gh issue list --state open --label "fixed in next release" --limit 200 --json number --jq '.[].number')
+          if [ -z "$numbers" ]; then echo "No open issue is labeled fixed in next release."; exit 0; fi
+          for n in $numbers; do
+            gh issue edit "$n" --remove-label "fixed in next release" --remove-label investigating
+            gh issue close "$n" --reason completed
+            echo "Closed #$n (${TAG:-manual run})."
+          done

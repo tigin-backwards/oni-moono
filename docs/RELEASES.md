@@ -203,6 +203,9 @@ are written into the draft before it is published.
    players don't see (CI, tests, docs, lint, internal tooling).
 3. Write the notes into the draft.
 4. Publish it as Latest, and verify one asset with `gh release verify-asset`.
+5. Publishing closes the issues it fixes: the Close fixed issues workflow closes every open
+   issue labeled "fixed in next release" as completed, without a comment, and drops that label
+   and "investigating".
 
 **Structure**
 - No opener: releases are for the normal game. (The first release after the U60 cut-over says it
