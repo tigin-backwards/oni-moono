@@ -23,9 +23,12 @@
 # pan, a pan started paused, zooming during a pan, switching asteroids, the camera's Home key, the
 # pause menu opened and closed with a key held, last the window losing the focus with a key held); the
 # summary then has a row per case.
+# FLY=X,Y,SIZE: the camera flies there before the pans (the --input fly), to pan over a place of the
+# colony (lights, say) in place of where the save left it. KEYS=ad: the cycle is A and D alone, each
+# held 0.5 s, without the pointer's clicks and drags, so the view stays around there.
 # FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
 # a comparison (the summary then has the frame rate only).
-#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
+#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [FLY=X,Y,SIZE] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -99,7 +102,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -123,7 +126,7 @@ rm -f "$stage/camera-trace.txt"
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1 ONI_TEST_CAMERA_TRACE="$stage_win\\camera-trace.txt"
 export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_CAMERA_TRACE"
 cat > "$out/pans.ps1" <<'PS'
-param([string]$RunHome, [string]$Video, [string]$Scripted, [string]$Cases)
+param([string]$RunHome, [string]$Video, [string]$Scripted, [string]$Cases, [string]$KeySet)
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -177,6 +180,7 @@ if ($Video) {
   $ffJob = Start-Job -ScriptBlock { param($a) Start-Sleep -Seconds 9; & "E:\oni-tools\ffmpeg\ffmpeg.exe" @a 2>&1 } -ArgumentList (,$ffArgs)
 }
 $keys = @(@(0x57,0x11,'w'), @(0x41,0x1E,'a'), @(0x53,0x1F,'s'), @(0x44,0x20,'d'))
+if ($KeySet -eq 'ad') { $keys = @(@(0x41,0x1E,'a'), @(0x44,0x20,'d')) }
 if ($Cases) {
   # Odd cases, each named in pans.log ("case NAME" .. "case end"), 2 s apart.
   function Down($k) { [void][W]::PostMessageW($target, 0x100, [IntPtr]$k[0], [IntPtr](1 -bor ($k[1] -shl 16))) }
@@ -226,7 +230,8 @@ if ($Scripted) { Start-Sleep -Seconds 40 }
 while ((Get-Date) -lt $end) {
   foreach ($k in $keys) {
     [void][W]::PostMessageW($target, 0x100, [IntPtr]$k[0], [IntPtr](1 -bor ($k[1] -shl 16))); "$(Now) key $($k[2]) down"
-    if ($k[2] -eq 'd') {
+    if ($KeySet -eq 'ad') { Start-Sleep -Milliseconds 300 }
+    elseif ($k[2] -eq 'd') {
       Start-Sleep -Milliseconds 250
       [void][W]::PostMessageW($target, 0x204, [IntPtr]2, $pos); "$(Now) rclick down"; Start-Sleep -Milliseconds 120
       [void][W]::PostMessageW($target, 0x205, [IntPtr]0, $pos); "$(Now) rclick up"; Start-Sleep -Milliseconds 130
@@ -294,8 +299,10 @@ fi
 if [ "${STALLS:-0}" = 1 ]; then
     for (( g = 700 + 3 * fps; g < 700 + 40 * fps; g += 5 * fps )); do scripted+=(--input "$g:gc"); done
 fi
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" -Cases "${CASES:-}" > "$out/pans.txt" 2>&1 &
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" -Cases "${CASES:-}" -KeySet "${KEYS:-}" > "$out/pans.txt" 2>&1 &
 pans=$!
+# After the zoom in at frame 630, which would take the fly's size back.
+[ -n "${FLY:-}" ] && scripted+=(--input "640:fly:$FLY")
 # Unpaused at speed 3 (a fixture loads paused): Space at frame 620; "input f650" marks it.
 set +e
 timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \

@@ -73,6 +73,10 @@ The Smooth camera margin row (`--smooth-camera-margin off|normal|wide`, normal b
 draws the world each game frame over a view 1.2 (normal) or 1.4 (wide) times the screen's,
 shifted toward the motion, at the screen's resolution (so about 83% and 71% of its density:
 ONI's render targets are screen-sized). It goes into the cache, ahead of where a pan goes next.
+The margin and the wider view are lit for their own view: the light buffer camera draws the
+frame's lights (Shine Bugs, lamps) over that view first, with the lights near it included, so a
+light lands where the game frame then shows it. Lit by the frame's light buffer, drawn for
+another view and a frame earlier, the lights there swam and changed size while panning.
 Measured on Windows (RTX 3090, 1280x720, the `ac-fast-pan` flights at a 15 and a 30 fps cap,
 the share of each moved picture from real pixels, the game frame's or the cache's):
 
@@ -518,8 +522,8 @@ The smooth camera patches `CameraController.Update`, `ConstrainToWorld` and `OnK
 `PlayerController.UpdateDrag`, `KAnimBatch.Register`, `LightBufferCompositor.OnRenderImage`,
 `PropertyTextures.GetVisibleCellRange`, `Grid.GetVisibleExtents` and `SimDebugView.UpdateData`,
 rewrites calls in `World.LateUpdate`, `KBatchedAnimUpdater.UpdateVisibility`,
-`BlockTileRenderer.Render`, `PropertyTextures.LateUpdate`, `SimDebugView.UpdateData` and
-`OverlayScreen.LateUpdate`, and mirrors `CameraController.RenderCameraForTimelapse` and
+`BlockTileRenderer.Render`, `PropertyTextures.LateUpdate`, `SimDebugView.UpdateData`,
+`OverlayScreen.LateUpdate` and `LightBuffer.LateUpdate`, and mirrors `CameraController.RenderCameraForTimelapse` and
 `Game.LateUpdate`. It is checked and installed as a tweak is (fingerprints, rewrite counts, all or
 nothing).
 

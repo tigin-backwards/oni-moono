@@ -47,6 +47,11 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Postfix, "System.Void PropertyTextures::GetVisibleCellRange(System.Int32&,System.Int32&,System.Int32&,System.Int32&)")]
     [GameMember(GameUse.Transpiler | GameUse.Postfix, "System.Void SimDebugView::UpdateData(UnityEngine.Texture2D,System.Byte[],HashedString,System.Byte)", "f326be941b017da7 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
     [GameMember(GameUse.Transpiler, "System.Void OverlayScreen::LateUpdate()", "81c93bf503e2fed2 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
+    [GameMember(GameUse.Transpiler, "System.Void LightBuffer::LateUpdate()", "2cf40144b4e2cba2 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
+    [GameMember(GameUse.Uses, "GridArea GridVisibleArea::GetVisibleAreaExtended(System.Int32)")]
+    [GameMember(GameUse.Uses, "LightBuffer LightBuffer::Instance")]
+    [GameMember(GameUse.Uses, "UnityEngine.RenderTexture LightBuffer::Texture")]
+    [GameMember(GameUse.Uses, "UnityEngine.Camera CameraController::lightBufferCamera")]
     [GameMember(GameUse.Uses, "System.Void OverlayModes/Mode::Update()")]
     [GameMember(GameUse.Uses, "System.Void Grid::GetVisibleCellRangeInActiveWorld(Vector2I&,Vector2I&,System.Int32,System.Single)")]
     [GameMember(GameUse.Uses, "GridArea GridVisibleArea::GetVisibleArea()")]
@@ -197,6 +202,9 @@ namespace OniMoono.GameTweaks
             restartedDrag = false;
             lastCameraTime = 0;
             previousPanKeys = lastCameraKeys = 0;
+            if (viewLights) UnityEngine.Object.Destroy(viewLights);
+            viewLights = null;
+            viewLightsKey = default;
         }
 
         /// The methods another owner's patch makes the async camera stand down (ModOverlaps):
@@ -219,6 +227,7 @@ namespace OniMoono.GameTweaks
             AccessTools.Method(typeof(PropertyTextures), "GetVisibleCellRange"),
             AccessTools.Method(typeof(SimDebugView), nameof(SimDebugView.UpdateData)),
             AccessTools.Method(typeof(OverlayScreen), "LateUpdate"),
+            AccessTools.Method(typeof(LightBuffer), "LateUpdate"),
             VisibleExtents(),
             AccessTools.Method(typeof(KAnimBatch), nameof(KAnimBatch.Register)),
             AccessTools.Method(typeof(LightBufferCompositor), "OnRenderImage"),
@@ -276,6 +285,8 @@ namespace OniMoono.GameTweaks
                 postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(OverlayUpdated)));
             harmony.Patch(AccessTools.Method(typeof(OverlayScreen), "LateUpdate"),
                 transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(HighlightGeometry)));
+            harmony.Patch(AccessTools.Method(typeof(LightBuffer), "LateUpdate"),
+                transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(LightGeometry)));
             harmony.Patch(VisibleExtents(), postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(HighlightRange)));
             nativeProjection = scope;
             constrained = clamp;
@@ -608,6 +619,27 @@ namespace OniMoono.GameTweaks
             max = new Vector2I(Math.Max(max.x, hi.x - 1), Math.Max(max.y, hi.y - 1));
         }
 
+        static IEnumerable<CodeInstruction> LightGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
+            ReplaceCalls(instructions, original, (AccessTools.Method(typeof(GridVisibleArea), nameof(GridVisibleArea.GetVisibleAreaExtended)), nameof(LightArea)));
+
+        // LightBuffer.LateUpdate draws the lights near the view; the lead and the guard light
+        // their wider views by them too (DrawMapSky), so the lights near those come along. The
+        // light buffer camera leaves the ones outside the frame's view out of its picture.
+        static GridArea LightArea(int padding)
+        {
+            var area = GridVisibleArea.GetVisibleAreaExtended(padding);
+            if (!PrepareGuardArea() || CameraController.Instance is not { } c) return area;
+            var lo = guardArea.Min;
+            var hi = guardArea.Max;
+            if (lo.x >= hi.x || lo.y >= hi.y) return area;
+            c.GetWorldCamera(out var origin, out var size);
+            var min = area.Min;
+            var max = area.Max;
+            area.SetExtents(Math.Max(Math.Min(min.x, lo.x - padding), origin.x), Math.Max(Math.Min(min.y, lo.y - padding), origin.y),
+                Math.Min(Math.Max(max.x, hi.x + padding), origin.x + size.x), Math.Min(Math.Max(max.y, hi.y + padding), origin.y + size.y));
+            return area;
+        }
+
         static bool WorldCapture() => WantsCapture(ref worldPrepared);
         static bool TileCapture() => WantsCapture(ref tilesPrepared);
         static bool WantsCapture(ref int prepared)
@@ -871,11 +903,68 @@ namespace OniMoono.GameTweaks
             try
             {
                 if (scale != 1) { world.orthographicSize = size * scale; overlay.orthographicSize = overlaySize * scale; }
-                return RenderWorldStack(c, target);
+                return RenderLitWorldStack(c, target);
             }
             finally
             {
                 if (scale != 1) { world.orthographicSize = size; overlay.orthographicSize = overlaySize; }
+            }
+        }
+
+        static readonly int LightBufferTex = Shader.PropertyToID("_LightBufferTex");
+        // The light buffer drawn for a view of the world camera's: its pose and size, the frame.
+        static RenderTexture viewLights;
+        static (int Frame, Vector3 At, float Size, int Width, int Height) viewLightsKey;
+
+        /// RenderWorldStack lit by the lights at the world camera's pose. ONI's light buffer is
+        /// drawn for the frame's view, and only when the frame renders (after these passes): the
+        /// animations take it at their screen position (unity_MatrixVP) and the light compositor
+        /// at the pixel's, so a lead or a guard drawn with it put the lights of the last frame's
+        /// view at their places in this one, shifted and scaled, and the display thread showed
+        /// those while panning. The light buffer camera draws the frame's lights (LightArea) for
+        /// the view first, as LightBuffer.LateUpdate queued them; the lights the frame shows
+        /// are not changed.
+        static bool RenderLitWorldStack(CameraController c, RenderTexture target)
+        {
+            var light = c.lightBufferCamera;
+            var buffer = LightBuffer.Instance;
+            if (light == null || buffer == null || buffer.Texture == null || !light.isActiveAndEnabled) return RenderWorldStack(c, target);
+            var world = c.baseCamera;
+            var at = world.transform.position;
+            var key = (Time.frameCount, at, world.orthographicSize, target.width, target.height);
+            var t = light.transform;
+            var position = t.position;
+            float size = light.orthographicSize;
+            var lightTarget = light.targetTexture;
+            var texture = buffer.Texture;
+            var global = Shader.GetGlobalTexture(LightBufferTex);
+            try
+            {
+                if (!viewLights || viewLights.width != target.width || viewLights.height != target.height)
+                {
+                    if (viewLights) UnityEngine.Object.Destroy(viewLights);
+                    viewLights = new RenderTexture(target.width, target.height, 0, texture.format);
+                    viewLightsKey = default;
+                }
+                if (viewLightsKey != key)
+                {
+                    t.position = new Vector3(at.x, at.y, position.z);
+                    light.orthographicSize = world.orthographicSize;
+                    light.targetTexture = viewLights;
+                    light.Render();
+                    viewLightsKey = key;
+                }
+                buffer.Texture = viewLights;
+                Shader.SetGlobalTexture(LightBufferTex, viewLights);
+                return RenderWorldStack(c, target);
+            }
+            finally
+            {
+                t.position = position;
+                light.orthographicSize = size;
+                light.targetTexture = lightTarget;
+                buffer.Texture = texture;
+                Shader.SetGlobalTexture(LightBufferTex, global);
             }
         }
 
