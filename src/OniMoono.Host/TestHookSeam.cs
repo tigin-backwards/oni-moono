@@ -70,6 +70,10 @@ namespace OniMoono.Host
         /// The Steam broker, before each call the game sends (SteamBrokerCore.Handle): why the
         /// test refuses that export (the real-Steam check's list, TestSteamRefuse), or null to go on.
         public static Func<string, string?>? SteamRefused;
+        /// The sandbox's launcher on Windows, for each pointer event of its window as it goes to the
+        /// game: a button (its GLFW number and action, the pointer's place left as it was) or the
+        /// pointer's place (u and v, 0 to 1 of the window from its top left; button -1).
+        public static Action<int, int, double, double>? SandboxPointer;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.

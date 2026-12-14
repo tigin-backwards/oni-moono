@@ -660,8 +660,10 @@ namespace OniMoono.Host.Sandbox
                     break;
                 case RemoteKind.CursorPos when window is { Width: > 0, Height: > 0 } w:
                     steers = steer.Pointer(e.X / w.Width, e.Y / w.Height);
+                    TestHookSeam.SandboxPointer?.Invoke(-1, 0, e.X / w.Width, e.Y / w.Height);
                     break;
             }
+            if (e.Kind == RemoteKind.Button) TestHookSeam.SandboxPointer?.Invoke(e.A, e.B, 0, 0);
             events.TryAdd(e);
             if (steers) SteerCamera(now);
         }

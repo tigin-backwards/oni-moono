@@ -28,9 +28,13 @@
 # held 0.5 s, without the pointer's clicks and drags, so the view stays around there.
 # OVERLAY=KEY: the overlay that key opens (F6 liquid, F7 gas, F9 germs, shift+F2 automation, shift+F3
 # conveyor) before the pans.
+# POINTER=0: the display thread reads the system's pointer, as a player's does. By default, in the
+# sandbox, it reads the pointer and buttons the launcher's window took from the posted messages
+# (ONI_TEST_CAMERA_POINTER), so it follows a posted drag between game frames as it follows a real
+# one; with the system's, which never moves or presses, it saw no drag at all.
 # FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
 # a comparison (the summary then has the frame rate only).
-#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
+#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [POINTER=0] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -104,7 +108,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env OVERLAY -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env POINTER --env OVERLAY -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -268,6 +272,10 @@ fps="${FPS:-15}"
 cap=(--max-frame-rate "$fps"); [ "$fps" = 0 ] && { cap=(); fps=60; }
 sandbox=(--sandbox standard); scripted=(); scripted_flag=""
 raw=()
+if [ "${RAW:-0}" != 1 ] && [ "${NOSANDBOX:-0}" != 1 ] && [ "${POINTER:-1}" = 1 ]; then
+    export ONI_TEST_CAMERA_POINTER=1
+    export WSLENV="$WSLENV:ONI_TEST_CAMERA_POINTER"
+fi
 if [ "${RAW:-0}" = 1 ]; then
     # Raw input outside the sandbox (--smooth-camera-raw-input): the test hooks play the keys and
     # wheel turns between frames as a raw input source would see them (ONI_TEST_CAMERA_INPUT).

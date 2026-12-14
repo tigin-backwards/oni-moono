@@ -84,9 +84,38 @@ static std::mutex viewLock;
 // one for the display thread, as it is for a person at the keyboard: a test run never takes the
 // focus, and the display would otherwise let the keys go at each refresh.
 static std::atomic<bool> testFront;
+// The test hooks' ONI_TEST_CAMERA_POINTER (camera_test_pointer): the pointer and its buttons as
+// the launcher's window took them from its messages, in place of the system's (GetCursorPos,
+// GetAsyncKeyState). A test run posts its drags to that window and never moves the real pointer,
+// so the display would otherwise follow a posted drag only through the game's frames.
+static std::atomic<bool> testPointer;
+static std::atomic<float> testPointerU, testPointerV;
+static std::atomic<int> testButtons;
 #else
-static constexpr bool testFront = false;
+static constexpr bool testFront = false, testPointer = false;
 #endif
+// A pointer button (a virtual key: VK_LBUTTON, VK_RBUTTON, VK_MBUTTON) held now.
+static bool buttonHeld(int button)
+{
+#ifndef MOONO_NO_TEST_HOOKS
+    if (testPointer)
+        return (testButtons & (button == VK_LBUTTON ? 1 : button == VK_RBUTTON ? 2 : button == VK_MBUTTON ? 4 : 0)) != 0;
+#endif
+    return (GetAsyncKeyState(button) & 0x8000) != 0;
+}
+// The pointer in `window`'s client area, and that area's size.
+static bool pointerIn(HWND window, POINT *point, RECT *bounds)
+{
+    if (!GetClientRect(window, bounds) || !bounds->right || !bounds->bottom) return false;
+#ifndef MOONO_NO_TEST_HOOKS
+    if (testPointer)
+    {
+        *point = {LONG(std::lround(testPointerU * bounds->right)), LONG(std::lround(testPointerV * bounds->bottom))};
+        return true;
+    }
+#endif
+    return GetCursorPos(point) && ScreenToClient(window, point);
+}
 static View displayed{};
 static double qpcFrequency()
 {
@@ -992,11 +1021,12 @@ struct Camera
         if (!foreground && !frame.keysWithoutFocus) camera_law_release(&frame.path, now, camera_law_epsilon(frame.camera.size, frame.height));
         Pose next = camera_glided(&glide, frame.path.at(tick + period), tick + period);
         const float aspect = frame.aspect();
-        bool drag = foreground && frame.dragButton && (GetAsyncKeyState(frame.dragButton) & 0x8000);
+        // A test run's posted pointer counts as the user's at the window (testPointer).
+        bool pointerFront = foreground || testPointer;
+        bool drag = pointerFront && frame.dragButton && buttonHeld(frame.dragButton);
         POINT point{};
         RECT bounds{};
-        bool cursor = foreground && (drag || frame.hasPointer) && GetCursorPos(&point) && ScreenToClient(window, &point) &&
-            GetClientRect(window, &bounds) && bounds.right && bounds.bottom;
+        bool cursor = pointerFront && (drag || frame.hasPointer) && pointerIn(window, &point, &bounds);
         POINT delta{};
         if (cursor && frame.hasPointer)
             delta = {(LONG)std::lround(float(point.x) * frame.width / bounds.right - frame.mouseX),
@@ -1011,14 +1041,14 @@ struct Camera
         if (drag) heldButton = frame.dragButton;
         if (heldButton && !drag)
         {
-            if (foreground && !(GetAsyncKeyState(heldButton) & 0x8000))
+            if (pointerFront && !buttonHeld(heldButton))
                 next = current;
             else
                 heldButton = 0;
         }
         drawn = next;
         drawnFor = tick + period;
-        wait = camera_wait(&frame.path, &glide, now, drag, foreground && frame.hasPointer);
+        wait = camera_wait(&frame.path, &glide, now, drag, pointerFront && frame.hasPointer);
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
             return true;
@@ -1651,6 +1681,16 @@ void testPlay(double seconds_)
 ENTRY void camera_input_test_play(double seconds)
 {
     std::thread(input::testPlay, seconds).detach();
+}
+// The pointer the launcher's window took from its messages, at (u, v) of its client area (0 to
+// 1 from the top left), with the GLFW buttons in `buttons` held (bit 0 left, 1 right, 2 middle):
+// the display reads it in place of the system's pointer from now on (testPointer).
+ENTRY void camera_test_pointer(float u, float v, int buttons)
+{
+    testPointerU = u;
+    testPointerV = v;
+    testButtons = buttons;
+    testPointer = true;
 }
 // The test source's next event for the game's window: 1 and the event, else 0.
 ENTRY int camera_input_test_window(int *kind, int *code, int *action, double *value)

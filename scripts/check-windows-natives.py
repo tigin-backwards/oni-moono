@@ -90,8 +90,8 @@ def main():
             "camera_input_report",
             "camera_input_registrations",
         }
-        # The raw input test source, in builds with the test hooks only.
-        test_hooks = {"camera_input_test_play", "camera_input_test_window"}
+        # The raw input test source and the test pointer, in builds with the test hooks only.
+        test_hooks = {"camera_input_test_play", "camera_input_test_window", "camera_test_pointer"}
         exports = set(host.Pe(os.path.join(folder, lower[camera])).exports()) - test_hooks
         if exports != expected:
             failures.append(f"{lower[camera]} exports differ: {sorted(exports ^ expected)}")

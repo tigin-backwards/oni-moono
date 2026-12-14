@@ -408,6 +408,11 @@ the game's vsync pacing), 40 s of pan keys,
 clicks and right drags posted to the sandbox's launcher window (the drag's pointer moves every
 8 ms, as a real mouse's do), then a summary of the 5 s windows and the game's frame rate;
 `SAVE` names the fixture, `SMOOTH=off` runs without the smooth camera for a comparison.
+The display thread reads the pointer and its buttons from the system, which a posted drag never
+moves or presses, so it saw no drag and followed one only through the game's frames. The test
+hooks' `ONI_TEST_CAMERA_POINTER` (on in these runs; `POINTER=0` turns it off) gives it the
+pointer and buttons the launcher's window took from the posted messages instead, so a posted
+drag moves the view between game frames as a real one does.
 `CASES=1` (in the sandbox) plays odd cases in place of the cycle, each named in `pans.log`, and
 the summary gets a row per case: a steady pan, a 9 s pan into the world's edge and one back,
 changing the game's speed and pausing during a pan, a pan started paused, wheel zoom during a
