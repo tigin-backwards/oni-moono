@@ -44,6 +44,7 @@ namespace OniMoono.Host.Sandbox.Steam
             {
                 var cls = Table.Classes[call.Export];
                 Trace?.Invoke($"call {e.Name} ({cls})");
+                if (TestHookSeam.SteamRefused?.Invoke(e.Name) is { } test) return SteamWire.Refusal(SteamWire.Refused, test);
                 if (cls is ExportClass.Refuse or ExportClass.Local)
                     return SteamWire.Refusal(SteamWire.Refused, cls == ExportClass.Local ? "answered in the game, not by the broker" : Table.Why[call.Export]);
                 if (cls == ExportClass.Check && Checks.Check(call) is { } why)

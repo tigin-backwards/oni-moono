@@ -67,6 +67,9 @@ namespace OniMoono.Host
         /// A mod assembly about to load (ModAccess): the image the hooks load in its place
         /// (the e2e tunnel's OniMcp, TestTunnelHttp), or null for the usual load.
         public static Func<string, byte[]?>? ModImage;
+        /// The Steam broker, before each call the game sends (SteamBrokerCore.Handle): why the
+        /// test refuses that export (the real-Steam check's list, TestSteamRefuse), or null to go on.
+        public static Func<string, string?>? SteamRefused;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.

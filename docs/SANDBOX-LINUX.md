@@ -633,14 +633,27 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   logs it); a colony's `auto_save` a link to a folder elsewhere: followed, the colony resumed and
   autosaved there; a folder the player can't read: refused, and told by the launcher, with no
   dialog program started in the game.
-- With a real, signed-in Steam (by hand): the game's launch option set to
-  `ONI_TEST_SANDBOX_PROBE=1 ONI_TEST_SANDBOX_STEAM=1 "…/OniMoono" --sandbox standard -- %command%`
-  (and `ONI_TEST_SANDBOX_STEAM_SUBSCRIBE=ID`, an item not subscribed, to subscribe to it and
-  unsubscribe again), started from Steam: the probe then also tries Steam as the game calls it
-  (`TestSteamSignedIn`: the account, achievements, the Workshop, a download moved into place,
-  Steam Input) and what of Steam's it must not reach (its files, `/dev/shm`, `steam.pipe`, the
-  sockets listed in the game folder's `moono-probe-steam-sockets.txt`), and lists the game's
-  descriptors. Keep the save to load out of `save_files` when the account's Steam Cloud folder
-  holds the same colony (the same colony ID: a fixture loaded before): the load screen then moves
-  the local saves into Steam Cloud's folder (the game's own overlap check: SANDBOX.md, "Local
-  saves and Steam Cloud saves"), which Steam uploads when the game ends.
+- `scripts/sandbox-steam-linux.sh` (through runq, kind linux-player): the game at Standard with
+  the signed-in Linux test Steam (`HOME=~/steam-linux-test`, its Xvfb on :97), which holds a real
+  account, in a fresh temp run home; the probe also tries Steam as the game calls it
+  (`TestSteamSignedIn`: the account, achievements, the Workshop, Steam Input, a private lobby)
+  and what of Steam's it must not reach (its files, `/dev/shm`, `steam.pipe`), and lists the
+  game's descriptors. The account must not change:
+  - It doesn't start while the account plays ONI elsewhere (the Steam Web API's
+    GetPlayerSummaries, the Windows Steam's `gameprocess_log.txt`), or when the run home isn't a
+    new temp folder outside the test client's folders (never its Klei folder or
+    `cloud_save_files`).
+  - No mod loads: the run home's `mods.json` lists none, and the Workshop is refused, so Steam's
+    subscriptions never reach the game. The log shows 0 enabled mods and none installed or
+    loaded.
+  - The broker refuses the calls on the test's list (`ONI_TEST_SANDBOX_STEAM_REFUSE`, a file
+    beside the run home, out of the game's reach) before its table and checks: ISteamUGC,
+    ISteamRemoteStorage, stat and achievement writes, screenshots, the inventory, the persona
+    name, DLC installs and content marked corrupt.
+  - After the run, `scripts/steam-account-guard.py` reads Steam's `workshop_log.txt` and
+    `cloud_log.txt`: the same subscription count, no Workshop or Steam Cloud upload or delete for
+    457140, and no file of the test client's Klei folder added, changed or removed. Any of them
+    fails the check.
+
+  Subscribing to an item through the broker (`ONI_TEST_SANDBOX_STEAM_SUBSCRIBE=ID`) and a
+  Workshop download moved into place are not part of it: they need a test account.

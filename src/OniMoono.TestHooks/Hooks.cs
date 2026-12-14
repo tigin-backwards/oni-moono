@@ -29,6 +29,9 @@ namespace OniMoono.TestHooks
             TestHookSeam.Started = inSandbox =>
             {
                 if (OperatingSystem.IsWindows()) TestSandboxAudit.Load(inSandbox);
+                // ONI_TEST_SANDBOX_STEAM_REFUSE=FILE: the Steam calls the broker refuses for the
+                // real-Steam check (TestSteamRefuse), read in the launcher before the game starts.
+                if (!inSandbox) OniMoono.Host.Sandbox.Steam.TestSteamRefuse.Install(env("ONI_TEST_SANDBOX_STEAM_REFUSE"));
                 // ONI_TEST_SANDBOX_TUNNEL=stdio: the launcher's standard streams carry the e2e
                 // tunnel to the sandboxed game's OniMcp and E2eDriver (TestTunnel).
                 if (!inSandbox && TestTunnel.Asked && !OperatingSystem.IsMacOS()) TestTunnel.TakeStdio();
