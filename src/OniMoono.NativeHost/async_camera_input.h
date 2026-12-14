@@ -263,9 +263,9 @@ static inline CameraTrajectory camera_law_rebase(const CameraTrajectory *p, doub
     int n = (int)(whole < CAMERA_LAW_MAX_FRAMES ? whole : CAMERA_LAW_MAX_FRAMES);
     float t = frames >= CAMERA_LAW_MAX_FRAMES ? 0 : (float)(frames - n);
     CameraLawState s = camera_law_begin(p);
-    for (int i = 1; i <= n; i++) camera_law_step(p, &s, i <= p->driveFrames);
+    for (int i = 1; i <= n; i++) camera_law_step(p, &s, camera_law_drive(p, i));
     CameraLawState a = s;
-    if (t > 0) camera_law_step(p, &s, n + 1 <= p->driveFrames);
+    if (t > 0) camera_law_step(p, &s, camera_law_drive(p, n + 1));
     CameraTrajectory q = *p;
     q.start = time;
     CameraPose from = { a.x, a.y, a.size };

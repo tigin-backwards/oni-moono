@@ -147,6 +147,29 @@ namespace OniMoono.Tests
                 Assert.Equal(released.At(t).Y, AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys).At(t).Y, 3);
         }
 
+        [Theory]
+        [InlineData(10.52)]
+        [InlineData(10.505)]
+        [InlineData(10.533)]
+        public void ARebaseInAReleasedStepKeepsTheDriveLeftInIt(double at)
+        {
+            // W from 10.2 to 10.5 at 15 fps: the drive lasts through the step under way, to
+            // 10.2 + 5 / 15. A rebase inside that step (a wheel turn in the tail) leaves the step's
+            // rest a share of the drive; without it the pan came to rest short.
+            var s = Steer();
+            var f = Frame(height: 900);
+            f.Path = f.Path with { FrameTime = 1f / 15, SmoothDt = 1f / 15 };
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            Assert.True(s.Key(W, 0, 10.5, out _));
+            var released = s.Steer(f, out _, out _).Path;
+            Assert.Equal(5f, released.DriveFrames);
+            var rebased = released.Rebase(at, f.Height, q => q);
+            Assert.InRange(rebased.DriveFrames, 0.001f, 1);
+            Assert.Equal(released.At(at).Y, rebased.At(at).Y, 4);
+            Assert.True(released.At(12).Y > released.At(10.5).Y + .1f);
+            Assert.Equal(released.At(12).Y, rebased.At(12).Y, 3);
+        }
+
         [Fact]
         public void APanButtonDuringAKeyPanHoldsTheViewFromItsTime()
         {

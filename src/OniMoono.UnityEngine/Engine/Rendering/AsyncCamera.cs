@@ -1058,8 +1058,13 @@ namespace OniMoono.Engine.Rendering
             return this with { From = pose, AnchorX = ax, AnchorY = ay };
         }
 
-        // One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held.
-        internal void Step(ref State s, bool drive)
+        // The share of step `i` (from 1) the keys are held for: 1 through DriveFrames, the
+        // fraction left of a step a Rebase split (camera_law_drive), then 0.
+        internal float Drive(int i) => DriveFrames >= i ? 1 : DriveFrames > i - 1 ? DriveFrames - (i - 1) : 0;
+
+        // One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the share of
+        // the step the keys are held for (Drive).
+        internal void Step(ref State s, float drive)
         {
             float dt = FrameTime;
             s.Smooth = s.Smooth * 2f / 3f + dt / 3f;
@@ -1085,10 +1090,10 @@ namespace OniMoono.Engine.Rendering
                 dy = AnchorY * (s.Size - size);
             }
             float x = s.X + dx, y = s.Y + dy;
-            if (drive && (DriveX != 0 || DriveY != 0))
+            if (drive > 0 && (DriveX != 0 || DriveY != 0))
             {
-                s.PanX += DriveX * key;
-                s.PanY += DriveY * key;
+                s.PanX += DriveX * key * drive;
+                s.PanY += DriveY * key * drive;
                 s.Flight = false;
             }
             float e = Clamp01(s.Smooth * Easing);
@@ -1107,7 +1112,7 @@ namespace OniMoono.Engine.Rendering
             // Wall-clock pan (DriveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame
             // over ten 60 Hz steps also moves the camera by the last frame's pan speed over the
             // frame time, less the ten steps ONI added at the new size.
-            if (drive && float.IsPositiveInfinity(DriveFrames) && dt > 10 * 0.016666666f)
+            if (drive > 0 && float.IsPositiveInfinity(DriveFrames) && dt > 10 * 0.016666666f)
             {
                 float rest = PanSpeed * (before * dt / 0.016666666f - size * 10f);
                 s.X += DriveX * rest;
@@ -1164,9 +1169,9 @@ namespace OniMoono.Engine.Rendering
             int n = (int)Math.Min(Math.Floor(frames), CameraTrajectory.MaxFrames);
             float t = frames >= CameraTrajectory.MaxFrames ? 0 : (float)(frames - n);
             var s = p.Begin();
-            for (int i = 1; i <= n; i++) p.Step(ref s, i <= p.DriveFrames);
+            for (int i = 1; i <= n; i++) p.Step(ref s, p.Drive(i));
             var a = s;
-            if (t > 0) p.Step(ref s, n + 1 <= p.DriveFrames);
+            if (t > 0) p.Step(ref s, p.Drive(n + 1));
             static float Mix(float from, float to, float t) => from + (to - from) * t;
             return p with
             {
@@ -1189,7 +1194,7 @@ namespace OniMoono.Engine.Rendering
             int n = (int)Math.Min(Math.Floor((Math.Min(time - Start, Duration)) / FrameTime), MaxFrames);
             if (n <= 0) return this;
             var s = Begin();
-            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
             return this with
             {
                 Start = Start + n * (double)FrameTime,
@@ -1216,10 +1221,10 @@ namespace OniMoono.Engine.Rendering
             int n = (int)frames;
             float t = (float)(frames - n);
             var s = Begin();
-            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
             state = s;
             if (t <= 0) return true;
-            Step(ref s, n + 1 <= DriveFrames);
+            Step(ref s, Drive(n + 1));
             var pose = Between(state, s, t);
             (state.X, state.Y, state.Size) = (pose.X, pose.Y, pose.Size);
             state.PanX += (s.PanX - state.PanX) * t;
@@ -1245,10 +1250,10 @@ namespace OniMoono.Engine.Rendering
             int n = (int)frames;
             float t = (float)(frames - n);
             var s = Begin();
-            for (int i = 1; i <= n; i++) Step(ref s, i <= DriveFrames);
+            for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
             if (t <= 0) return new(s.X, s.Y, s.Size);
             var a = s;
-            Step(ref s, n + 1 <= DriveFrames);
+            Step(ref s, Drive(n + 1));
             return Between(a, s, t);
         }
 
@@ -1262,12 +1267,12 @@ namespace OniMoono.Engine.Rendering
             var s = Begin();
             for (int i = 1; i <= MaxFrames; i++)
             {
-                bool drive = i <= DriveFrames;
+                float drive = Drive(i);
                 var was = s;
                 Step(ref s, drive);
                 // A flight or pan held at the world's edge goes on in the game's state but not on screen.
                 bool still = Math.Abs(s.X - was.X) < epsilon && Math.Abs(s.Y - was.Y) < epsilon && Math.Abs(s.Size - was.Size) < epsilon;
-                if (still && !(drive && keys)) return (i - 1) * (double)FrameTime;
+                if (still && !(drive > 0 && keys)) return (i - 1) * (double)FrameTime;
             }
             return MaxFrames * (double)FrameTime;
         }

@@ -812,6 +812,37 @@ static void input(void)
         }
     }
 
+    /* A released pan rebased in its last driven step (a wheel turn in the key up's tail): the
+     * part of the step left keeps its share of the drive, so the pan comes to rest where it
+     * would have. Dropping it stopped the pan short by that share of a step's drive. */
+    {
+        CameraTrajectory t = { 0 };
+        t.start = 10;
+        t.duration = INFINITY;
+        t.from = t.to = (CameraPose) { 0, 0, 8 };
+        t.frameTime = t.smoothDt = 1 / 15.f;
+        t.zoomRate = 5;
+        t.driveX = 1;
+        t.panSpeed = .02f;
+        t.easing = 9;
+        t.driveFrames = 5;
+        t.aspect = 1;
+        t.duration = camera_law_settle(&t, 1e-6f);
+        double split = 10 + 4.8 / 15;
+        CameraTrajectory q = camera_law_rebase(&t, split);
+        NEAR(q.driveFrames, .2f, 1e-4);
+        NEAR(camera_at(&q, split).x, camera_at(&t, split).x, 1e-5);
+        q.duration = camera_law_settle(&q, 1e-6f);
+        float rest = camera_at(&t, 20).x, rebased = camera_at(&q, 20).x;
+        CHECK(rest > 1);
+        NEAR(rebased, rest, 1e-3);
+        /* A whole count drives whole steps, as before. */
+        NEAR(camera_law_drive(&t, 5), 1, 0);
+        NEAR(camera_law_drive(&t, 6), 0, 0);
+        NEAR(camera_law_drive(&q, 1), .2, 1e-4);
+        NEAR(camera_law_drive(&q, 2), 0, 0);
+    }
+
     /* A high-resolution wheel can turn back more often than forward yet still zoom in. */
     input_setup(&in);
     camera_steer_pointer(&in.steer, .5, .5);

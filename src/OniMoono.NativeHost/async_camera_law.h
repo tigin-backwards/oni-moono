@@ -49,8 +49,16 @@ static inline CameraPose camera_law_constrain(const CameraTrajectory *t, CameraP
     return v;
 }
 
-/* One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the keys are held. */
-static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s, int drive)
+/* The share of step `i` (from 1) the keys are held for: 1 through driveFrames, the fraction left
+ * of a step camera_law_rebase split, then 0. Whole: a released step's drive was cut there. */
+static inline float camera_law_drive(const CameraTrajectory *t, int i)
+{
+    return t->driveFrames >= i ? 1.f : t->driveFrames > i - 1 ? t->driveFrames - (float)(i - 1) : 0.f;
+}
+
+/* One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the share of the step
+ * the keys are held for (camera_law_drive). */
+static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s, float drive)
 {
     float dt = t->frameTime;
     s->smooth = s->smooth * 2.f / 3.f + dt / 3.f;
@@ -72,9 +80,9 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
         dy = t->anchorY * (s->size - size);
     }
     float x = s->x + dx, y = s->y + dy;
-    if (drive && (t->driveX != 0 || t->driveY != 0)) {
-        s->panX += t->driveX * key;
-        s->panY += t->driveY * key;
+    if (drive > 0 && (t->driveX != 0 || t->driveY != 0)) {
+        s->panX += t->driveX * key * drive;
+        s->panY += t->driveY * key * drive;
         s->flight = 0;
     }
     float e = camera_law_clamp01(s->smooth * t->easing);
@@ -92,7 +100,7 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
     /* Wall-clock pan (driveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame over ten
      * 60 Hz steps also moves the camera by the last frame's pan speed over the frame time, less
      * the ten steps ONI added at the new size. */
-    if (drive && isinf(t->driveFrames) && dt > 10 * 0.016666666f) {
+    if (drive > 0 && isinf(t->driveFrames) && dt > 10 * 0.016666666f) {
         float rest = t->panSpeed * (before * dt / 0.016666666f - size * 10.f);
         s->x += t->driveX * rest;
         s->y += t->driveY * rest;
@@ -142,11 +150,11 @@ static inline CameraPose camera_law_at(const CameraTrajectory *t, double now)
     int n = (int)frames;
     float r = (float)(frames - n);
     CameraLawState s = camera_law_begin(t);
-    for (int i = 1; i <= n; i++) camera_law_step(t, &s, i <= t->driveFrames);
+    for (int i = 1; i <= n; i++) camera_law_step(t, &s, camera_law_drive(t, i));
     CameraPose a = { s.x, s.y, s.size };
     if (r <= 0) return a;
     CameraLawState was = s;
-    camera_law_step(t, &s, n + 1 <= t->driveFrames);
+    camera_law_step(t, &s, camera_law_drive(t, n + 1));
     return camera_law_between(t, &was, &s, r);
 }
 
@@ -158,12 +166,12 @@ static inline double camera_law_settle(const CameraTrajectory *t, float epsilon)
     if (isinf(t->driveFrames) && (t->driveX != 0 || t->driveY != 0)) return INFINITY;
     CameraLawState s = camera_law_begin(t);
     for (int i = 1; i <= CAMERA_LAW_MAX_FRAMES; i++) {
-        int drive = i <= t->driveFrames;
+        float drive = camera_law_drive(t, i);
         CameraLawState was = s;
         camera_law_step(t, &s, drive);
         /* A flight or pan held at the world's edge goes on in the game's state but not on screen. */
         int still = fabsf(s.x - was.x) < epsilon && fabsf(s.y - was.y) < epsilon && fabsf(s.size - was.size) < epsilon;
-        if (still && !(drive && (t->driveX != 0 || t->driveY != 0))) return (i - 1) * (double)t->frameTime;
+        if (still && !(drive > 0 && (t->driveX != 0 || t->driveY != 0))) return (i - 1) * (double)t->frameTime;
     }
     return CAMERA_LAW_MAX_FRAMES * (double)t->frameTime;
 }
