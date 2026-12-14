@@ -113,6 +113,40 @@ namespace OniMoono.Tests
             Assert.True(last.At(11.5).Y >= last.At(10.6).Y);
         }
 
+        [Theory]
+        [InlineData(15, 10.55)]
+        [InlineData(15, 10.5)]
+        [InlineData(30, 10.51)]
+        [InlineData(60, 10.555)]
+        public void AReleaseKeepsTheStepUnderWayAndNeverStepsBack(int fps, double up)
+        {
+            // The display has shown part of the step under way, interpolated toward its driven
+            // pose: the release ends the drive at that step's end, so the view goes on as shown
+            // until then and eases out from there, never back.
+            var s = Steer();
+            var f = Frame(height: 900);
+            f.Path = f.Path with { FrameTime = 1f / fps, SmoothDt = 1f / fps };
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            var held = s.Steer(f, out _, out _).Path;
+            Assert.True(s.Key(W, 0, up, out _));
+            var released = s.Steer(f, out _, out _).Path;
+            double end = held.Start + Math.Ceiling((up - held.Start) / held.FrameTime) * held.FrameTime;
+            for (double t = up; t <= end; t += .002)
+                Assert.Equal(held.At(t).Y, released.At(t).Y, 4);
+            float last = released.At(up).Y;
+            for (double t = up; t < up + 1; t += 1.0 / 240)
+            {
+                float y = released.At(t).Y;
+                Assert.True(y >= last - 1e-4f, $"stepped back at {t}: {last} -> {y}");
+                last = y;
+            }
+            Assert.True(released.At(up + 1).Y < held.At(up + 1).Y);
+            // The game, from the keys' times, agrees.
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, up) : (double.NaN, double.NaN);
+            for (double t = up; t < up + 1; t += .037)
+                Assert.Equal(released.At(t).Y, AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys).At(t).Y, 3);
+        }
+
         [Fact]
         public void APanButtonDuringAKeyPanHoldsTheViewFromItsTime()
         {
@@ -634,7 +668,8 @@ namespace OniMoono.Tests
             s.Key(A, 0, 10.3, out _);
             var steered = s.Steer(Frame(), out _, out _);
             var p = steered.Path;
-            Assert.Equal(0, p.DriveX);
+            // The drive ends with the step under way at the up (CameraTrajectory.Releasing).
+            Assert.Equal(Math.Ceiling((10.3 - p.Start) / p.FrameTime), p.DriveFrames, 3);
             Assert.Equal(0, steered.KeysWithoutFocus);
             Assert.True(double.IsFinite(p.Duration));
             float stopped = p.At(p.Start + p.Duration).X;

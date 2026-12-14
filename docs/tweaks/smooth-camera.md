@@ -219,7 +219,13 @@ the launcher shows the view, in the sandbox:
 - A frame with a pan key down or just let go lands where the launcher showed the view at the
   frame's moment: the last frame's trajectory with the key changes since, from their times, as
   the launcher steers it. A key's release is the launcher's, not ONI's a frame later, so the
-  view stops where it was let go and does not come back. Such a frame hands the display the
+  view stops where it was let go and does not come back. The release ends the pan at the end of
+  the step under way, not at the key's moment: the display draws each step on its way to the
+  pose the held key gives it, and had already shown part of it (often the next refresh's picture
+  too), so a release eased from the key's moment stepped back or stalled and picked up again. At
+  a 15 fps cap on a late-game colony that moved the gap between the picture drawn and the
+  released pan at the up from a median 11 px to 0, the tails' pick-ups from 11-16 to 3-5 a run
+  and the game frames eased in from 72 to 46. Such a frame hands the display the
   trajectory the launcher was showing (from its last step before the frame's moment), not one of
   its own: the game steps ONI's easing at its own frame time and the display at the last
   frame's, so a trajectory of the frame's own eased the pan by another step and glided 5 to 25
@@ -346,7 +352,8 @@ cutting to it; under 2 pixels it cuts. A new world or window size still cuts.
 A key or wheel event steered from its own time can change the view under a picture the display
 thread already drew for the next refresh: a pan key let go after that picture showed the view
 past where the key's release leaves it, and the next picture stepped back about 10 pixels at a
-15 fps cap. The display eases that difference out from the drawn picture over the game's frame
+15 fps cap (since the release keeps the step under way, only when the picture is for past that
+step's end). The display eases that difference out from the drawn picture over the game's frame
 time in the same way, so the view never steps back.
 
 Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to

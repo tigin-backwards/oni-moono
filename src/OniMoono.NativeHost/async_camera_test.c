@@ -790,6 +790,28 @@ static void input(void)
     CHECK(later >= stopped && later - input_y(&in, 0, 11.4) < .01f);
     CHECK(input_y(&in, 0, 10.4) > 100.5f);
 
+    /* A key let go mid-step: the step under way keeps its drive (CameraTrajectory.Releasing), so
+     * the view goes on as it was shown to the step's end and eases from there. */
+    {
+        CameraInput held;
+        input_setup(&held);
+        input_setup(&in);
+        camera_input_key(&held, 87, 119, 1, 10.2);
+        camera_input_key(&in, 87, 119, 1, 10.2);
+        CHECK(camera_input_key(&in, 87, 119, 0, 10.405));
+        /* Steps at 60 fps from 10.2: the one under way at 10.405 ends at 10.2 + 13 / 60. */
+        for (int k = 0; k <= 10; k++) {
+            double t = 10.405 + k * (10.2 + 13 / 60. - 10.405) / 10;
+            NEAR(input_y(&in, 0, t), input_y(&held, 0, t), 1e-4);
+        }
+        float last = input_y(&in, 0, 10.405);
+        for (int k = 1; k < 240; k++) {
+            float y = input_y(&in, 0, 10.405 + k / 240.);
+            CHECK(y >= last - 1e-4f);
+            last = y;
+        }
+    }
+
     /* A high-resolution wheel can turn back more often than forward yet still zoom in. */
     input_setup(&in);
     camera_steer_pointer(&in.steer, .5, .5);

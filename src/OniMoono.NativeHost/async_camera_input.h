@@ -279,6 +279,18 @@ static inline CameraTrajectory camera_law_rebase(const CameraTrajectory *p, doub
     return q;
 }
 
+/* CameraTrajectory.Releasing: the keys let go while they drive end the drive at the end of the
+ * step under way, which the display has partly shown; 0 when there is no drive to end. */
+static inline int camera_law_releasing(const CameraTrajectory *p, double time, float *through)
+{
+    if (!(p->frameTime > 0) || !(p->driveFrames > 0) || (p->driveX == 0 && p->driveY == 0) || !(time > p->start)) return 0;
+    double frames = (time - p->start) / p->frameTime;
+    if (!(frames < CAMERA_LAW_MAX_FRAMES)) return 0;
+    double n = floor(frames) + 1;
+    *through = (float)(n < p->driveFrames ? n : p->driveFrames);
+    return 1;
+}
+
 static inline void camera_steer_settle(CameraTrajectory *q, int height)
 {
     q->duration = camera_law_settle(q, camera_law_epsilon(q->from.size, height));
@@ -348,9 +360,14 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
             continue;
         }
         if (!gripped && keys && e->pans) {
-            p = camera_law_rebase(&p, e->time);
-            p.driveX = (float)e->driveX; p.driveY = (float)e->driveY;
-            p.driveFrames = e->driveX == 0 && e->driveY == 0 ? 0 : INFINITY;
+            float through;
+            if (e->driveX == 0 && e->driveY == 0 && camera_law_releasing(&p, e->time, &through)) {
+                p.driveFrames = through;
+            } else {
+                p = camera_law_rebase(&p, e->time);
+                p.driveX = (float)e->driveX; p.driveY = (float)e->driveY;
+                p.driveFrames = e->driveX == 0 && e->driveY == 0 ? 0 : INFINITY;
+            }
             camera_steer_settle(&p, f->height);
             changed = 1;
         }

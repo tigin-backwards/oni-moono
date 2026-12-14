@@ -1128,8 +1128,26 @@ namespace OniMoono.Engine.Rendering
 
         // Key and wheel input are replayed both in the launcher and by the game. Keep
         // their changes identical and avoid a closure per step of a held pan.
-        internal CameraTrajectory WithKeys(double time, int height, float x, float y) =>
-            (Rebased(time) with { DriveX = x, DriveY = y, DriveFrames = x == 0 && y == 0 ? 0 : float.PositiveInfinity }).Settled(height);
+        internal CameraTrajectory WithKeys(double time, int height, float x, float y)
+        {
+            if (x == 0 && y == 0 && Releasing(time) is { } through)
+                return (this with { DriveFrames = through }).Settled(height);
+            return (Rebased(time) with { DriveX = x, DriveY = y, DriveFrames = x == 0 && y == 0 ? 0 : float.PositiveInfinity }).Settled(height);
+        }
+
+        // camera_law_releasing: the keys let go while they drive end the drive at the end of the
+        // step under way, not at the release's moment. The display interpolates that step toward
+        // its driven pose and has shown part of it, often the picture of the next refresh too:
+        // eased from the release's moment, the view stepped back (4 to 6 px at a 15 fps cap) or
+        // eased from nothing while the motion it showed went on. The drive then lasts through
+        // that step's end (null: no drive to end, or no step to keep).
+        internal float? Releasing(double time)
+        {
+            if (!(FrameTime > 0) || !(DriveFrames > 0) || DriveX == 0 && DriveY == 0 || !(time > Start)) return null;
+            double frames = (time - Start) / FrameTime;
+            if (!(frames < MaxFrames)) return null;
+            return (float)Math.Min(Math.Floor(frames) + 1, DriveFrames);
+        }
 
         internal CameraTrajectory WithZoom(double time, int height, float x, float y, float size, float rate) =>
             (Rebased(time) with { To = To with { Size = size }, Flight = 0, ZoomRate = rate, AnchorX = x, AnchorY = y }).Settled(height);
@@ -1325,8 +1343,11 @@ namespace OniMoono.Engine.Rendering
                         law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
                     // Keep the trajectory the player was following, unless the frame changed
                     // its direction, target, wheel anchor, speed or world limits.
+                    // A pan let go goes on with its drive to its step's end (CameraTrajectory.Releasing),
+                    // which the game, with the keys up, has no more.
                     if ((steered || scene.WallClockPan) && !newWorld && AsyncCamera.ShownPathAt(stamp, camera) is { } shown &&
-                        shown.DriveX == driveX && shown.DriveY == driveY && shown.To.Size == target.z &&
+                        (shown.DriveX == driveX && shown.DriveY == driveY || steered && driveX == 0 && driveY == 0 && !float.IsPositiveInfinity(shown.DriveFrames)) &&
+                        shown.To.Size == target.z &&
                         shown.ZoomRate == target.w && shown.PanSpeed == pan.w && shown.Easing == pan.z &&
                         shown.Limits == limits && shown.Aspect == scene.Aspect && scene.WheelZoom &&
                         float.IsPositiveInfinity(shown.DriveFrames) == float.IsPositiveInfinity(driveFrames) &&
