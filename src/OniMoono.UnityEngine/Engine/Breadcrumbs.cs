@@ -18,7 +18,7 @@ namespace OniMoono.Engine
     internal static unsafe class Breadcrumbs
     {
         // crash_crumbs' layout: eight ints, then the name offsets, then the names.
-        const int MainAt = 0, MainSeqAt = 1, PhaseAt = 2, DeviceAt = 3, DeviceSeqAt = 4, NamesAt = 5, DeviceThreadAt = 6;
+        const int MainAt = 0, MainSeqAt = 1, PhaseAt = 2, DeviceAt = 3, DeviceSeqAt = 4, NamesAt = 5, DeviceThreadAt = 6, LoadAt = 7;
         public const int HeaderBytes = 32;
         public const int MessageBits = 6;
         public const int NamesMost = 8192;
@@ -113,8 +113,46 @@ namespace OniMoono.Engine
                 record[PhaseAt] = own[PhaseAt];
                 record[DeviceAt] = own[DeviceAt];
                 record[DeviceThreadAt] = own[DeviceThreadAt];
+                record[LoadAt] = own[LoadAt];
             }
         }
+
+        static int loadFrame;
+        static bool loadHooked;
+
+        /// A colony load starts (main thread; SaveLoader.Load, NativeCrashes): until the first
+        /// frame after this one, the watcher's hang dump waits while the load moves (crash_common.h,
+        /// crash_load_waits; ARCHITECTURE §7, "Hangs"). At its end the log gets the load's longest
+        /// gap without window messages (MainThreadPump.LoadEnded).
+        public static void LoadBegin()
+        {
+            loadFrame = UnityEngine.Time.frameCount;
+            if (record[LoadAt] == 0) record[LoadAt] = 1;
+            Platform.MainThreadPump.LoadStarted();
+            if (loadHooked) return;
+            loadHooked = true;
+            PlayerLoop.FrameStart += LoadEnded;
+        }
+
+        static void LoadEnded()
+        {
+            if (record[LoadAt] == 0 || UnityEngine.Time.frameCount <= loadFrame) return;
+            record[LoadAt] = 0;
+            if (Platform.MainThreadPump.LoadEnded() is { } gaps) EngineLog.Engine(gaps);
+        }
+
+        /// The colony load moved on (main thread; the game's deserializer, OniMoono.GameTweaks'
+        /// LoadPump): a store when a load is under way, nothing otherwise.
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void LoadProgressed()
+        {
+            int* r = record;
+            int v = r[LoadAt];
+            if (v != 0) r[LoadAt] = v + 1 == 0 ? 1 : v + 1;
+        }
+
+        /// The colony load's progress count: 0 outside a load (tests).
+        internal static int Load => record[LoadAt];
 
         /// The main thread enters callback CRUMB; returns the one it was in, for Leave.
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

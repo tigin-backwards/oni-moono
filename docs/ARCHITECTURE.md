@@ -5185,6 +5185,25 @@ with the game.
     stream names the main thread, the frame and the breadcrumb (below). One per episode (an
     episode ends after two ticks not hung), at most 3 a session, the two newest kept apart from
     the crash dumps.
+  - **During a colony load** (from `SaveLoader.Load`'s start to the next frame,
+    `Breadcrumbs.LoadBegin`) the dump waits while the load moves. A late-game colony's own
+    deserialization kept the window from its messages for 6 s while it worked, and the dump
+    paused it 1.9 s more. The game keeps a load progress count in the breadcrumbs' record,
+    moved every 256 objects the serializer reads (`pump-during-loads`). The dump is written
+    once nothing has moved for 15 s (that count, the main thread's callback and their count,
+    its phase, the frame), or once the window has not answered for 60 s whatever moves (a load
+    that loops). An uncounted step (a full collection, the sim's own load) takes seconds, far
+    under 15 s. The lines say "during a colony load", and an episode that ends while the load
+    moved says why it has no dump:
+
+    ```
+    [engine] hang: the window did not answer Windows for 5 s (from 02:01:28, after frame 3) during a colony load; the main thread was in SaveLoader.Start for at least 4,672 ms (save load: objects); no dump (the load went on)
+    ```
+
+    A game ended in such an episode says "no dump yet (the load was still going)". The dump's
+    comment says how long the load had stood still. `--test-native-crash hang-load` checks both.
+    At the load's end the log gives its longest gap without window messages (`colony load: the
+    longest gap without window messages was 5017 ms (115 pumps)`).
   - **A triage dump** is what the runtime's `createdump --triage` writes: a small dump with
     dbghelp's privacy filters (`MiniDumpFilterTriage`, `MiniDumpFilterMemory`,
     `MiniDumpFilterModulePaths`, `MiniDumpWithoutOptionalData`), and the runtime's data
@@ -5262,7 +5281,7 @@ with the game.
   - **False positives.** Any unpumped stretch over 5 s counts: native work in game code (FMOD
     loading its banks) and long managed steps with no engine call (Window messages during long
     frames, §3). Windows offers "Close the program" for those too, and their dump shows what
-    ran.
+    ran. During a colony load the dump waits for a stall (above).
   - **Cost.** One `IsHungAppWindow` call a second in the watcher; in the game one store and
     one load a frame, and the suspension only while it is already hung.
   - **The breadcrumbs** (`Engine/Breadcrumbs.cs`, `crash_crumbs` in crash_common.h). A hang
@@ -5562,7 +5581,8 @@ file, its descriptor inherited, `ONI_MOONO_CRASH_PAGE`) and two pipes.
   main run loop, added by `moono_crash_install`: one store a pass), and once a second the watcher
   compares that with the clock. After 5 s without a pass it writes one dump (as above: createdump's
   `--normal`, else the game's own, which pauses it about 0.1 s),
-  `hang-YYYYMMDD-hhmmss.dmp`, with Windows' rules: one an episode, 3 a session, an episode over
+  `hang-YYYYMMDD-hhmmss.dmp`, with Windows' rules: one an episode, 3 a session, the wait during
+  a colony load, an episode over
   after two ticks with passes, the game logging the line once it goes on, the record naming the
   episode when the game ends during it or up to 10 s after it, and the session's hang dumps in
   the crash zip:

@@ -1522,6 +1522,8 @@ static void *serve_dumps(void *pipes_p)
 static struct
 {
     int active, quiet, dumps;
+    int decided;                     /* the episode's dump is written or refused (HANG_HUNG) */
+    int in_load;                     /* a colony load was under way at one of its hung ticks */
     uint64_t first, last, ended;     /* ms: the episode's first and last hung ticks, its end */
     struct tm started;               /* local time, HANG_RULE_MS before the first hung tick */
     int32_t frame;
@@ -1606,7 +1608,7 @@ static void put_hang_where(crash_out *o)
     crash_put_dec(o, shared->main_tid);
     if (hang.frame >= 0) { crash_put(o, ", after frame "); crash_put_dec(o, (uint64_t)hang.frame); }
     else crash_put(o, ", before the first frame");
-    crash_put(o, ")");
+    crash_put(o, hang.in_load ? ") during a colony load" : ")");
 }
 
 static void put_hang_dump(crash_out *o, int with_path)
@@ -1631,6 +1633,8 @@ static void put_hang_dump(crash_out *o, int with_path)
     }
 }
 
+/* Once a second: a new episode's dump (during a colony load, once the load stops moving:
+ * crash_load_waits, as on Windows), or its end (the line for the game to log). */
 static void hang_tick(void)
 {
     uint64_t now = monotonic_ms();
@@ -1639,17 +1643,25 @@ static void hang_tick(void)
         hang.quiet = 0;
         hang.last = now;
         crumb_text(hang.crumb, sizeof hang.crumb, 0);
-        if (hang.active) return;
-        hang.active = 1;
-        hang.first = now;
-        hang.frame = shared->hang.frame;
-        hang.dump_at = 0;
-        hang.path[0] = 0;
-        hang.size = 0;
-        hang.paused = 0;
-        hang.no_dump = NULL;
-        time_t t = time(NULL) - HANG_RULE_MS / 1000;
-        localtime_r(&t, &hang.started);
+        if (!hang.active)
+        {
+            hang.active = 1;
+            hang.decided = 0;
+            hang.in_load = 0;
+            hang.first = now;
+            hang.frame = shared->hang.frame;
+            hang.dump_at = 0;
+            hang.path[0] = 0;
+            hang.size = 0;
+            hang.paused = 0;
+            hang.no_dump = NULL;
+            time_t t = time(NULL) - HANG_RULE_MS / 1000;
+            localtime_r(&t, &hang.started);
+        }
+        if (hang.decided) return;
+        if (shared->crumbs.load) hang.in_load = 1;
+        if (crash_load_waits(&shared->crumbs, &crumb_seen, now - (hang.first - HANG_RULE_MS), now)) return;
+        hang.decided = 1;
         if (!shared->dumps || shared->user_dumps) hang.no_dump = "--crash-dumps off";
         else if (hang.dumps >= HANG_DUMPS_MOST) hang.no_dump = "3 already this session";
         else
@@ -1690,6 +1702,7 @@ static void hang_tick(void)
     {
         hang.active = 0;
         hang.ended = now;
+        if (!hang.decided) hang.no_dump = "the load went on";
         crash_out o = { shared->hang.line, 0, sizeof shared->hang.line };
         crash_put(&o, "hang: the game did not take macOS's events for ");
         crash_put_dec(&o, (hang.last + 500 - hang.first + HANG_RULE_MS) / 1000);
@@ -1697,7 +1710,7 @@ static void hang_tick(void)
         put_two(&o, (unsigned)hang.started.tm_hour); crash_put(&o, ":"); put_two(&o, (unsigned)hang.started.tm_min); crash_put(&o, ":"); put_two(&o, (unsigned)hang.started.tm_sec);
         if (hang.frame >= 0) { crash_put(&o, ", after frame "); crash_put_dec(&o, (uint64_t)hang.frame); }
         else crash_put(&o, ", before the first frame");
-        crash_put(&o, ")");
+        crash_put(&o, hang.in_load ? ") during a colony load" : ")");
         if (hang.crumb[0]) { crash_put(&o, "; "); crash_put(&o, hang.crumb); }
         put_hang_dump(&o, 1);
         __sync_synchronize();
@@ -1744,7 +1757,8 @@ static int hang_record(crash_out *o, uint64_t end)
         crash_put(o, " s before the end");
     }
     put_hang_where(o);
-    put_hang_dump(o, 0);
+    if (hang.active && !hang.decided) crash_put(o, "; no dump yet (the load was still going)");
+    else put_hang_dump(o, 0);
     crash_put(o, "\n");
     if (hang.crumb[0])
     {

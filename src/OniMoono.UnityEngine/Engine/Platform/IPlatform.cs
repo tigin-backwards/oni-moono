@@ -115,11 +115,37 @@ namespace OniMoono.Engine.Platform
             return $"start-up: from the window's opening to the end of the first frame, the longest gap without window messages was {startupLongest * 1000 / System.Diagnostics.Stopwatch.Frequency} ms ({startupPumps} pumps)";
         }
 
+        // During a colony load (LoadStarted, LoadEnded): the longest gap, and the pumps.
+        static bool loading;
+        static long loadLongest, loadPumps;
+
+        /// A colony load starts (Breadcrumbs.LoadBegin): its gaps are measured from here.
+        public static void LoadStarted()
+        {
+            loading = true;
+            loadLongest = loadPumps = 0;
+        }
+
+        /// The colony load ended: its longest gap, for the log (null when none was measured).
+        public static string LoadEnded()
+        {
+            if (!loading) return null;
+            loading = false;
+            long gap = System.Diagnostics.Stopwatch.GetTimestamp() - last;
+            if (gap > loadLongest) loadLongest = gap;
+            return $"colony load: the longest gap without window messages was {loadLongest * 1000 / System.Diagnostics.Stopwatch.Frequency} ms ({loadPumps} pumps)";
+        }
+
         static void Note(long now)
         {
             long gap = now - last;
             if (gap > LongestTicks) LongestTicks = gap;
             last = now;
+            if (loading)
+            {
+                loadPumps++;
+                if (gap > loadLongest) loadLongest = gap;
+            }
             if (!startingUp) return;
             startupPumps++;
             if (gap > startupLongest) startupLongest = gap;

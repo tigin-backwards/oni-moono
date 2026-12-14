@@ -35,7 +35,9 @@ namespace OniMoono.TestHooks
         /// SIGKILL as Force Quit ends a game that does not answer; `fastfail`, `gs`,
         /// `terminate`, `hang` (a window that stops answering, then an end with 0xCFFFFFFF, as
         /// Windows' "Close the program"), `hang-recover` (a window that stops answering for
-        /// 9 s and goes on) and `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) are Windows'; `hang-update` a
+        /// 9 s and goes on), `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) and `hang-load` (during a
+        /// colony load: a window that stops answering for 9 s while the load moves, then one whose load
+        /// stands still until the watcher's dump and an end with 0xCFFFFFFF) are Windows'; `hang-update` a
         /// script whose Update spins (HangingScript), Windows' and macOS's.
         public static void Test(string what)
         {
@@ -75,6 +77,13 @@ namespace OniMoono.TestHooks
                 case "hang-recover":
                     Fault(what);
                     if (!NativeCrashes.HangEnded()) EngineLog.Engine("test native crash: the watcher ended no hang episode");
+                    return;
+                case "hang-load":
+                    // During a colony load: a hang while the load moves (no dump), then one
+                    // whose load stands still (the dump, then the end).
+                    Fault("hang-load-moving");
+                    if (!NativeCrashes.HangEnded()) EngineLog.Engine("test native crash: the watcher ended no hang episode");
+                    Fault(what);
                     return;
                 case "sim":
                     SimFault();

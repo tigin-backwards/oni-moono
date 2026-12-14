@@ -1449,6 +1449,20 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         run hang-recover && { expect "windows hang-recover: logged" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
             refuse "windows hang-recover: no crash record" "$log" '\[engine\] native crash:'
             hang_dump_checks hang-recover; }
+        # During a colony load (the breadcrumbs' load count, as SaveLoader.Load sets it): a hang
+        # whose load moves writes no dump, and the game logs it as the load's; one whose load
+        # stands still gets its dump 15 s after the load's last move, then the end.
+        run hang-load && { expect "windows hang-load: the moving load's hang logged" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\) during a colony load(; [^;]*)?; no dump \(the load went on\)'
+            expect "windows hang-load: record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\) during a colony load; a dump was written [0-9]+ s in \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
+            expect "windows hang-load: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
+            in=$(sed -nE 's/.*during a colony load; a dump was written ([0-9]+) s in.*/\1/p' "$log" | head -1)
+            [ -n "$in" ] && [ "$in" -ge 13 ] && pass "windows hang-load: the dump waited for the stalled load ($in s in)" || fail "windows hang-load: dump written ${in:-never} s in"
+            if [ -n "$hdump" ]; then
+                comment=$(dump_comment "$hdump")
+                [[ "$comment" =~ ^hang:\ the\ window\ has\ not\ answered\ Windows\ for\ [0-9]+\ s,\ during\ a\ colony\ load\ that\ made\ no\ progress\ for\ 1[4-9]\ s\;\ main\ thread\ [0-9]+ ]] \
+                    && pass "windows hang-load: hang dump comment" || fail "windows hang-load: hang dump comment: $comment"
+            else fail "windows hang-load: no hang dump"; fi
+            [ "$(ls "$dir"/hang-*.dmp 2> /dev/null | wc -l)" = 1 ] && pass "windows hang-load: one dump, the stalled load's" || fail "windows hang-load: $(ls "$dir"/hang-*.dmp 2> /dev/null | wc -l) hang dumps"; }
         # --crash-dumps off: the record, no dump.
         extra='--crash-dumps off' name=hang-off run hang && { expect "windows hang (dumps off): record" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); no dump \(--crash-dumps off\)'
             refuse "windows hang (dumps off): no dump line" "$log" 'native crash dump:'

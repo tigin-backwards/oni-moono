@@ -159,7 +159,8 @@ namespace OniMoono.Host
         /// reference to the game's assemblies; anything missing is left out. Also the save the
         /// crash zip takes: the file SaveLoader.Load reads (before it reads it, so a crash while
         /// loading has it) and the file SaveLoader.Save writes (after), as the game's own
-        /// KCrashReporter.MOST_RECENT_SAVEFILE.
+        /// KCrashReporter.MOST_RECENT_SAVEFILE. And SaveLoader.Load's start is a colony load's for
+        /// the watcher's hangs (Breadcrumbs.LoadBegin), until the next frame.
         public static void DescribeGame()
         {
             if (describe == null) return;
@@ -170,8 +171,14 @@ namespace OniMoono.Host
             var saveLoader = AccessTools.TypeByName("SaveLoader");
             var load = saveLoader != null ? AccessTools.Method(saveLoader, "Load", [typeof(string)]) : null;
             var save = saveLoader != null ? AccessTools.Method(saveLoader, "Save", [typeof(string), typeof(bool), typeof(bool)]) : null;
-            if (load != null) harmony.Patch(load, prefix: new HarmonyMethod(typeof(NativeCrashes), nameof(SaveUsed)));
+            if (load != null) harmony.Patch(load, prefix: new HarmonyMethod(typeof(NativeCrashes), nameof(Loading)));
             if (save != null) harmony.Patch(save, postfix: new HarmonyMethod(typeof(NativeCrashes), nameof(SaveUsed)));
+        }
+
+        static void Loading(string filename)
+        {
+            if (Threads.IsMainThread) Breadcrumbs.LoadBegin();
+            SaveUsed(filename);
         }
 
         static void SaveUsed(string filename)

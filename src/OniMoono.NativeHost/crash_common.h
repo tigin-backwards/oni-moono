@@ -104,22 +104,24 @@ typedef struct
     volatile int32_t device_seq;     /* operations the device thread has started, wrapping */
     volatile int32_t names;          /* names written: ids 1..names; moved after each is whole */
     volatile uint32_t device_thread; /* the device thread's id (as the dumps name threads); 0 none */
-    int32_t reserved;
+    volatile int32_t load;           /* 0: no colony load; else the load's progress count, wrapping past 0 */
     uint32_t name_at[CRASH_CRUMB_NAMES_MOST];   /* name id's offset in pool (UTF-8, NUL-ended) */
     char pool[CRASH_CRUMB_POOL];
 } crash_crumbs;
 
 /* The watcher's view of the main thread's breadcrumb over time: the callback, its sequence and
- * the frame as last seen, and since when (ms, the watcher's clock) they have stayed the same. */
+ * the frame as last seen, and since when (ms, the watcher's clock) they have stayed the same;
+ * `moved_ms` also moves with the colony load's progress. */
 typedef struct
 {
     int seen;
-    int32_t main, main_seq, phase, frame;
-    uint64_t since_ms;
+    int32_t main, main_seq, phase, frame, load;
+    uint64_t since_ms, moved_ms;
 } crash_crumb_sample;
 
 /* A look at the breadcrumbs at `now_ms`, the game's frame `frame`: `since_ms` moves when the
- * callback, its sequence, the phase or the frame changed. */
+ * callback, its sequence, the phase or the frame changed; `moved_ms` then too, and when the
+ * colony load's progress changed. */
 void crash_crumb_take(crash_crumb_sample *s, const crash_crumbs *c, int32_t frame, uint64_t now_ms);
 
 /* Name `id`, or "#ID" when the record has none for it. */
@@ -136,6 +138,17 @@ void crash_put_crumb_name(crash_out *o, const crash_crumbs *c, int32_t id);
  * CRASH_CRUMB_CRASHED, "... (P)" for CRASH_CRUMB_UNTIMED; nothing when it has never been
  * anywhere (returns 0). */
 int crash_put_main_crumb(crash_out *o, const crash_crumbs *c, const crash_crumb_sample *s, uint64_t now_ms);
+
+/* A hang during a colony load (ARCHITECTURE §7, "Hangs"): the game's own deserialization of a
+ * large save can keep the main thread from the window's messages for seconds while it makes
+ * progress. While `c->load` is set the hang's dump waits as long as the load moves: until the
+ * main thread's progress (its callback and their count, its phase, the frame, the load's
+ * progress count) has stood still for CRASH_LOAD_STALL_MS, or the window has not answered for
+ * CRASH_LOAD_HANG_MOST_MS whatever moves (a load that loops). `hung_ms`: since the window last
+ * answered. 1 while the dump waits; 0 outside a load. */
+#define CRASH_LOAD_STALL_MS 15000
+#define CRASH_LOAD_HANG_MOST_MS 60000
+int crash_load_waits(const crash_crumbs *c, const crash_crumb_sample *s, uint64_t hung_ms, uint64_t now_ms);
 
 /* "the device thread's last operation started: NAME (thread T, operation N)", or nothing when
  * none was recorded (returns 0). */

@@ -271,7 +271,7 @@ size_t crash_scrub(const crash_hide *h, const char *text, size_t n, char *out, s
 
 void crash_crumb_take(crash_crumb_sample *s, const crash_crumbs *c, int32_t frame, uint64_t now_ms)
 {
-    int32_t main = c->main, seq = c->main_seq, phase = c->phase;
+    int32_t main = c->main, seq = c->main_seq, phase = c->phase, load = c->load;
     if (!s->seen || s->main != main || s->main_seq != seq || s->phase != phase || s->frame != frame)
     {
         s->seen = 1;
@@ -280,7 +280,20 @@ void crash_crumb_take(crash_crumb_sample *s, const crash_crumbs *c, int32_t fram
         s->phase = phase;
         s->frame = frame;
         s->since_ms = now_ms;
+        s->load = load;
+        s->moved_ms = now_ms;
     }
+    else if (s->load != load)
+    {
+        s->load = load;
+        s->moved_ms = now_ms;
+    }
+}
+
+int crash_load_waits(const crash_crumbs *c, const crash_crumb_sample *s, uint64_t hung_ms, uint64_t now_ms)
+{
+    if (!c->load || !s->seen || hung_ms >= CRASH_LOAD_HANG_MOST_MS) return 0;
+    return now_ms < s->moved_ms || now_ms - s->moved_ms < CRASH_LOAD_STALL_MS;
 }
 
 void crash_put_crumb_name(crash_out *o, const crash_crumbs *c, int32_t id)

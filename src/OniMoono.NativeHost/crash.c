@@ -1383,13 +1383,20 @@ static void pump(DWORD ms, int until_episode)
 }
 
 /* `hang`: as Windows ends a hung game once the player chooses "Close the program", once the
- * watcher has seen the hang and written its dump (30 s at most). */
+ * watcher has seen the hang and written its dump (40 s at most). */
 static DWORD WINAPI hang_ender(void *unused)
 {
     (void)unused;
-    for (int i = 0; i < 300 && shared->hang.state != HANG_HUNG; i++) Sleep(100);
+    for (int i = 0; i < 400 && shared->hang.state != HANG_HUNG; i++) Sleep(100);
     TerminateProcess(GetCurrentProcess(), 0xCFFFFFFF);
     return 0;
+}
+
+/* The colony load's progress moves, as Breadcrumbs.LoadProgressed moves it. */
+static void load_tick(void)
+{
+    LONG v = shared->crumbs.load + 1;
+    shared->crumbs.load = v ? v : 1;
 }
 
 /* Faults on purpose, in native code: `access-violation` and `recursion` (a stack overflow) on the
@@ -1404,7 +1411,10 @@ static DWORD WINAPI hang_ender(void *unused)
  * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-recover` one
  * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most),
  * `hang-later` that, then answering for 12 s (past HANG_LATE_MS) before an end with 0xCFFFFFFF
- * (#136's: a session's hang dumps, and an end no episode explains).
+ * (#136's: a session's hang dumps, and an end no episode explains); during a colony load (the
+ * breadcrumbs' `load`, as Breadcrumbs.LoadBegin sets it), `hang-load-moving` one that stops for
+ * 9 s while the load's progress moves and goes on (no dump: the load went on), `hang-load` one
+ * whose load stops moving too, ended with 0xCFFFFFFF once the watcher's dump is written.
  * Returns 0 for an unknown name (or a hang case without the watcher). No error dialog either way. */
 __declspec(dllexport) int moono_crash_test(const wchar_t *what)
 {
@@ -1456,6 +1466,25 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
             pump(12000, 0);
             TerminateProcess(GetCurrentProcess(), 0xCFFFFFFF);
         }
+        shared->window = 0;
+        DestroyWindow(window);
+    }
+    else if (wcscmp(what, L"hang-load-moving") == 0 || wcscmp(what, L"hang-load") == 0)
+    {
+        if (!shared) return 0;
+        HWND window = test_window();
+        if (!window) return 0;
+        load_tick();
+        pump(1000, 0);
+        if (what[9] == 0)
+        {
+            load_tick();
+            HANDLE ender = CreateThread(NULL, 0, hang_ender, NULL, 0, NULL);
+            if (ender) CloseHandle(ender);
+            Sleep(INFINITE);
+        }
+        for (int i = 0; i < 90; i++) { Sleep(100); load_tick(); }
+        pump(25000, 1);
         shared->window = 0;
         DestroyWindow(window);
     }
@@ -2356,10 +2385,15 @@ static void game_monitor(RECT *monitor)
 #define HANG_RULE_MS 5000
 #define HANG_DUMPS_MOST CRASH_HANG_DUMPS_MOST
 #define HANG_LATE_MS 10000   /* an end this soon after an episode counts as during it */
+/* During a colony load the dump waits while the load moves (crash_load_waits): the game's own
+ * deserialization of a large save keeps the window from its messages for seconds (a late-game
+ * colony's 17,000 days of reports, 6 s), and a dump then only pauses the load further. */
 
 static struct
 {
     int active, quiet, dumps;
+    int decided;                     /* the episode's dump is written or refused (HANG_HUNG) */
+    int in_load;                     /* a colony load was under way at one of its hung ticks */
     ULONGLONG first, last, ended;    /* ticks: the episode's first and last hung ticks, its end */
     SYSTEMTIME started;              /* local time, HANG_RULE_MS before the first hung tick */
     LONG frame;                      /* the last frame the game started then */
@@ -2424,7 +2458,7 @@ static void put_hang_where(out_t *o)
     put_dec(o, shared->main_thread);
     if (hang.frame >= 0) { put(o, ", after frame "); put_dec(o, (ULONG64)hang.frame); }
     else put(o, ", before the first frame");
-    put(o, ")");
+    put(o, hang.in_load ? ") during a colony load" : ")");
 }
 
 /* "; a dump was written N s in: PATH (K KB; the game paused M ms for it)", or why there is none. */
@@ -2480,7 +2514,35 @@ static void put_hang_dump(out_t *o, int with_path)
     }
 }
 
-/* Once a second: a new episode's dump, or its end (the line for the game to log). */
+/* A new episode, its first hung tick at `now`. */
+static void hang_begin(ULONGLONG now)
+{
+    hang.active = 1;
+    hang.decided = 0;
+    hang.in_load = 0;
+    hang.first = now;
+    hang.frame = shared->hang.frame;
+    hang.dump_at = 0;
+    hang.path[0] = 0;
+    hang.size = 0;
+    hang.paused = 0;
+    hang.read_failures = 0;
+    hang.stack_error = 0;
+    hang.cut = 0;
+    hang.no_dump = NULL;
+    SYSTEMTIME local;
+    FILETIME at;
+    GetLocalTime(&local);
+    SystemTimeToFileTime(&local, &at);
+    ULARGE_INTEGER t = { { at.dwLowDateTime, at.dwHighDateTime } };
+    t.QuadPart -= (ULONG64)HANG_RULE_MS * 10000;
+    at.dwLowDateTime = t.LowPart;
+    at.dwHighDateTime = t.HighPart;
+    if (!FileTimeToSystemTime(&at, &hang.started)) hang.started = local;
+}
+
+/* Once a second: a new episode's dump (during a colony load, once the load stops moving), or
+ * its end (the line for the game to log). */
 static void hang_tick(void)
 {
     ULONGLONG now = GetTickCount64();
@@ -2489,27 +2551,13 @@ static void hang_tick(void)
         hang.quiet = 0;
         hang.last = now;
         crumb_text(hang.crumb, sizeof hang.crumb, 0);
-        if (hang.active) return;
-        hang.active = 1;
-        hang.first = now;
-        hang.frame = shared->hang.frame;
-        hang.dump_at = 0;
-        hang.path[0] = 0;
-        hang.size = 0;
-        hang.paused = 0;
-        hang.read_failures = 0;
-        hang.stack_error = 0;
-        hang.cut = 0;
-        hang.no_dump = NULL;
-        SYSTEMTIME local;
-        FILETIME at;
-        GetLocalTime(&local);
-        SystemTimeToFileTime(&local, &at);
-        ULARGE_INTEGER t = { { at.dwLowDateTime, at.dwHighDateTime } };
-        t.QuadPart -= (ULONG64)HANG_RULE_MS * 10000;
-        at.dwLowDateTime = t.LowPart;
-        at.dwHighDateTime = t.HighPart;
-        if (!FileTimeToSystemTime(&at, &hang.started)) hang.started = local;
+        if (!hang.active) hang_begin(now);
+        if (hang.decided) return;
+        int loading = shared->crumbs.load != 0;
+        if (loading) hang.in_load = 1;
+        if (crash_load_waits(&shared->crumbs, &crumb_seen, now - (hang.first - HANG_RULE_MS), now)) return;
+        hang.decided = 1;
+        ULONGLONG still = now >= crumb_seen.moved_ms ? now - crumb_seen.moved_ms : 0;
         if (!shared->installed || !shared->dumps) hang.no_dump = "--crash-dumps off";
         else if (hang.dumps >= HANG_DUMPS_MOST) hang.no_dump = "3 already this session";
         else if (dumped) hang.no_dump = "the crash's dump came first";
@@ -2520,9 +2568,15 @@ static void hang_tick(void)
             hang.dumps++;
             wchar_t comment[800], crumb[512];
             if (!MultiByteToWideChar(CP_UTF8, 0, hang.crumb, -1, crumb, _countof(crumb))) crumb[0] = 0;
-            swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld%ls%ls",
-                       (unsigned)(HANG_RULE_MS / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame", hang.frame,
-                       crumb[0] ? L"; " : L"", crumb);
+            if (loading)
+                swprintf_s(comment, _countof(comment),
+                           L"hang: the window has not answered Windows for %u s, during a colony load that made no progress for %u s; main thread %lu; %ls %ld%ls%ls",
+                           (unsigned)((now - (hang.first - HANG_RULE_MS)) / 1000), (unsigned)(still / 1000), shared->main_thread,
+                           hang.frame >= 0 ? L"after frame" : L"frame", hang.frame, crumb[0] ? L"; " : L"", crumb);
+            else
+                swprintf_s(comment, _countof(comment), L"hang: the window has not answered Windows for %u s; main thread %lu; %ls %ld%ls%ls",
+                           (unsigned)((now - (hang.first - HANG_RULE_MS)) / 1000), shared->main_thread, hang.frame >= 0 ? L"after frame" : L"frame",
+                           hang.frame, crumb[0] ? L"; " : L"", crumb);
             EnterCriticalSection(&dump_lock);
             int kind = DUMP_TRIAGE;
 #ifndef MOONO_NO_TEST_HOOKS
@@ -2561,6 +2615,7 @@ static void hang_tick(void)
     {
         hang.active = 0;
         hang.ended = now;
+        if (!hang.decided) hang.no_dump = "the load went on";
         out_t o = { shared->hang.line, 0, sizeof shared->hang.line };
         put(&o, "hang: the window did not answer Windows for ");
         put_dec(&o, (hang.last + 500 - hang.first + HANG_RULE_MS) / 1000);
@@ -2568,7 +2623,7 @@ static void hang_tick(void)
         put_two(&o, hang.started.wHour); put(&o, ":"); put_two(&o, hang.started.wMinute); put(&o, ":"); put_two(&o, hang.started.wSecond);
         if (hang.frame >= 0) { put(&o, ", after frame "); put_dec(&o, (ULONG64)hang.frame); }
         else put(&o, ", before the first frame");
-        put(&o, ")");
+        put(&o, hang.in_load ? ") during a colony load" : ")");
         if (hang.crumb[0]) { put(&o, "; "); put(&o, hang.crumb); }
         put_hang_dump(&o, 1);
         InterlockedExchange(&shared->hang.state, HANG_RECOVERED);
@@ -2598,7 +2653,8 @@ static int hang_record(out_t *o, ULONGLONG end)
         put(o, " s before the end");
     }
     put_hang_where(o);
-    put_hang_dump(o, 0);
+    if (hang.active && !hang.decided) put(o, "; no dump yet (the load was still going)");
+    else put_hang_dump(o, 0);
     put(o, "\r\n");
     if (hang.crumb[0])
     {
