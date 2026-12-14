@@ -1158,8 +1158,10 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
 - **D36 Log size.** Unity's `Player.log` has no cap, and a mod throwing on every frame filled one
   player's log to 2 GB (issue #15). Kept on purpose: the engine's log (`CappedLogFile`) keeps its
   first 20 MB as written and, past them, only the last 20 MB or so, behind a banner of dashes
-  saying how many bytes were cut there; the file stays under about 60 MB. `ONI_LOG_FULL=1`
-  turns the cap off.
+  saying how many bytes were cut there; the file stays under about 60 MB. A single line keeps
+  its first 64 KB and a marker saying how many characters were left out, as a mod's 308 MB save
+  string, logged whole by the game, hung the main thread (crash-repo #2). `ONI_LOG_FULL=1`
+  turns both caps off.
 - **D37 Exception strings with inner exceptions.** Mono's `Exception.ToString` continues the
   outer message on its line: `Outer: message ---> Inner: message`, then the inner frames.
   .NET's starts ` ---> Inner: message` on a line of its own. A mod that logs

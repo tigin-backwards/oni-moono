@@ -69,5 +69,124 @@ namespace OniMoono.Tests
             Assert.Equal(small, CappedLogFile.BannerText(123_456_789_012, 1024).Length);
             Assert.Contains(new string('-', 100), CappedLogFile.BannerText(5, 1024));
         }
+
+        static string NL => Environment.NewLine;
+
+        static string WriteAndRead(Action<CappedLogFile> write)
+        {
+            string path = TempLog();
+            try
+            {
+                using (var log = new CappedLogFile(path)) write(log);
+                return File.ReadAllText(path);
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public void AHugeLineKeepsItsFirst64KBAndSaysHowMuchWasLeftOut()
+        {
+            string huge = new string('x', 10_000_000);
+            string text = WriteAndRead(log =>
+            {
+                log.WriteLine("before");
+                log.WriteLine("Writing large string " + huge + " of 10000041 bytes");
+                log.WriteLine("after");
+            });
+            string kept = ("Writing large string " + huge)[..CappedLogFile.DefaultLineBytes];
+            int left = "Writing large string ".Length + huge.Length + " of 10000041 bytes".Length - kept.Length;
+            Assert.Equal("before" + NL + kept + CappedLogFile.MarkerText(left) + NL + "after" + NL, text);
+            Assert.Contains("(9,934,503 characters left out)", text);
+        }
+
+        [Fact]
+        public void TheCapCountsALineWrittenInPieces()
+        {
+            string piece = new string('a', 30_000);
+            string text = WriteAndRead(log =>
+            {
+                log.Write(piece);
+                log.Write(piece);
+                log.Write('b');
+                log.Write(piece + NL + "next");
+                log.Write('!');
+                log.WriteLine("");
+            });
+            string kept = (piece + piece + "b" + piece)[..CappedLogFile.DefaultLineBytes];
+            Assert.Equal(kept + CappedLogFile.MarkerText(90_001 - kept.Length) + NL + "next!" + NL, text);
+        }
+
+        [Fact]
+        public void ALinesStartingInsideAWriteHaveTheirOwnCap()
+        {
+            string line = new string('c', 70_000);
+            string text = WriteAndRead(log => log.Write("short" + NL + line + NL + "also short" + NL));
+            Assert.Equal("short" + NL + line[..65_536] + CappedLogFile.MarkerText(70_000 - 65_536) + NL + "also short" + NL, text);
+        }
+
+        [Theory]
+        [InlineData("é")] // two bytes
+        [InlineData("€")] // three bytes
+        [InlineData("😀")] // four bytes, a surrogate pair
+        public void TheCutDoesNotSplitACharacter(string wide)
+        {
+            // Pads so the wide character straddles the 64 KB boundary.
+            int bytes = System.Text.Encoding.UTF8.GetByteCount(wide);
+            string pad = new string('p', CappedLogFile.DefaultLineBytes - bytes + 1);
+            string text = WriteAndRead(log => log.WriteLine(pad + wide + wide + "tail"));
+            Assert.Equal(pad + CappedLogFile.MarkerText(2 * wide.Length + 4) + NL, text);
+            Assert.DoesNotContain('\uFFFD', text);
+            // Exactly at the boundary, it fits.
+            string exact = new string('p', CappedLogFile.DefaultLineBytes - bytes);
+            text = WriteAndRead(log => log.WriteLine(exact + wide + "tail"));
+            Assert.Equal(exact + wide + CappedLogFile.MarkerText(4) + NL, text);
+        }
+
+        [Fact]
+        public void ALineOfExactly64KBIsNotCut()
+        {
+            string line = new string('z', CappedLogFile.DefaultLineBytes);
+            string text = WriteAndRead(log => { log.WriteLine(line); log.WriteLine("next"); });
+            Assert.Equal(line + NL + "next" + NL, text);
+        }
+
+        [Fact]
+        public void ACutLineTheLogClosesOnStillGetsItsMarker()
+        {
+            string text = WriteAndRead(log => log.Write(new string('q', 70_000)));
+            Assert.Equal(new string('q', 65_536) + CappedLogFile.MarkerText(70_000 - 65_536), text);
+        }
+
+        [Fact]
+        public void AHugeLineInTheHeadNoLongerHoldsItOpen()
+        {
+            string path = TempLog();
+            try
+            {
+                const int head = 4096, tail = 2048;
+                using (var log = new CappedLogFile(path, head, tail))
+                {
+                    log.WriteLine(new string('j', 10_000_000));
+                    for (int i = 0; i < 20000; i++) log.WriteLine($"spam {i:D6}");
+                }
+                Assert.InRange(new FileInfo(path).Length, head, 65_536 + 100 + 600 + 2 * tail);
+                Assert.Contains("LOG TRUNCATED HERE", File.ReadAllText(path));
+            }
+            finally { File.Delete(path); }
+        }
+
+        [Fact]
+        public void OniLogFullKeepsHugeLinesWhole()
+        {
+            string before = Environment.GetEnvironmentVariable("ONI_LOG_FULL");
+            Environment.SetEnvironmentVariable("ONI_LOG_FULL", "1");
+            try
+            {
+                string huge = new string('w', 1_000_000);
+                string text = WriteAndRead(log => { log.Write(huge[..500_000]); log.WriteLine(huge[500_000..]); });
+                Assert.Equal(huge + NL, text);
+            }
+            finally { Environment.SetEnvironmentVariable("ONI_LOG_FULL", before); }
+        }
     }
 }
