@@ -113,6 +113,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 Checks.Connections.Clear();
                 Checks.Staged.Clear();
                 Checks.P2PChannels.Clear();
+                Checks.UserChannels.Clear();
                 Checks.ConnectionGroup.Clear();
                 Checks.InputStarted = false;
             }

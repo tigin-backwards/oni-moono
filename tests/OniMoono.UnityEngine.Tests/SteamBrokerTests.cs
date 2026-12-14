@@ -537,6 +537,117 @@ namespace OniMoono.Tests
             Assert.Contains("relay", b.Call("SteamAPI_ISteamNetworking_AllowP2PPacketRelay", [0, 0]).Reason);
         }
 
+        static byte[] Identity(ulong user)
+        {
+            var identity = new byte[136];
+            BitConverter.TryWriteBytes(identity, 16);
+            BitConverter.TryWriteBytes(identity.AsSpan(8), user);
+            return identity;
+        }
+
+        static void Enter(Broker b, ulong lobby)
+        {
+            var enter = new byte[24];
+            BitConverter.TryWriteBytes(enter, lobby);
+            BitConverter.TryWriteBytes(enter.AsSpan(16), 1u);
+            Assert.True(b.Checks.Seen(504, enter));
+        }
+
+        /// ISteamNetworkingMessages (Oxygen Not Alone, OniOnline): sessions and messages only with
+        /// members of a lobby the game is in, messages capped, the data carried as a counted copy.
+        [Fact]
+        public void NetworkingMessagesGoOnlyToLobbyMembers()
+        {
+            using var b = new Broker();
+            const string M = "SteamAPI_ISteamNetworkingMessages_";
+            var data = new byte[100];
+            string Send(ulong to, uint size = 100)
+            {
+                fixed (byte* id = Identity(to))
+                fixed (byte* d = data)
+                    return b.Call(M + "SendMessageToUser", [0, (ulong)id, (ulong)d, size, 8, 27140]).Reason;
+            }
+            string Accept(ulong who)
+            {
+                fixed (byte* id = Identity(who)) return b.Call(M + "AcceptSessionWithUser", [0, (ulong)id]).Reason;
+            }
+            Assert.Contains("not a member", Send(5));
+            Assert.Contains("not a member", Accept(5));
+            b.Live.Lobbies[1000] = [1, 5];
+            Enter(b, 1000);
+            uint sent = 0;
+            b.Valve = call =>
+            {
+                if (call.Def.Name.EndsWith("SendMessageToUser"))
+                {
+                    // The broker's own copy, of exactly the counted size.
+                    Assert.Equal(100, call.Size(2));
+                    Assert.NotEqual((ulong)0, call.A[2]);
+                    sent = call.UInt(3);
+                }
+                return new SteamReturn { Value = 1 };
+            };
+            Assert.Null(Send(5));
+            Assert.Equal(100u, sent);
+            Assert.Null(Accept(5));
+            Assert.Contains("not a member", Send(6));
+            Assert.Contains("not a member", Send(1)); // the player's own ID
+            fixed (byte* id = Identity(6)) Assert.Contains("not a member", b.Call(M + "GetSessionConnectionInfo", [0, (ulong)id, 0, 0]).Reason);
+            var big = new byte[SteamChecks.MostMessage + 1];
+            fixed (byte* id = Identity(5))
+            fixed (byte* d = big)
+                Assert.Contains("at most", b.Call(M + "SendMessageToUser", [0, (ulong)id, (ulong)d, (ulong)big.Length, 8, 0]).Reason);
+            // Closing a session or channel passes with anyone; the stand-in reads the messages.
+            fixed (byte* id = Identity(6)) Assert.Null(b.Call(M + "CloseChannelWithUser", [0, (ulong)id, 27140]).Reason);
+            Assert.Equal(ExportClass.Local, b.Core.Table.Classes[Index(M + "ReceiveMessagesOnChannel")]);
+            Assert.Contains(M + "ReceiveMessagesOnChannel", SteamExports.LocalNames);
+            // A null identity or one that isn't a Steam ID is no peer.
+            Assert.Contains("not a member", b.Call(M + "AcceptSessionWithUser", [0, 0]).Reason);
+            var ip = Identity(5);
+            BitConverter.TryWriteBytes(ip, 1); // k_ESteamNetworkingIdentityType_IPAddress
+            fixed (byte* id = ip) Assert.Contains("not a member", b.Call(M + "AcceptSessionWithUser", [0, (ulong)id]).Reason);
+        }
+
+        /// The message's bytes are counted again by the broker: more than the count, or more than
+        /// the stand-in carries, never reaches Valve's library.
+        [Fact]
+        public void ANetworkingMessageIsBoundedByItsCount()
+        {
+            int i = Index("SteamAPI_ISteamNetworkingMessages_SendMessageToUser");
+            var w = new SteamWire.Writer();
+            w.U16((ushort)i);
+            w.U64(0); w.U8(1); w.Blob(Identity(5)); w.U8(1); w.Blob(new byte[4]); w.U64(4000); w.U64(8); w.U64(0);
+            using var b = new Broker();
+            b.Live.Lobbies[1000] = [1, 5];
+            Enter(b, 1000);
+            var answer = b.Core.Handle(w.ToArray());
+            Assert.Equal(SteamWire.Failed, answer[0]);
+            Assert.Empty(b.Called);
+            var huge = new byte[100];
+            fixed (byte* id = Identity(5))
+            fixed (byte* d = huge)
+            {
+                ulong[] a = [0, (ulong)id, (ulong)d, (ulong)SteamWire.MostIn + 1, 8, 0];
+                fixed (ulong* p = a) Assert.Null(SteamWire.Request(i, p, out var why));
+            }
+        }
+
+        /// The sessions' callbacks pass: the game hears of a request (and accepts it through the
+        /// check) and of a failure.
+        [Fact]
+        public void NetworkingMessagesCallbacksPass()
+        {
+            using var b = new Broker();
+            var memory = new byte[SteamShared.TotalBytes];
+            fixed (byte* m = memory)
+            {
+                var shared = new SteamShared(m);
+                shared.Init();
+                Assert.True(b.Core.Callback(shared, 1251, Identity(5)));
+                Assert.True(b.Core.Callback(shared, 1252, new byte[700]));
+            }
+        }
+
         [Fact]
         public void LobbiesStayFriendsOnlyAndTheirOwnersRuleThem()
         {

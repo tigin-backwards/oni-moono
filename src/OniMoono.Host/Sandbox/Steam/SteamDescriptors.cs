@@ -98,6 +98,7 @@ namespace OniMoono.Host.Sandbox.Steam
             "SteamAPI_ISteamInput_GetAnalogActionData", "SteamAPI_ISteamInput_GetInputTypeForHandle", "SteamAPI_ISteamNetworkingSockets_RunCallbacks",
             "SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection", "SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnPollGroup",
             "SteamAPI_SteamNetworkingMessage_t_Release", "SteamAPI_ISteamNetworking_IsP2PPacketAvailable", "SteamAPI_ISteamNetworking_ReadP2PPacket",
+            "SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel",
         ];
 
         /// Whether the stand-in answers export `i` itself (its GetISteam* lookups included).

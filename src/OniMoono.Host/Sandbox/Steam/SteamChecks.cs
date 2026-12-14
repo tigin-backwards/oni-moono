@@ -80,6 +80,9 @@ namespace OniMoono.Host.Sandbox.Steam
         public readonly Dictionary<uint, uint> ConnectionGroup = new();
         /// The channels the game reads Steam's peer-to-peer packets on.
         public readonly HashSet<int> P2PChannels = new();
+        /// The channels the game reads ISteamNetworkingMessages' messages on (any int; at most
+        /// MostUserChannels of them).
+        public readonly HashSet<int> UserChannels = new();
         /// The Workshop items the game subscribed to (allowed), for the question before a looser
         /// level (SandboxSubscriptions).
         public readonly List<ulong> Subscribed = new();
@@ -94,7 +97,7 @@ namespace OniMoono.Host.Sandbox.Steam
 
         public const int OniApp = 457140;
         public const int MostLobbyMembers = 250, MostQueryItems = 1000, MostChannel = 255, MostUnreliable = 1200, MostReliable = 1 << 20,
-            MostMessage = 512 * 1024, MostLobbyKey = 255, MostLobbyValue = 8192, MostPresenceKey = 64, MostPresenceValue = 256;
+            MostMessage = 512 * 1024, MostLobbyKey = 255, MostLobbyValue = 8192, MostPresenceKey = 64, MostPresenceValue = 256, MostUserChannels = 64;
 
         /// The check before export `call.Def.Name`, or null when it has none (a `forward` export).
         public string? Check(SteamWire.Call call) => before.TryGetValue(call.Def.Name, out var check) ? check(this, call) : null;
@@ -363,6 +366,13 @@ namespace OniMoono.Host.Sandbox.Steam
             Add(Sockets + "GetConnectionRealTimeStatus", (c, x) => !c.Connections.Contains(x.UInt(1)) ? "not one of the game's connections" : x.Int(3) is < 0 or > 64 ? "more than 64 lanes" : null);
             Add(Sockets + "SendMessageToConnection", (c, x) => !c.Connections.Contains(x.UInt(1)) ? "not one of the game's connections"
                 : x.UInt(3) > MostMessage ? $"a message of {x.UInt(3)} bytes (at most {MostMessage})" : null);
+
+            // ----- Networking messages (sessions with a user, no connection handle) -----
+            const string Messages = "SteamAPI_ISteamNetworkingMessages_";
+            Add(Messages + "SendMessageToUser", (c, x) => !c.Peer(IdentitySteamId(x.Pointer(1))) ? "the peer is not a member of a lobby the game is in"
+                : x.UInt(3) > MostMessage ? $"a message of {x.UInt(3)} bytes (at most {MostMessage})" : null);
+            foreach (var name in new[] { "AcceptSessionWithUser", "GetSessionConnectionInfo" })
+                Add(Messages + name, (c, x) => c.Peer(IdentitySteamId(x.Pointer(1))) ? null : "the peer is not a member of a lobby the game is in");
 
             // ----- Utilities -----
             Add("SteamAPI_ISteamUtils_GetImageRGBA", (c, x) =>

@@ -212,6 +212,7 @@ MANUAL = {
     "SteamAPI_ISteamNetworking_SendP2PPacket.pubData": ("InArray", "cubData", 1),
     "SteamAPI_ISteamNetworking_ReadP2PPacket.pubDest": ("OutArray", "cubDest", 1),
     "SteamAPI_ISteamNetworkingSockets_SendMessageToConnection.pData": ("InArray", "cbData", 1),
+    "SteamAPI_ISteamNetworkingMessages_SendMessageToUser.pubData": ("InArray", "cubData", 1),
     "SteamAPI_ISteamNetworkingSockets_ConnectP2P.pOptions": ("InArray", "nOptions", "SteamNetworkingConfigValue_t"),
     "SteamAPI_ISteamNetworkingSockets_CreateListenSocketP2P.pOptions": ("InArray", "nOptions", "SteamNetworkingConfigValue_t"),
     "SteamAPI_ISteamNetworkingSockets_CreateListenSocketIP.pOptions": ("InArray", "nOptions", "SteamNetworkingConfigValue_t"),

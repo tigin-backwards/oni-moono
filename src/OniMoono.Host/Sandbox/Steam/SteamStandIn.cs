@@ -279,9 +279,9 @@ namespace OniMoono.Host.Sandbox.Steam
 
         static readonly Queue<Pending> callbacks = new();
         static readonly Dictionary<ulong, Pending> results = new();
-        static readonly List<(uint Key, bool Group, byte[] Head, byte[] Data)> messages = new();
+        static readonly List<(uint Key, int By, byte[] Head, byte[] Data)> messages = new();
         static readonly Dictionary<int, Queue<(ulong Remote, byte[] Data)>> packets = new();
-        static readonly HashSet<int> channels = new();
+        static readonly HashSet<int> channels = new(), userChannels = new();
         static nint current;
         static readonly object ringSync = new();
 
@@ -301,7 +301,7 @@ namespace OniMoono.Host.Sandbox.Steam
                             callbacks.Enqueue(new Pending(BitConverter.ToInt32(bytes, 8), bytes[16..], BitConverter.ToUInt64(bytes, 0), BitConverter.ToInt32(bytes, 12) != 0, true));
                             break;
                         case SteamShared.KindNetMessage when bytes.Length >= NetHead:
-                            messages.Add((BitConverter.ToUInt32(bytes, 0), BitConverter.ToUInt32(bytes, 4) != 0, bytes[..NetHead], bytes[NetHead..]));
+                            messages.Add((BitConverter.ToUInt32(bytes, 0), BitConverter.ToInt32(bytes, 4), bytes[..NetHead], bytes[NetHead..]));
                             break;
                         case SteamShared.KindP2P when bytes.Length >= 12:
                         {
@@ -315,10 +315,14 @@ namespace OniMoono.Host.Sandbox.Steam
             }
         }
 
-        /// A received message's head in the ring: key (u32), by poll group (u32), connection
+        /// A received message's head in the ring: key (u32), what the key is (u32: By*), connection
         /// (u32), channel (i32), flags (i32), lane (u16, pad), message number, user data of the
         /// connection, time received (i64 each), the peer (SteamNetworkingIdentity, 136 bytes).
         public const int NetHead = 24 + 24 + 136;
+
+        /// What a received message's key is: its connection, its poll group, or the channel of
+        /// ISteamNetworkingMessages it came on.
+        public const int ByConnection = 0, ByGroup = 1, ByUserChannel = 2;
 
         // ----- The answers -----
 
@@ -361,6 +365,7 @@ namespace OniMoono.Host.Sandbox.Steam
             Set("SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection", &OnConnection);
             Set("SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnPollGroup", &OnPollGroup);
             Set("SteamAPI_SteamNetworkingMessage_t_Release", &ReleaseMessage);
+            Set("SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel", &OnUserChannel);
             Set("SteamAPI_ISteamNetworking_IsP2PPacketAvailable", &P2PAvailable);
             Set("SteamAPI_ISteamNetworking_ReadP2PPacket", &P2PRead);
         }
@@ -518,10 +523,20 @@ namespace OniMoono.Host.Sandbox.Steam
 
         static readonly HashSet<nint> ours = new();
 
-        static void OnConnection(int e, ulong* a, SteamReturn* r) => Receive(*(uint*)(a + 1), false, (nint*)a[2], *(int*)(a + 3), r);
-        static void OnPollGroup(int e, ulong* a, SteamReturn* r) => Receive(*(uint*)(a + 1), true, (nint*)a[2], *(int*)(a + 3), r);
+        static void OnConnection(int e, ulong* a, SteamReturn* r) => Receive(*(uint*)(a + 1), ByConnection, (nint*)a[2], *(int*)(a + 3), r);
+        static void OnPollGroup(int e, ulong* a, SteamReturn* r) => Receive(*(uint*)(a + 1), ByGroup, (nint*)a[2], *(int*)(a + 3), r);
 
-        static void Receive(uint key, bool group, nint* outMessages, int most, SteamReturn* r)
+        /// ISteamNetworkingMessages: the broker reads the channels the game asks about.
+        static void OnUserChannel(int e, ulong* a, SteamReturn* r)
+        {
+            int channel = *(int*)(a + 1);
+            bool fresh;
+            lock (ringSync) fresh = userChannels.Count < SteamChecks.MostUserChannels && userChannels.Add(channel);
+            if (fresh) Control(2, channel);
+            Receive((uint)channel, ByUserChannel, (nint*)a[2], *(int*)(a + 3), r);
+        }
+
+        static void Receive(uint key, int by, nint* outMessages, int most, SteamReturn* r)
         {
             r->Value = 0;
             if (outMessages == null || most <= 0) return;
@@ -533,7 +548,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 {
                     var m = messages[i];
                     uint conn = BitConverter.ToUInt32(m.Head, 8);
-                    bool match = group ? m.Group && m.Key == key : conn == key;
+                    bool match = by == ByConnection ? m.By != ByUserChannel && conn == key : m.By == by && m.Key == key;
                     if (!match) { i++; continue; }
                     messages.RemoveAt(i);
                     outMessages[n++] = Message(m.Head, m.Data);
