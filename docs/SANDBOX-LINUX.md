@@ -106,9 +106,10 @@ Stated plainly, so it can be weighed:
 - **The system's files are readable**: `/usr`, `/etc`, `/opt`, `/sys` and `/proc` (other
   processes' command lines, the system's hardware), as for any program. Nothing of the user's
   home folder but the few files above.
-- **The environment.** The game inherits the launcher's environment variables (but the session
-  bus's, ssh-agent's and the keyring's addresses, which it can't use anyway). A secret kept in an
-  environment variable is the game's to read.
+- **The environment, in part.** The game gets an allowlist of the launcher's environment
+  variables (see [The launcher](#the-launcher)): a secret kept in one whose name is on it (`ONI_*`,
+  `STEAM_*`, `XDG_*`, ...) is the game's to read. The rest, the session bus's, ssh-agent's and the
+  keyring's addresses among them, stays out.
 - **Allowed hosts**, as on Windows; at Relaxed the whole internet, and datagrams (UDP) the game
   sends with `sendmsg` to an address are not checked: only connects and `sendto` with no
   address are.
