@@ -68,10 +68,11 @@ Stated plainly, so it can be weighed:
 
 - **Public Steamworks calls, by design.** The game is connected to the user's Steam through the
   broker (see [Steam](#steam)), and the calls the table forwards reach it: a mod can read the
-  friends list and persona names, set rich presence, make friends-only lobbies, join any lobby (other
-  players' public ones too), send data to lobby members, and subscribe to Workshop items
-  (rate-limited and logged). So a mod can send what the game can read to anyone in a lobby it
-  joined. Each is
+  friends list and persona names, set rich presence, make friends-only lobbies, join a lobby a
+  friend is in or invited the player to (any lobby with `"steamPublicLobbies": true`), send data
+  to lobby members, and subscribe to Workshop items (rate-limited and logged). So a mod can send
+  what the game can read to anyone in a lobby it joined: by default, the player's friends and
+  whoever is in their lobbies. Each is
   checked as [Steam](#steam) lists. `GetLaunchCommandLine` is forwarded: a mod can read the
   command line Steam started the game with (a friend's join string among it). ISteamHTTP, the
   HTML surface, Cloud files, uploads' creation and every Steam call the table doesn't list are
@@ -474,8 +475,11 @@ works from the next start once it is added.
   drive, the user's folder, Documents, Desktop, Downloads, AppData): a warning, never a refusal.
 - `steamUnknown`: `refuse` (the default) or `forward`: what the Steam broker does with the Steam
   calls its table doesn't list (see [Steam](#steam)).
-- `steamPublicLobbies`: `false` (the default) makes a public Steam lobby a mod creates
-  friends-only; `true` allows public ones. Joining other players' lobbies isn't affected.
+- `steamPublicLobbies`: public multiplayer lobbies: lobby browsers, and joining players who
+  aren't friends. `false` (the default) makes a public Steam lobby a mod creates
+  friends-only, and the game joins only lobbies a friend is in or the player was invited to (see
+  the Lobbies check in [Steam](#steam)). `true` allows public lobbies and joining any lobby, as
+  ONI Together's lobby browser and OniOnline's room list need.
 
 Always allowed: Moono's own update check
 (`https://api.github.com/repos/tigin-backwards/oni-moono/releases`), a GET or HEAD of that URL
@@ -973,10 +977,10 @@ export is one of four, from a reviewed table, `src/OniMoono.Host/Sandbox/Steam/s
 
 | Class | What happens | How many |
 |---|---|---|
-| `forward` | the broker calls Valve's export: read-only lookups, lobby reads, rich presence cleared… | 58 |
-| `check` | the broker checks the call first (below), then calls it | 57 |
-| `local` | answered in the game: the pipe and user handles, interface lookups, callbacks, Steam Input's per-frame state, received network messages, Steam's state at start | 57 |
-| `refuse` | never called: zero (false, null, no handle), and a `steam` block naming the export and the mod | 179 listed, and every export not listed: 758 in all |
+| `forward` | the broker calls Valve's export: read-only lookups, lobby reads, rich presence cleared… | 59 |
+| `check` | the broker checks the call first (below), then calls it | 61 |
+| `local` | answered in the game: the pipe and user handles, interface lookups, callbacks, Steam Input's per-frame state, received network messages, Steam's state at start | 58 |
+| `refuse` | never called: zero (false, null, no handle), and a `steam` block naming the export and the mod | 179 listed, and every export not listed: 752 in all |
 
 The table, one line an export:
 
@@ -986,7 +990,7 @@ The table, one line an export:
 "SteamAPI_ISteamUserStats_ResetAllStats": ["refuse", "Klei's debug reset only; a mod could wipe the player's achievements"],
 ```
 
-and `callbacks`, the callback IDs the broker passes to the game (32: the ones the game and mods
+and `callbacks`, the callback IDs the broker passes to the game (35: the ones the game and mods
 register, and Steam's connection, overlay and Steam Input notices). Callbacks not listed (Steam's
 internal ones, HTTP's, authentication tickets', relay status) are dropped; a call's result passes
 when the call was the game's.
@@ -1052,13 +1056,21 @@ release player ignores it and logs that it did.
 - Handles the game made: Workshop queries (`CreateQueryUGCDetailsRequest`, at most 1,000 items),
   the files of the items they found (`UGCDownload`, `UGCDownloadToLocation`), the files Steam
   downloaded (`UGCRead`), its listen sockets, poll groups and connections.
-- Peers: peer-to-peer packets and connections only to members of a lobby the game is in; packet
-  sizes and channels capped; the relay can't be turned off (it hides the player's address);
+- Peers: peer-to-peer packets, connections and ISteamNetworkingMessages' sessions and messages
+  only with members of a lobby the game is in; packet and message sizes and P2P channels capped
+  (messages are read on at most 64 channels); the relay can't be turned off (it hides the player's address);
   connection options from a short list (no callbacks).
 - Lobbies: only friends-only, private or invisible ones (a public one is made friends-only unless
   the policy's `"steamPublicLobbies": true`); data and settings only on a lobby the game is in
   (owns, for its type, limit and joinability), within Steam's key and value limits; invites to
-  friends. Joining a lobby isn't limited.
+  friends. Joining (`JoinLobby`) only a lobby the game made or entered this run, one Steam
+  handed it when the player accepted an invite or joined a friend (`GameLobbyJoinRequested_t`,
+  `GameRichPresenceJoinRequested_t`'s `+connect_lobby ID`), one named by `+connect_lobby ID` on
+  the game's command line, or one a friend is in at the time (their game's lobby); any lobby with
+  the policy's `"steamPublicLobbies": true`. Lobby lists (`RequestLobbyList`) still pass, so a
+  browser shows strangers' lobbies but can't join them. A refused join still gets its answer, a
+  `LobbyEnter_t` that says not allowed, so the mod doesn't wait for one, and a `steam` block
+  naming the mod.
 - Apps: DLC, license and subscription questions only about the game and its DLCs; the content
   marked corrupt once a session; achievements only the game's.
 - Workshop subscriptions: at most 10 a minute, each logged and kept in
@@ -1336,7 +1348,8 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   tables; the table's defaults, the policy's `steamUnknown` and the version gate's refusals; the
   wire and its recounted arrays; every check: paths with folders and links of their own,
   including a folder swapped for a link before the download is moved, query handles, lobby
-  members, lobbies, apps, subscriptions' rate; the callbacks' filter; the ring and the controller
+  members, networking messages, lobbies and each way to join one, the refused join's answer,
+  apps, subscriptions' rate; the callbacks' filter; the ring and the controller
   snapshot), and `SandboxTests` (the access lists, the plan and its grant list, the revoke, the
   ledger and which grants a start keeps or revokes, the kept grant's check, the folders on drives
   without permissions, files that don't take the folder's grant and their own grants, the policy, its

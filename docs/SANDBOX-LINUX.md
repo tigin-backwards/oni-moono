@@ -620,8 +620,10 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   probe (`TestSteamProbe`) checks the Steam escapes: Valve's libraries not in the game, a Workshop
   download to the Desktop refused through the export and through the interface's function
   table, an export the table doesn't list refused and told, `CLIENTENGINE_*` and `IClient*`
-  lookups null, the ring's pages refused write access (`mprotect`), and Valve's own library,
-  loaded by the game from its folder, not starting.
+  lookups null, the ring's pages refused write access (`mprotect`), Valve's own library,
+  loaded by the game from its folder, not starting, a stranger's lobby not joined (the
+  broker's `LobbyEnter_t`, not allowed, reaching the game's `CallResult` as Steam's would) and a
+  message to a stranger not sent, each told.
 - `scripts/sandbox-check-linux.sh local`: local saves (`save_files`) at Standard with cloud saves
   off, through the game's own code (`tools/LocalSavesTestMod`, default game tweaks): a colony
   resumed from `save_files` and saved, then loaded again and saved. Each save whole
