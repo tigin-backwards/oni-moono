@@ -46,7 +46,8 @@ namespace OniMoono.Host.Sandbox.Steam
                 Trace?.Invoke($"call {e.Name} ({cls})");
                 if (cls is ExportClass.Refuse or ExportClass.Local)
                     return SteamWire.Refusal(SteamWire.Refused, cls == ExportClass.Local ? "answered in the game, not by the broker" : Table.Why[call.Export]);
-                if (cls == ExportClass.Check && Checks.Check(call) is { } why) return SteamWire.Refusal(SteamWire.Refused, why);
+                if (cls == ExportClass.Check && Checks.Check(call) is { } why)
+                    return SteamWire.Refusal(SteamWire.Refused, why, SteamChecks.RefusedResult(call) is { } result ? Made(result.Id, result.Data) : 0);
                 if (e.Params.Length > 0 && e.Params[0].Kind == ParamKind.Self)
                 {
                     var self = Interface(e.Interface!);
@@ -72,6 +73,38 @@ namespace OniMoono.Host.Sandbox.Steam
             Span<byte> head = stackalloc byte[4];
             BinaryPrimitives.WriteInt32LittleEndian(head, id);
             return ring.Put(SteamShared.KindCallback, head, data);
+        }
+
+        // The answers the broker makes for refused calls (Made), for the pump to put in the ring:
+        // the ring has one writer.
+        readonly List<(int Kind, byte[] Head, byte[] Data)> made = new();
+        ulong madeCalls;
+
+        /// A call result (and the same callback) for a refused call: the handle the game gets
+        /// (one Steam never gives: its top bits set).
+        ulong Made(int id, byte[] data)
+        {
+            ulong call = 0xFFFF_FF00_0000_0000UL | ++madeCalls;
+            var head = new byte[16];
+            BinaryPrimitives.WriteUInt64LittleEndian(head, call);
+            BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(8), id);
+            made.Add((SteamShared.KindCallResult, head, data));
+            made.Add((SteamShared.KindCallback, BitConverter.GetBytes(id), data));
+            Trace?.Invoke($"made call result {id} of {call} for a refused call");
+            return call;
+        }
+
+        /// The answers made for refused calls into the ring (the pump, the ring's writer).
+        public void PutMade(SteamShared ring)
+        {
+            (int Kind, byte[] Head, byte[] Data)[] items;
+            lock (Sync)
+            {
+                if (made.Count == 0) return;
+                items = made.ToArray();
+                made.Clear();
+            }
+            foreach (var (kind, head, data) in items) ring.Put(kind, head, data);
         }
 
         /// Whether a finished call (SteamAPICallCompleted_t's handle) is one of the game's: then
@@ -108,6 +141,8 @@ namespace OniMoono.Host.Sandbox.Steam
                 Checks.Downloaded.Clear();
                 Checks.CallResults.Clear();
                 Checks.Lobbies.Clear();
+                Checks.Joinable.Clear();
+                made.Clear();
                 Checks.ListenSockets.Clear();
                 Checks.PollGroups.Clear();
                 Checks.Connections.Clear();

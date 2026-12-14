@@ -345,7 +345,7 @@ namespace OniMoono.Host.Sandbox
             Steam.SteamBroker? steam = null;
             if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
             else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, writable, readable,
-                Path.Combine(SandboxPolicy.FolderIn(support), "steam-downloads"), lines, launcherLog, brokerFolder);
+                Path.Combine(SandboxPolicy.FolderIn(support), "steam-downloads"), lines, launcherLog, brokerFolder, o.GameArguments);
             var server = new UnixBrokerServer(socket, service, blockLog, lines, exe, line => { lock (launcherLog) launcherLog.Add(line); });
             // The launcher presents the game's pictures (SandboxPresent), unless turned off; its
             // window needs the main thread, which MainDispatcher gives it (Program).

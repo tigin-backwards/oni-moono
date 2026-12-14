@@ -99,7 +99,8 @@ namespace OniMoono.Host.Sandbox.Steam
         /// before they are moved. Lines for the game's log in `lines`, the broker's own later in
         /// `launcherLog`.
         public static SteamBroker Start(IReadOnlyDictionary<string, string> nativeOverrides, SandboxPolicy policy, SandboxLevel level, string dataDir, string? workshop,
-            string[] writable, string[] readable, string staging, List<string> lines, List<string> launcherLog, string? privateFolder = null)
+            string[] writable, string[] readable, string staging, List<string> lines, List<string> launcherLog, string? privateFolder = null,
+            IReadOnlyList<string>? gameArguments = null)
         {
             SteamLayout.Use();
             var library = nativeOverrides.TryGetValue(SteamStandIn.BoundName, out var double_) ? double_ : SteamRecord.GameLibrary(dataDir);
@@ -129,6 +130,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 WorkshopRoots = workshop != null ? GrantedPaths.Normalize([workshop]) : [],
                 OpenEntries = () => policy.OpenEntries(level),
                 PublicLobbies = policy.SteamPublicLobbies,
+                LaunchArguments = gameArguments ?? [],
                 Staging = staging,
                 Deliver = (from, to) => SteamDelivery.Deliver(from, to, realRoots),
             };
@@ -258,6 +260,25 @@ namespace OniMoono.Host.Sandbox.Steam
                 return (peer, *(uint*)(info + SteamChecks.OffsetOf("SteamNetConnectionInfo_t", "m_hListenSocket")));
             });
 
+        /// The player's friends (at most 2,000), each one's game's lobby.
+        public bool FriendInLobby(ulong lobby)
+        {
+            int n = (int)Value("SteamAPI_ISteamFriends_GetFriendCount", 0x04 /* k_EFriendFlagImmediate */);
+            int size = SteamExports.SizeOf("FriendGameInfo_t"), at = SteamChecks.OffsetOf("FriendGameInfo_t", "m_steamIDLobby");
+            for (int i = 0; i < n && i < 2000; i++)
+            {
+                ulong friend = Value("SteamAPI_ISteamFriends_GetFriendByIndex", (ulong)i, 0x04);
+                ulong theirs = Own("SteamAPI_ISteamFriends_GetFriendGamePlayed", [friend, 0], c => c.Buffer(2, size),
+                    (c, r) => c != null && (byte)r.Value != 0 ? *(ulong*)(c.Pointer(2) + at) : 0);
+                if (theirs == lobby) return true;
+            }
+            return false;
+        }
+
+        public string? LaunchCommandLine() =>
+            Own("SteamAPI_ISteamApps_GetLaunchCommandLine", [0, 1024], c => c.Buffer(1, 1024),
+                (c, r) => c != null && (int)r.Value > 0 ? Marshal.PtrToStringUTF8((nint)c.Pointer(1)) : null);
+
         public ulong ConnectionPeer(uint connection) => Connection(connection).Peer;
         public uint ConnectionListenSocket(uint connection) => Connection(connection).Socket;
 
@@ -348,6 +369,7 @@ namespace OniMoono.Host.Sandbox.Steam
                     lock (pumping)
                     {
                         Callbacks();
+                        Core.PutMade(shared);
                         Network();
                         if (frame % 3 == 0) Input();
                         if (frame % 50 == 0) shared.Overlay = (byte)Value("SteamAPI_ISteamUtils_IsOverlayEnabled") != 0;

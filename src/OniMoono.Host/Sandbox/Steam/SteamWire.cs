@@ -284,17 +284,21 @@ namespace OniMoono.Host.Sandbox.Steam
             }
         }
 
-        public static byte[] Refusal(byte status, string why)
+        /// A refusal or failure: its status and reason, and (a refusal) what the game's call
+        /// returns when not its "no" (a call handle whose result the broker made).
+        public static byte[] Refusal(byte status, string why, ulong value = 0)
         {
             var w = new Writer();
             w.U8(status);
             w.Blob(Encoding.UTF8.GetBytes(why));
+            if (value != 0) w.U64(value);
             return w.ToArray();
         }
 
         /// The game's side of an answer: the return into `ret` (a string's bytes into `text`),
         /// each written parameter copied to the game's pointer (at most what it asked for);
-        /// a refusal's or failure's reason, or null.
+        /// a refusal's or failure's reason, or null (then `ret` holds what the call returns: its
+        /// "no", or the value the refusal carries).
         public static string? Answer(int export, ReadOnlySpan<byte> answer, ulong* a, SteamReturn* ret, out byte status, out byte[]? text, out bool hasText)
         {
             var e = SteamExports.All[export];
@@ -303,7 +307,12 @@ namespace OniMoono.Host.Sandbox.Steam
             text = null;
             hasText = false;
             int whyLength = r.U32Length(MostString);
-            if (status != Done) return Encoding.UTF8.GetString(r.Bytes(whyLength));
+            if (status != Done)
+            {
+                var why = Encoding.UTF8.GetString(r.Bytes(whyLength));
+                ret->Value = status == Refused && !r.AtEnd ? r.U64() : SteamExports.RefusedValue(export);
+                return why;
+            }
             r.Skip(whyLength);
             switch (e.Ret)
             {

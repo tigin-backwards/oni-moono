@@ -23,7 +23,7 @@ namespace OniMoono.Tests
         static readonly Dictionary<string, int> Sizes = new()
         {
             ["SteamUGCDetails_t"] = 9784, ["SteamNetworkingIdentity"] = 136, ["SteamNetConnectionInfo_t"] = 696, ["SteamNetworkingConfigValue_t"] = 16,
-            ["FriendGameInfo_t"] = 24, ["CallbackMsg_t"] = 24, ["SteamNetConnectionRealTimeStatus_t"] = 120, ["SteamNetConnectionRealTimeLaneStatus_t"] = 64,
+            ["FriendGameInfo_t"] = 24, ["CallbackMsg_t"] = 24, ["LobbyEnter_t"] = 24, ["SteamNetConnectionRealTimeStatus_t"] = 120, ["SteamNetConnectionRealTimeLaneStatus_t"] = 64,
         };
         static readonly Dictionary<(string, string), int> Offsets = new()
         {
@@ -33,6 +33,7 @@ namespace OniMoono.Tests
             [("RemoteStorageDownloadUGCResult_t", "m_eResult")] = 0, [("RemoteStorageDownloadUGCResult_t", "m_hFile")] = 8,
             [("SteamNetConnectionStatusChangedCallback_t", "m_hConn")] = 0, [("SteamNetConnectionStatusChangedCallback_t", "m_info")] = 8,
             [("SteamNetConnectionInfo_t", "m_hListenSocket")] = 144,
+            [("GameLobbyJoinRequested_t", "m_steamIDLobby")] = 0, [("GameRichPresenceJoinRequested_t", "m_rgchConnect")] = 8,
         };
 
         static SteamBrokerTests()
@@ -221,6 +222,10 @@ namespace OniMoono.Tests
             public IReadOnlyCollection<uint> Apps() => [457140, 1452490];
             public ulong ConnectionPeer(uint connection) => 9;
             public uint ConnectionListenSocket(uint connection) => 33;
+            public HashSet<ulong> FriendLobbies = new();
+            public bool FriendInLobby(ulong lobby) => FriendLobbies.Contains(lobby);
+            public string Launch;
+            public string LaunchCommandLine() => Launch;
         }
 
         sealed class Broker : IDisposable
@@ -646,6 +651,104 @@ namespace OniMoono.Tests
                 Assert.True(b.Core.Callback(shared, 1251, Identity(5)));
                 Assert.True(b.Core.Callback(shared, 1252, new byte[700]));
             }
+        }
+
+        /// JoinLobby (on by default): only a lobby the game made or entered, one Steam handed it
+        /// from an invite or a join, one on the game's command line, or a friend's. A refused join
+        /// still gets its LobbyEnter_t (not allowed), as a call result and a callback, so the
+        /// game isn't left connecting.
+        [Fact]
+        public void JoiningNeedsAnInviteAFriendOrTheGamesOwnLobby()
+        {
+            using var b = new Broker();
+            (string Reason, SteamReturn Ret) Join(ulong lobby) => b.Call("SteamAPI_ISteamMatchmaking_JoinLobby", [0, lobby]);
+            var memory = new byte[SteamShared.TotalBytes];
+            fixed (byte* m = memory)
+            {
+                var ring = new SteamShared(m);
+                ring.Init();
+                var (why, ret) = Join(2000);
+                Assert.Contains("not one a friend is in or invited the player to", why);
+                Assert.Contains("steamPublicLobbies", why);
+                Assert.Empty(b.Called);
+                ulong call = ret.Value;
+                Assert.Equal(0xFFFF_FF00_0000_0000UL, call & 0xFFFF_FF00_0000_0000UL);
+                b.Core.PutMade(ring);
+                Assert.True(ring.Take(out int k1, out var result));
+                Assert.Equal((SteamShared.KindCallResult, call, 504, 0), (k1, BitConverter.ToUInt64(result, 0), BitConverter.ToInt32(result, 8), BitConverter.ToInt32(result, 12)));
+                Assert.Equal(2000UL, BitConverter.ToUInt64(result, 16));
+                Assert.Equal(3u, BitConverter.ToUInt32(result, 16 + 16)); // k_EChatRoomEnterResponseNotAllowed
+                Assert.True(ring.Take(out int k2, out var callback));
+                Assert.Equal((SteamShared.KindCallback, 504), (k2, BitConverter.ToInt32(callback, 0)));
+                Assert.Equal(result[16..], callback[4..]);
+                Assert.False(ring.Take(out _, out _));
+                // A second refusal: another handle.
+                Assert.NotEqual(call, Join(2000).Ret.Value);
+            }
+            // (a) a lobby the game made, or entered: still joinable after leaving it.
+            var created = new byte[16];
+            BitConverter.TryWriteBytes(created, 1);
+            BitConverter.TryWriteBytes(created.AsSpan(8), 1000UL);
+            b.Checks.Seen(513, created);
+            Assert.Null(b.Call("SteamAPI_ISteamMatchmaking_LeaveLobby", [0, 1000]).Reason);
+            Assert.Null(Join(1000).Reason);
+            Enter(b, 1001);
+            Assert.Null(Join(1001).Reason);
+            // A refused entry doesn't count.
+            Assert.True(b.Checks.Seen(504, SteamChecks.NotAllowed(1002)));
+            Assert.NotNull(Join(1002).Reason);
+            // (b) an invite accepted, or a friend joined, in Steam.
+            var invite = new byte[16];
+            BitConverter.TryWriteBytes(invite, 3000UL);
+            BitConverter.TryWriteBytes(invite.AsSpan(8), 7UL);
+            Assert.NotNull(Join(3000).Reason);
+            Assert.True(b.Checks.Seen(333, invite));
+            Assert.Null(Join(3000).Reason);
+            // (c) a friend joined through rich presence: its connect string's lobby.
+            byte[] Presence(string connect)
+            {
+                var join = new byte[264];
+                BitConverter.TryWriteBytes(join, 7UL);
+                Encoding.UTF8.GetBytes(connect).CopyTo(join, 8);
+                return join;
+            }
+            Assert.True(b.Checks.Seen(337, Presence("+connect_lobby 4000")));
+            Assert.Null(Join(4000).Reason);
+            Assert.True(b.Checks.Seen(337, Presence("+connect_lobby 4001x")));
+            Assert.True(b.Checks.Seen(337, Presence("+connect 4002")));
+            Assert.NotNull(Join(4001).Reason);
+            Assert.NotNull(Join(4002).Reason);
+            // (d) the game's command line: Steam's start for a friend's lobby, or steam://run's.
+            b.Checks.LaunchArguments = ["-popupwindow", "+connect_lobby", "5000"];
+            Assert.Null(Join(5000).Reason);
+            Assert.NotNull(Join(5001).Reason);
+            b.Live.Launch = "+connect_lobby 5001";
+            Assert.Null(Join(5001).Reason);
+            // (e) a lobby a friend is in now.
+            Assert.NotNull(Join(6000).Reason);
+            b.Live.FriendLobbies.Add(6000);
+            Assert.Null(Join(6000).Reason);
+            // The policy's "steamPublicLobbies": true: lobby browsers join anyone's.
+            Assert.NotNull(Join(7000).Reason);
+            b.Checks.PublicLobbies = true;
+            Assert.Null(Join(7000).Reason);
+            Assert.Equal(8, b.Called.Count(n => n.EndsWith("JoinLobby")));
+            // A new game (a restart) starts with none.
+            b.Checks.PublicLobbies = false;
+            b.Core.Forget();
+            Assert.NotNull(Join(3000).Reason);
+        }
+
+        [Fact]
+        public void AConnectStringNamesItsLobby()
+        {
+            Assert.Equal(109775241234567890UL, SteamChecks.ConnectLobby("+connect_lobby 109775241234567890"));
+            Assert.Equal(42UL, SteamChecks.ConnectLobby("  -x  +connect_lobby   42 +other"));
+            Assert.Equal(42UL, SteamChecks.ConnectLobby(["OxygenNotIncluded.exe", "+connect_lobby", "42"]));
+            Assert.Equal(0UL, SteamChecks.ConnectLobby("+connect_lobby"));
+            Assert.Equal(0UL, SteamChecks.ConnectLobby("+connect_lobby -5"));
+            Assert.Equal(0UL, SteamChecks.ConnectLobby("+connect_lobby 99999999999999999999999"));
+            Assert.Equal(0UL, SteamChecks.ConnectLobby((string)null));
         }
 
         [Fact]

@@ -537,7 +537,7 @@ namespace OniMoono.Host.Sandbox
             }
             var dataDir = Directory.GetDirectories(gameDir, "*_Data").FirstOrDefault() ?? Path.Combine(gameDir, "OxygenNotIncluded_Data");
             return Steam.SteamBroker.Start(c.Options.NativeOverrides, policy, level, dataDir, workshop, writable, readable,
-                Path.Combine(SandboxPolicy.FolderIn(localAppData), "steam-downloads"), lines, launcherLog);
+                Path.Combine(SandboxPolicy.FolderIn(localAppData), "steam-downloads"), lines, launcherLog, gameArguments: c.Options.GameArguments);
         }
 
         /// Every LPAC process reads the folder and each folder in it: a Workshop item's folder can

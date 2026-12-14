@@ -64,8 +64,9 @@ namespace OniMoono.Host.Sandbox
         /// Steam exports the table (steam-exports.json) doesn't list: refused (false, the
         /// default) or forwarded when the stand-in can carry them (`"steamUnknown": "forward"`).
         public bool SteamUnknownForward;
-        /// Public Steam lobbies (anyone may find and join them): off by default, when a lobby a
-        /// mod makes public is made friends-only (`"steamPublicLobbies": true` allows them).
+        /// Public multiplayer lobbies: off by default, when a lobby a mod makes public is made
+        /// friends-only and the game joins only its friends' lobbies and those it was invited
+        /// to; `"steamPublicLobbies": true` allows public lobbies and joining any (lobby browsers).
         public bool SteamPublicLobbies;
 
         public static string FolderIn(string localAppData) => Path.Combine(localAppData, "oni-moono", "sandbox");

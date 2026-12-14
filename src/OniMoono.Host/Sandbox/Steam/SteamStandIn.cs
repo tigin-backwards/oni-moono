@@ -235,7 +235,7 @@ namespace OniMoono.Host.Sandbox.Steam
             var reason = SteamWire.Answer(export, answer, a, r, out var status, out var text, out bool hasText);
             if (reason != null)
             {
-                r->Value = SteamExports.RefusedValue(export);
+                // Its "no", or a call handle whose result the broker made (a refused JoinLobby).
                 if (status == SteamWire.Refused) Refuse(export, reason);
                 else log($"sandbox: Steam: {SteamExports.All[export].Name}: the broker could not make the call: {reason}");
                 return;

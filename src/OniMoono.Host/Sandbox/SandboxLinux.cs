@@ -301,7 +301,7 @@ namespace OniMoono.Host.Sandbox
             Steam.SteamBroker? steam = null;
             if (Environment.GetEnvironmentVariable("ONI_MOONO_SANDBOX_NO_STEAM") == "1") lines.Add("sandbox: Steam left out (ONI_MOONO_SANDBOX_NO_STEAM=1); the game runs without Steam");
             else steam = Steam.SteamBroker.Start(o.NativeOverrides, policy, level, c.DataDir, workshop, plan.Writable.ToArray(), plan.Readable.ToArray(),
-                Path.Combine(SandboxPolicy.FolderIn(localData), "steam-downloads"), lines, launcherLog);
+                Path.Combine(SandboxPolicy.FolderIn(localData), "steam-downloads"), lines, launcherLog, gameArguments: o.GameArguments);
             using var steamBroker = steam;
             using var present = notPresenting == null
                 ? new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); })
