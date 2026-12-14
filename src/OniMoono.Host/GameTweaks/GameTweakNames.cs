@@ -37,9 +37,11 @@ namespace OniMoono.Host.GameTweaks
     /// this one does nothing without (the smooth camera's margin, the smooth camera): while that
     /// row shows off, or can't be changed on, this one shows grayed out with "Needs" and that
     /// row's title, its value kept (TweakRowState.NeedsRow); hidden where that row is.
+    /// `RequiresChoice`: where the required row has choices (garbage collection, for the GC
+    /// thread pinning), the one this row needs: grayed out while that row shows another.
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
         string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false,
-        string[]? OnlyOn = null, string? Requires = null)
+        string[]? OnlyOn = null, string? Requires = null, string? RequiresChoice = null)
     {
         /// The game's files can take the row away (TweakChecks): a tweak, or the smooth camera,
         /// an option whose patches are checked as a tweak's are. Unavailable, it shows grayed out.
@@ -63,6 +65,7 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.DxgiRow => "--dxgi on|off",
             GameTweakNames.StallRepeatsRow => "--stall-repeats on|off",
             GameTweakNames.GcRow => "--gc " + string.Join("|", Choices!),
+            GameTweakNames.GcPinningRow => "--gc-pinning " + string.Join("|", Choices!),
             GameTweakNames.AutoHdrRow => "--auto-hdr " + string.Join("|", Choices!),
             GameTweakNames.SandboxRow => "--sandbox " + string.Join("|", Choices!),
             GameTweakNames.LauncherRow => "--launcher on|off",
@@ -78,7 +81,7 @@ namespace OniMoono.Host.GameTweaks
     internal static class GameTweakNames
     {
         public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
-            UpdateCheckRow = "update-check", GcRow = "gc", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
+            UpdateCheckRow = "update-check", GcRow = "gc", GcPinningRow = "gc-pinning", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", OldColonyMemory = "fix-old-colony-memory", LazyTableRefresh = "lazy-table-refresh",
@@ -175,6 +178,10 @@ namespace OniMoono.Host.GameTweaks
                 "Windows only.", IsTweak: false),
             new(GcRow, OptionsSystem, "Garbage collection", "How the game frees memory. Needs a restart.",
                 "Fast (default) has rare, short pauses but uses more memory. Low memory uses about 0.8 GB less on a large colony but pauses more often and loads slower.", IsTweak: false, Choices: [OniMoono.Host.GcMode.Fast, OniMoono.Host.GcMode.LowMemory]),
+            new(GcPinningRow, OptionsSystem, "Pin garbage collection threads", "Keeps each garbage collection thread on one processor. Needs a restart.",
+                "Auto (default) pins them, except on CPUs with performance and efficiency cores. Pinned is a little faster, but the game can freeze while another program keeps a processor busy. Only with Fast garbage collection.",
+                IsTweak: false, Choices: [OniMoono.Host.GcMode.PinAuto, OniMoono.Host.GcMode.PinOn, OniMoono.Host.GcMode.PinOff], OnlyOn: ["linux", "windows"],
+                Requires: GcRow, RequiresChoice: OniMoono.Host.GcMode.Fast),
 
             new("fast-load-screen", General, "Faster Load screen", "The Load screen opens faster with many saves.", "", LoadScreenGain),
             new(LoadingAnimation, General, "Moving loading screen", "The loading screen keeps moving while a colony loads.",

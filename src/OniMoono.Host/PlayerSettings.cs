@@ -21,7 +21,7 @@ namespace OniMoono.Host
     ///
     ///     { "gameTweaks": { "brain-rate": true, "fast-jobs": false }, "splash": "moo", "frameStats": true, "logPaths": "full", "gpu": "discrete", "renderer": "opengl",
     ///       "dxgi": false, "stallRepeats": false, "updateCheck": false, "gc": "low-memory",
-    ///       "autoHdr": "on", "sandbox": "strict" }
+    ///       "gcPinning": "off", "autoHdr": "on", "sandbox": "strict" }
     ///
     /// Tweaks no longer known (one removed in an update) are ignored and kept.
     internal sealed class PlayerSettings
@@ -50,6 +50,8 @@ namespace OniMoono.Host
         public bool? UpdateCheck;
         /// "fast" or "low-memory" (GcMode); null when not chosen. OniMoono.exe reads it too.
         public string? Gc;
+        /// "on", "auto" or "off" (GcMode.PinningChoices); null when not chosen. OniMoono.exe reads it too.
+        public string? GcPinning;
         /// Windows: "follow", "on" or "off" (AutoHdr); null when not chosen.
         public string? AutoHdr;
         /// Windows: the sandbox's level the game asks for, "off", "relaxed", "standard" or
@@ -155,6 +157,12 @@ namespace OniMoono.Host
                 var value = gc.GetValue<string>();
                 settings.Gc = GcMode.IsChoice(value) ? value : throw new FormatException($"gc \"{value}\" is not one of: {string.Join(", ", GcMode.Choices)}");
             }
+            if (root["gcPinning"] is JsonNode gcPinning)
+            {
+                var value = gcPinning.GetValue<string>();
+                settings.GcPinning = GcMode.IsPinningChoice(value) ? value
+                    : throw new FormatException($"gcPinning \"{value}\" is not one of: {string.Join(", ", GcMode.PinningChoices)}");
+            }
             if (root["autoHdr"] is JsonNode autoHdr)
             {
                 var value = autoHdr.GetValue<string>();
@@ -198,6 +206,7 @@ namespace OniMoono.Host
             if (StallRepeats != null) root["stallRepeats"] = StallRepeats;
             if (UpdateCheck != null) root["updateCheck"] = UpdateCheck;
             if (Gc != null) root["gc"] = Gc;
+            if (GcPinning != null) root["gcPinning"] = GcPinning;
             if (AutoHdr != null) root["autoHdr"] = AutoHdr;
             if (Sandbox != null) root["sandbox"] = Sandbox;
             if (Launcher != null) root["launcher"] = Launcher;
@@ -231,7 +240,7 @@ namespace OniMoono.Host
     /// settings file, then the command line. A command line naming any game tweak
     /// (`--game-tweak NAME|-NAME|all|exact|none`, repeatable) sets the whole set of tweaks for the
     /// run, as before the settings file existed; `--splash`, `--frame-stats`, `--log-paths`,
-    /// `--gpu`, `--dxgi`, `--stall-repeats`, `--gc` and `--auto-hdr` set theirs.
+    /// `--gpu`, `--dxgi`, `--stall-repeats`, `--gc`, `--gc-pinning` and `--auto-hdr` set theirs.
     internal sealed class EffectiveOptions
     {
         public readonly IReadOnlyList<string> AllTweaks;
@@ -286,6 +295,11 @@ namespace OniMoono.Host
         public const string DefaultGc = GcMode.Default;
         public string Gc = DefaultGc;
         public OptionSource GcSource;
+        /// Server GC's threads pinned to processors (GcMode.PinningChoices) without a settings
+        /// file or command line saying otherwise: auto, pinned except on a hybrid CPU.
+        public const string DefaultGcPinning = GcMode.DefaultPinning;
+        public string GcPinning = DefaultGcPinning;
+        public OptionSource GcPinningSource;
         /// Windows: Auto HDR on the executable (AutoHdr) without a settings file or command line
         /// saying otherwise: as Windows' own switch.
         public const string DefaultAutoHdr = OniMoono.Host.AutoHdr.Default;
@@ -329,7 +343,7 @@ namespace OniMoono.Host
             string? commandLineLogPaths = null, string? commandLineGpu = null, string? commandLineRenderer = null, bool? commandLineDxgi = null,
             IReadOnlyCollection<string>? offByDefault = null, string? commandLineGc = null, bool? commandLineStallRepeats = null,
             string? commandLineAutoHdr = null, string? commandLineSandbox = null, bool? commandLineLauncher = null, bool? commandLineAsyncCamera = null,
-            string? commandLineSmoothCameraMargin = null)
+            string? commandLineSmoothCameraMargin = null, string? commandLineGcPinning = null)
         {
             var options = new EffectiveOptions(allTweaks, commandLineTweaks);
             foreach (var name in allTweaks)
@@ -361,6 +375,8 @@ namespace OniMoono.Host
             if (file.UpdateCheck != null) (options.UpdateCheck, options.UpdateCheckSource) = (file.UpdateCheck.Value, OptionSource.SettingsFile);
             if (commandLineGc != null) (options.Gc, options.GcSource) = (commandLineGc, OptionSource.CommandLine);
             else if (file.Gc != null) (options.Gc, options.GcSource) = (file.Gc, OptionSource.SettingsFile);
+            if (commandLineGcPinning != null) (options.GcPinning, options.GcPinningSource) = (commandLineGcPinning, OptionSource.CommandLine);
+            else if (file.GcPinning != null) (options.GcPinning, options.GcPinningSource) = (file.GcPinning, OptionSource.SettingsFile);
             if (commandLineAutoHdr != null) (options.AutoHdr, options.AutoHdrSource) = (commandLineAutoHdr, OptionSource.CommandLine);
             else if (file.AutoHdr != null) (options.AutoHdr, options.AutoHdrSource) = (file.AutoHdr, OptionSource.SettingsFile);
             if (commandLineSandbox != null) (options.Sandbox, options.SandboxSource) = (commandLineSandbox, OptionSource.CommandLine);
@@ -378,12 +394,12 @@ namespace OniMoono.Host
         public static PlayerSettings Apply(PlayerSettings file, IReadOnlyCollection<string> offByDefault,
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
             bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
-            string runningSandbox = DefaultSandbox, bool? launcher = null, bool? asyncCamera = null, string? smoothCameraMargin = null)
+            string runningSandbox = DefaultSandbox, bool? launcher = null, bool? asyncCamera = null, string? smoothCameraMargin = null, string? gcPinning = null)
         {
             var result = new PlayerSettings
             {
                 Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
-                AsyncCamera = file.AsyncCamera, SmoothCameraMargin = file.SmoothCameraMargin, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, AutoHdr = file.AutoHdr,
+                AsyncCamera = file.AsyncCamera, SmoothCameraMargin = file.SmoothCameraMargin, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, GcPinning = file.GcPinning, AutoHdr = file.AutoHdr,
                 Sandbox = file.Sandbox, Launcher = file.Launcher, UpdateModsBeforePlay = file.UpdateModsBeforePlay,
                 GitHubMirror = file.GitHubMirror,
             };
@@ -404,6 +420,7 @@ namespace OniMoono.Host
             if (stallRepeats != null) result.StallRepeats = stallRepeats == DefaultStallRepeats ? null : stallRepeats;
             if (updateCheck != null) result.UpdateCheck = updateCheck == DefaultUpdateCheck ? null : updateCheck;
             if (gc != null) result.Gc = gc == DefaultGc ? null : gc;
+            if (gcPinning != null) result.GcPinning = gcPinning == DefaultGcPinning ? null : gcPinning;
             if (autoHdr != null) result.AutoHdr = autoHdr == DefaultAutoHdr ? null : autoHdr;
             // A request to the launcher: a level other than the one this run has; choosing that one
             // again takes the request back.
@@ -444,6 +461,7 @@ namespace OniMoono.Host
             yield return $"stall repeats {(StallRepeats ? "on" : "off")} ({From(StallRepeatsSource)})";
             yield return $"update check {(UpdateCheck ? "on" : "off")} ({From(UpdateCheckSource)})";
             yield return $"gc {Gc} ({From(GcSource)})";
+            yield return $"gc pinning {GcPinning} ({From(GcPinningSource)})";
             yield return $"auto hdr {AutoHdr} ({From(AutoHdrSource)})";
             if (OperatingSystem.IsWindows()) yield return $"sandbox {Sandbox} ({From(SandboxSource)})";
             yield return $"launcher {(Launcher ? "on" : "off")} ({From(LauncherSource)})";

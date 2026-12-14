@@ -191,28 +191,27 @@ static int cpu_is_hybrid(wchar_t *what, size_t most)
     return count > 1;
 }
 
-/* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation GC).
- * As the player reads it: the last `--gc VALUE` on the command line, else the settings file's
- * "gc", `<persistent data path>\oni-moono\settings.json` (PlayerSettings.cs), the persistent data
- * path being Unity's, LocalLow\Klei\Oxygen Not Included (`--run-home DIR`: DIR\AppData\LocalLow).
- * The file is the player's own, written by its JSON writer, so a plain scan for the key is enough;
- * when the two read differently, the log's `gc:` line shows it. */
-static int wants_workstation_gc(int argc, wchar_t **argv)
+/* The settings file's text, read once, for the options OniMoono.exe applies before the runtime
+ * starts (wants_workstation_gc, gc_pinning); NULL when there is none. As the player reads it:
+ * `<persistent data path>\oni-moono\settings.json` (PlayerSettings.cs), the persistent data path
+ * being Unity's, LocalLow\Klei\Oxygen Not Included (`--run-home DIR`: DIR\AppData\LocalLow). */
+static const char *settings_text(int argc, wchar_t **argv)
 {
-    const wchar_t *gc = NULL, *run_home = NULL;
+    static int read_once;
+    static char text[65536];
+    static const char *result;
+    if (read_once) return result;
+    read_once = 1;
+    const wchar_t *run_home = NULL;
     for (int i = 1; i + 1 < argc; i++)
-    {
-        if (wcscmp(argv[i], L"--gc") == 0) gc = argv[i + 1];
-        else if (wcscmp(argv[i], L"--run-home") == 0) run_home = argv[i + 1];
-    }
-    if (gc) return wcscmp(gc, L"low-memory") == 0;
+        if (wcscmp(argv[i], L"--run-home") == 0) run_home = argv[i + 1];
 
     static wchar_t path[LONG_PATH];
     static wchar_t sandbox_low[LONG_PATH];
     if (run_home)
     {
         static wchar_t full[LONG_PATH];
-        if (_wfullpath(full, run_home, LONG_PATH) == NULL) return 0;
+        if (_wfullpath(full, run_home, LONG_PATH) == NULL) return NULL;
         swprintf_s(path, LONG_PATH, L"%ls\\AppData\\LocalLow", full);
     }
     /* The game in the sandbox (Sandbox/SandboxLauncher.cs) can't look up LocalLow; its launcher
@@ -222,27 +221,68 @@ static int wants_workstation_gc(int argc, wchar_t **argv)
     else
     {
         PWSTR low = NULL;
-        if (FAILED(SHGetKnownFolderPath(&FOLDERID_LocalAppDataLow, 0, NULL, &low))) return 0;
+        if (FAILED(SHGetKnownFolderPath(&FOLDERID_LocalAppDataLow, 0, NULL, &low))) return NULL;
         swprintf_s(path, LONG_PATH, L"%ls", low);
         CoTaskMemFree(low);
     }
     wcscat_s(path, LONG_PATH, L"\\Klei\\Oxygen Not Included\\oni-moono\\settings.json");
 
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (file == INVALID_HANDLE_VALUE) return 0;
-    static char text[65536];
+    if (file == INVALID_HANDLE_VALUE) return NULL;
     DWORD read = 0;
     BOOL ok = ReadFile(file, text, sizeof text - 1, &read, NULL);
     CloseHandle(file);
-    if (!ok) return 0;
+    if (!ok) return NULL;
     text[read] = 0;
-    const char *at = strstr(text, "\"gc\"");
-    if (at == NULL) return 0;
-    at += 4;
+    result = text;
+    return result;
+}
+
+/* The settings file's string value for `key` (with its quotes: "\"gc\""): the text after the
+ * value's opening quote, or NULL. The file is the player's own, written by its JSON writer, so a
+ * plain scan for the key is enough; when the two read differently, the log shows it. */
+static const char *settings_value(const char *text, const char *key)
+{
+    const char *at = text ? strstr(text, key) : NULL;
+    if (at == NULL) return NULL;
+    at += strlen(key);
     while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
-    if (*at++ != ':') return 0;
+    if (*at++ != ':') return NULL;
     while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
-    return strncmp(at, "\"low-memory\"", 12) == 0;
+    return *at == '"' ? at + 1 : NULL;
+}
+
+/* The last `NAME VALUE` on the command line: VALUE, or NULL. */
+static const wchar_t *last_option(int argc, wchar_t **argv, const wchar_t *name)
+{
+    const wchar_t *value = NULL;
+    for (int i = 1; i + 1 < argc; i++)
+        if (wcscmp(argv[i], name) == 0) value = argv[i + 1];
+    return value;
+}
+
+/* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation GC).
+ * As the player reads it: the last `--gc VALUE` on the command line, else the settings file's
+ * "gc"; when the two read differently, the log's `gc:` line shows it. */
+static int wants_workstation_gc(int argc, wchar_t **argv)
+{
+    const wchar_t *gc = last_option(argc, argv, L"--gc");
+    if (gc) return wcscmp(gc, L"low-memory") == 0;
+    const char *value = settings_value(settings_text(argc, argv), "\"gc\"");
+    return value != NULL && strncmp(value, "low-memory\"", 11) == 0;
+}
+
+/* The GC thread pinning option (GcMode.cs, docs/TWEAKS.md): L"auto", L"on" or L"off". As the
+ * player reads it: the last `--gc-pinning VALUE` on the command line, else the settings file's
+ * "gcPinning", else auto; the log's `gc config:` line names it. */
+static const wchar_t *gc_pinning(int argc, wchar_t **argv)
+{
+    const wchar_t *pin = last_option(argc, argv, L"--gc-pinning");
+    if (pin) return wcscmp(pin, L"on") == 0 ? L"on" : wcscmp(pin, L"off") == 0 ? L"off" : L"auto";
+    const char *value = settings_value(settings_text(argc, argv), "\"gcPinning\"");
+    if (value != NULL && strncmp(value, "on\"", 3) == 0) return L"on";
+    if (value != NULL && strncmp(value, "off\"", 4) == 0) return L"off";
+    return L"auto";
 }
 
 /* The versioned install (docs/INSTALL-MODES.md, src/OniMoono.Host/Install): ROOT\OniMoono.exe is
@@ -565,18 +605,22 @@ __declspec(dllexport) int moono_host_main(HINSTANCE exe_module, int argc, wchar_
             return fail(rc, L"the garbage collection option could not be set", NULL);
         }
     }
-    /* Server GC on a hybrid CPU: its threads not pinned one to each logical processor
-     * (System.GC.NoAffinitize), so Windows may run them on any. Pinned, a collection waits for
-     * its slowest thread, and one whose processor is busy, or an E core, holds up every pause
-     * (#183; docs/research/gc-modes.md, "Pinned GC threads"). Elsewhere pinning stays, as it
-     * measured a little faster. A DOTNET_GCNoAffinitize in the environment still wins. The
-     * note goes to the log's gc config line (GcMode.cs). */
+    /* Server GC's threads pinned one to each logical processor, or not (System.GC.NoAffinitize),
+     * as the GC thread pinning option says (GcMode.Unpins): auto pins except on a hybrid CPU, on
+     * always pins, off never does. Pinned, a collection waits for its slowest thread, and one whose
+     * processor is busy, or an E core, holds up every pause (#183, crash-repo #2;
+     * docs/research/gc-modes.md, "Pinned GC threads"); elsewhere pinning measured a little
+     * faster. A DOTNET_GCNoAffinitize in the environment still wins. The choice and the CPU's
+     * note go to the log's gc config line (GcMode.PinningNote). */
     if (!restarter && !workstation)
     {
         static wchar_t what[96];
         int hybrid = cpu_is_hybrid(what, _countof(what));
+        const wchar_t *pin = gc_pinning(argc, argv);
         set_property(context, L"OniMoono.GcCpu", what);
-        if (hybrid) set_property(context, L"System.GC.NoAffinitize", L"true");
+        set_property(context, L"OniMoono.GcPinning", pin);
+        int unpin = wcscmp(pin, L"off") == 0 || (wcscmp(pin, L"auto") == 0 && hybrid);
+        set_property(context, L"System.GC.NoAffinitize", unpin ? L"true" : L"false");
     }
     /* The app's exit code; or a hosting status (0x8000808x) with hostfxr's reasons when the
      * runtime itself could not start (the app writes its own errors to Player.log). */

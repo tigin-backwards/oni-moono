@@ -296,35 +296,77 @@ static int cpu_is_hybrid(char *what, size_t most)
 }
 #endif
 
-/* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation
- * GC). As the player reads it: the last `--gc VALUE` on the command line, else the settings
- * file's "gc", PERSISTENT/oni-moono/settings.json (PlayerSettings.cs). The file is the player's
- * own, written by its JSON writer, so a plain scan for the key is enough; when the two read
- * differently, the log's `gc:` line shows it. */
-static int wants_workstation_gc(int argc, char **argv)
+/* The settings file's text, read once, for the options OniMoono applies before the runtime
+ * starts (wants_workstation_gc, gc_pinning): PERSISTENT/oni-moono/settings.json
+ * (PlayerSettings.cs); NULL when there is none. */
+static const char *settings_text(int argc, char **argv)
 {
-    const char *gc = NULL;
-    for (int i = 1; i + 1 < argc; i++)
-        if (strcmp(argv[i], "--gc") == 0) gc = argv[i + 1];
-    if (gc) return strcmp(gc, "low-memory") == 0;
+    static int read_once;
+    static char text[65536];
+    static const char *result;
+    if (read_once) return result;
+    read_once = 1;
     char path[PATH_MAX + 64];
-    if (!persistent_dir(argc, argv, path, PATH_MAX)) return 0;
+    if (!persistent_dir(argc, argv, path, PATH_MAX)) return NULL;
     strcat(path, "/oni-moono/settings.json");
     int fd = open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
-    static char text[65536];
+    if (fd < 0) return NULL;
     ssize_t got = read(fd, text, sizeof text - 1);
     close(fd);
-    if (got <= 0) return 0;
+    if (got <= 0) return NULL;
     text[got] = 0;
-    const char *at = strstr(text, "\"gc\"");
-    if (at == NULL) return 0;
-    at += 4;
-    while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
-    if (*at++ != ':') return 0;
-    while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
-    return strncmp(at, "\"low-memory\"", 12) == 0;
+    result = text;
+    return result;
 }
+
+/* The settings file's string value for `key` (with its quotes: "\"gc\""): the text after the
+ * value's opening quote, or NULL. The file is the player's own, written by its JSON writer, so a
+ * plain scan for the key is enough; when the two read differently, the log shows it. */
+static const char *settings_value(const char *text, const char *key)
+{
+    const char *at = text ? strstr(text, key) : NULL;
+    if (at == NULL) return NULL;
+    at += strlen(key);
+    while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
+    if (*at++ != ':') return NULL;
+    while (*at == ' ' || *at == '\t' || *at == '\r' || *at == '\n') at++;
+    return *at == '"' ? at + 1 : NULL;
+}
+
+/* The last `NAME VALUE` on the command line: VALUE, or NULL. */
+static const char *last_option(int argc, char **argv, const char *name)
+{
+    const char *value = NULL;
+    for (int i = 1; i + 1 < argc; i++)
+        if (strcmp(argv[i], name) == 0) value = argv[i + 1];
+    return value;
+}
+
+/* The garbage collection option (GcMode.cs, docs/TWEAKS.md): true for low-memory (Workstation
+ * GC). As the player reads it: the last `--gc VALUE` on the command line, else the settings
+ * file's "gc"; when the two read differently, the log's `gc:` line shows it. */
+static int wants_workstation_gc(int argc, char **argv)
+{
+    const char *gc = last_option(argc, argv, "--gc");
+    if (gc) return strcmp(gc, "low-memory") == 0;
+    const char *value = settings_value(settings_text(argc, argv), "\"gc\"");
+    return value != NULL && strncmp(value, "low-memory\"", 11) == 0;
+}
+
+#ifndef __APPLE__
+/* The GC thread pinning option (GcMode.cs, docs/TWEAKS.md): "auto", "on" or "off". As the
+ * player reads it: the last `--gc-pinning VALUE` on the command line, else the settings file's
+ * "gcPinning", else auto; the log's `gc config:` line names it. */
+static const char *gc_pinning(int argc, char **argv)
+{
+    const char *pin = last_option(argc, argv, "--gc-pinning");
+    if (pin) return strcmp(pin, "on") == 0 ? "on" : strcmp(pin, "off") == 0 ? "off" : "auto";
+    const char *value = settings_value(settings_text(argc, argv), "\"gcPinning\"");
+    if (value != NULL && strncmp(value, "on\"", 3) == 0) return "on";
+    if (value != NULL && strncmp(value, "off\"", 4) == 0) return "off";
+    return "auto";
+}
+#endif
 
 static int is_dir(const char *path)
 {
@@ -683,15 +725,20 @@ int main(int argc, char **argv)
         }
     }
 #ifndef __APPLE__
-    /* Server GC on a hybrid CPU: its threads not pinned one to each logical processor
-     * (System.GC.NoAffinitize), as host.c does on Windows (#183). A DOTNET_GCNoAffinitize in the
-     * environment still wins. The note goes to the log's gc config line (GcMode.cs). */
+    /* Server GC's threads pinned one to each logical processor, or not (System.GC.NoAffinitize),
+     * as the GC thread pinning option says, as host.c does on Windows (#183, crash-repo #2): auto
+     * pins except on a hybrid CPU, on always pins, off never does. A DOTNET_GCNoAffinitize in the
+     * environment still wins. The choice and the CPU's note go to the log's gc config line
+     * (GcMode.PinningNote). */
     if (!workstation)
     {
         static char what[96];
         int hybrid = cpu_is_hybrid(what, sizeof what);
+        const char *pin = gc_pinning(argc, argv);
         set_property(context, "OniMoono.GcCpu", what);
-        if (hybrid) set_property(context, "System.GC.NoAffinitize", "true");
+        set_property(context, "OniMoono.GcPinning", pin);
+        int unpin = strcmp(pin, "off") == 0 || (strcmp(pin, "auto") == 0 && hybrid);
+        set_property(context, "System.GC.NoAffinitize", unpin ? "true" : "false");
     }
 #endif
     /* The app's exit code; or a hosting status (0x8000808x) with hostfxr's reasons when the

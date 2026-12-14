@@ -51,6 +51,8 @@ namespace OniMoono.Host.GameTweaks
             ("SMOOTH_CAMERA_RENDERER_TIP", "Needs Vulkan (on Windows with Direct3D presentation).", "The Smooth camera row's tooltip, first line, while the running renderer can't show it"),
             ("NEEDS_ROW", "NEEDS {0}", "Beside a row while another row it needs is off (Smooth camera margin while Smooth camera is off; one line); {0}: that row's title, in capitals"),
             ("NEEDS_ROW_TIP", "Needs {0}.", "That row's tooltip, first line, and its control's tooltip; {0}: the row it needs, by its title"),
+            ("NEEDS_CHOICE", "NEEDS {0}: {1}", "Beside a row while another row it needs is not at the choice it needs (Pin garbage collection threads while Garbage collection is not Fast; one line); {0}: that row's title, {1}: the choice, both in capitals"),
+            ("NEEDS_CHOICE_TIP", "Needs {0} set to {1}.", "That row's tooltip, first line, and its control's tooltip; {0}: the row it needs, by its title; {1}: the choice it needs"),
             ("LAUNCH_OPTION_LINE", "Launch option: {0}", "A row's tooltip, last line; {0}: the launch option"),
             ("LOCKED_ON", "Set by the launch options (on)", "Tooltip of a toggle the launch options set"),
             ("LOCKED_OFF", "Set by the launch options (off)", "Tooltip of a toggle the launch options set"),

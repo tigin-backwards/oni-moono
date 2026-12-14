@@ -69,15 +69,74 @@ namespace OniMoono.Tests
             Assert.Equal("gc config: ConcurrentGC=True, HeapCount=4", GcMode.ConfigLine(new Dictionary<string, object> { ["HeapCount"] = 4, ["ConcurrentGC"] = true }));
             var pinned = new Dictionary<string, object> { ["NoAffinitize"] = false };
             var unpinned = new Dictionary<string, object> { ["NoAffinitize"] = true };
-            Assert.Equal("; GC threads pinned to processors (cpu: 8 cores in 1 efficiency class)", GcMode.PinningNote(true, pinned, "8 cores in 1 efficiency class", Env()));
-            Assert.Equal("; GC threads not pinned (cpu: 24 cores in 2 efficiency classes)", GcMode.PinningNote(true, unpinned, "24 cores in 2 efficiency classes", Env()));
+            Assert.Equal("; GC threads pinned to processors (cpu: 8 cores in 1 efficiency class)", GcMode.PinningNote(true, pinned, "8 cores in 1 efficiency class", null, "default", Env()));
             Assert.Equal("; GC threads not pinned (DOTNET_GCNoAffinitize=1 in the environment)",
-                GcMode.PinningNote(true, unpinned, "8 cores in 1 efficiency class", Env(("DOTNET_GCNoAffinitize", "1"))));
-            Assert.Equal("", GcMode.PinningNote(true, pinned, null, Env()));
-            Assert.Equal("", GcMode.PinningNote(false, unpinned, "24 cores in 2 efficiency classes", Env()));
+                GcMode.PinningNote(true, unpinned, "8 cores in 1 efficiency class", "on", "the settings file", Env(("DOTNET_GCNoAffinitize", "1"))));
+            Assert.Equal("", GcMode.PinningNote(true, pinned, null, null, "default", Env()));
+            Assert.Equal("", GcMode.PinningNote(false, unpinned, "24 cores in 2 efficiency classes", "auto", "default", Env()));
             Assert.Equal("processors: 2 logical for this process (the game starts one job thread fewer); thread pool starts 2 workers at once, "
                 + "game tweak loops use up to 1 of them, draw recording 0 helper threads", GcMode.ProcessorsLine(2, 2, 1, 0));
             Assert.EndsWith("draw recording 1 helper thread", GcMode.ProcessorsLine(4, 4, 3, 1));
+        }
+
+        /// The GC thread pinning option (crash-repo #2, #183): each choice on a hybrid CPU and
+        /// on one that is not, as the hosts decide it (host.c, host_linux.c) and as the gc config
+        /// line says it.
+        [Theory]
+        [InlineData("on", false, false, "; GC threads pinned to processors (the gc-pinning option is on (the settings file); cpu: 8 cores in 1 efficiency class)")]
+        [InlineData("on", true, false, "; GC threads pinned to processors (the gc-pinning option is on (the settings file); cpu: 24 cores in 2 efficiency classes)")]
+        [InlineData("auto", false, false, "; GC threads pinned to processors (the gc-pinning option is auto (the settings file): not a hybrid CPU, 8 cores in 1 efficiency class)")]
+        [InlineData("auto", true, true, "; GC threads not pinned (the gc-pinning option is auto (the settings file): a hybrid CPU, 24 cores in 2 efficiency classes)")]
+        [InlineData("off", false, true, "; GC threads not pinned (the gc-pinning option is off (the settings file); cpu: 8 cores in 1 efficiency class)")]
+        [InlineData("off", true, true, "; GC threads not pinned (the gc-pinning option is off (the settings file); cpu: 24 cores in 2 efficiency classes)")]
+        public void PinningFollowsTheChoiceAndTheCpu(string choice, bool hybrid, bool unpins, string note)
+        {
+            Assert.Equal(unpins, GcMode.Unpins(choice, hybrid));
+            var config = new Dictionary<string, object> { ["NoAffinitize"] = unpins };
+            string cpu = hybrid ? "24 cores in 2 efficiency classes" : "8 cores in 1 efficiency class";
+            Assert.Equal(note, GcMode.PinningNote(true, config, cpu, choice, "the settings file", Env()));
+        }
+
+        [Fact]
+        public void ThePinningOptionIsReadAndSavedAsTheGcOptionIs()
+        {
+            Assert.Equal(["auto", "on", "off"], GcMode.PinningChoices);
+            Assert.Equal("auto", EffectiveOptions.DefaultGcPinning);
+            var file = PlayerSettings.Parse("""{ "gcPinning": "off" }""");
+            Assert.Equal("off", file.GcPinning);
+            Assert.Throws<FormatException>(() => PlayerSettings.Parse("""{ "gcPinning": "sometimes" }"""));
+            var o = EffectiveOptions.Resolve([], [], [], null, false, file);
+            Assert.Equal(("off", OptionSource.SettingsFile), (o.GcPinning, o.GcPinningSource));
+            o = EffectiveOptions.Resolve([], [], [], null, false, file, commandLineGcPinning: "on");
+            Assert.Equal(("on", OptionSource.CommandLine), (o.GcPinning, o.GcPinningSource));
+            Assert.Equal(("auto", OptionSource.Default), (EffectiveOptions.Resolve([], [], [], null, false, new PlayerSettings()) is var d ? (d.GcPinning, d.GcPinningSource) : default));
+            Assert.Contains("gc pinning off (the settings file)", EffectiveOptions.Resolve([], [], [], null, false, file).Describe());
+            // The default leaves the file; the others are kept under "gcPinning", as OniMoono.exe scans for it.
+            var row = GameTweakNames.Rows.Single(r => r.Id == GameTweakNames.GcPinningRow);
+            Assert.Null(SettingsEdit.Apply(file, [row], [row.Id], [Array.IndexOf(row.Choices!, "auto")], "off").GcPinning);
+            var on = SettingsEdit.Apply(new PlayerSettings(), [row], [row.Id], [Array.IndexOf(row.Choices!, "on")], "off");
+            Assert.Contains("\"gcPinning\":\"on\"", on.ToJson(indented: false));
+            Assert.Equal("off", Options.Parse(["--gc-pinning", "off"])!.GcPinning);
+        }
+
+        [Fact]
+        public void ThePinningRowNeedsFastGarbageCollection()
+        {
+            var gc = GameTweakNames.Rows.Single(r => r.Id == GameTweakNames.GcRow);
+            var row = GameTweakNames.Rows.Single(r => r.Id == GameTweakNames.GcPinningRow);
+            Assert.Equal("--gc-pinning auto|on|off", row.LaunchOption);
+            Assert.False(row.IsTweak);
+            Assert.Equal(GameTweakNames.OptionsSystem, row.Group);
+            Assert.Equal(["linux", "windows"], row.OnlyOn);
+            Assert.Equal(0, TweakRowState.RequiredValue(row));
+            // Fast (index 0): changeable; low memory: grayed out, "Needs Garbage collection set to fast".
+            Assert.Null(TweakRowState.NeedsRow(row, r => r == gc ? Array.IndexOf(gc.Choices!, GcMode.Fast) : 0));
+            Assert.Same(gc, TweakRowState.NeedsRow(row, r => r == gc ? Array.IndexOf(gc.Choices!, GcMode.LowMemory) : 0));
+            Assert.Equal([-1, 0], TweakRowState.RequiredValues([gc, row]));
+            Assert.Equal([-1, 0], TweakRowState.RequiredIndexes([gc, row]));
+            foreach (var text in new[] { row.Title, row.Effect, row.Detail })
+                Assert.DoesNotContain("server", text, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("Only with Fast garbage collection", row.Detail);
         }
 
         [Fact]

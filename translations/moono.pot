@@ -120,6 +120,16 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW_TIP"
 msgid "Needs {0}."
 msgstr ""
 
+#. Beside a row while another row it needs is not at the choice it needs (Pin garbage collection threads while Garbage collection is not Fast; one line); {0}: that row's title, {1}: the choice, both in capitals
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_CHOICE"
+msgid "NEEDS {0}: {1}"
+msgstr ""
+
+#. That row's tooltip, first line, and its control's tooltip; {0}: the row it needs, by its title; {1}: the choice it needs
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_CHOICE_TIP"
+msgid "Needs {0} set to {1}."
+msgstr ""
+
 #. A row's tooltip, last line; {0}: the launch option
 msgctxt "STRINGS.MOONO.TWEAKS.UI.LAUNCH_OPTION_LINE"
 msgid "Launch option: {0}"
@@ -798,6 +808,36 @@ msgstr ""
 #. A choice on the row's button (shown in capitals) and in its tooltip (gc)
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
+msgstr ""
+
+#. Row title (gc-pinning)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.TITLE"
+msgid "Pin garbage collection threads"
+msgstr ""
+
+#. The line under the title (gc-pinning)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.EFFECT"
+msgid "Keeps each garbage collection thread on one processor. Needs a restart."
+msgstr ""
+
+#. Tooltip: how it works (gc-pinning)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.DETAIL"
+msgid "Auto (default) pins them, except on CPUs with performance and efficiency cores. Pinned is a little faster, but the game can freeze while another program keeps a processor busy. Only with Fast garbage collection."
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gc-pinning)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.AUTO"
+msgid "auto"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gc-pinning)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.ON"
+msgid "on"
+msgstr ""
+
+#. A choice on the row's button (shown in capitals) and in its tooltip (gc-pinning)
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.OFF"
+msgid "off"
 msgstr ""
 
 #. Section heading (shown in capitals)
@@ -2063,6 +2103,11 @@ msgstr ""
 #. Beside a row's control while another row it needs is off (Smooth camera margin while Smooth camera is off); {0}: that row's title
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_ROW"
 msgid "Needs {0}"
+msgstr ""
+
+#. Beside a row's control while another row it needs is not at the choice it needs (Pin garbage collection threads while Garbage collection is not Fast); {0}: that row's title; {1}: the choice
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
+msgid "Needs {0} set to {1}"
 msgstr ""
 
 #. Beside a row's switch that the game's launch options set

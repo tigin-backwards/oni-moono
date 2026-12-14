@@ -1,0 +1,44 @@
+# The GC thread pinning row (crash-repo #2): Auto by default, the gc config line naming the
+# setting that chose the pinning; grayed out, labeled NEEDS GARBAGE COLLECTION: FAST, while
+# Garbage collection shows Low memory, its value kept. The tweaks as a player has them
+# (ONI_TWEAK_SETTINGS): rows changeable, none set by the launch options. Ours only:
+#   scripts/e2e.py --player ours moono-tweaks-gc-pinning
+from: main-menu
+tweaks_menu: true
+env: {ONI_TWEAK_SETTINGS: "1"}
+expect_log: ['gc config: .*; GC threads (pinned to processors|not pinned) \(the gc-pinning option is auto \(default\): (not )?a hybrid CPU, ']
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_SYSTEM"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/gc-pinning/**/Version": {active: false}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton::GetComponent<KButton>.isInteractable": true
+      "ui:**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton::GetComponentInChildren<LocText>.text": "AUTO"
+  - shot: {name: auto, crop: "**/MoonoTweaksScreen"}
+  # Low memory: grayed, its button doing nothing, its tooltip saying why.
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/gc/**/ManageButton"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/gc-pinning/**/Version": {active: true, text: "NEEDS GARBAGE COLLECTION: FAST"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/gc/**/ManageButton::GetComponentInChildren<LocText>.text": "LOW MEMORY"
+      "ui:**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton::GetComponent<KButton>.isInteractable": false
+  - shot: {name: grayed, crop: "**/MoonoTweaksScreen"}
+  - scroll: {at: "**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton", notches: 0}
+  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "Needs Garbage collection set to fast."}
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton::GetComponentInChildren<LocText>.text": "AUTO"
+  # Fast again: it wakes and steps to the next choice.
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/gc/**/ManageButton"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/gc-pinning/**/Version": {active: false}
+  - click: {ui: "**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton::GetComponentInChildren<LocText>.text": "ON"
+  - shot: {name: pinning-on, crop: "**/MoonoTweaksScreen"}

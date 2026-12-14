@@ -930,6 +930,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "低内存"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.TITLE"
+msgid "Pin garbage collection threads"
+msgstr "固定垃圾回收线程"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.EFFECT"
+msgid "Keeps each garbage collection thread on one processor. Needs a restart."
+msgstr "让每个垃圾回收线程固定在一个处理器上。需要重启。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.DETAIL"
+msgid "Auto (default) pins them, except on CPUs with performance and efficiency cores. Pinned is a little faster, but the game can freeze while another program keeps a processor busy. Only with Fast garbage collection."
+msgstr "自动（默认）：除带性能核和能效核的 CPU 外都固定。固定会稍快一点，但其他程序占满某个处理器时游戏可能卡住。仅在“快速”垃圾回收下生效。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.AUTO"
+msgid "auto"
+msgstr "自动"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.ON"
+msgid "on"
+msgstr "开"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.OFF"
+msgid "off"
+msgstr "关"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
 msgid "System"
 msgstr "系统"
@@ -2598,6 +2622,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW_TIP"
 msgid "Needs {0}."
 msgstr "需要{0}。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_CHOICE"
+msgid "NEEDS {0}: {1}"
+msgstr "需要{0}：{1}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_CHOICE_TIP"
+msgid "Needs {0} set to {1}."
+msgstr "需要将{0}设为{1}。"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_ROW"
 msgid "Needs {0}"
 msgstr "需要{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
+msgid "Needs {0} set to {1}"
+msgstr "需要{0}：{1}"

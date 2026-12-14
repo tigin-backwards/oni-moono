@@ -85,6 +85,7 @@ namespace OniMoono.Host.Launcher
             ("NEEDS_VULKAN", "Needs Vulkan", "Beside the Smooth camera row's switch while the Renderer row is OpenGL or Direct3D 11"),
             ("NEEDS_DXGI", "Needs Direct3D presentation", "Beside the Smooth camera row's switch on Windows while Present through Direct3D on Windows is off"),
             ("NEEDS_ROW", "Needs {0}", "Beside a row's control while another row it needs is off (Smooth camera margin while Smooth camera is off); {0}: that row's title"),
+            ("NEEDS_CHOICE", "Needs {0} set to {1}", "Beside a row's control while another row it needs is not at the choice it needs (Pin garbage collection threads while Garbage collection is not Fast); {0}: that row's title; {1}: the choice"),
             ("LAUNCH_OPTION", "Launch option", "Beside a row's switch that the game's launch options set"),
 
             // The Mods page.

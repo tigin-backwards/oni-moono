@@ -27,6 +27,7 @@ namespace OniMoono.Host
                 GameTweakNames.StallRepeatsRow => (Flag(effective.StallRepeats), effective.StallRepeatsSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultStallRepeats)),
                 GameTweakNames.UpdateCheckRow => (Flag(effective.UpdateCheck), false, Flag(EffectiveOptions.DefaultUpdateCheck)),
                 GameTweakNames.GcRow => Choice(row, effective.Gc, effective.GcSource == OptionSource.CommandLine, file.Gc, EffectiveOptions.DefaultGc),
+                GameTweakNames.GcPinningRow => Choice(row, effective.GcPinning, effective.GcPinningSource == OptionSource.CommandLine, file.GcPinning, EffectiveOptions.DefaultGcPinning),
                 // Chosen in the launcher only: the game shows the level it runs at.
                 GameTweakNames.SandboxRow => (Math.Max(0, Array.IndexOf(row.Choices!, effective.Sandbox)), true, Array.IndexOf(row.Choices!, EffectiveOptions.DefaultSandbox)),
                 // The sandbox needs the launcher: on and locked while the game runs in it.
@@ -63,12 +64,25 @@ namespace OniMoono.Host
         {
             if (row.Requires == null) return null;
             var needed = Array.Find(GameTweakNames.Rows, r => r.Id == row.Requires)!;
-            return valueOf(needed) == 0 ? needed : null;
+            int value = valueOf(needed);
+            return RequiredValue(row) is var wanted && (wanted < 0 ? value == 0 : value != wanted) ? needed : null;
+        }
+
+        /// The value of its required row a row needs: -1 for a toggle's on, else the index of
+        /// RequiresChoice in that row's choices.
+        public static int RequiredValue(TweakInfo row)
+        {
+            if (row.RequiresChoice == null) return -1;
+            var needed = Array.Find(GameTweakNames.Rows, r => r.Id == row.Requires)!;
+            return Array.IndexOf(needed.Choices!, row.RequiresChoice);
         }
 
         /// For the in-game screen: each row's required row as its index in `rows`, -1 for none.
         public static int[] RequiredIndexes(TweakInfo[] rows) =>
             Array.ConvertAll(rows, r => r.Requires == null ? -1 : Array.FindIndex(rows, n => n.Id == r.Requires));
+
+        /// For the in-game screen: each row's RequiredValue (-1 for none, or a toggle's on).
+        public static int[] RequiredValues(TweakInfo[] rows) => Array.ConvertAll(rows, RequiredValue);
 
         static bool SandboxOn(EffectiveOptions effective) => effective.Sandbox != EffectiveOptions.DefaultSandbox;
 

@@ -578,6 +578,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC.LOW_MEMORY"
 msgid "low memory"
 msgstr "poca memoria"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.TITLE"
+msgid "Pin garbage collection threads"
+msgstr "Fijar hilos de la recolección de basura"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.EFFECT"
+msgid "Keeps each garbage collection thread on one processor. Needs a restart."
+msgstr "Mantiene cada hilo de la recolección de basura en un procesador. Requiere reiniciar."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.GC_PINNING.DETAIL"
+msgid "Auto (default) pins them, except on CPUs with performance and efficiency cores. Pinned is a little faster, but the game can freeze while another program keeps a processor busy. Only with Fast garbage collection."
+msgstr "Auto (predeterminado) los fija, salvo en CPU con núcleos de rendimiento y de eficiencia. Fijados es un poco más rápido, pero el juego puede congelarse mientras otro programa mantiene ocupado un procesador. Solo con la recolección de basura rápida."
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.AUTO"
+msgid "auto"
+msgstr "auto"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.ON"
+msgid "on"
+msgstr "activado"
+
+msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.OFF"
+msgid "off"
+msgstr "desactivado"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
 msgid "System"
 msgstr "Sistema"
@@ -2598,6 +2622,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_ROW_TIP"
 msgid "Needs {0}."
 msgstr "Requiere {0}."
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_CHOICE"
+msgid "NEEDS {0}: {1}"
+msgstr "REQUIERE {0}: {1}"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NEEDS_CHOICE_TIP"
+msgid "Needs {0} set to {1}."
+msgstr "Requiere {0} en {1}."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_ROW"
 msgid "Needs {0}"
 msgstr "Requiere {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
+msgid "Needs {0} set to {1}"
+msgstr "Requiere {0} en {1}"

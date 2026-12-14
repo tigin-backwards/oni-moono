@@ -34,6 +34,8 @@ The player's options come first, in two sections:
   - Hiding personal paths in the log (on by default).
   - On Windows, no flicker on G-Sync and FreeSync monitors when saving or loading (on by default).
   - [Garbage collection](#garbage-collection) (fast by default).
+  - On Windows and Linux, [pinning garbage collection threads](#pinned-garbage-collection-threads)
+    (auto by default).
 
 Then the tweaks' sections, under TWEAKS: those [below](#the-tweaks).
 
@@ -215,8 +217,8 @@ next start.
 
 - **Fast** (the default) is .NET's Server GC with DATAS (dynamic adaptation of the heap count,
   on by default for Server GC since .NET 9), concurrent. It collects on all cores, so pauses are
-  rare and short, but it keeps more memory. On CPUs with performance and efficiency cores its
-  threads may run on any core; elsewhere each stays on one, which measured a little faster.
+  rare and short, but it keeps more memory. Its threads stay on one processor each, or not:
+  see [Pinned garbage collection threads](#pinned-garbage-collection-threads).
 - **Low memory** is .NET's Workstation GC, concurrent: one heap and less RAM (about 0.8 GB less
   in play on a large colony, 0.3-0.4 GB at the load's peak), but it collects about ten times as
   often and a colony takes about 10 s longer to load. It is only worth choosing if your PC is
@@ -238,6 +240,27 @@ The runtime fixes its GC as it starts, before Moono's code runs:
 - A `DOTNET_gcServer` you set yourself wins over the option.
 - `Player.log` has a `gc:` line naming the GC in use (Server GC with DATAS, Workstation
   concurrent GC) and why, and a `gc config:` line with the runtime's GC settings.
+
+### Pinned garbage collection threads
+
+**Pin garbage collection threads** (Windows and Linux) chooses whether each of Fast garbage
+collection's threads stays on one processor. It applies from the next start, and only with Fast:
+the row is grayed out while Garbage collection is Low memory.
+
+- **Auto** (the default) pins them, except on CPUs with performance and efficiency cores.
+- **On** always pins them, which measured a little faster.
+- **Off** never pins them. A collection waits for all of its threads, so a pinned thread whose
+  processor another program keeps busy can freeze the game for seconds or minutes; unpinned,
+  Windows and Linux run it on another processor. Choose Off if the game freezes while something
+  else runs at full load.
+
+Moono's executable reads the choice (`--gc-pinning`, else `settings.json`'s `"gcPinning"`) and
+sets the runtime property `System.GC.NoAffinitize` before starting .NET, as for Garbage
+collection; macOS has no pinned threads. The `gc config:` line ends with the decision and the
+setting that made it, for example `GC threads pinned to processors (the gc-pinning option is auto
+(default): not a hybrid CPU, 8 cores in 1 efficiency class)`. A `DOTNET_GCNoAffinitize` you set
+yourself wins. Measurements are in
+[research/gc-modes.md](research/gc-modes.md#pinned-gc-threads-2026-12-06).
 
 ## Auto HDR
 
@@ -398,6 +421,7 @@ launch options:
   G-Sync and FreeSync monitors keep their refresh rate instead of flickering
   ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Repeats while no frame comes").
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
+- `--gc-pinning auto|on|off`: Windows and Linux, [pinning garbage collection threads](#pinned-garbage-collection-threads).
 - `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
 - `--sandbox off|relaxed|standard|strict`: Windows, macOS and Linux, [the sandbox](#the-sandbox)'s level for this start, whatever the policy file says.
 - `--sandbox-present-game`: in the sandbox the game presents its pictures itself instead of the launcher, for diagnosis; Steam's overlay is then not available ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown)).

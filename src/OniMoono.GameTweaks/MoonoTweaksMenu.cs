@@ -66,6 +66,9 @@ namespace OniMoono.GameTweaks
         /// for none: while that row shows off, this one is grayed out and not changeable, its
         /// value kept (MoonoTweaksScreen.NeedsOther).
         internal static int[] Requires;
+        /// The value of its required row each row needs (OniMoono.Host.TweakRowState.RequiredValue):
+        /// -1 for a toggle's on, else the index of a choice (Fast garbage collection).
+        internal static int[] RequiredValues;
         /// The player's options (not tweaks): their sections come first, above TWEAKS.
         internal static bool[] Options;
         /// Each row's value: 0 or 1 for a toggle, else the index in its Choices.
@@ -98,7 +101,8 @@ namespace OniMoono.GameTweaks
         /// run has it (0 or 1 for a toggle, else the index in its choices); `defaults`: as Reset
         /// to defaults sets it; `locked`: set by the command line (shown, not changeable, labeled
         /// LAUNCH OPTION); `unavailable`: locked too, as the tweak can't run on this game version
-        /// (grayed out, labeled NOT AVAILABLE). `requires`: each row's required row (Requires).
+        /// (grayed out, labeled NOT AVAILABLE). `requires`: each row's required row (Requires),
+        /// `requiredValues` the value of it each needs (RequiredValues).
         /// `save(ids, values)` writes the changeable rows to
         /// the settings file, returning why it could not or null. The text (`groups` to `gains`,
         /// `choices`) is given as keys ("" for none) into `keys`, whose English is `englishTexts`;
@@ -107,7 +111,7 @@ namespace OniMoono.GameTweaks
         /// (null for none).
         public static void Install(Harmony harmony, string[] ids, string[] groups, string[] titles, string[] effects,
             string[] details, string[] gains, string[] notes, bool[] changesGameplay, bool[] bugFixes, string[][] choices, int[] running, int[] defaults, bool[] locked,
-            bool[] unavailable, string[] lockedBy, int[] requires, bool[] options, string settingsPath, Func<string[], int[], string> save,
+            bool[] unavailable, string[] lockedBy, int[] requires, int[] requiredValues, bool[] options, string settingsPath, Func<string[], int[], string> save,
             string[] keys, string[] englishTexts, Func<Dictionary<string, string>, string[]> resolveTexts, string translations, string version)
         {
             Version = version;
@@ -135,6 +139,7 @@ namespace OniMoono.GameTweaks
             Unavailable = unavailable;
             LockedBy = lockedBy;
             Requires = requires;
+            RequiredValues = requiredValues;
             Options = options;
             SettingsPath = settingsPath;
             Save = save;
@@ -969,19 +974,27 @@ namespace OniMoono.GameTweaks
             _ => null,
         };
 
-        /// What a row says while the row it requires is off: "Needs" and that row's title.
-        static string NeedsTip(int i) => string.Format(MoonoTweaksMenu.Ui("NEEDS_ROW_TIP"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]]);
+        /// What a row says while the row it requires is off: "Needs" and that row's title (and
+        /// the choice it needs, for a row with choices).
+        static string NeedsTip(int i) => MoonoTweaksMenu.RequiredValues[i] is var v && v >= 0
+            ? string.Format(MoonoTweaksMenu.Ui("NEEDS_CHOICE_TIP"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]], MoonoTweaksMenu.Choices[MoonoTweaksMenu.Requires[i]][v])
+            : string.Format(MoonoTweaksMenu.Ui("NEEDS_ROW_TIP"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]]);
 
         /// A row the row it requires (MoonoTweaksMenu.Requires) leaves without effect, as that
-        /// row shows now: grayed out and not changeable, its value kept.
-        bool NeedsOther(int i) => MoonoTweaksMenu.Requires[i] is var r && r >= 0 && shown[r] == 0;
+        /// row shows now (off, or another choice than the one it needs): grayed out and not
+        /// changeable, its value kept.
+        bool NeedsOther(int i) => MoonoTweaksMenu.Requires[i] is var r && r >= 0
+            && (MoonoTweaksMenu.RequiredValues[i] is var v && v >= 0 ? shown[r] != v : shown[r] == 0);
 
         /// A row that can't be changed now: the launch options or the game lock it, or it
         /// needs another row that is off.
         bool Fixed(int i) => MoonoTweaksMenu.Locked[i] || NeedsOther(i);
 
         /// The label beside the control of a row whose required row is off.
-        static string NeedsLabel(int i) => string.Format(MoonoTweaksMenu.Ui("NEEDS_ROW"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]].ToUpperInvariant());
+        static string NeedsLabel(int i) => MoonoTweaksMenu.RequiredValues[i] is var v && v >= 0
+            ? string.Format(MoonoTweaksMenu.Ui("NEEDS_CHOICE"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]].ToUpperInvariant(),
+                MoonoTweaksMenu.Choices[MoonoTweaksMenu.Requires[i]][v].ToUpperInvariant())
+            : string.Format(MoonoTweaksMenu.Ui("NEEDS_ROW"), MoonoTweaksMenu.Titles[MoonoTweaksMenu.Requires[i]].ToUpperInvariant());
 
         /// The label beside a locked row's toggle.
         static string LockedLabel(int i) => MoonoTweaksMenu.Unavailable[i] ? MoonoTweaksMenu.Ui("NOT_AVAILABLE")

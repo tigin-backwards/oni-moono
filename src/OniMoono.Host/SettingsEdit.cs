@@ -18,7 +18,7 @@ namespace OniMoono.Host
         {
             var tweaks = new Dictionary<string, bool>(StringComparer.Ordinal);
             bool? asyncCamera = null, splash = null, frameStats = null, hideLogPaths = null, dxgi = null, stallRepeats = null, updateCheck = null, launcher = null;
-            string? gpu = null, renderer = null, gc = null, autoHdr = null, sandbox = null, margin = null;
+            string? gpu = null, renderer = null, gc = null, gcPinning = null, autoHdr = null, sandbox = null, margin = null;
             string Choice(string id, int value) => rows.First(r => r.Id == id).Choices![value];
             for (int i = 0; i < ids.Count; i++)
             {
@@ -36,6 +36,7 @@ namespace OniMoono.Host
                     case GameTweakNames.StallRepeatsRow: stallRepeats = value != 0; break;
                     case GameTweakNames.UpdateCheckRow: updateCheck = value != 0; break;
                     case GameTweakNames.GcRow: gc = Choice(id, value); break;
+                    case GameTweakNames.GcPinningRow: gcPinning = Choice(id, value); break;
                     case GameTweakNames.SandboxRow: sandbox = sandboxFromCommandLine ? null : Choice(id, value); break;
                     case GameTweakNames.LauncherRow: launcher = value != 0; break;
                     case GameTweakNames.AutoHdrRow: autoHdr = Choice(id, value); break;
@@ -43,7 +44,7 @@ namespace OniMoono.Host
                 }
             }
             return EffectiveOptions.Apply(file, GameTweakNames.OffByDefault, tweaks, splash, frameStats, hideLogPaths, gpu, renderer, dxgi, updateCheck, gc,
-                stallRepeats, autoHdr, sandbox, runningSandbox, launcher, asyncCamera, margin);
+                stallRepeats, autoHdr, sandbox, runningSandbox, launcher, asyncCamera, margin, gcPinning);
         }
     }
 }

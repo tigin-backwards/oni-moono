@@ -242,3 +242,11 @@ processors (cpu: 8 cores in 1 efficiency class)` or `GC threads not pinned (cpu:
 efficiency classes)`. A `DOTNET_GCNoAffinitize` in the environment wins either way, and the line
 says so. Until a release has this, Low memory (Workstation GC, one heap and no pinned threads) is
 the workaround on an affected PC.
+
+**Update (2026-12-14): an option.** crash-repo #2 hit the same stall on the Ryzen 7 9800X3D, which
+is not hybrid: one pinned GC thread released but not scheduled for minutes, its processor busy.
+The hybrid check stays the default, and Moono Tweaks' **Pin garbage collection threads** row
+(`--gc-pinning auto|on|off`, `settings.json`'s `"gcPinning"`) chooses over it: Auto as above, On
+pins on every CPU, Off pins on none. The hosts read it as they read the gc option, and the `gc
+config:` line names the setting, for example `GC threads not pinned (the gc-pinning option is off
+(the settings file); cpu: 8 cores in 1 efficiency class)`.

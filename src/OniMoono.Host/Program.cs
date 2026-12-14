@@ -210,7 +210,7 @@ namespace OniMoono.Host
                 return Install.PlainPlayer.AfterLauncher(linuxSandboxExit, args);
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
-                GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineStallRepeats: options.StallRepeats,
+                GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineGcPinning: options.GcPinning, commandLineStallRepeats: options.StallRepeats,
                 commandLineAutoHdr: options.AutoHdr, commandLineSandbox: options.Sandbox, commandLineAsyncCamera: options.AsyncCamera,
                 commandLineSmoothCameraMargin: options.SmoothCameraMargin);
             // In the sandbox, the screen shows the level it runs at (a request in the settings
@@ -266,7 +266,8 @@ namespace OniMoono.Host
             EngineLog.Engine(GcMode.LogLine(GcMode.Describe(System.Runtime.GCSettings.IsServerGC, gcConfig), effective.Gc, EffectiveOptions.From(effective.GcSource),
                 gcOutcome == GcMode.Outcome.Relaunch ? GcMode.Outcome.NotApplied : gcOutcome, Environment.GetEnvironmentVariable)
                 + (gcRelaunchProblem != null ? $" ({gcRelaunchProblem})" : ""));
-            EngineLog.Engine(GcMode.ConfigLine(gcConfig) + GcMode.PinningNote(System.Runtime.GCSettings.IsServerGC, gcConfig, AppContext.GetData(GcMode.CpuProperty) as string, Environment.GetEnvironmentVariable));
+            EngineLog.Engine(GcMode.ConfigLine(gcConfig) + GcMode.PinningNote(System.Runtime.GCSettings.IsServerGC, gcConfig, AppContext.GetData(GcMode.CpuProperty) as string,
+                AppContext.GetData(GcMode.PinningProperty) as string, EffectiveOptions.From(effective.GcPinningSource), Environment.GetEnvironmentVariable));
             EngineLog.Engine(Tiering.LogLine(Environment.GetEnvironmentVariable, AppContext.GetData(Tiering.Knob)));
             System.Threading.ThreadPool.GetMinThreads(out int poolWorkers, out _);
             EngineLog.Engine(GcMode.ProcessorsLine(Environment.ProcessorCount, poolWorkers, global::OniMoono.GameTweaks.WorkerLoop.MaxHelpers, OniMoono.Desktop.Gl.ForkJoin.DefaultHelpers));

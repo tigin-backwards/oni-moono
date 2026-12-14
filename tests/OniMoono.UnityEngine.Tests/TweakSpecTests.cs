@@ -256,6 +256,8 @@ namespace OniMoono.Tests
         /// What a row says while the row it requires is off, and its tooltip then and once that
         /// row is on (Smooth camera margin's: its details, then its launch option).
         static string NeedsTip(Func<string, string> strings) => string.Format(Ui(strings)("NEEDS_ROW_TIP"), RowText(strings, GameTweakNames.AsyncCameraRow, "TITLE"));
+        static string FastChoice(Func<string, string> strings) =>
+            strings(TweakStrings.ChoiceKey(GameTweakNames.Rows.First(r => r.Id == GameTweakNames.GcRow), OniMoono.Host.GcMode.Fast));
         static string MarginTip(Func<string, string> strings) => RowText(strings, GameTweakNames.SmoothCameraMarginRow, "DETAIL") + "\n"
             + string.Format(Ui(strings)("LAUNCH_OPTION_LINE"), GameTweakNames.Rows.First(r => r.Id == GameTweakNames.SmoothCameraMarginRow).LaunchOption);
 
@@ -275,6 +277,9 @@ namespace OniMoono.Tests
             ("moono-tweaks-requires.yaml", "~Needs Smooth camera.", NeedsTip),
             ("moono-tweaks-requires.yaml", @"/^Needs Smooth camera\.\n\n\S[\s\S]*--smooth-camera-margin/", s => NeedsTip(s) + "\n\n" + MarginTip(s)),
             ("moono-tweaks-requires.yaml", "/^(?!Needs)/", MarginTip),
+            ("moono-tweaks-gc-pinning.yaml", "NEEDS GARBAGE COLLECTION: FAST",
+                s => string.Format(Ui(s)("NEEDS_CHOICE"), RowText(s, GameTweakNames.GcRow, "TITLE").ToUpperInvariant(), FastChoice(s).ToUpperInvariant())),
+            ("moono-tweaks-gc-pinning.yaml", "Needs Garbage collection set to fast.", s => string.Format(Ui(s)("NEEDS_CHOICE_TIP"), RowText(s, GameTweakNames.GcRow, "TITLE"), FastChoice(s))),
             ("smooth-camera-missing.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
             ("moono-tweaks-unavailable.yaml", "Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),
             ("moono-tweaks-unavailable.yaml", "~Not available on this game version.", s => Ui(s)("NOT_AVAILABLE_TIP")),

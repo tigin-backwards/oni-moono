@@ -51,7 +51,7 @@ namespace OniMoono.Host.Launcher
         {
             var o = C.Options;
             return EffectiveOptions.Resolve(GameTweakNames.All, GameTweakNames.ChangingBehaviour, o.GameTweaks, o.Splash, o.FrameStats, file, o.LogPaths, o.Gpu,
-                o.Renderer, o.Dxgi, GameTweakNames.OffByDefault, commandLineGc: o.Gc, commandLineStallRepeats: o.StallRepeats, commandLineAutoHdr: o.AutoHdr,
+                o.Renderer, o.Dxgi, GameTweakNames.OffByDefault, commandLineGc: o.Gc, commandLineGcPinning: o.GcPinning, commandLineStallRepeats: o.StallRepeats, commandLineAutoHdr: o.AutoHdr,
                 commandLineSandbox: o.Sandbox, commandLineLauncher: o.Launcher, commandLineAsyncCamera: o.AsyncCamera,
                 commandLineSmoothCameraMargin: o.SmoothCameraMargin);
         }
@@ -84,7 +84,10 @@ namespace OniMoono.Host.Launcher
         {
             var state = OwnState(row);
             if (!state.Locked && TweakRowState.NeedsRow(row, r => Rows.Contains(r) ? State(r).Value : 0) is { } needed)
-                return (state.Value, state.Default, true, LauncherText.T("NEEDS_ROW", LauncherText.Tweak(TweakStrings.RowKey(needed, "TITLE"), needed.Title)));
+                return (state.Value, state.Default, true, row.RequiresChoice is { } choice
+                    ? LauncherText.T("NEEDS_CHOICE", LauncherText.Tweak(TweakStrings.RowKey(needed, "TITLE"), needed.Title),
+                        LauncherText.Tweak(TweakStrings.ChoiceKey(needed, choice), TweakStrings.ChoiceEnglish(needed, choice)))
+                    : LauncherText.T("NEEDS_ROW", LauncherText.Tweak(TweakStrings.RowKey(needed, "TITLE"), needed.Title)));
             return state;
         }
 

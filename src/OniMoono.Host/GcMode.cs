@@ -106,23 +106,43 @@ namespace OniMoono.Host
             => "gc config: " + string.Join(", ", config.OrderBy(p => p.Key, StringComparer.Ordinal)
                 .Select(p => p.Key + "=" + Convert.ToString(p.Value, System.Globalization.CultureInfo.InvariantCulture)));
 
-        /// The runtime property OniMoono.exe and OniMoono set to say what they found of the CPU
-        /// (host.c, host_linux.c): on a hybrid one they also set System.GC.NoAffinitize, so that
-        /// Server GC's threads are not pinned one to each logical processor (#183).
-        public const string CpuProperty = "OniMoono.GcCpu";
+        /// The GC thread pinning option (the Moono Tweaks screen's "Pin garbage collection
+        /// threads" row, settings.json's "gcPinning", `--gc-pinning auto|on|off`), for Server GC
+        /// (fast) only: whether each of its threads stays on one logical processor. OniMoono.exe
+        /// and OniMoono read it as they read the gc option and set System.GC.NoAffinitize before
+        /// the runtime starts (Unpins). Pinned, a collection waits for its slowest thread, and one
+        /// whose processor is busy holds up every pause (#183, crash-repo #2;
+        /// docs/research/gc-modes.md, "Pinned GC threads").
+        public const string PinAuto = "auto", PinOn = "on", PinOff = "off";
+        public static readonly string[] PinningChoices = [PinAuto, PinOn, PinOff];
+        public const string DefaultPinning = PinAuto;
+        public static bool IsPinningChoice(string value) => Array.IndexOf(PinningChoices, value) >= 0;
+
+        /// Whether the hosts set System.GC.NoAffinitize (host.c, host_linux.c decide the same):
+        /// auto on a hybrid CPU, on never, off always (more than one core efficiency class).
+        public static bool Unpins(string pinning, bool hybrid) => pinning == PinOff || (pinning == PinAuto && hybrid);
+
+        /// The runtime properties OniMoono.exe and OniMoono set under Server GC: what they found
+        /// of the CPU, and the pinning choice they applied.
+        public const string CpuProperty = "OniMoono.GcCpu", PinningProperty = "OniMoono.GcPinning";
         static readonly string[] NoAffinitizeVariables = ["DOTNET_GCNoAffinitize", "COMPlus_GCNoAffinitize"];
 
-        /// The end of the gc config line: whether Server GC's threads are pinned, and why. `cpu`:
-        /// the host's note (CpuProperty), null when the SDK's apphost started us (the runtime
-        /// pins none on macOS).
-        public static string PinningNote(bool isServer, IReadOnlyDictionary<string, object> config, string? cpu, Func<string, string?> getenv)
+        /// The end of the gc config line: whether Server GC's threads are pinned, and which
+        /// setting chose it. `cpu`: the host's note (CpuProperty), null when the SDK's apphost
+        /// started us (the runtime pins none on macOS); `pinning`: the choice the host applied
+        /// (PinningProperty); `from`: where the player's option came from.
+        public static string PinningNote(bool isServer, IReadOnlyDictionary<string, object> config, string? cpu, string? pinning, string from, Func<string, string?> getenv)
         {
             if (!isServer) return "";
             bool unpinned = config.TryGetValue("NoAffinitize", out var n) && n is true;
             string threads = unpinned ? "GC threads not pinned" : "GC threads pinned to processors";
             foreach (var name in NoAffinitizeVariables)
                 if (getenv(name) is { } value) return $"; {threads} ({name}={value} in the environment)";
-            return cpu == null ? "" : $"; {threads} (cpu: {cpu})";
+            if (cpu == null) return "";
+            if (pinning == null) return $"; {threads} (cpu: {cpu})";
+            string option = $"the gc-pinning option is {pinning} ({from})";
+            if (pinning == PinAuto) return $"; {threads} ({option}: {(unpinned ? "a hybrid CPU" : "not a hybrid CPU")}, {cpu})";
+            return $"; {threads} ({option}; cpu: {cpu})";
         }
 
         /// The processors this process may run on and the helper threads sized by them, for the
