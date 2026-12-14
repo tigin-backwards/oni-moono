@@ -208,6 +208,16 @@ if ($Cases) {
   Case 'steady'; Down $a; Hold $a 3000; Up $a; CaseEnd
   # Losing the focus (WM_KILLFOCUS, as an alt-tab sends; the window never had it, and keys posted after
   # it no longer move the view, so it comes last).
+  # Shortcuts on pan keys with a modifier the pan's binding lacks (Shift+D: the Disconnect tool; Alt+S
+  # twice: the HUD off and on): the camera must not move, in either order of the two keys' ups.
+  $shift = @(0x10,0x2A,'shift'); $alt = @(0x12,0x38,'alt')
+  function SysDown($k) { [void][W]::PostMessageW($target, 0x104, [IntPtr]$k[0], [IntPtr](1 -bor ($k[1] -shl 16) -bor (1 -shl 29))) }
+  function SysUp($k) { [void][W]::PostMessageW($target, 0x105, [IntPtr]$k[0], [IntPtr]([int64]1 -bor ($k[1] -shl 16) -bor (1 -shl 29) -bor (1 -shl 30) -bor ([int64]1 -shl 31))) }
+  Case 'shortcut'; Down $shift; Start-Sleep -Milliseconds 80; Down $d; Hold $d 600; Up $d; Start-Sleep -Milliseconds 80; Up $shift
+  Start-Sleep -Milliseconds 500; Down $shift; Start-Sleep -Milliseconds 80; Down $d; Hold $d 400; Up $shift; Hold $d 400; Up $d
+  Start-Sleep -Milliseconds 500; SysDown $alt; Start-Sleep -Milliseconds 80; SysDown $s; Start-Sleep -Milliseconds 300; SysUp $s; SysUp $alt
+  Start-Sleep -Milliseconds 500; SysDown $alt; Start-Sleep -Milliseconds 80; SysDown $s; Start-Sleep -Milliseconds 300; SysUp $alt; Start-Sleep -Milliseconds 200; Up $s
+  Start-Sleep -Milliseconds 300; Tap $esc; CaseEnd
   Case 'focus'; Down $w; Hold $w 500; [void][W]::PostMessageW($target, 0x0008, [IntPtr]0, [IntPtr]0); Start-Sleep -Milliseconds 1000; Up $w; CaseEnd
 }
 # Outside the sandbox the game's input script plays the cycle (the window's input is ignored).

@@ -550,6 +550,68 @@ namespace OniMoono.Tests
             Assert.Equal(103, released.Path.At(10.05).Y, 3);
         }
 
+        // The launcher's steering (CameraSteer) and the game's pan times (PanTimes, which the game
+        // frame replays) for one key sequence: whether it pans right, as KInputController fires
+        // CameraController's PanRight (only with exactly the binding's modifiers held).
+        static (bool Steered, bool Timed) PansRight(int[] bindings, params (int Key, bool Down)[] keys)
+        {
+            var s = new CameraSteer();
+            Assert.Null(s.SetBindings(bindings));
+            int[] versioned = [1, .. bindings];
+            var times = new RemotePresent.PanTimes();
+            double t = 10;
+            foreach (var (key, down) in keys)
+            {
+                t += .01;
+                s.Key(key, down ? 1 : 0, t, out _);
+                times.KeyAt(key, down, t, versioned);
+            }
+            var p = s.Steer(Frame(), out _, out _).Path;
+            return (p.At(t + .5f).X > 100, !double.IsNaN(times.Get(1).Down));
+        }
+
+        const int D = 100, L = 108, LeftCtrl = 306, LeftAlt = 308;
+
+        public static TheoryData<string, int[], (int, bool)[], bool> Shortcuts => new()
+        {
+            // The game's defaults: D pans right, Shift+D is the Disconnect tool.
+            { "D", Bindings((CameraSteer.PanRight, D, 0)), [(D, true)], true },
+            { "Shift+D", Bindings((CameraSteer.PanRight, D, 0)), [(LeftShift, true), (D, true), (D, false), (LeftShift, false)], false },
+            { "Shift+D, Shift up first", Bindings((CameraSteer.PanRight, D, 0)), [(LeftShift, true), (D, true), (LeftShift, false)], false },
+            { "Ctrl+D", Bindings((CameraSteer.PanRight, D, 0)), [(LeftCtrl, true), (D, true)], false },
+            { "Alt+D", Bindings((CameraSteer.PanRight, D, 0)), [(LeftAlt, true), (D, true)], false },
+            // Rebound: PanRight on L; D does nothing.
+            { "rebound, D", Bindings((CameraSteer.PanRight, L, 0)), [(D, true)], false },
+            { "rebound, L", Bindings((CameraSteer.PanRight, L, 0)), [(L, true)], true },
+            // Bound with a modifier: only with exactly that one.
+            { "Shift+D bound, D", Bindings((CameraSteer.PanRight, D, 4)), [(D, true)], false },
+            { "Shift+D bound, Shift+D", Bindings((CameraSteer.PanRight, D, 4)), [(LeftShift, true), (D, true)], true },
+            { "Shift+D bound, Ctrl+Shift+D", Bindings((CameraSteer.PanRight, D, 4)), [(LeftCtrl, true), (LeftShift, true), (D, true)], false },
+        };
+
+        [Theory]
+        [MemberData(nameof(Shortcuts))]
+        public void PansFollowTheGameSModifierMatching(string what, int[] bindings, (int, bool)[] keys, bool pans)
+        {
+            var (steered, timed) = PansRight(bindings, keys);
+            Assert.True(steered == pans, $"{what}: the launcher {(steered ? "panned" : "did not pan")}");
+            Assert.True(timed == pans, $"{what}: the game {(timed ? "replays" : "does not replay")} a pan");
+        }
+
+        [Fact]
+        public void KeysDoNotPanWhileTheGameGivesThemToAScreen()
+        {
+            // A text field, a dialog or an editing screen has the keys: the frame says so
+            // (AsyncCameraView.CameraKeys), and the launcher leaves the view where it is.
+            var s = new CameraSteer();
+            Assert.Null(s.SetBindings(Bindings((CameraSteer.PanRight, D, 0))));
+            s.Key(D, 1, 10.1, out _);
+            var steered = s.Steer(Frame(keys: 0), out bool changed, out _);
+            Assert.False(changed);
+            Assert.Equal(100, steered.Path.At(11).X, 3);
+            Assert.Equal(0, steered.KeysWithoutFocus);
+        }
+
         [Fact]
         public void AKeyWithOtherModifiersDoesNotPan()
         {
