@@ -142,10 +142,12 @@ the view jolted more.
 
 The display thread paces itself by the display's refresh period too, not the mode's whole-Hz
 rate: Windows gives a 59.94 Hz mode as 59, and pictures paced at 59 Hz left about one refresh a
-second without a new picture. On Windows it measures the period from DXGI's frame statistics
-(the times of refreshes at least 600 apart, 10 s at 60 Hz, as each is read late by up to a
-refresh); until then, and when the measurement is more than 3 % off the mode's rate, it keeps the
-mode's. On Linux it takes `VK_GOOGLE_display_timing`'s refresh cycle where the driver has it.
+second without a new picture. On Windows it measures the period from the refresh times in DXGI's
+frame statistics, over at least 120 refreshes, counting the refreshes between two times from the
+times themselves: the statistics' refresh count fell a refresh behind at each stretch the view
+stood still (nearly 500 in a 40 s run), and the period it gave drifted from 59.87 Hz to 57 to 58 Hz,
+a refresh without a new picture every 30 to 70. Until then, and when the measurement is more than
+3 % off the mode's rate, it keeps the mode's. On Linux it takes `VK_GOOGLE_display_timing`'s refresh cycle where the driver has it.
 
 On Windows the display thread polls a visible pointer once per refresh between game frames.
 When the camera is still, a new frame wakes that wait as soon as DXGI has a slot for it.

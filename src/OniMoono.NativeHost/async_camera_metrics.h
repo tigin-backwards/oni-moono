@@ -251,26 +251,47 @@ static inline void camera_motion_interval(CameraMotionAccumulator *a, double int
     a->missed += refreshes - 1;
 }
 
-/* The display's refresh period, measured from its statistics (DXGI's SyncRefreshCount and
+/* The display's refresh period, measured from its statistics' refresh times (DXGI's
  * SyncQPCTime): a mode's rate is a whole number (59 for a 59.94 Hz display), and pictures paced
- * by it miss a refresh about once a second. Each refresh's time is read late by up to a refresh
- * or so, so the period is taken over at least CAMERA_CLOCK_SPAN refreshes from the first one
- * seen, and only within CAMERA_CLOCK_SHARE of the mode's (else the mode changed: start again). */
-#define CAMERA_CLOCK_SPAN 600
+ * by it miss a refresh about once a second. The times fall on the display's refreshes (within a
+ * fraction of a millisecond), but its refresh count (SyncRefreshCount) is not to be trusted: in a
+ * full-screen window it fell a refresh behind at each idle stretch, nearly 500 in a 40 s run,
+ * and the period it gave drifted to 57 Hz, a missed refresh in every 30 to 40. The refreshes
+ * between two times are counted from the times instead, by the period known so far; a gap too
+ * long to count that way (or a time off the refreshes) starts the count again from there,
+ * keeping the period. Taken over at least CAMERA_CLOCK_SPAN refreshes, and only within
+ * CAMERA_CLOCK_SHARE of the mode's (else the mode changed: start again). */
+#define CAMERA_CLOCK_SPAN 120
 #define CAMERA_CLOCK_SHARE 0.03
-typedef struct { unsigned refresh; double time, period; } CameraRefreshClock;
+/* Refreshes between two times counted by the mode's period at most: its error is up to
+ * CAMERA_CLOCK_SHARE a refresh, a third of one over 12 of them. */
+#define CAMERA_CLOCK_COUNT 12
+typedef struct { double first, last, refreshes, period; } CameraRefreshClock;
 
-static inline void camera_clock_sync(CameraRefreshClock *c, unsigned refresh, double time, double nominal)
+static inline void camera_clock_restart(CameraRefreshClock *c, double time)
 {
-    unsigned span = refresh - c->refresh;
-    if (!(c->time > 0) || !(time > c->time) || span == 0 || span > (1u << 30)) {
-        if (!(c->time > 0) || refresh != c->refresh) { c->refresh = refresh; c->time = time; c->period = 0; }
-        return;
-    }
-    if (span < CAMERA_CLOCK_SPAN) return;
-    double period = (time - c->time) / span;
+    c->first = c->last = time;
+    c->refreshes = 0;
+}
+
+static inline void camera_clock_sync(CameraRefreshClock *c, double time, double nominal)
+{
+    if (!(time > 0)) return;
+    if (!(c->last > 0) || time < c->last) { camera_clock_restart(c, time); return; }
+    if (c->period > 0 && fabs(c->period / nominal - 1) > CAMERA_CLOCK_SHARE) c->period = 0;
+    double known = c->period > 0 ? c->period : nominal, gap = time - c->last;
+    double refreshes = floor(gap / known + .5);
+    if (refreshes < 1) return;
+    /* Measured over n refreshes, the period is off by well under a millisecond over n: a
+     * tenth of them as one gap counts as surely. */
+    double most = c->period > 0 && c->refreshes / 10 > CAMERA_CLOCK_COUNT ? c->refreshes / 10 : CAMERA_CLOCK_COUNT;
+    if (refreshes > most || fabs(gap - refreshes * known) > .25 * known) { camera_clock_restart(c, time); return; }
+    c->refreshes += refreshes;
+    c->last = time;
+    if (c->refreshes < CAMERA_CLOCK_SPAN) return;
+    double period = (c->last - c->first) / c->refreshes;
     if (fabs(period / nominal - 1) <= CAMERA_CLOCK_SHARE) c->period = period;
-    else { c->refresh = refresh; c->time = time; c->period = 0; }
+    else { camera_clock_restart(c, time); c->period = 0; }
 }
 
 /* The period to pace and count by: the measured one when it fits the mode's, else the mode's. */

@@ -240,25 +240,32 @@ static void constants(void)
     NEAR(cb[22] * f.width * f.mapWidth, 16 * 16 / 9.0, 1e-3); /* the map's u across the picture: the view's width */
 }
 
-/* The display's period from its refresh times, read late by up to 20 ms: a 59.94 Hz display whose
- * mode says 59. */
+/* The display's period from its refresh times (within 0.2 ms of the refreshes), whatever its
+ * refresh count says: a 59.94 Hz display whose mode says 59, with pictures every refresh while
+ * the view moves and every fourth (a 15 fps game) at rest, and a long pause. */
 static void refresh_clock(void)
 {
     CameraRefreshClock c = { 0 };
     double real = 1001 / 60000.0, nominal = 1 / 59.0;
     NEAR(camera_clock_period(&c, nominal), nominal, 1e-12);
     unsigned seed = 1;
-    for (unsigned r = 1000; r < 1000 + 3600; r += 3) {
+    unsigned r = 1000;
+    for (int i = 0; i < 1200; i++) {
+        r += (i / 100) % 2 ? 4 : 1;
+        if (i == 700) r += 5 * 60;
         seed = seed * 1103515245u + 12345u;
-        double late = (seed >> 16) % 20000 / 1e6;
-        camera_clock_sync(&c, r, 50 + r * real + late, nominal);
-        if (r < 1000 + CAMERA_CLOCK_SPAN) NEAR(camera_clock_period(&c, nominal), nominal, 1e-12);
+        double off = ((int)((seed >> 16) % 400) - 200) / 1e6;
+        camera_clock_sync(&c, 50 + r * real + off, nominal);
+        if (i < 50) NEAR(camera_clock_period(&c, nominal), nominal, 1e-12);
     }
-    NEAR(1 / camera_clock_period(&c, nominal), 59.94, .1);
+    NEAR(1 / camera_clock_period(&c, nominal), 59.94, .005);
+    /* A time off the refreshes starts the count again and keeps the period. */
+    camera_clock_sync(&c, 50 + (r + 1) * real + real / 2, nominal);
+    NEAR(1 / camera_clock_period(&c, nominal), 59.94, .005);
     /* A mode change: the old period no longer fits, and the new one is measured again. */
     double nominal2 = 1 / 144.0;
     NEAR(camera_clock_period(&c, nominal2), nominal2, 1e-12);
-    for (unsigned r = 9000; r < 9000 + 2 * CAMERA_CLOCK_SPAN; r++) camera_clock_sync(&c, r, 200 + r / 143.9, nominal2);
+    for (unsigned k = 9000; k < 9000 + 2 * CAMERA_CLOCK_SPAN; k++) camera_clock_sync(&c, 200 + k / 143.9, nominal2);
     NEAR(1 / camera_clock_period(&c, nominal2), 143.9, .01);
 }
 

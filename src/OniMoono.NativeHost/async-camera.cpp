@@ -571,7 +571,7 @@ struct Camera
         if (stats.PresentCount <= statsPresent) return;
         camera_motion_trace_refresh(stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount, double(stats.SyncQPCTime.QuadPart) / qpcFrequency());
         if (stats.SyncQPCTime.QuadPart > 0)
-            camera_clock_sync(&clock, stats.SyncRefreshCount, double(stats.SyncQPCTime.QuadPart) / qpcFrequency(), 1.0 / std::clamp(frame.hz, 24, 1000));
+            camera_clock_sync(&clock, double(stats.SyncQPCTime.QuadPart) / qpcFrequency(), 1.0 / std::clamp(frame.hz, 24, 1000));
         if (statsPresent && stats.PresentCount - statsPresent < 64 && stats.PresentRefreshCount > statsRefresh)
         {
             dxgiPresents += stats.PresentCount - statsPresent;
