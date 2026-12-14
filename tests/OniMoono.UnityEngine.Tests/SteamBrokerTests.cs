@@ -776,6 +776,7 @@ namespace OniMoono.Tests
                 var shared = new SteamShared(m);
                 shared.Init();
                 Assert.True(b.Core.Callback(shared, 1101, new byte[24])); // UserStatsReceived_t
+                Assert.True(b.Core.Callback(shared, 337, new byte[264])); // GameRichPresenceJoinRequested_t: a friend's join
                 Assert.False(b.Core.Callback(shared, 2101, new byte[24])); // HTTPRequestCompleted_t
                 Assert.False(b.Core.Callback(shared, 1040011, new byte[8])); // Steam's internal
                 Assert.False(b.Core.Callback(shared, 739, new byte[8]));
@@ -787,6 +788,8 @@ namespace OniMoono.Tests
                 Assert.False(b.Core.Callback(shared, 1221, new byte[800]));
                 Assert.True(shared.Take(out int k1, out var cb));
                 Assert.Equal((SteamShared.KindCallback, 1101), (k1, BitConverter.ToInt32(cb, 0)));
+                Assert.True(shared.Take(out int k0, out var join));
+                Assert.Equal((SteamShared.KindCallback, 337), (k0, BitConverter.ToInt32(join, 0)));
                 Assert.True(shared.Take(out int k2, out var res));
                 Assert.Equal((SteamShared.KindCallResult, 4242UL, 3401), (k2, BitConverter.ToUInt64(res, 0), BitConverter.ToInt32(res, 8)));
                 Assert.False(shared.Take(out _, out _));

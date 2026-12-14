@@ -368,6 +368,7 @@
     "331": "GameOverlayActivated_t",
     "333": "GameLobbyJoinRequested_t",
     "334": "AvatarImageLoaded_t",
+    "337": "GameRichPresenceJoinRequested_t",
     "504": "LobbyEnter_t",
     "505": "LobbyDataUpdate_t",
     "506": "LobbyChatUpdate_t",
