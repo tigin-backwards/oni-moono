@@ -16,11 +16,14 @@ namespace OniMoono.Host.Sandbox
             if (f.Width < 1 || f.Height < 1) return "an empty picture";
             // The game's render target, which the picture can stretch (the pointer counts its rows).
             if (f.RenderHeight is < 1 or > 16384) return "a render height out of range";
-            if (2L * f.Width > textureWidth || 3L * f.Height + f.CleanHeight > textureHeight || f.CleanHeight < 0 || f.CleanHeight > f.Height) return "larger than the texture";
+            // The clean history's strip lies below the three rows with sky; without sky the clean
+            // picture takes the sky's free slot in the first row (VkPresenter.RecordNativeSnapshot).
+            long below = f.HasSky != 0 ? f.CleanHeight : 0;
+            if (2L * f.Width > textureWidth || 3L * f.Height + below > textureHeight || f.CleanHeight < 0 || f.CleanHeight > f.Height) return "larger than the texture";
             if (f.Hz is < 1 or > 1000 || f.DragButton is not (0 or 1 or 2 or 4) || f.HasPointer is not (0 or 1) || f.HasSky is < 0 or > 3 ||
                 f.KeysWithoutFocus > 1 || f.CameraKeys > 3 || f.NewLead is not (0 or 1) || f.Cache is not (0 or 1)) return "a value out of range";
             // The lead's two references side by side in a row of their own, below the others.
-            if (f.NewLead == 1 && (f.LeadRow < 3L * f.Height + f.CleanHeight || (long)f.LeadRow + f.Height > textureHeight || !(f.LeadSize > 0)))
+            if (f.NewLead == 1 && (f.LeadRow < 3L * f.Height + below || (long)f.LeadRow + f.Height > textureHeight || !(f.LeadSize > 0)))
                 return "the lead outside the texture";
             if (f.HasPointer == 1 && (f.PointerLeft < 0 || f.PointerLeft > f.PointerRight || f.PointerRight > f.Width || f.PointerTop < 0 || f.PointerTop > f.PointerBottom || f.PointerBottom > f.Height))
                 return "the pointer outside the picture";

@@ -1449,6 +1449,17 @@ namespace OniMoono.Desktop.Vulkan
                 SwapchainFormat = VkDxgiTarget.Format;
                 return restarted;
             }
+            if (Gl.RemotePresent.On)
+            {
+                // The sandbox's launcher shows its own window, which Vulkan's swapchain on the
+                // game's hidden one never reaches: the game presents itself from here on, as when
+                // DXGI could not start.
+                dxgiRestarts.GiveUp();
+                EngineLog.Engine($"present: DXGI restart {tries} failed: {reason}{MadeUp}; the game presents its pictures itself from here on");
+                Gl.RemotePresent.GiveUp(reason);
+                outOfDate = true;
+                return null;
+            }
             EngineLog.Engine(!dxgiRestarts.Exhausted
                 ? $"present: DXGI restart {tries} failed: {reason}{MadeUp}; Vulkan's swapchain until the next in {DxgiRestarts.DelaySeconds(tries):F0} s"
                 : $"present: DXGI restart {tries} failed: {reason}{MadeUp}; no more tries: Vulkan's swapchain from here on");

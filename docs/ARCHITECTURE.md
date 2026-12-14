@@ -3127,7 +3127,11 @@ last picture, and once no restart is left SwapBuffers stands in, which does not 
 on a window whose flip-model swap chain has presented (measured: the window kept DXGI's last
 picture while frames went on) unless the driver presents OpenGL through DXGI itself (measured
 with NVIDIA's layered present), so on OpenGL a DXGI that cannot restart usually leaves the window
-still. The
+still. In the sandbox, where the launcher presents, Vulkan's swapchain would draw to the game's
+hidden window: a restart that fails there gives the launcher's presentation up at once, and the
+game shows its own window. The launcher refuses a camera frame it can't take without closing
+the presenter's pipe, so a restart can share a texture again; when the pipe does close, the
+launcher's display thread stops with it rather than panning on with no game frames. The
 `present:` line at start-up names the adapter and the swap chain's settings; `--dxgi-fault STEP`
 makes up a failure at one step, for testing the ways back; with `--frame-stats` the frame counts
 include the presenter's time per picture and, every 600 frames, the process's video memory on the

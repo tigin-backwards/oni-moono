@@ -702,8 +702,16 @@ namespace OniMoono.Host.Sandbox
             }
         }
 
-        /// `present`: the presenter thread's requests until the game closes the connection.
+        /// `present`: the presenter thread's requests until the game closes the connection. The
+        /// display thread stops with it: on its own it would go on panning by the last frame's
+        /// keys and the launcher's, with no game frame to correct it.
         public void ServePresent(Stream stream, IntPtr child, System.Net.Sockets.Socket? socket = null)
+        {
+            try { ServePresentRequests(stream, child, socket); }
+            finally { StopCamera(); }
+        }
+
+        void ServePresentRequests(Stream stream, IntPtr child, System.Net.Sockets.Socket? socket)
         {
             var b = new byte[32];
             while (true)
@@ -847,7 +855,9 @@ namespace OniMoono.Host.Sandbox
                         uint timeout = Math.Min(BinaryPrimitives.ReadUInt32LittleEndian(frame), MutexTimeoutMilliseconds);
                         var f = System.Runtime.InteropServices.MemoryMarshal.Read<OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame>(frame.AsSpan(4));
                         string? why = CameraFrameProblem(f);
-                        if (why != null) { log($"sandbox: the game's camera frame was refused: {why}"); Fail(stream, why); return; }
+                        // The frame was read whole, so the requests after it stay in step: refused, the
+                        // game restarts its presentation, which needs this pipe.
+                        if (why != null) { log($"sandbox: the game's camera frame was refused: {why}"); Fail(stream, why); continue; }
                         if (!HandOverCamera(f, timeout, out int result, out why)) { Fail(stream, why!); continue; }
                         BinaryPrimitives.WriteInt32LittleEndian(b, 0);
                         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(4), result);

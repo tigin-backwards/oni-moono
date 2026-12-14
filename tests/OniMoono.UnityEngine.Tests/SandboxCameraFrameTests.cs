@@ -64,6 +64,16 @@ namespace OniMoono.Tests
         [Fact]
         public void ALeadInItsRowIsTaken() => Assert.Null(Problem(WithLead()));
 
+        [Fact]
+        public void ALeadBesideACleanPictureWithoutSkyIsTaken()
+        {
+            // Underground the clean picture fills the sky's slot in the first row, so the lead's
+            // row follows the three rows directly.
+            Assert.Null(Problem(WithLead() with { HasSky = 0, CleanHeight = Height }));
+            Assert.Null(Problem(Good() with { HasSky = 0, CleanHeight = Height }));
+            Assert.Equal("the lead outside the texture", Problem(WithLead() with { HasSky = 1, CleanHeight = Height }));
+        }
+
         static readonly System.Collections.Generic.Dictionary<string, Func<NativeAsyncCamera.Frame, NativeAsyncCamera.Frame>> Changes = new()
         {
             { "lead past the texture", f => WithLead() with { CleanHeight = Height, LeadRow = 4 * Height } },
