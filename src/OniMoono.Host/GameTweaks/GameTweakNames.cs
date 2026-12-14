@@ -115,7 +115,7 @@ namespace OniMoono.Host.GameTweaks
         static readonly TweakGain PipesGain = new("PIPES", "each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)",
             "a late-game base-game colony with 27,000 pipes", "Linux under WSL2", "2026-11-10", "docs/PERFORMANCE.md#the-tweaks (fast-pipe-rebuilds)");
 
-        static readonly TweakGain CrowdingGain = new("CROWDING", "the hitch after a tile change beside 5,000 critters ~1 s → ~0.1 s",
+        static readonly TweakGain CrowdingGain = new("CROWDING", "the hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s",
             "a late-game Spaced Out colony with 5,000 critters in one open area", "Linux under WSL2", "2026-12-13", "docs/PERFORMANCE.md#the-tweaks (fast-crowding-checks)");
 
         static readonly TweakGain EntriesGain = new("ENTRIES", "4.2 M fewer objects and 7.9 M fewer references for a full memory cleanup to trace on a late-game colony; its pause an estimated ~12% shorter (from a cost model, not timed)",
@@ -202,7 +202,7 @@ namespace OniMoono.Host.GameTweaks
             new("fast-conveyor-paths", Simulation, "Faster conveyor rebuilds", "Building or removing conveyor rails doesn't stall the game.", "", ConveyorGain),
             new(FastPipeRebuilds, Simulation, "Faster pipe network rebuilds", "Building or removing pipes doesn't stall the game.", "", PipesGain),
             new("fast-crowding-checks", Simulation, "Faster critter crowding checks", "Building or digging where many critters roam doesn't stall the game.",
-                "When a tile or building changes an area, each critter in it counts the area's critters again, so a herd of thousands took a long pause. Each count now goes on from the last one, with the same result.", CrowdingGain),
+                "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result.", CrowdingGain),
             new(CompactNavLinks, Simulation, "Compact navigation links", "Pathfinding data uses much less memory."),
             new("fast-smi-lookups", Simulation, "Faster state machine lookups", "Less work finding an object's state machines."),
             new("fast-save-roots", Simulation, "Faster conveyor item moves", "Items moving between rails and buildings take less work."),

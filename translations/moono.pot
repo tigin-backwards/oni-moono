@@ -1077,12 +1077,12 @@ msgstr ""
 
 #. Tooltip: how it works (fast-crowding-checks)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
-msgid "When a tile or building changes an area, each critter in it counts the area's critters again, so a herd of thousands took a long pause. Each count now goes on from the last one, with the same result."
+msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr ""
 
 #. Tooltip: the measured gain (fast-crowding-checks)
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
-msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.1 s"
+msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr ""
 
 #. Row title (compact-nav-links)

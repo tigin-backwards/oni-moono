@@ -28,12 +28,48 @@ namespace OniMoono.GameTweaks
     /// by prefab come out with the same values in the same order, and Generation moves by one.
     /// Any other count is the game's.
     ///
+    /// Each critter that joins the new cavity also has the room prober replace the cavity's Room
+    /// twice (RoomProber.UpdateRoom: ClearRoom, then CreateRoom). ClearRoom removes the old Room
+    /// from the prober's list of every room in the world, a walk from its start to the room at
+    /// its end, and Room.CleanUp walks every Assignable and assignment group for anything
+    /// assigned to the room: 10,000 of each for 5,000 critters. The prober's list holds each Room
+    /// once (CreateRoom adds a new one) and a Room equals only itself, so a room that is the last
+    /// one is taken off the end. A Room becomes an assignee only through Assignable.Assign and a
+    /// group member only through AssignmentGroup's constructor or AddMember; the tweak notes
+    /// each Room passed to them, and RemoveFromAllGroups of a Room never passed has nothing to
+    /// find and returns at once. And the critter's first UpdateRoom, made as it leaves the old
+    /// cavity, makes a Room the second replaces before anything can see it when the new cavity
+    /// has no buildings or plants (no triggers, no assignments; room-type checks only read):
+    /// that one clears the old Room and leaves the new one to the second. The same rooms, in the
+    /// same order, with the same assignments. That last part leans on the room-type checks only
+    /// reading, as the game's do: it stands down while a mod patches the room types' set-up or
+    /// checks (RoomTypes' constructor, GetRoomType, HasAmbiguousRoomType, isSatisfactory,
+    /// Constraint.isSatisfied or a check itself), or a room type, constraint or check comes from
+    /// anything but the game's code (a mod's own room type or criteria).
+    ///
     /// With ONI_TWEAK_VERIFY=1 every carried count is compared with the game's walk over copies
-    /// of the lists, and the counts are logged every 4,096 carried counts. While another Harmony
-    /// owner patches Analyze (checked at the first count and every 4,096), the game's method runs.
+    /// of the lists, each room taken off the end with the list's first match, and each skipped
+    /// RemoveFromAllGroups with a walk of the assignables and groups; the counts are logged every
+    /// 4,096. While another Harmony owner patches Analyze (checked at the first count and every
+    /// 4,096), the game's method runs; ClearRoom and RemoveFromAllGroups the same, together.
     [GameMember(GameUse.Prefix | GameUse.Postfix | GameUse.Replaces, "System.Void OvercrowdingMonitor/Occupancy::Analyze(System.Collections.Generic.List`1<KPrefabID>,System.Collections.Generic.List`1<KPrefabID>,System.Boolean)", "f2f4ea88cfa59825 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "391690c2dd011715 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Mirrors, "System.Void OvercrowdingMonitor/Occupancy::Analyze(System.Collections.Generic.List`1<KPrefabID>,System.Collections.Generic.List`1<KPrefabID>,System.Boolean)", "f2f4ea88cfa59825 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "391690c2dd011715 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Postfix, "System.Void KPrefabID::OnCleanUp()")]
+    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void RoomProber::ClearRoom(Room)", "f18cd3e31c7ad928 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "a81c0f3e760d1ff6 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Mirrors, "System.Void RoomProber::ClearRoom(Room)", "f18cd3e31c7ad928 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "a81c0f3e760d1ff6 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Uses, "System.Void RoomProber::UnassignBuildingsToRoom(Room)")]
+    [GameMember(GameUse.Uses, "RoomType Database.RoomTypes::GetRoomType(Room)")]
+    [GameMember(GameUse.Uses, "System.Boolean Database.RoomTypes::HasAmbiguousRoomType(Room,RoomType,RoomType)")]
+    [GameMember(GameUse.Uses, "System.Void Database.RoomTypes::.ctor(ResourceSet)")]
+    [GameMember(GameUse.Uses, "RoomType/RoomIdentificationResult RoomType::isSatisfactory(Room)")]
+    [GameMember(GameUse.Uses, "System.Boolean RoomConstraints/Constraint::isSatisfied(Room)")]
+    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void OvercrowdingMonitor::UpdateRegion(OvercrowdingMonitor/Instance)", "393ac1200cf58f95 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "2d11d389e55d2ff1 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Mirrors, "System.Void OvercrowdingMonitor::UpdateRegion(OvercrowdingMonitor/Instance)", "393ac1200cf58f95 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "2d11d389e55d2ff1 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Mirrors, "System.Void RoomProber::UpdateRoom(CavityInfo)", "f25a0a97b13008a5 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "2c6cf4259a58334c linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void AssignmentManager::RemoveFromAllGroups(IAssignableIdentity)", "66a87fe30a5299a0 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "a8514e1dd893d59f linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Prefix, "System.Void Assignable::Assign(IAssignableIdentity,AssignableSlotInstance)")]
+    [GameMember(GameUse.Prefix, "System.Void AssignmentGroup::AddMember(IAssignableIdentity)")]
+    [GameMember(GameUse.Prefix, "System.Void AssignmentGroup::.ctor(System.String,IAssignableIdentity[],System.String)")]
     [GameMember(GameUse.Uses, "System.Boolean OvercrowdingMonitor::FetchIsFish(KPrefabID)")]
     [GameMember(GameUse.Uses, "System.Boolean OvercrowdingMonitor::FetchIsFishEgg(KPrefabID)")]
     [GameMember(GameUse.Uses, "System.Int32 OvercrowdingMonitor::FetchCreaturePersonalSpace(KPrefabID)")]
@@ -68,6 +104,21 @@ namespace OniMoono.GameTweaks
             public bool Valid;
         }
 
+        /// Test infrastructure: true runs the game's ClearRoom and RemoveFromAllGroups every time.
+        public static bool RoomsBypass = Environment.GetEnvironmentVariable("ONI_CROWDING_ROOMS_BYPASS") == "1";
+
+        /// Rooms taken off the end, RemoveFromAllGroups calls skipped, and (verify) either that
+        /// differed from the game's answer.
+        public static long EndRemovals, GroupsSkipped, RoomsWrong, RoomsLeft;
+        static long roomCalls;
+        static bool roomsOff, typesOff;
+        static MethodBase clearRoom, removeFromAllGroups;
+        static Action<RoomProber, Room> unassignBuildings, clearRoomCall;
+
+        /// Rooms passed to Assignable.Assign or made an AssignmentGroup member, ever.
+        static readonly ConditionalWeakTable<Room, object> assigned = new ConditionalWeakTable<Room, object>();
+        static readonly ConditionalWeakTable<Room, object>.CreateValueCallback mark = _ => null;
+
         static readonly ConditionalWeakTable<Occupancy, Memo> memos = new ConditionalWeakTable<Occupancy, Memo>();
         static readonly ConditionalWeakTable<Occupancy, Memo>.CreateValueCallback newMemo = _ => new Memo();
         static readonly Func<List<KPrefabID>, int> listVersion = CompileVersion<List<KPrefabID>>();
@@ -75,15 +126,46 @@ namespace OniMoono.GameTweaks
 
         public static void Install(Harmony harmony)
         {
-            target = Guarded();
+            target = Guarded()[0];
             harmony.Patch(target, prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(Analyze)) { priority = Priority.Last },
                 postfix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(Analyzed)) { priority = Priority.First });
             harmony.Patch(AccessTools.Method(typeof(KPrefabID), "OnCleanUp"), postfix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(CleanedUp)));
+
+            clearRoom = ClearRoomMethod();
+            removeFromAllGroups = RemoveFromAllGroupsMethod();
+            unassignBuildings = AccessTools.MethodDelegate<Action<RoomProber, Room>>(AccessTools.Method(typeof(RoomProber), "UnassignBuildingsToRoom", new[] { typeof(Room) }));
+            // The notes go in first and stay on while the rest stands down.
+            harmony.Patch(AccessTools.Method(typeof(Assignable), nameof(Assignable.Assign), new[] { typeof(IAssignableIdentity), typeof(AssignableSlotInstance) }),
+                prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(Assigning)) { priority = Priority.First });
+            harmony.Patch(AccessTools.Method(typeof(AssignmentGroup), nameof(AssignmentGroup.AddMember), new[] { typeof(IAssignableIdentity) }),
+                prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(Assigning)) { priority = Priority.First });
+            harmony.Patch(AccessTools.Constructor(typeof(AssignmentGroup), new[] { typeof(string), typeof(IAssignableIdentity[]), typeof(string) }),
+                prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(GroupMade)) { priority = Priority.First });
+            harmony.Patch(clearRoom, prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(ClearRoom)) { priority = Priority.Last });
+            harmony.Patch(removeFromAllGroups, prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(RemoveFromAllGroups)) { priority = Priority.Last });
+            clearRoomCall = AccessTools.MethodDelegate<Action<RoomProber, Room>>((MethodInfo)clearRoom);
+            harmony.Patch(UpdateRegionMethod(), prefix: new HarmonyMethod(typeof(FastCrowdingChecks), nameof(UpdateRegion)) { priority = Priority.Last });
         }
 
-        /// The method another owner's patch makes this tweak stand down (ModOverlaps).
-        internal static MethodBase Guarded() =>
-            AccessTools.Method(typeof(Occupancy), nameof(Occupancy.Analyze), new[] { typeof(List<KPrefabID>), typeof(List<KPrefabID>), typeof(bool) });
+        /// The methods another owner's patch makes this tweak stand down (ModOverlaps): Analyze
+        /// for the counts, ClearRoom and RemoveFromAllGroups for the rooms.
+        internal static MethodBase[] Guarded() => new[]
+        {
+            AccessTools.Method(typeof(Occupancy), nameof(Occupancy.Analyze), new[] { typeof(List<KPrefabID>), typeof(List<KPrefabID>), typeof(bool) }),
+            ClearRoomMethod(),
+            RemoveFromAllGroupsMethod(),
+            UpdateRegionMethod(),
+            UpdateRoomMethod(),
+        };
+
+        static MethodBase UpdateRegionMethod() => AccessTools.Method(typeof(OvercrowdingMonitor), "UpdateRegion", new[] { typeof(OvercrowdingMonitor.Instance) });
+
+        static MethodBase UpdateRoomMethod() => AccessTools.Method(typeof(RoomProber), nameof(RoomProber.UpdateRoom), new[] { typeof(CavityInfo) });
+
+        static MethodBase ClearRoomMethod() => AccessTools.Method(typeof(RoomProber), "ClearRoom", new[] { typeof(Room) });
+
+        static MethodBase RemoveFromAllGroupsMethod() =>
+            AccessTools.Method(typeof(AssignmentManager), nameof(AssignmentManager.RemoveFromAllGroups), new[] { typeof(IAssignableIdentity) });
 
         /// The private `_version` of a BCL collection, which every change to it moves.
         static Func<T, int> CompileVersion<T>()
@@ -181,6 +263,184 @@ namespace OniMoono.GameTweaks
                 var kPrefabID = eggs[i];
                 if (!excludeFish || !OvercrowdingMonitor.FetchIsFishEgg(kPrefabID)) hatched += OvercrowdingMonitor.FetchEggPersonalSpace(kPrefabID);
             }
+        }
+
+        static bool RoomsOn()
+        {
+            if (roomsOff) return false;
+            if ((roomCalls++ & 0xFFF) == 0 && ForeignPatches.Find(new[] { clearRoom, removeFromAllGroups, UpdateRegionMethod(), UpdateRoomMethod() }) is { } why)
+            {
+                roomsOff = true;
+                global::Debug.Log($"{Name}: rooms off ({why})");
+                return false;
+            }
+            if ((roomCalls & 0xFFF) == 1 && !typesOff && RoomTypesForeign() is { } types)
+            {
+                typesOff = true;
+                global::Debug.Log($"{Name}: one room per joining critter off ({types})");
+            }
+            return !RoomsBypass;
+        }
+
+        static readonly FieldInfo[] criteria = Criteria();
+
+        /// Every check a Constraint holds, whatever the build calls them.
+        [NameLookupReviewed("Every delegate field of RoomConstraints.Constraint, read whatever they are")]
+        static FieldInfo[] Criteria() =>
+            Array.FindAll(typeof(RoomConstraints.Constraint).GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance), f => typeof(Delegate).IsAssignableFrom(f.FieldType));
+
+        /// Why the room-type checks might not only read: a foreign patch on how room types are set
+        /// up or checked, or a room type, constraint or check that is not the game's own.
+        static string RoomTypesForeign()
+        {
+            var game = typeof(RoomType).Assembly;
+            if (ForeignPatches.Find(new MethodBase[]
+                {
+                    AccessTools.Constructor(typeof(Database.RoomTypes), new[] { typeof(ResourceSet) }),
+                    AccessTools.Method(typeof(Database.RoomTypes), nameof(Database.RoomTypes.GetRoomType), new[] { typeof(Room) }),
+                    AccessTools.Method(typeof(Database.RoomTypes), nameof(Database.RoomTypes.HasAmbiguousRoomType), new[] { typeof(Room), typeof(RoomType), typeof(RoomType) }),
+                    AccessTools.Method(typeof(RoomType), nameof(RoomType.isSatisfactory), new[] { typeof(Room) }),
+                    AccessTools.Method(typeof(RoomConstraints.Constraint), nameof(RoomConstraints.Constraint.isSatisfied), new[] { typeof(Room) }),
+                }) is { } why)
+                return why;
+            var types = Db.Get().RoomTypes;
+            if (types.GetType() != typeof(Database.RoomTypes)) return $"the room types are a {types.GetType().FullName}";
+            foreach (var type in types.resources)
+            {
+                if (type == null) continue;
+                if (type.GetType() != typeof(RoomType)) return $"room type {type.Id} is a {type.GetType().FullName}";
+                if (NotTheGames(type.primary_constraint, type.Id, game) is { } primary) return primary;
+                if (type.additional_constraints == null) continue;
+                foreach (var constraint in type.additional_constraints)
+                    if (NotTheGames(constraint, type.Id, game) is { } additional) return additional;
+            }
+            return null;
+        }
+
+        static string NotTheGames(RoomConstraints.Constraint constraint, string id, Assembly game)
+        {
+            if (constraint == null) return null;
+            if (constraint.GetType() != typeof(RoomConstraints.Constraint)) return $"room type {id} has a {constraint.GetType().FullName}";
+            foreach (var field in criteria)
+            {
+                if (!(field.GetValue(constraint) is Delegate check)) continue;
+                foreach (var one in check.GetInvocationList())
+                {
+                    if (one.Method.DeclaringType?.Assembly != game) return $"room type {id} has a check from {one.Method.DeclaringType?.Assembly.GetName().Name}";
+                    if (ForeignPatches.Find(one.Method) is { } why) return why;
+                }
+            }
+            return null;
+        }
+
+        static void Assigning(IAssignableIdentity __0)
+        {
+            if (__0 is Room room) assigned.GetValue(room, mark);
+        }
+
+        static void GroupMade(IAssignableIdentity[] __1)
+        {
+            if (__1 == null) return;
+            foreach (var member in __1)
+                if (member is Room room) assigned.GetValue(room, mark);
+        }
+
+        /// RoomProber.ClearRoom, with a room at the end of the list taken off the end.
+        static bool ClearRoom(RoomProber __instance, Room __0, bool __runOriginal)
+        {
+            if (!__runOriginal || !RoomsOn()) return __runOriginal;
+            Clear(__instance, __0);
+            return false;
+        }
+
+        [MirrorsGame("System.Void RoomProber::ClearRoom(Room)")]
+        static void Clear(RoomProber prober, Room room)
+        {
+            unassignBuildings(prober, room);
+            room.CleanUp();
+            var rooms = prober.rooms;
+            int last = rooms.Count - 1;
+            if (last >= 0 && ReferenceEquals(rooms[last], room))
+            {
+                if (verify && rooms.IndexOf(room) != last) global::Debug.Log($"{Name}: a room taken off the end is not the list's first match ({++RoomsWrong})");
+                rooms.RemoveAt(last);
+                if ((EndRemovals++ & 0xFFF) == 0 && verify)
+                    global::Debug.Log($"{Name}: {EndRemovals} rooms taken off the end, {GroupsSkipped} group removals skipped, {RoomsLeft} rooms left to the second update, {RoomsWrong} wrong");
+            }
+            else rooms.Remove(room);
+        }
+
+        /// AssignmentManager.RemoveFromAllGroups: nothing to find for a Room never assigned.
+        static bool RemoveFromAllGroups(AssignmentManager __instance, IAssignableIdentity __0, bool __runOriginal)
+        {
+            if (!__runOriginal || !(__0 is Room room) || assigned.TryGetValue(room, out _) || !RoomsOn()) return __runOriginal;
+            if (verify && Assigned(__instance, room)) global::Debug.Log($"{Name}: a room never assigned is in an assignment ({++RoomsWrong})");
+            GroupsSkipped++;
+            return false;
+        }
+
+        /// OvercrowdingMonitor.UpdateRegion, with the first of a joining critter's two room updates
+        /// cut to what outlasts the second.
+        static bool UpdateRegion(OvercrowdingMonitor.Instance __0, bool __runOriginal)
+        {
+            if (!__runOriginal || !RoomsOn() || typesOff) return __runOriginal;
+            Region(__0);
+            return false;
+        }
+
+        [MirrorsGame("System.Void OvercrowdingMonitor::UpdateRegion(OvercrowdingMonitor/Instance)")]
+        [MirrorsGame("System.Void RoomProber::UpdateRoom(CavityInfo)")]
+        static void Region(OvercrowdingMonitor.Instance smi)
+        {
+            int cell = Grid.PosToCell(smi);
+            var prober = Game.Instance.roomProber;
+            CavityInfo cavity = prober.GetCavityForCell(cell);
+            if (cavity != smi.cavity)
+            {
+                if (smi.cavity != null)
+                {
+                    smi.RemoveFromCavity();
+                    // UpdateRoom(cavity): with no buildings or plants, its new Room is seen by
+                    // nothing before the UpdateRoom below replaces it; what outlasts that is the
+                    // old Room cleared.
+                    if (cavity != null && cavity.buildings.Count == 0 && cavity.plants.Count == 0)
+                    {
+                        if (cavity.room != null)
+                        {
+                            clearRoomCall(prober, cavity.room);
+                            cavity.room = null;
+                        }
+                        RoomsLeft++;
+                    }
+                    else prober.UpdateRoom(cavity);
+                    smi.regionAnalysis.ForceDirty();
+                }
+                smi.cavity = cavity;
+                if (smi.cavity != null)
+                {
+                    smi.AddToCavity();
+                    prober.UpdateRoom(smi.cavity);
+                    smi.regionAnalysis.ForceDirty();
+                }
+            }
+            if (!smi.IsFish) return;
+            var pond = FishOvercrowingManager.Instance.GetPond(cell);
+            if (pond != smi.pond)
+            {
+                if (smi.pond != null) smi.regionAnalysis.ForceDirty();
+                smi.pond = pond;
+                if (smi.pond != null) smi.regionAnalysis.ForceDirty();
+            }
+        }
+
+        /// Verify mode: whether the game's RemoveFromAllGroups would find `room`.
+        static bool Assigned(AssignmentManager manager, Room room)
+        {
+            foreach (var assignable in manager)
+                if (assignable.assignee == room) return true;
+            foreach (var group in manager.assignment_groups)
+                if (group.Value.HasMember(room)) return true;
+            return false;
         }
 
         /// Verify mode: the game's whole count, on copies of the lists.

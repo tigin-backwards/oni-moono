@@ -807,12 +807,12 @@ msgid "Building or digging where many critters roam doesn't stall the game."
 msgstr "Construir o excavar donde hay muchas criaturas no detiene el juego."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
-msgid "When a tile or building changes an area, each critter in it counts the area's critters again, so a herd of thousands took a long pause. Each count now goes on from the last one, with the same result."
-msgstr "Cuando una casilla o un edificio cambia una zona, cada criatura que hay en ella vuelve a contar las criaturas de la zona, así que una manada de miles causaba una pausa larga. Ahora cada recuento sigue desde el anterior, con el mismo resultado."
+msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
+msgstr "Cuando una casilla o un edificio cambia una zona, cada criatura que hay en ella vuelve a contar las criaturas de la zona y rehace la sala de la zona, así que una manada de miles causaba una pausa larga. Ahora cada recuento sigue desde el anterior y las salas cuestan menos trabajo, con el mismo resultado."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
-msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.1 s"
-msgstr "El tirón tras cambiar una casilla junto a 5.000 criaturas ~1 s → ~0,1 s"
+msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
+msgstr "El tirón tras cambiar una casilla junto a 5.000 criaturas ~1 s → ~0,05 s"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.PIPES"
 msgid "Each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms)"
