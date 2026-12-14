@@ -156,13 +156,17 @@ def verify(home, marked):
     if after != state['subscriptions']:
         bad.append(f"Workshop subscriptions {state['subscriptions']} before, {after} after")
     bad += [f'workshop_log: {l.strip()}' for l in run if WORKSHOP_CHANGES.search(l)]
-    cloud = [l for l in since(os.path.join(d, 'cloud_log.txt'), state['sizes'].get('cloud_log.txt', 0)).splitlines() if f'[AppID {APP}]' in l]
+    lines = since(os.path.join(d, 'cloud_log.txt'), state['sizes'].get('cloud_log.txt', 0)).splitlines()
+    cloud = [l for l in lines if f'[AppID {APP}]' in l]
     bad += [f'cloud_log: {l.strip()}' for l in cloud if CLOUD_CHANGES.search(l) and not CLOUD_SAME.search(l)]
     # Steam's exit sync lists each file as "Persisting file"; one it uploads is not followed by
-    # "Skipping un-modified file" or "File is in sync".
-    for i, l in enumerate(cloud):
-        if 'Persisting file' in l and not (i + 1 < len(cloud) and re.search(r'Skipping un-modified file|File is in sync', cloud[i + 1])):
-            bad.append(f'cloud_log (not skipped): {l.strip()}')
+    # "Skipping un-modified file" or "File is in sync". Steam cuts a long list short with a
+    # "..." line: the files after it are judged by the Klei folder's snapshot below.
+    for i, l in enumerate(lines):
+        if f'[AppID {APP}]' in l and 'Persisting file' in l:
+            nxt = lines[i + 1] if i + 1 < len(lines) else ''
+            if not re.search(r'Skipping un-modified file|File is in sync|\] \.\.\.$', nxt):
+                bad.append(f'cloud_log (not skipped): {l.strip()}')
     print(f'cloud_log: {len(cloud)} lines of app {APP} during the run, {sum(1 for l in cloud if "Skipping un-modified" in l)} files skipped as un-modified')
     now = snapshot(klei(home))
     for p in sorted(set(now) | set(state['klei'])):

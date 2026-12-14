@@ -119,7 +119,7 @@ sleep 10
 
 expect "in the sandbox, Steam in the broker" "$log" 'sandbox: Steam started in the broker \(outside the sandbox\)'
 expect "the signed-in account" "$log" "sandbox probe: steam signed in: the account: ALLOWED \(a signed-in account"
-expect "the probe ran to its end" "$log" "sandbox probe: steam signed in: the game's descriptors"
+expect "the probe's Steam steps ran" "$log" "sandbox probe: steam signed in: open Steam's steam.pipe to write: denied"
 # No mod: none enabled at the start, none installed, subscribed or loaded during the run, and
 # the run home's mods folder holds nothing but mods.json.
 expect "mods: 0 enabled at the start" "$log" "sandbox: the mods folder's 0 program files and 0 enabled mods"
