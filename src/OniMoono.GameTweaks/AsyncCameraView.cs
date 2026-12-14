@@ -47,8 +47,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Postfix, "System.Void PropertyTextures::GetVisibleCellRange(System.Int32&,System.Int32&,System.Int32&,System.Int32&)")]
     [GameMember(GameUse.Transpiler | GameUse.Postfix, "System.Void SimDebugView::UpdateData(UnityEngine.Texture2D,System.Byte[],HashedString,System.Byte)", "f326be941b017da7 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
     [GameMember(GameUse.Transpiler, "System.Void OverlayScreen::LateUpdate()", "81c93bf503e2fed2 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
-    [GameMember(GameUse.Transpiler, "System.Void LightBuffer::LateUpdate()", "2cf40144b4e2cba2 linux-766087 win-766087 linux-766861 win-766861", Rewrites = 1)]
-    [GameMember(GameUse.Uses, "GridArea GridVisibleArea::GetVisibleAreaExtended(System.Int32)")]
+    [GameMember(GameUse.Mirrors, "System.Void LightBuffer::LateUpdate()", "2cf40144b4e2cba2 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Uses, "LightBuffer LightBuffer::Instance")]
     [GameMember(GameUse.Uses, "UnityEngine.RenderTexture LightBuffer::Texture")]
     [GameMember(GameUse.Uses, "UnityEngine.Camera CameraController::lightBufferCamera")]
@@ -285,8 +284,6 @@ namespace OniMoono.GameTweaks
                 postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(OverlayUpdated)));
             harmony.Patch(AccessTools.Method(typeof(OverlayScreen), "LateUpdate"),
                 transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(HighlightGeometry)));
-            harmony.Patch(AccessTools.Method(typeof(LightBuffer), "LateUpdate"),
-                transpiler: new HarmonyMethod(typeof(AsyncCameraView), nameof(LightGeometry)));
             harmony.Patch(VisibleExtents(), postfix: new HarmonyMethod(typeof(AsyncCameraView), nameof(HighlightRange)));
             nativeProjection = scope;
             constrained = clamp;
@@ -619,27 +616,6 @@ namespace OniMoono.GameTweaks
             max = new Vector2I(Math.Max(max.x, hi.x - 1), Math.Max(max.y, hi.y - 1));
         }
 
-        static IEnumerable<CodeInstruction> LightGeometry(IEnumerable<CodeInstruction> instructions, MethodBase original) =>
-            ReplaceCalls(instructions, original, (AccessTools.Method(typeof(GridVisibleArea), nameof(GridVisibleArea.GetVisibleAreaExtended)), nameof(LightArea)));
-
-        // LightBuffer.LateUpdate draws the lights near the view; the lead and the guard light
-        // their wider views by them too (DrawMapSky), so the lights near those come along. The
-        // light buffer camera leaves the ones outside the frame's view out of its picture.
-        static GridArea LightArea(int padding)
-        {
-            var area = GridVisibleArea.GetVisibleAreaExtended(padding);
-            if (!PrepareGuardArea() || CameraController.Instance is not { } c) return area;
-            var lo = guardArea.Min;
-            var hi = guardArea.Max;
-            if (lo.x >= hi.x || lo.y >= hi.y) return area;
-            c.GetWorldCamera(out var origin, out var size);
-            var min = area.Min;
-            var max = area.Max;
-            area.SetExtents(Math.Max(Math.Min(min.x, lo.x - padding), origin.x), Math.Max(Math.Min(min.y, lo.y - padding), origin.y),
-                Math.Min(Math.Max(max.x, hi.x + padding), origin.x + size.x), Math.Min(Math.Max(max.y, hi.y + padding), origin.y + size.y));
-            return area;
-        }
-
         static bool WorldCapture() => WantsCapture(ref worldPrepared);
         static bool TileCapture() => WantsCapture(ref tilesPrepared);
         static bool WantsCapture(ref int prepared)
@@ -921,8 +897,8 @@ namespace OniMoono.GameTweaks
         /// animations take it at their screen position (unity_MatrixVP) and the light compositor
         /// at the pixel's, so a lead or a guard drawn with it put the lights of the last frame's
         /// view at their places in this one, shifted and scaled, and the display thread showed
-        /// those while panning. The light buffer camera draws the frame's lights (LightArea) for
-        /// the view first, as LightBuffer.LateUpdate queued them; the lights the frame shows
+        /// those while panning. The lights near the view are drawn (DrawViewLights) for
+        /// the view first, by LightBuffer.LateUpdate's rule; the lights the frame shows
         /// are not changed.
         static bool RenderLitWorldStack(CameraController c, RenderTexture target)
         {
@@ -951,7 +927,7 @@ namespace OniMoono.GameTweaks
                     t.position = new Vector3(at.x, at.y, position.z);
                     light.orthographicSize = world.orthographicSize;
                     light.targetTexture = viewLights;
-                    light.Render();
+                    DrawViewLights(buffer, light, viewLights);
                     viewLightsKey = key;
                 }
                 buffer.Texture = viewLights;
@@ -967,6 +943,78 @@ namespace OniMoono.GameTweaks
                 Shader.SetGlobalTexture(LightBufferTex, global);
             }
         }
+
+        static readonly AccessTools.FieldRef<LightBuffer, Mesh> lightMesh = AccessTools.FieldRefAccess<LightBuffer, Mesh>("Mesh");
+        static readonly AccessTools.FieldRef<LightBuffer, int> maxLights = AccessTools.FieldRefAccess<LightBuffer, int>("maxLights");
+        static readonly AccessTools.FieldRef<LightBuffer, float> largestLightRange = AccessTools.FieldRefAccess<LightBuffer, float>("largestLightRange");
+        static UnityEngine.Rendering.CommandBuffer viewLightCommands;
+        static readonly Dictionary<int, int> viewLightCells = new();
+
+        /// The lights LightBuffer.LateUpdate draws, for the view of `light` (moved to a pass's pose)
+        /// into `target`: those near that view, by the same rule (the most a cell takes, the
+        /// overlay's shapes). Drawn by a command buffer of their own, so the frame's light buffer,
+        /// which its camera renders later, keeps the frame's lights alone.
+        [MirrorsGame("System.Void LightBuffer::LateUpdate()")]
+        static void DrawViewLights(LightBuffer buffer, Camera light, RenderTexture target)
+        {
+            var cb = viewLightCommands ??= new UnityEngine.Rendering.CommandBuffer { name = "Moono: the lights of a smooth camera pass" };
+            cb.Clear();
+            cb.SetRenderTarget(target);
+            cb.ClearRenderTarget(true, true, light.backgroundColor);
+            float size = light.orthographicSize, aspect = (float)target.width / Math.Max(1, target.height);
+            cb.SetViewProjectionMatrices(light.worldToCameraMatrix,
+                Matrix4x4.Ortho(-size * aspect, size * aspect, -size, size, light.nearClipPlane, light.farClipPlane));
+            // GridVisibleArea.GetVisibleAreaExtended for this view.
+            var center = light.transform.position;
+            int padding = (int)largestLightRange(buffer) + 4;
+            float left = center.x - size * aspect - padding, bottom = center.y - size - padding;
+            float right = center.x + size * aspect + padding, top = center.y + size + padding;
+            CameraController.Instance.GetWorldCamera(out var origin, out var extent);
+            var area = default(GridArea);
+            area.SetExtents(Math.Max((int)(left - 0.5f), origin.x), Math.Max((int)(bottom - 0.5f), origin.y),
+                Math.Min((int)(right + 1.5f), extent.x + origin.x), Math.Min((int)(top + 1.5f), extent.y + origin.y));
+            var mesh = lightMesh(buffer);
+            int most = maxLights(buffer);
+            var matrix = default(Matrix4x4);
+            viewLightCells.Clear();
+            foreach (var light2D in Components.Light2Ds.Items)
+            {
+                if (light2D == null || !area.Contains(light2D.cachedCell)) continue;
+                Vector3 at = light2D.transform.GetPosition();
+                int cell = Grid.PosToCell(at);
+                viewLightCells.TryGetValue(cell, out int count);
+                if (count >= most) continue;
+                viewLightCells[cell] = count + 1;
+                var block = light2D.materialPropertyBlock;
+                block.SetVector(ColorRangeTag, new Vector4(light2D.Color.r * light2D.IntensityAnimation, light2D.Color.g * light2D.IntensityAnimation,
+                    light2D.Color.b * light2D.IntensityAnimation, light2D.Range));
+                at.x += light2D.Offset.x;
+                at.y += light2D.Offset.y;
+                block.SetVector(LightPosTag, new Vector4(at.x, at.y, 0f, 0f));
+                Vector2 direction = light2D.Direction.normalized;
+                block.SetVector(LightDirectionAngleTag, new Vector4(direction.x, direction.y, 0f, light2D.Angle));
+                cb.DrawMesh(mesh, Matrix4x4.identity, buffer.Material, 0, -1, block);
+                if (!light2D.drawOverlay) continue;
+                block.SetColor(TintColorTag, light2D.overlayColour);
+                switch (light2D.shape)
+                {
+                    case LightShape.Circle:
+                        matrix.SetTRS(at, Quaternion.identity, Vector3.one * light2D.Range);
+                        cb.DrawMesh(mesh, matrix, buffer.CircleMaterial, 0, -1, block);
+                        break;
+                    case LightShape.Cone:
+                        matrix.SetTRS(at - Vector3.up * (light2D.Range * 0.5f), Quaternion.identity, new Vector3(1f, 0.5f, 1f) * light2D.Range);
+                        cb.DrawMesh(mesh, matrix, buffer.ConeMaterial, 0, -1, block);
+                        break;
+                }
+            }
+            Graphics.ExecuteCommandBuffer(cb);
+        }
+
+        static readonly int ColorRangeTag = Shader.PropertyToID("_ColorRange");
+        static readonly int LightPosTag = Shader.PropertyToID("_LightPos");
+        static readonly int LightDirectionAngleTag = Shader.PropertyToID("_LightDirectionAngle");
+        static readonly int TintColorTag = Shader.PropertyToID("_TintColor");
 
         /// DrawMapSky with the cameras centered on (x, y): the lead.
         public static bool DrawMapLead(RenderTexture target, float scale, float x, float y)
