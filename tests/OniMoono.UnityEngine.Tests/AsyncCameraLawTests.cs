@@ -153,6 +153,38 @@ namespace OniMoono.Tests
 
         public static IEnumerable<object[]> Rates => [[3], [5], [15], [30], [60]];
 
+        /// A camera at rest hands over the time step it came to rest with: a pan key pressed then is
+        /// steered by the launcher on the frame it has and by the game on the newest one it
+        /// rendered, which can still be on its way, and the two pans must be the same one. A change
+        /// of the frame rate by half or more (a stall) takes the new frame's.
+        [Fact]
+        public void ARestingCameraKeepsItsTimeStep()
+        {
+            var game = new Game { Position = new(60, 80, 0), Size = 10, TargetSize = 10, SmoothDt = 1f / 15 };
+            var motion = new AsyncCameraMotion();
+            motion.Sample(1, 0, game.Scene(10, 1f / 15), 10);
+            var rested = motion.Path;
+            game.Update(.059f);
+            motion.Sample(1, 1, game.Scene(10.059, .059f), 10.06);
+            Assert.Equal((rested.Start, rested.FrameTime, rested.SmoothDt), (motion.Path.Start, motion.Path.FrameTime, motion.Path.SmoothDt));
+            Assert.Equal(0, motion.Path.Duration);
+            // The game slows to 5 fps for good: from the third such frame (the usual time) on.
+            double time = 10.059;
+            for (int k = 2; k <= 4; k++)
+            {
+                game.Update(.2f);
+                time += .2;
+                motion.Sample(1, k, game.Scene(time, .2f), time + .01);
+            }
+            Assert.Equal(.2f, motion.Path.FrameTime, 4);
+            // Moving, a frame's own.
+            game.Right = true;
+            game.Update(.21f);
+            motion.Sample(1, 5, game.Scene(time + .21, .21f), time + .22);
+            Assert.True(motion.Path.Duration > 0);
+            Assert.InRange(motion.Path.FrameTime, .15f, .3f);
+        }
+
         [Theory, MemberData(nameof(Rates))]
         public void AFlightLandsOnEachGameFrame(int fps)
         {

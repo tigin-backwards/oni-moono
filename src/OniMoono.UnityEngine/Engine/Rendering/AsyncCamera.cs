@@ -1320,6 +1320,7 @@ namespace OniMoono.Engine.Rendering
                     float driveFrames = driveX == 0 && driveY == 0 ? 0 :
                         scene.WallClockPan ? float.PositiveInfinity : MathF.Ceiling(MaximumDriveTime / frameTime);
                     var target = scene.LawTarget;
+                    var previousPath = Path;
                     Path = new(stamp, 0, camera, new(target.x, target.y, target.z), frameTime, law.y, target.w, scene.WheelZoom ? 0 : 1,
                         law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
                     // Keep the trajectory the player was following, unless the frame changed
@@ -1332,7 +1333,11 @@ namespace OniMoono.Engine.Rendering
                         (AsyncCamera.SteadySize(shown.From.Size, shown.To.Size) || shown.AnchorX == law.z && shown.AnchorY == law.w))
                         Path = shown;
                     else
+                    {
                         Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
+                        if (!newWorld && Resting(previousPath, Path))
+                            Path = Path with { Start = previousPath.Start, FrameTime = previousPath.FrameTime, SmoothDt = previousPath.SmoothDt };
+                    }
                     if (AsyncCamera.TracePaths)
                         EngineLog.Engine(FormattableString.Invariant(
                             $"camera trace: M {(AsyncCamera.IsGameMotion(this) ? 'g' : 'p')} {number} {stamp:0.000000} {law.x:0.0000} {frameTime:0.0000} {Path.FrameTime:0.0000} {Path.Start:0.000000} {Path.From.X:0.00000} {Path.From.Y:0.00000} {Path.DriveX:0} {Path.DriveY:0}"));
@@ -1352,6 +1357,20 @@ namespace OniMoono.Engine.Rendering
             Moving = now < Path.Start + Path.Duration;
             return Path.At(now);
         }
+
+        // A frame at rest where the last one rested (at its own pose: a pan button holds the view
+        // still) keeps the last one's start, frame time and smoothDt: a pan key pressed or a pan
+        // button let go then starts the motion from the same step. The launcher steers such an
+        // event on the frame it has when the event comes, and the game, a frame later, on the
+        // newest frame it rendered, which can still be on its way to the launcher; with each rest
+        // frame's own time step the two pans went apart from the event on, and the frame after
+        // glided 5 to 27 px. Not over a change of the frame rate by half or more.
+        static bool Resting(CameraTrajectory previous, CameraTrajectory next) =>
+            previous.FrameTime > 0 && previous.Duration == 0 && next.Duration == 0 &&
+            previous.FrameTime < 2 * next.FrameTime && 2 * previous.FrameTime > next.FrameTime &&
+            previous.To == next.To && previous.DriveX == next.DriveX && previous.DriveY == next.DriveY &&
+            previous.Flight == next.Flight && previous.ZoomRate == next.ZoomRate && previous.PanSpeed == next.PanSpeed &&
+            previous.Easing == next.Easing && previous.Limits == next.Limits && previous.Aspect == next.Aspect;
 
         static float Median(float[] values, int count)
         {

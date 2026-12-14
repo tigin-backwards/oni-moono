@@ -235,6 +235,14 @@ the launcher shows the view, in the sandbox:
   in `PlayerController.LateUpdate`. The camera keeps the new grip while that button is
   held, ONI's camera pans with it and dragging is allowed, without changing the tool's drag
   state. A press a screen took pans nothing, so the view does not follow it.
+- A frame with the camera still, as the last one was (a pan button held counts), hands over the
+  last one's step: its start, frame time and smoothed frame time. The launcher steers a key or
+  a button's up on the frame it has, and the game a frame later on the newest frame it
+  rendered, which can still be on its way to the launcher. With each still frame's own frame
+  time the two pans went apart from the event on, and the frame that came next glided 4 to 46
+  px. In the 40 s cycle on a late-game colony, game frames glided 13 to 16 times a run at 15
+  and 30 fps caps, 1 to 6 times with the step kept. A frame rate that changes by half or more
+  takes the new frame's.
 - A pan's eased tail after the keys went up lands where the launcher showed it too: ONI eases a
   share of it each frame however short the frame, the launcher by time.
 - These hold after a wheel zoom too. ONI eases the zoom in by a lerp that stops an ulp or two
