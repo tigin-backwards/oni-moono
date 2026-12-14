@@ -14,7 +14,6 @@
 #   SAVE=NAME [ORIGINAL=1] [HOST=DIR] scripts/typing-latency.sh
 #   scripts/typing-latency.sh --summary DIR   (an earlier run's folder)
 set -euo pipefail
-here="$(cd "$(dirname "$0")" && pwd)"
 summary() {
     python3 -I - "$@" <<'PY'
 import re, statistics, sys, os
@@ -114,6 +113,7 @@ mods="$(dirname "$kp")/mods/Local/PerfProbe"
 touch "$mods/awake.txt"
 {
     for when in "15 0 15" "30 0 30" "0 0 vsync" "0 66 busy15"; do
+        # shellcheck disable=SC2086  # split the condition into its three words
         set -- $when
         printf 'cap %s\nbusy %s\nfield build Base\ntype build-%s 10\nfield rename\ntype rename-%s 10\n' "$1" "$2" "$3" "$3"
     done
