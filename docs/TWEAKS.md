@@ -156,6 +156,8 @@ setup, a source checkout) makes one network request of its own:
 - **Caching.** The answer is kept for 6 hours in `oni-moono/update-check.json` beside the
   settings file, so most launches ask nothing. On the first launch after Moono updated, a kept
   answer that doesn't list the running release is fetched again, for the "Updated" badge's notes.
+  So is one older than the running release (a release published since it was kept, then
+  downloaded by hand): the versions list shows it.
 - **The badge.** When a newer release for your build is out, a Gassy Moo badge next to **Moono
   Tweaks** on the main menu says so. Hovering it lists what changed in each newer release.
   Clicking it opens the release page in your browser. On a

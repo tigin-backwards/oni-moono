@@ -46,6 +46,42 @@ namespace OniMoono.Tests
             }
         }
 
+        /// The cached list (younger than CacheFor) serves a build it covers; a build newer than
+        /// every release in it (a release published since, downloaded and started) fetches the
+        /// list again, once; an older build missing from it keeps the cache.
+        [Fact]
+        public async System.Threading.Tasks.Task ACachedListOlderThanTheBuildIsFetchedAgain()
+        {
+            var data = Path.Combine(Path.GetTempPath(), "moono-update-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(data);
+            try
+            {
+                var cache = UpdateCheck.CachePath(data);
+                var now = System.DateTime.UtcNow;
+                // Read before 2026.11.04.01 was out.
+                await UpdateCheck.Releases(FixturePath(), cache, now, null, "2026.11.03.01");
+                var later = Path.Combine(data, "later.json");
+                File.WriteAllText(later, "[{\"tag_name\":\"v2026.11.04.01\",\"name\":\"2026.11.04.01\",\"html_url\":\"https://example.invalid/r\"}]");
+                async System.Threading.Tasks.Task<string[]> Tags(string running) =>
+                    (await UpdateCheck.Releases(later, cache, now.AddMinutes(10), null, running)).Select(r => r.Tag).ToArray();
+
+                Assert.Contains("v2026.11.03.02", await Tags("2026.11.03.01"));
+                Assert.Contains("v2026.11.03.02", await Tags("2026.10.01.01"));
+                Assert.Equal(["v2026.11.04.01"], await Tags("2026.11.04.01"));
+                // Cached now: the list it read serves the next start.
+                File.Delete(later);
+                Assert.Equal(["v2026.11.04.01"], await Tags("2026.11.04.01"));
+
+                Assert.True(UpdateCheck.Covers(Fixture(), null, "2026.11.03.02"));
+                Assert.False(UpdateCheck.Covers(Fixture(), null, "2026.11.03.03"));
+                Assert.False(UpdateCheck.Covers(Fixture(), "2026.10.01.01", null));
+            }
+            finally
+            {
+                Directory.Delete(data, true);
+            }
+        }
+
         [Fact]
         public void TagsCompareAsDateAndCounter()
         {

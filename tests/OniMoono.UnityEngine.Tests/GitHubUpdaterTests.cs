@@ -12,6 +12,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using OniMoono.Host;
 using OniMoono.Host.Install;
 using Xunit;
 
@@ -363,6 +364,11 @@ namespace OniMoono.Tests
             Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, plain));
             Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, plain + Path.DirectorySeparatorChar));
             Assert.Null(PlainPlayer.ForwardTarget(Root, other));
+            // A newer release downloaded by hand over the folder (setup run again) plays itself:
+            // forwarding would play the GitHub install's older version. Not newer: it forwards.
+            Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, plain, "2026.12.05.01"));
+            Assert.Equal(Entry.PathIn(Install().Root), PlainPlayer.ForwardTarget(Root, plain, "2026.12.20.01"));
+            Assert.Null(PlainPlayer.ForwardTarget(Root, plain, "2026.12.21.01"));
 
             // The second copy presses Update: the install is reused, and it forwards too.
             var second = new UpdaterService(Install(), Build, "2026.12.05.01", log.Add, server.Endpoints, platform: Platform, plainDir: other);
@@ -376,6 +382,33 @@ namespace OniMoono.Tests
             Assert.Null(PlainPlayer.ForwardTarget(Root, Path.Combine(dir, "moved", "oni-moono", "player")));
             File.Delete(Entry.PathIn(Install().Root));
             Assert.Null(PlainPlayer.ForwardTarget(Root, plain));
+        }
+
+        /// The versions dialog's rows: a version playing that the releases list doesn't hold yet
+        /// (out since the list was read, downloaded by hand) is shown, playing and latest.
+        [Fact]
+        public void TheVersionPlayingShowsWhenTheListLacksIt()
+        {
+            static MoonoRelease Release(string version) => new("v" + version, version, false, "https://example.invalid/" + version, "",
+                [("moono-release.json", 1), ($"oni-moono-{version}-{Platform}.zip", 46_000_000)], "2026-12-13T16:00:00Z");
+            var status = new JsonObject
+            {
+                ["running"] = "2026.12.14.01", ["build"] = Build, ["pin"] = "",
+                ["installed"] = new JsonArray(new JsonObject { ["name"] = "2026.12.13.01", ["minimumSupportedBuild"] = 763796 },
+                    new JsonObject { ["name"] = "2026.12.12.01", ["minimumSupportedBuild"] = 763796 }),
+            };
+            MoonoRelease[] listed = [Release("2026.12.13.01"), Release("2026.12.12.01"), Release("2026.12.10.01")];
+            var rows = VersionRows.Rows(status, null, listed, Platform);
+            Assert.Equal(["2026.12.14.01", "2026.12.13.01", "2026.12.12.01", "2026.12.10.01"], rows.Select(r => r[0]).ToArray());
+            Assert.Equal(["playing,latest", "installed", "installed", ""], rows.Select(r => r[2]).ToArray());
+            Assert.Equal(["", "", "", "46"], rows.Select(r => r[4]).ToArray());
+            // With the list holding it, as before.
+            rows = VersionRows.Rows(status, null, [Release("2026.12.14.01"), .. listed], Platform);
+            Assert.Equal("playing,latest", rows[0][2]);
+            Assert.Equal("2026-12-13", rows[0][1]);
+            // No list read (the check is off): the version playing is no "latest".
+            rows = VersionRows.Rows(status, null, null, Platform);
+            Assert.Equal(["playing", "installed", "installed"], rows.Select(r => r[2]).ToArray());
         }
 
         /// A changed file in the release's player folder makes no GitHub install and forwards nothing.

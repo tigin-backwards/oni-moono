@@ -287,7 +287,10 @@ consent. There is no question in setup.
   of `Main`, before the game's files are read, and the GitHub install's player logs
   "install: forwarded from the release's player in …" in Player.log. Any other extracted copy plays
   its own version, and a moved or deleted folder drops out, since its path starts nothing.
-  `--no-forward` plays the folder's own version.
+  `--no-forward` plays the folder's own version. So does a folder holding a newer release than
+  any the GitHub install has: a newer release downloaded by hand, its setup run over setup's
+  folder. Player.log says "this folder forwards to the GitHub install, but its Moono … is newer";
+  its next **Update** copies it into the GitHub install, and forwarding resumes.
 - **Linux's applications menu.** setup.sh's entry starts the GitHub install's entry point once
   one exists: the first press rewrites an entry that started the player it was pressed in, and
   setup.sh writes it so from then on.
@@ -368,7 +371,7 @@ hour (`state\github.json`, which also keeps each tag's `moono-release.json`).
 (GitHub installs only), open the versions dialog; the launcher has the same before the
 game ([LAUNCHER.md](LAUNCHER.md#versions)):
 
-- Installed versions and the releases of the update check's list that have
+- Installed versions, the one playing, and the releases of the update check's list that have
   `moono-release.json`, newest first. It starts nearly empty and fills as releases ship.
 - Each row, styled as the Load screen's save rows: the version (it is a date already) and the
   tags `latest`, `playing` and `pinned`. Rows are dark, lighter on hover, and the selected one
@@ -405,7 +408,8 @@ restarts through App.Restart ([SANDBOX.md](SANDBOX.md#the-github-updater)).
 the changed entry, a 200 to a range falls back to the whole zip, a hash mismatch installs nothing,
 a redirect to another host and a bad tag are refused, Latest not newer and a release for another
 game build install nothing; the keep set; the install from a release folder; the progress of each
-step, with the size known, not yet known, after an expired link, and the sizes shown),
+step, with the size known, not yet known, after an expired link, and the sizes shown; a
+forwarding folder with a newer release plays itself; the versions rows),
 `InstallTests.GitHubStartReadsNoSource`, `test_setup_scripts.py`, and the e2e specs
 `github-update` and `github-update-progress` (a slow local server: the bar mid-download).
 

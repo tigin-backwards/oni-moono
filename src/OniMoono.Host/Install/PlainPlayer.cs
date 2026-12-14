@@ -43,6 +43,12 @@ namespace OniMoono.Host.Install
             VersionedStart.Plain = new VersionedStart.PlainStart(here, version, build);
             VersionedStart.GitHubVersion = version;
             log.Add($"install: a release's player ({here}), Moono {version}: Update installs into the GitHub install at {root}");
+            try
+            {
+                if (ForwardTarget(root, here) != null && ForwardTarget(root, here, version) == null)
+                    log.Add($"install: this folder forwards to the GitHub install, but its Moono {version} is newer than any installed there; playing it, not forwarding");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
         }
 
         /// The folders recorded in `install` (FoldersState).
@@ -61,15 +67,24 @@ namespace OniMoono.Host.Install
 
         /// Where a start from `here` forwards: the entry point of the GitHub install at `root`
         /// when `here` is one of its recorded folders and the entry point is there; else null.
-        public static string? ForwardTarget(string root, string here)
+        /// `version`: the folder's release. A folder holding a newer release than any the GitHub
+        /// install has (a newer release downloaded by hand, its setup run over setup's folder)
+        /// plays itself, as the forward would play the older one; its next Update moves the
+        /// GitHub install on, and the forwarding with it.
+        public static string? ForwardTarget(string root, string here, string? version = null)
         {
             var install = new VersionedInstall(root, VersionedInstall.ThisPlatform, _ => { });
             if (install.ReadState("origin") != VersionedStart.GitHubOrigin) return null;
             var entry = Entry.PathIn(install.Root);
             if (!File.Exists(entry)) return null;
             var me = Normalize(here);
-            return Folders(install).Any(f => Same(f, me)) ? entry : null;
+            if (!Folders(install).Any(f => Same(f, me))) return null;
+            return version != null && NewerThanInstalled(install, version) ? null : entry;
         }
+
+        /// Whether `version` is newer than every version installed in `install`.
+        static bool NewerThanInstalled(VersionedInstall install, string version) =>
+            install.InstalledVersions().All(v => VersionedInstall.CompareVersions(v.Name, version) < 0);
 
         /// Program.Main, first: a plain player whose folder Update was pressed from starts the
         /// GitHub install's entry point in its place, with the same arguments (exec on Linux and
@@ -83,7 +98,7 @@ namespace OniMoono.Host.Install
             if (Environment.GetEnvironmentVariable(VersionedInstall.RootVariable) is { Length: > 0 }) return null;
             if (Environment.GetEnvironmentVariable(ForwardedVariable) is { Length: > 0 }) return null;
             string? entry;
-            try { entry = ForwardTarget(InstallCommand.DefaultRoot(), AppContext.BaseDirectory); }
+            try { entry = ForwardTarget(InstallCommand.DefaultRoot(), AppContext.BaseDirectory, UpdateCheck.Version(UpdateCheck.CurrentTag() ?? "")); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return null; }
             if (entry == null) return null;
             TestHookSeam.Forwarding?.Invoke(entry);

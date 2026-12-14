@@ -259,7 +259,7 @@ namespace OniMoono.Host
                 try
                 {
                     var releases = await Releases(overridden ? url! : ReleasesUrl, overridden ? null : CachePath(persistentDataPath), DateTime.UtcNow,
-                        updated ? Version(current) : null);
+                        updated ? Version(current) : null, Version(current));
                     Volatile.Write(ref listed, releases);
                     var found = Find(releases, current, beta);
                     Volatile.Write(ref result, found);
@@ -284,14 +284,15 @@ namespace OniMoono.Host
             var url = Environment.GetEnvironmentVariable("ONI_UPDATE_RELEASES_URL");
             if (url == "none") return Task.FromResult(new List<MoonoRelease>());
             bool overridden = !string.IsNullOrEmpty(url);
-            return Releases(overridden ? url! : ReleasesUrl, overridden ? null : CachePath(persistentDataPath), DateTime.UtcNow, null);
+            return Releases(overridden ? url! : ReleasesUrl, overridden ? null : CachePath(persistentDataPath), DateTime.UtcNow, null,
+                Version(CurrentTag() ?? ""));
         }
 
         /// The releases list: from the cache when it is younger than CacheFor (`cache` null: never
-        /// cached) and lists `holding` (a version; null: any list), else fetched (and cached).
-        static async Task<List<MoonoRelease>> Releases(string url, string? cache, DateTime now, string? holding)
+        /// cached) and Covers this build, else fetched (and cached).
+        internal static async Task<List<MoonoRelease>> Releases(string url, string? cache, DateTime now, string? holding, string? running)
         {
-            if (cache != null && ReadCache(cache, now) is { } cached && (holding == null || cached.Any(r => Version(r.Tag) == holding))) return cached;
+            if (cache != null && ReadCache(cache, now) is { } cached && Covers(cached, holding, running)) return cached;
             string json;
             if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
             {
@@ -307,6 +308,15 @@ namespace OniMoono.Host
             if (cache != null) WriteCache(cache, now, releases);
             return releases;
         }
+
+        /// Whether a cached list is good for this build: it lists `holding` (a version; null: no
+        /// need), and some release in it is no older than `running` (this build's version; null:
+        /// none), so a release published after the list was read, then downloaded and started,
+        /// is fetched for (once: the new list holds it). An older build missing from the list
+        /// (GitHub's first page holds the newest 30) keeps the cache.
+        internal static bool Covers(IReadOnlyList<MoonoRelease> cached, string? holding, string? running) =>
+            (holding == null || cached.Any(r => Version(r.Tag) == holding))
+            && (running == null || cached.Any(r => Version(r.Tag) is { } v && string.CompareOrdinal(v, running) >= 0));
 
         static List<MoonoRelease>? ReadCache(string path, DateTime now)
         {
