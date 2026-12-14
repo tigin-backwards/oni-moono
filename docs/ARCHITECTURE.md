@@ -3389,6 +3389,9 @@ its messages for 5 s as not responding.
   poll, just before the messages that came since. So input state, `Event`s, `Screen` sizes and
   focus change only at frame start, as before.
 - The pump calls no game code, and no engine code but GLFW's own.
+- The game's serializer reading a save (`DeserializationMapping.Deserialize`, every object of
+  it) asks the same pump every 256 objects (`pump-during-loads`,
+  [tweaks/pump-during-loads.md](tweaks/pump-during-loads.md)).
 - Native work inside game code (FMOD loading its banks) cannot be interrupted: those stretches
   stay unpumped.
 

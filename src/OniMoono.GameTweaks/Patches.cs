@@ -50,6 +50,7 @@ namespace OniMoono.GameTweaks
                 case SimDataCheck.Name: SimDataCheck.Install(harmony); return true;
                 case FailedLoadShutdown.Name: FailedLoadShutdown.Install(harmony); return true;
                 case SceneChangeGc.Name: SceneChangeGc.Install(harmony); return true;
+                case LoadPump.Name: LoadPump.Install(harmony); return true;
                 case FailedLoadDialog.Name: FailedLoadDialog.Install(harmony); return true;
                 case LazyTableRefresh.Name: LazyTableRefresh.Install(harmony); return true;
                 case FastOverlayRemovals.Name: FastOverlayRemovals.Install(harmony); return true;

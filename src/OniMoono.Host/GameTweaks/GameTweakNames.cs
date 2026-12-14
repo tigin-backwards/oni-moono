@@ -268,9 +268,14 @@ namespace OniMoono.Host.GameTweaks
         /// wait-timelapse-writes (OniMoono.GameTweaks.TimelapseWrites), the sim-data-check
         /// diagnostic (OniMoono.GameTweaks.SimDataCheck, #91), defer-failed-load-shutdown
         /// (OniMoono.GameTweaks.FailedLoadShutdown, #150), failed-load-dialog
-        /// (OniMoono.GameTweaks.FailedLoadDialog, #150) and no-repeat-scene-gc
-        /// (OniMoono.GameTweaks.SceneChangeGc, #192).
-        public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog", "no-repeat-scene-gc"];
+        /// (OniMoono.GameTweaks.FailedLoadDialog, #150), no-repeat-scene-gc
+        /// (OniMoono.GameTweaks.SceneChangeGc, #192) and pump-during-loads
+        /// (OniMoono.GameTweaks.LoadPump).
+        public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog", "no-repeat-scene-gc", LoadPump];
+
+        /// pump-during-loads (OniMoono.GameTweaks.LoadPump): the window's messages while the
+        /// game's serializer reads a save.
+        public const string LoadPump = "pump-during-loads";
 
         /// Guarded patches of the game that are no row and install only with a setting:
         /// verified-mod-updates (OniMoono.GameTweaks.VerifiedModUpdates) with the launcher on and

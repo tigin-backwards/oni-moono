@@ -93,6 +93,7 @@ namespace OniMoono.Host.GameTweaks
                 yield return (name, h =>
                 {
                     if (name == GameTweakNames.CompactReportEntries) ReportScans();
+                    if (name == GameTweakNames.LoadPump) LoadPumpBridge();
                     if (!(bool)typedInstall.Invoke(null, [h, name])!) throw new InvalidOperationException($"OniMoono.GameTweaks has no tweak {name}");
                 }, true);
             }
@@ -132,6 +133,21 @@ namespace OniMoono.Host.GameTweaks
             });
             type.GetField("ModAccess")!.SetValue(null, (Func<System.Reflection.Assembly, string?>)ReportAccessScan.ModAccess);
             type.GetField("GameSites")!.SetValue(null, (Func<string[]>)(() => sites.Result));
+        }
+
+        /// pump-during-loads' engine side (OniMoono.GameTweaks.LoadPump): on the main thread the
+        /// colony load's progress for the hang watcher (Breadcrumbs.LoadProgressed), and the
+        /// engine's pump (MainThreadPump), as its own long steps take the window's messages.
+        static void LoadPumpBridge()
+        {
+            var type = TypedAssembly.GetType("OniMoono.GameTweaks.LoadPump", throwOnError: true)!;
+            type.GetField("MainThreadStep")!.SetValue(null, (Func<bool>)(() =>
+            {
+                if (!Threads.IsMainThread) return false;
+                Breadcrumbs.LoadProgressed();
+                return true;
+            }));
+            type.GetField("Pump")!.SetValue(null, (Action)OniMoono.Engine.Platform.MainThreadPump.Maybe);
         }
 
         /// background-save's colony summary, built against the game's types

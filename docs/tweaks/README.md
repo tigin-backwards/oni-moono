@@ -35,6 +35,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Accurate timing at low FPS](low-fps-timing.md) (`low-fps-timing`)
 - [The collection at a scene change](no-repeat-scene-gc.md) (`no-repeat-scene-gc`)
 - [Items lost below a world](off-world-fallers.md) (`off-world-fallers`)
+- [The window during a save's read](pump-during-loads.md) (`pump-during-loads`)
 - [Partitioner slots held until the next scan](partitioner-slot-quarantine.md) (`partitioner-slot-quarantine`)
 - [The sandbox](sandbox.md) (`sandbox`, Windows)
 - [Incremental path probes](path-probe-repair.md) (`path-probe-repair`)
