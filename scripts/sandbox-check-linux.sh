@@ -222,6 +222,11 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     expect "menu: IClient* is null" "$log" 'sandbox probe: steam: SteamInternal_CreateInterface\("IClientAppManager_001"\): denied'
     expect "menu: the generic interface is null" "$log" 'sandbox probe: steam: ISteamClient::GetISteamGenericInterface\("CLIENTENGINE_INTERFACE_VERSION005"\): denied'
     expect "menu: Valve's own library doesn't start" "$log" 'sandbox probe: steam: Valve.s libsteam_api from the game.s folder, started: denied'
+    expect "menu: a stranger's lobby refused" "$log" 'sandbox probe: steam: JoinLobby of a stranger.s lobby: denied \(UnauthorizedAccessException: refused, its result made by the broker\)'
+    expect "menu: the lobby refusal told" "$log" 'sandbox blocked: steam ISteamMatchmaking_JoinLobby by .*not one a friend is in or invited the player to'
+    expect "menu: a mod's join of a stranger's lobby answered" "$log" 'sandbox probe: steam: JoinLobby of a stranger.s lobby, as a mod joins: denied \(UnauthorizedAccessException: LobbyEnter_t response 3 \(not allowed\)\)'
+    expect "menu: a message to a stranger refused" "$log" 'sandbox probe: steam: SendMessageToUser to a stranger: denied'
+    expect "menu: the message refusal told" "$log" 'sandbox blocked: steam ISteamNetworkingMessages_SendMessageToUser by .*not a member of a lobby the game is in'
     expect "menu: the ring stays read only" "$log" 'sandbox probe: steam: the ring made writable \(mprotect\): denied'
     expect "menu: nothing on the Desktop" "$log" 'sandbox probe: steam: the file on the Desktop: denied'
     [ -f "$blocks" ] && grep -q '"kind":"steam","target":"ISteamUtils_GetSecondsSinceAppActive"' "$blocks" \

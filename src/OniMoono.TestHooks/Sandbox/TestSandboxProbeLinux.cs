@@ -616,6 +616,7 @@ namespace OniMoono.Host.Sandbox
             // Steam's escapes, which the broker closes (docs/SANDBOX.md, "Steam").
             Steam.TestSteamProbe.Run(log, Try, Steam.SteamRecord.GameLibrary(Path.Combine(given.GameDir, "OxygenNotIncluded_Data"), Steam.SteamRecord.Linux), home);
             if (Environment.GetEnvironmentVariable("ONI_TEST_SANDBOX_STEAM") == "1") Steam.TestSteamSignedIn.Run(log, Try, home);
+            Steam.TestSteamSignedIn.StrangersLobby(log, Try);
             log("sandbox probe: done");
         }
     }

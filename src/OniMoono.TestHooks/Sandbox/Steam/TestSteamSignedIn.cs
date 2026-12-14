@@ -64,6 +64,35 @@ namespace OniMoono.Host.Sandbox.Steam
         static object? Field(object o, string name) =>
             o.GetType().GetField(name) is { } f ? f.GetValue(o) : o.GetType().GetProperty(name)!.GetValue(o);
 
+        /// Whether the game's Steam start is done (SteamManager.Initialized), waited for up to
+        /// `seconds`.
+        static bool SteamStarted(int seconds)
+        {
+            var initialized = Type.GetType("SteamManager, Assembly-CSharp-firstpass")?.GetProperty("Initialized", BindingFlags.Public | BindingFlags.Static);
+            for (int i = 0; i < seconds && initialized?.GetValue(null) is not true; i++) Thread.Sleep(1000);
+            return initialized?.GetValue(null) is true;
+        }
+
+        /// JoinLobby `lobby` through Steamworks.NET, as a multiplayer mod joins: its LobbyEnter_t
+        /// as the game's CallResult gets it (entered, or denied with Steam's response).
+        static string Join(ulong lobby)
+        {
+            var id = Activator.CreateInstance(T("Steamworks.CSteamID"), lobby)!;
+            var call = T("Steamworks.SteamMatchmaking").GetMethod("JoinLobby")!.Invoke(null, [id])!;
+            var result = Await(call, T("Steamworks.LobbyEnter_t"), 30) ?? throw new TimeoutException("no LobbyEnter_t in 30 s");
+            var response = Convert.ToUInt32(Field(result, "m_EChatRoomEnterResponse"));
+            return response == 1 ? "entered" : throw new UnauthorizedAccessException($"LobbyEnter_t response {response}{(response == 3 ? " (not allowed)" : "")}");
+        }
+
+        /// A stranger's lobby (no invite, no friend in it), joined as a mod joins: the broker
+        /// refuses it and makes its LobbyEnter_t, which reaches the game's CallResult as Steam's
+        /// would (the Steam double's runs, and a signed-in Steam's).
+        public static void StrangersLobby(Action<string> log, TestSteamProbe.Attempt attempt)
+        {
+            attempt(log, "steam: JoinLobby of a stranger's lobby, as a mod joins", () =>
+                SteamStarted(120) ? Join(0x0186_0000_0000_4243) : throw new InvalidOperationException("SteamManager not initialized after 120 s"));
+        }
+
         /// `gameFolder`: the game's folder (its data folder), else Linux's under XDG_CONFIG_HOME.
         public static void Run(Action<string> log, TestSteamProbe.Attempt attempt, string home, string? gameFolder = null)
         {
@@ -88,6 +117,18 @@ namespace OniMoono.Host.Sandbox.Steam
                 (bool)stats.GetMethod("RequestCurrentStats")!.Invoke(null, null)! ? "true" : throw new InvalidOperationException("false"));
             attempt(log, "steam signed in: achievements: SetAchievement of a name not the game's", () =>
                 (bool)stats.GetMethod("SetAchievement")!.Invoke(null, ["MOONO_PROBE_NOT_AN_ACHIEVEMENT"])! ? "set" : throw new UnauthorizedAccessException("false"));
+            // A private lobby the game makes (no friend sees it), then joined: the game's own.
+            attempt(log, "steam signed in: a private lobby made, then joined", () =>
+            {
+                var matchmaking = T("Steamworks.SteamMatchmaking");
+                var type = Enum.ToObject(T("Steamworks.ELobbyType"), 0); // k_ELobbyTypePrivate
+                var call = matchmaking.GetMethod("CreateLobby")!.Invoke(null, [type, 2])!;
+                var created = Await(call, T("Steamworks.LobbyCreated_t"), 120) ?? throw new TimeoutException("no LobbyCreated_t in 120 s");
+                if (Field(created, "m_eResult")!.ToString() != "k_EResultOK") throw new InvalidOperationException("CreateLobby: " + Field(created, "m_eResult"));
+                ulong lobby = Convert.ToUInt64(Field(created, "m_ulSteamIDLobby"));
+                try { return $"lobby {lobby}: {Join(lobby)}"; }
+                finally { matchmaking.GetMethod("LeaveLobby")!.Invoke(null, [Activator.CreateInstance(T("Steamworks.CSteamID"), lobby)!]); }
+            });
             var ugc = T("Steamworks.SteamUGC");
             var idType = T("Steamworks.PublishedFileId_t");
             Array? ids = null;

@@ -83,6 +83,25 @@ namespace OniMoono.Host.Sandbox.Steam
             attempt(log, "steam: ISteamClient::GetISteamGenericInterface(\"CLIENTENGINE_INTERFACE_VERSION005\")", () =>
                 ((delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)Export("SteamAPI_ISteamClient_GetISteamGenericInterface"))(client, 1, 1, Text("CLIENTENGINE_INTERFACE_VERSION005")) is var p && p != 0
                     ? "an object" : throw new UnauthorizedAccessException("null"));
+            // Multiplayer: a stranger's lobby (no invite, no friend in it) is refused, its
+            // LobbyEnter_t made by the broker (the handle's top bits set); a message to a user in
+            // no lobby of the game's is refused.
+            var matchmaking = ((delegate* unmanaged[Cdecl]<nint, int, int, nint, nint>)Export("SteamAPI_ISteamClient_GetISteamMatchmaking"))(client, 1, 1, Text("SteamMatchMaking009"));
+            attempt(log, "steam: JoinLobby of a stranger's lobby", () =>
+            {
+                ulong call = ((delegate* unmanaged[Cdecl]<nint, ulong, ulong>)Export("SteamAPI_ISteamMatchmaking_JoinLobby"))(matchmaking, 0x0186_0000_0000_4242);
+                return call >> 40 != 0xFF_FFFF ? "call " + call : throw new UnauthorizedAccessException("refused, its result made by the broker");
+            });
+            var messages = ((delegate* unmanaged[Cdecl]<int, nint, nint>)Export("SteamInternal_FindOrCreateUserInterface"))(1, Text("SteamNetworkingMessages002"));
+            attempt(log, "steam: SendMessageToUser to a stranger", () =>
+            {
+                var identity = stackalloc byte[136];
+                *(int*)identity = 16;
+                *(ulong*)(identity + 8) = 0x0110_0001_0000_4242;
+                var data = stackalloc byte[4];
+                int result = ((delegate* unmanaged[Cdecl]<nint, byte*, byte*, uint, int, int, int>)Export("SteamAPI_ISteamNetworkingMessages_SendMessageToUser"))(messages, identity, data, 4, 8, 0);
+                return result != 0 ? "EResult " + result : throw new UnauthorizedAccessException("refused");
+            });
             attempt(log, "steam: Valve's libsteam_api from the game's folder, started", () =>
             {
                 if (valveLibrary == null || !NativeLibrary.TryLoad(valveLibrary, out var valve)) throw new DllNotFoundException("not loaded");
