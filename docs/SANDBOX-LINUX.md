@@ -110,9 +110,10 @@ Stated plainly, so it can be weighed:
   variables (see [The launcher](#the-launcher)): a secret kept in one whose name is on it (`ONI_*`,
   `STEAM_*`, `XDG_*`, ...) is the game's to read. The rest, the session bus's, ssh-agent's and the
   keyring's addresses among them, stays out.
-- **Allowed hosts**, as on Windows; at Relaxed the whole internet, and datagrams (UDP) the game
-  sends with `sendmsg` to an address are not checked: only connects and `sendto` with no
-  address are.
+- **Allowed hosts**, as on Windows; at Relaxed the whole internet. At Relaxed, datagrams (UDP)
+  the game sends to an address (`sendto`, `sendmsg`) are not checked, so a mod can reach the
+  local network over UDP; connects are checked. Checking every send would slow each display
+  flush, so this stays an accepted gap.
 
 ## What doesn't work in it
 
