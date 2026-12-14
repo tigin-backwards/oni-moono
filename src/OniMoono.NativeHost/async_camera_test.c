@@ -165,6 +165,10 @@ static void ticks(void)
     double period = camera_period(60);
     NEAR(period, 1 / 60.0, 1e-12);
     NEAR(camera_period(5), 1 / 24.0, 1e-12);
+    /* The display's own cycle when it fits the mode's whole rate; else the mode's. */
+    NEAR(camera_period_of(59, 16683350ull), 0.01668335, 1e-12);
+    NEAR(camera_period_of(59, 0), 1 / 59.0, 1e-12);
+    NEAR(camera_period_of(144, 16683350ull), 1 / 144.0, 1e-12);
     CHECK(camera_tick(5, 0, period) == 5); /* the first tick is now */
     CHECK(camera_tick(5, 4, period) == 5); /* after a pause, too */
     /* Woken a little late: motion advances by a whole refresh, the phase by 1/32 of the error. */
@@ -234,6 +238,28 @@ static void constants(void)
     NEAR(cb[0], 1200 / (16 * 16 / 9.0), 1e-3); /* a cell is the output's width over the view's */
     NEAR(cb[1], 0, 1e-6);
     NEAR(cb[22] * f.width * f.mapWidth, 16 * 16 / 9.0, 1e-3); /* the map's u across the picture: the view's width */
+}
+
+/* The display's period from its refresh times, read late by up to 20 ms: a 59.94 Hz display whose
+ * mode says 59. */
+static void refresh_clock(void)
+{
+    CameraRefreshClock c = { 0 };
+    double real = 1001 / 60000.0, nominal = 1 / 59.0;
+    NEAR(camera_clock_period(&c, nominal), nominal, 1e-12);
+    unsigned seed = 1;
+    for (unsigned r = 1000; r < 1000 + 3600; r += 3) {
+        seed = seed * 1103515245u + 12345u;
+        double late = (seed >> 16) % 20000 / 1e6;
+        camera_clock_sync(&c, r, 50 + r * real + late, nominal);
+        if (r < 1000 + CAMERA_CLOCK_SPAN) NEAR(camera_clock_period(&c, nominal), nominal, 1e-12);
+    }
+    NEAR(1 / camera_clock_period(&c, nominal), 59.94, .1);
+    /* A mode change: the old period no longer fits, and the new one is measured again. */
+    double nominal2 = 1 / 144.0;
+    NEAR(camera_clock_period(&c, nominal2), nominal2, 1e-12);
+    for (unsigned r = 9000; r < 9000 + 2 * CAMERA_CLOCK_SPAN; r++) camera_clock_sync(&c, r, 200 + r / 143.9, nominal2);
+    NEAR(1 / camera_clock_period(&c, nominal2), 143.9, .01);
 }
 
 static void counters(void)
@@ -856,6 +882,7 @@ int main(void)
     ticks();
     display_wait();
     constants();
+    refresh_clock();
     counters();
     motion();
     glide();

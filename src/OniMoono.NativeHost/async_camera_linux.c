@@ -978,7 +978,7 @@ static int draw(Camera *c)
     pthread_mutex_lock(&c->lock);
     if (c->first) { pthread_mutex_unlock(&c->lock); return 1; }
     double now = seconds();
-    double period = camera_period(c->frame.hz);
+    double period = camera_period_of(c->frame.hz, c->refreshCycle);
     double tick = camera_tick(now, c->lastDisplayTick, period);
     int windowed = c->xcb.connection != NULL;
     Pointer pointer = { 0 };
@@ -1140,7 +1140,7 @@ static void *run(void *arg)
         if (stop) break;
         if (due > seconds()) sleep_until(due);
         if (!draw(c)) { fail(c); break; }
-        double period = camera_period(hz), now = seconds();
+        double period = camera_period_of(hz, c->refreshCycle), now = seconds();
         if (due == 0 || now - due > period * 4) due = now;
         due += period;
         if (due < now - period) due = now;

@@ -242,6 +242,34 @@ static inline void camera_motion_interval(CameraMotionAccumulator *a, double int
     a->missed += refreshes - 1;
 }
 
+/* The display's refresh period, measured from its statistics (DXGI's SyncRefreshCount and
+ * SyncQPCTime): a mode's rate is a whole number (59 for a 59.94 Hz display), and pictures paced
+ * by it miss a refresh about once a second. Each refresh's time is read late by up to a refresh
+ * or so, so the period is taken over at least CAMERA_CLOCK_SPAN refreshes from the first one
+ * seen, and only within CAMERA_CLOCK_SHARE of the mode's (else the mode changed: start again). */
+#define CAMERA_CLOCK_SPAN 600
+#define CAMERA_CLOCK_SHARE 0.03
+typedef struct { unsigned refresh; double time, period; } CameraRefreshClock;
+
+static inline void camera_clock_sync(CameraRefreshClock *c, unsigned refresh, double time, double nominal)
+{
+    unsigned span = refresh - c->refresh;
+    if (!(c->time > 0) || !(time > c->time) || span == 0 || span > (1u << 30)) {
+        if (!(c->time > 0) || refresh != c->refresh) { c->refresh = refresh; c->time = time; c->period = 0; }
+        return;
+    }
+    if (span < CAMERA_CLOCK_SPAN) return;
+    double period = (time - c->time) / span;
+    if (fabs(period / nominal - 1) <= CAMERA_CLOCK_SHARE) c->period = period;
+    else { c->refresh = refresh; c->time = time; c->period = 0; }
+}
+
+/* The period to pace and count by: the measured one when it fits the mode's, else the mode's. */
+static inline double camera_clock_period(const CameraRefreshClock *c, double nominal)
+{
+    return c->period > 0 && fabs(c->period / nominal - 1) <= CAMERA_CLOCK_SHARE ? c->period : nominal;
+}
+
 /* Refreshes a CPU interval spans: at least one. */
 /* A refresh period the metrics can count by: up to 1000 Hz and down to 1 Hz. Anything else (none
  * known yet, a near-zero estimate) would count millions of missed refreshes in one window. */

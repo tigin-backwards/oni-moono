@@ -228,6 +228,9 @@ struct Camera
     double drawnFor = 0;
     unsigned char movedById[64]{};
     UINT statsPresent{}, statsRefresh{};
+    // The display's refresh period from its statistics (camera_clock_sync).
+    CameraRefreshClock clock{};
+    double refreshPeriod(int hz) const { return camera_clock_period(&clock, 1.0 / std::clamp(hz, 24, 1000)); }
 
     ~Camera()
     {
@@ -511,6 +514,8 @@ struct Camera
         }
         if (stats.PresentCount <= statsPresent) return;
         camera_motion_trace_refresh(stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount, double(stats.SyncQPCTime.QuadPart) / qpcFrequency());
+        if (stats.SyncQPCTime.QuadPart > 0)
+            camera_clock_sync(&clock, stats.SyncRefreshCount, double(stats.SyncQPCTime.QuadPart) / qpcFrequency(), 1.0 / std::clamp(frame.hz, 24, 1000));
         if (statsPresent && stats.PresentCount - statsPresent < 64 && stats.PresentRefreshCount > statsRefresh)
         {
             dxgiPresents += stats.PresentCount - statsPresent;
@@ -940,7 +945,7 @@ struct Camera
         if (first)
             return true;
         double now = seconds();
-        const double period = 1.0 / std::clamp(frame.hz, 24, 1000);
+        const double period = refreshPeriod(frame.hz);
         double tick = now;
         if (lastDisplayTick && now - lastDisplayTick < 4 * period)
         {
@@ -1175,12 +1180,12 @@ struct Camera
                 failed = true;
                 return;
             }
-            int hz;
+            double period;
             {
                 std::lock_guard lock(gpu);
-                hz = frame.hz;
+                period = refreshPeriod(frame.hz);
             }
-            double period = 1.0 / std::clamp(hz, 24, 1000), now = seconds();
+            double now = seconds();
             if (due == 0 || now - due > period * 4)
                 due = now;
             due += period;

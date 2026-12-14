@@ -135,6 +135,13 @@ static inline double camera_tick(double now, double lastTick, double period)
 }
 
 static inline double camera_period(int hz) { return 1.0 / camera_clampi(hz, 24, 1000); }
+/* The period to pace by: the display's own refresh cycle (VK_GOOGLE_display_timing, ns; 0 when
+ * unknown) when it fits the mode's whole-Hz rate (59 for 59.94 Hz), else the mode's. */
+static inline double camera_period_of(int hz, unsigned long long cycle)
+{
+    double nominal = camera_period(hz), measured = cycle * 1e-9;
+    return cycle && fabs(measured / nominal - 1) <= 0.03 ? measured : nominal;
+}
 
 /* The display pass's constants (the HLSL cbuffer, 48 floats; the world cache's last 8 are the camera's own): `next` the pose shown, `delta`
  * the pointer's movement since the game frame in pixels, `photos` the photographs' poses in
