@@ -162,6 +162,13 @@ $pos = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
 [void][W]::PostMessageW($target, 0x200, [IntPtr]0, $pos); Start-Sleep -Milliseconds 300
 [void][W]::PostMessageW($target, 0x201, [IntPtr]1, $pos); Start-Sleep -Milliseconds 80
 [void][W]::PostMessageW($target, 0x202, [IntPtr]0, $pos); "$(Now) click"; Start-Sleep -Milliseconds 500
+# The click gives the game the focus (its keys pan only then) and selects what is under it (a click
+# on the world always selects a building or a cell). An Escape takes the selection off for the
+# cases, so the pause menu case's first Escape opens the menu (RootMenu.OnKeyDown).
+if ($Cases) {
+  [void][W]::PostMessageW($target, 0x100, [IntPtr]0x1B, [IntPtr](1 -bor (0x01 -shl 16))); Start-Sleep -Milliseconds 60
+  [void][W]::PostMessageW($target, 0x101, [IntPtr]0x1B, [IntPtr]([int64]1 -bor (0x01 -shl 16) -bor (1 -shl 30) -bor ([int64]1 -shl 31))); "$(Now) deselect"; Start-Sleep -Milliseconds 500
+}
 $ffJob = $null
 if ($Video) {
   $vw = [int](($r.R - $r.L) / 2) * 2; $vh = [int](($r.B - $r.T) / 2) * 2

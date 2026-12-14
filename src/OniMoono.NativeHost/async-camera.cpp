@@ -88,16 +88,20 @@ static std::atomic<bool> testFront;
 static constexpr bool testFront = false;
 #endif
 static View displayed{};
-static double seconds()
+static double qpcFrequency()
 {
     static const double frequency = [] {
         LARGE_INTEGER f;
         QueryPerformanceFrequency(&f);
         return double(f.QuadPart);
     }();
+    return frequency;
+}
+static double seconds()
+{
     LARGE_INTEGER t;
     QueryPerformanceCounter(&t);
-    return t.QuadPart / frequency;
+    return t.QuadPart / qpcFrequency();
 }
 struct Camera
 {
@@ -506,6 +510,7 @@ struct Camera
             return;
         }
         if (stats.PresentCount <= statsPresent) return;
+        camera_motion_trace_refresh(stats.PresentCount, stats.PresentRefreshCount, stats.SyncRefreshCount, double(stats.SyncQPCTime.QuadPart) / qpcFrequency());
         if (statsPresent && stats.PresentCount - statsPresent < 64 && stats.PresentRefreshCount > statsRefresh)
         {
             dxgiPresents += stats.PresentCount - statsPresent;
@@ -1084,7 +1089,11 @@ struct Camera
         camera_motion_picture(&motion, shown, movedPicture, period);
         camera_motion_path(&motion, movedPicture, tick + period, next.x, next.y, next.size, frame.height);
         UINT id = 0;
-        if (SUCCEEDED(chain->GetLastPresentCount(&id))) movedById[id % 64] = movedPicture;
+        if (SUCCEEDED(chain->GetLastPresentCount(&id)))
+        {
+            movedById[id % 64] = movedPicture;
+            camera_motion_trace_present(id);
+        }
         readFrameStatistics();
         lastDisplayTick = tick;
         pointerDelta = delta;

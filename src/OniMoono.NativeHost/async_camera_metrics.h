@@ -119,6 +119,10 @@ typedef struct {
  *   L time left bottom width height aspect    the limits ConstrainToWorld keeps the view in from
  *                                             the game frame handed over then on (when changed;
  *                                             width 0: none): where the view stops at an edge
+ *   Q id                                      the last P line's present (its present count)
+ *   R present refresh sync time               the display's statistics (DXGI's frame statistics):
+ *                                             present `present` reached the screen at refresh
+ *                                             `refresh`; refresh `sync` began at `time`
  * Buffered; flushed with each report (camera_motion_take). Release builds leave it out. */
 #ifndef MOONO_NO_TEST_HOOKS
 static FILE *camera_trace_file;
@@ -356,6 +360,23 @@ static inline void camera_motion_displayed(CameraMotionTracker *t, long long pic
         both[i]->displayedRefreshes += refreshes;
         both[i]->displayedMissed += missed;
     }
+}
+
+/* The trace's Q line: the present count of the picture just traced (camera_motion_path). */
+static inline void camera_motion_trace_present(unsigned id)
+{
+    (void)id;
+    CAMERA_TRACE(0, "Q %u\n", id);
+}
+
+/* The trace's R line: the display's latest statistics, `time` on the display thread's clock. */
+static inline void camera_motion_trace_refresh(unsigned present, unsigned refresh, unsigned sync, double time)
+{
+    (void)present;
+    (void)refresh;
+    (void)sync;
+    (void)time;
+    CAMERA_TRACE(0, "R %u %u %u %.6f\n", present, refresh, sync, time);
 }
 
 /* A game frame handed over: the view's jump in screen pixels, counted while moving. */

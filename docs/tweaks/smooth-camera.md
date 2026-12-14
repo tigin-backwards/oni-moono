@@ -427,6 +427,13 @@ frame handed over and each input event it steered (`async_camera_metrics.h`), an
 where its camera was at each frame (`camera trace: G` in `Player.log`), which are the pictures
 when the smooth camera is off. `scripts/smooth-camera-pans.sh` sets it and ends with the report.
 
+The refreshes are the display's own: on Windows the trace carries DXGI's frame statistics (which
+refresh each present reached the screen at, and when), so the script takes the refresh period
+from the times between the display's refreshes (not their count, which skips refreshes in a
+composed window) and puts each picture on the refresh it showed at. Without them (Linux, older traces) it uses the period the display thread paced by and the
+refresh each picture was drawn for. The two can differ: a 59.94 Hz display reports a whole 59 Hz
+mode, and pictures paced at 59 Hz miss about one refresh a second, which the paced period hides.
+
 The ideal path is a quadratic least-squares fit to the shown positions over 100 ms either side of
 each refresh. Input may change the motion at once, so no fit crosses an input event (a key, a
 button, a wheel turn, a drag) and the 120 ms after it; those refreshes count only toward latency.
@@ -444,6 +451,7 @@ motion. The metrics, over the refreshes during motion:
 | jitter (%) | RMS of each refresh's motion less the ideal path's, over the ideal path's mean motion a refresh (refreshes moving 0.5 px or more) | Under 10 %: an even glide. Over 50 %: judder, the stepping of a low frame rate |
 | held (%) | Refreshes that showed the last picture again in the middle of a motion | Each one is a stutter: the view stops for a refresh, then catches up |
 | jank (%) and major (/min) | Refreshes whose motion is off the ideal path's by more than 1 px + 25 % of it; major: those off by over 4 px, a minute of motion | A visible hitch; majors are the ones a player points at |
+| path and stall jank | Jank split by cause: stall jank at a refresh that got no new picture or the two after it (the display missed a refresh and catches up), path jank the rest (pictures on time, drawn off the path: a glide, a late handover) | Stalls come from pacing and load; path jank from the camera's own motion |
 | latency p50/p95 (ms) | From each pan key's press (`pans.log`) to the first refresh that moved the view 0.5 px its way | Under 50 ms feels attached to the key; over 100 ms feels sluggish |
 
 Where the numbers come from: frame-time tools rank smoothness by the slow tail (the 1 % lows and

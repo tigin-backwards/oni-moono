@@ -6,11 +6,16 @@ display refresh, set against an ideal path fitted to it, during motion.
     camera-smoothness.py [--trace FILE] [--log Player.log] [--pans pans.log] [--period S]
                          [--drop-every N] [--json] [--worst N]
 
---trace: the display thread's lines (P, H, I, D; async_camera_metrics.h). --log: the game's
+--trace: the display thread's lines (P, Q, R, H, I, D, L; async_camera_metrics.h). --log: the game's
 `camera trace: G` lines (TestCameraTrace), the pictures when there is no display thread (the smooth
 camera off). --pans: scripts/smooth-camera-pans.sh's pans.log, for the latency of its key presses
 and a row per case (CASES=1). --drop-every N leaves out every Nth moved picture (a synthetic
 stutter, to check the metrics). Not part of the product.
+
+The refreshes: with the trace's R lines (DXGI's frame statistics), the display's own: its period
+fitted to the refreshes' times, and each picture on the refresh its present reached the screen at
+(the Q lines name each picture's present). Without them, the period the display thread paced by
+(the P lines') and the refresh each picture was drawn for. --period overrides the period.
 
 Metrics (over the refreshes during motion; px are screen pixels, a zoom counted as the picture's
 edges' motion):
@@ -26,7 +31,9 @@ edges' motion):
 - held (%): refreshes that showed the last picture again in the middle of a motion (moves of
   0.5 px or more the same way before and after).
 - jank (%): refreshes whose motion differs from the ideal path's by more than 1 px + 25 % of it
-  (a visible hitch); `major` (/min): those off by over 4 px, a minute of motion.
+  (a visible hitch); `major` (/min): those off by over 4 px, a minute of motion. Split into stall
+  jank, at a refresh that got no new picture or the one after it (the display missed a refresh),
+  and path jank, the rest (pictures that each came on time but were drawn off the path).
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
@@ -50,7 +57,7 @@ FLIGHT_TIME = 0.25  # s after it left out
 DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
 
 
-def read_trace(path, limits=None):
+def read_trace(path, limits=None, stats=None):
     pictures, handovers, inputs = [], [], []
     with open(path, errors='replace') as f:
         for line in f:
@@ -71,6 +78,10 @@ def read_trace(path, limits=None):
                             'period': float(p[8]),
                         }
                     )
+                elif p[0] == 'Q' and len(p) >= 2 and pictures:
+                    pictures[-1]['id'] = int(p[1])
+                elif p[0] == 'R' and len(p) >= 5 and stats is not None:
+                    stats.append((int(p[1]), int(p[2]), int(p[3]), float(p[4])))
                 elif p[0] == 'H' and len(p) >= 5:
                     handovers.append((float(p[1]), float(p[2]), int(p[3])))
                 elif p[0] == 'I' and len(p) >= 2:
@@ -163,12 +174,78 @@ def edge_stops(pictures, limits, period):
     return out
 
 
+def display_clock(stats, paced):
+    """The display's refresh period from the R lines' refresh times: the median time between
+    refreshes counted one apart, then the mean over runs of up to 4 refreshes that fit it. A
+    composed window's count can skip refreshes nothing was composed in, so the count alone does not
+    give the period. None with under 20 such pairs."""
+    seen = {}
+    for _, _, sync, t in stats:
+        seen.setdefault(sync, t)
+    points = sorted(seen.items())
+    ones = sorted(b[1] - a[1] for a, b in zip(points, points[1:]) if b[0] - a[0] == 1)
+    ones = [d for d in ones if not paced or 0.5 * paced < d < 1.5 * paced]
+    if len(ones) < 20:
+        return None
+    period = ones[len(ones) // 2]
+    for _ in range(2):
+        num = den = 0.0
+        for a, b in zip(points, points[1:]):
+            dt = b[1] - a[1]
+            k = round(dt / period)
+            if 1 <= k <= 4 and abs(dt / period - k) < 0.2:
+                num, den = num + dt, den + k
+        if den:
+            period = num / den
+    return period
+
+
+def place(pictures, stats, period):
+    """Each picture's refresh on the display (its 'n', counted on from the first placed picture's
+    time) and that refresh's time, from the statistics: the time each present the R lines name
+    reached the screen, and presents between two of them that took a refresh each. Pictures the
+    statistics leave open go after their nearest placed neighbor by the times they were drawn for.
+    Returns how many pictures were placed."""
+    shown_at = {}
+    for present, refresh, sync, t in stats:
+        if refresh == sync:
+            shown_at.setdefault(present, t)
+    ids = sorted((p['id'], i) for i, p in enumerate(pictures) if 'id' in p)
+    known = [(pid, i, shown_at[pid]) for pid, i in ids if pid in shown_at]
+    if not known:
+        return 0
+    n0 = round(known[0][2] / period)
+    placed = {known[0][1]: (n0, known[0][2])}
+    for (a, ia, ta), (b, ib, tb) in zip(known, known[1:]):
+        na = placed[ia][0]
+        steps = max(1, round((tb - ta) / period))
+        placed[ib] = (na + steps, tb)
+        if steps == b - a:
+            for pid, i in ids:
+                if a < pid < b:
+                    placed[i] = (na + pid - a, ta + (pid - a) * period)
+    order = sorted(placed)
+    for i, p in enumerate(pictures):
+        if i in placed:
+            p['n'], p['time'] = placed[i]
+            continue
+        k = bisect.bisect_left(order, i)
+        near = min((order[j] for j in (k - 1, k) if 0 <= j < len(order)), key=lambda j: abs(j - i))
+        nq, tq = placed[near]
+        steps = round((p['at'] - pictures[near]['at']) / period)
+        p['n'], p['time'], p['estimated'] = nq + steps, tq + steps * period, True
+    return len(placed)
+
+
 def refreshes(pictures, period, game=False):
-    """The position shown at each refresh: a list of (index, (X, Y, Z)), refresh times index * period.
-    A picture shows from the refresh it was drawn for, or the first one after its present when it
-    came late, and each picture takes a refresh of its own (a flip queue with sync interval 1). X
-    and Y are summed from each picture's step at its own scale; Z is the zoom as the edges' offset."""
-    shown, last, prev = {}, None, None
+    """The position shown at each refresh: a list of (index, (X, Y, Z), new, time), `new` whether a
+    picture came at that refresh. A picture placed by the display's statistics (place) shows from
+    its refresh, a later one on the same refresh replacing it, and the refresh's time is the
+    display's. Else it shows from the refresh it was drawn for, or the first one after its present
+    when it came late, and each picture takes a refresh of its own (a flip queue with sync
+    interval 1); refresh n is at n * period. X and Y are summed from each picture's step at its own
+    scale; Z is the zoom as the edges' offset."""
+    shown, times, last, prev = {}, {}, None, None
     pos = [0.0, 0.0, 0.0]
     for p in pictures:
         if not (p['size'] > 0) or p['height'] <= 0:
@@ -181,19 +258,26 @@ def refreshes(pictures, period, game=False):
         prev = p
         if game:
             n = math.ceil(p['shown'] / period - 1e-6)
+        elif 'n' in p:
+            n = p['n']
         else:
             late = max(0, math.ceil((p['shown'] - p['at']) / period - 1e-3))
             n = round((p['at'] + late * period) / period)
-        if last is not None and n <= last:
+        if last is not None and n < last or (n == last and ('n' not in p or p.get('estimated'))):
             n = last + 1
         shown[n] = tuple(pos)
+        if 'time' in p and not p.get('estimated'):
+            times[n] = p['time']
         last = n
     if not shown:
         return []
-    out, first, held = [], min(shown), None
+    out, first, held, anchor = [], min(shown), None, None
     for n in range(first, last + 1):
         held = shown.get(n, held)
-        out.append((n, held))
+        if n in times:
+            anchor = (n, times[n])
+        t = anchor[1] + (n - anchor[0]) * period if anchor else n * period
+        out.append((n, held, n in shown, t))
     return out
 
 
@@ -291,8 +375,8 @@ class Samples:
         self.rows = []
         self.flights = 0
 
-    def add(self, t, err, dev, speed, held):
-        self.rows.append((t, err, dev, speed, held))
+    def add(self, t, err, dev, speed, held, stall=False):
+        self.rows.append((t, err, dev, speed, held, stall))
 
     def within(self, a, b):
         s = Samples()
@@ -314,7 +398,11 @@ class Samples:
         minutes = out['seconds'] / 60
         out['jank'] = 100 * len(janky) / len(rows)
         out['major'] = sum(1 for r in janky if r[2] > 4) / minutes if minutes else 0.0
-        events = [(r[0], r[2]) for r in janky]
+        for kind, which in (('stall', True), ('path', False)):
+            mine = [r for r in janky if r[5] == which]
+            out[f'jank_{kind}'] = 100 * len(mine) / len(rows)
+            out[f'major_{kind}'] = sum(1 for r in mine if r[2] > 4) / minutes if minutes else 0.0
+        events = [(r[0], r[2], r[5]) for r in janky]
         out['events'] = sorted(events, key=lambda e: -e[1])
         return out
 
@@ -331,8 +419,7 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
     zones = [(a, b + RESPONSE) for a, b in spans_of(inputs, list(spans) + edges)]
     starts = [z[0] for z in zones]
     segment, current, inside = [], 0, False
-    for n, _ in series:
-        t = n * period
+    for _, _, _, t in series:
         z = bisect.bisect_right(starts, t) - 1
         if z >= 0 and t <= zones[z][1]:
             segment.append(None)
@@ -342,12 +429,13 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
             current += 1
             inside = False
         segment.append(current)
-    pos = [p for _, p in series]
+    pos = [p for _, p, _, _ in series]
+    new = [c for _, _, c, _ in series]
     for a, b in bursts(series, period):
         for i in range(max(a, 1), b + 1):
             if segment[i] is None:
                 continue
-            t = series[i][0] * period
+            t = series[i][3]
             f = bisect.bisect_right(flights, t) - 1
             if (f >= 0 and t - flights[f] < FLIGHT_TIME) or bisect.bisect_right(flights, t + FIT + period) > f + 1:
                 samples.flights += 1
@@ -365,9 +453,13 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
                 before = next((step(pos, m) for m in range(i - 1, a - 1, -1) if norm(step(pos, m)) >= VISIBLE), None)
                 after = next((step(pos, m) for m in range(i + 1, b + 1) if norm(step(pos, m)) >= VISIBLE), None)
                 held = before is not None and after is not None and norm(before) >= 0.5 and norm(after) >= 0.5 and sum(x * y for x, y in zip(before, after)) > 0
-            samples.add(t, dist(pos[i], ideal[0]), dev, speed, held)
+            # A stall: this refresh or one of the two before got no new picture (the display missed
+            # one, or the view held still, and the pictures after catch up), against path jank from
+            # pictures each on time.
+            stall = not all(new[max(0, i - 2) : i + 1])
+            samples.add(t, dist(pos[i], ideal[0]), dev, speed, held, stall)
     latencies = []
-    times = [n * period for n, _ in series]
+    times = [t for _, _, _, t in series]
     if keys:
         for t, (dx, dy) in keys:
             i = bisect.bisect_left(times, t)
@@ -397,7 +489,8 @@ def fmt(s, latencies=None):
         return 'no motion'
     text = (
         f"error p50 {s['error_p50']:.2f} / p99 {s['error_p99']:.1f} / max {s['error_max']:.0f} px, "
-        f"jitter {s['jitter']:.0f} %, held {s['held']:.1f} %, jank {s['jank']:.1f} % (major {s['major']:.0f}/min)"
+        f"jitter {s['jitter']:.0f} %, held {s['held']:.1f} %, jank {s['jank']:.1f} % (major {s['major']:.0f}/min; "
+        f"path {s['jank_path']:.1f} %, {s['major_path']:.0f}/min; stall {s['jank_stall']:.1f} %, {s['major_stall']:.0f}/min)"
     )
     if latencies:
         ms = [1000 * x for x in latencies]
@@ -415,10 +508,10 @@ def main(argv=None):
     ap.add_argument('--worst', type=int, default=5)
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
-    pictures, handovers, inputs, game, hz, limits = [], [], [], False, 0.0, []
+    pictures, handovers, inputs, game, hz, limits, stats = [], [], [], False, 0.0, [], []
     if a.trace:
         try:
-            pictures, handovers, inputs = read_trace(a.trace, limits)
+            pictures, handovers, inputs = read_trace(a.trace, limits, stats)
         except OSError:
             pass
     if not pictures and a.log:
@@ -428,7 +521,13 @@ def main(argv=None):
         print('camera smoothness: no camera trace')
         return 1
     periods = sorted(p['period'] for p in pictures if 1e-3 < p['period'] < 1)
-    period = a.period or (periods[len(periods) // 2] if periods else 1 / hz if hz > 0 else 1 / 60)
+    paced = periods[len(periods) // 2] if periods else 0.0
+    period = a.period or (paced if paced else 1 / hz if hz > 0 else 1 / 60)
+    clock = None if game or a.period else display_clock(stats, paced)
+    placed = 0
+    if clock:
+        period = clock
+        placed = place(pictures, stats, clock)
     if a.drop_every > 0:
         moved = [i for i, p in enumerate(pictures) if p['moved']]
         drop = set(moved[a.drop_every - 1 :: a.drop_every])
@@ -441,25 +540,35 @@ def main(argv=None):
         total.pop('events', None)
         total['latency_p50'] = 1000 * percentile(latencies, 0.5) if latencies else None
         total['latency_p95'] = 1000 * percentile(latencies, 0.95) if latencies else None
-        json.dump({'source': source, 'period': period, 'flights': samples.flights, **total}, sys.stdout)
+        json.dump({'source': source, 'period': period, 'paced_period': paced, 'placed': placed, 'flights': samples.flights, **total}, sys.stdout)
         print()
         return 0
     left = f'; {samples.flights} refreshes after the game moved the camera left out' if samples.flights else ''
-    print(f'camera smoothness ({source}, {1 / period:.0f} Hz): {fmt(total, latencies)}{left}')
+    rate = f'{1 / period:.0f} Hz'
+    if clock:
+        rate = (
+            f'{1 / period:.3f} Hz from the display, paced at {1 / paced:.3f} Hz, {100 * placed / max(1, len(pictures)):.0f} % of pictures placed'
+            if paced
+            else f'{1 / period:.3f} Hz from the display'
+        )
+    print(f'camera smoothness ({source}, {rate}): {fmt(total, latencies)}{left}')
     if cases:
-        print(f"  {'case':12} {'error p99':>9} {'max':>5} {'jitter':>6} {'held':>5} {'jank':>6} {'major/min':>9}")
+        print(f"  {'case':12} {'error p99':>9} {'max':>5} {'jitter':>6} {'held':>5} {'jank':>6} {'major/min':>9} {'path':>6} {'stall':>6}")
         for name, start, end in cases:
             s = samples.within(start, end).summary(period)
             if not s.get('refreshes'):
                 print(f'  {name:12} no motion')
                 continue
-            print(f"  {name:12} {s['error_p99']:7.1f} px {s['error_max']:5.0f} {s['jitter']:5.0f} % {s['held']:4.1f} {s['jank']:4.1f} % {s['major']:9.0f}")
+            print(
+                f"  {name:12} {s['error_p99']:7.1f} px {s['error_max']:5.0f} {s['jitter']:5.0f} % {s['held']:4.1f} {s['jank']:4.1f} % {s['major']:9.0f}"
+                f" {s['jank_path']:4.1f} % {s['jank_stall']:4.1f} %"
+            )
     if a.worst and total.get('events'):
         start = keys[0][0] if keys else (cases[0][1] if cases else samples.rows[0][0])
         worst = []
-        for t, dev in total['events'][: a.worst]:
+        for t, dev, stall in total['events'][: a.worst]:
             near = [h for h in handover_times if 0 <= t - h < 3 * period]
-            worst.append(f"{t - start:.2f} s {dev:.0f} px{' (handover)' if near else ''}")
+            worst.append(f"{t - start:.2f} s {dev:.0f} px{' (handover)' if near else ''}{' (stall)' if stall else ''}")
         print('  worst jank: ' + ', '.join(worst))
     return 0
 

@@ -1,6 +1,6 @@
 """scripts/camera-smoothness.py: smoothness from the camera trace, ranking known-bad motion worse."""
 
-import io, contextlib, json, os, tempfile, unittest
+import io, contextlib, json, math, os, re, tempfile, unittest
 
 import helpers
 
@@ -152,6 +152,46 @@ class CameraSmoothnessTests(unittest.TestCase):
         # The same stop short of the edge (the limit elsewhere) is still a hitch.
         elsewhere = stop + f'L {START - 1:.6f} {edge - 300:.5f} -500 400 1000 {16 / 9:.6f}\n'
         self.assertGreater(self.metrics(elsewhere)['jank'], 0)
+
+    def test_stall_and_path_jank_apart(self):
+        late = self.metrics(trace(self.xs, late=set(range(5, len(self.xs), 10))))
+        self.assertGreater(late['jank_stall'], 10)
+        self.assertEqual(late['jank_path'], 0)
+        snap = self.metrics(trace(self.xs, offsets={60: 1.0, 90: 1.0}))
+        self.assertGreater(snap['jank_path'], 0)
+        self.assertGreater(snap['major_path'], 0)
+        self.assertEqual(snap['jank_stall'], 0)
+
+    def test_the_display_s_refreshes_from_its_statistics(self):
+        # The display refreshes at 59.94 Hz; the display thread paces at a whole 59 Hz and draws each
+        # picture for its own refresh on that grid. Every picture reaches the screen on the next
+        # refresh after its present, so about once a second a refresh gets none.
+        real, paced = 1 / 59.94, 1 / 59
+        x, lines, refresh = 0.0, ['# moono camera trace 1'], 0
+        start = START
+        for n in range(int(2.5 / paced)):
+            shown = start + n * paced
+            refresh = max(refresh + 1, math.ceil((shown - start) / real))
+            x += 30 * paced * max(0.0, min(1.0, (n - 10) / 9, (130 - n) / 9))
+            lines.append(f'P {shown:.6f} {shown + paced:.6f} 1 {x:.5f} 0 {SIZE} {HEIGHT} {paced:.7f}')
+            lines.append(f'Q {n + 1}')
+            lines.append(f'R {n + 1} {refresh} {refresh} {start + refresh * real:.6f}')
+        text = '\n'.join(lines) + '\n'
+        m = self.metrics(text)
+        self.assertAlmostEqual(1 / m['period'], 59.94, delta=0.01)
+        # A composed window's count skips refreshes DWM composed nothing in; the times still give
+        # the period and the pictures' refreshes.
+        skipped = re.sub(r'^R (\d+) (\d+) (\d+) ', lambda g: f'R {g[1]} {int(g[2]) - int(g[2]) // 7} {int(g[3]) - int(g[3]) // 7} ', text, flags=re.M)
+        s = self.metrics(skipped)
+        self.assertAlmostEqual(1 / s['period'], 59.94, delta=0.01)
+        self.assertAlmostEqual(s['held'], m['held'], delta=0.5)
+        self.assertAlmostEqual(1 / m['paced_period'], 59, delta=0.01)
+        self.assertGreater(m['jank_stall'], 1)
+        self.assertGreater(m['held'], 1)
+        # By the paced period alone the same pictures look perfect.
+        paced_only = self.metrics(re.sub(r'^[QR] .*\n', '', text, flags=re.M))
+        self.assertEqual(paced_only['jank'], 0)
+        self.assertEqual(paced_only['held'], 0)
 
     def test_no_trace(self):
         out = io.StringIO()
