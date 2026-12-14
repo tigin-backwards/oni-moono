@@ -68,6 +68,7 @@ namespace OniMoono.Engine.Rendering
         // The trajectory the display thread got with the last game frame, kept on the game's
         // thread from the same scenes (NoteScene), for ShownAt and ShownView.
         static readonly AsyncCameraMotion gameMotion = new();
+        internal static bool IsGameMotion(AsyncCameraMotion m) => ReferenceEquals(m, gameMotion);
         static int notedGeneration = -1, notedFrame = -1, notedHeight;
         static bool notedSteers, notedWallClockPan;
         // From the frame's input to its handover to the display thread, the last frame's (s).
@@ -123,14 +124,28 @@ namespace OniMoono.Engine.Rendering
             grabLanded = grabCount;
             var last = grabTimes[^1];
             // An up needs the grip the last frame had, or its down in the same frame.
-            if (last.Grab < 0 && notedGrip.Button == 0 && !(fresh >= 2 && grabTimes.Count >= 2 && grabTimes[^2].Grab > 0)) return null;
+            if (last.Grab < 0 && notedGrip.Button == 0 && !(fresh >= 2 && grabTimes.Count >= 2 && grabTimes[^2].Grab > 0)) return Untraced(time, last, "no grip");
             // The release changed the path even when a zoom is still converging.
             // Land position and scale together once, including a path that has
             // just settled. A new zoom target or flight belongs to the game.
-            if (!SteeredByLauncher || !notedSteers || !ShownPath(time, out var path) || path.To.Size != targetSize) return null;
-            if (SampleShown(path, time) is not { } shown) return null;
+            if (!SteeredByLauncher || !notedSteers || !ShownPath(time, out var path) || path.To.Size != targetSize) return Untraced(time, last, "path");
+            if (SampleShown(path, time) is not { } shown) return Untraced(time, last, "sample");
             bool down = last.Grab > 0;
+            if (TracePaths)
+                EngineLog.Engine(FormattableString.Invariant(
+                    $"camera trace: U {time:0.000000} {last.Time:0.000000} {last.Grab} {fresh} {shown.Pan.x:0.00000} {shown.Pan.y:0.00000} {shown.Size:0.00000} {shown.Pan.z:0.00000} {shown.Pan.w:0.00000} {path.Start:0.000000} {path.FrameTime:0.0000} {path.DriveX:0} {path.DriveY:0}"));
             return (shown.Pan, shown.Size, down, down && fresh > 1 && releasePending);
+        }
+
+        /// The test hooks' camera trace (TestCameraTrace sets it): in Player.log a
+        /// `camera trace: U` line for each pan button a frame lands on (`U-`: none, and why) and an
+        /// `M` line for each trajectory a frame hands over.
+        public static bool TracePaths;
+
+        static (Vector4, float, bool, bool)? Untraced(double time, GrabTime last, string why)
+        {
+            if (TracePaths) EngineLog.Engine(FormattableString.Invariant($"camera trace: U- {time:0.000000} {last.Time:0.000000} {last.Grab} {why}"));
+            return null;
         }
 
         /// The sandbox's launcher presents and steers the view (GlfwPlatform sets it each frame):
@@ -1318,6 +1333,9 @@ namespace OniMoono.Engine.Rendering
                         Path = shown;
                     else
                         Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
+                    if (AsyncCamera.TracePaths)
+                        EngineLog.Engine(FormattableString.Invariant(
+                            $"camera trace: M {(AsyncCamera.IsGameMotion(this) ? 'g' : 'p')} {number} {stamp:0.000000} {law.x:0.0000} {frameTime:0.0000} {Path.FrameTime:0.0000} {Path.Start:0.000000} {Path.From.X:0.00000} {Path.From.Y:0.00000} {Path.DriveX:0} {Path.DriveY:0}"));
                 }
                 else
                 {

@@ -123,6 +123,15 @@ typedef struct {
  *   R present refresh sync time               the display's statistics (DXGI's frame statistics):
  *                                             present `present` reached the screen at refresh
  *                                             `refresh`; refresh `sync` began at `time`
+ *   X time drawnFor kind jump buttons | ...   (Windows) a handover that glided: the last
+ *                                             trajectory's pose at the new one's start, both
+ *                                             trajectories' poses at the handover, and each
+ *                                             trajectory (start, frame time, smoothDt, pose, pan,
+ *                                             duration, keys held, drive frames, flight)
+ *   Y time event drawnFor button pixels | ... (Windows) the launcher's steer of a key or pan
+ *                                             button that glided from the picture drawn last: that
+ *                                             picture's pose, the steered trajectory's then, and
+ *                                             its start, frame time, pan and keys held
  * Buffered; flushed with each report (camera_motion_take). Release builds leave it out. */
 #ifndef MOONO_NO_TEST_HOOKS
 static FILE *camera_trace_file;

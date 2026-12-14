@@ -486,9 +486,36 @@ struct Camera
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
         const Pose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &drawn : nullptr;
         double jump;
-        if (camera_glide_handover(&glide, &frame.path, &next.path, released, drawnFor, next.height, now, &jump))
-            camera_motion_glide(&motion, jump, moving);
+        int glided = camera_glide_handover(&glide, &frame.path, &next.path, released, drawnFor, next.height, now, &jump);
+        if (glided) camera_motion_glide(&motion, jump, moving);
         else camera_motion_snap(&motion, jump, moving);
+        if (glided) traceHandover(next, handover, now, jump);
+    }
+
+    // The trace's X line (async_camera_metrics.h): a handover that glided, with both paths, so a
+    // game frame landing away from the view shown can be told apart from where it went on.
+    void traceHandover(const Frame &next, int handover, double now, double jump)
+    {
+#ifndef MOONO_NO_TEST_HOOKS
+        if (!camera_trace(0)) return;
+        double at = std::max(now, drawnFor);
+        auto path = [](const CameraTrajectory &p, char *out, size_t n)
+        {
+            snprintf(out, n, "%.6f %.4f %.5f %.5f %.5f %.5f %.5f %.4f %.4f %.0f %.0f %.1f %.0f",
+                     p.start, p.frameTime, p.smoothDt, p.from.x, p.from.y, p.from.size, p.panX, p.panY,
+                     p.duration, p.driveX, p.driveY, p.driveFrames, p.flight);
+        };
+        char last[256], incoming[256];
+        path(frame.path, last, sizeof last);
+        path(next.path, incoming, sizeof incoming);
+        Pose lastAtStart = frame.path.at(next.path.start), lastAt = frame.path.at(at), nextAt = next.path.at(at);
+        CAMERA_TRACE(0, "X %.6f %.6f %d %.3f %d %d | %.5f %.5f %.5f | %.5f %.5f %.5f | %.5f %.5f %.5f | %s | %s\n",
+                     now, drawnFor, handover, jump, frame.dragButton, next.dragButton,
+                     lastAtStart.x, lastAtStart.y, lastAtStart.size, lastAt.x, lastAt.y, lastAt.size,
+                     nextAt.x, nextAt.y, nextAt.size, last, incoming);
+#else
+        (void)next; (void)handover; (void)now; (void)jump;
+#endif
     }
 
     // DXGI's count of the refreshes the moved pictures took (GetFrameStatistics: the latest
@@ -1686,6 +1713,11 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
         Pose is = c->frame.path.at(c->drawnFor);
         double pixels = camera_pose_gap(c->drawn, is, c->frame.height);
         camera_glide_steer(&c->glide, c->drawn, c->drawnFor, pixels, &c->frame.path);
+        // The trace's Y line: a pan button's steer, from the picture drawn last.
+        CAMERA_TRACE(0, "Y %.6f %.6f %.6f %d %.3f | %.5f %.5f %.5f | %.5f %.5f %.5f | %.6f %.4f %.5f %.5f %.0f %.0f\n",
+                     camera_trace_now(), eventTime, c->drawnFor, steered->dragButton, pixels, c->drawn.x, c->drawn.y, c->drawn.size,
+                     is.x, is.y, is.size, c->frame.path.start, c->frame.path.frameTime, c->frame.path.panX, c->frame.path.panY,
+                     c->frame.path.driveX, c->frame.path.driveY);
     }
     camera_motion_steer(&c->motion, eventTime, c->lastHandover);
     c->dirty = true;

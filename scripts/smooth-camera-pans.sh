@@ -26,9 +26,11 @@
 # FLY=X,Y,SIZE: the camera flies there before the pans (the --input fly), to pan over a place of the
 # colony (lights, say) in place of where the save left it. KEYS=ad: the cycle is A and D alone, each
 # held 0.5 s, without the pointer's clicks and drags, so the view stays around there.
+# OVERLAY=KEY: the overlay that key opens (F6 liquid, F7 gas, F9 germs, shift+F2 automation, shift+F3
+# conveyor) before the pans.
 # FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
 # a comparison (the summary then has the frame rate only).
-#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [FLY=X,Y,SIZE] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
+#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -102,7 +104,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env OVERLAY -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -303,6 +305,13 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpa
 pans=$!
 # After the zoom in at frame 630, which would take the fly's size back.
 [ -n "${FLY:-}" ] && scripted+=(--input "640:fly:$FLY")
+# OVERLAY=KEY (F6, or shift+F3): the overlay its key opens, at frame 660, before the pans.
+if [ -n "${OVERLAY:-}" ]; then
+    case "$OVERLAY" in
+        shift+*) scripted+=(--input "658:keydown:LeftShift" --input "660:key:${OVERLAY#shift+}" --input "662:keyup:LeftShift") ;;
+        *) scripted+=(--input "660:key:$OVERLAY") ;;
+    esac
+fi
 # Unpaused at speed 3 (a fixture loads paused): Space at frame 620; "input f650" marks it.
 set +e
 timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
