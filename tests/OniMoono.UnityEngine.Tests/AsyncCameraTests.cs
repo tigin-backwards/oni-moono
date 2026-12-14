@@ -11,6 +11,10 @@ namespace OniMoono.Tests
 {
     public class AsyncCameraTests
     {
+        // Its tests make GameObjects: the engine's main thread is this test's (xunit runs tests
+        // on pool threads, and another class, TexelReadPumpTests, sets it to its own).
+        public AsyncCameraTests() => OniMoono.Engine.Threads.SetMainThread();
+
         [Fact]
         public void StationaryDragCarriesTheCurrentWorldLimitsToThePresenter()
         {
