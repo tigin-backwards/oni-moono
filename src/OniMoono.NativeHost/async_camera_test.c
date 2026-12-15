@@ -933,6 +933,53 @@ static void input(void)
     CHECK(m.downs == 0 && m.ups == 5 && m.wheel == 0);
 }
 
+/* A pan button going down during a key pan (camera_grip): the grip is read from the picture drawn
+ * last, and a picture drawn before its steer comes holds there, so the view never steps back. */
+static void grip_hold(void)
+{
+    CameraTrajectory pan = { 0 };
+    pan.start = 10;
+    pan.duration = INFINITY;
+    pan.from = pan.to = (CameraPose) { 50, 70, 8 };
+    pan.frameTime = pan.smoothDt = 1 / 15.f;
+    pan.driveX = 1;
+    pan.driveFrames = INFINITY;
+    pan.panSpeed = .5f;
+    pan.easing = 3;
+    pan.aspect = 1.5f;
+    const double period = 1 / 60.0;
+    for (int holding = 0; holding < 2; holding++) {
+        CameraPose drawn = { 0 }, grip = { 0 };
+        double drawnFor = 0;
+        float last = -INFINITY, back = 0;
+        CameraTrajectory shown = pan;
+        for (int i = 0; i < 12; i++) {
+            double tick = 10.2 + i * period;
+            /* The grip is read after picture 4; picture 5 is drawn before its steer, 6 on after it. */
+            int holds = holding && i == 5;
+            if (i == 6) {
+                shown.frameTime = 0;
+                shown.duration = 0;
+                shown.from = shown.to = grip;
+            }
+            CameraPose next = camera_grip_hold(holds, drawnFor, 1, drawn, camera_law_at(&shown, tick + period));
+            drawn = next;
+            drawnFor = tick + period;
+            if (i == 4) grip = drawn;
+            if (next.x < last) back = fmaxf(back, last - next.x);
+            last = next.x;
+        }
+        if (holding) CHECK(back == 0);
+        else CHECK(back > .1f); /* without the hold: a refresh's motion back */
+    }
+    /* No hold before a picture was drawn, or once the game's view changed. */
+    CameraPose a = { 1, 2, 3 }, b = { 4, 5, 6 };
+    CHECK(camera_same_pose(camera_grip_hold(1, 0, 1, a, b), b));
+    CHECK(camera_same_pose(camera_grip_hold(1, 5, 0, a, b), b));
+    CHECK(camera_same_pose(camera_grip_hold(0, 5, 1, a, b), b));
+    CHECK(camera_same_pose(camera_grip_hold(2, 5, 1, a, b), a));
+}
+
 int main(void)
 {
     trajectory();
@@ -951,6 +998,7 @@ int main(void)
     drag_release();
     delayed_drag();
     zoom_while_dragging();
+    grip_hold();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

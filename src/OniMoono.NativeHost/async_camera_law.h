@@ -227,6 +227,16 @@ static inline int camera_glide_tracks_path(CameraGlide *g, int previousButton, i
     return previousButton && !nextButton ? CAMERA_HANDOVER_FROM_DRAWN : CAMERA_HANDOVER_GRIP;
 }
 
+/* The pose the display draws while pan buttons going down have their grip read and not yet
+ * steered (`holds` of them; camera_grip): the picture drawn last (`drawn`, for `drawnFor`), which
+ * the grip was read from, while it shows the same game view (`sameView`); else `next`, the pose
+ * the display was going to draw. A picture drawn past the grip in between stepped back up to a
+ * refresh's motion once the grip's steer came. */
+static inline CameraPose camera_grip_hold(int holds, double drawnFor, int sameView, CameraPose drawn, CameraPose next)
+{
+    return holds > 0 && drawnFor > 0 && sameView ? drawn : next;
+}
+
 /* Glides shorter than this many screen pixels cut. */
 #define CAMERA_GLIDE_MIN_PIXELS 2.0
 #define CAMERA_GLIDE_SHORTEST (1 / 120.0)

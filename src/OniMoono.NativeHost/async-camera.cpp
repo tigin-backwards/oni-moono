@@ -117,6 +117,9 @@ static bool pointerIn(HWND window, POINT *point, RECT *bounds)
     return GetCursorPos(point) && ScreenToClient(window, point);
 }
 static View displayed{};
+// Pan buttons going down whose grip is being steered (camera_grip): until each is, every picture
+// drawn holds the view `displayed` gave them. Under viewLock.
+static int gripHolds;
 static double qpcFrequency()
 {
     static const double frequency = [] {
@@ -1049,9 +1052,21 @@ struct Camera
             else
                 heldButton = 0;
         }
-        drawn = next;
-        drawnFor = tick + period;
-        drawnForShared.store(drawnFor, std::memory_order_relaxed);
+        {
+            // `displayed` is the picture drawn last, even before its present: a pan button's grip
+            // read from it (camera_grip) is where the view is held from, and a picture drawn past
+            // it would step back once the grip's steer came.
+            std::lock_guard view(viewLock);
+            next = camera_grip_hold(gripHolds, drawnFor, displayed.generation == frame.generation, drawn, next);
+            drawn = next;
+            drawnFor = tick + period;
+            drawnForShared.store(drawnFor, std::memory_order_relaxed);
+            displayed = {frame.generation,   next.x - next.size * aspect,
+                         next.y - next.size, 2 * next.size * aspect,
+                         2 * next.size,
+                         frame.camera.x - frame.camera.size * aspect, frame.camera.y - frame.camera.size,
+                         2 * frame.camera.size * aspect, 2 * frame.camera.size};
+        }
         wait = camera_wait(&frame.path, &glide, now, drag, pointerFront && frame.hasPointer);
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
@@ -1165,12 +1180,6 @@ struct Camera
         pointerDelta = delta;
         dirty = false;
         current = next;
-        std::lock_guard view(viewLock);
-        displayed = {frame.generation,   next.x - next.size * aspect,
-                     next.y - next.size, 2 * next.size * aspect,
-                     2 * next.size,
-                     frame.camera.x - frame.camera.size * aspect, frame.camera.y - frame.camera.size,
-                     2 * frame.camera.size * aspect, 2 * frame.camera.size};
         return true;
     }
     void run()
@@ -1284,6 +1293,7 @@ ENTRY Camera *camera_start(HWND h, ID3D11Device *d, IDXGISwapChain *sc, int fram
 // the process registered first stays theirs (one target per device and process), and one taken
 // over later is noticed (camera_input_registrations) and left to them.
 ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, double eventTime);
+ENTRY void camera_grip(int hold, View *out);
 namespace input
 {
 std::mutex lock;
@@ -1416,7 +1426,14 @@ void rawEvent(const RAWINPUT *in, double time, bool front, bool test)
         pointerAt(test);
         for (int b = 0; b < 5; b++)
         {
-            if (front && (m.downs & (1 << b)) && camera_input_button(&state, b, 1, time, shownView())) steerAttached(time);
+            if (front && (m.downs & (1 << b)))
+            {
+                // The view holds where the grip is read until its steer is in (camera_grip).
+                View grip{};
+                camera_grip(1, &grip);
+                if (camera_input_button(&state, b, 1, time, {grip.left, grip.bottom, grip.width, grip.height, grip.generation})) steerAttached(time);
+                camera_grip(0, nullptr);
+            }
             if ((m.ups & (1 << b)) && camera_input_button(&state, b, 0, time, shownView())) steerAttached(time);
         }
         if (front && m.wheel != 0 && camera_input_scroll(&state, m.wheel, time)) steerAttached(time);
@@ -1859,4 +1876,20 @@ ENTRY void camera_read(View *out)
 {
     std::lock_guard lock(viewLock);
     *out = displayed;
+}
+// A pan button going down (the sandbox's launcher, raw input): `hold` 1 reads the view shown into
+// `out`, which grips there, and holds every picture drawn from then on at it, so none moves past
+// the grip before its steer is in (a moving view stepped back up to a refresh's motion, 36 px, when
+// a picture was drawn between the read and the steer); `hold` 0, once the steer is in or refused,
+// lets the view go on.
+ENTRY void camera_grip(int hold, View *out)
+{
+    std::lock_guard lock(viewLock);
+    if (hold)
+    {
+        gripHolds++;
+        if (out) *out = displayed;
+    }
+    else if (gripHolds > 0)
+        gripHolds--;
 }

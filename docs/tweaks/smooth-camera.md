@@ -181,7 +181,10 @@ never calls into .NET, so neither process's collections stop it.
 
 The launcher sends the game the view the thread shows just before each pointer button, so a
 click and a drag's grip land where the player saw them. A right drag moves the view in the
-launcher at once (the thread reads the pointer itself).
+launcher at once (the thread reads the pointer itself). The view sent is the picture the thread
+drew last, even before it reached the screen, and a pan button's press holds the view there until
+its grip is steered (`camera_grip`): a picture drawn in between went on past the grip, and the view
+stepped back by a refresh's motion (up to 36 px during a key pan) once the steer came.
 
 Pan keys and the wheel move the view in the launcher at once too, also while the game is
 stopped (`CameraSteer`, `src/OniMoono.Desktop/CameraSteer.cs`). The key or wheel turn still goes to the game. To know what it

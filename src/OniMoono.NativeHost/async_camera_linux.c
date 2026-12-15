@@ -246,6 +246,9 @@ typedef struct Camera {
 
 static pthread_mutex_t viewLock = PTHREAD_MUTEX_INITIALIZER;
 static CameraView displayed = { -1, 0, 0, 0, 0, 0, 0, 0, 0 };
+/* Pan buttons going down whose grip is being steered (moono_camera_grip): until each is, every
+ * picture drawn holds the view `displayed` gave them. Under viewLock. */
+static int gripHolds;
 
 static double seconds(void)
 {
@@ -1013,9 +1016,16 @@ static int draw(Camera *c)
         if (pointer.known && foreground && !(pointer.mask & x11_button(c->heldButton))) next = c->current;
         else c->heldButton = 0;
     }
+    /* `displayed` is the picture drawn last, even before its present: a pan button's grip read
+     * from it (moono_camera_grip) is where the view is held from, and a picture drawn past it would
+     * step back once the grip's steer came. */
+    pthread_mutex_lock(&viewLock);
+    next = camera_grip_hold(gripHolds, c->drawnFor, displayed.generation == c->frame.generation, c->drawn, next);
     c->drawn = next;
     c->drawnFor = tick + period;
     atomic_store_explicit(&c->drawnForShared, c->drawnFor, memory_order_relaxed);
+    displayed = camera_shown(&c->frame, next);
+    pthread_mutex_unlock(&viewLock);
     c->active = now < c->frame.path.start + c->frame.path.duration || (foreground && c->frame.hasPointer && pointer.known) || drag;
     if (!c->dirty && dx == c->pointerDeltaX && dy == c->pointerDeltaY && camera_same_pose(next, c->current)) {
         pthread_mutex_unlock(&c->lock);
@@ -1110,10 +1120,6 @@ static int draw(Camera *c)
                 c->pointerDeltaY = dy;
                 c->dirty = 0;
                 c->current = next;
-                CameraView shown = camera_shown(&c->frame, next);
-                pthread_mutex_lock(&viewLock);
-                displayed = shown;
-                pthread_mutex_unlock(&viewLock);
             }
         }
     }
@@ -1577,6 +1583,21 @@ EXPORT void moono_camera_read(CameraView *out)
     pthread_mutex_unlock(&viewLock);
 }
 
+/* A pan button going down (the sandbox's launcher, raw input): `hold` 1 reads the view shown into
+ * `out`, which grips there, and holds every picture drawn from then on at it, so none moves past
+ * the grip before its steer is in; `hold` 0, once the steer is in or refused, lets the view go on
+ * (async-camera.cpp's camera_grip). */
+EXPORT void moono_camera_grip(int hold, CameraView *out)
+{
+    pthread_mutex_lock(&viewLock);
+    if (hold) {
+        gripHolds++;
+        if (out) *out = displayed;
+    } else if (gripHolds > 0)
+        gripHolds--;
+    pthread_mutex_unlock(&viewLock);
+}
+
 /* ---- Raw input outside the sandbox (async_camera_input.h; docs/tweaks/smooth-camera.md, "Raw
  * input outside the sandbox"): async-camera.cpp's, on X11. A thread of its own, on an X
  * connection of its own, takes the X Input Extension's raw key, button and motion events of the
@@ -1845,7 +1866,14 @@ static void input_button(int detail, int down, int source, double time)
     if (!front && down) return;
     input_pointer();
     pthread_mutex_lock(&input.lock);
-    if (camera_input_button(&input.state, glfw, down, time, input_shown_view())) input_steer_attached(time);
+    if (down) {
+        /* The view holds where the grip is read until its steer is in (moono_camera_grip). */
+        CameraView grip;
+        moono_camera_grip(1, &grip);
+        SteerArea area = { grip.left, grip.bottom, grip.width, grip.height, grip.generation };
+        if (camera_input_button(&input.state, glfw, 1, time, area)) input_steer_attached(time);
+        moono_camera_grip(0, NULL);
+    } else if (camera_input_button(&input.state, glfw, 0, time, input_shown_view())) input_steer_attached(time);
     pthread_mutex_unlock(&input.lock);
 }
 

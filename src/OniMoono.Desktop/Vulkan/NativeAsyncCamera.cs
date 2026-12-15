@@ -57,6 +57,7 @@ namespace OniMoono.Desktop.Vulkan
         [NotNative(CameraAbi), DllImport(Library)] internal static extern void camera_stop(IntPtr instance);
         [NotNative(CameraAbi), DllImport(Library)] internal static extern int camera_steer(IntPtr instance, uint handovers, in Frame steered, double eventTime);
         [NotNative(CameraAbi), DllImport(Library)] static extern void camera_read(out View view);
+        [NotNative(CameraAbi), DllImport(Library)] static extern void camera_grip(int hold, out View view);
         /// The refresh the last picture was drawn for, 0 before one.
         [NotNative(CameraAbi), DllImport(Library)] internal static extern double camera_drawn_for(IntPtr instance);
         [NotNative("Moono camera C API, diagnostics"), StructLayout(LayoutKind.Sequential)]
@@ -128,6 +129,16 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         public static (int, AsyncCamera.Area, AsyncCamera.Area) ReadView() => Read();
+
+        /// A pan button going down: the view shown, which it grips, held there in every picture
+        /// drawn until Release (camera_grip).
+        public static (int, AsyncCamera.Area) Grip()
+        {
+            camera_grip(1, out var v);
+            return (v.Generation, new(v.Left, v.Bottom, v.Width, v.Height));
+        }
+
+        public static void Release() => camera_grip(0, out _);
 
         static (int, AsyncCamera.Area, AsyncCamera.Area) Read()
         {

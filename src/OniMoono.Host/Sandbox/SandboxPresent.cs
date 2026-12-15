@@ -641,7 +641,16 @@ namespace OniMoono.Host.Sandbox
         void Forward(RemoteInput e)
         {
             if (TestHookSeam.SandboxInputTaking is { } taking && e.Kind is RemoteKind.Key or RemoteKind.Button or RemoteKind.Scroll or RemoteKind.CursorPos) taking();
-            var shown = e.Kind == RemoteKind.Button ? ShownView() : default;
+            // A pan button's press grips the view shown: the display holds it there until the
+            // steer is in, so no picture drawn meanwhile goes past it (CameraSteer.Button).
+            bool grips = e.Kind == RemoteKind.Button && e.B == 1 && e.A is 1 or 2 && camera != IntPtr.Zero;
+            var shown = grips ? Grip() : e.Kind == RemoteKind.Button ? ShownView() : default;
+            try { Steer(e, shown); }
+            finally { if (grips) ReleaseGrip(); }
+        }
+
+        void Steer(RemoteInput e, (int Generation, OniMoono.Engine.Rendering.AsyncCamera.Area View) shown)
+        {
             if (e.Kind == RemoteKind.Button && camera != IntPtr.Zero) events.TryAdd(RemotePresent.CameraViewRecord(shown.Generation, shown.View.Left, shown.View.Bottom, shown.View.Width, shown.View.Height));
             // Pan keys and the wheel move the view here at once (CameraSteer); the game
             // still gets them, numbered, and each frame says which it took.
@@ -984,6 +993,16 @@ namespace OniMoono.Host.Sandbox
                 return OperatingSystem.IsWindows() ? OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_drawn_for(camera)
                     : OperatingSystem.IsLinux() ? OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.DrawnFor(camera) : 0;
             }
+        }
+
+        (int Generation, OniMoono.Engine.Rendering.AsyncCamera.Area View) Grip() =>
+            OperatingSystem.IsWindows() ? OniMoono.Desktop.Vulkan.NativeAsyncCamera.Grip()
+            : OperatingSystem.IsLinux() ? OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Grip() : default;
+
+        static void ReleaseGrip()
+        {
+            if (OperatingSystem.IsWindows()) OniMoono.Desktop.Vulkan.NativeAsyncCamera.Release();
+            else if (OperatingSystem.IsLinux()) OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.Release();
         }
 
         (int Generation, OniMoono.Engine.Rendering.AsyncCamera.Area View) ShownView()
