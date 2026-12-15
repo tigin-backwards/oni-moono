@@ -106,6 +106,8 @@ namespace OniMoono.GameTweaks
         public static Func<float> LeadScale;
         /// The view the display reached by the frame's input time, including a continuing zoom.
         public static Func<double, Vector4, (Vector4 Pan, float Size)?> ShownMotion;
+        // ShownMotion for a pan key's release only (AsyncCamera.ShownRelease).
+        public static Func<double, Vector4, (Vector4 Pan, float Size)?> ShownRelease;
         /// The display's position and size at the first frame after a pan button's down or up.
         public static Func<double, float, (Vector4 Shown, float Size, bool Down, bool Restarted)?> ShownAfterGrab;
         /// AsyncCamera.LauncherGrips: the launcher or raw input holds a pan button.
@@ -743,9 +745,14 @@ namespace OniMoono.GameTweaks
             bool continuing = previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld);
             float size = c.baseCamera.orthographicSize;
             bool zooming = !SteadySize(c);
-            // Without a timestamp the game is the first to know about a changed key.
-            if (continuing && (timed || keys == previousPanKeys && (rest.x != 0 || rest.y != 0 || zooming)) &&
-                ShownMotion?.Invoke(frameStart(), Zoom(c, c.baseCamera, zooming)) is { } shown)
+            // Without a timestamp the game is the first to know about a changed key. With no key
+            // either side, a long frame (ONI drained its pan in one step) lands on a released pan
+            // the display showed too: it drove the view on by the steps it eased the pan over.
+            // Not a key pressed that ONI has yet to flag: the next frame counts its held time.
+            bool moving = timed || keys == previousPanKeys && (rest.x != 0 || rest.y != 0 || zooming);
+            bool drained = keys == 0 && previousPanKeys == 0 && (dt > vanillaBudget || smoothDt(c) * c.keyPanningEasing >= 1);
+            if (continuing && (moving || drained) &&
+                (moving ? ShownMotion : ShownRelease)?.Invoke(frameStart(), Zoom(c, c.baseCamera, zooming)) is { } shown)
             {
                 // A long frame's input time and unscaledDeltaTime can arrive a frame apart.
                 // Land on the display's step before ONI clamps, including its cursor anchor

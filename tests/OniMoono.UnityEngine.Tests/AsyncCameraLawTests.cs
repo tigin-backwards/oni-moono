@@ -411,6 +411,44 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AReleasedPanLandsWhereItRestsAfterItsEnd()
+        {
+            // A pan key let go keeps its drive to the end of the step under way (Releasing). A
+            // frame that comes after that path settled (a long frame) lands where the view came
+            // to rest, not where the game's own held time put it (a 120 to 275 px glide back).
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12, Right = true, SmoothDt = 1f / 15 };
+            var times = AsyncCamera.PanKeyTime;
+            AsyncCamera.PanKeyTime = slot => slot == 1 ? (39.5, 40.03) : (double.NaN, double.NaN);
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                AsyncCamera.NoteScene(76, 0, game.Scene(40, 1f / 15) with { CameraKeys = 1 });
+                var zoom = new Vector4(0, 0, 12, ZoomSpeed);
+                var rest = AsyncCamera.ShownMotion(41.3, zoom);
+                Assert.True(rest.HasValue);
+                var later = AsyncCamera.ShownMotion(41.6, zoom);
+                Assert.True(later.HasValue);
+                Assert.Equal(rest.Value.Pan.x, later.Value.Pan.x, 4);
+                Assert.True(rest.Value.Pan.x > 60.5f);
+                Assert.True(Math.Abs(rest.Value.Pan.z) < .01f);
+                Assert.Equal(rest, AsyncCamera.ShownRelease(41.3, zoom));
+                // Long after, the game has the view: nothing to land on.
+                Assert.Null(AsyncCamera.ShownMotion(45, zoom));
+                // A key pressed after the frame (ONI has yet to flag it) is no release.
+                game.Right = false;
+                AsyncCamera.NoteScene(76, 1, game.Scene(41, 1f / 15) with { CameraKeys = 1 });
+                AsyncCamera.PanKeyTime = slot => slot == 1 ? (41.03, double.NaN) : (double.NaN, double.NaN);
+                Assert.NotNull(AsyncCamera.ShownMotion(41.1, zoom));
+                Assert.Null(AsyncCamera.ShownRelease(41.1, zoom));
+            }
+            finally
+            {
+                AsyncCamera.SteeredByLauncher = false;
+                AsyncCamera.PanKeyTime = times;
+            }
+        }
+
+        [Fact]
         public void ASettledZoomCanFinishAndTheNextGrabCanLand()
         {
             var game = new Game { Position = new(70, 120, 0), Size = 16.000027f, TargetSize = 16, SmoothDt = 1f / 180 };

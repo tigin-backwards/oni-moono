@@ -287,6 +287,9 @@ namespace OniMoono.Engine.Rendering
         // A position-only sample is valid only at a steady scale.
         public static Vector4? ShownAt(double time) => ShownMotion(time, null)?.Pan;
 
+        // A released pan's rest stays where a late frame lands (ShownMotion) this long after it.
+        const double ReleasedRest = 1;
+
         /// Where the display moved the camera by input time, including the remaining pan.
         /// A wheel zoom approaches its target asymptotically. Even after it looks settled
         /// the size can stay a few ulps away. Continue the same target, not a new zoom or
@@ -299,14 +302,29 @@ namespace OniMoono.Engine.Rendering
             if (!ShownPath(time, out var path, zoom)) return null;
             if (zoom is { } z)
             {
+                if (path.To.Size != z.z || path.ZoomRate != z.w) return null;
                 // A settled path no longer steps its remaining pan or size. Let the game
                 // finish it rather than writing that last, nearly settled state back forever.
-                if (path.To.Size != z.z || path.ZoomRate != z.w || time >= path.Start + path.Duration) return null;
+                // But a pan key let go drove the view to the end of the step under way
+                // (CameraTrajectory.Releasing), past where the game's own frame, moving by the
+                // time the key was held (AsyncCameraView.HeldByTime), would put it: a frame
+                // after that path's end (a long one, under load) lands where the view rests.
+                // Left to the game, the view glided back 120 to 275 px at 11 to 14 fps.
+                if (time >= path.Start + path.Duration)
+                {
+                    if (!path.ReleasedDrive || time >= path.Start + path.Duration + ReleasedRest) return null;
+                    time = path.Start + path.Duration;
+                }
             }
             else if (!SteadySize(path.From.Size, path.To.Size))
                 return null;
             return SampleShown(path, time);
         }
+
+        /// ShownMotion while the shown path is a pan key's release (CameraTrajectory.ReleasedDrive),
+        /// else null: a frame with no key flagged either side lands only on that.
+        internal static (Vector4 Pan, float Size)? ShownRelease(double time, Vector4 zoom) =>
+            ShownPath(time, out var path, zoom) && path.ReleasedDrive ? ShownMotion(time, zoom) : null;
 
         static (Vector4 Pan, float Size)? SampleShown(CameraTrajectory path, double time)
         {
@@ -1203,6 +1221,9 @@ namespace OniMoono.Engine.Rendering
                 DriveFrames = (float)Math.Max(0, p.DriveFrames - n - t),
             };
         }
+
+        /// A pan key's release whose drive goes on to the end of the step under way (Releasing).
+        internal bool ReleasedDrive => FrameTime > 0 && DriveFrames > 0 && !float.IsPositiveInfinity(DriveFrames) && (DriveX != 0 || DriveY != 0);
 
         /// The same trajectory from its last step at or before `time`: the same poses, without
         /// stepping again from a start long past (a key held for seconds keeps handing it on;
