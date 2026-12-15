@@ -138,8 +138,9 @@ namespace OniMoono.Engine.Rendering
         }
 
         /// The test hooks' camera trace (TestCameraTrace sets it): in Player.log a
-        /// `camera trace: U` line for each pan button a frame lands on (`U-`: none, and why) and an
-        /// `M` line for each trajectory a frame hands over.
+        /// `camera trace: U` line for each pan button a frame lands on (`U-`: none, and why), an
+        /// `M` line for each trajectory a frame hands over and a `T` line for each camera target
+        /// the game set.
         public static bool TracePaths;
 
         static (Vector4, float, bool, bool)? Untraced(double time, GrabTime last, string why)
@@ -1327,6 +1328,14 @@ namespace OniMoono.Engine.Rendering
                 bool released = !newWorld && (scene.ReleaseSequence != last.ReleaseSequence || last.Panning && !scene.Panning);
                 var limits = scene.PanLimits;
                 var law = scene.Law;
+                // The trace's T line: the game set a camera target this frame (SetTargetPos: a
+                // message focusing the camera, the Home key). A pan key held through that update
+                // cancels the flight at once (isTargetPosSet off), so the frame's flight flag can
+                // miss it, while the target's zoom goes on.
+                if (AsyncCamera.TracePaths && !newWorld && AsyncCamera.IsGameMotion(this) &&
+                    (scene.LawTarget.x != last.LawTarget.x || scene.LawTarget.y != last.LawTarget.y))
+                    EngineLog.Engine(FormattableString.Invariant(
+                        $"camera trace: T {stamp:0.000000} {scene.LawTarget.x:0.00000} {scene.LawTarget.y:0.00000} {scene.LawTarget.z:0.00000}"));
                 // In the sandbox the launcher steers a pan button's down and up by the camera's
                 // rule from their times (CameraSteer.Button), and the game lands the frames
                 // after them where it showed the view (AsyncCameraView.LandGrab): those frames keep

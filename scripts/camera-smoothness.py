@@ -44,10 +44,11 @@ edges' motion):
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
-A game frame landing FLIGHT px or more off on a flight of the game's (H lines' flight flag: a
-message focusing the camera, the Home key) is eased by design; the refreshes in the FLIGHT_TIME
-after it are left out. A frame that far off on no flight is the display's own miss and counted
-(traces without the flag leave out every such frame)."""
+A game frame landing FLIGHT px or more off after the game set a camera target (the H line's flight
+flag, or --log's `camera trace: T` line within TARGET_TIME before: a message focusing the camera,
+the Home key; a pan key held then cancels the flight at once but not its zoom) is eased by design;
+the refreshes in the FLIGHT_TIME after it are left out. A frame that far off otherwise is the
+display's own miss and counted (traces without the flag leave out every such frame)."""
 
 import argparse
 import bisect
@@ -63,6 +64,7 @@ BURST_GAP = 0.15  # s without motion ends a burst (at least 4 refreshes)
 RESPONSE = 0.12  # s after an input's span that belong to its response
 FLIGHT = 500  # px: a game frame this far off moved the camera itself (a message focusing it)
 FLIGHT_TIME = 0.25  # s after it left out
+TARGET_TIME = 0.5  # s: a frame this soon after the game set a camera target (T) may land far off
 DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
 BACK_WINDOW = 4  # refreshes of motion a back step is measured against
 AFTER = 0.5  # s: path jank this soon after an input is counted as that input's
@@ -103,6 +105,22 @@ def read_trace(path, limits=None, stats=None):
             except ValueError:
                 continue
     return pictures, handovers, inputs
+
+
+def read_targets(path):
+    """The times the game set a camera target (`camera trace: T`)."""
+    out = []
+    try:
+        for line in open(path, errors='replace'):
+            i = line.find('camera trace: T ')
+            if i >= 0:
+                try:
+                    out.append(float(line[i + 16 :].split()[0]))
+                except (ValueError, IndexError):
+                    pass
+    except OSError:
+        pass
+    return sorted(out)
 
 
 def read_game(path):
@@ -473,13 +491,19 @@ def back_steps(series, flights, ours=()):
     return out
 
 
-def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), spans=(), limits=()):
+def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), spans=(), limits=(), targets=()):
     series = refreshes(pictures, period, game)
     k = max(2, round(FIT / period))
     samples = Samples()
+
     # A frame FLIGHT px off on the game's flight is the game's move; on none (the flag known) ours.
-    flights = sorted(h[0] for h in handovers if h[1] >= FLIGHT and h[3] != 0)
-    ours = sorted(h[0] for h in handovers if h[1] >= FLIGHT and h[3] == 0)
+    def games(h):
+        i = bisect.bisect_right(targets, h[0]) - 1
+        return h[3] != 0 or (i >= 0 and h[0] - targets[i] < TARGET_TIME)
+
+    far = [h for h in handovers if h[1] >= FLIGHT]
+    flights = sorted(h[0] for h in far if games(h))
+    ours = sorted(h[0] for h in far if not games(h))
     samples.ours = len(ours)
     # Refreshes during an input's span and RESPONSE after it are the input's (its latency): the
     # ideal path may change its motion there, so no fit crosses them and they are not sampled. A
@@ -621,7 +645,8 @@ def main(argv=None):
         drop = set(moved[a.drop_every - 1 :: a.drop_every])
         pictures = [p for i, p in enumerate(pictures) if i not in drop]
     keys, cases, spans, causes = read_pans(a.pans) if a.pans and os.path.exists(a.pans) else ([], [], [], [])
-    samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans, limits)
+    targets = read_targets(a.log) if a.log and not game else []
+    samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans, limits, targets)
     total = samples.summary(period)
     source = 'the game\'s frames' if game else 'the display thread'
     if a.json:

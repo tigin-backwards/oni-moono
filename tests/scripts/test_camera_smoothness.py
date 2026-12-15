@@ -151,6 +151,11 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertEqual(ours['own_far'], 1)
         self.assertGreater(ours['error_max'], 100)
         self.assertLess(flight['error_max'], 5)
+        # A target the game set just before (a pan key held cancelled its flight in that frame).
+        log = self.write('Player.log', f'[engine] camera trace: T {START + 60 * PERIOD - 0.2:.6f} 1 2 8\n')
+        targeted = self.metrics(far(0), '--log', log)
+        self.assertEqual(targeted['own_far'], 0)
+        self.assertEqual(targeted['flights'], flight['flights'])
 
     def test_cases_and_worst_jank_in_the_text_report(self):
         pans = self.write('pans.log', f'{START:.4f} case steady\n{START + 2.5:.4f} case end\n')

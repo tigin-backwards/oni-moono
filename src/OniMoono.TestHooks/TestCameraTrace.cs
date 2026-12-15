@@ -16,7 +16,8 @@ namespace OniMoono.TestHooks
     /// `camera trace: U` for each pan button a frame lands on (AsyncCamera.ShownAfterGrab; `U-`
     /// when it lands on none, and why) and `camera trace: M` for each trajectory a frame hands over
     /// (`g` the game's, `p` the presenter's: frame, time, frame time, its law's and the
-    /// trajectory's, start, pose, keys).
+    /// trajectory's, start, pose, keys) and `camera trace: T` for each camera target the game set
+    /// (SetTargetPos: the frame's time, the target and its size).
     internal static class TestCameraTrace
     {
         public static readonly string? Path = Environment.GetEnvironmentVariable("ONI_TEST_CAMERA_TRACE") is { Length: > 0 } p ? p : null;
