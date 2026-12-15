@@ -538,10 +538,12 @@ namespace OniMoono.Host.Sandbox
             if (OperatingSystem.IsWindows() && request["handle"] is JsonValue hv && hv.TryGetValue<long>(out long handle) && handle != 0
                 && GetWindowThreadProcessId((IntPtr)handle, out int owner) != 0 && owner == childPid)
                 gameWindow = (IntPtr)handle;
-            // A restarted game finds the window of its earlier start, which takes its place again.
+            // A restarted game finds the window of its earlier start, which takes its place again
+            // and shows (its earlier start hid it as it quit).
             if (window != null)
             {
                 window.Post(new RemoteControl { Kind = RemoteControlKind.Geometry, A = x, B = y, C = w, D = h, E = flags }, []);
+                window.Post(new RemoteControl { Kind = RemoteControlKind.Show }, []);
                 return new JsonObject { ["ok"] = true };
             }
             try

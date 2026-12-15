@@ -387,6 +387,9 @@ namespace OniMoono.Desktop.Gl
         Title = 7,         // A bytes of UTF-8 follow (at most 256)
         ClipboardSet = 8,  // A bytes of UTF-8 follow (at most MostClipboard)
         PresentSelf = 9,   // the game presents itself from here on: the launcher's window goes
+        /// The launcher's own (never the game's: PayloadLength refuses it): a restarted game
+        /// takes the window its earlier start hid as it quit (Hide), which shows again.
+        Show = 10,
     }
 
     [Flags]
@@ -682,6 +685,11 @@ namespace OniMoono.Desktop.Gl
                 case RemoteControlKind.Hide:
                 case RemoteControlKind.PresentSelf:
                     window.Visible = false;
+                    break;
+                case RemoteControlKind.Show:
+                    if (window.Visible) break;
+                    window.Visible = true;
+                    log?.Invoke("sandbox: the launcher's window shows the restarted game");
                     break;
                 case RemoteControlKind.Title:
                     window.Title = BlockText(System.Text.Encoding.UTF8.GetString(payload));
