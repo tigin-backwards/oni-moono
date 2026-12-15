@@ -1162,6 +1162,17 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   its first 64 KB and a marker saying how many characters were left out, as a mod's 308 MB save
   string, logged whole by the game, hung the main thread (crash-repo #2). `ONI_LOG_FULL=1`
   turns both caps off.
+- **D75 Repeated log lines.** Unity's `Player.log` writes every message. A colony with 8,000+
+  critters had the game log the same warning 5,549 times in a row (issue #209). Kept on
+  purpose: the engine's log (`LogFold`) folds a run of the same message, compared without the
+  game's timestamp, into its first copy and one line such as `[06:44:46.548] (previous line
+  repeated 5,548 more times since 06:44:44.000)`, stamped with the last repeat's time. Only
+  consecutive messages fold, so the order of events is kept; a message with its stack trace
+  folds whole. The count is written when another message or a piece of a line comes, after a
+  second without a repeat (at least once a minute in a longer run), and when the log closes.
+  A native crash can lose the count of the last second's repeats: the watcher writes its
+  record without the game. The log callbacks and `ONI_LOG_ERRORS` still get every message.
+  `ONI_LOG_FULL=1` turns folding off.
 - **D37 Exception strings with inner exceptions.** Mono's `Exception.ToString` continues the
   outer message on its line: `Outer: message ---> Inner: message`, then the inner frames.
   .NET's starts ` ---> Inner: message` on a line of its own. A mod that logs
@@ -4872,7 +4883,7 @@ Test runs (not the product):
 Our engine logs through `Brutal.Logging` into the same Player.log-style file
 (`~/.config/unity3d/Klei/Oxygen Not Included/Player.log`), with engine messages tagged
 `[engine]`. GL debug output is enabled in debug builds. Unlike Unity's, the file is capped at
-about 60 MB (D36).
+about 60 MB (D36), and runs of the same message are folded into one line counting them (D75).
 
 **The hardware facts** (`Engine/Platform/HardwareFacts.cs`). At start-up a background thread
 logs the memory sticks for crash triage (memory run above its JEDEC standard by an XMP/EXPO

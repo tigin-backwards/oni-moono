@@ -58,6 +58,7 @@ namespace OniMoono.Engine
                     EngineLog.scrubber = scrubber;
                     pending.Clear();
                     file = new CappedLogFile(path);
+                    fold = Environment.GetEnvironmentVariable("ONI_LOG_FULL") == "1" ? null : new LogFold();
                     console ??= Console.Out;
                     Console.SetOut(new LogWriter(console));
                 }
@@ -73,6 +74,8 @@ namespace OniMoono.Engine
                 lock (fileLock)
                 {
                     if (console != null) WritePending();
+                    if (console != null) EndRun();
+                    fold = null;
                     if (console != null) Console.SetOut(console);
                     console = null;
                     file?.Dispose();
@@ -108,9 +111,71 @@ namespace OniMoono.Engine
 
         static string Scrub(string text) => scrubber == null ? text : scrubber.Scrub(text);
 
+        /// Folds runs of the same message (LogFold; null with ONI_LOG_FULL=1). Its quiet check
+        /// runs on a timer, armed when a run starts.
+        static LogFold fold;
+        static Timer quietTimer;
+
+        /// Under fileLock: a whole message (a line, or a message with its trace) to the original
+        /// console and the file, unless it repeats the last one (LogFold).
+        static void Line(string text)
+        {
+            if (fold != null)
+            {
+                if (fold.Add(text, Stopwatch.GetTimestamp(), out var summary))
+                {
+                    if (fold.Pending == 1) ArmQuiet((long)(LogFold.QuietSeconds * Stopwatch.Frequency));
+                    return;
+                }
+                if (summary != null)
+                {
+                    console.WriteLine(summary);
+                    file?.WriteLine(summary);
+                }
+            }
+            console.WriteLine(text);
+            file?.WriteLine(text);
+        }
+
+        /// Under fileLock: other output comes, so a run of the same message ends with its count.
+        static void EndRun()
+        {
+            if (fold?.Break() is not { } summary) return;
+            console.WriteLine(summary);
+            file?.WriteLine(summary);
+        }
+
+        static void ArmQuiet(long ticks)
+        {
+            quietTimer ??= new Timer(_ => Quiet());
+            quietTimer.Change(Math.Max(1, (long)Math.Ceiling(ticks * 1000.0 / Stopwatch.Frequency)), Timeout.Infinite);
+        }
+
+        /// The quiet check: a run without a repeat for LogFold.QuietSeconds (or going on for
+        /// LongestSeconds) gets its count written; else the check comes again when it may be due.
+        static void Quiet()
+        {
+            var held = EnterConsole();
+            try
+            {
+                lock (fileLock)
+                {
+                    if (fold == null || console == null) return;
+                    if (fold.Due(Stopwatch.GetTimestamp(), out long wait) is { } summary)
+                    {
+                        console.WriteLine(summary);
+                        file?.WriteLine(summary);
+                    }
+                    else if (wait > 0) ArmQuiet(wait);
+                }
+            }
+            finally { Monitor.Exit(held); }
+        }
+
         /// Under fileLock: text to the original console and the file, as given.
         static void Out(string text)
         {
+            EndRun();
             console.Write(text);
             file?.Write(text);
         }
@@ -159,6 +224,7 @@ namespace OniMoono.Engine
                         if (value == '\n' || pending.Length >= PendingMost) WritePendingLines();
                         return;
                     }
+                    EndRun();
                     console.Write(value);
                     file?.Write(value);
                 }
@@ -175,6 +241,7 @@ namespace OniMoono.Engine
                         if (value.Contains('\n') || pending.Length >= PendingMost) WritePendingLines();
                         return;
                     }
+                    EndRun();
                     console.Write(value);
                     file?.Write(value);
                 }
@@ -195,8 +262,7 @@ namespace OniMoono.Engine
                         scrubbed = Scrub(pending.ToString());
                         pending.Clear();
                     }
-                    console.WriteLine(scrubbed);
-                    file?.WriteLine(scrubbed);
+                    Line(scrubbed);
                 }
             }
 
@@ -226,8 +292,7 @@ namespace OniMoono.Engine
                     if (file != null && console != null)
                     {
                         WritePending();
-                        console.WriteLine(text);
-                        file.WriteLine(text);
+                        Line(text);
                     }
                     else held.WriteLine(text);
                 }

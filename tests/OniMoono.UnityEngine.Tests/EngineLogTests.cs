@@ -164,10 +164,20 @@ namespace OniMoono.Tests
             Assert.Equal(Lines, raw);
             foreach (var output in new[] { text.File, text.Console })
             {
+                // Runs of the same line fold (LogFold); each line counts with its folded repeats.
                 var lines = output.TrimEnd('\n').Split('\n');
-                Assert.Equal(Threads * Lines, lines.Length);
-                Assert.All(lines, line => Assert.True(
-                    line is "[INFO] Logged into Steam with ID:<steam id>, NAME:<name>" or "[INFO] [Account] Got login for user <klei id>", line));
+                int total = 0;
+                foreach (var line in lines)
+                {
+                    var repeated = System.Text.RegularExpressions.Regex.Match(line, @"^\[[\d:.]+\] \(previous line repeated ([\d,]+) more times? since [\d:.]+\)$");
+                    if (repeated.Success) total += int.Parse(repeated.Groups[1].Value, System.Globalization.NumberStyles.AllowThousands, System.Globalization.CultureInfo.InvariantCulture);
+                    else
+                    {
+                        total++;
+                        Assert.True(line is "[INFO] Logged into Steam with ID:<steam id>, NAME:<name>" or "[INFO] [Account] Got login for user <klei id>", line);
+                    }
+                }
+                Assert.Equal(Threads * Lines, total);
             }
         }
 
