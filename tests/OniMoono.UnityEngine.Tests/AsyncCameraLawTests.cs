@@ -592,6 +592,43 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AHeldPanStartedOnAStallTakesTheNextFramesTimeStep()
+        {
+            // A held pan the display shows is handed over again with each frame, with the time
+            // step of the frame it started on: a stall's 225 ms, and its release then stopped the
+            // view dead (CameraTrajectory.Releasing) while ONI's 80 ms frames drained the pan on.
+            // A much shorter frame takes its own step from the pose shown at its start.
+            var game = new Game { Position = new(60, 120, 0), Size = 12, TargetSize = 12, Right = true, SmoothDt = .2f };
+            var motion = new AsyncCameraMotion();
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                var first = game.Scene(10, .225f);
+                AsyncCamera.NoteScene(5, 0, first);
+                motion.Sample(5, 0, first, 10);
+                Assert.Equal(.225f, motion.Path.FrameTime);
+                double next = 10.08;
+                var shown = AsyncCamera.ShownAt(next);
+                Assert.NotNull(shown);
+                game.Position = new(shown.Value.x, shown.Value.y, 0);
+                var scene = game.Scene(next, .08f);
+                var held = motion.Path.At(next + .3);
+                var pose = motion.Sample(5, 1, scene, next);
+                Assert.Equal(.08f, motion.Path.FrameTime);
+                Assert.True(motion.Path.HeldDrive);
+                Assert.Equal(shown.Value.x, pose.X, 3);
+                // Still a held pan at the same speed, give or take ONI's easing.
+                Assert.InRange(motion.Path.At(next + .3).X, held.X - .15f * (held.X - shown.Value.x), held.X + .15f * (held.X - shown.Value.x));
+                // A frame close to the path's own step keeps it.
+                var other = new AsyncCameraMotion();
+                other.Sample(5, 0, first, 10);
+                other.Sample(5, 1, game.Scene(next, .2f), next);
+                Assert.Equal(.225f, other.Path.FrameTime);
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
+        [Fact]
         public void TheCSideIsTheSameStructure()
         {
             // async_camera_law.h's CameraTrajectory: two doubles, two poses, 19 floats, padded to 8 bytes.

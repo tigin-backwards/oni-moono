@@ -1222,6 +1222,13 @@ namespace OniMoono.Engine.Rendering
             };
         }
 
+        /// Pan keys held for good (WithKeys).
+        internal bool HeldDrive => FrameTime > 0 && float.IsPositiveInfinity(DriveFrames) && (DriveX != 0 || DriveY != 0);
+
+        /// The same trajectory from its state at `time` (as At shows it) on with `frameTime`'s steps.
+        internal CameraTrajectory Retimed(double time, int height, float frameTime) =>
+            (Rebased(time) with { FrameTime = frameTime }).Settled(height);
+
         /// A pan key's release whose drive goes on to the end of the step under way (Releasing).
         internal bool ReleasedDrive => FrameTime > 0 && DriveFrames > 0 && !float.IsPositiveInfinity(DriveFrames) && (DriveX != 0 || DriveY != 0);
 
@@ -1326,6 +1333,8 @@ namespace OniMoono.Engine.Rendering
         // NormalCamUpdate accepts at most ten 60 Hz input steps in a single update. Unfocused, a
         // held key is predicted no further than that past the game's frame.
         const float MaximumDriveTime = 10f / 60;
+        // A held pan's time step that a much shorter frame replaces (Sample).
+        const float LongStep = .1f;
         int generation = -1, frame = -1;
         double lastSample;
         AsyncCamera.Scene last;
@@ -1405,7 +1414,18 @@ namespace OniMoono.Engine.Rendering
                         shown.Limits == limits && shown.Aspect == scene.Aspect && scene.WheelZoom &&
                         float.IsPositiveInfinity(shown.DriveFrames) == float.IsPositiveInfinity(driveFrames) &&
                         (AsyncCamera.SteadySize(shown.From.Size, shown.To.Size) || shown.AnchorX == law.z && shown.AnchorY == law.w))
-                        Path = shown;
+                    {
+                        // A held pan keeps the time step of the frame it started on, which can be
+                        // a stall's (150 to 300 ms under load). Above a sixth of a second its
+                        // release stopped the view dead at the key's up while ONI's next frames
+                        // drained the pan on: a 110 to 170 px lurch forward 0.1 to 0.4 s later;
+                        // just under, the release drove a whole long step past the up. A frame
+                        // two thirds as long or less goes on from the shown pose by its own step.
+                        // Not a short step's path: the catch-up frames after a stall (a few ms)
+                        // would ease the pan anew and leave the path the display was showing.
+                        Path = shown.HeldDrive && shown.FrameTime > LongStep && shown.FrameTime > 1.5f * frameTime && stamp >= shown.Start
+                            ? shown.Retimed(stamp, scene.PixelHeight, frameTime) : shown;
+                    }
                     else
                     {
                         Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };

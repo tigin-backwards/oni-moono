@@ -243,7 +243,12 @@ the launcher shows the view, in the sandbox:
   trajectory the launcher was showing (from its last step before the frame's moment), not one of
   its own: the game steps ONI's easing at its own frame time and the display at the last
   frame's, so a trajectory of the frame's own eased the pan by another step and glided 5 to 25
-  pixels from the view each frame of a held pan.
+  pixels from the view each frame of a held pan. That trajectory keeps the time step of the frame
+  the pan started on, which under load can be a stall's 150 to 300 ms: its release then stopped
+  the view at the up while ONI's shorter frames drained the pan on, and the view lurched forward
+  140 to 210 px 0.1 to 0.4 s later. A frame two thirds as long as such a step (over 0.1 s) or
+  less goes on from the pose shown with its own step: with 30 % of frames 150 to 300 ms long,
+  5 such lurches in 2 runs became none.
 - A pan button (right or middle) holds the view from the button's own time, also while a pan
   key is held, and lets it go from where the pointer left it, with the pans held then going on.
   ONI takes the button a frame or two later: the first game frame after the down and after the
