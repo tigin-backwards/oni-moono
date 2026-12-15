@@ -251,6 +251,14 @@ the launcher shows the view, in the sandbox:
   5 such lurches in 2 runs became none. It goes on at the speed shown, with the pan ONI keeps left
   at that step: a long step leaves none, and built up from nothing the view slowed from 36 to 20
   to 30 px a refresh and glided 28 to 33 px at the next frame.
+- A pan key pressed with the camera at rest is steered by the launcher on the frame it has, and
+  by the game on its newest frame, which can still be on its way. A frame at rest keeps the time
+  step of the one before it, so the two pans are the same one. That holds for the first frame
+  at rest after a release too: it keeps the release's path while that eases out, then its step,
+  at any frame rate. Frames at rest change their step only when the frame's own time, the last
+  frames' usual one and ONI's smoothed one all moved by half or more. Under load, with frames of
+  40 to 300 ms, a rest frame took a step of its own, often two to four times the release's,
+  and the view glided 20 to 70 px when it came, 3 to 7 times a run; now 0 to 1.
 - A pan button (right or middle) holds the view from the button's own time, also while a pan
   key is held, and lets it go from where the pointer left it, with the pans held then going on.
   ONI takes the button a frame or two later: the first game frame after the down and after the

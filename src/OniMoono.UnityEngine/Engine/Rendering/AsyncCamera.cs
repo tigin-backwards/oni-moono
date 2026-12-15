@@ -1451,8 +1451,11 @@ namespace OniMoono.Engine.Rendering
                     else
                     {
                         Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
-                        if (!newWorld && Resting(previousPath, Path))
-                            Path = Path with { Start = previousPath.Start, FrameTime = previousPath.FrameTime, SmoothDt = previousPath.SmoothDt };
+                        if (!newWorld && (Resting(previousPath, Path, frameTime, usual, law.y) || ComesToRest(previousPath, Path, stamp, scene.PixelHeight)))
+                        {
+                            Path = stamp < previousPath.Start + previousPath.Duration ? previousPath
+                                : Path with { Start = previousPath.Start, FrameTime = previousPath.FrameTime, SmoothDt = previousPath.SmoothDt };
+                        }
                     }
                     if (AsyncCamera.TracePaths)
                         EngineLog.Engine(FormattableString.Invariant(
@@ -1480,13 +1483,40 @@ namespace OniMoono.Engine.Rendering
         // event on the frame it has when the event comes, and the game, a frame later, on the
         // newest frame it rendered, which can still be on its way to the launcher; with each rest
         // frame's own time step the two pans went apart from the event on, and the frame after
-        // glided 5 to 27 px. Not over a change of the frame rate by half or more.
-        static bool Resting(CameraTrajectory previous, CameraTrajectory next) =>
+        // glided 5 to 27 px. Not over a change of the frame rate by half or more that the frame's
+        // own time step, the last frames' usual one and ONI's smoothed one all see: under load,
+        // with frames of 40 to 300 ms, one of them often went over (or under) twice the step, and
+        // each time the rest frame took a step of its own.
+        static bool Resting(CameraTrajectory previous, CameraTrajectory next, float frameTime, float usual, float smoothDt) =>
             previous.FrameTime > 0 && previous.Duration == 0 && next.Duration == 0 &&
-            previous.FrameTime < 2 * next.FrameTime && 2 * previous.FrameTime > next.FrameTime &&
-            previous.To == next.To && previous.DriveX == next.DriveX && previous.DriveY == next.DriveY &&
-            previous.Flight == next.Flight && previous.ZoomRate == next.ZoomRate && previous.PanSpeed == next.PanSpeed &&
-            previous.Easing == next.Easing && previous.Limits == next.Limits && previous.Aspect == next.Aspect;
+            (Near(previous.FrameTime, frameTime) || Near(previous.FrameTime, usual) || Near(previous.FrameTime, smoothDt)) &&
+            previous.DriveX == next.DriveX && previous.DriveY == next.DriveY && Alike(previous, next);
+
+        static bool Near(float step, float rate) => step < 2 * rate && 2 * step > rate;
+
+        // The same for the first frame at rest where the last one's path comes to rest, its drive
+        // over (a pan key's release; ONI drained the pan in a long frame while the view still
+        // eased it out): it keeps that path while it moves, then its step. The launcher often
+        // still had the release's frame when the next key went down: steered with the release's
+        // step (0.05 to 0.09 s) there and the rest frame's in the game (0.16 to 0.29 s under load,
+        // often over twice as long), the view glided 20 to 80 px when the rest frame came. At
+        // any frame rate: the frame shows the rest that path eases to, within a quarter pixel.
+        static bool ComesToRest(CameraTrajectory previous, CameraTrajectory next, double time, int height)
+        {
+            if (!(previous.FrameTime > 0) || previous.Duration == 0 || next.Duration != 0 || next.DriveX != 0 || next.DriveY != 0 ||
+                float.IsPositiveInfinity(previous.DriveFrames) || !(time >= previous.Start + previous.DriveFrames * (double)previous.FrameTime) ||
+                !Alike(previous, next))
+                return false;
+            var rest = previous.At(previous.Start + previous.Duration);
+            float tolerance = CameraTrajectory.Epsilon(next.From.Size, height) * 64;
+            return Math.Abs(rest.X - next.From.X) <= tolerance && Math.Abs(rest.Y - next.From.Y) <= tolerance &&
+                AsyncCamera.SteadySize(rest.Size, next.From.Size);
+        }
+
+        static bool Alike(CameraTrajectory previous, CameraTrajectory next) =>
+            previous.To == next.To && previous.Flight == next.Flight && previous.ZoomRate == next.ZoomRate &&
+            previous.PanSpeed == next.PanSpeed && previous.Easing == next.Easing && previous.Limits == next.Limits &&
+            previous.Aspect == next.Aspect;
 
         static float Median(float[] values, int count)
         {

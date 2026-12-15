@@ -185,6 +185,48 @@ namespace OniMoono.Tests
             Assert.InRange(motion.Path.FrameTime, .15f, .3f);
         }
 
+        /// A frame at rest where a pan key's release comes to rest keeps the release's path while
+        /// it moves, then its step: the launcher can still have the release's frame when the next
+        /// key goes down. Also after a long frame (ONI drains its pan in one), at any frame rate;
+        /// a frame off that rest has its own.
+        [Theory]
+        [InlineData(.1, .3f, false)]
+        [InlineData(2, .3f, false)]
+        [InlineData(.1, .3f, true)]
+        public void ARestAfterAReleaseKeepsTheReleasesStep(double after, float dt, bool off)
+        {
+            var game = new Game { Position = new(60, 80, 0), Size = 10, TargetSize = 10, SmoothDt = 1f / 15 };
+            var motion = new AsyncCameraMotion();
+            double time = 10;
+            motion.Sample(1, 0, game.Scene(time, 1f / 15), time);
+            int k = 1;
+            for (; k <= 7; k++)
+            {
+                game.Right = k <= 6;
+                game.Update(1f / 15);
+                time += 1f / 15;
+                motion.Sample(1, k, game.Scene(time, 1f / 15), time + .01);
+            }
+            var released = motion.Path;
+            Assert.InRange(released.Duration, .15, 1.5);
+            // A long frame that ends at the release's rest (AsyncCameraView.AccountForHeldPan
+            // lands such frames on the display's path), or off it by a world unit.
+            time = released.Start + after;
+            var rest = released.At(released.Start + released.Duration);
+            (game.Position, game.KeyPanDelta) = (new(rest.X + (off ? 1 : 0), rest.Y, 0), Vector3.zero);
+            game.SmoothDt = game.SmoothDt * 2f / 3f + dt / 3f;
+            motion.Sample(1, k, game.Scene(time, dt), time + .01);
+            if (off)
+                Assert.Equal((time, 0.0), (motion.Path.Start, motion.Path.Duration));
+            else if (after < released.Duration)
+                Assert.Equal(released, motion.Path);
+            else
+            {
+                Assert.Equal(0, motion.Path.Duration);
+                Assert.Equal((released.Start, released.FrameTime, released.SmoothDt), (motion.Path.Start, motion.Path.FrameTime, motion.Path.SmoothDt));
+            }
+        }
+
         [Theory, MemberData(nameof(Rates))]
         public void AFlightLandsOnEachGameFrame(int fps)
         {
