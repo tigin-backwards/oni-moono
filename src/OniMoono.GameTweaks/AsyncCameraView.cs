@@ -745,14 +745,9 @@ namespace OniMoono.GameTweaks
             bool continuing = previousPanFrame == frame - 1 && ReferenceEquals(world, lastPanWorld);
             float size = c.baseCamera.orthographicSize;
             bool zooming = !SteadySize(c);
-            // Without a timestamp the game is the first to know about a changed key. With no key
-            // either side, a long frame (ONI drained its pan in one step) lands on a released pan
-            // the display showed too: it drove the view on by the steps it eased the pan over.
-            // Not a key pressed that ONI has yet to flag: the next frame counts its held time.
-            bool moving = timed || keys == previousPanKeys && (rest.x != 0 || rest.y != 0 || zooming);
-            bool drained = keys == 0 && previousPanKeys == 0 && (dt > vanillaBudget || smoothDt(c) * c.keyPanningEasing >= 1);
-            if (continuing && (moving || drained) &&
-                (moving ? ShownMotion : ShownRelease)?.Invoke(frameStart(), Zoom(c, c.baseCamera, zooming)) is { } shown)
+            var landing = AsyncCameraLandings.For(continuing, timed, keys, previousPanKeys, rest.x != 0 || rest.y != 0, zooming);
+            if (landing != AsyncCameraLanding.None &&
+                (landing == AsyncCameraLanding.Motion ? ShownMotion : ShownRelease)?.Invoke(frameStart(), Zoom(c, c.baseCamera, zooming)) is { } shown)
             {
                 // A long frame's input time and unscaledDeltaTime can arrive a frame apart.
                 // Land on the display's step before ONI clamps, including its cursor anchor

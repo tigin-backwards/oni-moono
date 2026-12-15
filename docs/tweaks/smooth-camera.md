@@ -231,7 +231,10 @@ the launcher shows the view, in the sandbox:
   too), so a release eased from the key's moment stepped back or stalled and picked up again. At
   a 15 fps cap on a late-game colony that moved the gap between the picture drawn and the
   released pan at the up from a median 11 px to 0, the tails' pick-ups from 11-16 to 3-5 a run
-  and the game frames eased in from 72 to 46. Below 6 fps a held pan's steps go by the time
+  and the game frames eased in from 72 to 46. The frames after it with no pan key either side
+  land on that released pan too, while the display still eases it out: ONI drains its pan by its
+  own frame times and stopped short of the view, which glided back 22 to 315 px at 12 to 14 fps
+  with uneven frames (8 times in 8 runs; none after a release in 9 runs since). Below 6 fps a held pan's steps go by the time
   held, and the game lands each frame by the keys' times, where the view was at the up: there
   the release ends the pan at the up itself. Kept to the step's end, the view went on up to a
   step past it and glided back 300 to 1,200 px with the next frame; at 1 to 2 fps (late-game

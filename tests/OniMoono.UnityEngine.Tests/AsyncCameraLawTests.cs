@@ -568,6 +568,30 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AFrameWithNoKeyEitherSideLandsOnAReleasedPan()
+        {
+            // AsyncCameraView.AccountForHeldPan. The frame that took a pan key's release landed on
+            // the display's motion with ONI's pan drained; the next one, short and with no pan
+            // left, was left to ONI, which stopped short of the view the display had driven on
+            // to the end of the step under way: it glided back 174 px at 14 fps.
+            const int Left = 1;
+            Assert.Equal(OniMoono.GameTweaks.AsyncCameraLanding.Motion,
+                OniMoono.GameTweaks.AsyncCameraLandings.For(true, true, 0, Left, false, false));
+            Assert.Equal(OniMoono.GameTweaks.AsyncCameraLanding.Release,
+                OniMoono.GameTweaks.AsyncCameraLandings.For(true, false, 0, 0, false, false));
+            // Keys held on with ONI's pan under way, or a zoom: the display's motion.
+            Assert.Equal(OniMoono.GameTweaks.AsyncCameraLanding.Motion,
+                OniMoono.GameTweaks.AsyncCameraLandings.For(true, false, Left, Left, true, false));
+            Assert.Equal(OniMoono.GameTweaks.AsyncCameraLanding.Motion,
+                OniMoono.GameTweaks.AsyncCameraLandings.For(true, false, 0, 0, false, true));
+            // A key ONI took without its time, or a frame after a gap: ONI's own.
+            Assert.Equal(OniMoono.GameTweaks.AsyncCameraLanding.None,
+                OniMoono.GameTweaks.AsyncCameraLandings.For(true, false, Left, 0, false, false));
+            Assert.Equal(OniMoono.GameTweaks.AsyncCameraLanding.None,
+                OniMoono.GameTweaks.AsyncCameraLandings.For(false, true, 0, 0, false, false));
+        }
+
+        [Fact]
         public void TheCSideIsTheSameStructure()
         {
             // async_camera_law.h's CameraTrajectory: two doubles, two poses, 19 floats, padded to 8 bytes.
