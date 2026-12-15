@@ -37,6 +37,10 @@ edges' motion):
   and path jank, the rest (pictures that each came on time but were drawn off the path). With
   pans.log, the major path jank is also split by the input it came after (within AFTER): a pan
   key's press or release, a pointer button's release (a click's or drag's end), none.
+- back steps: refreshes whose step goes back against the view's motion over the 4 refreshes
+  before it (a mean of 1 px a refresh or more) by over 1 px and a tenth of that motion: the view
+  snapping back. Counted over all refreshes, input spans too (a snap back follows an input as
+  often as not), but not a zoom's nor after the game moved the camera itself; with the worst.
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
@@ -58,6 +62,7 @@ RESPONSE = 0.12  # s after an input's span that belong to its response
 FLIGHT = 500  # px: a game frame this far off moved the camera itself (a message focusing it)
 FLIGHT_TIME = 0.25  # s after it left out
 DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
+BACK_WINDOW = 4  # refreshes of motion a back step is measured against
 AFTER = 0.5  # s: path jank this soon after an input is counted as that input's
 CAUSES = ('key down', 'key up', 'button up', 'none')
 
@@ -403,6 +408,7 @@ class Samples:
     def __init__(self):
         self.rows = []
         self.flights = 0
+        self.back = []
 
     def add(self, t, err, dev, speed, held, stall=False):
         self.rows.append((t, err, dev, speed, held, stall))
@@ -410,6 +416,7 @@ class Samples:
     def within(self, a, b):
         s = Samples()
         s.rows = [r for r in self.rows if a <= r[0] < b]
+        s.back = [r for r in self.back if a <= r[0] < b]
         return s
 
     def summary(self, period):
@@ -431,9 +438,32 @@ class Samples:
             mine = [r for r in janky if r[5] == which]
             out[f'jank_{kind}'] = 100 * len(mine) / len(rows)
             out[f'major_{kind}'] = sum(1 for r in mine if r[2] > 4) / minutes if minutes else 0.0
+        out['back_steps'] = len(self.back)
+        out['back_max'] = max((b for _, b in self.back), default=0.0)
         events = [(r[0], r[2], r[5]) for r in janky]
         out['events'] = sorted(events, key=lambda e: -e[1])
         return out
+
+
+def back_steps(series, flights):
+    """The refreshes that stepped back against the motion before them: (time, px back), the
+    BACK_WINDOW refreshes after each left out (one snap back counts once)."""
+    out, i = [], BACK_WINDOW + 1
+    while i < len(series):
+        t = series[i][3]
+        f = bisect.bisect_right(flights, t) - 1
+        steps = [step([p for _, p, _, _ in series[j - 1 : j + 1]], 1) for j in range(i - BACK_WINDOW, i + 1)]
+        if (f >= 0 and t - flights[f] < FLIGHT_TIME) or any(abs(v[2]) > 0.5 or norm(v) > FLIGHT for v in steps):
+            i += 1
+            continue
+        mean = [sum(v[d] for v in steps[:-1]) / BACK_WINDOW for d in range(2)]
+        speed = norm(mean)
+        along = (steps[-1][0] * mean[0] + steps[-1][1] * mean[1]) / speed if speed >= 1 else 0
+        if along < -max(1.0, 0.1 * speed):
+            out.append((t, -along))
+            i += BACK_WINDOW
+        i += 1
+    return out
 
 
 def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), spans=(), limits=()):
@@ -487,6 +517,7 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
             # pictures each on time.
             stall = not all(new[max(0, i - 2) : i + 1])
             samples.add(t, dist(pos[i], ideal[0]), dev, speed, held, stall)
+    samples.back = back_steps(series, flights)
     latencies = []
     times = [t for _, _, _, t in series]
     if keys:
@@ -519,7 +550,8 @@ def fmt(s, latencies=None):
     text = (
         f"error p50 {s['error_p50']:.2f} / p99 {s['error_p99']:.1f} / max {s['error_max']:.0f} px, "
         f"jitter {s['jitter']:.0f} %, held {s['held']:.1f} %, jank {s['jank']:.1f} % (major {s['major']:.0f}/min; "
-        f"path {s['jank_path']:.1f} %, {s['major_path']:.0f}/min; stall {s['jank_stall']:.1f} %, {s['major_stall']:.0f}/min)"
+        f"path {s['jank_path']:.1f} %, {s['major_path']:.0f}/min; stall {s['jank_stall']:.1f} %, {s['major_stall']:.0f}/min), "
+        f"back steps {s['back_steps']}" + (f" (worst {s['back_max']:.0f} px)" if s['back_steps'] else '')
     )
     if latencies:
         ms = [1000 * x for x in latencies]

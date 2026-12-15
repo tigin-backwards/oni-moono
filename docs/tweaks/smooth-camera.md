@@ -507,6 +507,7 @@ motion. The metrics, over the refreshes during motion:
 | jank (%) and major (/min) | Refreshes whose motion is off the ideal path's by more than 1 px + 25 % of it; major: those off by over 4 px, a minute of motion | A visible hitch; majors are the ones a player points at |
 | path and stall jank | Jank split by cause: stall jank at a refresh that got no new picture or the two after it (the display missed a refresh and catches up), or whose picture replaced one that never showed (two presents in one refresh, a step skipped), path jank the rest (pictures on time, drawn off the path: a glide, a late handover) | Stalls come from pacing and load; path jank from the camera's own motion |
 | path jank after | Major path jank a minute by the input it came after, within 0.5 s (`pans.log`): a pan key's press, its release, a pointer button's release, none | Points at the handover to fix: a release whose tail steps back shows as key-up jank (101/min against 0 in a try that did) |
+| back steps | Refreshes whose step goes back against the view's motion over the 4 refreshes before it, by over 1 px and a tenth of that motion (one per snap); input spans count | Each is the view snapping back, the jump a player reports |
 | latency p50/p95 (ms) | From each pan key's press (`pans.log`) to the first refresh that moved the view 0.5 px its way | Under 50 ms feels attached to the key; over 100 ms feels sluggish |
 
 Where the numbers come from: frame-time tools rank smoothness by the slow tail (the 1 % lows and

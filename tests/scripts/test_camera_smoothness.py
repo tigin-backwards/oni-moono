@@ -103,6 +103,16 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertGreater(m['error_max'], 10)
         self.assertGreater(m['major'], 0)
 
+    def test_a_snap_back_counts_once_as_a_back_step(self):
+        # The view back by a refresh's motion (10 px) and held there, as a pan button's grip read
+        # before a picture drawn past it: one back step; an even pan and held refreshes none.
+        xs = self.xs[:60] + [self.xs[58]] * 3 + [x - (self.xs[60] - self.xs[58]) for x in self.xs[60:]]
+        m = self.metrics(trace(xs))
+        self.assertEqual(m['back_steps'], 1)
+        self.assertAlmostEqual(m['back_max'], 10, delta=1)
+        self.assertEqual(self.metrics(trace(self.xs))['back_steps'], 0)
+        self.assertEqual(self.metrics(trace(self.xs, late=set(range(5, len(self.xs), 10))))['back_steps'], 0)
+
     def test_the_game_frames_at_15_fps_rank_worse_than_the_display_thread(self):
         good = self.metrics(trace(self.xs))
         off = self.run_json('--log', self.write('Player.log', game_log(self.xs, 4)))
