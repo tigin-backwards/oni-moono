@@ -1122,7 +1122,7 @@ namespace OniMoono.Engine.Rendering
             // keeps that for the steps the keys drove (WallClock): ending it at the release
             // dropped it from every step since Start, and at 1 to 3 fps the view stepped back 600
             // to 1100 px.
-            if (drive > 0 && (float.IsPositiveInfinity(DriveFrames) || WallClock != 0) && dt > 10 * 0.016666666f)
+            if (drive > 0 && WallClockSteps)
             {
                 float rest = drive * PanSpeed * (before * dt / 0.016666666f - size * 10f);
                 s.X += DriveX * rest;
@@ -1155,10 +1155,18 @@ namespace OniMoono.Engine.Rendering
         // its driven pose and has shown part of it, often the picture of the next refresh too:
         // eased from the release's moment, the view stepped back (4 to 6 px at a 15 fps cap) or
         // eased from nothing while the motion it showed went on. The drive then lasts through
-        // that step's end (null: no drive to end, or no step to keep).
+        // that step's end (null: no drive to end, or no step to keep). Not a wall-clock pan's
+        // steps (below 6 fps): they move by the time held, and the game takes the keys' times
+        // (AsyncCameraView.HeldByTime), so it lands where the view was at the release. Kept to
+        // the step's end, the view went on up to a step's worth past it (300 to 1,200 px at 1 to
+        // 2 fps) and glided back with the next frame. The release rebases there instead.
+        // Steps that move by the held time (Step's wall-clock rest), camera_law_wall_clock_steps.
+        bool WallClockSteps => (float.IsPositiveInfinity(DriveFrames) || WallClock != 0) && FrameTime > 10 * 0.016666666f;
+
         internal float? Releasing(double time)
         {
             if (!(FrameTime > 0) || !(DriveFrames > 0) || DriveX == 0 && DriveY == 0 || !(time > Start)) return null;
+            if (WallClockSteps) return null;
             double frames = (time - Start) / FrameTime;
             if (!(frames < MaxFrames)) return null;
             return (float)Math.Min(Math.Floor(frames) + 1, DriveFrames);

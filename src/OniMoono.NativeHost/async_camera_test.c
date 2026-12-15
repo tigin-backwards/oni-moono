@@ -1005,6 +1005,37 @@ static void wall_clock_release(void)
     CHECK(camera_law_at(&let, now).y < held.y - 1);
 }
 
+/* A key let go during a wall-clock pan's step: no step to keep (the game lands by the time held,
+ * AsyncCameraView.HeldByTime), so the steer rebases at the up and the view stops from there. */
+static void wall_clock_key_up(void)
+{
+    CameraTrajectory pan = { 0 };
+    pan.start = 10;
+    pan.duration = INFINITY;
+    pan.from = pan.to = (CameraPose) { 50, 70, 20 };
+    pan.frameTime = pan.smoothDt = .6f;
+    pan.driveY = 1;
+    pan.driveFrames = INFINITY;
+    pan.panSpeed = .5f;
+    pan.easing = 3;
+    pan.aspect = 1.5f;
+    float through;
+    CHECK(!camera_law_releasing(&pan, 10.9, &through));
+    /* At 15 fps the step under way keeps its drive. */
+    CameraTrajectory steady = pan;
+    steady.frameTime = steady.smoothDt = 1 / 15.f;
+    CHECK(camera_law_releasing(&steady, 10.1, &through));
+    NEAR(through, 2, 1e-6);
+    CameraPose up = camera_law_at(&pan, 10.9);
+    CameraTrajectory let = camera_law_rebase(&pan, 10.9);
+    let.driveX = let.driveY = let.driveFrames = 0;
+    let.duration = camera_law_settle(&let, camera_law_epsilon(20, 1440));
+    NEAR(camera_law_at(&let, 10.9).y, up.y, 1e-4);
+    /* Short of the step's end the drive would have reached, and never back. */
+    CHECK(camera_law_at(&let, 13).y < camera_law_at(&pan, 11.2).y - 1);
+    CHECK(camera_law_at(&let, 13).y >= up.y - 1e-4);
+}
+
 int main(void)
 {
     trajectory();
@@ -1025,6 +1056,7 @@ int main(void)
     zoom_while_dragging();
     grip_hold();
     wall_clock_release();
+    wall_clock_key_up();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

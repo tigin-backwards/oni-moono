@@ -280,10 +280,13 @@ static inline CameraTrajectory camera_law_rebase(const CameraTrajectory *p, doub
 }
 
 /* CameraTrajectory.Releasing: the keys let go while they drive end the drive at the end of the
- * step under way, which the display has partly shown; 0 when there is no drive to end. */
+ * step under way, which the display has partly shown; 0 when there is no drive to end, or for a
+ * wall-clock pan's steps, which move by the time held: the game lands where the view was at the
+ * release, and the release rebases there. */
 static inline int camera_law_releasing(const CameraTrajectory *p, double time, float *through)
 {
     if (!(p->frameTime > 0) || !(p->driveFrames > 0) || (p->driveX == 0 && p->driveY == 0) || !(time > p->start)) return 0;
+    if (camera_law_wall_clock_steps(p)) return 0;
     double frames = (time - p->start) / p->frameTime;
     if (!(frames < CAMERA_LAW_MAX_FRAMES)) return 0;
     double n = floor(frames) + 1;

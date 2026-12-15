@@ -57,6 +57,12 @@ static inline float camera_law_drive(const CameraTrajectory *t, int i)
     return t->driveFrames >= i ? 1.f : t->driveFrames > i - 1 ? t->driveFrames - (float)(i - 1) : 0.f;
 }
 
+/* Steps that move by the held time: a wall-clock pan's (camera_law_step's rest). */
+static inline int camera_law_wall_clock_steps(const CameraTrajectory *t)
+{
+    return (isinf(t->driveFrames) || t->wallClock != 0) && t->frameTime > 10 * 0.016666666f;
+}
+
 /* One NormalCamUpdate with the frame time, then ConstrainToWorld. `drive`: the share of the step
  * the keys are held for (camera_law_drive). */
 static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s, float drive)
@@ -103,7 +109,7 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
      * the ten steps ONI added at the new size. A release (camera_law_wall_clock_released) keeps
      * that for the steps the keys drove: ending it at the release dropped it from every step
      * since the trajectory's start, and at 1 to 3 fps the view stepped back 600 to 1100 px. */
-    if (drive > 0 && (isinf(t->driveFrames) || t->wallClock != 0) && dt > 10 * 0.016666666f) {
+    if (drive > 0 && camera_law_wall_clock_steps(t)) {
         float rest = drive * t->panSpeed * (before * dt / 0.016666666f - size * 10.f);
         s->x += t->driveX * rest;
         s->y += t->driveY * rest;

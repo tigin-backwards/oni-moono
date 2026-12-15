@@ -118,16 +118,11 @@ namespace OniMoono.Tests
         [InlineData(15, 10.5)]
         [InlineData(30, 10.51)]
         [InlineData(60, 10.555)]
-        [InlineData(4, 10.6)]
-        [InlineData(2, 10.9)]
         public void AReleaseKeepsTheStepUnderWayAndNeverStepsBack(int fps, double up)
         {
             // The display has shown part of the step under way, interpolated toward its driven
             // pose: the release ends the drive at that step's end, so the view goes on as shown
-            // until then and eases out from there, never back. Below 6 fps the held pan is
-            // wall-clock (frames over ten 60 Hz steps move by the rest too), and so are its steps
-            // after the release (WallClock): without, the view stepped back by the rest of every
-            // step since the trajectory's start.
+            // until then and eases out from there, never back.
             var s = Steer();
             var f = Frame(height: 900);
             f.Path = f.Path with { FrameTime = 1f / fps, SmoothDt = 1f / fps };
@@ -149,6 +144,44 @@ namespace OniMoono.Tests
             // The game, from the keys' times, agrees.
             (double, double) Keys(int slot) => slot == 2 ? (10.2, up) : (double.NaN, double.NaN);
             for (double t = up; t < up + 1; t += .037)
+                Assert.Equal(released.At(t).Y, AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys).At(t).Y, 3);
+        }
+
+        [Theory]
+        [InlineData(4, 10.6)]
+        [InlineData(2, 10.9)]
+        [InlineData(1.5, 10.986)]
+        public void AWallClockReleaseStopsWhereTheGameLands(double fps, double up)
+        {
+            // Below 6 fps the held pan is wall-clock: frames over ten 60 Hz steps move by the
+            // time held, and the game, from the keys' times (AsyncCameraView.HeldByTime), lands
+            // where the view was at the up. Kept to its step's end, the view went on up to a
+            // step past that (300 to 1,200 px at 1 to 2 fps) and glided back with the next frame.
+            var s = Steer();
+            var f = Frame(height: 900);
+            f.Path = f.Path with { FrameTime = (float)(1 / fps), SmoothDt = (float)(1 / fps) };
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            var held = s.Steer(f, out _, out _).Path;
+            Assert.True(s.Key(W, 0, up, out _));
+            var released = s.Steer(f, out _, out _).Path;
+            float atUp = held.At(up).Y;
+            Assert.Equal(atUp, released.At(up).Y, 4);
+            Assert.Equal(0, released.DriveFrames);
+            // The wall-clock pan moved by the time held, at its speed (a held key's 3 * speed * size a second).
+            Assert.Equal(held.At(10.2).Y + 3 * held.PanSpeed * 20 * held.From.Size * (float)(up - 10.2), atUp, 2);
+            float last = atUp;
+            for (double t = up; t < up + 2; t += 1.0 / 240)
+            {
+                float y = released.At(t).Y;
+                Assert.True(y >= last - 1e-4f, $"stepped back at {t}: {last} -> {y}");
+                last = y;
+            }
+            // It stops by the end of the step under way, short of where the drive would have taken it.
+            double end = held.Start + Math.Ceiling((up - held.Start) / held.FrameTime) * held.FrameTime;
+            Assert.True(released.At(up + 2).Y < held.At(end).Y - 1);
+            // The game, from the keys' times, agrees.
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, up) : (double.NaN, double.NaN);
+            for (double t = up; t < up + 2; t += .037)
                 Assert.Equal(released.At(t).Y, AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys).At(t).Y, 3);
         }
 

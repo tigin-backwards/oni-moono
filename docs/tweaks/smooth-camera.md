@@ -231,7 +231,12 @@ the launcher shows the view, in the sandbox:
   too), so a release eased from the key's moment stepped back or stalled and picked up again. At
   a 15 fps cap on a late-game colony that moved the gap between the picture drawn and the
   released pan at the up from a median 11 px to 0, the tails' pick-ups from 11-16 to 3-5 a run
-  and the game frames eased in from 72 to 46. Such a frame hands the display the
+  and the game frames eased in from 72 to 46. Below 6 fps a held pan's steps go by the time
+  held, and the game lands each frame by the keys' times, where the view was at the up: there
+  the release ends the pan at the up itself. Kept to the step's end, the view went on up to a
+  step past it and glided back 300 to 1,200 px with the next frame; at 1 to 2 fps (late-game
+  colony, 2560x1440, speed 3) that took key-up path jank from 105-120 to 0 a minute and all jank
+  from 4.3-5.6 % to 0.9-1.0 %, and at 3 to 6 fps from 225 to 27 and 16.2 % to 3.8 %. Such a frame hands the display the
   trajectory the launcher was showing (from its last step before the frame's moment), not one of
   its own: the game steps ONI's easing at its own frame time and the display at the last
   frame's, so a trajectory of the frame's own eased the pan by another step and glided 5 to 25
