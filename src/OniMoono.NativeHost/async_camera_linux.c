@@ -235,6 +235,8 @@ typedef struct Camera {
      * (camera_glide_steer); 0: none yet. */
     CameraPose drawn;
     double drawnFor;
+    /* drawnFor for the launcher's key events (moono_camera_drawn_for), read without the lock. */
+    _Atomic double drawnForShared;
     /* Display timing (VK_GOOGLE_display_timing): which presents moved, by present ID. */
     int timing;
     uint32_t presentId, lastTimedId;
@@ -730,6 +732,7 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
     if (c->first || next->generation != c->frame.generation || next->width != c->frame.width || next->height != c->frame.height) {
         c->glide.duration = 0;
         c->drawnFor = 0;
+        atomic_store_explicit(&c->drawnForShared, 0, memory_order_relaxed);
         return;
     }
     camera_motion_limits(&c->motion, next->path.left, next->path.bottom, next->path.width, next->path.height, next->path.aspect);
@@ -1012,6 +1015,7 @@ static int draw(Camera *c)
     }
     c->drawn = next;
     c->drawnFor = tick + period;
+    atomic_store_explicit(&c->drawnForShared, c->drawnFor, memory_order_relaxed);
     c->active = now < c->frame.path.start + c->frame.path.duration || (foreground && c->frame.hasPointer && pointer.known) || drag;
     if (!c->dirty && dx == c->pointerDeltaX && dy == c->pointerDeltaY && camera_same_pose(next, c->current)) {
         pthread_mutex_unlock(&c->lock);
@@ -1561,6 +1565,10 @@ EXPORT void moono_camera_motion(Camera *c, CameraMotionReport *out)
 
 /* 1 when the refresh counts come from the display (VK_GOOGLE_display_timing). */
 EXPORT int moono_camera_display_timed(Camera *c) { return c->timing; }
+
+/* The refresh the last picture was drawn for (0: none yet): a pan key's up in the sandbox's
+ * launcher keeps its drive through the step that picture showed (CameraSteer.Key). */
+EXPORT double moono_camera_drawn_for(Camera *c) { return atomic_load_explicit(&c->drawnForShared, memory_order_relaxed); }
 
 EXPORT void moono_camera_read(CameraView *out)
 {

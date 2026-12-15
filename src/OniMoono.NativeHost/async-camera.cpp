@@ -255,6 +255,8 @@ struct Camera
     // (camera_glide_steer); 0: none yet.
     Pose drawn{};
     double drawnFor = 0;
+    // drawnFor for the launcher's key events (camera_drawn_for), read without the lock.
+    std::atomic<double> drawnForShared{0};
     unsigned char movedById[64]{};
     UINT statsPresent{}, statsRefresh{};
     // The display's refresh period from its statistics (camera_clock_sync).
@@ -507,6 +509,7 @@ struct Camera
         {
             glide.duration = 0;
             drawnFor = 0;
+            drawnForShared = 0;
             return;
         }
         camera_motion_limits(&motion, next.path.left, next.path.bottom, next.path.width, next.path.height, next.path.aspect);
@@ -1048,6 +1051,7 @@ struct Camera
         }
         drawn = next;
         drawnFor = tick + period;
+        drawnForShared.store(drawnFor, std::memory_order_relaxed);
         wait = camera_wait(&frame.path, &glide, now, drag, pointerFront && frame.hasPointer);
         if (!dirty && delta.x == pointerDelta.x && delta.y == pointerDelta.y &&
             next.x == current.x && next.y == current.y && next.size == current.size)
@@ -1763,6 +1767,12 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
     c->dirty = true;
     SetEvent(c->wake);
     return 1;
+}
+// The refresh the last picture was drawn for (0: none yet): a pan key's up in the sandbox's
+// launcher keeps its drive through the step that picture showed (CameraSteer.Key).
+ENTRY double camera_drawn_for(Camera *c)
+{
+    return c->drawnForShared.load(std::memory_order_relaxed);
 }
 ENTRY int camera_warning(Camera *c, const BYTE *pixels, UINT width, UINT height)
 {

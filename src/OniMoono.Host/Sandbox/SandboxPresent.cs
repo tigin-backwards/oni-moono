@@ -642,12 +642,15 @@ namespace OniMoono.Host.Sandbox
             // Pan keys and the wheel move the view here at once (CameraSteer); the game
             // still gets them, numbered, and each frame says which it took.
             double now = (double)System.Diagnostics.Stopwatch.GetTimestamp() / System.Diagnostics.Stopwatch.Frequency;
+            if (e.Kind is RemoteKind.Key or RemoteKind.Button or RemoteKind.Scroll) now = steer.Ordered(now);
             bool steers = false;
             switch (e.Kind)
             {
                 case RemoteKind.Key:
-                    steers = steer.Key((int)OniMoono.Desktop.KeyMap.ToUnity((Brutal.GlfwApi.GlfwKey)e.A), e.C, now, out ushort key);
-                    (e.X, e.Y) = (now, key);
+                    // A pan key's up can count from the picture drawn last (CameraSteer.Key).
+                    double at = now;
+                    steers = steer.Key((int)OniMoono.Desktop.KeyMap.ToUnity((Brutal.GlfwApi.GlfwKey)e.A), e.C, ref at, out ushort key, e.C == 0 ? DrawnFor() : 0);
+                    (e.X, e.Y) = (at, key);
                     break;
                 case RemoteKind.Button:
                     steers = steer.Button(e.A, e.B, now, camera != IntPtr.Zero ? shown.View : default, out ushort button, shown.Generation);
@@ -967,6 +970,17 @@ namespace OniMoono.Host.Sandbox
             camera == IntPtr.Zero ? "no display thread" :
             // Linux: the thread sizes its swapchain from the window and the frame itself.
             OperatingSystem.IsLinux() ? SandboxCameraFrame.Problem(f, 0, 0, cameraTextureWidth, cameraTextureHeight) : SandboxCameraFrame.Problem(f, cameraWidth, cameraHeight, capacityWidth, capacityHeight);
+
+        // The refresh the display thread's last picture was drawn for; 0 before one.
+        double DrawnFor()
+        {
+            lock (steerGate)
+            {
+                if (camera == IntPtr.Zero) return 0;
+                return OperatingSystem.IsWindows() ? OniMoono.Desktop.Vulkan.NativeAsyncCamera.camera_drawn_for(camera)
+                    : OperatingSystem.IsLinux() ? OniMoono.Desktop.Vulkan.VkNativeCamera.InLauncher.DrawnFor(camera) : 0;
+            }
+        }
 
         (int Generation, OniMoono.Engine.Rendering.AsyncCamera.Area View) ShownView()
         {

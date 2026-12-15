@@ -148,6 +148,79 @@ namespace OniMoono.Tests
         }
 
         [Theory]
+        [InlineData(15, 10.53, 10.545)]
+        [InlineData(30, 10.53, 10.56)]
+        [InlineData(15, 10.5, 10.5)]
+        public void AKeyUpBeforeThePictureDrawnCountsFromIt(int fps, double up, double drawnFor)
+        {
+            // The display drew the picture for `drawnFor` with W held; W goes up before then. The
+            // release counts from that refresh, so the view goes on as drawn through that step,
+            // and the game, from the key's times, agrees. An event after it comes after it.
+            var s = Steer();
+            var f = Frame(height: 900);
+            f.Path = f.Path with { FrameTime = 1f / fps, SmoothDt = 1f / fps };
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            var held = s.Steer(f, out _, out _).Path;
+            double at = s.Ordered(up);
+            Assert.True(s.Key(W, 0, ref at, out _, drawnFor));
+            Assert.Equal(drawnFor, at);
+            var released = s.Steer(f, out _, out _).Path;
+            double end = held.Start + Math.Ceiling((drawnFor - held.Start) / held.FrameTime) * held.FrameTime;
+            for (double t = up; t <= end; t += .002)
+                Assert.Equal(held.At(t).Y, released.At(t).Y, 4);
+            Assert.True(released.At(up + 1).Y < held.At(up + 1).Y);
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, at) : (double.NaN, double.NaN);
+            for (double t = up; t < up + 1; t += .037)
+                Assert.Equal(released.At(t).Y, AsyncCamera.SteerByKeys(f.Path, t, f.Height, Keys).At(t).Y, 3);
+            Assert.True(s.Ordered(up + .001) > at);
+            // A key down is not moved, nor an up long before the picture.
+            double down = s.Ordered(up + .01);
+            Assert.True(s.Key(W, 1, ref down, out _, drawnFor + .02));
+            Assert.True(down < drawnFor + .02);
+        }
+
+        [Theory]
+        [InlineData(15, 10.5, 10.55)]
+        [InlineData(30, 10.51, 10.56)]
+        [InlineData(30, 10.4, 10.49)]
+        public void AnUpAheadOfTheFrameIsTakenAsTheRelease(int fps, double frame, double up)
+        {
+            // The launcher counts a pan key's up from the refresh its last picture was drawn for,
+            // ahead of the frame that takes it (`frame`): that frame's trajectory lets the pan go
+            // there, as the launcher's does. Held for good, the display panned on past the release
+            // until the next frame, and stepped back.
+            var s = Steer();
+            var f = Frame(height: 900);
+            f.Path = f.Path with { FrameTime = 1f / fps, SmoothDt = 1f / fps };
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            Assert.True(s.Key(W, 0, up, out _));
+            var released = s.Steer(f, out _, out _).Path;
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, up) : (double.NaN, double.NaN);
+            var game = AsyncCamera.SteerByKeys(f.Path, frame, f.Height, Keys);
+            Assert.False(float.IsPositiveInfinity(game.DriveFrames));
+            Assert.Equal(released.DriveFrames, game.DriveFrames, 4);
+            for (double t = frame; t < up + 1; t += 1.0 / 240)
+                Assert.Equal(released.At(t).Y, game.At(t).Y, 3);
+        }
+
+        [Fact]
+        public void AChangeAheadOfTheFrameOtherThanAReleaseWaits()
+        {
+            // A and W held, W let go ahead of the frame: the pan left goes on (a rebase at the
+            // up would start the trajectory after the frame), until the frame reaches it.
+            var s = Steer();
+            var f = Frame(height: 900);
+            Assert.True(s.Key(W, 1, 10.2, out _));
+            Assert.True(s.Key(A, 1, 10.2, out _));
+            var held = s.Steer(f, out _, out _).Path;
+            (double, double) Keys(int slot) => slot == 2 ? (10.2, 10.55) : slot == 0 ? (10.2, double.NaN) : (double.NaN, double.NaN);
+            var game = AsyncCamera.SteerByKeys(f.Path, 10.5, f.Height, Keys);
+            Assert.Equal(held.Start, game.Start);
+            for (double t = 10.3; t < 10.55; t += .01)
+                Assert.Equal(held.At(t).Y, game.At(t).Y, 3);
+        }
+
+        [Theory]
         [InlineData(10.52)]
         [InlineData(10.505)]
         [InlineData(10.533)]

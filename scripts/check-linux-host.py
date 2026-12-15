@@ -37,6 +37,7 @@ EXPORTS = (
     "moono_camera_failed",
     "moono_camera_stats",
     "moono_camera_read",
+    "moono_camera_drawn_for",
     "moono_camera_motion",
     "moono_camera_display_timed",
     # Raw input outside the sandbox (async_camera_linux.c, CameraInput.cs).

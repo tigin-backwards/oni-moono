@@ -116,7 +116,29 @@ namespace OniMoono.Desktop
 
         /// A key event the launcher forwards (`key`: Unity's KeyCode; `action`: GLFW's, 0 up, 1
         /// down, 2 repeat), numbered for the game. True: it changed what the view does.
-        public bool Key(int key, int action, double time, out ushort numbered)
+        public bool Key(int key, int action, double time, out ushort numbered) => Key(key, action, ref time, out numbered, 0);
+
+        // A pan key's up at most this long before the picture drawn last takes that picture's time.
+        const double MostLead = .1;
+        // The latest event time handed out (Ordered, Key).
+        double latest;
+
+        /// The time for a window event at `time`: never before the one handed out last. A pan
+        /// key's up can count from a refresh ahead (Key); the game replays the events by their
+        /// times (AsyncCamera.SteerByKeys), so those after it count from then on, as the launcher
+        /// applied them, in order.
+        public double Ordered(double time)
+        {
+            lock (gate) return latest = time > latest ? time : latest + 1e-6;
+        }
+
+        /// As Key, with `drawnFor`, the refresh the display thread's last picture was drawn for
+        /// (0: none). That picture can be a refresh or two ahead of the key's up and showed the
+        /// pans still held: a key up that changes them then counts from that refresh, so the
+        /// pan's step there keeps its drive (CameraTrajectory.Releasing) and the view goes on
+        /// from what was shown. Eased from the up's own time, the picture had gone a step past
+        /// the released pan, 2 to 30 px. `time` becomes the time used, for the game too.
+        public bool Key(int key, int action, ref double time, out ushort numbered, double drawnFor)
         {
             lock (gate)
             {
@@ -139,6 +161,7 @@ namespace OniMoono.Desktop
                 e.Pans = Drive() != before;
                 (e.DriveX, e.DriveY) = (right - left, up - downKey);
                 if (!e.Pans && e.Zoom == 0) return false;
+                if (!press && e.Pans && drawnFor > time && drawnFor - time < MostLead) e.Time = time = latest = Math.Max(latest, drawnFor);
                 events.Add(e);
                 Version++;
                 return true;

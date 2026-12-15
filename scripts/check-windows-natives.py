@@ -77,6 +77,7 @@ def main():
             "camera_steer",
             "camera_stop",
             "camera_read",
+            "camera_drawn_for",
             "camera_stats",
             "camera_motion",
             "camera_input_start",

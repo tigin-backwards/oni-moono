@@ -358,6 +358,14 @@ past where the key's release leaves it, and the next picture stepped back about 
 step's end). The display eases that difference out from the drawn picture over the game's frame
 time in the same way, so the view never steps back.
 
+In the sandbox the launcher counts a pan key's up from the refresh its last picture was drawn
+for, when that is ahead of the key (by at most 0.1 s): the release keeps the step that picture
+showed, and the view goes on from it with no difference to ease out. The game takes the up at that
+time too, even when it is ahead of the frame that takes it: the frame's trajectory lets the pan go
+there. Events after such an up count from it on, in order. At a 15 or 30 fps cap on a late-game
+colony, key ups with a gap of over 2 px went from 2 to 7 a run to none, with no steps back in the
+tails.
+
 Both display threads draw the same picture: the Linux shaders (`async-camera.glsl`, compiled to
 `async-camera-spirv.h` by `scripts/build-async-camera-spirv.sh`) are the Windows HLSL's, and
 the trajectory, the frame handed over and the pass's constants are the same

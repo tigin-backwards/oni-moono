@@ -807,12 +807,16 @@ namespace OniMoono.GameTweaks
 
         // A pan flagged in ONI, by the action's times: ONI takes a key up after its
         // camera update, so the frame that drains it still has the pan flagged, though the
-        // launcher's display thread let it go at the key's time.
-        static bool Flagged(bool flag, int slot, double time)
+        // launcher's display thread let it go at the key's time. That time can be ahead of the
+        // frame's (the sandbox's launcher counts an up from the refresh its last picture was
+        // drawn for, CameraSteer.Key): the up is taken all the same, and the frame's trajectory
+        // lets the pan go there (AsyncCamera.SteerByKeys). Held, the frame handed over a pan
+        // held for good, which the display followed past the release until the next frame.
+        static bool Flagged(bool flag, int slot)
         {
             if (!flag) return false;
             var (down, up) = PanKeyTime(slot);
-            return double.IsNaN(down) || !(up >= down && up <= time);
+            return double.IsNaN(down) || !(up >= down);
         }
 
         // The distance the pans flagged during the frame or the last one cover at `speed` per
@@ -1390,9 +1394,8 @@ namespace OniMoono.GameTweaks
             // (CameraTrajectory steps the same rule). ConstrainToWorld clips the position, not
             // keyPanDelta: the game carries on with both, and so does the rule.
             Vector3 tail = remainingPan(c);
-            double inputTime = frameStart();
-            int panX = (Flagged(c.panRight, 1, inputTime) ? 1 : 0) - (Flagged(c.panLeft, 0, inputTime) ? 1 : 0);
-            int panY = (Flagged(c.panUp, 2, inputTime) ? 1 : 0) - (Flagged(c.panDown, 3, inputTime) ? 1 : 0);
+            int panX = (Flagged(c.panRight, 1) ? 1 : 0) - (Flagged(c.panLeft, 0) ? 1 : 0);
+            int panY = (Flagged(c.panUp, 2) ? 1 : 0) - (Flagged(c.panDown, 3) ? 1 : 0);
             bool normalPan = c.followTarget == null && !(c.FreeCameraEnabled && c.cinemaCamEnabled) && !c.DisableUserCameraControl;
             var pan = normalPan ? new Vector4(tail.x, tail.y, c.keyPanningEasing, c.keyPanningSpeed / 20f) : default;
             var zoom = normalPan ? Zoom(c, cam, true) : default;

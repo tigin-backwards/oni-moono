@@ -224,7 +224,11 @@ namespace OniMoono.Engine.Rendering
             {
                 var (down, up) = keyTime(d);
                 if (down > path.Start && down <= time) changes[n++] = (down, -1);
-                if (up > path.Start && up <= time) changes[n++] = (up, -1);
+                // An up already taken counts from its time even when that is ahead of `time` (the
+                // sandbox's launcher counts it from the refresh its last picture was drawn for,
+                // CameraSteer.Key): the frame that took it hands over the release (WithKeys
+                // ends the drive at that step's end, which moves nothing before it).
+                if (up > path.Start && (up <= time || up >= down)) changes[n++] = (up, -1);
             }
             for (int i = 0; i < grabCount && n < changes.Length; i++)
                 if (grabs[i].Time > path.Start && grabs[i].Time <= time) changes[n++] = (grabs[i].Time, i);
@@ -270,6 +274,9 @@ namespace OniMoono.Engine.Rendering
                     continue;
                 }
                 if (gripped || (dx == x && dy == y)) continue;
+                // Ahead of `time`, only a release that keeps the path's start: a rebase there
+                // would start the path after the time it is read at.
+                if (at > time && (dx != 0 || dy != 0 || path.Releasing(at) is null)) break;
                 (x, y) = (dx, dy);
                 path = path.WithKeys(at, height, dx, dy);
             }
