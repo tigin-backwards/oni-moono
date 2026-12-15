@@ -1438,7 +1438,7 @@ namespace OniMoono.Engine.Rendering
                         shown.ZoomRate == target.w && shown.PanSpeed == pan.w && shown.Easing == pan.z &&
                         shown.Limits == limits && shown.Aspect == scene.Aspect && scene.WheelZoom &&
                         float.IsPositiveInfinity(shown.DriveFrames) == float.IsPositiveInfinity(driveFrames) &&
-                        (AsyncCamera.SteadySize(shown.From.Size, shown.To.Size) || shown.AnchorX == law.z && shown.AnchorY == law.w))
+                        SameZoom(shown, camera.Size, law, scene.PixelHeight))
                     {
                         // A held pan keeps the time step of the frame it started on, which can be
                         // a stall's (150 to 300 ms under load). Above a sixth of a second its
@@ -1522,6 +1522,19 @@ namespace OniMoono.Engine.Rendering
             (Near(previous.FrameTime, frameTime) || Near(previous.FrameTime, usual) || Near(previous.FrameTime, smoothDt));
 
         static bool Near(float step, float rate) => step < 2 * rate && 2 * step > rate;
+
+        // The shown path zooms about the frame's cursor anchor, or as near as makes no difference:
+        // the zoom left moves the view by the anchor times the size still to go, so another
+        // anchor ends up the anchors' difference times that size away. A right drag moves the
+        // cursor while a camera flight's zoom still settles (size 8.0001 to 8.005 for a target
+        // of 8, for seconds), and the first frame after the up missed the path the launcher
+        // steered the up on: with a step of its own the view glided 27 to 68 px.
+        static bool SameZoom(CameraTrajectory shown, float size, Vector4 law, int height)
+        {
+            if (AsyncCamera.SteadySize(shown.From.Size, shown.To.Size)) return true;
+            float left = Math.Abs(size - shown.To.Size), tolerance = CameraTrajectory.Epsilon(size, height) * 64;
+            return Math.Abs(shown.AnchorX - law.z) * left <= tolerance && Math.Abs(shown.AnchorY - law.w) * left <= tolerance;
+        }
 
         // The same for the first frame at rest where the last one's path comes to rest, its drive
         // over (a pan key's release; ONI drained the pan in a long frame while the view still

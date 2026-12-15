@@ -651,6 +651,42 @@ namespace OniMoono.Tests
             finally { AsyncCamera.SteeredByLauncher = false; }
         }
 
+        /// A held pan's frame keeps the shown path while a camera flight's zoom still settles, the
+        /// cursor moved (a right drag): the zoom left moves the view by the anchor times the size
+        /// to go, a fraction of a pixel here. A zoom with far to go keeps the frame's own anchor.
+        [Fact]
+        public void AHeldPanLandsWhileAZoomSettlesUnderAMovedCursor()
+        {
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                int generation = 7;
+                foreach (var (size, keeps) in new[] { (8.002f, true), (8.5f, false) })
+                {
+                    generation++;
+                    var game = new Game { Position = new(60, 120, 0), Size = size, TargetSize = 8, Right = true, SmoothDt = 1f / 15 };
+                    var motion = new AsyncCameraMotion();
+                    var first = game.Scene(30, 1f / 15);
+                    AsyncCamera.NoteScene(generation, 0, first);
+                    motion.Sample(generation, 0, first, 30);
+                    var held = motion.Path;
+                    Assert.False(AsyncCamera.SteadySize(held.From.Size, held.To.Size));
+                    double next = 30 + 1.0 / 15;
+                    // A zoom under way: the frame lands where the view was shown (ShownMotion with the zoom).
+                    var shown = AsyncCamera.ShownMotion(next, new Vector4(0, 0, 8, ZoomSpeed));
+                    Assert.NotNull(shown);
+                    game.Position = new(shown.Value.Pan.x, shown.Value.Pan.y, 0);
+                    game.Size = shown.Value.Size;
+                    // The cursor is elsewhere now.
+                    game.Mouse = new(.9f, .15f);
+                    motion.Sample(generation, 1, game.Scene(next, 1f / 15), next);
+                    Assert.Equal(keeps, motion.Path.Start == held.Start);
+                    Assert.Equal(keeps, motion.Path.AnchorX == held.AnchorX);
+                }
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
         [Fact]
         public void AJitteringFrameTimeStaysWithinATenthOfAStep()
         {
