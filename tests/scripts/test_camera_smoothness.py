@@ -230,6 +230,25 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertGreater(m['jank_stall'], 0)
         self.assertEqual(m['jank_path'], 0)
 
+    def test_the_share_of_pictures_dwm_composed(self):
+        # Player.log's native display lines say how DXGI presented the pictures: composed by DWM,
+        # whose refresh times and missed refreshes differ from an overlay plane's.
+        lines = ['# moono camera trace 1']
+        for n in range(len(self.xs)):
+            at = START + n * PERIOD
+            lines.append(f'P {at - 0.5 * PERIOD:.6f} {at:.6f} 1 {self.xs[n]:.5f} 0 {SIZE} {HEIGHT} {PERIOD:.7f}')
+        trace = self.write('composed.txt', '\n'.join(lines) + '\n')
+        log = self.write(
+            'Player.log',
+            '[engine] smooth camera: native display, last 5.0 s: presented composed 30, on an overlay plane 0, neither 0, composition failed 0\n'
+            '[engine] smooth camera: native display, last 5.0 s: presented composed 10, on an overlay plane 60, neither 0, composition failed 0\n',
+        )
+        self.assertAlmostEqual(self.run_json('--trace', trace, '--log', log)['composed'], 0.4)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            cs.main(['--trace', trace, '--log', log])
+        self.assertIn('40 % composed by DWM', out.getvalue())
+
     def test_no_trace(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

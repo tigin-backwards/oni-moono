@@ -491,6 +491,14 @@ from the times between the display's refreshes (not their count, which skips ref
 composed window) and puts each picture on the refresh it showed at. Without them (Linux, older traces) it uses the period the display thread paced by and the
 refresh each picture was drawn for. The two can differ: a 59.94 Hz display reports a whole 59 Hz
 mode, and pictures paced at 59 Hz miss about one refresh a second, which the paced period hides.
+With `--log Player.log` the header also says how much of the run DWM composed (`composed by DWM`,
+from the native display lines). Composed, the refresh times are DWM's: a test run's window, never in
+the foreground, goes on an overlay plane at times and is composed at others, with no change of its
+own (another application on the desktop holding the overlay plane, say). On the test monitor the
+composed runs report DWM's 59.951 Hz and those on an overlay plane 59.869 Hz, and composed runs miss
+about twice as many refreshes (2.1 to 2.9 % of moved pictures against 1.0 to 1.3 %) and have two to
+four times the stall jank (late-game colony, 15 fps cap: 64 to 225 against 24 to 40 a minute).
+Compare runs with the same share.
 
 The ideal path is a quadratic least-squares fit to the shown positions over 100 ms either side of
 each refresh. Input may change the motion at once, so no fit crosses an input event (a key, a

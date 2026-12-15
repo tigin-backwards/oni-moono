@@ -559,6 +559,23 @@ def fmt(s, latencies=None):
     return text + f" over {s['seconds']:.1f} s of motion"
 
 
+def presentation(path):
+    """How DXGI presented the display thread's pictures over the run (the native display lines'
+    `presented composed C, on an overlay plane O, neither N`): the share DWM composed, or None.
+    Composed, the refresh times are DWM's and a picture misses about twice as often."""
+    composed = shown = 0
+    try:
+        for line in open(path, errors='replace'):
+            m = re.search(r'presented composed (\d+), on an overlay plane (\d+), neither (\d+)', line)
+            if m:
+                c, o, n = (int(g) for g in m.groups())
+                composed += c
+                shown += c + o + n
+    except OSError:
+        return None
+    return composed / shown if shown else None
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--trace')
@@ -603,6 +620,8 @@ def main(argv=None):
         total['latency_p95'] = 1000 * percentile(latencies, 0.95) if latencies else None
         if causes:
             total['major_path_after'] = path_causes(samples, causes, period)
+        if a.log and not game:
+            total['composed'] = presentation(a.log)
         json.dump({'source': source, 'period': period, 'paced_period': paced, 'placed': placed, 'flights': samples.flights, **total}, sys.stdout)
         print()
         return 0
@@ -614,6 +633,9 @@ def main(argv=None):
             if paced
             else f'{1 / period:.3f} Hz from the display'
         )
+    composed = None if game or not a.log else presentation(a.log)
+    if composed is not None:
+        rate += f', {100 * composed:.0f} % composed by DWM'
     print(f'camera smoothness ({source}, {rate}): {fmt(total, latencies)}{left}')
     if causes and samples.rows:
         after = path_causes(samples, causes, period)
