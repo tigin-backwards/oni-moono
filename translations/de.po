@@ -1362,6 +1362,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILE_DAMAGED"
 msgid "The game's file {1} looks damaged or modified, and Moono can't load it. The game's folder:\n{0}\n\nTo restore it, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. If you have the game from Epic, reinstall it. Then start Moono again."
 msgstr "Die Spieldatei {1} scheint beschädigt oder verändert zu sein, und Moono kann sie nicht laden. Der Ordner des Spiels:\n{0}\n\nUm sie wiederherzustellen, klicke in deiner Steam-Bibliothek mit der rechten Maustaste auf Oxygen Not Included → Eigenschaften → Installierte Dateien → Spieldateien auf Fehler überprüfen. Wenn du das Spiel von Epic hast, installiere es neu. Starte Moono dann erneut."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILE_IN_USE"
+msgid "Moono couldn't read the game's file {1}: another program is using it. The game's folder:\n{0}\n\nSteam may be updating or verifying the game, or an antivirus may be scanning it. Wait until that is done, then start Moono again."
+msgstr "Moono konnte die Spieldatei {1} nicht lesen: Ein anderes Programm verwendet sie. Der Ordner des Spiels:\n{0}\n\nVielleicht aktualisiert oder überprüft Steam gerade das Spiel, oder ein Virenschutz scannt es. Warte, bis das erledigt ist, und starte Moono dann erneut."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono konnte die Grafik des Spiels nicht starten. Jeder Renderer ist fehlgeschlagen:\n{0}\n\nPrüfe, ob dein Grafiktreiber installiert ist und funktioniert. Starte den Computer nach einem Treiberupdate neu.\n\nMehr steht im Log:\n{1}"

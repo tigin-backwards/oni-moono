@@ -1361,6 +1361,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILE_DAMAGED"
 msgid "The game's file {1} looks damaged or modified, and Moono can't load it. The game's folder:\n{0}\n\nTo restore it, in your Steam Library right-click Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. If you have the game from Epic, reinstall it. Then start Moono again."
 msgstr "Tập tin {1} của game có vẻ đã bị hỏng hoặc bị sửa đổi, nên Moono không tải được. Thư mục của game:\n{0}\n\nĐể khôi phục, trong Thư viện Steam, chuột phải vào Oxygen Not Included → Properties → Installed Files → Verify integrity of game files. Nếu bạn có game từ Epic, hãy cài đặt lại. Sau đó mở lại Moono."
 
+msgctxt "STRINGS.MOONO.START.GAME_FILE_IN_USE"
+msgid "Moono couldn't read the game's file {1}: another program is using it. The game's folder:\n{0}\n\nSteam may be updating or verifying the game, or an antivirus may be scanning it. Wait until that is done, then start Moono again."
+msgstr "Moono không đọc được tập tin {1} của game: một chương trình khác đang dùng nó. Thư mục của game:\n{0}\n\nCó thể Steam đang cập nhật hoặc kiểm tra game, hoặc một phần mềm diệt virus đang quét nó. Hãy đợi xong, rồi mở lại Moono."
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono không thể khởi động đồ họa của trò chơi. Mọi trình kết xuất đều thất bại:\n{0}\n\nHãy kiểm tra trình điều khiển đồ họa đã được cài đặt và hoạt động. Sau khi cập nhật trình điều khiển, hãy khởi động lại máy tính.\n\nNhật ký có thêm chi tiết:\n{1}"

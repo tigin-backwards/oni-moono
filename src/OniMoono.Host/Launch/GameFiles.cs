@@ -1,9 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Threading;
 using OniMoono.Engine.Platform;
 
 namespace OniMoono.Host.Launch
@@ -17,6 +19,67 @@ namespace OniMoono.Host.Launch
     /// verify the game's files instead. The same on Windows, Linux and macOS (GameLayout).
     internal static class GameFiles
     {
+        /// How long ReadAllBytes waits for a file another process holds.
+        public static readonly TimeSpan InUseWait = TimeSpan.FromSeconds(10);
+
+        /// A game file's bytes, opened with the widest sharing (another process may have it open to
+        /// write or delete). A file another process holds without sharing it (Steam updating or
+        /// verifying the game, an antivirus scanning it) is tried again with backoff for up to
+        /// `wait` (InUseWait), with one line in `log` (the engine log) once it is read or given up; still held after that, a
+        /// GameFileInUseException. Crash report #40: FMODUnityHaptics.dll in use as the game's
+        /// assemblies preloaded.
+        public static byte[] ReadAllBytes(string path, Action<string> log, TimeSpan? wait = null)
+        {
+            var limit = wait ?? InUseWait;
+            long start = Stopwatch.GetTimestamp();
+            int delay = 25, tries = 0;
+            while (true)
+            {
+                try
+                {
+                    using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+                    var bytes = new byte[file.Length];
+                    file.ReadExactly(bytes);
+                    if (tries > 0)
+                        log($"game files: {path} was in use by another process; read after {tries} tries, {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms");
+                    return bytes;
+                }
+                catch (IOException e) when (InUse(e))
+                {
+                    var left = limit - Stopwatch.GetElapsedTime(start);
+                    if (left <= TimeSpan.Zero)
+                    {
+                        log($"game files: {path} is still in use by another process after {tries + 1} tries, {Stopwatch.GetElapsedTime(start).TotalMilliseconds:F0} ms: {e.Message}");
+                        throw new GameFileInUseException(path, e);
+                    }
+                    tries++;
+                    Thread.Sleep(TimeSpan.FromMilliseconds(Math.Min(delay, Math.Max(1, left.TotalMilliseconds))));
+                    delay = Math.Min(delay * 2, 1000);
+                }
+            }
+        }
+
+        /// A sharing or lock violation: another process holds the file. Windows: ERROR_SHARING_VIOLATION
+        /// or ERROR_LOCK_VIOLATION; Linux and macOS: flock's EWOULDBLOCK (EAGAIN: 11, 35).
+        public static bool InUse(IOException e) =>
+            e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
+            && (OperatingSystem.IsWindows() ? e.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
+                : OperatingSystem.IsMacOS() ? e.HResult == 35 : e.HResult == 11);
+
+        /// The GameFileInUseException in `e` or the exceptions it wraps (the runtime wraps one
+        /// thrown from the load context's resolver), else null.
+        public static GameFileInUseException? FindInUse(Exception? e)
+        {
+            for (; e != null; e = e.InnerException)
+                if (e is GameFileInUseException inUse) return inUse;
+            return null;
+        }
+
+        /// The message for the player, in their language (StartText.GameFileInUse): the file by
+        /// its path relative to `gameDir`.
+        public static string InUseMessage(string gameDir, string path) =>
+            StartText.Text(StartText.GameFileInUse, gameDir, Path.GetRelativePath(gameDir, path));
+
         /// Always needed, by path relative to the data folder, whatever ScriptingAssemblies.json lists.
         static readonly string[] required =
         [
@@ -117,5 +180,12 @@ namespace OniMoono.Host.Launch
         public static string? Message(string gameDir, IReadOnlyList<string> missing) =>
             missing.Count == 0 ? null
                 : StartText.Text(StartText.GameFilesMissing, gameDir, string.Join(", ", missing.Take(Named)) + (missing.Count > Named ? ", …" : ""));
+    }
+
+    /// A game file another process kept to itself for longer than GameFiles.ReadAllBytes waits.
+    internal sealed class GameFileInUseException(string path, IOException inner)
+        : IOException($"{path} is in use by another process: {inner.Message}", inner)
+    {
+        public string Path { get; } = path;
     }
 }

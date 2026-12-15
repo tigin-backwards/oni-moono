@@ -364,6 +364,14 @@ namespace OniMoono.Host
                 Launch.StandaloneLaunch.Tell(Launch.GameImage.Message(options.GameDir, damaged.Path), error: true, test: false);
                 return 2;
             }
+            catch (Exception e) when (Launch.GameFiles.FindInUse(e) is { } inUse)
+            {
+                // A game file another process kept to itself (Steam updating or verifying the game,
+                // an antivirus) for longer than Moono waits: the player starts again once it's done.
+                EngineLog.Engine($"game files: {inUse.Path} is in use by another process: {e}");
+                Launch.StandaloneLaunch.Tell(Launch.GameFiles.InUseMessage(options.GameDir, inUse.Path), error: true, test: false);
+                return 2;
+            }
             EngineConfig.BuildAssemblies = AssemblyPolicy.BuildAssemblyNames(dataDir);
             EngineLog.Engine($"Preloaded {assemblies.Count} scripting assemblies");
             StartupStats.Mark("assemblies preloaded");

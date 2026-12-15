@@ -126,13 +126,16 @@ namespace OniMoono.Host
         /// may come from the cache.
         static Assembly LoadGameImage(AssemblyLoadContext context, string path, string simple, bool cached)
         {
-            var image = MonoFieldSemantics.Adjust(path);
+            // Read once, shared with any process that has it open, and waited for while one holds
+            // it (GameFiles.ReadAllBytes); each step below changes its own copy.
+            var file = Launch.GameFiles.ReadAllBytes(path, EngineLog.Engine);
+            var image = MonoFieldSemantics.Adjust(file.ToArray(), path);
             // Its conversions of floats to integers give Mono's values out of range (MonoConversions)
             // and its directory listings come in Mono's order (MonoDirectoryListing).
-            if (MonoConversions.AdjustGame(image ?? File.ReadAllBytes(path), path, cached) is { } converted) image = converted;
+            if (MonoConversions.AdjustGame(image ?? file.ToArray(), path, cached) is { } converted) image = converted;
             // A development build's [Debuggable(DisableOptimizations)] is ignored, as Mono ignores it
             // (MonoJitOptimizer).
-            if (MonoJitOptimizer.Adjust(image ?? File.ReadAllBytes(path), path) is { } optimized)
+            if (MonoJitOptimizer.Adjust(image ?? file.ToArray(), path) is { } optimized)
             {
                 image = optimized;
                 EngineLog.Engine($"game image: {simple}.dll asks for its code unoptimized (Debuggable); compiled optimized, as on Mono");
@@ -141,7 +144,7 @@ namespace OniMoono.Host
             var assembly = context.LoadFromStream(new MemoryStream(image));
             ModAccess.RecordGameLocation(assembly, path);
             // Its types are listed in its file's order, as on Mono (MonoTypeOrder).
-            MonoTypeOrder.Record(assembly, File.ReadAllBytes(path), image);
+            MonoTypeOrder.Record(assembly, file, image);
             return assembly;
         }
 

@@ -35,9 +35,9 @@ namespace OniMoono.Host.Launch
             {
                 return load(true);
             }
-            // A file that can't be opened is GameFiles' to tell; another game assembly found
+            // A file that can't be opened, or another process holds, is GameFiles' to tell; another game assembly found
             // damaged as this one's rewrite resolved it is told as it is.
-            catch (Exception e) when (e is not (UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException or OutOfMemoryException)
+            catch (Exception e) when (e is not (UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException or OutOfMemoryException or GameFileInUseException)
                                       && Find(e) == null)
             {
                 var name = System.IO.Path.GetFileName(path);
