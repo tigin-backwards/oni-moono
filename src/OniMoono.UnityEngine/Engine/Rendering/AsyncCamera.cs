@@ -1016,7 +1016,7 @@ namespace OniMoono.Engine.Rendering
     internal readonly record struct CameraTrajectory(double Start, double Duration, AsyncCamera.Pose From,
         AsyncCamera.Pose To, float FrameTime, float SmoothDt, float ZoomRate, float Flight, float AnchorX, float AnchorY,
         float PanX, float PanY, float DriveX, float DriveY, float PanSpeed, float Easing, float DriveFrames,
-        AsyncCamera.Area Limits, float Aspect)
+        AsyncCamera.Area Limits, float Aspect, float WallClock = 0)
     {
         // A minute at 60 Hz; later the pose holds.
         internal const int MaxFrames = 3600;
@@ -1118,10 +1118,13 @@ namespace OniMoono.Engine.Rendering
             }
             // Wall-clock pan (DriveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame
             // over ten 60 Hz steps also moves the camera by the last frame's pan speed over the
-            // frame time, less the ten steps ONI added at the new size.
-            if (drive > 0 && float.IsPositiveInfinity(DriveFrames) && dt > 10 * 0.016666666f)
+            // frame time, less the ten steps ONI added at the new size. A release (WithKeys)
+            // keeps that for the steps the keys drove (WallClock): ending it at the release
+            // dropped it from every step since Start, and at 1 to 3 fps the view stepped back 600
+            // to 1100 px.
+            if (drive > 0 && (float.IsPositiveInfinity(DriveFrames) || WallClock != 0) && dt > 10 * 0.016666666f)
             {
-                float rest = PanSpeed * (before * dt / 0.016666666f - size * 10f);
+                float rest = drive * PanSpeed * (before * dt / 0.016666666f - size * 10f);
                 s.X += DriveX * rest;
                 s.Y += DriveY * rest;
             }
@@ -1143,7 +1146,7 @@ namespace OniMoono.Engine.Rendering
         internal CameraTrajectory WithKeys(double time, int height, float x, float y)
         {
             if (x == 0 && y == 0 && Releasing(time) is { } through)
-                return (this with { DriveFrames = through }).Settled(height);
+                return (this with { DriveFrames = through, WallClock = float.IsPositiveInfinity(DriveFrames) ? 1 : WallClock }).Settled(height);
             return (Rebased(time) with { DriveX = x, DriveY = y, DriveFrames = x == 0 && y == 0 ? 0 : float.PositiveInfinity }).Settled(height);
         }
 

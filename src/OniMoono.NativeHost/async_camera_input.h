@@ -362,6 +362,8 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
         if (!gripped && keys && e->pans) {
             float through;
             if (e->driveX == 0 && e->driveY == 0 && camera_law_releasing(&p, e->time, &through)) {
+                /* The drive's steps stay wall-clock (camera_law_step). */
+                if (isinf(p.driveFrames)) p.wallClock = 1;
                 p.driveFrames = through;
             } else {
                 p = camera_law_rebase(&p, e->time);

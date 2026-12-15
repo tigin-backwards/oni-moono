@@ -30,7 +30,8 @@ input and the frame time stayed the same. A key pressed or let go, a wheel deten
 flight shows from the frame that sees it; a frame that comes earlier or later than the last ones
 moves the view by the difference (a tenth of a frame's step for a frame 15% late). Held keys pan
 by the clock: ONI pans at most ten 60 Hz steps a frame, and the smooth camera adds the rest of a
-longer frame in the game, so the rule adds it in each step too. The rule is
+longer frame in the game, so the rule adds it in each step too, and in the steps a released key
+still drove (below 6 fps a release that dropped it moved the view back 600 to 1,100 px). The rule is
 `CameraTrajectory` in `AsyncCamera.cs` and `async_camera_law.h` for the display threads.
 
 When the picture is shown at another aspect ratio than the game rendered it (DXGI stretching

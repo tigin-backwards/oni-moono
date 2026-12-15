@@ -532,8 +532,8 @@ namespace OniMoono.Tests
         [Fact]
         public void TheCSideIsTheSameStructure()
         {
-            // async_camera_law.h's CameraTrajectory: two doubles, two poses, 18 floats.
-            Assert.Equal(112, System.Runtime.CompilerServices.Unsafe.SizeOf<CameraTrajectory>());
+            // async_camera_law.h's CameraTrajectory: two doubles, two poses, 19 floats, padded to 8 bytes.
+            Assert.Equal(120, System.Runtime.CompilerServices.Unsafe.SizeOf<CameraTrajectory>());
         }
     }
 }

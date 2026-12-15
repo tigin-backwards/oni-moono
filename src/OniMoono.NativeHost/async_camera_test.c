@@ -980,6 +980,31 @@ static void grip_hold(void)
     CHECK(camera_same_pose(camera_grip_hold(2, 5, 1, a, b), a));
 }
 
+/* A wall-clock pan (driveFrames infinite) below 6 fps let go: the steps the keys drove keep the
+ * rest of the frame over ten 60 Hz steps, so the view does not step back at the release. */
+static void wall_clock_release(void)
+{
+    CameraTrajectory pan = { 0 };
+    pan.start = 10;
+    pan.duration = INFINITY;
+    pan.from = pan.to = (CameraPose) { 50, 70, 20 };
+    pan.frameTime = pan.smoothDt = .6f;
+    pan.driveY = 1;
+    pan.driveFrames = INFINITY;
+    pan.panSpeed = .5f;
+    pan.easing = 3;
+    pan.aspect = 1.5f;
+    double now = 10.9;
+    CameraPose held = camera_law_at(&pan, now);
+    CameraTrajectory let = pan;
+    camera_law_release(&let, now, camera_law_epsilon(20, 1440));
+    CHECK(let.wallClock == 1);
+    NEAR(camera_law_at(&let, now).y, held.y, 1e-4);
+    /* Without the flag the release drops the rest of each step since the start. */
+    let.wallClock = 0;
+    CHECK(camera_law_at(&let, now).y < held.y - 1);
+}
+
 int main(void)
 {
     trajectory();
@@ -999,6 +1024,7 @@ int main(void)
     delayed_drag();
     zoom_while_dragging();
     grip_hold();
+    wall_clock_release();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

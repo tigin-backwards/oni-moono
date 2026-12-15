@@ -26,6 +26,7 @@ typedef struct CameraTrajectory {
     float panSpeed, easing;       /* keyPanningSpeed / 20, keyPanningEasing */
     float driveFrames;            /* frames the held keys are assumed held for (INFINITY: until the next frame) */
     float left, bottom, width, height, aspect; /* ConstrainToWorld's limits (width 0: none) */
+    float wallClock;              /* 1: the drive's steps are wall-clock (camera_law_step) though driveFrames ends */
 } CameraTrajectory;
 
 /* freeX, freeY: the step's position before ConstrainToWorld (camera_law_between). */
@@ -99,9 +100,11 @@ static inline void camera_law_step(const CameraTrajectory *t, CameraLawState *s,
     }
     /* Wall-clock pan (driveFrames infinite, AsyncCameraView.AccountForHeldPan): a frame over ten
      * 60 Hz steps also moves the camera by the last frame's pan speed over the frame time, less
-     * the ten steps ONI added at the new size. */
-    if (drive > 0 && isinf(t->driveFrames) && dt > 10 * 0.016666666f) {
-        float rest = t->panSpeed * (before * dt / 0.016666666f - size * 10.f);
+     * the ten steps ONI added at the new size. A release (camera_law_wall_clock_released) keeps
+     * that for the steps the keys drove: ending it at the release dropped it from every step
+     * since the trajectory's start, and at 1 to 3 fps the view stepped back 600 to 1100 px. */
+    if (drive > 0 && (isinf(t->driveFrames) || t->wallClock != 0) && dt > 10 * 0.016666666f) {
+        float rest = drive * t->panSpeed * (before * dt / 0.016666666f - size * 10.f);
         s->x += t->driveX * rest;
         s->y += t->driveY * rest;
     }
@@ -182,6 +185,7 @@ static inline double camera_law_settle(const CameraTrajectory *t, float epsilon)
 static inline void camera_law_release(CameraTrajectory *t, double now, float epsilon)
 {
     if (!(t->frameTime > 0) || !isinf(t->driveFrames)) return;
+    t->wallClock = 1;
     double age = now - t->start;
     t->driveFrames = age > 0 ? (float)ceil(age / t->frameTime) : 0;
     t->duration = camera_law_settle(t, epsilon);

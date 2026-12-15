@@ -118,11 +118,16 @@ namespace OniMoono.Tests
         [InlineData(15, 10.5)]
         [InlineData(30, 10.51)]
         [InlineData(60, 10.555)]
+        [InlineData(4, 10.6)]
+        [InlineData(2, 10.9)]
         public void AReleaseKeepsTheStepUnderWayAndNeverStepsBack(int fps, double up)
         {
             // The display has shown part of the step under way, interpolated toward its driven
             // pose: the release ends the drive at that step's end, so the view goes on as shown
-            // until then and eases out from there, never back.
+            // until then and eases out from there, never back. Below 6 fps the held pan is
+            // wall-clock (frames over ten 60 Hz steps move by the rest too), and so are its steps
+            // after the release (WallClock): without, the view stepped back by the rest of every
+            // step since the trajectory's start.
             var s = Steer();
             var f = Frame(height: 900);
             f.Path = f.Path with { FrameTime = 1f / fps, SmoothDt = 1f / fps };
