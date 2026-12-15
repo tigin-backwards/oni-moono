@@ -2745,3 +2745,219 @@ msgstr "{0} が必要"
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
 msgid "Needs {0} set to {1}"
 msgstr "{0}: {1} が必要"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_FOLDER"
+msgid "Game data folder"
+msgstr "ゲームデータフォルダー"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_DEFAULT"
+msgid "Default"
+msgstr "既定"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_LOCAL"
+msgid "Local app data"
+msgstr "ローカルアプリデータ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CUSTOM"
+msgid "Custom…"
+msgstr "カスタム…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOTE"
+msgid "This disables Steam Cloud for saves."
+msgstr "セーブデータの Steam クラウドがオフになります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
+msgid "This folder isn't there. Connect its drive, or choose another folder."
+msgstr "このフォルダーがありません。ドライブを接続するか、別のフォルダーを選んでください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
+msgid "Move files"
+msgstr "ファイルを移動"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FOLDER"
+msgid "Old game data folder · {0}"
+msgstr "以前のゲームデータフォルダー · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE"
+msgid "Delete"
+msgstr "削除"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_NAMED"
+msgid "Delete {0}"
+msgstr "{0} を削除"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
+msgid "Delete {0}? This can't be undone."
+msgstr "{0} を削除しますか？元に戻せません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
+msgid "Couldn't delete: {0}"
+msgstr "削除できませんでした：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_GAME_RUNNING"
+msgid "The game is running. Close it to move its data."
+msgstr "ゲームが起動中です。データを移動するにはゲームを閉じてください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WAIT_FOR_UPDATES"
+msgid "Wait for the mod updates to finish first."
+msgstr "先に MOD の更新が終わるまでお待ちください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CHECKING"
+msgid "Checking the folders…"
+msgstr "フォルダーを確認しています…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_Q"
+msgid "Move the game data to {0}?"
+msgstr "ゲームデータを {0} に移動しますか？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HAS_DATA"
+msgid "{0} already holds game data"
+msgstr "{0} にはすでにゲームデータがあります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER"
+msgid "Use this folder"
+msgstr "このフォルダーを使う"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_LINE"
+msgid "The game will use it as it is. Nothing is copied or merged."
+msgstr "ゲームはこのフォルダーをそのまま使います。コピーや統合は行いません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SIZE"
+msgid "{0} files, {1}."
+msgstr "{0} 個のファイル、{1}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_ONE"
+msgid "1 Steam Cloud colony becomes a local save. Steam will remove its cloud copy."
+msgstr "Steam クラウドのコロニー 1 個がローカルのセーブデータになります。Steam はクラウド上のコピーを削除します。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_MANY"
+msgid "{0} Steam Cloud colonies become local saves. Steam will remove their cloud copies."
+msgstr "Steam クラウドのコロニー {0} 個がローカルのセーブデータになります。Steam はクラウド上のコピーを削除します。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONLINE_ONLY"
+msgid "Files stored only online will be downloaded."
+msgstr "オンラインにのみ保存されているファイルはダウンロードされます。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT"
+msgid "The old folder is kept until you delete it."
+msgstr "以前のフォルダーは削除するまで残ります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVING"
+msgid "Moving the game data…"
+msgstr "ゲームデータを移動しています…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_PROGRESS"
+msgid "Copying {0} of {1}"
+msgstr "{1} 中 {0} をコピー済み"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFYING"
+msgid "Checking the copy…"
+msgstr "コピーを確認しています…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CONVERTING"
+msgid "Making the cloud colonies local…"
+msgstr "クラウドのコロニーをローカルにしています…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_UNDOING"
+msgid "Undoing the move…"
+msgstr "移動を元に戻しています…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DONE"
+msgid "The game data is now in {0}"
+msgstr "ゲームデータは {0} にあります"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_ONE"
+msgid "1 Steam Cloud colony is now a local save."
+msgstr "Steam クラウドのコロニー 1 個がローカルのセーブデータになりました。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_MANY"
+msgid "{0} Steam Cloud colonies are now local saves."
+msgstr "Steam クラウドのコロニー {0} 個がローカルのセーブデータになりました。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT_AT"
+msgid "The old folder is kept as {0}. Delete it on the System page when you no longer need it."
+msgstr "以前のフォルダーは {0} として残してあります。不要になったら「システム」ページで削除してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED_HEADING"
+msgid "Couldn't move the game data"
+msgstr "ゲームデータを移動できませんでした"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_CHANGED"
+msgid "Nothing was changed."
+msgstr "何も変更されていません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CANCELED"
+msgid "The move was canceled."
+msgstr "移動をキャンセルしました。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SAME"
+msgid "The game data is already in {0}."
+msgstr "ゲームデータはすでに {0} にあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_INSIDE"
+msgid "{0} is inside the current game data folder."
+msgstr "{0} は現在のゲームデータフォルダーの中にあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HOLDS"
+msgid "{0} holds the current game data folder."
+msgstr "{0} は現在のゲームデータフォルダーを含んでいます。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FORBIDDEN"
+msgid "{0} can't hold the game data: it's Moono's or the game's folder ({1})."
+msgstr "{0} にはゲームデータを置けません：Moono またはゲームのフォルダーです（{1}）。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LINK"
+msgid "{0} is a link or junction. Choose another folder."
+msgstr "{0} はリンクまたはジャンクションです。別のフォルダーを選んでください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HAS_LINK"
+msgid "{0} is a link or junction. Move it by hand first."
+msgstr "{0} はリンクまたはジャンクションです。先に手動で移動してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_EMPTY"
+msgid "{0} isn't empty."
+msgstr "{0} は空ではありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_DRIVE"
+msgid "{0} can't be reached."
+msgstr "{0} にアクセスできません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_WRITABLE"
+msgid "Moono can't write to {0}: {1}"
+msgstr "Moono は {0} に書き込めません：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which the sandbox can't use. Choose an NTFS drive."
+msgstr "{0} はファイルシステムが {1} のドライブにあり、サンドボックスでは使えません。NTFS のドライブを選んでください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_TOO_LONG"
+msgid "{0} is too long a path for the game's files. Choose a shorter one."
+msgstr "{0} はゲームのファイルにはパスが長すぎます。もっと短いパスを選んでください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_SPACE"
+msgid "{0} needs {1} free, and its drive has {2}."
+msgstr "{0} には {1} の空き容量が必要ですが、ドライブには {2} しかありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LOCKED"
+msgid "{0} is in use by another program. Close it and try again."
+msgstr "{0} は別のプログラムが使用中です。そのプログラムを閉じてから、もう一度お試しください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DISK_FULL"
+msgid "The drive filled up while copying {0}."
+msgstr "{0} のコピー中にドライブがいっぱいになりました。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_ONLINE"
+msgid "{0} is stored online only and couldn't be downloaded. Start OneDrive (or your cloud app) and try again."
+msgstr "{0} はオンラインにのみ保存されていて、ダウンロードできませんでした。OneDrive（またはお使いのクラウドアプリ）を起動して、もう一度お試しください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED"
+msgid "Couldn't copy {0}: {1}"
+msgstr "{0} をコピーできませんでした：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFY"
+msgid "The copy of {0} doesn't match the original."
+msgstr "{0} のコピーが元のファイルと一致しません。"
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
+msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
+msgstr "ゲームデータフォルダー {0} がありません。ドライブを接続するか、Moono ランチャーの「システム」ページで別のフォルダーを選んでください。"

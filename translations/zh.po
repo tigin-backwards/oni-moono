@@ -2745,3 +2745,219 @@ msgstr "需要{0}"
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
 msgid "Needs {0} set to {1}"
 msgstr "需要{0}：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_FOLDER"
+msgid "Game data folder"
+msgstr "游戏数据文件夹"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_DEFAULT"
+msgid "Default"
+msgstr "默认"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_LOCAL"
+msgid "Local app data"
+msgstr "本地应用数据"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CUSTOM"
+msgid "Custom…"
+msgstr "自定义…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOTE"
+msgid "This disables Steam Cloud for saves."
+msgstr "这会停用存档的 Steam 云同步。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
+msgid "This folder isn't there. Connect its drive, or choose another folder."
+msgstr "此文件夹不存在。请连接它所在的驱动器，或选择其他文件夹。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
+msgid "Move files"
+msgstr "移动文件"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FOLDER"
+msgid "Old game data folder · {0}"
+msgstr "旧的游戏数据文件夹 · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE"
+msgid "Delete"
+msgstr "删除"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_NAMED"
+msgid "Delete {0}"
+msgstr "删除 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
+msgid "Delete {0}? This can't be undone."
+msgstr "删除 {0}？此操作无法撤销。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
+msgid "Couldn't delete: {0}"
+msgstr "无法删除：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_GAME_RUNNING"
+msgid "The game is running. Close it to move its data."
+msgstr "游戏正在运行。关闭游戏后才能移动它的数据。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WAIT_FOR_UPDATES"
+msgid "Wait for the mod updates to finish first."
+msgstr "请先等待模组更新完成。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CHECKING"
+msgid "Checking the folders…"
+msgstr "正在检查文件夹…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_Q"
+msgid "Move the game data to {0}?"
+msgstr "将游戏数据移动到 {0}？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HAS_DATA"
+msgid "{0} already holds game data"
+msgstr "{0} 中已有游戏数据"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER"
+msgid "Use this folder"
+msgstr "使用此文件夹"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_LINE"
+msgid "The game will use it as it is. Nothing is copied or merged."
+msgstr "游戏将按原样使用它。不会复制或合并任何内容。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SIZE"
+msgid "{0} files, {1}."
+msgstr "{0} 个文件，{1}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_ONE"
+msgid "1 Steam Cloud colony becomes a local save. Steam will remove its cloud copy."
+msgstr "1 个 Steam 云殖民地将变为本地存档。Steam 会删除它的云端副本。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_MANY"
+msgid "{0} Steam Cloud colonies become local saves. Steam will remove their cloud copies."
+msgstr "{0} 个 Steam 云殖民地将变为本地存档。Steam 会删除它们的云端副本。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONLINE_ONLY"
+msgid "Files stored only online will be downloaded."
+msgstr "仅在线存储的文件将被下载。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT"
+msgid "The old folder is kept until you delete it."
+msgstr "旧文件夹会一直保留，直到你删除它。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVING"
+msgid "Moving the game data…"
+msgstr "正在移动游戏数据…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_PROGRESS"
+msgid "Copying {0} of {1}"
+msgstr "已复制 {0}，共 {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFYING"
+msgid "Checking the copy…"
+msgstr "正在检查副本…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CONVERTING"
+msgid "Making the cloud colonies local…"
+msgstr "正在将云殖民地转为本地…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_UNDOING"
+msgid "Undoing the move…"
+msgstr "正在撤销移动…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DONE"
+msgid "The game data is now in {0}"
+msgstr "游戏数据现在位于 {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_ONE"
+msgid "1 Steam Cloud colony is now a local save."
+msgstr "1 个 Steam 云殖民地现在是本地存档。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_MANY"
+msgid "{0} Steam Cloud colonies are now local saves."
+msgstr "{0} 个 Steam 云殖民地现在是本地存档。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT_AT"
+msgid "The old folder is kept as {0}. Delete it on the System page when you no longer need it."
+msgstr "旧文件夹保留为 {0}。不再需要时，可在“系统”页面删除它。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED_HEADING"
+msgid "Couldn't move the game data"
+msgstr "无法移动游戏数据"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_CHANGED"
+msgid "Nothing was changed."
+msgstr "未做任何更改。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CANCELED"
+msgid "The move was canceled."
+msgstr "移动已取消。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SAME"
+msgid "The game data is already in {0}."
+msgstr "游戏数据已在 {0} 中。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_INSIDE"
+msgid "{0} is inside the current game data folder."
+msgstr "{0} 位于当前的游戏数据文件夹内。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HOLDS"
+msgid "{0} holds the current game data folder."
+msgstr "{0} 包含当前的游戏数据文件夹。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FORBIDDEN"
+msgid "{0} can't hold the game data: it's Moono's or the game's folder ({1})."
+msgstr "{0} 不能存放游戏数据：它是 Moono 或游戏的文件夹（{1}）。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LINK"
+msgid "{0} is a link or junction. Choose another folder."
+msgstr "{0} 是链接或联接点。请选择其他文件夹。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HAS_LINK"
+msgid "{0} is a link or junction. Move it by hand first."
+msgstr "{0} 是链接或联接点。请先手动移动它。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_EMPTY"
+msgid "{0} isn't empty."
+msgstr "{0} 不是空的。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_DRIVE"
+msgid "{0} can't be reached."
+msgstr "无法访问 {0}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_WRITABLE"
+msgid "Moono can't write to {0}: {1}"
+msgstr "Moono 无法写入 {0}：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which the sandbox can't use. Choose an NTFS drive."
+msgstr "{0} 所在驱动器的文件系统为 {1}，沙盒无法使用。请选择 NTFS 驱动器。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_TOO_LONG"
+msgid "{0} is too long a path for the game's files. Choose a shorter one."
+msgstr "{0} 的路径太长，无法存放游戏文件。请选择更短的路径。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_SPACE"
+msgid "{0} needs {1} free, and its drive has {2}."
+msgstr "{0} 需要 {1} 可用空间，而它所在的驱动器只有 {2}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LOCKED"
+msgid "{0} is in use by another program. Close it and try again."
+msgstr "{0} 正被其他程序使用。请关闭该程序后重试。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DISK_FULL"
+msgid "The drive filled up while copying {0}."
+msgstr "复制 {0} 时驱动器已满。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_ONLINE"
+msgid "{0} is stored online only and couldn't be downloaded. Start OneDrive (or your cloud app) and try again."
+msgstr "{0} 仅在线存储，无法下载。请启动 OneDrive（或你的云应用）后重试。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED"
+msgid "Couldn't copy {0}: {1}"
+msgstr "无法复制 {0}：{1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFY"
+msgid "The copy of {0} doesn't match the original."
+msgstr "{0} 的副本与原文件不一致。"
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
+msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
+msgstr "游戏数据文件夹 {0} 不存在。请连接它所在的驱动器，或在 Moono 启动器的“系统”页面选择其他文件夹。"

@@ -48,8 +48,9 @@ the game's build.
 - **Graphics, System, the tweaks' sections.** The rows of Moono Tweaks, written to the
   same `settings.json` at each change. A row the launch options set, or a tweak the last game run
   found unavailable on this game version, is grayed out.
-- **System's folders.** Under System's rows, each folder with its path and Open (the system's
-  file manager). A folder that doesn't exist is left out.
+- **System's folders.** Under System's rows, the Game data folder
+  ([The game data folder](#the-game-data-folder)), then each folder with its path and Open (the
+  system's file manager). A folder that doesn't exist is left out.
   - Saves: where the game puts a new colony. That is `cloud_save_files/STEAM_ID` while the
     game's Default to cloud saves is on (`SavesDefaultToCloud` in `kplayerprefs.yaml`), else
     `save_files`.
@@ -66,6 +67,97 @@ the game's build.
   them: the home folder as `%USERPROFILE%` or `~`, a Steam ID as `<steam id>`.
 
 Changes apply when you press Play.
+
+## The game data folder
+
+The game keeps its data in one folder: saves, mods and `mods.json`, `kplayerprefs.yaml`, key
+bindings, unlocks, retired colonies, blueprints and mods' config files. It is
+`Documents\Klei\OxygenNotIncluded` on Windows, where OneDrive often syncs it, and Unity's persistent
+data folder on Linux (`~/.config/unity3d/Klei/Oxygen Not Included`) and macOS
+(`~/Library/Application Support/unity.Klei.Oxygen Not Included`). System's Game data folder
+moves it (#210):
+
+- **Default:** the game's folder.
+- **Local app data** (Windows): `%LOCALAPPDATA%\Klei\OxygenNotIncluded`, outside Documents and
+  OneDrive.
+- **Custom…:** the system's folder picker; the data goes to `Klei\OxygenNotIncluded` in the chosen
+  folder, as in Documents.
+
+The row shows the chosen folder's path and, for any folder but the default, "This disables Steam
+Cloud for saves." Choosing changes nothing. **Move files** checks the folders, asks, then moves.
+
+**What moves.** The whole folder. On Linux and macOS that folder also holds what stays:
+`Player.log` and `Player-prev.log`, Unity's `prefs`, Moono's `oni-moono` settings, crash reports and
+Klei's `Agreements` (the data collection choice, which the game reads through
+`Util.GetKleiRootPath`, not moved). Workshop mods stay in Steam's library.
+
+**Steam Cloud.** Klei's Auto-Cloud rule for the game is fixed to the default folder's
+`cloud_save_files/STEAM_ID`, so cloud saves can't follow. Moving away from the default:
+
+- each cloud colony becomes a local one, as the load screen's Convert all to local does
+  (`LoadScreen.ConvertColonyToLocal`: its folder moved to `save_files`; a name already there gets
+  " (cloud)"), and Steam removes the cloud copies;
+- `SavesDefaultToCloud` in `kplayerprefs.yaml` is set to `Disabled`;
+- while that folder is active the game runs as without Steam Cloud
+  ([game-data-folder](tweaks/game-data-folder.md)): its cloud and local buttons don't show.
+
+Moving back to Default converts nothing back to the cloud; the game's own buttons do that.
+
+**The question.** The file count and size, the cloud colonies that become local, "Files stored
+only online will be downloaded." when OneDrive's Files On-Demand keeps some online only, and, for
+a copy, that the old folder is kept. A target folder that holds game data already (settings, saves
+or mods) offers **Use this folder** instead: the game switches to it as it is, nothing is copied
+or merged.
+
+**Checks before anything changes** (`DataFolderMove.PreCheck`):
+
+- the game isn't running, and no mod update or mod copy is in progress;
+- the target isn't the current folder, inside it or holding it, nor in or around Moono's, the
+  game's or the Workshop's folders (or LocalLow's Moono settings on Windows);
+- the target and its `Klei` folder aren't a link or junction, and the game data holds none (the
+  sandbox shares no folder through a link);
+- the target is empty, or holds game data (Use this folder);
+- Moono can write there, and the path leaves the game's files under Windows' 260 characters;
+- with the sandbox on, the target's drive keeps Windows permissions (not exFAT or FAT32);
+- across drives: free space for the copy and 64 MB more.
+
+**The move** (`DataFolderMove.Run`):
+
+1. A journal, `oni-moono/data-folder-move.json` in the local application data folder (outside
+   both data folders), is written before anything changes, and again before each step.
+2. On one drive, with no file online only: the folder (or each entry) is renamed.
+3. Across drives: every file copied with its times, then each copy read back and checked against
+   the original's size and SHA-256. The progress shows with Cancel.
+4. The cloud colonies are made local in the new folder.
+5. Only then the active folder is recorded, in `oni-moono/data-folder.json` beside the sandbox's
+   policy folder, where the sandboxed game can't write (settings.json is in a folder it can).
+6. After a copy, the old folder is renamed `OxygenNotIncluded.moved-DATE` (on Linux and macOS a
+   `… .moved-DATE` folder with the entries that moved). System lists it with its size and Delete,
+   which asks first. Nothing is deleted by itself.
+
+A failure or Cancel before step 5 undoes everything: renames go back, the partial copy is deleted,
+the record stays, and the dialog names the file (in use by another program, the drive full, a
+copy that doesn't match, an online-only file whose cloud app isn't running). A move cut short
+(a crash, a power loss, the launcher killed) is finished or undone from the journal at the next
+start, by the launcher or by the game, before anything reads the folder: before the switch it is
+undone, after it finished. The undo deletes a copy only while its original is still there, and
+moves an entry back only where nothing is.
+
+**At the game's start.** The game reads the record (in the sandbox, its launcher hands it over)
+and `Util.RootFolder` answers the folder from the first read, before `kplayerprefs.yaml`,
+`mods.json` and the mods are read. A recorded folder that isn't there (its drive unplugged) stops
+the start with a message, rather than a new empty folder. The original game, without Moono,
+keeps using the default folder.
+
+**Mods that build the path themselves.** Mods that use `Util.RootFolder`,
+`KMod.Manager.GetDirectory` or their own folder follow the move (PLib's options do). A survey of
+2,902 Workshop mods' code (December 2026) found 24 that build `Documents\Klei\OxygenNotIncluded`
+themselves from `Environment.SpecialFolder.Personal` and use it, all under 4,000 subscribers
+(Antigravity, Advanced Storage, Critter Settings Manager, Auto Rename Dupes, Plant Settings
+Manager, StorageNetwork, Worldgen Designer among them). Their own config files stay in Documents
+on Windows. On Linux and macOS, two mods put files in the mods folder through
+`Application.persistentDataPath` (Wandering Star, Better Build Menu). No mod calls
+`Util.GetKleiRootPath`.
 
 ## Mods
 
@@ -721,10 +813,12 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   reached by Tab, Space on a mod's row and a switch, Enter on a level card and What's new,
   Escape closing it, a folder added by Enter, its access switched by the arrows and Space, and
   removed by Enter; then the Load picker's search, opening a colony and loading a save, by the
-  pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
+  pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game, and
+  an original game running on the machine, another test's, doesn't count as the player's);
   then a text field's editing (typing, undo and redo, a word deleted, Shift selecting, cut,
   paste, double, triple and Shift clicks, a drag, a long text scrolling, Escape's clear undone);
-  then Updates with a sample Workshop update waiting (Manual written, the Play page's line and
+  then the Game data folder (`pick:PATH` as if the picker gave PATH; script steps wait while a
+  move runs); then Updates with a sample Workshop update waiting (Manual written, the Play page's line and
   Review updates, leaving Manual asked first, a row paused by the pointer and resumed by the
   keyboard); then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
   copy back); a mod title in rich text (the search and a copy see its visible text); Add mod's
@@ -745,8 +839,14 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   (`scripts/launcher-uia.ps1`), on the second monitor without the focus;
   `.github/workflows/macos-launcher.yml` through Accessibility (`scripts/mac-launcher-a11y.py`).
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
+- `tests/e2e/launcher-data-folder.yaml` and `launcher-data-folder-back.yaml` (Windows,
+  `scripts/e2e-windows/run.py`; the first with and without `--sandbox`): Local app data moved by
+  the keyboard, then Continue loads and saves the colony there and Documents gets nothing; and the
+  move back to Default.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
-  (LauncherWindow.RunStep): `page:`, `click:` a widget's id, `hover:` one (no press),
+  (LauncherWindow.RunStep; held while a game data folder move runs, but for `capture:`):
+  `page:`, `click:` a widget's id, `pick:` a folder (the Game data folder's picker), `hover:` one
+  (no press),
   `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
   whether it has), `has:` (`*END` in place of an id: the widget whose id ends so), `visible:`
@@ -769,6 +869,10 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
   `TweakTranslationTests.LauncherVersionsText` (Versions' progress, failures and rows),
   `GitHubUpdaterTests.PlayAfterALauncherSwitchStartsTheEntryPoint`,
+  `DataFolderTests` (the game data folder's pre-check, its rename and copy, the cloud colonies,
+  and faults: a full disk, a locked file, a copy that reads back changed, Cancel, a crash before
+  and after the switch recovered from the journal, a target with other files or with game data,
+  moving back to Default),
   `ModHoldsTests` (the settings' mode and pauses and their migration from Update before Play,
   the mode and pause rules, which mods are held, the hold in Steamworks.NET: a query's result
   rewritten, downloads refused, other items untouched),

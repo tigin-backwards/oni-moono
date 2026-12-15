@@ -2745,3 +2745,219 @@ msgstr "Nécessite {0}"
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
 msgid "Needs {0} set to {1}"
 msgstr "Nécessite {0} sur {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_FOLDER"
+msgid "Game data folder"
+msgstr "Dossier des données du jeu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_DEFAULT"
+msgid "Default"
+msgstr "Par défaut"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_LOCAL"
+msgid "Local app data"
+msgstr "Données locales"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CUSTOM"
+msgid "Custom…"
+msgstr "Personnalisé…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOTE"
+msgid "This disables Steam Cloud for saves."
+msgstr "Cela désactive Steam Cloud pour les sauvegardes."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
+msgid "This folder isn't there. Connect its drive, or choose another folder."
+msgstr "Ce dossier est introuvable. Branchez son disque ou choisissez un autre dossier."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
+msgid "Move files"
+msgstr "Déplacer les fichiers"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FOLDER"
+msgid "Old game data folder · {0}"
+msgstr "Ancien dossier des données · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE"
+msgid "Delete"
+msgstr "Supprimer"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_NAMED"
+msgid "Delete {0}"
+msgstr "Supprimer {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
+msgid "Delete {0}? This can't be undone."
+msgstr "Supprimer {0} ? Impossible d'annuler."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
+msgid "Couldn't delete: {0}"
+msgstr "Suppression impossible : {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_GAME_RUNNING"
+msgid "The game is running. Close it to move its data."
+msgstr "Le jeu est lancé. Fermez-le pour déplacer ses données."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WAIT_FOR_UPDATES"
+msgid "Wait for the mod updates to finish first."
+msgstr "Attendez d'abord la fin des mises à jour des mods."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CHECKING"
+msgid "Checking the folders…"
+msgstr "Vérification des dossiers…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_Q"
+msgid "Move the game data to {0}?"
+msgstr "Déplacer les données du jeu vers {0} ?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HAS_DATA"
+msgid "{0} already holds game data"
+msgstr "{0} contient déjà des données du jeu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER"
+msgid "Use this folder"
+msgstr "Utiliser ce dossier"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_LINE"
+msgid "The game will use it as it is. Nothing is copied or merged."
+msgstr "Le jeu l'utilisera tel quel. Rien n'est copié ni fusionné."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SIZE"
+msgid "{0} files, {1}."
+msgstr "{0} fichiers, {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_ONE"
+msgid "1 Steam Cloud colony becomes a local save. Steam will remove its cloud copy."
+msgstr "1 colonie Steam Cloud devient une sauvegarde locale. Steam supprimera sa copie dans le cloud."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_MANY"
+msgid "{0} Steam Cloud colonies become local saves. Steam will remove their cloud copies."
+msgstr "{0} colonies Steam Cloud deviennent des sauvegardes locales. Steam supprimera leurs copies dans le cloud."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONLINE_ONLY"
+msgid "Files stored only online will be downloaded."
+msgstr "Les fichiers stockés uniquement en ligne seront téléchargés."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT"
+msgid "The old folder is kept until you delete it."
+msgstr "L'ancien dossier est conservé jusqu'à ce que vous le supprimiez."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVING"
+msgid "Moving the game data…"
+msgstr "Déplacement des données du jeu…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_PROGRESS"
+msgid "Copying {0} of {1}"
+msgstr "Copie de {0} sur {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFYING"
+msgid "Checking the copy…"
+msgstr "Vérification de la copie…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CONVERTING"
+msgid "Making the cloud colonies local…"
+msgstr "Passage des colonies du cloud en local…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_UNDOING"
+msgid "Undoing the move…"
+msgstr "Annulation du déplacement…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DONE"
+msgid "The game data is now in {0}"
+msgstr "Les données du jeu sont maintenant dans {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_ONE"
+msgid "1 Steam Cloud colony is now a local save."
+msgstr "1 colonie Steam Cloud est maintenant une sauvegarde locale."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_MANY"
+msgid "{0} Steam Cloud colonies are now local saves."
+msgstr "{0} colonies Steam Cloud sont maintenant des sauvegardes locales."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT_AT"
+msgid "The old folder is kept as {0}. Delete it on the System page when you no longer need it."
+msgstr "L'ancien dossier est conservé sous {0}. Supprimez-le sur la page Système quand vous n'en avez plus besoin."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED_HEADING"
+msgid "Couldn't move the game data"
+msgstr "Impossible de déplacer les données du jeu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_CHANGED"
+msgid "Nothing was changed."
+msgstr "Rien n'a été modifié."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CANCELED"
+msgid "The move was canceled."
+msgstr "Le déplacement a été annulé."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SAME"
+msgid "The game data is already in {0}."
+msgstr "Les données du jeu sont déjà dans {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_INSIDE"
+msgid "{0} is inside the current game data folder."
+msgstr "{0} est dans le dossier des données actuel."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HOLDS"
+msgid "{0} holds the current game data folder."
+msgstr "{0} contient le dossier des données actuel."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FORBIDDEN"
+msgid "{0} can't hold the game data: it's Moono's or the game's folder ({1})."
+msgstr "{0} ne peut pas accueillir les données du jeu : c'est un dossier de Moono ou du jeu ({1})."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LINK"
+msgid "{0} is a link or junction. Choose another folder."
+msgstr "{0} est un lien ou une jonction. Choisissez un autre dossier."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HAS_LINK"
+msgid "{0} is a link or junction. Move it by hand first."
+msgstr "{0} est un lien ou une jonction. Déplacez-le d'abord à la main."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_EMPTY"
+msgid "{0} isn't empty."
+msgstr "{0} n'est pas vide."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_DRIVE"
+msgid "{0} can't be reached."
+msgstr "{0} est inaccessible."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_WRITABLE"
+msgid "Moono can't write to {0}: {1}"
+msgstr "Moono ne peut pas écrire dans {0} : {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which the sandbox can't use. Choose an NTFS drive."
+msgstr "{0} est sur un disque au système de fichiers {1}, que le bac à sable ne peut pas utiliser. Choisissez un disque NTFS."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_TOO_LONG"
+msgid "{0} is too long a path for the game's files. Choose a shorter one."
+msgstr "{0} est un chemin trop long pour les fichiers du jeu. Choisissez-en un plus court."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_SPACE"
+msgid "{0} needs {1} free, and its drive has {2}."
+msgstr "{0} demande {1} d'espace libre, et son disque a {2}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LOCKED"
+msgid "{0} is in use by another program. Close it and try again."
+msgstr "{0} est utilisé par un autre programme. Fermez-le et réessayez."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DISK_FULL"
+msgid "The drive filled up while copying {0}."
+msgstr "Le disque s'est rempli pendant la copie de {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_ONLINE"
+msgid "{0} is stored online only and couldn't be downloaded. Start OneDrive (or your cloud app) and try again."
+msgstr "{0} est stocké uniquement en ligne et n'a pas pu être téléchargé. Lancez OneDrive (ou votre application cloud) et réessayez."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED"
+msgid "Couldn't copy {0}: {1}"
+msgstr "Impossible de copier {0} : {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFY"
+msgid "The copy of {0} doesn't match the original."
+msgstr "La copie de {0} ne correspond pas à l'original."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
+msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
+msgstr "Le dossier des données du jeu {0} est introuvable. Branchez son disque ou choisissez un autre dossier sur la page Système du lanceur Moono."

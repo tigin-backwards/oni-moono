@@ -2745,3 +2745,219 @@ msgstr "{0} 필요"
 msgctxt "STRINGS.MOONO.LAUNCHER.NEEDS_CHOICE"
 msgid "Needs {0} set to {1}"
 msgstr "{0}: {1} 필요"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_FOLDER"
+msgid "Game data folder"
+msgstr "게임 데이터 폴더"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_DEFAULT"
+msgid "Default"
+msgstr "기본값"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_LOCAL"
+msgid "Local app data"
+msgstr "로컬 앱 데이터"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CUSTOM"
+msgid "Custom…"
+msgstr "사용자 지정…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOTE"
+msgid "This disables Steam Cloud for saves."
+msgstr "저장 파일의 Steam 클라우드가 꺼집니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
+msgid "This folder isn't there. Connect its drive, or choose another folder."
+msgstr "이 폴더가 없습니다. 드라이브를 연결하거나 다른 폴더를 고르세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
+msgid "Move files"
+msgstr "파일 이동"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FOLDER"
+msgid "Old game data folder · {0}"
+msgstr "이전 게임 데이터 폴더 · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE"
+msgid "Delete"
+msgstr "삭제"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_NAMED"
+msgid "Delete {0}"
+msgstr "{0} 삭제"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
+msgid "Delete {0}? This can't be undone."
+msgstr "{0}을(를) 삭제할까요? 되돌릴 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
+msgid "Couldn't delete: {0}"
+msgstr "삭제하지 못했습니다: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_GAME_RUNNING"
+msgid "The game is running. Close it to move its data."
+msgstr "게임이 실행 중입니다. 데이터를 옮기려면 게임을 닫으세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.WAIT_FOR_UPDATES"
+msgid "Wait for the mod updates to finish first."
+msgstr "모드 업데이트가 끝날 때까지 먼저 기다리세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CHECKING"
+msgid "Checking the folders…"
+msgstr "폴더를 확인하는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_Q"
+msgid "Move the game data to {0}?"
+msgstr "게임 데이터를 {0}(으)로 옮길까요?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.HAS_DATA"
+msgid "{0} already holds game data"
+msgstr "{0}에 이미 게임 데이터가 있습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER"
+msgid "Use this folder"
+msgstr "이 폴더 사용"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_LINE"
+msgid "The game will use it as it is. Nothing is copied or merged."
+msgstr "게임이 이 폴더를 그대로 사용합니다. 아무것도 복사하거나 합치지 않습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SIZE"
+msgid "{0} files, {1}."
+msgstr "파일 {0}개, {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_ONE"
+msgid "1 Steam Cloud colony becomes a local save. Steam will remove its cloud copy."
+msgstr "Steam 클라우드 콜로니 1개가 로컬 저장 파일이 됩니다. Steam이 클라우드 사본을 지웁니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_MANY"
+msgid "{0} Steam Cloud colonies become local saves. Steam will remove their cloud copies."
+msgstr "Steam 클라우드 콜로니 {0}개가 로컬 저장 파일이 됩니다. Steam이 클라우드 사본을 지웁니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONLINE_ONLY"
+msgid "Files stored only online will be downloaded."
+msgstr "온라인에만 저장된 파일은 다운로드됩니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT"
+msgid "The old folder is kept until you delete it."
+msgstr "이전 폴더는 삭제할 때까지 남아 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVING"
+msgid "Moving the game data…"
+msgstr "게임 데이터를 옮기는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_PROGRESS"
+msgid "Copying {0} of {1}"
+msgstr "{1} 중 {0} 복사됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFYING"
+msgid "Checking the copy…"
+msgstr "사본을 확인하는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CONVERTING"
+msgid "Making the cloud colonies local…"
+msgstr "클라우드 콜로니를 로컬로 바꾸는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_UNDOING"
+msgid "Undoing the move…"
+msgstr "이동을 되돌리는 중…"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DONE"
+msgid "The game data is now in {0}"
+msgstr "게임 데이터가 이제 {0}에 있습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_ONE"
+msgid "1 Steam Cloud colony is now a local save."
+msgstr "Steam 클라우드 콜로니 1개가 이제 로컬 저장 파일입니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLOUD_DONE_MANY"
+msgid "{0} Steam Cloud colonies are now local saves."
+msgstr "Steam 클라우드 콜로니 {0}개가 이제 로컬 저장 파일입니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OLD_KEPT_AT"
+msgid "The old folder is kept as {0}. Delete it on the System page when you no longer need it."
+msgstr "이전 폴더는 {0}(으)로 남겨 두었습니다. 더 필요 없으면 시스템 페이지에서 삭제하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED_HEADING"
+msgid "Couldn't move the game data"
+msgstr "게임 데이터를 옮기지 못했습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOTHING_CHANGED"
+msgid "Nothing was changed."
+msgstr "아무것도 바뀌지 않았습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_CANCELED"
+msgid "The move was canceled."
+msgstr "이동을 취소했습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SAME"
+msgid "The game data is already in {0}."
+msgstr "게임 데이터가 이미 {0}에 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_INSIDE"
+msgid "{0} is inside the current game data folder."
+msgstr "{0}은(는) 현재 게임 데이터 폴더 안에 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HOLDS"
+msgid "{0} holds the current game data folder."
+msgstr "{0}에 현재 게임 데이터 폴더가 들어 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FORBIDDEN"
+msgid "{0} can't hold the game data: it's Moono's or the game's folder ({1})."
+msgstr "{0}에는 게임 데이터를 둘 수 없습니다: Moono나 게임의 폴더입니다({1})."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LINK"
+msgid "{0} is a link or junction. Choose another folder."
+msgstr "{0}은(는) 링크나 정션입니다. 다른 폴더를 고르세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_HAS_LINK"
+msgid "{0} is a link or junction. Move it by hand first."
+msgstr "{0}은(는) 링크나 정션입니다. 먼저 직접 옮기세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_EMPTY"
+msgid "{0} isn't empty."
+msgstr "{0}이(가) 비어 있지 않습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_DRIVE"
+msgid "{0} can't be reached."
+msgstr "{0}에 접근할 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NOT_WRITABLE"
+msgid "Moono can't write to {0}: {1}"
+msgstr "Moono가 {0}에 쓸 수 없습니다: {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_PERMISSIONS"
+msgid "{0} is on a drive with the {1} file system, which the sandbox can't use. Choose an NTFS drive."
+msgstr "{0}은(는) 파일 시스템이 {1}인 드라이브에 있어 샌드박스에서 쓸 수 없습니다. NTFS 드라이브를 고르세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_TOO_LONG"
+msgid "{0} is too long a path for the game's files. Choose a shorter one."
+msgstr "{0}은(는) 게임 파일에 쓰기에는 경로가 너무 깁니다. 더 짧은 경로를 고르세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_NO_SPACE"
+msgid "{0} needs {1} free, and its drive has {2}."
+msgstr "{0}에는 {1}의 여유 공간이 필요한데, 드라이브에는 {2}만 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_LOCKED"
+msgid "{0} is in use by another program. Close it and try again."
+msgstr "{0}을(를) 다른 프로그램이 사용 중입니다. 그 프로그램을 닫고 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_DISK_FULL"
+msgid "The drive filled up while copying {0}."
+msgstr "{0}을(를) 복사하는 중에 드라이브가 가득 찼습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_ONLINE"
+msgid "{0} is stored online only and couldn't be downloaded. Start OneDrive (or your cloud app) and try again."
+msgstr "{0}은(는) 온라인에만 저장되어 있어 다운로드하지 못했습니다. OneDrive(또는 사용하는 클라우드 앱)를 실행하고 다시 시도하세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FAILED"
+msgid "Couldn't copy {0}: {1}"
+msgstr "{0}을(를) 복사하지 못했습니다: {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_VERIFY"
+msgid "The copy of {0} doesn't match the original."
+msgstr "{0}의 사본이 원본과 다릅니다."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
+msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
+msgstr "게임 데이터 폴더 {0}이(가) 없습니다. 드라이브를 연결하거나 Moono 런처의 시스템 페이지에서 다른 폴더를 고르세요."

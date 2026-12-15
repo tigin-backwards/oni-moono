@@ -71,7 +71,8 @@ namespace OniMoono.Tests
         }
 
         /// The strings the launcher asks for (`L("NAME")`, `LauncherText.T("NAME")` and Reach's
-        /// `"REACH_…"` in src/OniMoono.Host/Launcher) are LauncherText's, and it has no others.
+        /// `"REACH_…"` in src/OniMoono.Host/Launcher, and the game data folder move's reasons,
+        /// `P("NAME")` in Launch/DataFolderMove.cs) are LauncherText's, and it has no others.
         [Fact]
         public void LauncherStringsAreTheCatalogs()
         {
@@ -79,6 +80,9 @@ namespace OniMoono.Tests
             var source = string.Join("\n", Directory.GetFiles(dir, "*.cs").Select(File.ReadAllText));
             var asked = Regex.Matches(source, @"(?:\bL|\bLauncherText\.T|\bT)\(""([A-Z_]+)""|""(REACH_[A-Z_]+)""")
                 .Select(m => m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToHashSet(StringComparer.Ordinal);
+            var move = File.ReadAllText(Path.Combine(dir, "..", "Launch", "DataFolderMove.cs"));
+            foreach (Match m in Regex.Matches(move, @"\bP\(""([A-Z_]+)"""))
+                asked.Add(m.Groups[1].Value);
             var names = OniMoono.Host.Launcher.LauncherText.All.Select(s => s.Name).ToHashSet(StringComparer.Ordinal);
             Assert.Equal(names.Count, OniMoono.Host.Launcher.LauncherText.All.Length);
             Assert.Empty(asked.Except(names));

@@ -30,6 +30,9 @@ it, as on Windows.
 
 The game can:
 
+- read and write the launcher's [Game data folder](LAUNCHER.md#the-game-data-folder) when
+  another than the default is chosen (read from `~/.local/share/oni-moono/data-folder.json`,
+  which the game can't write; refused when it is a link, its links followed as the game folder's);
 - read and write its own folder, `~/.config/unity3d/Klei/Oxygen Not Included` (saves, mods,
   settings, Player.log), and its own cache and temporary folders
   (`~/.local/share/oni-moono/sandbox-game`, as `XDG_CACHE_HOME` and `TMPDIR`);

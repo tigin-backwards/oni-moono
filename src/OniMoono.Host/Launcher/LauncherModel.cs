@@ -9,16 +9,17 @@ using OniMoono.Host.Sandbox;
 namespace OniMoono.Host.Launcher
 {
     /// What the launcher reads from Program.Main. `LogFolder`: where Player.log goes (crash
-    /// reports and dumps are written beside it).
+    /// reports and dumps are written beside it). `GameSettings`: the game's data folder in use
+    /// (Launch.DataFolder), `DefaultGameSettings` the game's default one.
     internal sealed record LauncherContext(string[] Args, Options Options, string GameDir, string DataDir, string PersistentDataPath, string SettingsPath,
-        string SandboxFolder, string GameSettings, string LogFolder, Action<string> Log);
+        string SandboxFolder, string GameSettings, string LogFolder, Action<string> Log, string? DefaultGameSettings = null);
 
     /// The launcher's state, apart from its window: the settings file's rows (as the main menu's
     /// Moono Tweaks screen has them, TweakRowState), written to the same file at each change;
     /// the version and the game's build. Plain .NET (the tests drive it).
     internal sealed partial class LauncherModel
     {
-        public readonly LauncherContext C;
+        public LauncherContext C;
         /// The save the game starts into (the Play page's Continue or Load), null for the menu.
         public string? SaveToLoad;
         public PlayerSettings Settings;

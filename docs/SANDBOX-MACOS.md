@@ -66,8 +66,11 @@ sandbox, as on Windows. It decides the level, then:
    player, the game, the game's folder (`~/Library/Application Support/unity.Klei.Oxygen Not
    Included`, or `Klei/Oxygen Not Included` when that exists), its log folder
    (`~/Library/Logs/Klei/Oxygen Not Included`), a temporary folder of the game's own
-   (`$TMPDIR/oni-moono-sandbox`) and the Workshop's downloads. The game's folder and its log
-   folder are refused when they are a link (a mod in an earlier start could have made one, and
+   (`$TMPDIR/oni-moono-sandbox`), the Workshop's downloads, and the launcher's
+   [Game data folder](LAUNCHER.md#the-game-data-folder) when another than the default is chosen
+   (read from `~/Library/Application Support/oni-moono/data-folder.json`, which the game can't
+   write; shared read and write as the game's folder is). The game's folder, its log folder and
+   that data folder are refused when they are a link (a mod in an earlier start could have made one, and
    the profile would follow it). A link inside the game's folder that points out of it (a
    colony's `auto_save` moved to another drive) is followed: its final target is shared read and
    write, as a policy folder ([SANDBOX.md](SANDBOX.md), "Links in the game's

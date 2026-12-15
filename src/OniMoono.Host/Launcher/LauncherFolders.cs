@@ -11,6 +11,7 @@ namespace OniMoono.Host.Launcher
     internal sealed partial class LauncherModel
     {
         IReadOnlyList<LauncherFolder>? folders;
+        /// (Read again after the data folder moved: Retarget.)
 
         /// The System page's folders that exist, found once: the saves, the mods, the logs and
         /// crash reports, Moono's settings, the game's files, Moono's installed versions.

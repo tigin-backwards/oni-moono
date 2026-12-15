@@ -228,7 +228,9 @@ namespace OniMoono.Host.Launcher
                 frameStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (releaseNext != null) { ui.Released = true; ui.Down = false; releaseNext = null; }
                 else if (scriptWait > 0) scriptWait--;
-                else if (frames > 3 && script.Count > 0 && !Mods.Loading) RunStep(script.Dequeue(), ref releaseNext);
+                // (Held while a game data folder move runs, but for a capture of its progress.)
+                else if (frames > 3 && script.Count > 0 && (!DataBusy || script.Peek().StartsWith("capture:", StringComparison.Ordinal)) && (DataBusy || !Mods.Loading))
+                    RunStep(script.Dequeue(), ref releaseNext);
                 Frame();
                 if (script.Count > 0 || releaseNext != null) ui.Animating = true;
                 frames++;
@@ -236,7 +238,8 @@ namespace OniMoono.Host.Launcher
                 if (frames == 2 && Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
                 // Steam's callbacks, onimaxxing's catalog and the updates, whichever page shows
                 // (the script waits for the catalog before its steps).
-                if (frames > 2) Mods.Tick();
+                // (Not while the game's data folder moves: the mods' model is held still.)
+                if (frames > 2 && !DataBusy) Mods.Tick();
                 if (autoplay && frames == 3) PressPlay();
             }
             // A version download still running ends here (Versions).
@@ -284,6 +287,8 @@ namespace OniMoono.Host.Launcher
             {
                 case "page": page = arg; break;
                 case "wait": scriptWait = int.TryParse(arg, out var n) ? n : 60; break;
+                // The game data folder's picker, as if it gave this folder (LauncherDataFolder).
+                case "pick": DataPickForTest(arg); break;
                 case "click" or "dblclick" or "tripleclick" or "shiftclick" or "press":
                     if (ui.Boxes.TryGetValue(arg, out var b))
                     {
@@ -568,7 +573,7 @@ namespace OniMoono.Host.Launcher
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            bool dialog = whatsNew || versionsOpen || lowerTo != null || loadPicker || rollBack != null || leaveManual != null;
+            bool dialog = whatsNew || versionsOpen || lowerTo != null || loadPicker || rollBack != null || leaveManual != null || dataStep != null;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
@@ -598,6 +603,7 @@ namespace OniMoono.Host.Launcher
                 else if (whatsNew) WhatsNewDialog();
                 else if (rollBack != null) RollBackDialog();
                 else if (leaveManual != null) LeaveManualDialog();
+                else if (dataStep != null) DataDialog();
                 else LowerDialog();
                 ui.EndGroup();
             }
@@ -849,7 +855,7 @@ namespace OniMoono.Host.Launcher
             var folders = group == GameTweakNames.OptionsSystem ? m.Folders : [];
             // System ends with the launcher's own Download through (GitHub mods' mirror), then Folders.
             bool mirror = group == GameTweakNames.OptionsSystem;
-            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + (mirror ? mirrorHeight : 0) + FoldersHeight(folders) + 24;
+            float content = rows.Sum(r => RowHeight(r, TextWidth(r, w))) + (mirror ? mirrorHeight + dataHeight : 0) + FoldersHeight(folders) + 24;
             float scroll = ui.Scroll("page", view, content);
             g.PushClip(view);
             float ry = y - scroll;
@@ -860,6 +866,8 @@ namespace OniMoono.Host.Launcher
                 ry += h;
             }
             if (mirror) { mirrorHeight = MirrorRow(x, ry, w); ry += mirrorHeight; }
+            // The game data folder (LauncherDataFolder), at the top of the folders.
+            if (mirror) { dataHeight = DataFolderBlock(x, ry, w); ry += dataHeight; }
             if (folders.Count > 0) Folders(x, ry, w, folders);
             g.PopClip();
         }

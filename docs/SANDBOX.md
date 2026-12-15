@@ -34,7 +34,8 @@ of reach (see [What still gets through](#what-still-gets-through)).
 
 The game can:
 
-- read and write its own folders: `Documents\Klei\OxygenNotIncluded` (saves, mods, settings) and
+- read and write its own folders: `Documents\Klei\OxygenNotIncluded` (saves, mods, settings; the
+  launcher's [Game data folder](LAUNCHER.md#the-game-data-folder) when another is chosen) and
   `AppData\LocalLow\Klei\Oxygen Not Included` (Player.log, Moono's settings);
 - read and write its PlayerPrefs (`HKEY_CURRENT_USER\Software\Klei\Oxygen Not Included`);
 - read Moono's player, the game's files and the Workshop's downloads;
@@ -310,7 +311,7 @@ says plainly that they will run without the sandbox (see
 window closed, so the question is a dialog of its own.
 
 **Drives without permissions.** A folder the sandbox needs (Moono's, the game's, the Workshop's,
-`Documents\Klei\OxygenNotIncluded`, LocalLow's, the policy's) on a drive whose file system keeps
+`Documents\Klei\OxygenNotIncluded` or the launcher's Game data folder, LocalLow's, the policy's) on a drive whose file system keeps
 no Windows permissions (exFAT, FAT32: the volume's flags lack `FILE_PERSISTENT_ACLS`) is such a
 failure, found before anything is granted. There is no access list to grant on there, and none to
 keep the game from the rest of that drive. The question gives the reason in the player's
@@ -408,7 +409,18 @@ save was whole, nothing landed in `cloud_save_files`, and no file was refused.
 to OneDrive or another drive is the one granted, and the game is handed that same path. The
 `local-drive` case runs with the run home's Documents on another drive and passes.
 `Documents\Klei\OxygenNotIncluded` itself can't be a junction or link (a setup failure, see
-[The launcher](#the-launcher)): move or redirect Documents, not the game's folder.
+[The launcher](#the-launcher)): move or redirect Documents, not the game's folder, or choose
+another folder in the launcher's Game data folder.
+
+**The launcher's Game data folder.** When the player moves the game's data out of Documents
+([LAUNCHER.md](LAUNCHER.md#the-game-data-folder)), the grant follows it: the chosen folder gets
+the read and write grant in `Documents\Klei\OxygenNotIncluded`'s place, with the same checks (no
+junction or link, a drive with Windows permissions; the move itself refuses such a target while
+the sandbox is on), and its mods folder is the one the sandbox watches. The choice is read from
+`oni-moono\data-folder.json` in `%LOCALAPPDATA%`, which the sandboxed game can't write, never from
+`settings.json`, which it can: a mod can't point the next start's grant at another folder. The
+folder is always a `Klei\OxygenNotIncluded` folder, so it is never a whole drive or the user's
+folder.
 
 **Links in the game's folders.** A junction or link inside the game's folders that points out of
 them (a colony's `auto_save` moved to another drive) is followed on every system: at each start
@@ -892,7 +904,7 @@ rest are made at each start and taken back when the game ends.
 | Moono's player folder | read and run, inherited | the executable, runtime and Moono's assemblies |
 | the game's folder | read and run, inherited | the game's files (none when every LPAC process reads it: Program Files) |
 | the Workshop's downloads (`steamapps\workshop\content\457140`) | read and run, inherited | subscribed mods (none when every LPAC process reads it and each item's folder: an item's folder can lack the entry for them) |
-| `Documents\Klei\OxygenNotIncluded` | modify, inherited | saves, mods, `kplayerprefs.yaml` |
+| `Documents\Klei\OxygenNotIncluded` (or the launcher's Game data folder) | modify, inherited | saves, mods, `kplayerprefs.yaml` |
 | `AppData\LocalLow\Klei\Oxygen Not Included` | modify, inherited | Player.log, Moono's settings |
 | the policy's folders | read and run, or modify | the player's choice |
 | `HKEY_CURRENT_USER` itself | read its permissions | opening any key under it opens it first |

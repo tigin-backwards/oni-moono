@@ -27,7 +27,7 @@ namespace OniMoono.Host.Launch
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
             GameFileDamaged = "GAME_FILE_DAMAGED", GameFileInUse = "GAME_FILE_IN_USE",
-            EpicRestart = "EPIC_RESTART";
+            EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -125,6 +125,9 @@ namespace OniMoono.Host.Launch
             (EpicRestart,
                 "Please restart the game.",
                 "Message box when the game closes for a restart (a mod change, a Moono update) and was started by Epic's tools, so Moono can't start it again itself: the player starts it again"),
+            (DataFolderMissing,
+                "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page.",
+                "Message box when the game data folder chosen in the launcher is missing (its drive unplugged), so the game doesn't start with an empty one; {0}: the folder"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

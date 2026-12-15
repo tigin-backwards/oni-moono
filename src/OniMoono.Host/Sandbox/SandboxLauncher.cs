@@ -20,7 +20,7 @@ namespace OniMoono.Host.Sandbox
     /// What the launcher reads from Program.Main: the folders it resolved and the settings.
     internal sealed record LaunchContext(string[] Args, Options Options, string GameDir, string DataDir, string PersistentDataPath,
         string PrefsKey, string LogPath, PlayerSettings Settings, string SettingsPath, Func<string, string?> AutoHdrFor, Func<string, string> Scrub,
-        bool HideLogPaths);
+        bool HideLogPaths, string? GameData = null);
 
     /// The launcher (docs/SANDBOX.md, "How it's built"): this process, outside the sandbox, sets
     /// it up, starts the game in it, serves its pipe (BrokerService, Steam's handles, restarts,
@@ -101,7 +101,7 @@ namespace OniMoono.Host.Sandbox
                     Console.Error.WriteLine(lines[^1]);
                 }
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
-                bool off = !quiet && MessageBoxW(IntPtr.Zero, question + ModsChanged(o, localAppData, c.GameDir),
+                bool off = !quiet && MessageBoxW(IntPtr.Zero, question + ModsChanged(c, localAppData, c.GameDir),
                     "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
                 if (!off) return 2;
                 ChangesSeen(localAppData);
@@ -124,10 +124,11 @@ namespace OniMoono.Host.Sandbox
             public string ShownEnglish => text is { } t ? StartText.Text(null, t.Name, t.Args) : Message;
         }
 
-        /// The game's mods folder (its Documents folder's, or a test run's).
-        static string ModsFolder(Options o) =>
-            Path.Combine(o.RunHome != null ? Path.Combine(Path.GetFullPath(o.RunHome), "Documents") : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-                "Klei", "OxygenNotIncluded", "mods");
+        /// The game's mods folder (its Documents folder's, or a test run's; the launcher's Game data
+        /// folder's when one is chosen).
+        static string ModsFolder(LaunchContext c) =>
+            Path.Combine(c.GameData ?? Path.Combine(c.Options.RunHome != null ? Path.Combine(Path.GetFullPath(c.Options.RunHome), "Documents") : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                "Klei", "OxygenNotIncluded"), "mods");
 
         /// Steam's downloads of the game's Workshop items (steamapps\workshop\content\457140 in
         /// the game's library), or null.
@@ -140,10 +141,10 @@ namespace OniMoono.Host.Sandbox
         /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
         /// question that lowers the level (ModsManifest.Question), each logged to `log` (the
         /// start's log by default).
-        static string ModsChanged(Options o, string localAppData, string gameDir, List<string>? log = null)
+        static string ModsChanged(LaunchContext c, string localAppData, string gameDir, List<string>? log = null)
         {
             var workshop = WorkshopContent(gameDir);
-            return ModsManifest.Question(localAppData, ModsFolder(o), rel => workshop != null ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
+            return ModsManifest.Question(localAppData, ModsFolder(c), rel => workshop != null ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
         }
 
         /// The player said yes to lowering the level after the question listed what sandboxed runs
@@ -277,7 +278,9 @@ namespace OniMoono.Host.Sandbox
             if (!File.Exists(exe)) throw new SetupFailed($"{exe} is missing");
             string documents = o.RunHome != null ? Path.Combine(Path.GetFullPath(o.RunHome), "Documents") : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             string localLow = o.RunHome != null ? Path.Combine(Path.GetFullPath(o.RunHome), "AppData", "LocalLow") : WindowsFolders.LocalAppDataLow();
-            string gameDocuments = Path.Combine(documents, "Klei", "OxygenNotIncluded");
+            // The game's data folder: the launcher's Game data folder when one is chosen (it exists:
+            // Program.Main checked), else Documents'.
+            string gameDocuments = c.GameData ?? Path.Combine(documents, "Klei", "OxygenNotIncluded");
             string gameLocalLow = Path.GetFullPath(c.PersistentDataPath);
             Directory.CreateDirectory(gameDocuments);
             Directory.CreateDirectory(gameLocalLow);
@@ -436,7 +439,7 @@ namespace OniMoono.Host.Sandbox
 
                 var handover = new SandboxChild.Handover(server.Name, gameDir, documents, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), localLow, c.PrefsKey,
                     BlockLog.PathIn(localAppData), playerDir, OniMoono.Host.Install.VersionedStart.UpdatesFrom, SandboxLevels.Name(level),
-                    UserFonts: preferences.Any(g => g.Target == userFonts) ? userFonts : null, GitHubVersion: OniMoono.Host.Install.VersionedStart.GitHubVersion);
+                    UserFonts: preferences.Any(g => g.Target == userFonts) ? userFonts : null, GitHubVersion: OniMoono.Host.Install.VersionedStart.GitHubVersion, GameData: c.GameData);
                 var commandLine = SandboxWindows.Quote(exe) + string.Concat(c.Args.Select(a => " " + SandboxWindows.Quote(a)));
                 // What lpacAppExperience lets the game write in the State Repository (app execution
                 // aliases, secondary tiles): recorded now, checked once the game ended.

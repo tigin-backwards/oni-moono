@@ -24,10 +24,11 @@ namespace OniMoono.Host.Sandbox
         /// What the launcher hands over: the pipe, the game's folder, the user's folders the game
         /// reads (the run home's in a test run), the PlayerPrefs key, its block log, Moono's player
         /// folder, the sandbox's level (SandboxLevels: relaxed, standard or strict), and the user's
-        /// fonts folder when it is shared (the container's LOCALAPPDATA is its own). Steam's state
+        /// fonts folder when it is shared (the container's LOCALAPPDATA is its own), and the game's
+        /// data folder when the launcher's Game data folder isn't the default. Steam's state
         /// comes from the broker (SteamStandIn) on every system.
         public sealed record Handover(string Pipe, string GameDir, string Documents, string Profile, string LocalLow, string PrefsKey,
-            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string? UserFonts = null, string? GitHubVersion = null)
+            string BlockLog, string PlayerDir, string? UpdatesFrom, string Level, string? UserFonts = null, string? GitHubVersion = null, string? GameData = null)
         {
             public string ToJson() => JsonSerializer.Serialize(this);
             public static Handover? Parse(string? json)
@@ -173,8 +174,10 @@ namespace OniMoono.Host.Sandbox
             SandboxBlocks.Log = log;
             SandboxBlocks.BlockLogPath = Given.BlockLog;
             SandboxBlocks.Send = record => BrokerClient.Post(new JsonObject { ["op"] = "block", ["record"] = record });
-            // The mods folder: the game's own folder's on Linux, else Documents'.
-            SandboxBlocks.ModsFolder = OperatingSystem.IsLinux() ? Path.Combine(Given.LocalLow, "mods") : Path.Combine(Given.Documents, "Klei", "OxygenNotIncluded", "mods");
+            // The mods folder: the launcher's Game data folder's, else the game's folder's on
+            // Linux and macOS, else Documents'.
+            SandboxBlocks.ModsFolder = Given.GameData is { Length: > 0 } data ? Path.Combine(data, "mods")
+                : !OperatingSystem.IsWindows() ? Path.Combine(Given.LocalLow, "mods") : Path.Combine(Given.Documents, "Klei", "OxygenNotIncluded", "mods");
             SandboxBlocks.OwnFolders = [Path.GetFullPath(dataDir), AppContext.BaseDirectory, Path.GetDirectoryName(typeof(object).Assembly.Location)!];
             SandboxBlocks.WatchExceptions();
             // A mod's own calls of Windows (its P/Invokes, its DLLs), refused without an exception.

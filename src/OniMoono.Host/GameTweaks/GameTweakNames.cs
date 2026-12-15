@@ -290,7 +290,10 @@ namespace OniMoono.Host.GameTweaks
         public const string VerifiedModUpdates = "verified-mod-updates";
         /// load-save-at-start (OniMoono.GameTweaks.LoadSaveAtStart): with `--load-save PATH`.
         public const string LoadSaveAtStart = "load-save-at-start";
-        public static readonly string[] Gated = [VerifiedModUpdates, LoadSaveAtStart];
+        /// game-data-folder (OniMoono.GameTweaks.GameDataFolder): while the launcher's Game data
+        /// folder isn't the game's default (Launch.DataFolder).
+        public const string GameDataFolder = "game-data-folder";
+        public static readonly string[] Gated = [VerifiedModUpdates, LoadSaveAtStart, GameDataFolder];
 
         /// verified-mod-updates' gate: the launcher on (it checks and updates the Workshop mods
         /// before each start) and its Updates set to Before Play (ModHolds).

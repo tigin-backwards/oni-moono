@@ -14,7 +14,7 @@ namespace OniMoono.Host
     {
         /// The launcher, when this start shows it: null to go on (Play with the sandbox on, or no
         /// launcher), else the exit code to end with (its window closed, or the game it started).
-        static int? RunLauncher(ref string[] args, Options options, string dataDir, string settingsPath, string gameSettings, ref PlayerSettings settings, ref string? settingsProblem)
+        static int? RunLauncher(ref string[] args, Options options, string dataDir, string settingsPath, string gameSettings, string defaultGameSettings, ref PlayerSettings settings, ref string? settingsProblem)
         {
             var folder = Launcher.LauncherStart.SandboxFolder(options.RunHome);
             var policyPath = Sandbox.SandboxPolicy.PathIn(folder);
@@ -49,7 +49,8 @@ namespace OniMoono.Host
             try
             {
                 var model = new Launcher.LauncherModel(new Launcher.LauncherContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath, settingsPath, folder, gameSettings,
-                    (options.LogPath ?? EngineConfig.ConsoleLogPath) is { Length: > 0 } playerLog ? Path.GetDirectoryName(Path.GetFullPath(playerLog)) ?? EngineConfig.PersistentDataPath : EngineConfig.PersistentDataPath, Log));
+                    (options.LogPath ?? EngineConfig.ConsoleLogPath) is { Length: > 0 } playerLog ? Path.GetDirectoryName(Path.GetFullPath(playerLog)) ?? EngineConfig.PersistentDataPath : EngineConfig.PersistentDataPath, Log,
+                    defaultGameSettings));
                 var outcome = Launcher.LauncherWindow.Run(model);
                 Log($"launcher: {outcome}");
                 if (outcome == Launcher.LauncherWindow.Outcome.Quit) return 0;
@@ -128,9 +129,14 @@ namespace OniMoono.Host
             foreach (var (name, path) in options.NativeOverrides) AssemblyPolicy.NativeOverrides[name] = path;
             // The language of the messages before the game loads (StartText): the game's own
             // choice in its settings, else the system's.
-            var gameSettings = Launch.PlayerLanguage.SettingsFolder(options.RunHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
+            var defaultGameSettings = Launch.PlayerLanguage.SettingsFolder(options.RunHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
                 sandboxChild?.Given.Profile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 sandboxChild?.Given.Documents ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS());
+            // The game's data folder (Launch.DataFolder, #210): the launcher's choice, else the
+            // default; in the sandbox, the one its launcher shares.
+            var gameSettings = sandboxChild?.Given.GameData is { Length: > 0 } givenData ? givenData
+                : sandboxChild == null ? Launch.DataFolder.Resolve(defaultGameSettings, Launch.DataFolder.MoonoFolder(Launcher.LauncherStart.SandboxFolder(options.RunHome))).Folder
+                : defaultGameSettings;
             var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.CurrentUICulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launch.StartText.Use(language.Strings);
             Launch.LaunchStep.Log.Add($"start messages: {(language.Code.Length > 0 ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
@@ -153,6 +159,15 @@ namespace OniMoono.Host
             // One Moono game at a time, as the original's player (SingleInstance): a second start
             // ends here, before its log opens. The sandbox's launcher holds it for its game.
             if (SingleInstance.Take(options, sandboxChild != null, Launch.LaunchStep.Log) is int runningExit) return runningExit;
+            // A move of the game's data folder cut short (a crash, a power loss): finished or
+            // undone before anything reads the folder (DataFolderMove.Recover). After the
+            // single-instance check, so never under a launcher that is moving it.
+            var dataMoonoFolder = Launch.DataFolder.MoonoFolder(Launcher.LauncherStart.SandboxFolder(options.RunHome));
+            if (sandboxChild == null)
+            {
+                if (new Launch.DataFolderMove(new Launch.MoveFs(), dataMoonoFolder, Launch.LaunchStep.Log.Add).Recover() is { } recovered) Launch.LaunchStep.Log.Add(recovered);
+                gameSettings = Launch.DataFolder.Resolve(defaultGameSettings, dataMoonoFolder).Folder;
+            }
 
             // The install's layout: OxygenNotIncluded_Data beside the game (Linux, Windows) or the
             // macOS bundle OxygenNotIncluded.app, told from the files (GameLayout).
@@ -179,8 +194,25 @@ namespace OniMoono.Host
             // The Moono launcher (Launcher/LauncherStart, docs/LAUNCHER.md): its window before the
             // game when the player chose it or the sandbox needs it. Play starts the game: in the
             // sandbox (below), else in a process of its own that this one waits for.
-            if (sandboxChild == null && RunLauncher(ref args, options, dataDir, settingsPath, gameSettings, ref settings, ref settingsProblem) is int launcherExit)
+            if (sandboxChild == null && RunLauncher(ref args, options, dataDir, settingsPath, gameSettings, defaultGameSettings, ref settings, ref settingsProblem) is int launcherExit)
                 return Install.PlainPlayer.AfterLauncher(launcherExit, args);
+            // The data folder again (the launcher may have moved it). One that isn't there (its
+            // drive unplugged) stops the start: the game would make a new, empty one.
+            bool dataFolderDefault = true;
+            if (sandboxChild == null)
+            {
+                var data = Launch.DataFolder.Resolve(defaultGameSettings, dataMoonoFolder);
+                (gameSettings, dataFolderDefault) = (data.Folder, data.IsDefault);
+                if (data.Problem != null) Launch.LaunchStep.Log.Add($"data folder: {Launch.DataFolder.StatePath(dataMoonoFolder)} could not be read ({data.Problem}); the default applies");
+                if (!data.IsDefault) Launch.LaunchStep.Log.Add($"data folder: {data.Folder} (the launcher's choice; Steam Cloud saves off)");
+                if (data.Missing)
+                {
+                    Launch.LaunchStep.Log.Add($"data folder: {data.Folder} isn't there; the game doesn't start");
+                    Launch.StandaloneLaunch.Tell(Launch.StartText.Text(Launch.StartText.DataFolderMissing, data.Folder), error: true, test: options.RunHome != null);
+                    return 2;
+                }
+            }
+            else if (sandboxChild.Given.GameData is { Length: > 0 }) dataFolderDefault = false;
             // Moono's sandbox (Windows, docs/SANDBOX.md): this process becomes its launcher and
             // runs the game in it, or goes on as the game.
             if (OperatingSystem.IsWindows() && sandboxChild == null
@@ -188,7 +220,7 @@ namespace OniMoono.Host
                     EngineConfig.PlayerPrefsRegistryKey!, options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
                     exe => AutoHdr.ApplyFor(options.AutoHdr ?? settings.AutoHdr ?? EffectiveOptions.DefaultAutoHdr, options.AutoHdr != null, exe),
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
-                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int sandboxExit)
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden", GameData: dataFolderDefault ? null : gameSettings)) is int sandboxExit)
                 return Install.PlainPlayer.AfterLauncher(sandboxExit, args);
             // macOS: the same, with a Seatbelt profile (Sandbox/SandboxLauncherMac).
             // PROTOTYPE (Sandbox/SandboxPresent): the launcher's window needs the main thread
@@ -199,14 +231,14 @@ namespace OniMoono.Host
                     EngineConfig.PlayerPrefsDomain ?? $"unity.{EngineConfig.CompanyName}.{EngineConfig.ProductName}", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath,
                     _ => null,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
-                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden"))) is int macSandboxExit)
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden", GameData: dataFolderDefault ? null : gameSettings))) is int macSandboxExit)
                 return Install.PlainPlayer.AfterLauncher(macSandboxExit, args);
             // Linux (docs/SANDBOX.md, "Linux"): the same, with Landlock and seccomp.
             if (OperatingSystem.IsLinux() && sandboxChild == null
                 && Sandbox.SandboxLinux.Run(new Sandbox.LaunchContext(args, options, options.GameDir, dataDir, EngineConfig.PersistentDataPath,
                     "", options.LogPath ?? EngineConfig.ConsoleLogPath, settings, settingsPath, _ => null,
                     (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden" ? LogScrubber.ForThisMachine().Scrub : text => text,
-                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden")) is int linuxSandboxExit)
+                    (options.LogPaths ?? settings.LogPaths ?? EffectiveOptions.DefaultLogPaths) == "hidden", GameData: dataFolderDefault ? null : gameSettings)) is int linuxSandboxExit)
                 return Install.PlainPlayer.AfterLauncher(linuxSandboxExit, args);
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
@@ -508,6 +540,12 @@ namespace OniMoono.Host
                 {
                     GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.LoadSaveAtStart")!.GetField("Path")!.SetValue(null, options.LoadSave);
                     tweaksOn.Add(GameTweaks.GameTweakNames.LoadSaveAtStart);
+                }
+                // The launcher's Game data folder: Util.RootFolder answers it (GameDataFolder).
+                if (!dataFolderDefault)
+                {
+                    GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.GameDataFolder")!.GetField("Path")!.SetValue(null, gameSettings);
+                    tweaksOn.Add(GameTweaks.GameTweakNames.GameDataFolder);
                 }
                 GameTweaks.GameTweaks.Install(tweaksOn);
                 AsyncCameraSetup.Install();

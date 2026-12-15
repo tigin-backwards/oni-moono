@@ -51,8 +51,8 @@ namespace OniMoono.Host.Install
                 () => SteamItem.Find(new Launch.SteamLibrary(), gameDir), GameWrites(runHome));
 
         /// The folders the game writes, and Moono's sandbox shares for writing: the game's settings
-        /// folder (its mods folder, where the original game keeps its copy of the Workshop item, is
-        /// in it); on Windows also LocalLow's folder and the sandbox policy's read-write folders, on
+        /// folder and the launcher's Game data folder (their mods folders, where the original game
+        /// keeps its copy of the Workshop item, are in them); on Windows also LocalLow's folder and the sandbox policy's read-write folders, on
         /// Linux the sandbox's cache and temporary folders and the policy's read-write ones. A
         /// mod could put a Moono there for a later start to install, outside the sandbox.
         static IReadOnlyList<string> GameWrites(string? runHome)
@@ -64,6 +64,9 @@ namespace OniMoono.Host.Install
                 Launch.PlayerLanguage.SettingsFolder(runHome, windows, Environment.GetEnvironmentVariable, home,
                     Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS()),
             };
+            // The launcher's Game data folder, when it isn't the default (Launch.DataFolder).
+            var data = Launch.DataFolder.Resolve(folders[0], Launch.DataFolder.MoonoFolder(Launch.DataFolder.LocalData(runHome)));
+            if (!data.IsDefault) folders.Add(data.Folder);
             if (windows)
             {
                 folders.Add(Path.Combine(runHome != null ? Path.Combine(runHome, "AppData", "LocalLow") : WindowsFolders.LocalAppDataLow(), "Klei", "Oxygen Not Included"));

@@ -904,7 +904,9 @@ namespace OniMoono.Host.Launcher
         public static bool GameRunning()
         {
             // Another Moono game can't run beside the launcher, which holds the single-instance
-            // check (SingleInstance) for the game it starts; the original can.
+            // check (SingleInstance) for the game it starts; the original can. The launcher's
+            // tests (ONI_LAUNCHER_NO_GAME=1) share the machine with other tests' original games.
+            if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_NO_GAME") == "1") return false;
             var found = Process.GetProcessesByName("OxygenNotIncluded");
             foreach (var p in found) p.Dispose();
             return found.Length > 0;

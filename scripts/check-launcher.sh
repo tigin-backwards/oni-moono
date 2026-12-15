@@ -357,6 +357,21 @@ check "a long list leaves Install in sight" grep -q "visible add-install: yes" "
 check "and the details' title" grep -q "visible sel:add-mod:0-title: yes" "$log"
 check "the keyboard reaches Install" grep -q "tabto add-install: reached" "$log"
 check "a rich-text name installs, logged as its visible text" grep -q "launcher: Universal Electrolyzer 1.0.0 installed into" "$log"
+# The Game data folder (docs/LAUNCHER.md, "The game data folder"): a folder from the picker,
+# moved by the keyboard (the saves there, the logs and Moono's settings left), then back to
+# Default.
+: > "$log"
+mkdir -p "$gs/save_files/Base" && printf x > "$gs/save_files/Base/Base.sav"
+mkdir -p "$home/elsewhere"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;pick:$home/elsewhere;wait:3;tabto:data-move;key:enter;wait:10;has:data-yes;tabto:data-yes;key:enter;wait:10;\
+has:data-close;capture:$out/data-moved.png;key:escape;wait:3;quit"
+check "Move files moves the game data" test -f "$home/elsewhere/Klei/OxygenNotIncluded/save_files/Base/Base.sav"
+check "the move is recorded" grep -q "elsewhere/Klei/OxygenNotIncluded" "$home/data/oni-moono/data-folder.json"
+check "Moono's settings stay" test -f "$gs/oni-moono/settings.json"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;tabto:data-choice/0;click:data-choice/0;wait:3;tabto:data-move;key:enter;wait:10;tabto:data-yes;key:enter;wait:10;key:escape;wait:3;quit"
+check "back to Default" test -f "$gs/save_files/Base/Base.sav"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "the default is recorded" bash -c '! grep -q folder "$1"' _ "$home/data/oni-moono/data-folder.json"
 # (A local mod naming its GitHub updates: its row and panel in the languages below.)
 printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as
