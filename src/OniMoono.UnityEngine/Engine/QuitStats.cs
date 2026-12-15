@@ -36,15 +36,20 @@ namespace OniMoono.Engine
         {
             On = true;
             // Before the quit touches every object: a working set far under the private bytes
-            // is a process the system paged out, whose quit waits for the disk.
+            // is a process the system paged out, whose quit waits for the disk. The figures come
+            // from MachineStats.ProcessMemory, one system call each: Process.WorkingSet64
+            // snapshots every process on the machine into a buffer it allocates, which threw
+            // OutOfMemoryException here on a machine out of commit and ended a quit for an error
+            // as a .NET crash (crashes#42). Nothing here ends the quit.
             try
             {
-                using var process = Process.GetCurrentProcess();
+                MachineStats.ProcessMemory(out long privateBytes, out long workingSet, out _, out _, out _);
                 var gc = GC.GetGCMemoryInfo();
-                memory = $"Quit memory: working set {process.WorkingSet64 / 1e6:0} MB, private {process.PrivateMemorySize64 / 1e6:0} MB, managed heap {gc.HeapSizeBytes / 1e6:0} MB; "
+                memory = "Quit memory: " + (workingSet >= 0 ? $"working set {workingSet / 1e6:0} MB, " : "") + (privateBytes >= 0 ? $"private {privateBytes / 1e6:0} MB, " : "")
+                    + $"managed heap {gc.HeapSizeBytes / 1e6:0} MB; "
                     + $"system memory load {gc.MemoryLoadBytes / 1e6:0} of {gc.TotalAvailableMemoryBytes / 1e6:0} MB at the last collection";
             }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
+            catch (Exception)
             {
                 memory = "";
             }
