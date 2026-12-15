@@ -40,16 +40,21 @@ namespace OniMoono.Tests
             Assert.Empty(VkFault.Parse(null));
         }
 
-        /// A driver that answers the GPU list's second call with fewer GPUs leaves null handles
-        /// after those written; they are not used, as the loader aborts on one
-        /// (oni-moono-crashes#8).
+        /// Only the GPU handles the loader wrapped are used: those it reported on a successful
+        /// fill call. A layer's own handles past the count, or any after a failed call, would make
+        /// the loader abort on the first call given one (oni-moono-crashes#8, #31, #43).
         [Fact]
-        public void UnwrittenGpuHandlesAreLeftOut()
+        public void OnlyGpuHandlesTheLoaderWrappedAreUsed()
         {
-            nint[] listed = [0x1000, 0x2000, 0, 0];
-            Assert.Equal([0x1000, 0x2000], VkContext.Written(listed, h => h));
-            Assert.Empty(VkContext.Written(new nint[3], h => h));
-            Assert.Equal([0x1000], VkContext.Written(new nint[] { 0x1000 }, h => h));
+            nint[] listed = [0x1000, 0x2000, 0x3000, 0];
+            Assert.Equal([0x1000, 0x2000, 0x3000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 3, listed));
+            Assert.Equal([0x1000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 1, listed));
+            Assert.Equal([0x1000, 0x2000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Incomplete, 2, listed));
+            Assert.Equal([0x1000, 0x2000, 0x3000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 9, listed));
+            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.ErrorInitializationFailed, 3, listed));
+            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.ErrorDeviceLost, 3, listed));
+            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 0, listed));
+            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 3, new nint[3]));
         }
 
         /// heap-limit:MB caps the device-local heaps alone, as a small iGPU's would be (#114).

@@ -353,14 +353,16 @@ namespace OniMoono.Desktop.Vulkan
                                  : "vulkan: Khronos validation layer on, with synchronization validation");
             }
 
-            // The binding lists the GPUs with two calls (the count, then the handles) and keeps
-            // the first call's count. The loader asks every driver again on the second call, so a
-            // driver or layer that answers with fewer GPUs then leaves null handles at the end,
-            // and the loader ends the process (abort) on the first call given one
-            // (oni-moono-crashes#8). Only the handles written are used.
-            var physical = Written(Instance.PhysicalDevices, pd => pd.VkHandle);
-            if (physical.Length < Instance.PhysicalDevices.Length)
-                EngineLog.Engine($"vulkan: the loader counted {Instance.PhysicalDevices.Length} GPU(s) and then listed {physical.Length}; a driver or layer changed its answer, and the GPUs listed are used");
+            // The GPUs as the loader wraps them. BRUTAL's Instance lists them with a count call
+            // and a fill call and keeps neither the fill call's result nor its count. The loader
+            // wraps only the handles its chain of layers and drivers reports, and only when that
+            // answer is a success: an implicit layer that writes more GPUs than it reports, or
+            // reports an error after writing them, leaves a handle of its own in the list, and the
+            // loader ends the process (abort) on the first call given one: 0xC0000409 in
+            // vulkan-1.dll on hybrid laptops with AMD's and NVIDIA's layers installed
+            // (oni-moono-crashes#8, #31, #43). The list is read again here, and only the handles
+            // the loader wrapped are used.
+            var physical = LoaderPhysicalDevices();
             var candidates = new List<VkCandidate>();
             foreach (var pd in physical)
             {
@@ -673,10 +675,38 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
-        /// The entries of a list enumerated with a count call and then a fill call whose handle
-        /// the fill call wrote: those left null (a shorter second answer) are dropped.
-        internal static T[] Written<T>(IReadOnlyList<T> listed, Func<T, nint> handle)
-            => listed.Where(e => handle(e) != 0).ToArray();
+        /// The GPUs from a count call and a fill call of vkEnumeratePhysicalDevices, the
+        /// loader's wrapped handles only; BRUTAL's own PhysicalDevice objects where it has the same
+        /// handle (its Instance.PhysicalDevices).
+        PhysicalDevice[] LoaderPhysicalDevices()
+        {
+            var enumerate = Instance.PInvoke.vkEnumeratePhysicalDevices;
+            int count = 0;
+            var result = enumerate.Invoke(Instance.Handle, &count, null);
+            int written = 0;
+            var handles = new nint[result == VkResult.Success ? Math.Max(count, 0) : 0];
+            if (handles.Length > 0)
+            {
+                written = handles.Length;
+                fixed (nint* p = handles) result = enumerate.Invoke(Instance.Handle, &written, (VkPhysicalDevice*)p);
+            }
+            var wrapped = LoaderWrapped(result, written, handles);
+            if (wrapped.Length != count || result is not (VkResult.Success or VkResult.Incomplete))
+                EngineLog.Engine($"vulkan: the loader counted {count} GPU(s) and then wrapped {wrapped.Length} (the second answer: {written}, {result}); a driver or layer changed its answer, and the GPUs wrapped are used");
+            var listed = Instance.PhysicalDevices;
+            return wrapped.Select(h => listed.FirstOrDefault(pd => pd.VkHandle == h) ?? NewPhysicalDevice(Instance, new VkPhysicalDevice(h))).ToArray();
+        }
+
+        [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]
+        static extern PhysicalDevice NewPhysicalDevice(Instance instance, VkPhysicalDevice handle);
+
+        /// The handles of a vkEnumeratePhysicalDevices fill call that the loader wrapped: none
+        /// unless it succeeded (VK_SUCCESS or VK_INCOMPLETE), and then the first `written`, the
+        /// count it reported; never a null one.
+        internal static nint[] LoaderWrapped(VkResult result, int written, IReadOnlyList<nint> handles)
+            => result is VkResult.Success or VkResult.Incomplete
+                ? handles.Take(Math.Clamp(written, 0, handles.Count)).Where(h => h != 0).ToArray()
+                : [];
 
         [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
         static Brutal.Bool32 OnValidationMessage(VkDebugUtilsMessageSeverityFlagsEXT severity, VkDebugUtilsMessageTypeFlagsEXT type, VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
