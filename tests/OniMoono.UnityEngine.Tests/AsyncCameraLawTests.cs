@@ -185,6 +185,52 @@ namespace OniMoono.Tests
             Assert.InRange(motion.Path.FrameTime, .15f, .3f);
         }
 
+        /// Frames a pan button holds still, and the first after its up, keep the step of the frame
+        /// before (the launcher steers the button's up on the frame it has, the game on its
+        /// newest), also over a stall's frame; a change of the frame rate by half or more that all three times see takes the
+        /// frame's own.
+        [Fact]
+        public void AGrippedFrameKeepsTheStepItWasGrippedOn()
+        {
+            var game = new Game { Position = new(60, 80, 0), Size = 10, TargetSize = 10, Right = true, SmoothDt = 1f / 15 };
+            var motion = new AsyncCameraMotion();
+            AsyncCamera.SteeredByLauncher = true;
+            try
+            {
+                double time = 50;
+                motion.Sample(1, 0, game.Scene(time, 1f / 15), time);
+                var held = motion.Path;
+                Assert.Equal(1f / 15, held.FrameTime, 4);
+                // The drag: a stall's frame, then one nearer the usual time, the target moving.
+                (float Dt, float X)[] frames = [(.22f, 61), (.08f, 62)];
+                int k = 1;
+                foreach (var (dt, x) in frames)
+                {
+                    game.SmoothDt = game.SmoothDt * 2f / 3f + dt / 3f;
+                    time += dt;
+                    (game.Position, game.TargetPos, game.KeyPanDelta) = (new(x, 80, 0), new(x, 80, 0), Vector3.zero);
+                    motion.Sample(1, k++, game.Scene(time, dt) with { Panning = true }, time + .01);
+                    Assert.Equal(held.FrameTime, motion.Path.FrameTime);
+                    Assert.Equal(0, motion.Path.Duration);
+                }
+                // The button's up, the key still held: the first frame after it, another stall's.
+                game.SmoothDt = game.SmoothDt * 2f / 3f + .17f / 3f;
+                time += .17;
+                motion.Sample(1, k++, game.Scene(time, .17f), time + .01);
+                Assert.Equal(held.FrameTime, motion.Path.FrameTime);
+                Assert.True(motion.Path.HeldDrive);
+                // The game slows to 3 fps for good: once all three times see it, the frame's own.
+                for (int n = 0; n < 6; n++)
+                {
+                    game.SmoothDt = game.SmoothDt * 2f / 3f + .33f / 3f;
+                    time += .33;
+                    motion.Sample(1, k++, game.Scene(time, .33f) with { Panning = true }, time + .01);
+                }
+                Assert.InRange(motion.Path.FrameTime, .15f, .34f);
+            }
+            finally { AsyncCamera.SteeredByLauncher = false; }
+        }
+
         /// A frame at rest where a pan key's release comes to rest keeps the release's path while
         /// it moves, then its step: the launcher can still have the release's frame when the next
         /// key goes down. Also after a long frame (ONI drains its pan in one), at any frame rate;

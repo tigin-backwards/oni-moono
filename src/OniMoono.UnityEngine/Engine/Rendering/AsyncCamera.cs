@@ -1222,6 +1222,9 @@ namespace OniMoono.Engine.Rendering
             };
         }
 
+        /// ONI's smoothDt as the trajectory has it at `time`, between two steps as At shows it.
+        internal float SmoothAt(double time) => FrameTime > 0 ? Rebased(time).SmoothDt : SmoothDt;
+
         /// Pan keys held for good (WithKeys).
         internal bool HeldDrive => FrameTime > 0 && float.IsPositiveInfinity(DriveFrames) && (DriveX != 0 || DriveY != 0);
 
@@ -1450,6 +1453,8 @@ namespace OniMoono.Engine.Rendering
                     }
                     else
                     {
+                        if (!newWorld && steered && (scene.Panning || last.Panning) && Gripping(previousPath, frameTime, usual, law.y))
+                            Path = Path with { FrameTime = previousPath.FrameTime, SmoothDt = previousPath.SmoothAt(stamp) };
                         Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
                         if (!newWorld && (Resting(previousPath, Path, frameTime, usual, law.y) || ComesToRest(previousPath, Path, stamp, scene.PixelHeight)))
                         {
@@ -1491,6 +1496,19 @@ namespace OniMoono.Engine.Rendering
             previous.FrameTime > 0 && previous.Duration == 0 && next.Duration == 0 &&
             (Near(previous.FrameTime, frameTime) || Near(previous.FrameTime, usual) || Near(previous.FrameTime, smoothDt)) &&
             previous.DriveX == next.DriveX && previous.DriveY == next.DriveY && Alike(previous, next);
+
+        // A frame that a pan button holds still (in the sandbox, the launcher steers the button),
+        // and the first after its up, keep the time step of the frame before, and ONI's smoothDt
+        // as that frame's path has it then: the launcher steers the button's up on the frame it
+        // has, often an older one, and the game on its newest, and the pan keys held through the
+        // drag go on from the up by that step. With each frame's own step (a stall's 0.16 to
+        // 0.22 s against 0.05 to 0.09 s under load) the two pans went apart from the up on, and
+        // the frame after glided 10 to 33 px. The frame's pose often still settles a zoom by a
+        // fraction of a pixel, and the drag moves its target, so Resting misses these. Not over
+        // a change of the frame rate by half or more that all three times see, as Resting.
+        static bool Gripping(CameraTrajectory previous, float frameTime, float usual, float smoothDt) =>
+            previous.FrameTime > 0 &&
+            (Near(previous.FrameTime, frameTime) || Near(previous.FrameTime, usual) || Near(previous.FrameTime, smoothDt));
 
         static bool Near(float step, float rate) => step < 2 * rate && 2 * step > rate;
 

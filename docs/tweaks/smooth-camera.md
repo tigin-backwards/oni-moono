@@ -268,6 +268,12 @@ the launcher shows the view, in the sandbox:
   holds the button, for after the up. The frame after a landed one counts the keys' held time
   from the landed frame's time: from the frame before it, a key held through a right click
   panned on twice over, and at 1 to 2 fps the game went 25 to 35 world units past the view.
+- Frames a pan button holds still, and the first frame after its up, keep the time step of the
+  frame before, and ONI's smoothed one as that frame's path has it then, unless all three times
+  moved by half or more (as at rest). The launcher steers the button's up on the frame it has,
+  the game on its newest, and the pan keys held through the drag go on from the up by that
+  step. With each frame's own step (under load a stall's 0.16 to 0.22 s against 0.05 to 0.09 s)
+  the two pans went apart, and the frame after the up glided 10 to 33 px.
 - After a stall the game can read a release and the next press together. The old drag ends
   in `PlayerController.LateUpdate`. The camera keeps the new grip while that button is
   held, ONI's camera pans with it and dragging is allowed, without changing the tool's drag
