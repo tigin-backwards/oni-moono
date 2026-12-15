@@ -23,11 +23,20 @@ namespace OniMoono.GameTweaks
     /// The original survives the reads because its process heap happens to keep the freed pages
     /// committed. Ours, on the same SimDLL, decommits them and the first read is an access
     /// violation that ends the process. So once a Sim.Shutdown comes from SaveLoader.OnSpawn with
-    /// mustRestartOnFail set (the frontend follows), every Sim.Shutdown does only its managed
-    /// part (Grid.mass = null, as the game reads it after the failure), and SIM_Shutdown runs
-    /// once at SceneManager.sceneUnloaded, when the game scene's objects are destroyed, before
-    /// the frontend's load; or at the quit (Game.IsQuitting). The original calls SIM_Shutdown
-    /// three times in this flow, and once here is enough.
+    /// mustRestartOnFail set (the frontend follows), every Sim.Shutdown is skipped, and the game's
+    /// Shutdown (SIM_Shutdown, then Grid.mass = null) runs once at SceneManager.sceneUnloaded,
+    /// when the game scene's objects are destroyed, before the frontend's load; or at the quit
+    /// (Game.IsQuitting). The original calls SIM_Shutdown three times in this flow, and once here
+    /// is enough.
+    ///
+    /// Grid.mass stays on the live sim's array until then, as Grid's other pointers do (#211).
+    /// The original's null Grid.mass is no freed page: the objects spawning in that frame read
+    /// it through Grid.Mass (Diggable.OnSpawn's GetDigTargetInfo, for a dig errand on a solid
+    /// tile) at the cell's offset from address 0, which is past the first 64 KB on any but the
+    /// smallest maps. The original ends there with a SIGSEGV, and ours with an
+    /// AccessViolationException. With it kept, Grid.IsInitialized reads true for the rest of the
+    /// game scene: PropertyTextures.LateUpdate updates its textures from the live sim in that
+    /// frame, as in any other.
     ///
     /// Until then the sim must look shut down. Game.Update still steps it in that frame
     /// (UnsafeSim200ms): with no world discovered it sends NewGameFrame with zero active regions,
@@ -90,7 +99,8 @@ namespace OniMoono.GameTweaks
         static void ForceStopEnds() => inForceStop = false;
 
         /// False skips the game's Shutdown: from a failed load whose frontend follows or from
-        /// ForceStopGame, and every call after it until the game scene is gone.
+        /// ForceStopGame, and every call after it until the game scene is gone. Grid.mass stays
+        /// on the live sim's array until then (#211).
         static bool BeforeShutdown()
         {
             if (!pending)
@@ -106,7 +116,6 @@ namespace OniMoono.GameTweaks
                 Finish();
                 return true;
             }
-            Grid.mass = null;
             Deferred++;
             return false;
         }

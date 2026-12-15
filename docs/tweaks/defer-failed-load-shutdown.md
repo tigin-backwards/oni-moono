@@ -24,8 +24,15 @@ process (#150).
 `defer-failed-load-shutdown` is always on, whatever tweaks are chosen, and has no row in Moono
 Tweaks. When a shutdown comes from `SaveLoader.OnSpawn` after the sim started (the game's
 `mustRestartOnFail`, after which the main menu always follows), that one and every shutdown
-after it only set `Grid.mass` to null. The sim's memory is freed once, when the game scene's
-objects are destroyed (`SceneManager.sceneUnloaded`), before the main menu loads, or at the quit.
+after it are skipped. The sim's memory is freed once, when the game scene's objects are destroyed
+(`SceneManager.sceneUnloaded`), before the main menu loads, or at the quit.
+
+`Grid.mass` stays on the sim's array until then, like Grid's other pointers (#211). The game's
+null `Grid.mass` crashes the original too: a dig errand loaded before the failure reads the
+mass of its cell through it as it spawns (`Diggable.OnSpawn`), an address far past the first
+page on all but the smallest maps, and the original ends there with a segmentation fault. With
+the array kept, `Grid.IsInitialized` stays true for the rest of the game scene, so
+`PropertyTextures` updates its textures from the live sim in that frame as in any other.
 
 Until then the sim behaves as a shut-down one. A frame sent to it is dropped after the game's
 assert, and its messages get no answer, so the game logs the same "UNEXPECTED!" as in the

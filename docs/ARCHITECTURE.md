@@ -5980,9 +5980,11 @@ down in `SaveLoader.Load` and `SaveLoader.OnSpawn`, and the rest of that frame (
 objects' spawns, `Game.StopBE`'s third shutdown, World's ground drawing through
 `BackwallManager`) reads Grid's and BackwallManager's pointers into the freed sim memory. On
 Windows the original's heap kept the freed pages committed and ours decommitted them (an access
-violation ended the process). From that first shutdown on, `Sim.Shutdown` only nulls
-`Grid.mass`, as the game's does, and the sim's memory is freed once at
-`SceneManager.sceneUnloaded` (or the quit). Until then `SimMessages.NewGameFrame` keeps only its
+violation ended the process). From that first shutdown on, `Sim.Shutdown` is skipped, and the
+sim's memory is freed once at `SceneManager.sceneUnloaded` (or the quit). `Grid.mass` stays on
+the live array until then (#211): the game's null one made a dig errand's spawn
+(`Diggable.OnSpawn` through `Grid.Mass`) read far past the first page, which ends the original
+with a segmentation fault and ours with an AccessViolationException. Until then `SimMessages.NewGameFrame` keeps only its
 assert and `Sim.HandleMessage` returns null, as from a shut-down sim. Leaving a colony
 (`LoadScreen.ForceStopGame`) waits the same way: the colony-lost screen's quit calls it from
 `EventSystem.Update`, and the critters' `CreatureSimTemperatureTransfer.Update` after it read
