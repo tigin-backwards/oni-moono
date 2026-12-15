@@ -90,7 +90,7 @@ namespace OniMoono.GameTweaks
         static Func<double> frameStart;
         static int previousPanKeys;
         static float previousSpeed;
-        static double lastCameraTime;
+        static AsyncCameraHeldClock heldClock;
         static int lastCameraKeys; // the last frame's CameraKeys
         static WorldContainer lastPanWorld;
         static Vector2 previousPan;
@@ -202,7 +202,7 @@ namespace OniMoono.GameTweaks
             sourceCamera = null;
             previousPanFrame = lastWorld = uploadedWorld = -1;
             restartedDrag = false;
-            lastCameraTime = 0;
+            heldClock.Reset();
             previousPanKeys = lastCameraKeys = 0;
             if (viewLights) UnityEngine.Object.Destroy(viewLights);
             viewLights = null;
@@ -667,7 +667,8 @@ namespace OniMoono.GameTweaks
             if (probing) return;
             calledBoundsFrame = Time.frameCount;
             bool landed = LandGrab(__instance);
-            if (!landed) AccountForHeldPan(__instance);
+            if (landed) heldClock.Landed(frameStart());
+            else AccountForHeldPan(__instance);
             // ONI ends panning on button-up before its next Update can apply the final mouse delta.
             // A frame LandGrab landed went on from the release already.
             if (takeRelease() is Vector2 end && !landed && Ready(__instance, out _) && !__instance.isTargetPosSet)
@@ -826,8 +827,7 @@ namespace OniMoono.GameTweaks
             held = default;
             if (cameraBindings == null || keyTimes == null) return false;
             // From the last frame's time: in the sandbox, when each frame took its input.
-            double end = frameStart(), start = lastCameraTime > 0 && lastCameraTime < end ? lastCameraTime : end - dt;
-            lastCameraTime = end;
+            var (start, end) = heldClock.Take(frameStart(), dt);
             bool timed = false;
             for (int d = 0; d < 4; d++)
             {

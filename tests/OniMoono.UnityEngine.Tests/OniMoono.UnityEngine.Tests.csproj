@@ -236,6 +236,7 @@
     <Compile Include="../../src/OniMoono.GameTweaks/AsyncCameraCells.cs" Link="GameTweaks/AsyncCameraCells.cs" />
     <Compile Include="../../src/OniMoono.GameTweaks/AsyncCameraBounds.cs" Link="GameTweaks/AsyncCameraBounds.cs" />
     <Compile Include="../../src/OniMoono.GameTweaks/AsyncCameraDrag.cs" Link="GameTweaks/AsyncCameraDrag.cs" />
+    <Compile Include="../../src/OniMoono.GameTweaks/AsyncCameraHeldClock.cs" Link="GameTweaks/AsyncCameraHeldClock.cs" />
     <!-- The fix-load-screen-clicks game tweak's check for the bug (LoadScreenClickBugTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/LoadScreenClickBug.cs" Link="GameTweaks/LoadScreenClickBug.cs" />
     <!-- The fast-jobs game tweak's worker wakes (WorkerWakesTests). -->

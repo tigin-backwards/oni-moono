@@ -247,7 +247,9 @@ the launcher shows the view, in the sandbox:
   up lands where the launcher showed the view. If a zoom is still approaching the same
   target, that frame takes the position and zoom from the same step. Otherwise a short
   drag could vanish on the next game frame. The keys stay with the launcher while it
-  holds the button, for after the up.
+  holds the button, for after the up. The frame after a landed one counts the keys' held time
+  from the landed frame's time: from the frame before it, a key held through a right click
+  panned on twice over, and at 1 to 2 fps the game went 25 to 35 world units past the view.
 - After a stall the game can read a release and the next press together. The old drag ends
   in `PlayerController.LateUpdate`. The camera keeps the new grip while that button is
   held, ONI's camera pans with it and dragging is allowed, without changing the tool's drag

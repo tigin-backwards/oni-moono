@@ -688,6 +688,22 @@ namespace OniMoono.Tests
             Assert.Equal(follows, OniMoono.GameTweaks.AsyncCameraDrag.Follows(panning, restarted, canDrag));
 
         [Fact]
+        public void AFrameLandedOnAGripCountsTheHeldPansUpToItsTime()
+        {
+            // A key held through a right click: the frame after the button's up lands where the
+            // display showed the view at its time (LandGrab), pans up to then included. The next
+            // frame counts the key's held time from that frame's time, not the one before it.
+            var clock = new OniMoono.GameTweaks.AsyncCameraHeldClock();
+            Assert.Equal((10.0 - .5, 10.0), clock.Take(10.0, .5f));
+            clock.Landed(10.6);
+            Assert.Equal((10.6, 11.25), clock.Take(11.25, .5f));
+            // An out-of-order time falls back to a frame time back.
+            Assert.Equal((10.75, 11.0), clock.Take(11.0, .25f));
+            clock.Reset();
+            Assert.Equal((11.5, 12.0), clock.Take(12.0, .5f));
+        }
+
+        [Fact]
         public void ADelayedDragCannotMoveAnotherWorld()
         {
             var s = Steer();
