@@ -1,0 +1,23 @@
+# The launcher's Game data folder (docs/LAUNCHER.md, "The game data folder", #210): Local app
+# data chosen and the files moved by the keyboard, then Continue. The game loads the colony from
+# the new folder and saves there; Documents' folder is gone (renamed on one drive) and gets
+# nothing new. Windows (scripts/e2e-windows/run.py), ours only; run with and without --sandbox.
+from: main-menu
+resumes: true
+extra_saves: [early-base]
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;page:group:OPTIONS_SYSTEM;wait:5;tabto:data-choice/0;arrowto:data-choice/1;key:space;wait:3;tabto:data-move;key:enter;wait:30;has:data-yes;tabto:data-yes;key:enter;wait:30;has:data-close;key:escape;wait:5;page:play;wait:30;has:continue;click:continue"}
+expect_log:
+  - 'game-data-folder: the game.s data folder is .*AppData.Local.Klei.OxygenNotIncluded'
+  - 'load-save-at-start: loading .*AppData.Local.Klei.OxygenNotIncluded.save_files.early-base.early-base\.sav'
+  - 'Saved to .*AppData.Local.Klei.OxygenNotIncluded.save_files.early-base.data-folder\.sav'
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "SaveLoader.GetActiveSaveFilePath()": {contains: "AppData"}
+      "Util.RootFolder()": {contains: "AppData"}
+      "SaveLoader.GetCloudSavesAvailable()": false
+  - save: data-folder
+  # (Documents' folder: renamed away by the move, and the save didn't make it again.)
+  - expect_state:
+      "file:save_files": missing
+      "file:kplayerprefs.yaml": missing
