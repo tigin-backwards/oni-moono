@@ -391,6 +391,17 @@ stall). On Windows and Linux the display thread then eases the difference out ov
 frame time (at least 1/120 s, at most 0.1 s), from the view shown to the new frame's, instead of
 cutting to it; under 2 pixels it cuts. A new world or window size still cuts.
 
+A frame 500 pixels or more away starts a camera flight the display could not foresee (a message
+or a Duplicant portrait focusing the camera, the Home key). ONI takes the flight's first step in
+that frame at once, a third to a half of the flight at 15 fps, so the original shows it as one picture
+1,400 to 1,500 pixels from the last. Eased over the frame time, the display moved 1,000 to 1,400
+pixels a refresh for 4 to 6 refreshes and then dropped to the flight's own 150. It eases such a
+jump over 0.25 s instead, about the pace of ONI's flight at 60 fps (its zoom speed of 5 gives a
+time constant of 0.2 s), and the flight's next frames and a pan key pressed during it join that
+glide rather than restart it. A pan button gripped during it, or held when the flight starts,
+pins the center to the pointer, as in ONI, where a drag cancels the flight but not its zoom; the
+zoom goes on easing from the size shown. Cut, that zoom jumped 800 to 2,300 pixels in one picture.
+
 A key or wheel event steered from its own time can change the view under a picture the display
 thread already drew for the next refresh: a pan key let go after that picture showed the view
 past where the key's release leaves it, and the next picture stepped back about 10 pixels at a
@@ -505,7 +516,7 @@ Measured with `CASES=1` on a late-game colony (RTX 3090, 2560x1440, speed 3), a 
 frames handing the display the trajectory it showed: a 3 s steady pan glided 1 to 3 times (5 to
 21 px) where each frame's own trajectory glided 30 to 39 times (36 to 60 px), at a 15 and a 30 fps
 cap. Two cases glide by design: the camera's Home key (the game flies the camera itself, 600 to
-1,300 px eased over a frame) and, in that colony, a moment where the game zooms and moves the
+1,300 px eased over 0.25 s) and, in that colony, a moment where the game zooms and moves the
 camera by itself during the 9 s edge pan.
 
 One `smooth camera: motion burst: …` line follows for each motion that ended (four refreshes
@@ -551,7 +562,10 @@ left out. The `T` line covers a target set while a pan key is held: that frame's
 the flight at once, so its flag is off, but the target's zoom goes on (the late-game fixture's
 cycle has one, about 15 s in, a 1,200 px glide). One that far away on no flight is the display's own miss and
 counts: before this split, the 850 to 1,500 px glides after a right click with a key held at 1 to
-2 fps were left out (four in a run that scored 0.7 % jank, 3.5 % with them counted). A zoom counts as the picture's edges'
+2 fps were left out (four in a run that scored 0.7 % jank, 3.5 % with them counted). The flights'
+starts are reported apart, in a `game flights` line: the largest step a refresh from such a frame
+to 0.1 s after the refreshes left out, and the refreshes that moved over 200 px, which read as a
+jump. A zoom counts as the picture's edges'
 motion. The metrics, over the refreshes during motion:
 
 | Metric | What it is | What a player notices |

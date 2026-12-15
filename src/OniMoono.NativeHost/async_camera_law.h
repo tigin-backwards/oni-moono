@@ -289,6 +289,64 @@ static inline double camera_pose_gap(CameraPose a, CameraPose b, int height)
     return (sqrt(x * x + y * y) + fabs(a.size - b.size)) * height / (2.0 * b.size);
 }
 
+/* A game frame this many screen pixels away from the view shown starts a camera flight the
+ * display could not foresee (a message's or a Duplicant portrait's camera focus, the Home key):
+ * ONI took the flight's first step at once (a third to a half of it at 15 fps),
+ * and the frame reached the display a frame later still. Eased out over a frame time (at most
+ * CAMERA_GLIDE_LONGEST) that came out as 4-6 refreshes of 1,000-1,400 px each and then the
+ * flight's own 150 px; over CAMERA_FLIGHT_GLIDE it looks like ONI's flight at 60 fps (its lerp
+ * at zoomSpeed 5 has a time constant of 0.2 s). */
+#define CAMERA_FLIGHT_GLIDE_PIXELS 500.0
+#define CAMERA_FLIGHT_GLIDE 0.25
+
+/* The next frames of such a flight land a little away from the last one's trajectory (ONI's
+ * smoothDt moves), and a pan key pressed during it is steered onto another. Restarting the
+ * flight's glide from each (over a frame time) stopped its motion and sped it up again: the
+ * difference joins the glide under way instead, which keeps its schedule. `shown`: the view shown
+ * at `now`, the glide's difference left in it. Not when little of the glide is left or the
+ * difference is large beside it (it would come out fast): then it restarts as usual. */
+static inline int camera_glide_fold(CameraGlide *g, CameraPose shown, CameraPose is, int height, double now)
+{
+    if (!(g->duration > CAMERA_GLIDE_LONGEST) || !(now < g->start + g->duration)) return 0;
+    double r = now <= g->start ? 0 : (now - g->start) / g->duration;
+    float left = (float)(1 - r * r * (3 - 2 * r));
+    if (!(left >= 0.25f)) return 0;
+    CameraPose under = { shown.x - g->dx * left, shown.y - g->dy * left, shown.size - g->dsize * left };
+    if (!(camera_pose_gap(under, is, height) <= 0.25 * camera_pose_gap(shown, under, height))) return 0;
+    g->dx = (shown.x - is.x) / left;
+    g->dy = (shown.y - is.y) / left;
+    g->dsize = (shown.size - is.size) / left;
+    return 1;
+}
+
+/* A pan button gripped during such a flight's glide (camera_glide_tracks_path drops the glide:
+ * `kept` is the one before), or a flight's first frame coming while one is held: the drag pins the
+ * view's center to the pointer, but the flight's zoom goes on (ONI's drag cancels the flight, not
+ * its zoom), from the size drawn last (`drawn`, for `drawnFor`), on the glide's schedule or over
+ * a new CAMERA_FLIGHT_GLIDE when it jumps CAMERA_FLIGHT_GLIDE_PIXELS or more. Cut, the zoom
+ * left jumped in one picture: 800 to 2,300 px. Each handover during the drag takes it on. */
+static inline void camera_glide_grip_zoom(CameraGlide *g, CameraGlide kept, CameraPose drawn, double drawnFor, int height, const CameraTrajectory *next)
+{
+    if (!(drawnFor > 0) || !(drawn.size > 0)) return;
+    float is = camera_law_at(next, drawnFor).size;
+    if (kept.duration > CAMERA_GLIDE_LONGEST && drawnFor < kept.start + kept.duration) {
+        double r = drawnFor <= kept.start ? 0 : (drawnFor - kept.start) / kept.duration;
+        float left = (float)(1 - r * r * (3 - 2 * r));
+        if (left > 0.05f) {
+            *g = kept;
+            g->dx = g->dy = 0;
+            g->dsize = (drawn.size - is) / left;
+            return;
+        }
+    }
+    if (is > 0 && fabs(drawn.size - is) * height / (2.0 * is) >= CAMERA_FLIGHT_GLIDE_PIXELS) {
+        g->start = drawnFor;
+        g->duration = CAMERA_FLIGHT_GLIDE;
+        g->dx = g->dy = 0;
+        g->dsize = drawn.size - is;
+    }
+}
+
 /* A new frame on the same path must not restart a correction already in flight.
  * In particular, when a wheel turn first arrives with a frame (no raw steering)
  * we have to catch up with the zoom it already rendered, over several refreshes. */
@@ -304,10 +362,15 @@ static inline int camera_glide_handover(CameraGlide *g, const CameraTrajectory *
     if (g->duration > 0 && now < g->start + g->duration) {
         *jump = camera_pose_gap(previous, is, height);
         if (*jump <= CAMERA_STEER_GLIDE_MIN_PIXELS) return 0;
+        if (camera_glide_fold(g, camera_glided(g, previous, now), is, height, now)) return 1;
     }
     CameraPose was = camera_glided(g, previous, now);
     *jump = camera_pose_gap(was, is, height);
     if (!camera_glide_start(g, was, is, *jump, next, now)) return 0;
+    if (*jump >= CAMERA_FLIGHT_GLIDE_PIXELS) {
+        g->duration = CAMERA_FLIGHT_GLIDE;
+        return 1;
+    }
     if (next->frameTime > 0 && !next->flight && (is.size - was.size) * (next->to.size - is.size) > 0) {
         /* Smoothstep's peak slope is 1.5. Allow a quarter of the zoom's initial
          * speed for the correction, still subject to the normal upper bound. */
@@ -327,6 +390,8 @@ static inline int camera_glide_steer(CameraGlide *g, CameraPose drawn, double dr
 {
     CameraPose is = camera_law_at(next, drawnFor);
     if (!(pixels > CAMERA_STEER_GLIDE_MIN_PIXELS) || !(drawn.size > 0) || !isfinite(drawn.x) || !isfinite(drawn.y)) return 0;
+    /* The fold compares two gaps on one screen: any height does. */
+    if (camera_glide_fold(g, drawn, is, 1440, drawnFor)) return 1;
     double time = next->frameTime > 0 ? next->frameTime : next->duration;
     g->start = drawnFor;
     g->duration = time < CAMERA_GLIDE_SHORTEST || !(time == time) ? CAMERA_GLIDE_SHORTEST : time > CAMERA_GLIDE_LONGEST ? CAMERA_GLIDE_LONGEST : time;

@@ -739,7 +739,9 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
         return;
     }
     camera_motion_limits(&c->motion, next->path.left, next->path.bottom, next->path.width, next->path.height, next->path.aspect);
+    CameraGlide kept = c->glide;
     int handover = camera_glide_tracks_path(&c->glide, c->frame.dragButton, next->dragButton);
+    if (handover == CAMERA_HANDOVER_GRIP) camera_glide_grip_zoom(&c->glide, kept, c->drawn, c->drawnFor, next->height, &next->path);
     if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(c->drawnFor > 0))) return;
     int moving = now < c->frame.path.start + c->frame.path.duration || now < next->path.start + next->path.duration;
     const CameraPose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &c->drawn : NULL;
@@ -1485,7 +1487,9 @@ EXPORT int moono_camera_steer(Camera *c, unsigned handovers, const CameraFrame *
         c->frame.path = steered->path;
         c->frame.keysWithoutFocus = steered->keysWithoutFocus;
         /* A pan button the frame did not take: its grip, and a release's end of the hold. */
+        CameraGlide kept = c->glide;
         int glide = camera_glide_tracks_path(&c->glide, c->frame.dragButton, steered->dragButton);
+        if (glide == CAMERA_HANDOVER_GRIP) camera_glide_grip_zoom(&c->glide, kept, c->drawn, c->drawnFor, c->frame.height, &c->frame.path);
         c->frame.dragButton = steered->dragButton;
         c->frame.anchorX = steered->anchorX;
         c->frame.anchorY = steered->anchorY;

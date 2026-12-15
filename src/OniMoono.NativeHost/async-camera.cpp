@@ -516,7 +516,9 @@ struct Camera
             return;
         }
         camera_motion_limits(&motion, next.path.left, next.path.bottom, next.path.width, next.path.height, next.path.aspect);
+        CameraGlide kept = glide;
         int handover = camera_glide_tracks_path(&glide, frame.dragButton, next.dragButton);
+        if (handover == CAMERA_HANDOVER_GRIP) camera_glide_grip_zoom(&glide, kept, drawn, drawnFor, next.height, &next.path);
         if (handover == CAMERA_HANDOVER_GRIP || (handover == CAMERA_HANDOVER_FROM_DRAWN && !(drawnFor > 0))) return;
         bool moving = now < frame.path.start + frame.path.duration || now < next.path.start + next.path.duration;
         const Pose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &drawn : nullptr;
@@ -1763,7 +1765,10 @@ ENTRY int camera_steer(Camera *c, unsigned handovers, const Frame *steered, doub
     c->frame.path = steered->path;
     c->frame.keysWithoutFocus = steered->keysWithoutFocus;
     // A pan button the frame did not take: its grip, and a release's end of the hold.
-    bool glide = camera_glide_tracks_path(&c->glide, c->frame.dragButton, steered->dragButton);
+    CameraGlide kept = c->glide;
+    int handover = camera_glide_tracks_path(&c->glide, c->frame.dragButton, steered->dragButton);
+    bool glide = handover != CAMERA_HANDOVER_GRIP;
+    if (!glide) camera_glide_grip_zoom(&c->glide, kept, c->drawn, c->drawnFor, c->frame.height, &c->frame.path);
     c->frame.dragButton = steered->dragButton;
     c->frame.anchorX = steered->anchorX;
     c->frame.anchorY = steered->anchorY;

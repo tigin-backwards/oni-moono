@@ -1036,6 +1036,98 @@ static void wall_clock_key_up(void)
     CHECK(camera_law_at(&let, 13).y >= up.y - 1e-4);
 }
 
+/* A camera flight the game started (a message's camera focus at 15 fps): its first frame lands
+ * thousands of pixels from the view shown. The display eases it out over CAMERA_FLIGHT_GLIDE, no
+ * refresh moving more than a smoothstep's peak share of it beside the flight's own motion, and
+ * the flight's next frame, a little off the last one's trajectory, joins that glide instead of
+ * restarting it from a standstill. */
+static void flight_start_glide(void)
+{
+    CameraTrajectory last = flight();
+    last.flight = 0;
+    last.duration = 0;
+    last.from = last.to = (CameraPose) { 0, 0, 20 };
+    CameraTrajectory next = flight();
+    next.frameTime = next.smoothDt = 1 / 15.f;
+    next.from = (CameraPose) { 12, 20, 14 };
+    next.to = (CameraPose) { 40, 60, 8 };
+    double period = 1 / 60.0, now = 10.07, jump;
+    CameraGlide g = { 0 };
+    CHECK(camera_glide_handover(&g, &last, &next, NULL, 0, 1440, now, &jump));
+    CHECK(jump >= CAMERA_FLIGHT_GLIDE_PIXELS);
+    NEAR(g.duration, CAMERA_FLIGHT_GLIDE, 1e-9);
+    CameraPose shown = camera_glided(&g, camera_at(&next, now), now);
+    CHECK(camera_same_pose(shown, last.from));
+    double total = jump, worst = 0;
+    CameraTrajectory later = next;
+    later.start = next.start + next.frameTime;
+    later.smoothDt = 1 / 14.f;
+    later.from = camera_at(&next, later.start);
+    later.from.x += .05f;
+    int folded = 0;
+    for (int i = 1; i * period <= CAMERA_FLIGHT_GLIDE + 2 * period; i++) {
+        double t = now + i * period;
+        CameraTrajectory *path = t >= later.start + .01 ? &later : &next;
+        if (path == &later && !folded) {
+            double start = g.start;
+            CameraPose before = camera_glided(&g, camera_at(&next, t), t);
+            CHECK(camera_glide_handover(&g, &next, &later, NULL, 0, 1440, t, &jump));
+            NEAR(g.start, start, 1e-9);
+            NEAR(g.duration, CAMERA_FLIGHT_GLIDE, 1e-9);
+            CameraPose after = camera_glided(&g, camera_at(&later, t), t);
+            NEAR(after.x, before.x, 1e-3);
+            NEAR(after.y, before.y, 1e-3);
+            NEAR(after.size, before.size, 1e-4);
+            folded = 1;
+        }
+        CameraPose p = camera_glided(&g, camera_at(path, t), t);
+        double own = camera_pose_gap(camera_at(path, t - period), camera_at(path, t), 1440);
+        double step = camera_pose_gap(shown, p, 1440) - own;
+        if (step > worst) worst = step;
+        shown = p;
+    }
+    CHECK(folded);
+    CHECK(worst < 1.6 * total * period / CAMERA_FLIGHT_GLIDE);
+    CHECK(camera_same_pose(shown, camera_at(&later, now + (int)((CAMERA_FLIGHT_GLIDE + 2 * period) / period) * period)));
+    /* A pan key pressed during that glide, steered onto a trajectory near the flight's, joins it
+     * too: from the picture drawn, on the glide's schedule. */
+    g = (CameraGlide) { 0 };
+    CHECK(camera_glide_handover(&g, &last, &next, NULL, 0, 1440, now, &jump));
+    double t = now + 4 * period;
+    CameraPose drawn = camera_glided(&g, camera_at(&next, t), t);
+    CameraTrajectory keyed = next;
+    keyed.from.x += .2f;
+    CHECK(camera_glide_steer(&g, drawn, t, 10, &keyed));
+    NEAR(g.start, now, 1e-9);
+    NEAR(g.duration, CAMERA_FLIGHT_GLIDE, 1e-9);
+    CameraPose after = camera_glided(&g, camera_at(&keyed, t), t);
+    NEAR(after.x, drawn.x, 1e-3);
+    NEAR(after.y, drawn.y, 1e-3);
+    NEAR(after.size, drawn.size, 1e-4);
+    /* A pan button gripped during it: the grip drops the glide, the zoom goes on from the size
+     * drawn on the same schedule, the center left to the pointer. */
+    CameraGlide kept = g;
+    CHECK(camera_glide_tracks_path(&g, 0, 2) == CAMERA_HANDOVER_GRIP);
+    CHECK(!(g.duration > 0));
+    camera_glide_grip_zoom(&g, kept, drawn, t, 1440, &keyed);
+    NEAR(g.start, now, 1e-9);
+    NEAR(g.duration, CAMERA_FLIGHT_GLIDE, 1e-9);
+    CHECK(g.dx == 0 && g.dy == 0);
+    NEAR(camera_glided(&g, camera_at(&keyed, t), t).size, drawn.size, 1e-4);
+    /* A flight's first frame coming while the button is held: its zoom eases in from the size drawn. */
+    CameraGlide none = { 0 };
+    CameraPose held = { 0, 0, 20 };
+    camera_glide_grip_zoom(&g, none, held, now, 1440, &next);
+    NEAR(g.start, now, 1e-9);
+    NEAR(g.duration, CAMERA_FLIGHT_GLIDE, 1e-9);
+    NEAR(camera_glided(&g, camera_at(&next, now), now).size, 20, 1e-4);
+    /* A small zoom step does not glide. */
+    g = none;
+    held.size = camera_at(&next, now).size + .01f;
+    camera_glide_grip_zoom(&g, none, held, now, 1440, &next);
+    CHECK(!(g.duration > 0));
+}
+
 int main(void)
 {
     trajectory();
@@ -1050,6 +1142,7 @@ int main(void)
     motion();
     glide();
     centered_zoom();
+    flight_start_glide();
     input();
     drag_release();
     delayed_drag();

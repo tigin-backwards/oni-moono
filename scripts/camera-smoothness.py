@@ -48,7 +48,9 @@ A game frame landing FLIGHT px or more off after the game set a camera target (t
 flag, or --log's `camera trace: T` line within TARGET_TIME before: a message focusing the camera,
 the Home key; a pan key held then cancels the flight at once but not its zoom) is eased by design;
 the refreshes in the FLIGHT_TIME after it are left out. A frame that far off otherwise is the
-display's own miss and counted (traces without the flag leave out every such frame)."""
+display's own miss and counted (traces without the flag leave out every such frame). The flights'
+starts are reported apart (`game flights`): the largest step a refresh from such a frame to FIT
+after the refreshes left out, and the refreshes moving over FLIGHT_STEP px, which read as a jump."""
 
 import argparse
 import bisect
@@ -64,6 +66,7 @@ BURST_GAP = 0.15  # s without motion ends a burst (at least 4 refreshes)
 RESPONSE = 0.12  # s after an input's span that belong to its response
 FLIGHT = 500  # px: a game frame this far off moved the camera itself (a message focusing it)
 FLIGHT_TIME = 0.25  # s after it left out
+FLIGHT_STEP = 200  # px a refresh: a flight's start counted as a jump (reported apart, not in jank)
 TARGET_TIME = 0.5  # s: a frame this soon after the game set a camera target (T) may land far off
 DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
 BACK_WINDOW = 4  # refreshes of motion a back step is measured against
@@ -430,6 +433,7 @@ class Samples:
         self.flights = 0
         self.ours = 0
         self.back = []
+        self.flight_starts = []
 
     def add(self, t, err, dev, speed, held, stall=False):
         self.rows.append((t, err, dev, speed, held, stall))
@@ -552,6 +556,19 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
             stall = not all(new[max(0, i - 2) : i + 1])
             samples.add(t, dist(pos[i], ideal[0]), dev, speed, held, stall)
     samples.back = back_steps(series, flights, ours)
+    # Each flight's start on its own: the view's largest step a refresh from the far frame through
+    # the refreshes left out after it (FLIGHT_TIME) and a little more, and how many went over
+    # FLIGHT_STEP px (a picture that far from the last reads as a jump, not a move).
+    times = [t for _, _, _, t in series]
+    begun = None
+    for h in flights:
+        if begun is not None and h - begun < TARGET_TIME:
+            continue
+        begun = h
+        a, b = bisect.bisect_left(times, h - period), bisect.bisect_right(times, h + FLIGHT_TIME + FIT)
+        steps = [norm(step(pos, i)) for i in range(max(a, 1), b)]
+        if steps:
+            samples.flight_starts.append((h, max(steps), sum(1 for v in steps if v > FLIGHT_STEP)))
     latencies = []
     times = [t for _, _, _, t in series]
     if keys:
@@ -658,7 +675,16 @@ def main(argv=None):
         if a.log and not game:
             total['composed'] = presentation(a.log)
         json.dump(
-            {'source': source, 'period': period, 'paced_period': paced, 'placed': placed, 'flights': samples.flights, 'own_far': samples.ours, **total},
+            {
+                'source': source,
+                'period': period,
+                'paced_period': paced,
+                'placed': placed,
+                'flights': samples.flights,
+                'own_far': samples.ours,
+                'flight_starts': [{'time': t, 'peak': m, 'over': n} for t, m, n in samples.flight_starts],
+                **total,
+            },
             sys.stdout,
         )
         print()
@@ -677,6 +703,12 @@ def main(argv=None):
     if composed is not None:
         rate += f', {100 * composed:.0f} % composed by DWM'
     print(f'camera smoothness ({source}, {rate}): {fmt(total, latencies)}{left}')
+    if samples.flight_starts:
+        peaks = sorted(f[1] for f in samples.flight_starts)
+        print(
+            f'  game flights: {len(peaks)}, largest step a refresh at their start {peaks[-1]:.0f} px'
+            f' (median {peaks[len(peaks) // 2]:.0f}), {sum(f[2] for f in samples.flight_starts)} refreshes over {FLIGHT_STEP} px'
+        )
     if causes and samples.rows:
         after = path_causes(samples, causes, period)
         print('  major path jank after (/min): ' + ', '.join(f'{k} {v:.0f}' for k, v in after.items()))
