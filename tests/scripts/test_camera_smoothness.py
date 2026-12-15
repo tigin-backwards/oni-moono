@@ -132,6 +132,26 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertGreater(m['latency_p50'], 30)
         self.assertLess(m['latency_p50'], 80)
 
+    def test_a_far_frame_is_left_out_only_on_the_games_flight(self):
+        # A 40-unit (800 px) jump glided out over 6 refreshes mid-pan, after a frame that far off.
+        xs = list(self.xs)
+        for n in range(60, len(xs)):
+            xs[n] += 40 * max(0.0, 1 - (n - 60) / 6) if n < 66 else 0
+
+        def far(flag):
+            t = trace(xs)
+            h = f'H {START + 60 * PERIOD - 0.1 * PERIOD:.6f} 800 1 1' + (f' {flag}' if flag is not None else '')
+            return t + h + '\n'
+
+        flight, ours, legacy = (self.metrics(far(f)) for f in (1, 0, None))
+        self.assertGreater(flight['flights'], 0)
+        self.assertEqual(flight['own_far'], 0)
+        self.assertEqual(legacy['flights'], flight['flights'])
+        self.assertEqual(ours['flights'], 0)
+        self.assertEqual(ours['own_far'], 1)
+        self.assertGreater(ours['error_max'], 100)
+        self.assertLess(flight['error_max'], 5)
+
     def test_cases_and_worst_jank_in_the_text_report(self):
         pans = self.write('pans.log', f'{START:.4f} case steady\n{START + 2.5:.4f} case end\n')
         path = self.write('t.txt', trace(self.xs, offsets={60: 1.0}, handovers=(60,)))

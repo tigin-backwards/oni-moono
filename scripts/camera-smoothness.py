@@ -44,8 +44,10 @@ edges' motion):
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
-A game frame landing FLIGHT px or more off (the game moved the camera itself: a message focusing
-it, the Home key) is eased by design; the refreshes in the FLIGHT_TIME after it are left out."""
+A game frame landing FLIGHT px or more off on a flight of the game's (H lines' flight flag: a
+message focusing the camera, the Home key) is eased by design; the refreshes in the FLIGHT_TIME
+after it are left out. A frame that far off on no flight is the display's own miss and counted
+(traces without the flag leave out every such frame)."""
 
 import argparse
 import bisect
@@ -93,7 +95,7 @@ def read_trace(path, limits=None, stats=None):
                 elif p[0] == 'R' and len(p) >= 5 and stats is not None:
                     stats.append((int(p[1]), int(p[2]), int(p[3]), float(p[4])))
                 elif p[0] == 'H' and len(p) >= 5:
-                    handovers.append((float(p[1]), float(p[2]), int(p[3])))
+                    handovers.append((float(p[1]), float(p[2]), int(p[3]), int(p[5]) if len(p) >= 6 else None))
                 elif p[0] == 'I' and len(p) >= 2:
                     inputs.append(float(p[1]))
                 elif p[0] == 'L' and len(p) >= 7 and limits is not None:
@@ -408,6 +410,7 @@ class Samples:
     def __init__(self):
         self.rows = []
         self.flights = 0
+        self.ours = 0
         self.back = []
 
     def add(self, t, err, dev, speed, held, stall=False):
@@ -445,15 +448,19 @@ class Samples:
         return out
 
 
-def back_steps(series, flights):
+def back_steps(series, flights, ours=()):
     """The refreshes that stepped back against the motion before them: (time, px back), the
-    BACK_WINDOW refreshes after each left out (one snap back counts once)."""
+    BACK_WINDOW refreshes after each left out (one snap back counts once). A step over FLIGHT px
+    is the game's move (left out) unless it follows one of `ours`, a frame that far off on no
+    flight."""
     out, i = [], BACK_WINDOW + 1
     while i < len(series):
         t = series[i][3]
         f = bisect.bisect_right(flights, t) - 1
+        o = bisect.bisect_right(ours, t) - 1
+        mine = o >= 0 and t - ours[o] < FLIGHT_TIME
         steps = [step([p for _, p, _, _ in series[j - 1 : j + 1]], 1) for j in range(i - BACK_WINDOW, i + 1)]
-        if (f >= 0 and t - flights[f] < FLIGHT_TIME) or any(abs(v[2]) > 0.5 or norm(v) > FLIGHT for v in steps):
+        if (f >= 0 and t - flights[f] < FLIGHT_TIME) or any(abs(v[2]) > 0.5 or (norm(v) > FLIGHT and not mine) for v in steps):
             i += 1
             continue
         mean = [sum(v[d] for v in steps[:-1]) / BACK_WINDOW for d in range(2)]
@@ -470,7 +477,10 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
     series = refreshes(pictures, period, game)
     k = max(2, round(FIT / period))
     samples = Samples()
-    flights = sorted(h[0] for h in handovers if h[1] >= FLIGHT)
+    # A frame FLIGHT px off on the game's flight is the game's move; on none (the flag known) ours.
+    flights = sorted(h[0] for h in handovers if h[1] >= FLIGHT and h[3] != 0)
+    ours = sorted(h[0] for h in handovers if h[1] >= FLIGHT and h[3] == 0)
+    samples.ours = len(ours)
     # Refreshes during an input's span and RESPONSE after it are the input's (its latency): the
     # ideal path may change its motion there, so no fit crosses them and they are not sampled. A
     # stop at the world's edge changes the motion at once too.
@@ -517,7 +527,7 @@ def analyse(pictures, period, game=False, keys=(), inputs=(), handovers=(), span
             # pictures each on time.
             stall = not all(new[max(0, i - 2) : i + 1])
             samples.add(t, dist(pos[i], ideal[0]), dev, speed, held, stall)
-    samples.back = back_steps(series, flights)
+    samples.back = back_steps(series, flights, ours)
     latencies = []
     times = [t for _, _, _, t in series]
     if keys:
@@ -622,10 +632,15 @@ def main(argv=None):
             total['major_path_after'] = path_causes(samples, causes, period)
         if a.log and not game:
             total['composed'] = presentation(a.log)
-        json.dump({'source': source, 'period': period, 'paced_period': paced, 'placed': placed, 'flights': samples.flights, **total}, sys.stdout)
+        json.dump(
+            {'source': source, 'period': period, 'paced_period': paced, 'placed': placed, 'flights': samples.flights, 'own_far': samples.ours, **total},
+            sys.stdout,
+        )
         print()
         return 0
     left = f'; {samples.flights} refreshes after the game moved the camera left out' if samples.flights else ''
+    if samples.ours:
+        left += f'; {samples.ours} game frames {FLIGHT} px or more off on no flight counted'
     rate = f'{1 / period:.0f} Hz'
     if clock:
         rate = (

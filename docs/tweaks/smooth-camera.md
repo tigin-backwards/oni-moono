@@ -514,8 +514,11 @@ Nor does one cross the refresh where the view comes to the world's edge: ONI's
 `ConstrainToWorld` stops it there from one frame to the next, at full speed. The trace gives the
 limits (an `L` line whenever a frame's limits change), and the script works out where the view is held
 by them. In the edge case this took the jank of a run from 7.3 to 2.3 % and from 11.0 to 9.9 %.
-A game frame landing 500 px or more away is the game moving the camera itself (a message focusing
-it), eased by design, and the 250 ms after it are left out. A zoom counts as the picture's edges'
+A game frame landing 500 px or more away on a flight the game started (the `H` line's flight flag:
+a message focusing the camera, the Home key) is the game moving the camera itself, eased by design,
+and the 250 ms after it are left out. One that far away on no flight is the display's own miss and
+counts: before this split, the 850 to 1,500 px glides after a right click with a key held at 1 to
+2 fps were left out (four in a run that scored 0.7 % jank, 3.5 % with them counted). A zoom counts as the picture's edges'
 motion. The metrics, over the refreshes during motion:
 
 | Metric | What it is | What a player notices |

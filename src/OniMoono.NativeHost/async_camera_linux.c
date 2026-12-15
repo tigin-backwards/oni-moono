@@ -745,8 +745,8 @@ static void count_snap(Camera *c, const CameraFrame *next, double now)
     const CameraPose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &c->drawn : NULL;
     double jump;
     if (camera_glide_handover(&c->glide, &c->frame.path, &next->path, released, c->drawnFor, next->height, now, &jump))
-        camera_motion_glide(&c->motion, jump, moving);
-    else camera_motion_snap(&c->motion, jump, moving);
+        camera_motion_glide(&c->motion, jump, moving, next->path.flight != 0);
+    else camera_motion_snap(&c->motion, jump, moving, next->path.flight != 0);
 }
 
 static int publish(Camera *c, const CameraFrame *next)

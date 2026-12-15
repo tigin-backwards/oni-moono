@@ -522,8 +522,8 @@ struct Camera
         const Pose *released = handover == CAMERA_HANDOVER_FROM_DRAWN ? &drawn : nullptr;
         double jump;
         int glided = camera_glide_handover(&glide, &frame.path, &next.path, released, drawnFor, next.height, now, &jump);
-        if (glided) camera_motion_glide(&motion, jump, moving);
-        else camera_motion_snap(&motion, jump, moving);
+        if (glided) camera_motion_glide(&motion, jump, moving, next.path.flight != 0);
+        else camera_motion_snap(&motion, jump, moving, next.path.flight != 0);
         if (glided) traceHandover(next, handover, now, jump);
     }
 

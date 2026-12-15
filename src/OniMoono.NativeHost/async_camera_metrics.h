@@ -113,7 +113,9 @@ typedef struct {
  *   P shown at moved x y size height period   a picture presented at `shown`, drawn for the
  *                                             refresh at `at`: the view's center and half height
  *                                             in world units, the picture's height in pixels
- *   H time jump glided moving                 a game frame handed over: the view's jump in pixels
+ *   H time jump glided moving flight          a game frame handed over: the view's jump in pixels;
+ *                                             flight 1 when the frame's path is the game's own
+ *                                             flight (isTargetPosSet: a message focusing it, Home)
  *   I time                                    an input event that steered the view
  *   D pictures refreshes                      the display's count for a run of moved pictures
  *   L time left bottom width height aspect    the limits ConstrainToWorld keeps the view in from
@@ -437,12 +439,14 @@ static inline void camera_motion_trace_refresh(unsigned present, unsigned refres
     CAMERA_TRACE(0, "R %u %u %u %.6f\n", present, refresh, sync, time);
 }
 
-/* A game frame handed over: the view's jump in screen pixels, counted while moving. */
-static inline void camera_motion_snap_traced(CameraMotionTracker *t, double pixels, int moving, double traced, int glided)
+/* A game frame handed over: the view's jump in screen pixels, counted while moving. `flight`: the
+ * frame's path is a flight the game started (the trace's reader leaves those out). */
+static inline void camera_motion_snap_traced(CameraMotionTracker *t, double pixels, int moving, double traced, int glided, int flight)
 {
     (void)traced;
     (void)glided;
-    if (moving || t->inBurst) CAMERA_TRACE(0, "H %.6f %.3f %d %d\n", camera_trace_now(), traced, glided, moving);
+    (void)flight;
+    if (moving || t->inBurst) CAMERA_TRACE(0, "H %.6f %.3f %d %d %d\n", camera_trace_now(), traced, glided, moving, flight != 0);
     if (!moving && !t->inBurst) return;
     CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
     for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {
@@ -452,16 +456,16 @@ static inline void camera_motion_snap_traced(CameraMotionTracker *t, double pixe
     }
 }
 
-static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int moving)
+static inline void camera_motion_snap(CameraMotionTracker *t, double pixels, int moving, int flight)
 {
-    camera_motion_snap_traced(t, pixels, moving, pixels, 0);
+    camera_motion_snap_traced(t, pixels, moving, pixels, 0, flight);
 }
 
 /* A game frame's jump the display eased out (camera_glide_start): `pixels` before it. The snap,
  * what the screen shows of it, is counted as none. */
-static inline void camera_motion_glide(CameraMotionTracker *t, double pixels, int moving)
+static inline void camera_motion_glide(CameraMotionTracker *t, double pixels, int moving, int flight)
 {
-    camera_motion_snap_traced(t, 0, moving, pixels, 1);
+    camera_motion_snap_traced(t, 0, moving, pixels, 1, flight);
     if (!moving && !t->inBurst) return;
     CameraMotionAccumulator *both[2] = { &t->window, &t->burst };
     for (int i = 0; i < (t->inBurst ? 2 : 1); i++) {

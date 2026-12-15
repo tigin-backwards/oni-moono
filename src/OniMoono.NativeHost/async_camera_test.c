@@ -297,9 +297,9 @@ static void motion(void)
         camera_motion_picture(&t, time, 1, period);
         time += i == 30 ? 3 * period : period;
     }
-    camera_motion_snap(&t, 4, 1);
-    camera_motion_snap(&t, 2, 1);
-    camera_motion_snap(&t, 9, 0); /* in a burst: counted */
+    camera_motion_snap(&t, 4, 1, 0);
+    camera_motion_snap(&t, 2, 1, 0);
+    camera_motion_snap(&t, 9, 0, 0); /* in a burst: counted */
     CameraMotionReport r;
     camera_motion_take(&t, time - period, &r); /* still moving: the burst goes on */
     CHECK(r.bursts == 0);
@@ -320,7 +320,7 @@ static void motion(void)
     CHECK(r.bursts == 0);
     /* Unmoved pictures neither count nor start a burst; snaps outside motion don't count. */
     camera_motion_picture(&t, 10, 0, period);
-    camera_motion_snap(&t, 3, 0);
+    camera_motion_snap(&t, 3, 0, 0);
     camera_motion_take(&t, 11, &r);
     CHECK(r.window.pictures == 0 && r.window.snaps == 0 && r.bursts == 0);
     /* A lone moved picture is counted in the window but is no burst. */
@@ -377,8 +377,8 @@ static void motion(void)
     /* A glide: a snap of none, its jump among the glides. */
     camera_motion_picture(&t, 500, 1, period);
     camera_motion_picture(&t, 500 + period, 1, period);
-    camera_motion_snap(&t, 1, 1);
-    camera_motion_glide(&t, 600, 1);
+    camera_motion_snap(&t, 1, 1, 0);
+    camera_motion_glide(&t, 600, 1, 0);
     camera_motion_take(&t, 500 + 2 * period, &r);
     CHECK(r.window.snaps == 2 && r.window.snapMax == 1 && r.window.glides == 1 && r.window.glideMax == 600);
     NEAR(r.window.snapMean, .5, 1e-9);
