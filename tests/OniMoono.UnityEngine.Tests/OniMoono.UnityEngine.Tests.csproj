@@ -43,6 +43,9 @@
     <Compile Include="../../src/OniMoono.Host/CachePrune.cs" Link="Host/CachePrune.cs" />
     <!-- The host's settings precedence and file (PlayerSettingsTests): plain .NET, compiled in. -->
     <Compile Include="../../src/OniMoono.Host/PlayerSettings.cs" Link="Host/PlayerSettings.cs" />
+    <Compile Include="../../src/OniMoono.Host/ModHolds.cs" Link="Host/ModHolds.cs" />
+    <!-- The Steamworks.NET port's mod holds (ModHoldsTests): plain .NET, compiled in. -->
+    <Compile Include="../../src/ThirdParty/Steamworks.NET/Runtime/MoonoModHolds.cs" Link="Steamworks/MoonoModHolds.cs" />
     <Compile Include="../../src/OniMoono.Host/TweakRowState.cs" Link="Host/TweakRowState.cs" />
     <!-- Game plugins bound before the runtime's probing (GamePluginsTests, #74). -->
     <Compile Include="../../src/OniMoono.Host/GamePlugins.cs" Link="Host/GamePlugins.cs" />

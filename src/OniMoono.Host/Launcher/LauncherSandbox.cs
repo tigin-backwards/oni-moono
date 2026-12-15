@@ -38,8 +38,9 @@ namespace OniMoono.Host.Launcher
 
         /// A question over the page (the Sandbox page's lower-level question, Roll back): its
         /// heading, its text (none: no body), Cancel and the action. True when the action was
-        /// pressed, false for Cancel or Escape, null while it shows. Ids: ID-yes and ID-no.
-        bool? Question(string id, string heading, string text, string yes)
+        /// pressed, false for Cancel (or `no`'s label) or Escape, null while it shows. Ids: ID-yes
+        /// and ID-no.
+        bool? Question(string id, string heading, string text, string yes, string? no = null)
         {
             var t = g.T;
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
@@ -56,9 +57,10 @@ namespace OniMoono.Host.Launcher
                 ui.SelectableText("sel:" + id + "-changes", text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
                 g.PopClip();
             }
-            float yw = ui.Width(yes, 140), nw = ui.Width(L("CANCEL"), 90);
+            no ??= L("CANCEL");
+            float yw = ui.Width(yes, 140), nw = ui.Width(no, 90);
             if (ui.Button(id + "-yes", new Box(d.Right - 24 - yw, d.Bottom - 56, yw, 36), yes, Ui.ButtonKind.Primary)) return true;
-            if (ui.Button(id + "-no", new Box(d.Right - 24 - yw - 10 - nw, d.Bottom - 56, nw, 36), L("CANCEL"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) return false;
+            if (ui.Button(id + "-no", new Box(d.Right - 24 - yw - 10 - nw, d.Bottom - 56, nw, 36), no, Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) return false;
             return null;
         }
 

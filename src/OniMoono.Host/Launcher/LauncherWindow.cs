@@ -568,7 +568,7 @@ namespace OniMoono.Host.Launcher
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
-            bool dialog = whatsNew || versionsOpen || lowerTo != null || loadPicker || rollBack != null;
+            bool dialog = whatsNew || versionsOpen || lowerTo != null || loadPicker || rollBack != null || leaveManual != null;
             if (dialog)
             {
                 (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel) = (-1, -1, false, false, 0);
@@ -597,6 +597,7 @@ namespace OniMoono.Host.Launcher
                 else if (versionsOpen) VersionsDialog();
                 else if (whatsNew) WhatsNewDialog();
                 else if (rollBack != null) RollBackDialog();
+                else if (leaveManual != null) LeaveManualDialog();
                 else LowerDialog();
                 ui.EndGroup();
             }
@@ -784,6 +785,7 @@ namespace OniMoono.Host.Launcher
                 }
                 y += 74;
             }
+            y = ManualLine(x, y + 4);
             // The version line, quiet, at the bottom.
             float ly = height - 44;
             var line = VersionLine();

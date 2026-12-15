@@ -21,7 +21,8 @@ namespace OniMoono.Host
     ///
     ///     { "gameTweaks": { "brain-rate": true, "fast-jobs": false }, "splash": "moo", "frameStats": true, "logPaths": "full", "gpu": "discrete", "renderer": "opengl",
     ///       "dxgi": false, "stallRepeats": false, "updateCheck": false, "gc": "low-memory",
-    ///       "gcPinning": "off", "autoHdr": "on", "sandbox": "strict" }
+    ///       "gcPinning": "off", "autoHdr": "on", "sandbox": "strict", "modUpdates": "manual",
+    ///       "pausedMods": ["1234567890"] }
     ///
     /// Tweaks no longer known (one removed in an update) are ignored and kept.
     internal sealed class PlayerSettings
@@ -64,6 +65,12 @@ namespace OniMoono.Host
         /// The launcher's Update before Play (its Mods page): mods with updates are updated before
         /// the game starts; null when not chosen (off: opt-in).
         public bool? UpdateModsBeforePlay;
+        /// The launcher's Updates (its Mods page, ModHolds): "before-play" or "manual"; null for
+        /// In game, the original game's own updating, unless the older UpdateModsBeforePlay is
+        /// true (read as Before Play: ModHolds.ModeOf).
+        public string? ModUpdates;
+        /// The Workshop mods whose updates the player paused (ModHolds), by Workshop ID.
+        public readonly SortedSet<ulong> PausedMods = new();
         /// The launcher's "Download through" (System): a mirror's prefix for GitHub downloads of
         /// local mods (docs/LAUNCHER.md, "Mirrors"); null when not set.
         public string? GitHubMirror;
@@ -181,6 +188,16 @@ namespace OniMoono.Host
             }
             if (root["launcher"] is JsonNode launcher) settings.Launcher = launcher.GetValue<bool>();
             if (root["updateModsBeforePlay"] is JsonNode updateMods) settings.UpdateModsBeforePlay = updateMods.GetValue<bool>();
+            if (root["modUpdates"] is JsonNode modUpdates)
+            {
+                var value = modUpdates.GetValue<string>();
+                settings.ModUpdates = ModHolds.IsName(value) ? value
+                    : throw new FormatException($"modUpdates \"{value}\" is not one of: {string.Join(", ", ModHolds.Names)}");
+            }
+            if (root["pausedMods"] is JsonArray paused)
+                foreach (var id in paused)
+                    if (id != null && ulong.TryParse(id.GetValueKind() == JsonValueKind.String ? id.GetValue<string>() : id.ToJsonString(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var item) && item != 0)
+                        settings.PausedMods.Add(item);
             if (root["githubMirror"] is JsonNode mirror && mirror.GetValue<string>() is { Length: > 0 } prefix) settings.GitHubMirror = prefix;
             return settings;
         }
@@ -211,6 +228,8 @@ namespace OniMoono.Host
             if (Sandbox != null) root["sandbox"] = Sandbox;
             if (Launcher != null) root["launcher"] = Launcher;
             if (UpdateModsBeforePlay != null) root["updateModsBeforePlay"] = UpdateModsBeforePlay;
+            if (ModUpdates != null) root["modUpdates"] = ModUpdates;
+            if (PausedMods.Count > 0) root["pausedMods"] = new JsonArray(PausedMods.Select(id => (JsonNode)id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray());
             if (GitHubMirror != null) root["githubMirror"] = GitHubMirror;
             return indented ? root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n" : root.ToJsonString();
         }
@@ -401,8 +420,9 @@ namespace OniMoono.Host
                 Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
                 AsyncCamera = file.AsyncCamera, SmoothCameraMargin = file.SmoothCameraMargin, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, Gc = file.Gc, GcPinning = file.GcPinning, AutoHdr = file.AutoHdr,
                 Sandbox = file.Sandbox, Launcher = file.Launcher, UpdateModsBeforePlay = file.UpdateModsBeforePlay,
-                GitHubMirror = file.GitHubMirror,
+                GitHubMirror = file.GitHubMirror, ModUpdates = file.ModUpdates,
             };
+            result.PausedMods.UnionWith(file.PausedMods);
             foreach (var (name, on) in file.GameTweaks) result.GameTweaks[name] = on;
             foreach (var (name, on) in tweaks)
             {

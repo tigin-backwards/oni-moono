@@ -5,7 +5,7 @@ and AT-SPI bus): the window's tree from the accessibility bus, its roles, names 
 actions through the Action, EditableText, Text and Component interfaces. Prints "ok   CHECK" or
 "FAIL CHECK" for each check (and the tree as read, with --dump); exits 1 on a failure.
 
-    scripts/launcher-atspi.py RUN_HOME_GAME_SETTINGS [--dump FILE]
+    scripts/launcher-atspi.py RUN_HOME_GAME_SETTINGS [--dump FILE] [--updates]
 
 RUN_HOME_GAME_SETTINGS: the game's settings folder of the launcher's run home (mods/mods.json,
 oni-moono/settings.json are checked there). Needs python3-dbus.
@@ -176,6 +176,39 @@ SWITCH = ('toggle button', 'switch')
 ENTRY = ('entry', 'text', 'password text')
 
 
+def updates(window, gs, dump_path):
+    """--updates: the Mods page's Updates with a sample Workshop mod (docs/LAUNCHER.md, "Paused
+    mods and Manual"): the modes a radio group named Updates, In game chosen, its line as the
+    description; a row's pause button named by its mod, pausing it through the API (settings.json)
+    and then named Resume."""
+    mods_tab = find(window, TAB, 'Mods')
+    check('the Mods tab acts', mods_tab is not None and mods_tab.act())
+    group = find(window, None, 'Updates', timeout=15, where=lambda n, r, nm, st: any(c.role() == 'radio button' for c in n.children()))
+    check('the update modes are a group named Updates', group is not None)
+    radios = {n.label(): n for d, n, r, nm, st in walk(window) if r == 'radio button' and nm in ('In game', 'Before Play', 'Manual')}
+    check('In game, Before Play and Manual are radio buttons', sorted(radios) == ['Before Play', 'In game', 'Manual'], str(sorted(radios)))
+    check('In game is chosen', 'In game' in radios and 'checked' in radios['In game'].states())
+    if group is not None:
+        check("the group's description is the mode's line", group.description().startswith('No change from the original game.'), group.description())
+    pause = find(window, BUTTON, 'Pause updates for Blueprints Expanded')
+    check("a Workshop row's pause button is named by its mod", pause is not None)
+    settings = os.path.join(gs, 'oni-moono', 'settings.json')
+
+    def paused():
+        try:
+            return json.load(open(settings)).get('pausedMods') == ['3468585385']
+        except (OSError, ValueError):
+            return False
+
+    if pause is not None:
+        pause.act()
+        check('the pause button acts through the API (settings.json)', wait(paused))
+        check('then it is named Resume', find(window, BUTTON, 'Resume updates for Blueprints Expanded') is not None)
+    if dump_path:
+        dump(window, dump_path + '-updates.txt')
+    return 1 if failed else 0
+
+
 def main():
     if len(sys.argv) < 2:
         print(__doc__.strip(), file=sys.stderr)
@@ -186,6 +219,8 @@ def main():
     window = find_window(bus)
     if not check('the launcher window is on the accessibility bus', window is not None):
         return 1
+    if '--updates' in sys.argv:
+        return updates(window, gs, dump_path)
     if dump_path:
         dump(window, dump_path + '-play.txt')
 

@@ -798,7 +798,17 @@ namespace OniMoono.Host.Launcher
 
         /// Update before Play: the player's "the launcher updates the mods", which the sync and
         /// the adds of new subscriptions belong to; off, the launcher leaves them to the game.
-        public bool SyncOn => m.Settings.UpdateModsBeforePlay ?? false;
+        public bool SyncOn => Mode == ModHolds.Mode.BeforePlay;
+
+        /// The Updates mode (ModHolds): In game, Before Play or Manual.
+        public ModHolds.Mode Mode => ModHolds.ModeOf(m.Settings);
+        /// The Workshop mods the player paused (shown outside Manual only: ShowsPaused).
+        public IReadOnlySet<ulong> Paused => m.Settings.PausedMods;
+        /// The row shows as paused: a paused Workshop mod, outside Manual.
+        public bool ShowsPaused(ModRow row) => ModHolds.ShowsPaused(Mode, Paused, row.WorkshopId);
+        /// Out of date as the page counts it (the Out of date tab, Update all, the Play page):
+        /// a newer upload, a paused mod's aside (outside Manual).
+        public bool OutOfDate(ModRow row) => ModHolds.OutOfDate(Mode, Paused, row.WorkshopId, row.Outdated);
 
         /// Steam's download of a subscribed item it hasn't installed yet (Pending): its bytes, or
         /// null when none runs.
@@ -828,6 +838,8 @@ namespace OniMoono.Host.Launcher
             var items = new Dictionary<ulong, WorkshopItem>();
             foreach (var id in subs.Concat(rows.Select(r => r.WorkshopId)).Where(id => id != 0)) items[id] = s.Item(id);
             var busy = updates.All.Where(u => u.Active || u.Phase == UpdatePhase.WaitingForGame).Select(u => u.Id).ToHashSet();
+            // (A paused mod is held at its copy: the sync leaves it as it is.)
+            busy.UnionWith(Paused);
             bool on = SyncOn;
             var copy = gameCopy;
             var log = m.C.Log;
@@ -884,7 +896,7 @@ namespace OniMoono.Host.Launcher
         public void UpdateAll()
         {
             if (!Ready) return;
-            foreach (var row in rows.Where(r => r.Outdated && UpdateOf(r) is not { Active: true })) Update(row);
+            foreach (var row in rows.Where(r => OutOfDate(r) && UpdateOf(r) is not { Active: true })) Update(row);
         }
 
         /// Whether the original game runs now: the mods list is then the

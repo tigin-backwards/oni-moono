@@ -113,7 +113,7 @@ check "every page drawn (dark)" pages
 run ONI_LAUNCHER_CAPTURE="$out/pages-light" ONI_LAUNCHER_THEME=light
 check "every page drawn (light)" pages_light
 run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;click:allow:1;\
-click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;click:folder;type:/;wait:3;has:sel:sandbox-folder-typed-warning;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:update-before-play;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
+click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;click:folder;type:/;wait:3;has:sel:sandbox-folder-typed-warning;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:updates-mode/0;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
 settings="$gs/oni-moono/settings.json"
 check "a switch writes settings.json" grep -q '"fast-jobs": false' "$settings"
 check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher": true' "$settings"
@@ -130,7 +130,7 @@ log="$gs/oni-moono/launcher.log"
 check "the launcher's log" grep -q "launcher: Quit" "$log"
 # No Steam (ONI_LAUNCHER_STEAM=off here; an Epic copy has none): the Workshop's parts are left out.
 check "the filters without Steam: All" grep -q "has filter:all: yes" "$log"
-for widget in filter:outdated check-updates update-before-play workshop-page all-notes; do
+for widget in filter:outdated check-updates updates-mode/0 workshop-page all-notes; do
     check "no $widget without Steam" grep -q "has $widget: no" "$log"
 done
 # The keyboard alone (docs/LAUNCHER.md, "Keyboard"): every page from the sidebar by the arrows and
@@ -156,12 +156,12 @@ check "the arrows and Space switch a folder's access" access "$home/docs" read-w
 check "Enter on Remove removes a folder" access "$home/kb" none
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Space flips a switch" bash -c '! grep -q "\"fast-jobs\": false" "$1"' _ "$settings"
-# Update before Play when an update fails (a sample Workshop whose Blueprints Expanded update
+# Updates set to Before Play when an update fails (a sample Workshop whose Blueprints Expanded update
 # fails once: ONI_LAUNCHER_SAMPLE_WORKSHOP, ONI_LAUNCHER_SAMPLE_FAIL): no game, the reason, Retry
 # with the keyboard's focus (Enter retries, and the retry succeeds), Play without updating.
 : > "$log"
 run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_SAMPLE_FAIL=3468585385 \
-    ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:update-before-play;wait:5;page:play;wait:5;play;wait:600;has:play-retry;has:play-anyway;focus:play-retry;capture:$out/play-failed.png;key:enter;wait:600;quit" || true
+    ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:updates-mode/1;wait:5;page:play;wait:5;play;wait:600;has:play-retry;has:play-anyway;focus:play-retry;capture:$out/play-failed.png;key:enter;wait:600;quit" || true
 # (Play only after Enter's retry succeeded: the sample's second try does.)
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "a failed update stops Play" python3 -c 'import sys; t = open(sys.argv[1]).read(); k, p = t.find("script key:enter"), t.find("launcher: Play\n"); sys.exit(0 if k >= 0 and (p < 0 or p > k) else 1)' "$log"
@@ -170,6 +170,31 @@ check "Play without updating is there" grep -q "has play-anyway: yes" "$log"
 check "Retry has the keyboard's focus" grep -q "focus play-retry: yes" "$log"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Enter retries" bash -c '[ "$(grep -c "launcher: updating Blueprints Expanded" "$1")" -ge 2 ]' _ "$log"
+# Updates (docs/LAUNCHER.md, "Paused mods and Manual"), with the sample Workshop's update waiting:
+# Manual written to settings.json, the Play page's line and Review updates opening Out of date,
+# leaving Manual asked first (Stay in Manual keeps it, Switch leaves), a row's pause button
+# pausing the mod (pausedMods, its status Paused, the Paused tab) by the pointer, and resuming it
+# by the keyboard.
+: > "$log"
+run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_NO_GAME=1 \
+    ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:updates-mode/2;wait:3;has:pause:1:3468585385;capture:$out/mods-manual.png;page:play;wait:3;has:review-updates;capture:$out/play-manual.png;\
+click:review-updates;wait:3;has:filter:outdated;click:updates-mode/0;wait:3;has:leave-manual-yes;capture:$out/leave-manual.png;click:leave-manual-no;wait:3;\
+click:updates-mode/0;wait:3;click:leave-manual-yes;wait:3;has:leave-manual-yes;click:filter:all;click:mod:1:3468585385;hover:pause:1:3468585385;wait:20;capture:$out/pause-tip.png;click:pause:1:3468585385;wait:3;\
+has:filter:paused;has:sel:mods-updates-under;capture:$out/mods-paused.png;tabto:pause:1:3468585385;focus:pause:1:3468585385;key:space;wait:3;quit"
+check "Manual is written to settings.json" grep -q "launcher: updates Manual, 0 paused" "$log"
+check "Manual: no pause buttons" grep -q "has pause:1:3468585385: no" "$log"
+check "Manual: the Play page's line and Review updates" grep -q "has review-updates: yes" "$log"
+check "leaving Manual with an upload waiting asks first" grep -q "has leave-manual-yes: yes" "$log"
+check "Switch leaves Manual" grep -q "has leave-manual-yes: no" "$log"
+check "a paused mod shows the Paused tab and its second line" grep -q "has sel:mods-updates-under: yes" "$log"
+check "the pause button is reached by Tab" grep -qE "tabto pause:1:3468585385: reached" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Space on the pause button resumes the mod" bash -c '[ "$(grep "launcher: updates " "$1" | tail -1 | grep -c "InGame, 0 paused")" = 1 ]' _ "$log"
+check "a pause is written to settings.json" grep -q "launcher: updates InGame, 1 paused" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "In game after Manual: no modUpdates in settings.json" bash -c '! grep -q "\"modUpdates\"" "$1"' _ "$settings"
+# (The next runs update that mod: no pause left over, whatever happened above.)
+python3 -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d.pop("pausedMods", None); d.pop("modUpdates", None); json.dump(d, open(p, "w"))' "$settings"
 # A slow install (ONI_LAUNCHER_SAMPLE_SLOW_INSTALL: a large mod's copy takes seconds) is made off
 # the window's thread: the window keeps drawing (the script's steps go on) while the update is
 # Installing, and it ends Updated.
@@ -416,6 +441,7 @@ if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-s
     : > "$log"
     (
         # at-spi's settings in memory: the IsEnabled set below never reaches the user's dconf
+        # shellcheck disable=SC2030,SC2031  # (each subshell sets its own)
         export GSETTINGS_BACKEND=memory
         eval "$(dbus-launch --sh-syntax)"
         trap 'kill "$DBUS_SESSION_BUS_PID" 2> /dev/null || true' EXIT
@@ -437,6 +463,26 @@ if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-s
     check "the window read and driven through AT-SPI" test "$atspi" = 0
     check "a screen reader turns the tree on (logged)" grep -q "launcher: a screen reader is on" "$log"
     check "a save loaded through AT-SPI" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 5.sav" "$log"
+    # The Mods page's Updates with a sample Workshop mod: the modes and a row's pause button.
+    (
+        # shellcheck disable=SC2030,SC2031  # (each subshell sets its own)
+        export GSETTINGS_BACKEND=memory
+        eval "$(dbus-launch --sh-syntax)"
+        trap 'kill "$DBUS_SESSION_BUS_PID" 2> /dev/null || true' EXIT
+        /usr/libexec/at-spi-bus-launcher --launch-immediately >> "$out/atspi-bus.log" 2>&1 &
+        for _ in $(seq 50); do gdbus introspect --session --dest org.a11y.Bus --object-path /org/a11y/bus > /dev/null 2>&1 && break; sleep 0.1; done
+        gdbus call --session --dest org.a11y.Bus --object-path /org/a11y/bus --method org.freedesktop.DBus.Properties.Set org.a11y.Status IsEnabled '<true>' > /dev/null
+        run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 &
+        launcher=$!
+        rc=0
+        python3 -I "$root/scripts/launcher-atspi.py" "$gs" --updates --dump "$out/atspi" > "$out/atspi-updates-checks.txt" 2>&1 || rc=$?
+        pkill -TERM -P "$launcher" 2> /dev/null || true
+        wait "$launcher" 2> /dev/null || true
+        exit "$rc"
+    ) && atspi=0 || atspi=1
+    sed 's/^/  atspi: /' "$out/atspi-updates-checks.txt"
+    check "the Updates modes and a pause button read and driven through AT-SPI" test "$atspi" = 0
+    python3 -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d.pop("pausedMods", None); json.dump(d, open(p, "w"))' "$settings"
     : > "$log"
     start=$(date +%s%N)
     run ONI_LAUNCHER_SCRIPT="quit" DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent/oni-no-bus AT_SPI_BUS_ADDRESS=

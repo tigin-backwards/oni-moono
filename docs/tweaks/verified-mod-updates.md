@@ -1,11 +1,12 @@
 # Forced mod downloads with the launcher's updates
 
-`verified-mod-updates` has no row in Moono Tweaks. It is part of the launcher's Update before
-Play ([LAUNCHER.md](../LAUNCHER.md#mod-updates)) and installs only when both hold:
+`verified-mod-updates` has no row in Moono Tweaks. It is part of the launcher's Updates set to
+Before Play ([LAUNCHER.md](../LAUNCHER.md#mod-updates)) and installs only when both hold:
 
 - the launcher is on (`--launcher on`, `"launcher": true` in `settings.json`, or the game was
   started from the launcher), and
-- Update before Play is ticked (`"updateModsBeforePlay": true`).
+- Updates is set to Before Play (`"modUpdates": "before-play"`, or from before the modes
+  `"updateModsBeforePlay": true`).
 
 Otherwise it isn't installed and the game runs its own code.
 
@@ -88,7 +89,7 @@ Steam's install time older):
 
 ## Parity
 
-It changes nothing unless the launcher ran with Update before Play: the gate keeps it out of
+It changes nothing unless the launcher ran with Updates set to Before Play: the gate keeps it out of
 every other start. Within the gate, the only difference is the forced download from Steam's
 install time.
 

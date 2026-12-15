@@ -63,7 +63,10 @@ namespace Steamworks {
 		/// </summary>
 		public static bool GetQueryUGCResult(UGCQueryHandle_t handle, uint index, out SteamUGCDetails_t pDetails) {
 			InteropHelp.TestIfAvailableClient();
-			return NativeMethods.ISteamUGC_GetQueryUGCResult(CSteamAPIContext.GetSteamUGC(), handle, index, out pDetails);
+			bool ret = NativeMethods.ISteamUGC_GetQueryUGCResult(CSteamAPIContext.GetSteamUGC(), handle, index, out pDetails);
+			// Moono: a held mod's copy is the newest (MoonoModHolds).
+			if (ret) MoonoModHolds.OnQueryResult(pDetails.m_nPublishedFileId.m_PublishedFileId, pDetails.m_hFile.m_UGCHandle, ref pDetails.m_rtimeUpdated);
+			return ret;
 		}
 
 		public static uint GetQueryUGCNumTags(UGCQueryHandle_t handle, uint index) {
@@ -559,7 +562,8 @@ namespace Steamworks {
 		/// </summary>
 		public static uint GetItemState(PublishedFileId_t nPublishedFileID) {
 			InteropHelp.TestIfAvailableClient();
-			return NativeMethods.ISteamUGC_GetItemState(CSteamAPIContext.GetSteamUGC(), nPublishedFileID);
+			// Moono: a held mod never needs an update (MoonoModHolds).
+			return MoonoModHolds.OnItemState(nPublishedFileID.m_PublishedFileId, NativeMethods.ISteamUGC_GetItemState(CSteamAPIContext.GetSteamUGC(), nPublishedFileID));
 		}
 
 		/// <summary>
@@ -572,6 +576,8 @@ namespace Steamworks {
 			bool ret = NativeMethods.ISteamUGC_GetItemInstallInfo(CSteamAPIContext.GetSteamUGC(), nPublishedFileID, out punSizeOnDisk, pchFolder2, cchFolderSize, out punTimeStamp);
 			pchFolder = ret ? InteropHelp.PtrToStringUTF8(pchFolder2) : null;
 			Marshal.FreeHGlobal(pchFolder2);
+			// Moono: a held mod's install is its held copy (MoonoModHolds).
+			if (ret) MoonoModHolds.OnInstallInfo(nPublishedFileID.m_PublishedFileId, ref pchFolder, ref punTimeStamp);
 			return ret;
 		}
 
@@ -590,6 +596,8 @@ namespace Steamworks {
 		/// </summary>
 		public static bool DownloadItem(PublishedFileId_t nPublishedFileID, bool bHighPriority) {
 			InteropHelp.TestIfAvailableClient();
+			// Moono: a held mod isn't downloaded (MoonoModHolds).
+			if (MoonoModHolds.RefuseItem(nPublishedFileID.m_PublishedFileId)) return false;
 			return NativeMethods.ISteamUGC_DownloadItem(CSteamAPIContext.GetSteamUGC(), nPublishedFileID, bHighPriority);
 		}
 

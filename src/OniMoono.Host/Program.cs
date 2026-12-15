@@ -239,6 +239,17 @@ namespace OniMoono.Host
             // Workshop mods with files missing (Launcher/WorkshopFiles), a line each, checked off
             // the main thread. (In the sandbox the launcher checked them and passed its lines on.)
             if (sandboxChild == null) Launcher.WorkshopFiles.LogInBackground(options.GameDir, gameSettings, EngineConfig.PersistentDataPath, EngineLog.Engine);
+            // Paused mods, and every Workshop mod in Manual, held at their installed copies against
+            // every updater, through the Steamworks.NET port the game and its mods use (ModHolds).
+            // From the settings file, so it holds with the launcher off too.
+            {
+                var mode = ModHolds.ModeOf(settings);
+                var held = ModHolds.Compute(mode, settings.PausedMods, Launcher.ModsFile.Read(Launcher.ModsFile.PathIn(gameSettings), out _), gameSettings,
+                    OniMoono.GameTweaks.MoonoItemMarker.IsMoonoItem);
+                Steamworks.MoonoModHolds.Log = EngineLog.Engine;
+                Steamworks.MoonoModHolds.Set(held.ToDictionary(h => h.Id, h => new Steamworks.MoonoModHolds.Hold(h.Version, h.Folder, h.Name)));
+                EngineLog.Engine(ModHolds.Line(mode, settings.PausedMods, held));
+            }
             StartupStats.Mark("host starts (runtime up)");
             UnhandledExceptions.Install();
             // A write the system refuses in the game's settings folder (ransomware protection,
@@ -490,7 +501,7 @@ namespace OniMoono.Host
                 MonoTypeByName.Install();
                 var tweaksOn = effective.EnabledTweaks.ToHashSet(StringComparer.Ordinal);
                 // The launcher's Update before Play: the game's forced downloads left out (VerifiedModUpdates).
-                if (GameTweaks.GameTweakNames.UpdateGate(effective.Launcher || Environment.GetEnvironmentVariable("ONI_MOONO_LAUNCHED") == "1", settings.UpdateModsBeforePlay))
+                if (GameTweaks.GameTweakNames.UpdateGate(effective.Launcher || Environment.GetEnvironmentVariable("ONI_MOONO_LAUNCHED") == "1", ModHolds.ModeOf(settings) == ModHolds.Mode.BeforePlay))
                     tweaksOn.Add(GameTweaks.GameTweakNames.VerifiedModUpdates);
                 // The launcher's Continue or Load: that save from the main menu's first frame.
                 if (options.LoadSave != null)

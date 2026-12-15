@@ -1641,9 +1641,113 @@ msgctxt "STRINGS.MOONO.LAUNCHER.CHECKED_RECENTLY"
 msgid "Checked a moment ago"
 msgstr "Vừa kiểm tra xong"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_BEFORE_PLAY"
-msgid "Update before Play"
-msgstr "Cập nhật trước khi chơi"
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATES"
+msgid "Updates"
+msgstr "Cập nhật"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_IN_GAME"
+msgid "In game"
+msgstr "Trong game"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_BEFORE_PLAY"
+msgid "Before Play"
+msgstr "Trước khi chơi"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_MANUAL"
+msgid "Manual"
+msgstr "Thủ công"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_IN_GAME_LINE"
+msgid "No change from the original game. Requires a game restart on mod updates."
+msgstr "Giống trò chơi gốc. Cần khởi động lại game khi mod được cập nhật."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_BEFORE_PLAY_LINE"
+msgid "Moono updates mods before the game starts. No game restart on mod updates."
+msgstr "Moono cập nhật mod trước khi game bắt đầu. Không cần khởi động lại khi mod cập nhật."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_MANUAL_LINE"
+msgid "Disables all mod updates, for those who want fine control."
+msgstr "Tắt mọi cập nhật mod, dành cho người muốn tự kiểm soát."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_PAUSED"
+msgid "Paused"
+msgstr "Đã tạm dừng"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_PAUSED"
+msgid "Paused"
+msgstr "Đã tạm dừng"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSED_NEWER"
+msgid "Newer upload {0} waits"
+msgstr "Bản tải lên mới hơn {0} đang chờ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSED_KEPT"
+msgid "Kept at {0}"
+msgstr "Giữ bản {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSE_UPDATES"
+msgid "Pause updates"
+msgstr "Tạm dừng cập nhật"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESUME_UPDATES"
+msgid "Resume updates"
+msgstr "Tiếp tục cập nhật"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSE_FOR"
+msgid "Pause updates for {0}"
+msgstr "Tạm dừng cập nhật {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESUME_FOR"
+msgid "Resume updates for {0}"
+msgstr "Tiếp tục cập nhật {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSED_SAID"
+msgid "Updates paused for {0}"
+msgstr "Đã tạm dừng cập nhật {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESUMED_SAID"
+msgid "Updates resumed for {0}"
+msgstr "Đã tiếp tục cập nhật {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_NOW"
+msgid "Update now"
+msgstr "Cập nhật ngay"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_IN_GAME_ONE"
+msgid "Switching to in-game updating: 1 mod has a newer upload and will update the next time the game opens. This is not reversible."
+msgstr "Chuyển sang cập nhật trong game: 1 mod có bản tải lên mới hơn và sẽ cập nhật vào lần mở game tới. Không thể hoàn tác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_IN_GAME_MANY"
+msgid "Switching to in-game updating: {0} mods have newer uploads and will update the next time the game opens. This is not reversible."
+msgstr "Chuyển sang cập nhật trong game: {0} mod có bản tải lên mới hơn và sẽ cập nhật vào lần mở game tới. Không thể hoàn tác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_BEFORE_PLAY_ONE"
+msgid "Switching to updating before Play: 1 mod has a newer upload and will update before the game starts. This is not reversible."
+msgstr "Chuyển sang cập nhật trước khi chơi: 1 mod có bản tải lên mới hơn và sẽ cập nhật trước khi game bắt đầu. Không thể hoàn tác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_BEFORE_PLAY_MANY"
+msgid "Switching to updating before Play: {0} mods have newer uploads and will update before the game starts. This is not reversible."
+msgstr "Chuyển sang cập nhật trước khi chơi: {0} mod có bản tải lên mới hơn và sẽ cập nhật trước khi game bắt đầu. Không thể hoàn tác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SWITCH"
+msgid "Switch"
+msgstr "Chuyển"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STAY_MANUAL"
+msgid "Stay in Manual"
+msgstr "Giữ Thủ công"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MANUAL_WAITING_ONE"
+msgid "1 of your mods has a newer upload."
+msgstr "1 mod của bạn có bản tải lên mới hơn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MANUAL_WAITING_MANY"
+msgid "{0} of your mods have newer uploads."
+msgstr "{0} mod của bạn có bản tải lên mới hơn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REVIEW_UPDATES"
+msgid "Review updates"
+msgstr "Xem cập nhật"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_MODS"
 msgid "Search {0} mods"

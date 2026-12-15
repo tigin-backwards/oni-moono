@@ -27,11 +27,13 @@ the game's build.
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
   (a Workshop mod's: the name onimaxxing's catalog gives for the mod or another of its uploader's,
   else the uploader's Steam name, kept in `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
-  from the Workshop, an update running or failed, Files may be missing, Update available), else Local, else when the
+  from the Workshop, an update running or failed, Files may be missing, Paused, Update available), else Local, else when the
   Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search (names and authors), a sort (name A–Z or
-  Z–A, date added, recently updated, enabled first; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, Check for updates and
-  Update before Play. The selected mod's panel: its preview, its author (a link to their Workshop page), Open folder, its Workshop page, its
-  description, its newest release notes, and onimaxxing's security analysis.
+  Z–A, date added, recently updated, enabled first; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, and
+  a pause button at a Workshop row's end. Check for updates and Add mod beside the page's title, and under it Updates: In game,
+  Before Play or Manual ([Paused mods and Manual](#paused-mods-and-manual)). The selected mod's panel: its preview, its author
+  (a link to their Workshop page), Open folder, its Workshop page, a Workshop mod's Updates (its status, Update now, Pause or
+  Resume updates), its description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
   week (Allow adds a refused website, or the folder of a refused folder or file, to read), the
   allowed URLs (a host, a `*.` wildcard host or a URL prefix: Add, Remove), and the allowed
@@ -102,8 +104,8 @@ recorded of it (its record and history in `mods-installed.json`, its kept copies
 
 - **Subscriptions:** the list is `mods.json`'s mods with Steam's subscribed items
   (GetSubscribedItems). An item subscribed but not in `mods.json` yet shows with its check box
-  disabled, and while Steam downloads it its row shows the download's progress. With Update
-  before Play on (the sync below) the launcher adds it once Steam has installed it, and Play
+  disabled, and while Steam downloads it its row shows the download's progress. With Updates
+  set to Before Play (the sync below) the launcher adds it once Steam has installed it, and Play
   waits for those downloads (with its Play without updating); off, the game adds it, off, on its
   next start. A mod unsubscribed while the launcher is open leaves the list. Changes made while
   the launcher is open, in a browser or in Steam, show without a restart: Steam's subscribed, unsubscribed and item-installed
@@ -114,12 +116,12 @@ recorded of it (its record and history in `mods-installed.json`, its kept copies
   reads the subscribed items again and the list when they changed. The launcher listens; it
   never subscribes or unsubscribes.
 
-- **Sync (Update before Play on):** the setting is the player's "the launcher updates my
+- **Sync (Updates set to Before Play):** the setting is the player's "the launcher updates my
   mods", so with it on the launcher also does the game's start-up sync of its Workshop mods
   itself, from what Steam already has on disk, so the game finds nothing to do and never asks
   for a restart. It runs when Steam's items or their details are read again, when the setting
   is turned on, and before Play; never while the game runs, nor for a mod an update is busy
-  with; one log line a change. It decides as the game does (KMod.Steam.UpdateMods,
+  with or a paused mod; one log line a change. It decides as the game does (KMod.Steam.UpdateMods,
   KMod.Manager.Subscribe, Unsubscribe and LoadModDBAndInitialize, build 766861):
   - subscribed, no entry: once Steam has installed it, Steam's copy is copied whole to
     `mods/Steam/ID` as KMod.Mod.Install does, and an entry added at the list's end, off, in the
@@ -140,15 +142,29 @@ recorded of it (its record and history in `mods-installed.json`, its kept copies
   Steam's copy is used only when Steam says it is installed, not downloading or out of date,
   and its install is the upload the details name, so a version and its files never disagree;
   newer uploads stay with Update. A roll back keeps `label.version` and the kinds of content
-  (Roll back refuses another kind), so the game keeps it and so does the sync. With Update
-  before Play off the launcher writes none of this and leaves it all to the game.
+  (Roll back refuses another kind), so the game keeps it and so does the sync. In the other
+  modes the launcher writes none of this and leaves it all to the game.
 
 - **Update available:** the game's copy (`mods.json`'s `label.version`, the upload time of the
   copy the game unpacked) is older than the Workshop's upload; for a mod without that, Steam's
   item state says so or its install is older than the upload. A removed or private item says
-  Removed from the Workshop instead. Update before Play (off by default; `settings.json`'s
-  `updateModsBeforePlay`), when ticked, makes Play download them first, with their progress and
-  Play without updating. It never updates Moono itself.
+  Removed from the Workshop instead. With Updates set to Before Play (In game is the default;
+  `settings.json`'s `modUpdates`), Play downloads them first, with their progress and Play
+  without updating. It never updates Moono itself. A paused mod's newer upload waits: its row
+  says Paused, with the upload's date under it.
+- **Updates:** how Workshop mods update, a segmented control under the page's title, the chosen
+  mode's line under it ([Paused mods and Manual](#paused-mods-and-manual)):
+  - **In game** (the default): "No change from the original game. Requires a game restart on mod
+    updates." The game's own start-up sync updates the mods.
+  - **Before Play:** "Moono updates mods before the game starts. No game restart on mod
+    updates." The launcher's sync and updates before Play, as above.
+  - **Manual:** "Disables all mod updates, for those who want fine control." Only Update and
+    Update all change a mod.
+
+  `settings.json`'s `modUpdates` is `"before-play"` or `"manual"` (none: In game). A file from
+  before the modes has `updateModsBeforePlay`: true is read as Before Play, false or none as In
+  game. Before Play also writes `"updateModsBeforePlay": true`, so an older Moono reads it the
+  same.
 - **Release notes:** the Workshop's change notes (its changelog page: Steam's API has none), the
   newest one; for an update, the version onimaxxing has and the one installed. Steam
   rate-limits those pages, so the launcher asks politely (ReleaseNotesStore): only for the
@@ -263,24 +279,24 @@ game's copy are both of the current one (Steam and the game updated the mod them
 mod is current and the record is written again from Steam's install. The hash isn't compared
 with the game's copy: mods write their config files into their folders.
 
-With Update before Play ticked, the game also leaves out its own forced downloads, which judge
+With Updates set to Before Play, the game also leaves out its own forced downloads, which judge
 by Steam's install time
 ([verified-mod-updates](tweaks/verified-mod-updates.md)). Otherwise a mod the launcher updated
 directly could be reinstalled, with a restart prompt, at every start.
 
 The row shows Queued, Downloading N%, Installing, then Updated only once the game's copy is the
 upload; else Couldn't update and the reason (offline, Steam error N, not on the Workshop, the
-download's size, not a zip, timed out), with Retry. Update before Play waits for the updates
+download's size, not a zip, timed out), with Retry. Before Play waits for the updates
 still running (each step retries a stall or a timeout once by itself). When one fails, Play stays
 off and the page says what and why ("Couldn't update DGSM (Steam error 2)", "Couldn't check for
 updates (Steam is offline)"), with Retry, which has the keyboard's focus (Enter retries), and
 Play without updating; the game starts only when the updates succeed or the player chooses.
 Pressed before the first check of the Workshop has answered, Play waits for it ("Checking for
 updates…", with Play without updating), so an early Play or Enter doesn't skip the updates.
-Local and dev mods are never touched by Update before Play; a local mod from GitHub updates when
+Local and dev mods are never touched by Before Play; a local mod from GitHub updates when
 its Update is pressed (next section). A Workshop mod rolled back to a kept copy is left out of
-Update before Play: its row says Update available, and its Update (or Update all) is the
-player's.
+Before Play: its row says Update available, and its Update (or Update all) is the player's. So is
+a paused mod, until it is resumed.
 
 ### Files may be missing
 
@@ -322,13 +338,74 @@ cut, or the item's folder deleted, then `DownloadItem(id, true)`, then Steam res
 Steam's own files (`appworkshop_457140.acf`) are never written. The launcher's Steam runs
 outside the sandbox, so none of this goes through the sandbox's Steam broker.
 
+## Paused mods and Manual
+
+A Workshop mod can be held at the copy installed: **paused** (In game and Before Play), or
+every Workshop mod in **Manual**. A held mod changes only when the player presses its Update
+(or Update all, Update now). The hold isn't the launcher's alone: the game's own start-up sync
+and mods that update other mods (Mod Updater, PeterHan's ModUpdateDate, which queries the
+Workshop itself and downloads with `SteamUGC.DownloadItem` or
+`SteamRemoteStorage.UGCDownloadToLocation`, then copies the files) meet it too.
+
+- **The pause.** A Workshop row has a pause button at its end (a tooltip says Pause updates or
+  Resume updates; a screen reader hears "Pause updates for NAME"). A paused row's status says
+  Paused, with "Newer upload DATE waits" under it while the Workshop has a newer upload, else
+  "Kept at DATE" (the installed upload's). It has no Update button: Resume first. The panel's
+  Updates: for a mod with a newer upload, Update now and Pause updates; for a paused one, Resume
+  updates only; for a current one, Pause updates. The Paused tab lists them, with their count.
+  A paused mod isn't counted under Out of date, nor updated by Update all or Before Play.
+  Resuming one in Before Play runs the sync at once. The Versions list and Roll back are as
+  before.
+- **Manual.** The pause buttons and the Paused tab go, every mod being held. The pauses are
+  kept and come back when the player leaves Manual. A row with a newer upload says Update
+  available (paused or not), and the panel has Update now only. The Play page has no mod-update
+  card then, but one line, "3 of your mods have newer uploads.", and Review updates, which opens
+  Mods on Out of date. It never holds Play.
+- **Leaving Manual** with newer uploads waiting (not counting paused mods) asks first: "Switching
+  to in-game updating: 3 mods have newer uploads and will update the next time the game opens.
+  This is not reversible." (to Before Play: "Switching to updating before Play: 3 mods have newer
+  uploads and will update before the game starts. This is not reversible."), with Stay in Manual
+  and Switch.
+- **Where it's kept.** `settings.json`: `modUpdates` and `pausedMods` (Workshop IDs). The player
+  reads them at every start, with or without the launcher.
+
+**How the hold works.** The game and every mod reach the Workshop through Steamworks.NET, and
+Moono ships its own build of it ([PORT.md](../src/ThirdParty/Steamworks.NET/PORT.md)), in the
+sandbox or not. At its start the player holds each Workshop entry of `mods.json` that is
+installed (status Installed, with a `label.version`) and paused, or every one in Manual; Moono's
+own Workshop item never. For a held item:
+
+- a query's result (`ISteamUGC::GetQueryUGCResult`) gives the installed copy's upload time
+  (`label.version`) as `m_rtimeUpdated` when the upload is newer, so the game's
+  KMod.Manager.Subscribe finds the same version and Mod Updater nothing newer;
+- `GetItemState` never says Needs Update;
+- `GetItemInstallInfo` gives the installed copy's time, and the game's copy (`mods/Steam/ID`) as
+  the folder. Steam itself keeps downloading the newest upload into its own install; the game
+  would otherwise scan that one's kinds of content and reinstall the mod when they differ;
+- `DownloadItem`, and `UGCDownload` or `UGCDownloadToLocation` of the item's upload file (as a
+  query named it), are refused.
+
+The launcher talks to Steam on its own (outside the game), so it still sees the newest upload.
+An item subscribed but not installed yet isn't held: the game adds it as before. A mod that
+calls `steam_api64` itself (its own P/Invoke, not through Steamworks.NET) isn't covered.
+
+`Player.log` has a line at the start: the mode and each paused mod with its kept copy's date
+(`mods: updates In game, 1 paused: NAME (Workshop ID) kept 2026-12-03 10:12 UTC`; in Manual the
+count held), and one when a query first names a held mod's newer upload (`mods: NAME (Workshop
+ID) held: kept DATE, newest upload DATE`), and for each refused download. The game's own Mods
+screen shows nothing of it.
+
+Not done: a warning when a mod another enabled mod depends on is paused. Neither `mod_info.yaml`
+nor the launcher's Workshop query has the dependencies (Steam's required items need the query's
+children, which the launcher doesn't ask for yet).
+
 ## Local mods from GitHub
 
 Many mods are also released on GitHub, and some only there. A local mod (`mods/Local`; never
 `mods/Dev`, and never another loader's folder such as `mods/SideLoaded`) can name where its
 updates come from, and the launcher then offers them. Updates are manual: the row says Update
 available, and nothing is installed until Update is pressed. There is no auto-update and no
-pinning, and these mods are not part of Update before Play.
+pinning, and these mods are not part of Before Play.
 
 - **An update manifest.** A mod's `LauncherMetadata.json` names one, in either of the two formats
   in use: the flat one (`UpdateIndexName`, `UpdateIndexURL`, `RepoURL`, `Author`) and the
@@ -564,7 +641,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   Launcher's `.egstore` folder.)
 - The Mods page lists the local mods (`mods/Local`, `mods/Dev`, often Workshop mods copied by
   hand) with their own preview (`preview.png`, else a tile) and their `mod.yaml` description.
-  Update, Update all, Check for updates, Update before Play, the Out of date filter, the
+  Update, Update all, Check for updates, Updates and the pause buttons, the Out of date and Paused filters, the
   Workshop page and the release notes are left out, except for local mods from GitHub, whose
   Check for updates and Update work without Steam.
 - **Security analysis.** onimaxxing reviews Workshop uploads; local mods aren't analyzed.
@@ -647,7 +724,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   pointer and by the keyboard (`ONI_LAUNCHER_NO_GAME=1`: Play ends there, without the game);
   then a text field's editing (typing, undo and redo, a word deleted, Shift selecting, cut,
   paste, double, triple and Shift clicks, a drag, a long text scrolling, Escape's clear undone);
-  then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
+  then Updates with a sample Workshop update waiting (Manual written, the Play page's line and
+  Review updates, leaving Manual asked first, a row paused by the pointer and resumed by the
+  keyboard); then Add mod (a zip dropped, installed off, a newer zip replacing it, Roll back putting the kept
   copy back); a mod title in rich text (the search and a copy see its visible text); Add mod's
   Install and details in sight under a 40-mod list scrolled to its end
   (`ONI_LAUNCHER_SAMPLE_GITHUB=N`: any GitHub link finds a sample manifest of N mods, no
@@ -660,7 +739,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - Screen readers: `scripts/check-launcher.sh` also reads and drives the window through AT-SPI
   on a private bus (`scripts/launcher-atspi.py`: the Play page, a mod's row and check box, the
   site field's text and caret, a switch, Versions' list, the Load tree, each acted on through
-  the API), and
+  the API; with a sample Workshop mod, the update modes as a radio group and a row's pause button), and
   starts once without any bus. `scripts/check-launcher-windows.sh` (a windows job, after
   `scripts/build-windows.sh debug`) does the same through UI Automation
   (`scripts/launcher-uia.ps1`), on the second monitor without the focus;
@@ -690,6 +769,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   paths, the SHA-256 check, kept copies' rotation, carry-over, the shared records file),
   `TweakTranslationTests.LauncherVersionsText` (Versions' progress, failures and rows),
   `GitHubUpdaterTests.PlayAfterALauncherSwitchStartsTheEntryPoint`,
+  `ModHoldsTests` (the settings' mode and pauses and their migration from Update before Play,
+  the mode and pause rules, which mods are held, the hold in Steamworks.NET: a query's result
+  rewritten, downloads refused, other items untouched),
   `LauncherUiTests` (the pointer and look per state, the hit
   targets, the palette's contrast), `RichTextTests` (the tags as TextMeshPro reads them, cuts,
   the colors' contrast).

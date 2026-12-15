@@ -191,6 +191,8 @@ namespace Steamworks {
 		/// </summary>
 		public static SteamAPICall_t UGCDownload(UGCHandle_t hContent, uint unPriority) {
 			InteropHelp.TestIfAvailableClient();
+			// Moono: a held mod's file isn't downloaded (MoonoModHolds).
+			if (MoonoModHolds.RefuseFile(hContent.m_UGCHandle)) return SteamAPICall_t.Invalid;
 			return (SteamAPICall_t)NativeMethods.ISteamRemoteStorage_UGCDownload(CSteamAPIContext.GetSteamRemoteStorage(), hContent, unPriority);
 		}
 
@@ -397,6 +399,8 @@ namespace Steamworks {
 
 		public static SteamAPICall_t UGCDownloadToLocation(UGCHandle_t hContent, string pchLocation, uint unPriority) {
 			InteropHelp.TestIfAvailableClient();
+			// Moono: a held mod's file isn't downloaded (MoonoModHolds).
+			if (MoonoModHolds.RefuseFile(hContent.m_UGCHandle)) return SteamAPICall_t.Invalid;
 			using (var pchLocation2 = new InteropHelp.UTF8StringHandle(pchLocation)) {
 				return (SteamAPICall_t)NativeMethods.ISteamRemoteStorage_UGCDownloadToLocation(CSteamAPIContext.GetSteamRemoteStorage(), hContent, pchLocation2, unPriority);
 			}

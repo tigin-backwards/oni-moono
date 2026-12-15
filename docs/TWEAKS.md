@@ -444,9 +444,9 @@ line) to choose in the game instead.
 At start-up the player logs every option it used and where it came from (default, settings file
 or command line).
 
-## With the launcher's Update before Play
+## With the launcher's Updates set to Before Play
 
-With the launcher on and its Update before Play ticked, the launcher updates the Workshop mods
+With the launcher on and its Updates set to Before Play, the launcher updates the Workshop mods
 before each start. [verified-mod-updates](tweaks/verified-mod-updates.md) then leaves out the
 game's forced downloads from Steam's install times. Those downloads would otherwise reinstall
 an up-to-date mod, and ask for a restart, at every start. It has no row here: it comes with

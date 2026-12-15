@@ -1642,9 +1642,113 @@ msgctxt "STRINGS.MOONO.LAUNCHER.CHECKED_RECENTLY"
 msgid "Checked a moment ago"
 msgstr "방금 확인했습니다"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_BEFORE_PLAY"
-msgid "Update before Play"
-msgstr "플레이 전에 업데이트"
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATES"
+msgid "Updates"
+msgstr "업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_IN_GAME"
+msgid "In game"
+msgstr "게임 내"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_BEFORE_PLAY"
+msgid "Before Play"
+msgstr "플레이 전"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_MANUAL"
+msgid "Manual"
+msgstr "수동"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_IN_GAME_LINE"
+msgid "No change from the original game. Requires a game restart on mod updates."
+msgstr "원래 게임과 같습니다. 모드가 업데이트되면 게임을 다시 시작해야 합니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_BEFORE_PLAY_LINE"
+msgid "Moono updates mods before the game starts. No game restart on mod updates."
+msgstr "Moono가 게임 시작 전에 모드를 업데이트합니다. 모드 업데이트로 게임을 다시 시작할 필요가 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MODE_MANUAL_LINE"
+msgid "Disables all mod updates, for those who want fine control."
+msgstr "모든 모드 업데이트를 끕니다. 세밀하게 관리하려는 분을 위한 설정입니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.FILTER_PAUSED"
+msgid "Paused"
+msgstr "일시 중지됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_PAUSED"
+msgid "Paused"
+msgstr "일시 중지됨"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSED_NEWER"
+msgid "Newer upload {0} waits"
+msgstr "{0} 새 업로드 대기 중"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSED_KEPT"
+msgid "Kept at {0}"
+msgstr "{0} 버전 유지"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSE_UPDATES"
+msgid "Pause updates"
+msgstr "업데이트 일시 중지"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESUME_UPDATES"
+msgid "Resume updates"
+msgstr "업데이트 재개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSE_FOR"
+msgid "Pause updates for {0}"
+msgstr "{0} 업데이트 일시 중지"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESUME_FOR"
+msgid "Resume updates for {0}"
+msgstr "{0} 업데이트 재개"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PAUSED_SAID"
+msgid "Updates paused for {0}"
+msgstr "{0} 업데이트를 일시 중지했습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESUMED_SAID"
+msgid "Updates resumed for {0}"
+msgstr "{0} 업데이트를 재개했습니다"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UPDATE_NOW"
+msgid "Update now"
+msgstr "지금 업데이트"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_IN_GAME_ONE"
+msgid "Switching to in-game updating: 1 mod has a newer upload and will update the next time the game opens. This is not reversible."
+msgstr "게임 내 업데이트로 전환: 모드 1개에 새 업로드가 있으며 다음에 게임을 열 때 업데이트됩니다. 되돌릴 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_IN_GAME_MANY"
+msgid "Switching to in-game updating: {0} mods have newer uploads and will update the next time the game opens. This is not reversible."
+msgstr "게임 내 업데이트로 전환: 모드 {0}개에 새 업로드가 있으며 다음에 게임을 열 때 업데이트됩니다. 되돌릴 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_BEFORE_PLAY_ONE"
+msgid "Switching to updating before Play: 1 mod has a newer upload and will update before the game starts. This is not reversible."
+msgstr "플레이 전 업데이트로 전환: 모드 1개에 새 업로드가 있으며 게임 시작 전에 업데이트됩니다. 되돌릴 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.LEAVE_MANUAL_BEFORE_PLAY_MANY"
+msgid "Switching to updating before Play: {0} mods have newer uploads and will update before the game starts. This is not reversible."
+msgstr "플레이 전 업데이트로 전환: 모드 {0}개에 새 업로드가 있으며 게임 시작 전에 업데이트됩니다. 되돌릴 수 없습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SWITCH"
+msgid "Switch"
+msgstr "전환"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.STAY_MANUAL"
+msgid "Stay in Manual"
+msgstr "수동 유지"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MANUAL_WAITING_ONE"
+msgid "1 of your mods has a newer upload."
+msgstr "모드 1개에 새 업로드가 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MANUAL_WAITING_MANY"
+msgid "{0} of your mods have newer uploads."
+msgstr "모드 {0}개에 새 업로드가 있습니다."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REVIEW_UPDATES"
+msgid "Review updates"
+msgstr "업데이트 보기"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_MODS"
 msgid "Search {0} mods"

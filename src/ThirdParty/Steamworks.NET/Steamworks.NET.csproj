@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Steamworks.NET 20.1.0 (upstream commit 53d17180582752d7d8c9a757742da3a52dfc33d4), the version
-       the game ships, rebuilt for CoreCLR. See PORT.md for the one change. -->
+       the game ships, rebuilt for CoreCLR. See PORT.md for the changes. -->
   <PropertyGroup>
     <AssemblyName>com.rlabrecque.steamworks.net</AssemblyName>
     <RootNamespace>Steamworks</RootNamespace>
@@ -22,6 +22,10 @@
     <SteamworksPlatform Condition="$(RuntimeIdentifier.StartsWith('osx'))">UNITY_STANDALONE_OSX</SteamworksPlatform>
     <DefineConstants>$(DefineConstants);$(SteamworksPlatform);UNITY_STANDALONE;UNITY_64;UNITY_5_3_OR_NEWER;UNITY_2017_1_OR_NEWER;UNITY_2020_1_OR_NEWER;UNITY_2021_1_OR_NEWER;UNITY_2022_1_OR_NEWER;UNITY_6000_0_OR_NEWER</DefineConstants>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The host sets the mod holds (Runtime/MoonoModHolds.cs, PORT.md). -->
+    <InternalsVisibleTo Include="OniMoono" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../OniMoono.UnityEngine/OniMoono.UnityEngine.csproj" />
   </ItemGroup>

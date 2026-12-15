@@ -31,16 +31,18 @@ namespace OniMoono.Host.Launcher
             var failed = Mods.Rows.Where(r => r.Outdated && Mods.UpdateOf(r) is { Phase: UpdatePhase.Failed or UpdatePhase.WaitingForGame }).ToList();
             if (failed.Count > 0)
                 yield return new Card(failed.Count == 1 ? L("CARD_FAILED_ONE") : L("CARD_FAILED_MANY", failed.Count), Names(failed), "mods:outdated", true);
-            var outdated = Mods.Rows.Where(r => HasUpdate(r) && !failed.Contains(r)).ToList();
+            // (In Manual a line under the cards says so instead: ManualLine.)
+            var outdated = Mods.Rows.Where(r => HasUpdate(r) && !failed.Contains(r) && (Mods.Mode != ModHolds.Mode.Manual || r.WorkshopId == 0)).ToList();
             if (outdated.Count > 0)
                 yield return new Card(outdated.Count == 1 ? L("CARD_UPDATES_ONE") : L("CARD_UPDATES_MANY", outdated.Count), Names(outdated), "mods:outdated", false);
         }
 
         static string Names(List<ModRow> rows) => LauncherText.List(rows.Select(r => r.Name), rows.Count);
 
-        bool UpdateBeforePlay => m.Settings.UpdateModsBeforePlay ?? false;
+        /// Updates set to Before Play (ModHolds).
+        bool UpdateBeforePlay => ModHolds.ModeOf(m.Settings) == ModHolds.Mode.BeforePlay;
 
-        /// Play: with Update before Play on and updates pending, the updates first (Play waits,
+        /// Play: with Updates set to Before Play and updates pending, the updates first (Play waits,
         /// with their progress); else the game.
         void PressPlay()
         {
@@ -70,7 +72,8 @@ namespace OniMoono.Host.Launcher
             if (waitingForCheck && mods != null)
             {
                 // (A Workshop mod rolled back to a kept copy stays as it is: Update is the player's.)
-                var outdated = mods.Rows.Where(r => r.Outdated && r.History?.RolledBack != true).ToList();
+                // (A paused mod is held at its copy: Resume is the player's.)
+                var outdated = mods.Rows.Where(r => mods.OutOfDate(r) && r.History?.RolledBack != true).ToList();
                 switch (ModUpdates.OnPlay(true, !mods.Ready || mods.Checking is { Ended: false }, mods.CheckFailed, outdated.Count))
                 {
                     case ModUpdates.PlayStep.WaitForCheck:
@@ -164,18 +167,16 @@ namespace OniMoono.Host.Launcher
             // The list's column, with the page's left margin (32) between it and the panel too.
             float x = main.X + 32, y = 28, w = main.W - panelW - 24 - 32 - 32;
             Heading("sel:mods-heading", x, y, L("MODS"));
-            // Add mod, Check for updates and Update before Play, right of the heading. Check for
-            // updates: the Workshop's (with Steam) and GitHub's (local mods with a source). Update
-            // before Play: the Workshop's only. Quiet, not outlined: outlines are for focus and the
-            // page's primary action (Update all).
+            // Add mod and Check for updates, right of the heading. Check for updates: the
+            // Workshop's (with Steam) and GitHub's (local mods with a source). Quiet, not
+            // outlined: outlines are for focus and the page's primary action (Update all).
             {
                 bool github = AnyGitHub, checks = model.Workshop || github;
-                string addLabel = L("ADD_MOD"), checkLabel = L("CHECK_UPDATES"), beforeLabel = L("UPDATE_BEFORE_PLAY");
+                string addLabel = L("ADD_MOD"), checkLabel = L("CHECK_UPDATES");
                 var (aw, _) = g.Measure(addLabel, Face.Medium, 13);
                 var (cw, _) = g.Measure(checkLabel, Face.Medium, 13);
-                var (bw, _) = g.Measure(beforeLabel, Face.Regular, 13);
                 var (hw, _) = g.Measure(L("MODS"), Face.SemiBold, 28);
-                float actionsW = (aw + 40) + (checks ? 8 + cw + 40 : 0) + (model.Workshop ? 20 + bw + 10 + 36 : 0);
+                float actionsW = (aw + 40) + (checks ? 8 + cw + 40 : 0);
                 // Beside the heading, or under it in a narrow window.
                 bool below = hw + 24 + actionsW > w;
                 if (below) y += 44;
@@ -197,20 +198,6 @@ namespace OniMoono.Host.Launcher
                     g.Text(label, check.X + 32, check.Y + (check.H - g.LineHeight(Face.Medium, 13)) / 2, Face.Medium, 13, iconColor);
                     if (ui.Hot == "check-updates") Tip("check-updates", github ? L("CHECK_UPDATES_TIP_GITHUB") : L("CHECK_UPDATES_TIP"));
                 }
-                else check = check with { X = addBox.X + 8, W = 0 };
-                if (model.Workshop)
-                {
-                    // Update before Play: a switch, as on the Tweaks pages.
-                    float sx = check.X - 20 - 36;
-                    ui.SelectableText("sel:mods-before-label", beforeLabel, sx - 10 - bw, check.Y + (check.H - g.LineHeight(Face.Regular, 13)) / 2, Face.Regular, 13, t.Text2);
-                    bool before = UpdateBeforePlay;
-                    if (ui.Switch("update-before-play", sx, check.Y + 7, ref before))
-                    {
-                        var next = SettingsEditBefore(before);
-                        if (next != null) Say(L("COULDNT_SAVE", next));
-                    }
-                    ui.Mark("update-before-play", label: beforeLabel);
-                }
                 string? why = model.Workshop && model.CheckFailed ? L("CHECK_FAILED")
                     : model.GitHub.CheckProblem is { } gp ? L("GITHUB_CHECK_FAILED", gp.Kind switch
                     {
@@ -227,6 +214,23 @@ namespace OniMoono.Host.Launcher
                     if (model.Workshop && model.CheckFailed && ui.Link("check-retry", fx + Math.Min(fw, below ? w - 60 : fw) + 10, y + 12, L("RETRY"), 13, t.Text)) model.Check(force: true);
                 }
             }
+            // Updates: the mode, a segmented control (In game, Before Play, Manual), the chosen
+            // one's line under it. The Workshop's only.
+            if (model.Workshop)
+            {
+                y += 52;
+                string updatesLabel = L("UPDATES");
+                var (ulw, _) = g.Measure(updatesLabel, Face.Medium, 13);
+                ui.SelectableText("sel:mods-updates-label", updatesLabel, x, y + (32 - g.LineHeight(Face.Medium, 13)) / 2, Face.Medium, 13, t.Text2);
+                var labels = ModeLabels();
+                float sw = labels.Sum(l => g.Measure(l, Face.Medium, 13).W + 22) + 6;
+                int index = (int)model.Mode;
+                if (ui.Segments("updates-mode", new Box(x + ulw + 14, y, sw, 32), labels, ref index)) ChangeMode((ModHolds.Mode)index);
+                string line = ModeLine(model.Mode);
+                ui.Mark("updates-mode", label: updatesLabel, description: line);
+                y += 40;
+                y += ui.SelectableText("sel:mods-updates-line", line, x, y, Face.Regular, 13, t.Muted, w).H - 26;
+            }
             y += 50;
             // A filled search field with its magnifier (no outline at rest).
             var search = new Box(x, y, w, 38);
@@ -234,20 +238,23 @@ namespace OniMoono.Host.Launcher
             y += 50;
             // The filters as quiet tabs (the chosen one underlined), counts only when there are
             // some, as badges; Update all, the page's primary action, at the right.
-            int outdated = model.Rows.Count(HasUpdate), attention = model.Rows.Count(r => r.Broken || r.FilesMissing != null);
+            int outdated = model.Rows.Count(HasUpdate), attention = model.Rows.Count(r => r.Broken || r.FilesMissing != null), paused = model.Rows.Count(model.ShowsPaused);
             bool updates = model.Workshop || AnyGitHub;
+            // (Paused: outside Manual, where every mod is held; the tab chosen comes back after.)
+            bool pausedTab = model.Workshop && model.Mode != ModHolds.Mode.Manual;
+            string filter = modFilter == "paused" && !pausedTab ? "all" : modFilter;
             float cx = x - 8;
             ui.Group("filters", AxRole.TabList, new Box(cx, y - 1, w + 8, 32));
-            foreach (var (id, label, count) in new[] { ("all", L("FILTER_ALL"), 0), ("on", L("FILTER_ON"), 0), ("outdated", L("FILTER_OUTDATED"), outdated), ("attention", L("FILTER_ATTENTION"), attention) })
+            foreach (var (id, label, count) in new[] { ("all", L("FILTER_ALL"), 0), ("on", L("FILTER_ON"), 0), ("outdated", L("FILTER_OUTDATED"), outdated), ("paused", L("FILTER_PAUSED"), paused), ("attention", L("FILTER_ATTENTION"), attention) })
             {
-                if (id == "outdated" && !updates) continue;
+                if (id == "outdated" && !updates || id == "paused" && !pausedTab) continue;
                 var (tw, th) = g.Measure(label, Face.Medium, 13);
                 string badge = count > 0 ? count.ToString(CultureInfo.InvariantCulture) : "";
                 float badgeW = badge.Length > 0 ? g.Measure(badge, Face.SemiBold, 11).W + 12 : 0;
                 var tab = new Box(cx, y - 1, tw + 16 + (badgeW > 0 ? badgeW + 6 : 0), 32);
                 if (ui.Clicked("filter:" + id, tab, group: "filters", radius: 6)) { modFilter = id; ui.ResetScroll("mods"); }
                 var look = UiRules.LookFor(true, ui.Hot == "filter:" + id, ui.Held("filter:" + id));
-                bool chosen = modFilter == id;
+                bool chosen = filter == id;
                 ui.Mark("filter:" + id, AxRole.Tab, label: label, selected: chosen);
                 if (look is UiRules.Look.Hover or UiRules.Look.Pressed) g.Fill(tab, look == UiRules.Look.Pressed ? t.Selected : t.Hover, 6);
                 g.Text(label, tab.X + 8, tab.Y + (tab.H - th) / 2, chosen ? Face.SemiBold : Face.Medium, 13, chosen ? t.Text : t.Text2);
@@ -285,7 +292,8 @@ namespace OniMoono.Host.Launcher
             if (ui.Clicked("sort-name", modHeader, radius: 4))
                 model.SetSort(model.Sort == ModsModel.ModSort.NameAscending ? ModsModel.ModSort.NameDescending : ModsModel.ModSort.NameAscending);
             g.Text(modHead, x + 44, y, Face.Medium, 12, ui.Hot == "sort-name" ? t.Text : t.Muted);
-            float statusX = x + w - Math.Min(230, w * 0.42f);
+            // (Left by the pause buttons' column, so a status keeps its room beside Update.)
+            float statusX = x + w - Math.Min(230, w * 0.42f) - (PauseColumn ? PauseW : 0);
             // The sort control at the row's right; Status left of it when there is room.
             // (Its caret drawn, not a glyph: Windows' fallback fonts have no ▾.)
             string sortLabel = L("SORT", SortName(model.Sort));
@@ -305,7 +313,7 @@ namespace OniMoono.Host.Launcher
             if (sortOpen) ui.Popup = SortMenuBox();
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
-            var shown = model.Rows.Where(r => modFilter switch { "on" => r.On, "outdated" => HasUpdate(r), "attention" => r.Broken || r.FilesMissing != null, _ => true })
+            var shown = model.Rows.Where(r => filter switch { "on" => r.On, "outdated" => HasUpdate(r), "paused" => model.ShowsPaused(r), "attention" => r.Broken || r.FilesMissing != null, _ => true })
                 .Where(r => modSearch.Trim().Length == 0 || r.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
                     || r.Author?.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) == true).ToList();
             if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
@@ -349,19 +357,6 @@ namespace OniMoono.Host.Launcher
             // Add mod's panel takes the side panel's place.
             if (addOpen) AddPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52));
             else if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52), selected);
-        }
-
-        string? SettingsEditBefore(bool on)
-        {
-            var next = SettingsEdit.Apply(m.Settings, GameTweaks.GameTweakNames.Rows, [], [], EffectiveOptions.DefaultSandbox, sandboxFromCommandLine: true);
-            next.UpdateModsBeforePlay = on ? true : null;
-            try { next.Write(m.C.SettingsPath); }
-            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { return e.Message; }
-            m.Settings = next;
-            // Update before Play is the launcher's mod updating: the game's start-up sync of its
-            // Workshop mods (WorkshopSync) runs at once.
-            if (on) Mods.Sync("Update before Play on");
-            return null;
         }
 
         bool sortOpen;
@@ -421,7 +416,12 @@ namespace OniMoono.Host.Launcher
             bool selected = row.Entry.Key == selectedMod;
             // The row selects the mod, but where its check box and Update button are (they take
             // the press themselves).
-            bool overControls = new Box(b.X, b.Y, 32, b.H).Contains(ui.MouseX, ui.MouseY) || HasButton(row) && new Box(b.Right - 90, b.Y, 90, b.H).Contains(ui.MouseX, ui.MouseY);
+            // (The pause button's column, at the row's end, outside Manual: the Update button left of it.)
+            bool pauseColumn = PauseColumn;
+            float right = b.Right - (pauseColumn ? PauseW : 0);
+            bool canPause = pauseColumn && row.WorkshopId != 0 && !row.Pending;
+            bool overControls = new Box(b.X, b.Y, 32, b.H).Contains(ui.MouseX, ui.MouseY) || HasButton(row) && new Box(right - 90, b.Y, 90, b.H).Contains(ui.MouseX, ui.MouseY)
+                || canPause && new Box(right, b.Y, PauseW, b.H).Contains(ui.MouseX, ui.MouseY);
             // (Over its controls the row registers for the keyboard only: the press is theirs.)
             var rid = "mod:" + row.Entry.Key;
             bool click = false;
@@ -479,22 +479,26 @@ namespace OniMoono.Host.Launcher
                 if (by.Length > 7) g.Text(by, b.X + 88 + metaW, b.Y + 30, Face.Regular, 12, t.Muted);
             }
             var (status, color) = Status(row);
-            float statusW = b.Right - statusX - (HasButton(row) ? 90 : 8);
-            if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + 19, Face.Regular, 13, color);
+            float statusW = right - statusX - (HasButton(row) ? 90 : 8);
+            // A paused mod's second line: the newer upload that waits, else the copy it keeps.
+            var under = StatusUnder(row);
+            if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + (under != null ? 10 : 19), Face.Regular, 13, color);
+            if (under != null) g.Text(g.Fit(under, Face.Regular, 12, statusW), statusX, b.Y + 30, Face.Regular, 12, t.Muted);
+            if (canPause) PauseButton(new Box(right + 4, b.Y + 13, 30, 30), row);
             if (GitHubOffered(row) && !row.Outdated)
             {
                 var c = Mods.GitHub.ChangeOf(row);
                 bool busy = c is { Active: true }, retry = c is { Phase: UpdatePhase.Failed, IsRollBack: false };
-                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), g.Fit(busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE"), Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) UpdateRow(row);
+                if (ui.Button("update:" + row.Entry.Key, new Box(right - 84, b.Y + 12, 78, 32), g.Fit(busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE"), Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) UpdateRow(row);
             }
             // (Files may be missing: the same Update, which installs the mod's files again.)
-            else if ((row.Outdated || row.FilesMissing != null) && Mods.Updates != null)
+            else if (HasButton(row) && Mods.Updates != null)
             {
                 var u = Mods.UpdateOf(row);
                 bool busy = u is { Active: true }, retry = u is { Phase: UpdatePhase.Failed };
                 // (Downloading: how far, from Steam's GetItemDownloadInfo or the direct download's progress.)
                 string label = u is { Phase: UpdatePhase.Downloading, Total: > 0 } d ? L("PERCENT", Math.Min(100, 100 * d.Bytes / d.Total)) : busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE");
-                if (ui.Button("update:" + row.Entry.Key, new Box(b.Right - 84, b.Y + 12, 78, 32), g.Fit(label, Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
+                if (ui.Button("update:" + row.Entry.Key, new Box(right - 84, b.Y + 12, 78, 32), g.Fit(label, Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
             }
         }
 
@@ -548,6 +552,7 @@ namespace OniMoono.Host.Launcher
                 case { Phase: UpdatePhase.Failed, IsRollBack: true } c: return (L("COULDNT_ROLL_BACK", c.Failure ?? ""), t.Amber);
                 case { Phase: UpdatePhase.Failed } c: return (L("STATUS_UPDATE_FAILED", c.Failure ?? ""), t.Amber);
             }
+            if (Mods.ShowsPaused(row)) return (L("STATUS_PAUSED"), t.Text2);
             if (HasUpdate(row)) return (L("STATUS_UPDATE_AVAILABLE"), t.Text);
             if (row.Source != null && Mods.GitHub.StateOf(row) is { Kind: RemoteKind.Lost }) return (L("STATUS_LOST"), t.Amber);
             // (On a copy without the Workshop every mod is local: no need to say so.)
@@ -628,6 +633,8 @@ namespace OniMoono.Host.Launcher
             if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, ww, 32), L("WORKSHOP_PAGE"), Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
+            // A Workshop mod's updates: its status, Update now, Pause or Resume updates.
+            if (row.WorkshopId != 0 && Mods.Workshop && !row.Pending) y = UpdatesSection(row, x, y, w);
             // A local mod's GitHub version, and the copies kept (for Roll back).
             if (row.Source != null) y = VersionSection(row, x, y, w);
             if (row.Entry.Platform != ModsFile.Dev && (row.Source != null || row.History is { Kept.Count: > 0 })) y = VersionsSection(row, x, y, w);

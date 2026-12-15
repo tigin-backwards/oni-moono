@@ -286,15 +286,15 @@ namespace OniMoono.Host.GameTweaks
 
         /// Guarded patches of the game that are no row and install only with a setting:
         /// verified-mod-updates (OniMoono.GameTweaks.VerifiedModUpdates) with the launcher on and
-        /// Update before Play ticked (UpdateGate).
+        /// Updates set to Before Play (UpdateGate).
         public const string VerifiedModUpdates = "verified-mod-updates";
         /// load-save-at-start (OniMoono.GameTweaks.LoadSaveAtStart): with `--load-save PATH`.
         public const string LoadSaveAtStart = "load-save-at-start";
         public static readonly string[] Gated = [VerifiedModUpdates, LoadSaveAtStart];
 
         /// verified-mod-updates' gate: the launcher on (it checks and updates the Workshop mods
-        /// before each start) and its Update before Play ticked.
-        public static bool UpdateGate(bool launcherOn, bool? updateModsBeforePlay) => launcherOn && updateModsBeforePlay == true;
+        /// before each start) and its Updates set to Before Play (ModHolds).
+        public static bool UpdateGate(bool launcherOn, bool beforePlay) => launcherOn && beforePlay;
 
         /// Every `--game-tweak` name, in the screen's order.
         public static readonly string[] All = Rows.Where(r => r.IsTweak).Select(r => r.Id).ToArray();

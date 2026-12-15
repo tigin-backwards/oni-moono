@@ -26,10 +26,11 @@ namespace OniMoono.Host.Launcher
         bool GitHubOffered(ModRow row) => row.Source != null && Mods.GitHub.StateOf(row) is { Offered: true } s && s.Version != row.Version;
 
         /// The row has an update: the Workshop's, or GitHub's.
-        bool HasUpdate(ModRow row) => row.Outdated || GitHubOffered(row);
+        bool HasUpdate(ModRow row) => Mods.OutOfDate(row) || GitHubOffered(row);
 
         /// The row shows an Update button: an update, or a Workshop mod whose files may be missing.
-        bool HasButton(ModRow row) => HasUpdate(row) || row.FilesMissing != null && Mods.Updates != null;
+        /// (A paused mod has none: its Update would end the pause. Resume first.)
+        bool HasButton(ModRow row) => !Mods.ShowsPaused(row) && (HasUpdate(row) || row.FilesMissing != null && Mods.Updates != null);
 
         /// Update on a row (and Update all): the Workshop's path, or GitHub's.
         void UpdateRow(ModRow row)
