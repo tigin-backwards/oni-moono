@@ -162,6 +162,17 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertGreater(snap['major_path'], 0)
         self.assertEqual(snap['jank_stall'], 0)
 
+    def test_path_jank_by_the_input_it_came_after(self):
+        # A snap 0.33 s after a key's up counts as the up's, one 0.83 s after it as none's.
+        up = START + 40 * PERIOD
+        pans = self.write('pans.log', f'{up:.4f} key d up\n')
+        m = self.metrics(trace(self.xs, offsets={60: 1.0, 90: 1.0}), '--pans', pans)
+        after = m['major_path_after']
+        self.assertGreater(after['key up'], 0)
+        self.assertGreater(after['none'], 0)
+        self.assertEqual(after['key down'], 0)
+        self.assertEqual(after['button up'], 0)
+
     def test_the_display_s_refreshes_from_its_statistics(self):
         # The display refreshes at 59.94 Hz; the display thread paces at a whole 59 Hz and draws each
         # picture for its own refresh on that grid. Every picture reaches the screen on the next

@@ -33,7 +33,9 @@ edges' motion):
 - jank (%): refreshes whose motion differs from the ideal path's by more than 1 px + 25 % of it
   (a visible hitch); `major` (/min): those off by over 4 px, a minute of motion. Split into stall
   jank, at a refresh that got no new picture or the one after it (the display missed a refresh),
-  and path jank, the rest (pictures that each came on time but were drawn off the path).
+  and path jank, the rest (pictures that each came on time but were drawn off the path). With
+  pans.log, the major path jank is also split by the input it came after (within AFTER): a pan
+  key's press or release, a pointer button's release (a click's or drag's end), none.
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
@@ -55,6 +57,8 @@ RESPONSE = 0.12  # s after an input's span that belong to its response
 FLIGHT = 500  # px: a game frame this far off moved the camera itself (a message focusing it)
 FLIGHT_TIME = 0.25  # s after it left out
 DIRECTIONS = {'w': (0, 1), 'a': (-1, 0), 's': (0, -1), 'd': (1, 0)}
+AFTER = 0.5  # s: path jank this soon after an input is counted as that input's
+CAUSES = ('key down', 'key up', 'button up', 'none')
 
 
 def read_trace(path, limits=None, stats=None):
@@ -116,9 +120,10 @@ def read_game(path):
 
 
 def read_pans(path):
-    """Key presses (time, direction), cases (name, start, end) and input spans (start, end: a key's
-    or button's change, a drag from down to up) from pans.log."""
-    keys, cases, spans, current, drag = [], [], [], None, None
+    """Key presses (time, direction), cases (name, start, end), input spans (start, end: a key's
+    or button's change, a drag from down to up) and the inputs by kind (time, one of CAUSES) from
+    pans.log."""
+    keys, cases, spans, current, drag, causes = [], [], [], None, None, []
     with open(path, errors='replace') as f:
         for line in f:
             m = re.match(r'([0-9.]+) (key [wasd]|rclick|rdrag|click) (down|up)?', line)
@@ -133,6 +138,10 @@ def read_pans(path):
                     spans.append((t, t))
                 if m.group(2).startswith('key') and m.group(3) == 'down':
                     keys.append((t, DIRECTIONS[m.group(2)[-1]]))
+                if m.group(2).startswith('key'):
+                    causes.append((t, f'key {m.group(3)}'))
+                elif m.group(3) != 'down':
+                    causes.append((t, 'button up'))
                 continue
             m = re.match(r'([0-9.]+) case (\S+)', line)
             if m:
@@ -142,7 +151,22 @@ def read_pans(path):
                     current = None
                 elif name != 'end':
                     current = (name, t)
-    return keys, cases, spans
+    return keys, cases, spans, sorted(causes)
+
+
+def path_causes(samples, causes, period):
+    """Major path jank a minute of motion, by the input it came after (CAUSES)."""
+    times = [t for t, _ in causes]
+    minutes = len(samples.rows) * period / 60
+    out = dict.fromkeys(CAUSES, 0.0)
+    if not minutes:
+        return out
+    for t, _, dev, speed, _, stall in samples.rows:
+        if stall or not (dev > 1 + 0.25 * speed and dev > 4):
+            continue
+        i = bisect.bisect_right(times, t) - 1
+        out[causes[i][1] if i >= 0 and t - causes[i][0] < AFTER else 'none'] += 1 / minutes
+    return out
 
 
 def clamped(p, limit):
@@ -532,7 +556,7 @@ def main(argv=None):
         moved = [i for i, p in enumerate(pictures) if p['moved']]
         drop = set(moved[a.drop_every - 1 :: a.drop_every])
         pictures = [p for i, p in enumerate(pictures) if i not in drop]
-    keys, cases, spans = read_pans(a.pans) if a.pans and os.path.exists(a.pans) else ([], [], [])
+    keys, cases, spans, causes = read_pans(a.pans) if a.pans and os.path.exists(a.pans) else ([], [], [], [])
     samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans, limits)
     total = samples.summary(period)
     source = 'the game\'s frames' if game else 'the display thread'
@@ -540,6 +564,8 @@ def main(argv=None):
         total.pop('events', None)
         total['latency_p50'] = 1000 * percentile(latencies, 0.5) if latencies else None
         total['latency_p95'] = 1000 * percentile(latencies, 0.95) if latencies else None
+        if causes:
+            total['major_path_after'] = path_causes(samples, causes, period)
         json.dump({'source': source, 'period': period, 'paced_period': paced, 'placed': placed, 'flights': samples.flights, **total}, sys.stdout)
         print()
         return 0
@@ -552,6 +578,9 @@ def main(argv=None):
             else f'{1 / period:.3f} Hz from the display'
         )
     print(f'camera smoothness ({source}, {rate}): {fmt(total, latencies)}{left}')
+    if causes and samples.rows:
+        after = path_causes(samples, causes, period)
+        print('  major path jank after (/min): ' + ', '.join(f'{k} {v:.0f}' for k, v in after.items()))
     if cases:
         print(f"  {'case':12} {'error p99':>9} {'max':>5} {'jitter':>6} {'held':>5} {'jank':>6} {'major/min':>9} {'path':>6} {'stall':>6}")
         for name, start, end in cases:
