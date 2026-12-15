@@ -333,6 +333,7 @@ namespace OniMoono.Host.Sandbox
 
         public int? CameraHandOver(in OniMoono.Desktop.Vulkan.NativeAsyncCamera.Frame frame, uint timeout, out string failure)
         {
+            TestHookSeam.CameraHandingOver?.Invoke();
             try
             {
                 var s = Present();
@@ -639,6 +640,7 @@ namespace OniMoono.Host.Sandbox
         /// display thread shows at that moment, which the game picks and grips in.
         void Forward(RemoteInput e)
         {
+            if (TestHookSeam.SandboxInputTaking is { } taking && e.Kind is RemoteKind.Key or RemoteKind.Button or RemoteKind.Scroll or RemoteKind.CursorPos) taking();
             var shown = e.Kind == RemoteKind.Button ? ShownView() : default;
             if (e.Kind == RemoteKind.Button && camera != IntPtr.Zero) events.TryAdd(RemotePresent.CameraViewRecord(shown.Generation, shown.View.Left, shown.View.Bottom, shown.View.Width, shown.View.Height));
             // Pan keys and the wheel move the view here at once (CameraSteer); the game

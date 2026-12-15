@@ -28,6 +28,8 @@ namespace OniMoono.TestHooks
             TestHookSeam.Usage = HookOptions.Usage;
             TestHookSeam.Started = inSandbox =>
             {
+                // The window's input taken late (TestCameraLoad), in the sandbox's launcher.
+                if (!inSandbox) TestCameraLoad.InstallLauncher(OniMoono.Host.Launch.LaunchStep.Log.Add);
                 if (OperatingSystem.IsWindows()) TestSandboxAudit.Load(inSandbox);
                 // ONI_TEST_SANDBOX_STEAM_REFUSE=FILE: the Steam calls the broker refuses for the
                 // real-Steam check (TestSteamRefuse), read in the launcher before the game starts.
@@ -51,6 +53,7 @@ namespace OniMoono.TestHooks
                 var list = new System.Collections.Generic.List<(string, string)>();
                 if (TestAppRestart.At >= 0) list.Add(("ONI_TEST_APP_RESTART", TestAppRestart.Value));
                 if (TestCameraTrace.Path != null) list.Add(("ONI_TEST_CAMERA_TRACE", TestCameraTrace.Path));
+                list.AddRange(TestCameraLoad.GameEnvironment());
                 return list;
             };
             TestHookSeam.CrashesInstalled = options =>
@@ -63,6 +66,7 @@ namespace OniMoono.TestHooks
             {
                 if (OperatingSystem.IsMacOS()) TestPrefsProbeMac.Start(EngineLog.Engine);
                 if (options.AudioWav != null) AudioCapture.Install(options.AudioWav);
+                TestCameraLoad.InstallGame(EngineLog.Engine);
                 GitHubInstall(options, EngineLog.Engine);
                 if (options.TestNativeCrash != null && options.TestNativeCrashFrame >= 0)
                 {
@@ -83,6 +87,7 @@ namespace OniMoono.TestHooks
                 TestHang.Frame(frame);
                 TestCameraInput.Frame(frame);
                 TestCameraTrace.Frame();
+                TestCameraLoad.Frame(frame);
                 TestAppRestart.Frame(frame);
                 TestGitHubUpdate.Frame(frame);
             };

@@ -531,7 +531,9 @@ The hooks hold:
 - Every `ONI_TEST_*` variable: hangs, restarts and the slow quit (`ONI_TEST_HANG`,
   `ONI_TEST_APP_RESTART`, `ONI_TEST_QUIT_DELAY_MS`), `ONI_TEST_STALL_FENCE`, the smooth camera's
   raw input source, posted pointer, stalls and input trace (`ONI_TEST_CAMERA_INPUT`,
-  `ONI_TEST_CAMERA_POINTER`, `ONI_TEST_STALLS`, `ONI_TEST_INPUT_TRACE`),
+  `ONI_TEST_CAMERA_POINTER`, `ONI_TEST_STALLS`, `ONI_TEST_INPUT_TRACE`), its uneven frames, late
+  handovers and late input (`ONI_TEST_CAMERA_FRAMES`, `ONI_TEST_CAMERA_HANDOVER_DELAY`,
+  `ONI_TEST_CAMERA_INPUT_DELAY`),
   `ONI_TEST_NO_MONITOR`, and the GitHub
   updater's (`ONI_TEST_GITHUB_INSTALL`, `ONI_TEST_GITHUB_URL`, `ONI_TEST_GITHUB_UPDATE`,
   `ONI_TEST_GITHUB_ROOT`, `ONI_TEST_FORWARD_LOG`).

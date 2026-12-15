@@ -448,6 +448,18 @@ layout mapped it to no key and saw each held key as a tap). That checks the deco
 the steering and where the frames land; not Windows' delivery of `WM_INPUT` nor pointer drags, which
 need a person at the keyboard and mouse.
 
+A fixed cap gives steady frames whose pictures reach the launcher at once; a loaded PC does not.
+The test hooks' `TestCameraLoad` gives a run that unevenness, each from a seed so a run repeats
+(`SEED:MIN-MAX[:SPIKE[:SMIN-SMAX[:FROM]]]`, in ms: a time drawn evenly from MIN to MAX, or with
+SPIKE percent chance from SMIN to SMAX, 150 to 300 by default, from game frame FROM on):
+`JITTER=` makes each game frame last at least the time drawn (`ONI_TEST_CAMERA_FRAMES`; with
+`FPS=0`, `JITTER=7:45-85:3:150-300:640` is 12 to 22 fps with a spike in 3 % of frames);
+`HANDOVER_DELAY=` holds each picture that long between the game reading its camera and handing it
+to the launcher (`ONI_TEST_CAMERA_HANDOVER_DELAY`); `INPUT_DELAY=` makes the launcher's window
+thread take an event that long after it came to an idle thread, the events queued meanwhile at
+once after it (`ONI_TEST_CAMERA_INPUT_DELAY`). `BURN=N` runs N busy loops of the run's own at
+normal priority during the cycle, a real CPU load.
+
 Measured with `CASES=1` on a late-game colony (RTX 3090, 2560x1440, speed 3), a held key's
 frames handing the display the trajectory it showed: a 3 s steady pan glided 1 to 3 times (5 to
 21 px) where each frame's own trajectory glided 30 to 39 times (36 to 60 px), at a 15 and a 30 fps

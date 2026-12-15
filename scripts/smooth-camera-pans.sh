@@ -32,9 +32,16 @@
 # sandbox, it reads the pointer and buttons the launcher's window took from the posted messages
 # (ONI_TEST_CAMERA_POINTER), so it follows a posted drag between game frames as it follows a real
 # one; with the system's, which never moves or presses, it saw no drag at all.
+# A loaded machine's uneven timing (the test hooks' TestCameraLoad; each SEED:MIN-MAX[:SPIKE%[:SMIN-SMAX[:FROM]]]
+# in ms, seeded so a run repeats): JITTER= each game frame lasts a time drawn from it (e.g.
+# 7:45-85:3:150-300:640, with FPS=0: 12 to 22 fps and a spike of 150-300 ms in 3 % of frames);
+# HANDOVER_DELAY= each picture reaches the launcher that much after its pose was read (e.g.
+# 7:0-25:5:40-120); INPUT_DELAY= the launcher's window thread takes an event that late (e.g.
+# 7:0-30:5:50-150). BURN=N: N busy loops at normal priority (separate PowerShell jobs of this run)
+# during the cycle, a real CPU load.
 # FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
 # a comparison (the summary then has the frame rate only).
-#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [POINTER=0] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] scripts/smooth-camera-pans.sh
+#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [POINTER=0] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] [JITTER=SPEC] [HANDOVER_DELAY=SPEC] [INPUT_DELAY=SPEC] [BURN=N] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -108,7 +115,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env POINTER --env OVERLAY -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env POINTER --env OVERLAY --env JITTER --env HANDOVER_DELAY --env INPUT_DELAY --env BURN -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -132,7 +139,7 @@ rm -f "$stage/camera-trace.txt"
 export ONI_HOST_NO_DIALOG=1 ONI_MOONO_CRASH_UPLOAD=off ONI_MOONO_SANDBOX_NO_OPEN=1 ONI_TEST_CAMERA_TRACE="$stage_win\\camera-trace.txt"
 export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_MOONO_CRASH_UPLOAD:ONI_MOONO_SANDBOX_NO_OPEN:ONI_TEST_CAMERA_TRACE"
 cat > "$out/pans.ps1" <<'PS'
-param([string]$RunHome, [string]$Video, [string]$Scripted, [string]$Cases, [string]$KeySet)
+param([string]$RunHome, [string]$Video, [string]$Scripted, [string]$Cases, [string]$KeySet, [int]$Burn)
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class W {
@@ -165,6 +172,10 @@ $log = Join-Path $RunHome "AppData\LocalLow\Klei\Oxygen Not Included\Player.log"
 $deadline = (Get-Date).AddSeconds(600)
 while ((Get-Date) -lt $deadline) { if ((Test-Path $log) -and (Select-String -Path $log -Pattern "input f650 gc" -Quiet)) { break }; Start-Sleep -Milliseconds 500 }
 "$(Now) unpaused"
+# BURN=N: busy loops of this run's own (PowerShell jobs, normal priority), stopped at the end.
+$burners = @()
+for ($b = 0; $b -lt $Burn; $b++) { $burners += Start-Job -ScriptBlock { $x = 0; while ($true) { $x++ } } }
+if ($Burn) { "$(Now) burn $Burn" }
 $r = New-Object W+RECT; [void][W]::GetWindowRect($target, [ref]$r)
 $cx = [int](($r.R - $r.L) / 2); $cy = [int](($r.B - $r.T) / 2)
 $pos = [IntPtr](($cy -shl 16) -bor ($cx -band 0xFFFF))
@@ -258,6 +269,7 @@ while ((Get-Date) -lt $end) {
     Start-Sleep -Milliseconds 450
   }
 }
+if ($burners) { $burners | Stop-Job; $burners | Remove-Job -Force; "$(Now) burn end" }
 if ($ffJob) { Wait-Job $ffJob -Timeout 30 | Out-Null; "video: $((Receive-Job $ffJob) -join ' ')" }
 Start-Sleep -Seconds 8; "$(Now) closing"
 [void][W]::PostMessageW($target, 0x10, [IntPtr]0, [IntPtr]0)
@@ -276,6 +288,12 @@ if [ "${RAW:-0}" != 1 ] && [ "${NOSANDBOX:-0}" != 1 ] && [ "${POINTER:-1}" = 1 ]
     export ONI_TEST_CAMERA_POINTER=1
     export WSLENV="$WSLENV:ONI_TEST_CAMERA_POINTER"
 fi
+for pair in JITTER:ONI_TEST_CAMERA_FRAMES HANDOVER_DELAY:ONI_TEST_CAMERA_HANDOVER_DELAY INPUT_DELAY:ONI_TEST_CAMERA_INPUT_DELAY; do
+    name="${pair%%:*}" variable="${pair#*:}"
+    [ -n "${!name:-}" ] || continue
+    export "$variable=${!name}"
+    export WSLENV="$WSLENV:$variable"
+done
 if [ "${RAW:-0}" = 1 ]; then
     # Raw input outside the sandbox (--smooth-camera-raw-input): the test hooks play the keys and
     # wheel turns between frames as a raw input source would see them (ONI_TEST_CAMERA_INPUT).
@@ -309,7 +327,7 @@ fi
 if [ "${STALLS:-0}" = 1 ]; then
     for (( g = 700 + 3 * fps; g < 700 + 40 * fps; g += 5 * fps )); do scripted+=(--input "$g:gc"); done
 fi
-powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" -Cases "${CASES:-}" -KeySet "${KEYS:-}" > "$out/pans.txt" 2>&1 &
+powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpath -w "$out")\\pans.ps1" -RunHome "$home_win" -Video "$video" -Scripted "$scripted_flag" -Cases "${CASES:-}" -KeySet "${KEYS:-}" -Burn "${BURN:-0}" > "$out/pans.txt" 2>&1 &
 pans=$!
 # After the zoom in at frame 630, which would take the fly's size back.
 [ -n "${FLY:-}" ] && scripted+=(--input "640:fly:$FLY")

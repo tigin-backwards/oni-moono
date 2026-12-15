@@ -74,6 +74,12 @@ namespace OniMoono.Host
         /// game: a button (its GLFW number and action, the pointer's place left as it was) or the
         /// pointer's place (u and v, 0 to 1 of the window from its top left; button -1).
         public static Action<int, int, double, double>? SandboxPointer;
+        /// The sandboxed game, before each camera picture goes to the launcher (CameraHandOver): a
+        /// late handover (ONI_TEST_CAMERA_HANDOVER_DELAY, TestCameraLoad).
+        public static Action? CameraHandingOver;
+        /// The sandbox's launcher, before it takes each key, button, wheel and pointer event of its
+        /// window: input handled late (ONI_TEST_CAMERA_INPUT_DELAY, TestCameraLoad).
+        public static Action? SandboxInputTaking;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.
