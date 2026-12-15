@@ -475,8 +475,9 @@ SPIKE percent chance from SMIN to SMAX, 150 to 300 by default, from game frame F
 `FPS=0`, `JITTER=7:45-85:3:150-300:640` is 12 to 22 fps with a spike in 3 % of frames);
 `HANDOVER_DELAY=` holds each picture that long between the game reading its camera and handing it
 to the launcher (`ONI_TEST_CAMERA_HANDOVER_DELAY`); `INPUT_DELAY=` makes the launcher's window
-thread take an event that long after it came to an idle thread, the events queued meanwhile at
-once after it (`ONI_TEST_CAMERA_INPUT_DELAY`). `BURN=N` runs N busy loops of the run's own at
+thread take a key, button or wheel event that long after it came to an idle thread, the events
+queued meanwhile at once after it (`ONI_TEST_CAMERA_INPUT_DELAY`); not the pointer's moves, which
+the display thread reads from the system's pointer. `BURN=N` runs N busy loops of the run's own at
 normal priority during the cycle, a real CPU load.
 
 Measured with `CASES=1` on a late-game colony (RTX 3090, 2560x1440, speed 3), a held key's

@@ -640,7 +640,10 @@ namespace OniMoono.Host.Sandbox
         /// display thread shows at that moment, which the game picks and grips in.
         void Forward(RemoteInput e)
         {
-            if (TestHookSeam.SandboxInputTaking is { } taking && e.Kind is RemoteKind.Key or RemoteKind.Button or RemoteKind.Scroll or RemoteKind.CursorPos) taking();
+            // Not the pointer's moves: the display thread reads the system's pointer (GetCursorPos),
+            // not the window's messages. Held each 8 ms move of a posted drag woke an idle thread
+            // late again and froze the test pointer 100 to 185 ms, a drag freeze no player sees.
+            if (TestHookSeam.SandboxInputTaking is { } taking && e.Kind is RemoteKind.Key or RemoteKind.Button or RemoteKind.Scroll) taking();
             // A pan button's press grips the view shown: the display holds it there until the
             // steer is in, so no picture drawn meanwhile goes past it (CameraSteer.Button).
             bool grips = e.Kind == RemoteKind.Button && e.B == 1 && e.A is 1 or 2 && camera != IntPtr.Zero;

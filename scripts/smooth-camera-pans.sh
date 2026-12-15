@@ -36,7 +36,7 @@
 # in ms, seeded so a run repeats): JITTER= each game frame lasts a time drawn from it (e.g.
 # 7:45-85:3:150-300:640, with FPS=0: 12 to 22 fps and a spike of 150-300 ms in 3 % of frames);
 # HANDOVER_DELAY= each picture reaches the launcher that much after its pose was read (e.g.
-# 7:0-25:5:40-120); INPUT_DELAY= the launcher's window thread takes an event that late (e.g.
+# 7:0-25:5:40-120); INPUT_DELAY= the launcher's window thread takes a key, button or wheel event that late (e.g.
 # 7:0-30:5:50-150). BURN=N: N busy loops at normal priority (separate PowerShell jobs of this run)
 # during the cycle, a real CPU load.
 # FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
