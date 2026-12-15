@@ -259,6 +259,11 @@ the launcher shows the view, in the sandbox:
   frames' usual one and ONI's smoothed one all moved by half or more. Under load, with frames of
   40 to 300 ms, a rest frame took a step of its own, often two to four times the release's,
   and the view glided 20 to 70 px when it came, 3 to 7 times a run; now 0 to 1.
+- Such a rest frame goes on from the last step of that path at or before the frame, not from
+  the path's start: its pose has the pan keys' changes since then in it. From the start, the
+  game replayed a key let go there on the frame's pose (the key held, then its release's step),
+  and the next frame with no key landed a step past the rest the view showed: under load the
+  view glided 166 to 365 px when that frame came, 0 to 2 times a run.
 - A pan button (right or middle) holds the view from the button's own time, also while a pan
   key is held, and lets it go from where the pointer left it, with the pans held then going on.
   ONI takes the button a frame or two later: the first game frame after the down and after the

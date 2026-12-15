@@ -1458,8 +1458,19 @@ namespace OniMoono.Engine.Rendering
                         Path = Path with { Duration = Path.Settle(CameraTrajectory.Epsilon(camera.Size, scene.PixelHeight)) };
                         if (!newWorld && (Resting(previousPath, Path, frameTime, usual, law.y) || ComesToRest(previousPath, Path, stamp, scene.PixelHeight)))
                         {
-                            Path = stamp < previousPath.Start + previousPath.Duration ? previousPath
-                                : Path with { Start = previousPath.Start, FrameTime = previousPath.FrameTime, SmoothDt = previousPath.SmoothDt };
+                            if (stamp < previousPath.Start + previousPath.Duration) Path = previousPath;
+                            else
+                            {
+                                // On the same steps, from the last one at or before the frame: the
+                                // pose is the frame's, and the pan keys' changes since the last path's
+                                // start are in it. From that start the game replayed them on the frame's
+                                // pose (AsyncCamera.SteerByKeys: the key held there, then its release's
+                                // step), and the next frame with no key landed a step past the rest the
+                                // view showed: 166 to 365 px glides under load.
+                                double steps = Math.Floor((stamp - previousPath.Start) / previousPath.FrameTime);
+                                double start = steps > 0 ? previousPath.Start + steps * (double)previousPath.FrameTime : previousPath.Start;
+                                Path = Path with { Start = start, FrameTime = previousPath.FrameTime, SmoothDt = previousPath.SmoothAt(start) };
+                            }
                         }
                     }
                     if (AsyncCamera.TracePaths)

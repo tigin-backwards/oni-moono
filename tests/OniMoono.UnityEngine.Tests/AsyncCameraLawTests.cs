@@ -269,7 +269,18 @@ namespace OniMoono.Tests
             else
             {
                 Assert.Equal(0, motion.Path.Duration);
-                Assert.Equal((released.Start, released.FrameTime, released.SmoothDt), (motion.Path.Start, motion.Path.FrameTime, motion.Path.SmoothDt));
+                Assert.Equal(released.FrameTime, motion.Path.FrameTime);
+                // On the release's steps, from the last one at or before the frame, with ONI's
+                // smoothDt there.
+                double steps = (motion.Path.Start - released.Start) / released.FrameTime;
+                Assert.Equal(Math.Round(steps), steps, 4);
+                Assert.InRange(motion.Path.Start, time - released.FrameTime, time);
+                Assert.Equal(released.SmoothAt(motion.Path.Start), motion.Path.SmoothDt);
+                // A key let go after the release's start is in the frame's pose: replayed on its
+                // path (AsyncCamera.SteerByKeys), it moves the view no further.
+                (double Down, double Up) Keys(int slot) => slot == 1 ? (released.Start - .5, released.Start + .01) : (double.NaN, double.NaN);
+                var steered = AsyncCamera.SteerByKeys(motion.Path, time + .3, 1440, Keys);
+                Assert.Equal(rest.X, steered.At(time + .3).X, 3);
             }
         }
 
@@ -564,15 +575,16 @@ namespace OniMoono.Tests
             AsyncCamera.SteeredByLauncher = true;
             try
             {
+                // A world of each case's own: the cases share AsyncCamera's frames.
                 var scene = game.Scene(30, 1f / 30) with { CameraKeys = keys };
-                AsyncCamera.NoteScene(74, 0, scene);
+                AsyncCamera.NoteScene(74 + keys, 0, scene);
                 AsyncCamera.SteerWheel(1, 30.01);
                 AsyncCamera.SteerWheel(1, 30.02);
                 Assert.Null(AsyncCamera.ShownMotion(30.03, new Vector4(0, 0, 12, ZoomSpeed)));
                 var turn = AsyncCamera.ShownMotion(30.03, new Vector4(0, 0, 10, ZoomSpeed));
                 Assert.Equal(acceptsWheel, turn.HasValue);
                 if (acceptsWheel) Assert.Equal(11.8f, turn.Value.Size, 3);
-                AsyncCamera.NoteScene(74, 1, scene with { SampleTime = 30.04 });
+                AsyncCamera.NoteScene(74 + keys, 1, scene with { SampleTime = 30.04 });
                 Assert.Null(AsyncCamera.ShownMotion(30.05, new Vector4(0, 0, 10, ZoomSpeed)));
             }
             finally
