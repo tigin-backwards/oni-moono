@@ -204,6 +204,22 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertEqual(paced_only['jank'], 0)
         self.assertEqual(paced_only['held'], 0)
 
+    def test_a_picture_lost_in_its_refresh_is_a_stall(self):
+        # The display's statistics put picture 61 on the refresh after picture 59's: picture 60
+        # (no statistics of its own) never showed, and the view skipped a step there, then held
+        # at the next refresh. A pacing hitch, not the path.
+        lines = ['# moono camera trace 1']
+        for n in range(len(self.xs)):
+            at = START + n * PERIOD
+            refresh = n + 1 if n < 61 else n
+            lines.append(f'P {at - 0.5 * PERIOD:.6f} {at:.6f} 1 {self.xs[n]:.5f} 0 {SIZE} {HEIGHT} {PERIOD:.7f}')
+            lines.append(f'Q {n + 1}')
+            if n != 60:
+                lines.append(f'R {n + 1} {refresh} {refresh} {START + refresh * PERIOD:.6f}')
+        m = self.metrics('\n'.join(lines) + '\n')
+        self.assertGreater(m['jank_stall'], 0)
+        self.assertEqual(m['jank_path'], 0)
+
     def test_no_trace(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

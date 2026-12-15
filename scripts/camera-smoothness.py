@@ -32,7 +32,8 @@ edges' motion):
   0.5 px or more the same way before and after).
 - jank (%): refreshes whose motion differs from the ideal path's by more than 1 px + 25 % of it
   (a visible hitch); `major` (/min): those off by over 4 px, a minute of motion. Split into stall
-  jank, at a refresh that got no new picture or the one after it (the display missed a refresh),
+  jank, at a refresh that got no new picture or the two after it (the display missed a refresh), or
+  whose picture replaced one that never showed (two presents in one refresh: a step skipped),
   and path jank, the rest (pictures that each came on time but were drawn off the path). With
   pans.log, the major path jank is also split by the input it came after (within AFTER): a pan
   key's press or release, a pointer button's release (a click's or drag's end), none.
@@ -263,13 +264,15 @@ def place(pictures, stats, period):
 
 def refreshes(pictures, period, game=False):
     """The position shown at each refresh: a list of (index, (X, Y, Z), new, time), `new` whether a
-    picture came at that refresh. A picture placed by the display's statistics (place) shows from
+    picture came at that refresh and none was lost there. A picture placed by the display's statistics (place) shows from
     its refresh, a later one on the same refresh replacing it, and the refresh's time is the
     display's. Else it shows from the refresh it was drawn for, or the first one after its present
     when it came late, and each picture takes a refresh of its own (a flip queue with sync
     interval 1); refresh n is at n * period. X and Y are summed from each picture's step at its own
     scale; Z is the zoom as the edges' offset."""
-    shown, times, last, prev = {}, {}, None, None
+    # A refresh whose moved picture replaced another that never showed (two presents reached the
+    # screen in one refresh) skipped a step: a hitch of the pacing, as a refresh that got none.
+    shown, times, last, prev, lost = {}, {}, None, None, set()
     pos = [0.0, 0.0, 0.0]
     for p in pictures:
         if not (p['size'] > 0) or p['height'] <= 0:
@@ -289,6 +292,8 @@ def refreshes(pictures, period, game=False):
             n = round((p['at'] + late * period) / period)
         if last is not None and n < last or (n == last and ('n' not in p or p.get('estimated'))):
             n = last + 1
+        if n in shown and p['moved']:
+            lost.add(n)
         shown[n] = tuple(pos)
         if 'time' in p and not p.get('estimated'):
             times[n] = p['time']
@@ -301,7 +306,7 @@ def refreshes(pictures, period, game=False):
         if n in times:
             anchor = (n, times[n])
         t = anchor[1] + (n - anchor[0]) * period if anchor else n * period
-        out.append((n, held, n in shown, t))
+        out.append((n, held, n in shown and n not in lost, t))
     return out
 
 
