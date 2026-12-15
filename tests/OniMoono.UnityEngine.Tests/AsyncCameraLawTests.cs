@@ -629,6 +629,25 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void ARetimedHeldPanKeepsItsSpeed()
+        {
+            // A held pan on a 120 ms step has no pan left after each step (smoothDt times the
+            // easing reaches 1); on ONI's 60 ms steps some stays. Retimed, the pan used to build
+            // that up from nothing: the view slowed by a third for a few refreshes and stayed
+            // 0.8-0.9 units behind. It goes on at the speed shown.
+            var held = new CameraTrajectory(10, double.PositiveInfinity, new(60, 120, 20), new(60, 120, 20), .12f, .12f, 0, 0, 0, 0,
+                0, 0, 1, 0, KeyPanningSpeed / 20f, KeyPanningEasing, float.PositiveInfinity, default, Aspect);
+            double at = 10.35;
+            float speed = (held.At(at + .01).X - held.At(at).X) / .01f;
+            var retimed = held.Retimed(at, 1440, .06f);
+            Assert.Equal(held.At(at).X, retimed.At(at).X, 4);
+            for (double t = at; t < at + .5; t += 1.0 / 60)
+                Assert.InRange((retimed.At(t + 1.0 / 60).X - retimed.At(t).X) * 60, .99f * speed, 1.01f * speed);
+            // Let go, the pan left drains on as ONI's would.
+            Assert.True(retimed.PanX > 0);
+        }
+
+        [Fact]
         public void TheCSideIsTheSameStructure()
         {
             // async_camera_law.h's CameraTrajectory: two doubles, two poses, 19 floats, padded to 8 bytes.

@@ -1225,9 +1225,31 @@ namespace OniMoono.Engine.Rendering
         /// Pan keys held for good (WithKeys).
         internal bool HeldDrive => FrameTime > 0 && float.IsPositiveInfinity(DriveFrames) && (DriveX != 0 || DriveY != 0);
 
-        /// The same trajectory from its state at `time` (as At shows it) on with `frameTime`'s steps.
-        internal CameraTrajectory Retimed(double time, int height, float frameTime) =>
-            (Rebased(time) with { FrameTime = frameTime }).Settled(height);
+        /// The same trajectory from its state at `time` (as At shows it) on with `frameTime`'s
+        /// steps, at the speed it had there. A long step eases the pan out in one (smoothDt
+        /// times the easing reaches 1), so the pan left was none; a short one keeps some, which
+        /// the rule built up from nothing again: the view slowed from 36 to 20-30 px a refresh
+        /// for 0.1-0.3 s and stayed 0.8-0.9 units behind (a 28-33 px glide at the handover). The
+        /// pan left and smoothDt are those of ONI's steady pan at the new step, moving as fast as
+        /// the step under way did. Not while the size changes (the pan's share of the motion is
+        /// unknown there) or over ten 60 Hz steps (Step's wall-clock rest).
+        internal CameraTrajectory Retimed(double time, int height, float frameTime)
+        {
+            var next = Rebased(time) with { FrameTime = frameTime };
+            float e = Clamp01(frameTime * Easing);
+            if (From.Size == To.Size && frameTime <= 10 * 0.016666666f && e > 0 && time >= Start)
+            {
+                int n = (int)Math.Min(Math.Floor((time - Start) / FrameTime), MaxFrames);
+                var s = Begin();
+                for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
+                var a = s;
+                Step(ref s, Drive(n + 1));
+                float vx = (s.X - a.X) / FrameTime, vy = (s.Y - a.Y) / FrameTime;
+                float key = PanSpeed * next.From.Size * Math.Min(frameTime / 0.016666666f, 10f);
+                next = next with { SmoothDt = frameTime, PanX = vx * frameTime / e - DriveX * key, PanY = vy * frameTime / e - DriveY * key };
+            }
+            return next.Settled(height);
+        }
 
         /// A pan key's release whose drive goes on to the end of the step under way (Releasing).
         internal bool ReleasedDrive => FrameTime > 0 && DriveFrames > 0 && !float.IsPositiveInfinity(DriveFrames) && (DriveX != 0 || DriveY != 0);

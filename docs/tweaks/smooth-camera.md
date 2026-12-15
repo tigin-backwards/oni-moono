@@ -248,7 +248,9 @@ the launcher shows the view, in the sandbox:
   the view at the up while ONI's shorter frames drained the pan on, and the view lurched forward
   140 to 210 px 0.1 to 0.4 s later. A frame two thirds as long as such a step (over 0.1 s) or
   less goes on from the pose shown with its own step: with 30 % of frames 150 to 300 ms long,
-  5 such lurches in 2 runs became none.
+  5 such lurches in 2 runs became none. It goes on at the speed shown, with the pan ONI keeps left
+  at that step: a long step leaves none, and built up from nothing the view slowed from 36 to 20
+  to 30 px a refresh and glided 28 to 33 px at the next frame.
 - A pan button (right or middle) holds the view from the button's own time, also while a pan
   key is held, and lets it go from where the pointer left it, with the pans held then going on.
   ONI takes the button a frame or two later: the first game frame after the down and after the
