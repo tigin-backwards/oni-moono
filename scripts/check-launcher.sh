@@ -446,23 +446,23 @@ tabto:versions-latest;key:enter;wait:600;has:sel:versions-ready;key:escape;wait:
     check "Back to latest unpins" test ! -e "$ghroot/state/pin"
     check "Back to latest ends ready" grep -q "has sel:versions-ready: yes" "$log"
     check "Escape closes Versions" grep -q "has versions-close: no" "$log"
-    # A custom game data folder (#210): an installed version without the game-data-folder
-    # capability (as every release before it) is grayed and says why, and Use this version stays
-    # off for it. Back to Default, it can be used.
-    old="$ghroot/player/2026.12.01.01"
+    # A custom game data folder (#210): an installed version older than the setting
+    # (v2026.12.15.02, the last release without it, DataFolderGate.LastWithout) is grayed and says
+    # why, and Use this version stays off for it. Back to Default, it can be used.
+    old="$ghroot/player/2026.12.15.02"
     mkdir -p "$old" "$home/custom/Klei/OxygenNotIncluded"
-    printf 'minimumSupportedBuild: 763796\nAPIVersion: 2\nversion: "2026.12.01.01"\n' > "$old/mod_info.yaml"
+    printf 'minimumSupportedBuild: 763796\nAPIVersion: 2\nversion: "2026.12.15.02"\n' > "$old/mod_info.yaml"
     printf x > "$old/OniMoono"
     printf '{"folder": "%s"}\n' "$home/custom/Klei/OxygenNotIncluded" > "$home/data/oni-moono/data-folder.json"
     : > "$log"
-    run ONI_LAUNCHER_NO_GAME=1 "${github_env[@]}" ONI_LAUNCHER_SCRIPT="page:play;wait:30;click:versions;wait:5;click:version:2026.12.01.01;wait:2;has:sel:version-data-folder;\
+    run ONI_LAUNCHER_NO_GAME=1 "${github_env[@]}" ONI_LAUNCHER_SCRIPT="page:play;wait:30;click:versions;wait:5;click:version:2026.12.15.02;wait:2;has:sel:version-data-folder;\
 capture:$out/versions-data-folder.png;click:versions-use;wait:5;quit"
     check "a version older than the data folder setting says why" grep -q "has sel:version-data-folder: yes" "$log"
     # shellcheck disable=SC2016  # (expanded by the inner bash)
-    check "and Use this version stays off" bash -c '! grep -q "launcher: Versions: use-version 2026.12.01.01" "$1"' _ "$log"
+    check "and Use this version stays off" bash -c '! grep -q "launcher: Versions: use-version 2026.12.15.02" "$1"' _ "$log"
     printf '{}\n' > "$home/data/oni-moono/data-folder.json"
     : > "$log"
-    run ONI_LAUNCHER_NO_GAME=1 "${github_env[@]}" ONI_LAUNCHER_SCRIPT="page:play;wait:30;click:versions;wait:5;click:version:2026.12.01.01;wait:2;has:sel:version-data-folder;quit"
+    run ONI_LAUNCHER_NO_GAME=1 "${github_env[@]}" ONI_LAUNCHER_SCRIPT="page:play;wait:30;click:versions;wait:5;click:version:2026.12.15.02;wait:2;has:sel:version-data-folder;quit"
     check "back to Default, it isn't held back" grep -q "has sel:version-data-folder: no" "$log"
     rm -rf "$old"
 fi

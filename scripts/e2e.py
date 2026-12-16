@@ -654,8 +654,7 @@ def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'),
     """A made-up release for the GitHub updater's local server: {asset name: bytes}. Its zip holds
     a small player (each platform's executable name and a text file, and `padding` bytes of noise
     that don't compress), its manifest lists them (one hash wrong when `damaged`), and
-    moono-release.json names both. It declares the game-data-folder capability, as releases from
-    that one on do (docs/INSTALL-MODES.md, "Capabilities")."""
+    moono-release.json names both."""
     files = {
         'setup.sh': b'#!/bin/sh\n',
         # It prints its version, and notes each start (the folder it was forwarded from, if any).
@@ -664,7 +663,6 @@ def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'),
         + b'\necho "forwarded from ${ONI_MOONO_FORWARDED_FROM:-nowhere}: $*" >> "$(dirname "$0")/started.txt"\n',
         'player/OniMoono.exe': b'MZ ' + version.encode(),
         'player/notes.txt': ('Moono ' + version + ' for the e2e GitHub update\n').encode() * 2000,
-        'player/capabilities/game-data-folder': b'declared\n',
     }
     if padding:
         files['player/padding.bin'] = __import__('random').Random(version).randbytes(padding)
@@ -688,9 +686,7 @@ def github_release(version, platforms=('windows-x64', 'linux-x64', 'osx-arm64'),
             'manifest': sums,
             'manifestSha256': hashlib.sha256(manifest).hexdigest(),
         }
-    assets['moono-release.json'] = json.dumps(
-        {'version': version, 'tag': 'v' + version, 'minimumSupportedBuild': 763796, 'capabilities': ['game-data-folder'], 'platforms': entries}
-    ).encode()
+    assets['moono-release.json'] = json.dumps({'version': version, 'tag': 'v' + version, 'minimumSupportedBuild': 763796, 'platforms': entries}).encode()
     return assets
 
 
@@ -706,7 +702,7 @@ def plain_release(version, out):
     shutil.rmtree(os.path.dirname(player), ignore_errors=True)
     os.makedirs(os.path.dirname(player))
     subprocess.run(['cp', '-al', source, player], check=True)
-    assets, platforms, capabilities = {}, {}, set()
+    assets, platforms = {}, {}
     for platform, folder in (('linux-x64', player), ('windows-x64', os.path.join(ROOT, 'out', 'win', 'host'))):
         if not os.path.isdir(folder):
             continue
@@ -717,8 +713,6 @@ def plain_release(version, out):
                 with open(path, 'rb') as f:
                     lines.append(f'{hashlib.sha256(f.read()).hexdigest()}  player/{os.path.relpath(path, folder).replace(os.sep, "/")}\n')
         manifest = ''.join(sorted(lines, key=lambda l: l[66:])).encode()
-        # As release-json.py lists them: the player's capabilities/ files.
-        capabilities |= {l[66:].strip()[len('player/capabilities/') :] for l in lines if l[66:].startswith('player/capabilities/')}
         name, sums = f'oni-moono-{version}-{platform}.zip', f'oni-moono-{version}-{platform}.SHA256SUMS'
         platforms[platform] = {
             'archive': name,
@@ -728,7 +722,7 @@ def plain_release(version, out):
             'manifestSha256': hashlib.sha256(manifest).hexdigest(),
         }
         assets[sums] = manifest
-    release = {'version': version, 'tag': 'v' + version, 'minimumSupportedBuild': 763796, 'capabilities': sorted(capabilities), 'platforms': platforms}
+    release = {'version': version, 'tag': 'v' + version, 'minimumSupportedBuild': 763796, 'platforms': platforms}
     assets['moono-release.json'] = json.dumps(release).encode()
     return player, assets
 

@@ -61,13 +61,9 @@ namespace OniMoono.Host.Install
         public static GitHubEndpoints ForThisProcess() => TestHookSeam.GitHub?.Invoke() ?? Real;
     }
 
-    /// A release's moono-release.json (scripts/release-json.py), for this platform. `Capabilities`:
-    /// what the version declares (Install.Capabilities); none for a release before the list.
+    /// A release's moono-release.json (scripts/release-json.py), for this platform.
     internal sealed record ReleaseFile(string Version, string Tag, long MinimumSupportedBuild, string Archive, long ArchiveSize, string ArchiveSha256,
-        string Manifest, string ManifestSha256, IReadOnlyList<string>? Capabilities = null)
-    {
-        public bool Has(string capability) => Capabilities?.Contains(capability) == true;
-    }
+        string Manifest, string ManifestSha256);
 
     /// Updates a GitHub install (docs/INSTALL-MODES.md, "GitHub install") from GitHub releases:
     /// resolves the latest release itself, reads its moono-release.json and manifest, and
@@ -258,10 +254,7 @@ namespace OniMoono.Host.Install
                 long size = (long)p["archiveSize"]!;
                 if (archive != $"oni-moono-{version}-{platform}.zip" || manifest != $"oni-moono-{version}-{platform}.SHA256SUMS" || !IsSha(archiveSha) || !IsSha(manifestSha) || size <= 0)
                     throw new UpdateException(UpdateFailure.Damaged, $"{ReleaseFileName} of v{version} names unexpected assets");
-                // A release before the list has none; a name that is no capability's is not one.
-                var capabilities = root["capabilities"] is JsonArray list
-                    ? list.Select(c => c is JsonValue v && v.TryGetValue<string>(out var name) ? name : "").Where(Capabilities.IsName).ToList() : [];
-                return new ReleaseFile(version, "v" + version, minimum, archive, size, archiveSha, manifest, manifestSha, capabilities);
+                return new ReleaseFile(version, "v" + version, minimum, archive, size, archiveSha, manifest, manifestSha);
             }
             catch (Exception e) when (e is InvalidOperationException or NullReferenceException or FormatException or InvalidCastException)
             {

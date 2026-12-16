@@ -36,8 +36,9 @@ PATH (the launcher's choice); Steam Cloud saves are off`.
 Only Moono versions from this setting on install this tweak. An older one runs the game's own
 `Util.RootFolder`, so it would use the default folder, and its sandbox would grant that folder.
 While another folder is set, Moono doesn't start such a version from an install: the versions
-dialogs gray it, and a pinned one is passed over for the newest version that has the
-`game-data-folder` capability ([INSTALL-MODES.md](../INSTALL-MODES.md#capabilities)).
+dialogs gray it, and a pinned one is passed over for the newest version newer than v2026.12.15.02,
+the last release without the setting
+([INSTALL-MODES.md](../INSTALL-MODES.md#versions-older-than-the-game-data-folder)).
 
 An older version has no such check itself. Started from its own folder (an extracted release, or
 another install), it uses the default folder. To go back to one by hand, first set the game data

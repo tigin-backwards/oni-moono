@@ -320,16 +320,16 @@ namespace OniMoono.Host.Install
         /// the player is told once.
         const string DataFolderState = "data-folder";
 
-        /// While the launcher's game data folder isn't the default (`custom`), a version without
-        /// the game-data-folder capability doesn't play (DataFolderGate): it would use the default
-        /// folder. The newest installed one that has it plays instead, a pin kept (Default brings
+        /// While the launcher's game data folder isn't the default (`custom`), a version older than
+        /// the setting doesn't play (DataFolderGate): it would use the default folder. The newest
+        /// installed one newer than it plays instead, a pin kept (Default brings
         /// the pinned version back), and the player is told once per version. With none for the
         /// game's build, nothing starts: null, and `exit` is the exit code.
         static VersionedInstall.Installed? Gate(VersionedInstall install, VersionedInstall.Installed chosen, uint build, string running, string? custom,
             List<string> log, Action<string, bool> tell, out int? exit)
         {
             exit = null;
-            if (custom == null || DataFolderGate.Supports(chosen, running))
+            if (custom == null || DataFolderGate.Supports(chosen.Name, running))
             {
                 if (install.ReadState(DataFolderState) != null) install.WriteState(DataFolderState, null);
                 return chosen;

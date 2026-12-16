@@ -88,22 +88,16 @@ namespace OniMoono.Host.Install
         }
 
         /// The job's state, and the install's versions and pin, for the game's dialogs:
-        /// `dataFolder`, the launcher's game data folder when it isn't the default, and
-        /// `gameDataFolder`, whether each version known here can use it (Capabilities).
+        /// `dataFolder`, the launcher's game data folder when it isn't the default, by which
+        /// the versions dialogs gray the versions older than the setting (DataFolderGate).
         public JsonObject Status()
         {
             lock (gate)
             {
                 var (step, done, total) = current?.StepProgress ?? ("", 0, 0);
                 var installed = new JsonArray();
-                var capable = new JsonObject();
-                foreach (var release in GitHubSource.CachedReleases(install, platform)) capable[release.Version] = release.Has(Capabilities.GameDataFolder);
                 foreach (var v in install.InstalledVersions())
-                {
                     installed.Add(new JsonObject { ["name"] = v.Name, ["minimumSupportedBuild"] = v.Info.MinimumSupportedBuild });
-                    capable[v.Name] = DataFolderGate.Supports(v, running);
-                }
-                capable[running] = true;
                 var known = new JsonObject();
                 foreach (var release in GitHubSource.CachedReleases(install, platform)) known[release.Version] = release.MinimumSupportedBuild;
                 return new JsonObject
@@ -124,7 +118,6 @@ namespace OniMoono.Host.Install
                     ["installed"] = installed,
                     ["releases"] = known,
                     ["dataFolder"] = dataFolder() ?? "",
-                    ["gameDataFolder"] = capable,
                 };
             }
         }
@@ -233,7 +226,7 @@ namespace OniMoono.Host.Install
             var release = s.Release(latest, token);
             if (release.MinimumSupportedBuild > build)
                 throw new UpdateException(UpdateFailure.Refused, $"{latest} is for game build {release.MinimumSupportedBuild} and later; this game is {build}");
-            CheckDataFolder(latest, installed != null ? DataFolderGate.Supports(installed, running) : release.Has(Capabilities.GameDataFolder));
+            CheckDataFolder(latest);
             if (installed == null) s.Install(release, token);
             install.WriteState("pin", null);
             return latest;
@@ -246,7 +239,7 @@ namespace OniMoono.Host.Install
             if (version == "latest")
             {
                 var latest = install.Latest(build, NoDlc) ?? throw new UpdateException(UpdateFailure.Refused, $"no installed version is for game build {build}");
-                CheckDataFolder(latest.Name, DataFolderGate.Supports(latest, running));
+                CheckDataFolder(latest.Name);
                 install.WriteState("pin", null);
                 return latest.Name;
             }
@@ -265,20 +258,19 @@ namespace OniMoono.Host.Install
             long best = known.Where(m => m <= build).DefaultIfEmpty(-1).Max();
             if (minimum > build || minimum != best)
                 throw new UpdateException(UpdateFailure.Refused, $"{version} is for game build {minimum}, not this game's ({build})");
-            // Checked from moono-release.json before anything is downloaded, and from the folder
-            // once installed.
-            CheckDataFolder(version, installed != null ? DataFolderGate.Supports(installed, running) : release!.Has(Capabilities.GameDataFolder));
+            // By the version's name, before anything is downloaded.
+            CheckDataFolder(version);
             if (release != null) s.Install(release, token);
             var newest = install.Latest(build, NoDlc)?.Name;
             install.WriteState("pin", version == newest ? null : version);
             return version;
         }
 
-        /// While the launcher's game data folder isn't the default, a version without the
-        /// game-data-folder capability is refused (DataFolderGate): it would use the default folder.
-        void CheckDataFolder(string version, bool supports)
+        /// While the launcher's game data folder isn't the default, a version older than the
+        /// setting is refused (DataFolderGate): it would use the default folder.
+        void CheckDataFolder(string version)
         {
-            if (supports || dataFolder() is not { } custom) return;
+            if (DataFolderGate.Supports(version, running) || dataFolder() is not { } custom) return;
             throw new UpdateException(UpdateFailure.DataFolder, $"Moono {version} predates the game data folder setting and would not use {custom}");
         }
 
@@ -286,8 +278,7 @@ namespace OniMoono.Host.Install
         /// after the job switched to it (the launcher's System page, before Play).
         public bool HeldBack(string version)
         {
-            if (dataFolder() is not { } custom || install.InstalledVersions().FirstOrDefault(v => v.Name == version) is not { } installed
-                || DataFolderGate.Supports(installed, running)) return false;
+            if (DataFolderGate.Supports(version, running) || dataFolder() is not { } custom) return false;
             log($"github: Moono {version} predates the game data folder setting and would not use {custom}; it doesn't start");
             return true;
         }

@@ -32,7 +32,6 @@ PRESENT = (
     'README.md',
     'NOTICE.txt',
     'player/OniMoono.dll',
-    'player/capabilities/game-data-folder',
     'player/libcoreclr.dylib',
     'player/libglfw.dylib',
     'player/libSDL3.0.dylib',

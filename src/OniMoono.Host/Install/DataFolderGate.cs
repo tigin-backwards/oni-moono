@@ -6,12 +6,24 @@ using System.Linq;
 namespace OniMoono.Host.Install
 {
     /// While the launcher's game data folder is not the default (Launch.DataFolder, #210), no
-    /// version without the game-data-folder capability (Capabilities) starts: it would use the
-    /// default folder, and its sandbox would grant that one (docs/INSTALL-MODES.md,
-    /// "Capabilities"). VersionedStart picks a version that has it, the updater refuses to switch
-    /// to one that doesn't, and the versions dialogs gray it. Back to Default, nothing is refused.
+    /// version older than the setting starts: it would use the default folder, and its sandbox
+    /// would grant that one (docs/INSTALL-MODES.md, "Versions older than the game data folder").
+    /// VersionedStart picks a newer one, the updater refuses to switch to an older one, and the
+    /// versions dialogs gray it. Back to Default, nothing is refused.
     internal static class DataFolderGate
     {
+        /// The last release without the game data folder setting (v2026.12.15.02): a version
+        /// supports a custom folder when it is newer than this by VersionedInstall.CompareVersions.
+        /// That compares the numbers, a missing one counting as 0, so a development build named by
+        /// its commit's date alone (scripts/release-version.sh) of 2026.12.15 is older, and is
+        /// held back even when built after the setting came; one of a later day is newer. Releases
+        /// are named by their tag, so a release's version (an installed folder's name, a tag
+        /// without its v) is judged before anything is downloaded.
+        public const string LastWithout = "2026.12.15.02";
+
+        /// Whether the version named `version` reads the launcher's game data folder.
+        public static bool Supports(string version) => VersionedInstall.CompareVersions(version, LastWithout) > 0;
+
         /// The game data folder the launcher recorded, when it isn't the game's default; null with
         /// the default. `runHome`: a test run's.
         public static string? Custom(string? runHome)
@@ -31,16 +43,15 @@ namespace OniMoono.Host.Install
         /// back to Default lifts the block at once.
         public static string? Active() => Custom(runHome);
 
-        /// Whether an installed version can play while a custom folder is set: it declares the
-        /// capability, or it is the running one (this code).
-        public static bool Supports(VersionedInstall.Installed version, string running) =>
-            version.Name == running || Capabilities.Has(version.Dir, Capabilities.GameDataFolder);
+        /// Whether a version can play while a custom folder is set: it is newer than LastWithout,
+        /// or it is the running one (this code, whatever its name).
+        public static bool Supports(string version, string running) => version == running || Supports(version);
 
         /// The newest installed version for the game's build that supports it (Latest's order,
         /// among those); null when none does.
         public static VersionedInstall.Installed? Newest(VersionedInstall install, long gameBuild, IReadOnlySet<string> subscribedDlc, string running) =>
             install.InstalledVersions()
-                .Where(v => v.Info.DlcAllowed(subscribedDlc) && v.Info.ApiVersion is 2 or 0 && v.Info.MinimumSupportedBuild <= gameBuild && Supports(v, running))
+                .Where(v => v.Info.DlcAllowed(subscribedDlc) && v.Info.ApiVersion is 2 or 0 && v.Info.MinimumSupportedBuild <= gameBuild && Supports(v.Name, running))
                 .OrderByDescending(v => v.Info.MinimumSupportedBuild)
                 .FirstOrDefault();
     }

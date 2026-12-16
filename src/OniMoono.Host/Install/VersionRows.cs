@@ -33,17 +33,9 @@ namespace OniMoono.Host.Install
                         installed.Add(name);
                         if (long.TryParse(Text(v!["minimumSupportedBuild"]), out var m)) minimum[name] = m;
                     }
-            // While the game data folder isn't the default: what each version known here declares.
+            // While the game data folder isn't the default, a version older than the setting is
+            // grayed, by its name (DataFolderGate), installed or not.
             var custom = Text(status["dataFolder"]).Length > 0;
-            var capable = new Dictionary<string, bool>(StringComparer.Ordinal);
-            if (status["gameDataFolder"] is JsonObject declared)
-                foreach (var (name, value) in declared)
-                    if (value is JsonValue v && v.TryGetValue<bool>(out var has)) capable[name] = has;
-            // A release not read yet: one older than a version known to lack it lacks it too
-            // (the capability came once); any other may have it, and the switch reads its
-            // moono-release.json before downloading anything.
-            bool Supports(string version) => capable.TryGetValue(version, out var has)
-                ? has : !capable.Any(c => !c.Value && VersionedInstall.CompareVersions(version, c.Key) < 0);
             if (status["releases"] is JsonObject known)
                 foreach (var (name, value) in known)
                     if (long.TryParse(Text(value), out var m)) minimum.TryAdd(name, m);
@@ -65,7 +57,7 @@ namespace OniMoono.Host.Install
                 if (version == pin) labels.Add("pinned");
                 if (version == latest) labels.Add("latest");
                 bool knownBuild = minimum.TryGetValue(version, out var forBuild);
-                var why = build == 0 || !knownBuild || (forBuild <= build && forBuild == best) ? custom && !Supports(version) ? "data-folder" : "" : "game";
+                var why = build == 0 || !knownBuild || (forBuild <= build && forBuild == best) ? custom && !DataFolderGate.Supports(version, running) ? "data-folder" : "" : "game";
                 bool choosable = why.Length == 0;
                 var date = release != null && DateTime.TryParse(release.Published, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var when)
                     ? when.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "";

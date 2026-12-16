@@ -722,38 +722,51 @@ namespace OniMoono.Tests
             Assert.Empty(told);
         }
 
-        /// An installed version folder as the entry point finds it: mod_info.yaml, the entry file
-        /// and, when `capable`, the game-data-folder capability's file.
-        string Installed(string version, long minimumBuild, bool capable)
+        /// An installed version folder as the entry point finds it: mod_info.yaml and the entry file.
+        string Installed(string version, long minimumBuild)
         {
             var folder = Path.Combine(Root, "player", version);
-            Directory.CreateDirectory(Path.Combine(folder, Capabilities.Folder));
+            Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, "mod_info.yaml"), $"minimumSupportedBuild: {minimumBuild}\nAPIVersion: 2\nversion: \"{version}\"\n");
             File.WriteAllText(Path.Combine(folder, VersionedInstall.EntryFileInPlayer), "x");
-            if (capable) File.WriteAllText(Path.Combine(folder, Capabilities.Folder, Capabilities.GameDataFolder), "declared");
             return folder;
         }
 
-        /// While a custom game data folder is set (#210), a pinned or previous version without
-        /// the game-data-folder capability doesn't start, on a Workshop and on a GitHub install:
-        /// the newest that has it plays, the pin is kept and the player told once. With none
-        /// for the game's build, nothing starts. Back to Default, the pinned version plays.
+        /// Which versions read the launcher's game data folder (#210): those newer than
+        /// v2026.12.15.02, the last release without it. A development build named by its date
+        /// alone counts that day's NN as 0, so one of 2026.12.15 is older; the running one plays.
+        [Fact]
+        public void VersionsNewerThanTheLastReleaseWithoutItSupportTheDataFolder()
+        {
+            Assert.Equal("2026.12.15.02", DataFolderGate.LastWithout);
+            foreach (var older in new[] { "2026.12.15.02", "2026.12.15.01", "2026.12.15", "2026.12.14.02", "2026.11.20.04", "2026.11.06" })
+                Assert.False(DataFolderGate.Supports(older), older);
+            foreach (var newer in new[] { "2026.12.15.03", "2026.12.16", "2026.12.16.01", "2027.01.02.01" })
+                Assert.True(DataFolderGate.Supports(newer), newer);
+            Assert.True(DataFolderGate.Supports("2026.12.15", running: "2026.12.15"));
+            Assert.False(DataFolderGate.Supports("2026.12.15", running: "2026.12.16"));
+        }
+
+        /// While a custom game data folder is set (#210), a pinned or previous version older than
+        /// the setting doesn't start, on a Workshop and on a GitHub install: the newest newer one
+        /// plays, the pin is kept and the player told once. With none for the game's build,
+        /// nothing starts. Back to Default, the pinned version plays.
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
         public void ACustomDataFolderKeepsOlderVersionsFromStarting(bool github)
         {
             var game = Game((uint)U60);
-            const string old = "2026.12.04.01", previous = "2026.12.05.01", now = "2026.12.20.01";
-            Installed(old, U60, capable: false);
-            Installed(previous, U60, capable: true);
-            var running = Installed(now, U60, capable: false); // the running version is this code
+            const string old = DataFolderGate.LastWithout, previous = "2026.12.16.01", now = "2026.12.20.01";
+            Installed(old, U60);
+            Installed(previous, U60);
+            var running = Installed(now, U60);
             if (github) Install().WriteState("origin", VersionedStart.GitHubOrigin);
             string? custom = Path.Combine(dir, "data", "Klei", "OxygenNotIncluded");
             var told = new List<(string Message, bool Error)>();
             int? Start(string from, string? use = null) => VersionedStart.Run(Install(), game, use, log, from, (m, e) => told.Add((m, e)), dataFolder: () => custom);
 
-            // Pinned by hand to a version without the capability: the newest plays, told once.
+            // Pinned by hand to a version older than the setting: the newest plays, told once.
             Assert.Null(Start(running, old));
             Assert.Equal(old, Install().ReadState("pin"));
             Assert.Equal(now, Install().ReadState("current"));
@@ -763,7 +776,7 @@ namespace OniMoono.Tests
             Assert.Contains(log, l => l.Contains($"version {old} (pinned) predates the game data folder setting") && l.Contains($"playing {now}"));
             Assert.Null(Start(running));
             Assert.Single(told);
-            // A pinned version that has it plays.
+            // A pinned version newer than it plays.
             Assert.Equal(VersionedInstall.SwitchExitCode, Start(running, previous));
             Assert.Equal(previous, Install().ReadState("current"));
             // Kept on disk while pinned, so Default brings it back.
@@ -782,7 +795,7 @@ namespace OniMoono.Tests
             custom = Path.Combine(dir, "data", "Klei", "OxygenNotIncluded");
             Install().WriteState("pin", null);
             foreach (var v in new[] { previous, now }) Directory.Delete(Path.Combine(Root, "player", v), true);
-            Installed(now, U60 + 1, capable: true);
+            Installed(now, U60 + 1);
             told.Clear();
             Assert.Equal(2, Start(running));
             Assert.True(Assert.Single(told).Error);

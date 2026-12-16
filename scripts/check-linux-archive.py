@@ -20,15 +20,7 @@ import zipfile
 
 TOP = 'oni-moono'
 EXECUTABLE = ('setup.sh', 'oni-moono.desktop', 'player/OniMoono', 'player/Restarter')
-PRESENT = (
-    'player/Moo.png',
-    'README.md',
-    'NOTICE.txt',
-    'player/capabilities/game-data-folder',
-    'player/libSDL3.so.0',
-    'player/libSDL3_ttf.so.0',
-    'player/libaccesskit.so',
-)
+PRESENT = ('player/Moo.png', 'README.md', 'NOTICE.txt', 'player/libSDL3.so.0', 'player/libSDL3_ttf.so.0', 'player/libaccesskit.so')
 
 
 def desktop_entry(text):
