@@ -335,10 +335,24 @@ struct Camera
         return true;
     }
     // AcquireSync and ReleaseSync can enter the immediate context/driver themselves.
-    // Keep the entire ownership transfer mutually exclusive with Draw and Present.
+    // Keep the entire ownership transfer mutually exclusive with Draw and Present. The wait for
+    // the game's release of key 1 is not: AcquireSync tries without waiting under the lock, which
+    // is let go between tries, so the display thread draws on meanwhile. That wait took up to
+    // 50 ms at 50 to 60 fps (the trace's K lines), and with the lock held through it the display
+    // stopped for two to four refreshes several times a run.
     HRESULT handover(ID3D11Texture2D *shared, IDXGIKeyedMutex *key, DWORD timeout, const Frame &next)
     {
-        std::lock_guard lock(gpu);
+        double asked = seconds();
+        std::unique_lock lock(gpu);
+        HRESULT hr;
+        while ((hr = key->AcquireSync(1, 0)) == static_cast<HRESULT>(WAIT_TIMEOUT) && (seconds() - asked) * 1000 < timeout)
+        {
+            lock.unlock();
+            pauseForPicture();
+            lock.lock();
+        }
+        if (hr != S_OK)
+            return hr;
         double locked = seconds();
         struct Held
         {
@@ -361,12 +375,28 @@ struct Camera
         }
         lastHandover = now;
         movedSinceHandover = 0;
-        HRESULT hr = key->AcquireSync(1, timeout);
-        if (hr != S_OK)
-            return hr;
         bool copied = publish(shared, next);
         hr = key->ReleaseSync(0);
+        CAMERA_TRACE(0, "K %.6f %.3f %.3f\n", asked, (locked - asked) * 1000, (seconds() - locked) * 1000);
         return FAILED(hr) || copied ? hr : E_FAIL;
+    }
+    // Half a millisecond between handover's tries (a high-resolution timer of the thread's own:
+    // Sleep's ticks can be 15.6 ms). The trace's K line: when the handover asked, how long it
+    // waited for the game's picture and how long it held the lock after, in ms.
+    static void pauseForPicture()
+    {
+        struct Timer
+        {
+            HANDLE h = CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
+            ~Timer() { if (h) CloseHandle(h); }
+        };
+        thread_local Timer timer;
+        LARGE_INTEGER due;
+        due.QuadPart = -5000; // 0.5 ms, relative, in 100 ns units
+        if (timer.h && SetWaitableTimer(timer.h, &due, 0, nullptr, nullptr, FALSE))
+            WaitForSingleObject(timer.h, 50);
+        else
+            Sleep(1);
     }
     bool publish(ID3D11Texture2D *shared, const Frame &next)
     {
