@@ -266,8 +266,16 @@ namespace OniMoono.Host.Launcher
             fixed (byte* n = Utf8(name)) fixed (byte* v = Utf8(value)) return SetHint(n, v) != 0;
         }
 
+        /// A page or folder opened by the system (a browser, the file manager). Never in a test
+        /// run (ONI_HOST_NO_DIALOG=1): a script's key that lands on an Open button would put a
+        /// window on the desktop of the person using the machine; stderr says what was skipped.
         public static void Open(string url)
         {
+            if (Environment.GetEnvironmentVariable("ONI_HOST_NO_DIALOG") == "1")
+            {
+                Console.Error.WriteLine($"launcher: (test run, ONI_HOST_NO_DIALOG=1: not opened) {url}");
+                return;
+            }
             fixed (byte* u = Utf8(url)) OpenURL(u);
         }
 

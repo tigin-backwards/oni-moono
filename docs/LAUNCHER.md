@@ -876,7 +876,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   and after how long, the events taken, the frame's build and present in ms, the bytes
   allocated, the texts shaped (a page's first frame shapes its own), and the time from the
   frame's first input event to the end of its present.
-- Test runs (`ONI_HOST_NO_DIALOG=1`) show no launcher unless `--launcher on` asks.
+- Test runs (`ONI_HOST_NO_DIALOG=1`) show no launcher unless `--launcher on` asks, and open no
+  page or folder (`Sdl.Open`: an Open button or a link a script's key lands on only writes a
+  line to stderr), so a test never puts a browser or file manager window on the desktop.
 - The unit tests: `LauncherTests` (the decision, the settings, the policy, the block log, the
   mods list, the catalog), `ModUpdatesTests` (each update path against a made-up Steam, the
   details' batches and backoff), `ModSourcesTests` (both `LauncherMetadata.json` formats, the
