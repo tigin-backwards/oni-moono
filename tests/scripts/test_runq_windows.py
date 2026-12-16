@@ -34,6 +34,17 @@ class Environment(unittest.TestCase):
         self.assertNotIn('DISPLAY', env)
         self.assertEqual(env['SDL_AUDIODRIVER'], 'dummy')
 
+    def test_monitor_option_moves_one_job_and_its_rule(self):
+        # --monitor 1 (a run the user allowed there): that job's env and rule say 1, others stay 2.
+        j = job(monitor=1)
+        env = winenv.job_env({}, j, {'lanes': [], 'needs': j['needs']}, CFG, TEMP)
+        self.assertEqual(env['ONI_WIN_MONITOR'], '1')
+        self.assertEqual(winenv.job_monitor(j, CFG), 1)
+        self.assertEqual(winenv.job_monitor(job(), CFG), 2)
+        on1 = 'OniMoono.exe -monitor 1 --no-focus --run-home C:\\x\\oni-runq\\j0000042\\home'
+        self.assertEqual(winenv.violations(on1, winenv.job_monitor(j, CFG)), [])
+        self.assertTrue(winenv.violations(on1, winenv.job_monitor(job(), CFG)))
+
     def test_callers_run_home_is_kept_and_matched(self):
         j = job()
         env = winenv.job_env({'ONI_RUN_HOME': 'C:\\runs\\gc79-home'}, j, {'lanes': [], 'needs': j['needs']}, CFG, TEMP)

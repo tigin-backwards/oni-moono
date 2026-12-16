@@ -30,7 +30,7 @@ CREATE INDEX IF NOT EXISTS holds_end ON holds(end_);
 
 JSON_FIELDS = ('needs', 'argv', 'after', 'lanes', 'phase', 'warnings', 'cancelled_by')
 # Columns added after the first release: a database made before gets them on open.
-ADDED = {'cancelled_by': 'TEXT'}
+ADDED = {'cancelled_by': 'TEXT', 'monitor': 'INTEGER'}
 
 
 class Store:

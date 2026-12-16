@@ -478,6 +478,14 @@ class Daemon:
             'keep_home': 1 if req.get('keep_home') else 0,
             'budget_ok': req.get('budget_ok'),
         }
+        if req.get('monitor') is not None:
+            try:
+                monitor = int(req['monitor'])
+            except (TypeError, ValueError):
+                return self.refuse(conn, f'--monitor {req["monitor"]}: not a monitor number')
+            if not needs.get('windows') or monitor < 1:
+                return self.refuse(conn, '--monitor is for Windows jobs, a monitor number from 1')
+            job['monitor'] = monitor
         if needs.get('windows') or needs.get('perf'):
             hours = sum(self.slot_hours(j) for j in mine if j['needs'].get('windows') or j['needs'].get('perf'))
             this = self.slot_hours(job)
@@ -517,6 +525,8 @@ class Daemon:
             with open(os.path.join(self.state_dir, 'levels.log'), 'a') as f:
                 f.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {job_id} budget-ok owner {owner}: {job["budget_ok"]}\n')
         log(f'{job_id} queued: {owner} {level} {kind} {label!r}')
+        if job.get('monitor'):
+            log(f'{job_id}: on monitor {job["monitor"]} (--monitor), not win_monitor {cfg["win_monitor"]}')
         conn.send({'ok': True, 'id': job_id, 'dir': job_dir, 'out': os.path.join(job_dir, 'out'), 'log': os.path.join(job_dir, 'out.log')})
         if req.get('wait'):
             self.waiters.setdefault(job_id, []).append(conn)
@@ -683,7 +693,7 @@ class Daemon:
         if needs.get('windows') and self.win_temp():
             _, stage, home = winenv.job_paths(self.win_temp(), job['id'])
             caller = shim.read_json(os.path.join(job['dir'], 'env.json'), {}) or {}
-            env.update(ONI_WIN_STAGE=stage, ONI_RUN_HOME=caller.get('ONI_RUN_HOME') or home, ONI_WIN_MONITOR=str(self.cfg['win_monitor']))
+            env.update(ONI_WIN_STAGE=stage, ONI_RUN_HOME=caller.get('ONI_RUN_HOME') or home, ONI_WIN_MONITOR=str(winenv.job_monitor(job, self.cfg)))
             env['WSLENV'] = winenv.wslenv_add(caller.get('WSLENV'), ['ONI_HOST_NO_DIALOG', 'RUNQ_JOB', 'ONI_RUN_HOME', 'ONI_WIN_STAGE', 'ONI_WIN_MONITOR'])
         return env
 
@@ -1099,7 +1109,7 @@ class Daemon:
             for j in running_rows:
                 if not (j['needs'] or {}).get('windows'):
                     continue
-                broken = winenv.rule_breaks(own.get(j['id'], []), cfg['win_monitor'])
+                broken = winenv.rule_breaks(own.get(j['id'], []), winenv.job_monitor(j, cfg))
                 keep = [w for w in self.warnings.get(j['id'], []) if w.startswith('idle')]
                 self.warnings[j['id']] = keep + broken
                 if broken and not (j['reason'] or '').startswith('windows-rules'):

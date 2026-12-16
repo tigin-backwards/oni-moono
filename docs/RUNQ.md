@@ -55,7 +55,7 @@ Options:
 - `--timeout DUR`, `--expect DUR`, `--label TEXT`
 - `--after ID` (`--after-ok`)
 - `--script FILE` (runs a copy kept in the job folder, so a wiped scratchpad loses nothing)
-- `--env NAME`, `--heartbeat DUR`, `--retry-on-lost`, `--keep-home`, `--budget-ok WHY`
+- `--env NAME`, `--heartbeat DUR`, `--retry-on-lost`, `--keep-home`, `--monitor N`, `--budget-ok WHY`
 
 `RUNQ_LEVEL`, `RUNQ_OWNER`, `RUNQ_TIMEOUT` and `RUNQ_EXPECT` in the environment stand in for the
 options (`RUNQ_TIMEOUT` and `RUNQ_EXPECT` win over a script's own estimate).
@@ -174,6 +174,9 @@ More is refused with exit 75 and the forecast; ask the user, then pass `--budget
     game data folder the run home's launcher records (`AppData\Local\oni-moono\data-folder.json`),
     else Documents'; with a record that can't be read or names a missing folder, nowhere, so
     the default never gets game data a test didn't put there.
+  - `--monitor N` puts one job on monitor N in place of 2: its `ONI_WIN_MONITOR`, and the
+    monitor its games must be on. Only for runs the user allowed there; `runq show` has it as
+    `monitor`.
   - When the job ends, its game is killed by its run home (never by process name) and the
     folder is removed (`--keep-home` keeps it).
   - A job's own games (run from, or naming, its stage or run home) are recorded and killed with

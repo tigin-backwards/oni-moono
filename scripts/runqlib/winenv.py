@@ -8,7 +8,8 @@ holds the Windows slot also gets:
 
 - its own folders: %TEMP%\\oni-runq\\<id>\\stage (ONI_WIN_STAGE: run-windows.sh stages the host
   there) and %TEMP%\\oni-runq\\<id>\\home (ONI_RUN_HOME, unless the caller names its own);
-- ONI_WIN_MONITOR=2 (win_monitor), whatever the caller set: test windows never go on monitor 1;
+- ONI_WIN_MONITOR=2 (win_monitor), whatever the caller set: test windows never go on monitor 1,
+  unless the job was submitted with --monitor N for a run the user allowed there (job_monitor);
 - a run home whose game settings have every volume at 0 (mute_prefs), in the game data folder
   the run home's launcher records (data_folder).
 
@@ -72,6 +73,11 @@ def job_match(job_id):
     return f'\\oni-runq\\{job_id}\\'
 
 
+def job_monitor(job, cfg):
+    """The monitor a Windows job's games must be on: its --monitor, else win_monitor."""
+    return int(job.get('monitor') or cfg['win_monitor'])
+
+
 def job_env(base, job, grant, cfg, win_temp=None):
     """The job's environment: BASE (the caller's, filtered) plus what runq sets."""
     env = dict(base)
@@ -101,7 +107,7 @@ def job_env(base, job, grant, cfg, win_temp=None):
         _, stage, home = job_paths(win_temp, job['id'])
         env['ONI_WIN_STAGE'] = stage
         env.setdefault('ONI_RUN_HOME', home)
-        env['ONI_WIN_MONITOR'] = str(cfg['win_monitor'])
+        env['ONI_WIN_MONITOR'] = str(job_monitor(job, cfg))
         names += ['ONI_RUN_HOME', 'ONI_WIN_STAGE', 'ONI_WIN_MONITOR']
     env['WSLENV'] = wslenv_add(env.get('WSLENV'), names)
     for name in ('DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY'):

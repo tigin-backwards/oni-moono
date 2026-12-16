@@ -34,6 +34,8 @@ OPTIONS
   --heartbeat DUR   stop the job when no `runq beat` comes for DUR
   --retry-on-lost   requeue the job when a WSL restart loses it
   --keep-home       keep a Windows job's %TEMP%\\oni-runq\\ID folder
+  --monitor N       a Windows job's monitor (ONI_WIN_MONITOR, and the one its games must be on) in
+                    place of win_monitor (2); only for runs the user allowed on that monitor
   --budget-ok WHY   past the Windows/perf slot-hours cap (ask the user first)
   --cancel-on-detach  cancel the job when `runq run` itself is stopped
 RUNQ_LEVEL, RUNQ_OWNER, RUNQ_TIMEOUT and RUNQ_EXPECT in the environment stand in for --level,
@@ -253,6 +255,7 @@ def parse_job(argv):
         '--env': 'env',
         '--heartbeat': 'heartbeat',
         '--budget-ok': 'budget_ok',
+        '--monitor': 'monitor',
     }
     while i < len(opts):
         a = opts[i]
