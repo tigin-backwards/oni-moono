@@ -14,6 +14,9 @@ namespace OniMoono.Host
     {
         /// The launcher, when this start shows it: null to go on (Play with the sandbox on, or no
         /// launcher), else the exit code to end with (its window closed, or the game it started).
+        /// The line of a game data folder move recovered at this start (DataFolderMove.Recover).
+        static string? dataRecovered;
+
         static int? RunLauncher(ref string[] args, Options options, string dataDir, string settingsPath, string gameSettings, string defaultGameSettings, ref PlayerSettings settings, ref string? settingsProblem)
         {
             var folder = Launcher.LauncherStart.SandboxFolder(options.RunHome);
@@ -45,6 +48,9 @@ namespace OniMoono.Host
             var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.InvariantCulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launcher.LauncherText.Use(language.Code, language.Strings);
             Log($"launcher: language {(language.Strings != null ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
+            // (A game data folder move cut short, finished or undone at this start: in the
+            // launcher's log too, which a start that never reaches the game keeps.)
+            if (dataRecovered != null) Log("launcher: " + dataRecovered);
             TestHookSeam.LauncherStarting?.Invoke(options);
             try
             {
@@ -165,7 +171,11 @@ namespace OniMoono.Host
             var dataMoonoFolder = Launch.DataFolder.MoonoFolder(Launcher.LauncherStart.SandboxFolder(options.RunHome));
             if (sandboxChild == null)
             {
-                if (new Launch.DataFolderMove(new Launch.MoveFs(), dataMoonoFolder, Launch.LaunchStep.Log.Add).Recover() is { } recovered) Launch.LaunchStep.Log.Add(recovered);
+                if (new Launch.DataFolderMove(new Launch.MoveFs(), dataMoonoFolder, Launch.LaunchStep.Log.Add).Recover() is { } recovered)
+                {
+                    Launch.LaunchStep.Log.Add(recovered);
+                    dataRecovered = recovered;
+                }
                 gameSettings = Launch.DataFolder.Resolve(defaultGameSettings, dataMoonoFolder).Folder;
             }
 

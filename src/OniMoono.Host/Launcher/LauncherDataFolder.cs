@@ -56,6 +56,15 @@ namespace OniMoono.Host.Launcher
         bool dataPicking;
         /// The dialog: null, "checking", "confirm", "has-data", "moving", "done", "failed", "delete".
         string? dataStep;
+        /// The pre-check of the dialog shown: a check closed by Cancel is canceled and forgotten,
+        /// so a later one never takes its outcome (another folder's).
+        Task<DataFolderMove.Check>? dataCheckTask;
+        CancellationTokenSource? dataCheckCancel;
+        /// A kept folder being deleted (off the window's thread: a mods folder can hold many files).
+        Task<string?>? dataDeleteTask;
+        /// The window was closed while the move ran: it was canceled, and the launcher quits
+        /// once the undo ends (a kill would leave it to the journal at the next start).
+        public bool DataQuitWhenDone;
         string dataTarget = "", dataSource = "";
         bool dataToDefault;
         DataFolderMove? dataMove;
@@ -71,8 +80,9 @@ namespace OniMoono.Host.Launcher
         Task<List<(DataFolder.State.Kept, long)>>? dataKeptTask;
         float dataHeight = 200;
 
-        /// While a move runs (or its check): the mods' model is left alone (DataTick).
-        bool DataBusy => dataStep is "checking" or "moving";
+        /// While a move runs (or its check, or a kept folder's delete): the mods' model is left
+        /// alone (DataTick).
+        bool DataBusy => dataStep is "checking" or "moving" || dataDeleteTask != null;
 
         /// The choices: (label, the data folder it gives, or null for Custom before a pick).
         List<(string Label, string? Folder)> DataChoices()
@@ -212,25 +222,47 @@ namespace OniMoono.Host.Launcher
             dataCheck = null;
             m.C.Log($"launcher: data folder: checking a move from {dataSource} to {dataTarget}");
             var (mover, source) = (dataMove, dataSource);
-            dataTask = Task.Run(() =>
+            dataCheckCancel = new CancellationTokenSource();
+            var token = dataCheckCancel.Token;
+            dataCheckTask = Task.Run(() =>
             {
-                try { dataCheck = mover.PreCheck(source, target); }
+                DataFolderMove.Check c;
+                try { c = mover.PreCheck(source, target, token); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    dataCheck = new DataFolderMove.Check { Refused = new("MOVE_FAILED", [source, e.Message], e.Message) };
+                    c = new DataFolderMove.Check { Refused = new("MOVE_FAILED", [source, e.Message], e.Message) };
                 }
                 Wake();
+                return c;
             });
+        }
+
+        /// ONI_LAUNCHER_SCRIPT's steps taken while a move runs (the others wait for its end): a
+        /// wait, a capture, the dialog's Cancel (by the pointer or Escape) and the window's close.
+        static bool DataStepWhileBusy(string step) =>
+            step.StartsWith("capture:", StringComparison.Ordinal) || step.StartsWith("wait:", StringComparison.Ordinal)
+            || step is "close" or "click:data-cancel" or "key:escape";
+
+        /// The check of the dialog shown closed: canceled, and its outcome never taken.
+        void DropDataCheck()
+        {
+            dataCheckCancel?.Cancel();
+            dataCheckCancel = null;
+            dataCheckTask = null;
         }
 
         /// The dialog's step each frame: the check's and the move's outcomes taken in.
         void DataTick()
         {
-            if (dataStep == "checking" && dataTask is { IsCompleted: true } && dataCheck is { } c)
+            if (dataStep == "checking" && dataCheckTask is { IsCompleted: true } done)
             {
-                dataTask = null;
+                var c = dataCheck = done.IsCompletedSuccessfully ? done.Result
+                    : new DataFolderMove.Check { Refused = new("MOVE_FAILED", [dataSource, done.Exception?.InnerException?.Message ?? "?"], done.Exception?.InnerException?.Message ?? "?") };
+                dataCheckTask = null;
+                dataCheckCancel?.Dispose();
+                dataCheckCancel = null;
                 dataStep = c.Refused != null ? "failed" : c.TargetHasData ? "has-data" : "confirm";
-                dataFailure = c.Refused is { } p ? L(p.Key, p.Args) : null;
+                dataFailure = c.Refused is { } p ? Failure(p) : null;
                 m.C.Log($"launcher: data folder: {(c.Refused != null ? "refused: " + c.Refused.English : c.TargetHasData ? "the target holds game data (Use this folder)" : $"{c.Files} files, {DataFolderMove.Size(c.Bytes)}, {(c.Rename ? "a rename" : "a copy")}, {c.CloudColonies} cloud colonies, {c.OnlineOnly} online only")}");
             }
             if (dataStep == "moving" && dataTask is { IsCompleted: true })
@@ -248,9 +280,35 @@ namespace OniMoono.Host.Launcher
                 }
                 if (r.Failed == null && !r.Canceled) ApplyDataFolder();
                 dataStep = r.Canceled ? "failed" : r.Failed != null ? "failed" : "done";
-                dataFailure = r.Canceled ? L("MOVE_CANCELED") : r.Failed is { } p ? L(p.Key, p.Args) : null;
+                dataFailure = r.Canceled ? L("MOVE_CANCELED") : r.Failed is { } p ? Failure(p) : null;
+                if (DataQuitWhenDone) { m.C.Log("launcher: data folder: the move ended; the launcher closes as asked"); outcome = Outcome.Quit; }
+            }
+            if (dataDeleteTask is { IsCompleted: true } deleted)
+            {
+                var why = deleted.IsCompletedSuccessfully ? deleted.Result : deleted.Exception?.InnerException?.Message;
+                if (why != null) Say(L("COULDNT_DELETE", why));
+                (dataDeleteTask, dataDeleting, dataKeptTask, dataKept) = (null, null, null, null);
             }
             if (DataBusy) ui.Animating = true;
+        }
+
+        /// A refusal or failure in the player's language, its paths shown as the others are (Hide
+        /// personal paths in the log).
+        string Failure(DataFolderMove.Problem p) => L(p.Key, p.Args.Select(Shown).ToArray());
+
+        /// The window's close while the move runs: the move canceled (undone), and the launcher
+        /// quits when that ends. True when the close waits; false: close now.
+        public bool DataHoldQuit()
+        {
+            if (dataStep == "checking") DropDataCheck();
+            if (dataStep != "moving") return false;
+            if (!DataQuitWhenDone)
+            {
+                m.C.Log("launcher: data folder: the window was closed during the move; it is canceled first");
+                dataCancel?.Cancel();
+            }
+            DataQuitWhenDone = true;
+            return true;
         }
 
         /// The record says the new folder: the pages read it from now on.
@@ -295,15 +353,15 @@ namespace OniMoono.Host.Launcher
         void DataDialog()
         {
             var t = g.T;
-            DataTick();
             if (dataStep == "delete")
             {
                 switch (Question("data-delete", L("DELETE_KEPT_Q", Shown(dataDeleting!)), "", L("DELETE"), null))
                 {
                     case true:
-                        if (ModsModel.GameRunning()) Say(L("DATA_GAME_RUNNING"));
-                        else if (m.DataMove().DeleteKept(dataDeleting!, m.C.GameSettings) is { } why) Say(L("COULDNT_DELETE", why));
-                        (dataStep, dataDeleting, dataKeptTask, dataKept) = (null, null, null, null);
+                        dataStep = null;
+                        if (ModsModel.GameRunning()) { Say(L("DATA_GAME_RUNNING")); dataDeleting = null; break; }
+                        var (mover, kept, active) = (m.DataMove(), dataDeleting!, m.C.GameSettings);
+                        dataDeleteTask = Task.Run(() => { var why = mover.DeleteKept(kept, active); Wake(); return why; });
                         break;
                     case false:
                         (dataStep, dataDeleting) = (null, null);
@@ -342,7 +400,7 @@ namespace OniMoono.Host.Launcher
                 case "checking":
                     Right("data-cancel", L("CANCEL"), Ui.ButtonKind.Quiet, r, out var stop);
                     // (The check reads only: closing leaves it to end by itself.)
-                    if (stop || escape) { dataStep = null; dataTask = null; }
+                    if (stop || escape) { dataStep = null; DropDataCheck(); }
                     break;
                 case "confirm":
                 case "has-data":

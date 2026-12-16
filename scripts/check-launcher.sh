@@ -374,6 +374,21 @@ run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;tabto:data-choice/0;cl
 check "back to Default" test -f "$gs/save_files/Base/Base.sav"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "the default is recorded" bash -c 'test -f "$1" && ! grep -q folder "$1"' _ "$(dirname "$sb")/data-folder.json"
+# The window closed during a copy (to another file system, Linux's /dev/shm): the move is canceled
+# and undone, then the launcher closes; the data stays where it was.
+if [ -z "$mac" ] && [ -d /dev/shm ]; then
+    shm="$(mktemp -d /dev/shm/check-launcher-XXXXXX)"
+    head -c 400000000 /dev/zero > "$gs/save_files/Base/big.bin"
+    : > "$log"
+    run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;pick:$shm;wait:3;tabto:data-move;key:enter;wait:10;has:data-yes;tabto:data-yes;key:enter;close;wait:600"
+    check "closing during the move cancels it first" grep -q "the window was closed during the move" "$log"
+    check "and closes when it is undone" grep -q "the launcher closes as asked" "$log"
+    check "the data stays" test -f "$gs/save_files/Base/big.bin"
+    check "nothing is left of the copy" test ! -e "$shm/Klei"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "the record stays Default" bash -c '! grep -q folder "$1"' _ "$(dirname "$sb")/data-folder.json"
+    rm -rf "$shm" "$gs/save_files/Base/big.bin"
+fi
 # (A local mod naming its GitHub updates: its row and panel in the languages below.)
 printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as

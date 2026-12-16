@@ -133,14 +133,17 @@ or merged.
    policy folder, where the sandboxed game can't write (settings.json is in a folder it can).
 6. After a copy, the old folder is renamed `OxygenNotIncluded.moved-DATE` (on Linux and macOS a
    `… .moved-DATE` folder with the entries that moved). System lists it with its size and Delete,
-   which asks first. Nothing is deleted by itself.
+   which asks first, then deletes in the background (the window keeps drawing; the folder's
+   buttons wait for it). Nothing is deleted by itself.
 
 A failure or Cancel before step 5 undoes everything: renames go back, the partial copy is deleted,
 the record stays, and the dialog names the file (in use by another program, the drive full, a
-copy that doesn't match, an online-only file whose cloud app isn't running). A move cut short
+copy that doesn't match, an online-only file whose cloud app isn't running). Closing the window
+during the move cancels it: the window stays until the undo ends, then closes. Closing it during
+the check, or the check's Cancel, drops the check: a later one never takes its outcome. A move cut short
 (a crash, a power loss, the launcher killed) is finished or undone from the journal at the next
 start, by the launcher or by the game, before anything reads the folder: before the switch it is
-undone, after it finished. The undo deletes a copy only while its original is still there, and
+undone, after it finished; `launcher.log` and `Player.log` say which. The undo deletes a copy only while its original is still there, and
 moves an entry back only where nothing is.
 
 **At the game's start.** The game reads the record (in the sandbox, its launcher hands it over)
@@ -859,14 +862,15 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   `scripts/sandbox-check-mac.sh … datafolder` plays the local saves case in the macOS sandbox from
   a custom folder.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
-  (LauncherWindow.RunStep; held while a game data folder move runs, but for `capture:`):
+  (LauncherWindow.RunStep; held while a game data folder move runs, but for `wait:`, `capture:`,
+  `click:data-cancel`, `key:escape` and `close`):
   `page:`, `click:` a widget's id, `pick:` a folder (the Game data folder's picker), `hover:` one
   (no press),
   `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
   whether it has), `has:` (`*END` in place of an id: the widget whose id ends so), `visible:`
   (logs whether it was drawn inside the window),
-  `capture:`, `play`, `quit`. `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
+  `capture:`, `play`, `quit`, `close` (the window's close button). `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
 - `ONI_LAUNCHER_CAPTURE=DIR` draws each page and writes it to `DIR/NAME.png`, then closes
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
   the theme; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`

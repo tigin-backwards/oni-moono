@@ -228,8 +228,9 @@ namespace OniMoono.Host.Launcher
                 frameStart = System.Diagnostics.Stopwatch.GetTimestamp();
                 if (releaseNext != null) { ui.Released = true; ui.Down = false; releaseNext = null; }
                 else if (scriptWait > 0) scriptWait--;
-                // (Held while a game data folder move runs, but for a capture of its progress.)
-                else if (frames > 3 && script.Count > 0 && (!DataBusy || script.Peek().StartsWith("capture:", StringComparison.Ordinal)) && (DataBusy || !Mods.Loading))
+                // (Held while a game data folder move runs, but for waits, a capture of its
+                // progress, its Cancel and the window's close: DataStepWhileBusy.)
+                else if (frames > 3 && script.Count > 0 && (!DataBusy || DataStepWhileBusy(script.Peek())) && (DataBusy || !Mods.Loading))
                     RunStep(script.Dequeue(), ref releaseNext);
                 Frame();
                 if (script.Count > 0 || releaseNext != null) ui.Animating = true;
@@ -344,6 +345,8 @@ namespace OniMoono.Host.Launcher
                 case "capture": Frame(present: false); Save(arg); break;
                 case "play": PressPlay(); break;
                 case "quit": outcome = Outcome.Quit; break;
+                // The window's close button (Alt+F4), as Handle takes it.
+                case "close": if (!DataHoldQuit()) outcome = Outcome.Quit; break;
             }
         }
 
@@ -460,7 +463,8 @@ namespace OniMoono.Host.Launcher
                 {
                     case Sdl.EventQuit:
                     case Sdl.EventWindowCloseRequested:
-                        outcome = Outcome.Quit;
+                        // (During a game data folder move: canceled first, closed when undone.)
+                        if (!DataHoldQuit()) outcome = Outcome.Quit;
                         break;
                     case Sdl.EventMouseMotion when capturing:
                         break;
@@ -570,6 +574,9 @@ namespace OniMoono.Host.Launcher
             }
             ui.BeginFrame();
             g.Clear(g.T.Window);
+            // The game data folder's check, move and delete taken in (LauncherDataFolder), with
+            // or without its dialog.
+            DataTick();
             // Under a dialog nothing takes the pointer or the keys.
             var (mx, my, pressed, released, wheel) = (ui.MouseX, ui.MouseY, ui.Pressed, ui.Released, ui.Wheel);
             var keys = ui.Keys.ToList();
