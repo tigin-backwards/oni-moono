@@ -56,6 +56,7 @@ namespace OniMoono.Host.Launcher
             "Permission" => (Ui("GITHUB_PERMISSION"), true),
             "DiskFull" => (Ui("GITHUB_DISK_FULL"), true),
             "Refused" => (Ui("GITHUB_REFUSED"), false),
+            "DataFolder" => (Ui("GITHUB_DATA_FOLDER_WHY"), false),
             "Canceled" => ("", false),
             _ => (Ui("GITHUB_OTHER"), true),
         };
@@ -64,7 +65,8 @@ namespace OniMoono.Host.Launcher
         public static string Details(string message) => string.Format(CultureInfo.InvariantCulture, Ui("GITHUB_DETAILS"), message);
 
         /// A version row's tags (GitHubUpdate.Versions' labels: playing, installed, pinned, latest),
-        /// translated, and "for another game update" when it can't be chosen.
+        /// translated, and why when it can't be chosen: "for another game update", or "needs the
+        /// Default game data folder" (VersionRows' row[7]).
         public static List<string> Tags(string[] row)
         {
             var tags = row[2].Split(',', System.StringSplitOptions.RemoveEmptyEntries).Select(label => label switch
@@ -74,9 +76,15 @@ namespace OniMoono.Host.Launcher
                 "pinned" => Ui("GITHUB_LABEL_PINNED"),
                 _ => Ui("GITHUB_LABEL_LATEST"),
             }).ToList();
-            if (row[5] != "1") tags.Add(Ui("GITHUB_OTHER_GAME"));
+            if (row[5] != "1") tags.Add(Ui(DataFolderBlocked(row) ? "GITHUB_DATA_FOLDER" : "GITHUB_OTHER_GAME"));
             return tags;
         }
+
+        /// Whether the row can't be chosen as it predates the game data folder, which isn't the default.
+        public static bool DataFolderBlocked(string[] row) => row.Length > 7 && row[7] == "data-folder";
+
+        /// What such a row's notes start with: how to use it.
+        public static string DataFolderWhy() => Ui("GITHUB_DATA_FOLDER_WHY");
 
         /// A row's name for screen readers: the version and its tags.
         public static string Label(string[] row) => string.Join(" · ", new[] { row[0] }.Concat(Tags(row)));

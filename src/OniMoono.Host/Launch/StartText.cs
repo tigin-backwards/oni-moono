@@ -27,7 +27,8 @@ namespace OniMoono.Host.Launch
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
             GameFileDamaged = "GAME_FILE_DAMAGED", GameFileInUse = "GAME_FILE_IN_USE",
-            EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING";
+            EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING",
+            DataFolderOldVersion = "DATA_FOLDER_OLD_VERSION", DataFolderNoVersion = "DATA_FOLDER_NO_VERSION";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
         /// what the message puts there.
@@ -128,6 +129,12 @@ namespace OniMoono.Host.Launch
             (DataFolderMissing,
                 "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page.",
                 "Message box when the game data folder chosen in the launcher is missing (its drive unplugged), so the game doesn't start with an empty one; {0}: the folder"),
+            (DataFolderOldVersion,
+                "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}.",
+                "Message box once when the Moono version chosen (pinned) predates the launcher's game data folder, so a newer installed one plays; {0}: the version chosen, {1}: the folder, {2}: the version that plays"),
+            (DataFolderNoVersion,
+                "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again.",
+                "Message box when every installed Moono version for the game's update predates the launcher's game data folder (the game was switched to an older update); {0}: the version, {1}: the folder"),
         ];
 
         /// key → text of the chosen language (Use); none: English.

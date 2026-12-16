@@ -330,6 +330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "pour une autre mise à jour du jeu"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER"
+msgid "needs the Default game data folder"
+msgstr "nécessite le dossier des données du jeu par défaut"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER_WHY"
+msgid "Set the game data folder back to Default to use this version."
+msgstr "Remettez le dossier des données du jeu sur Par défaut pour utiliser cette version."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} modifie aussi {1} (il réécrit le code du jeu)."
@@ -2961,3 +2969,11 @@ msgstr "La copie de {0} ne correspond pas à l'original."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "Le dossier des données du jeu {0} est introuvable. Branchez son disque ou choisissez un autre dossier sur la page Système du lanceur Moono."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
+msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
+msgstr "Moono {0} est antérieur au réglage du dossier des données du jeu et n'utiliserait pas {1}. Moono {2} est lancé à la place. Remettez le dossier des données du jeu sur Par défaut pour utiliser {0}."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
+msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
+msgstr "Moono {0}, la version pour cette mise à jour du jeu, est antérieur au réglage du dossier des données du jeu et n'utiliserait pas {1} : le jeu ne démarre donc pas. Remettez le jeu sur sa mise à jour actuelle dans Steam, remettez le dossier des données du jeu sur Par défaut dans la page Système du lanceur Moono, puis changez à nouveau."

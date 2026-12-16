@@ -722,6 +722,73 @@ namespace OniMoono.Tests
             Assert.Empty(told);
         }
 
+        /// An installed version folder as the entry point finds it: mod_info.yaml, the entry file
+        /// and, when `capable`, the game-data-folder capability's file.
+        string Installed(string version, long minimumBuild, bool capable)
+        {
+            var folder = Path.Combine(Root, "player", version);
+            Directory.CreateDirectory(Path.Combine(folder, Capabilities.Folder));
+            File.WriteAllText(Path.Combine(folder, "mod_info.yaml"), $"minimumSupportedBuild: {minimumBuild}\nAPIVersion: 2\nversion: \"{version}\"\n");
+            File.WriteAllText(Path.Combine(folder, VersionedInstall.EntryFileInPlayer), "x");
+            if (capable) File.WriteAllText(Path.Combine(folder, Capabilities.Folder, Capabilities.GameDataFolder), "declared");
+            return folder;
+        }
+
+        /// While a custom game data folder is set (#210), a pinned or previous version without
+        /// the game-data-folder capability doesn't start, on a Workshop and on a GitHub install:
+        /// the newest that has it plays, the pin is kept and the player told once. With none
+        /// for the game's build, nothing starts. Back to Default, the pinned version plays.
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ACustomDataFolderKeepsOlderVersionsFromStarting(bool github)
+        {
+            var game = Game((uint)U60);
+            const string old = "2026.12.04.01", previous = "2026.12.05.01", now = "2026.12.20.01";
+            Installed(old, U60, capable: false);
+            Installed(previous, U60, capable: true);
+            var running = Installed(now, U60, capable: false); // the running version is this code
+            if (github) Install().WriteState("origin", VersionedStart.GitHubOrigin);
+            string? custom = Path.Combine(dir, "data", "Klei", "OxygenNotIncluded");
+            var told = new List<(string Message, bool Error)>();
+            int? Start(string from, string? use = null) => VersionedStart.Run(Install(), game, use, log, from, (m, e) => told.Add((m, e)), dataFolder: () => custom);
+
+            // Pinned by hand to a version without the capability: the newest plays, told once.
+            Assert.Null(Start(running, old));
+            Assert.Equal(old, Install().ReadState("pin"));
+            Assert.Equal(now, Install().ReadState("current"));
+            var (message, error) = Assert.Single(told);
+            Assert.False(error);
+            Assert.Equal($"Moono {old} is older than the game data folder setting and would not use {custom}. Moono {now} plays instead. Set the game data folder back to Default to use {old}.", message);
+            Assert.Contains(log, l => l.Contains($"version {old} (pinned) predates the game data folder setting") && l.Contains($"playing {now}"));
+            Assert.Null(Start(running));
+            Assert.Single(told);
+            // A pinned version that has it plays.
+            Assert.Equal(VersionedInstall.SwitchExitCode, Start(running, previous));
+            Assert.Equal(previous, Install().ReadState("current"));
+            // Kept on disk while pinned, so Default brings it back.
+            Install().WriteState("pin", old);
+            Assert.Null(Start(running));
+            Install().Prune(now, U60, NoDlc);
+            Assert.True(Directory.Exists(Path.Combine(Root, "player", old)));
+
+            // Back to Default: the pinned version plays.
+            custom = null;
+            Assert.Equal(VersionedInstall.SwitchExitCode, Start(running));
+            Assert.Equal(old, Install().ReadState("current"));
+            Assert.Null(Install().ReadState("data-folder"));
+
+            // The game switched to an update only the old version is for: nothing starts.
+            custom = Path.Combine(dir, "data", "Klei", "OxygenNotIncluded");
+            Install().WriteState("pin", null);
+            foreach (var v in new[] { previous, now }) Directory.Delete(Path.Combine(Root, "player", v), true);
+            Installed(now, U60 + 1, capable: true);
+            told.Clear();
+            Assert.Equal(2, Start(running));
+            Assert.True(Assert.Single(told).Error);
+            Assert.StartsWith($"Moono {old}, the version for this game update, is older than the game data folder setting and would not use {custom}", told[0].Message);
+        }
+
         /// Pruning keeps the current version, one previous (the newest other version for the
         /// game's build) and a pinned one; a version in use stays; leftovers go.
         [Fact]

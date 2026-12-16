@@ -267,6 +267,84 @@ namespace OniMoono.Tests
             Assert.Null(Install().ReadState("pin"));
         }
 
+        /// A release's files with the game-data-folder capability's file in its player.
+        static Dictionary<string, byte[]> Capable(Dictionary<string, byte[]> files)
+        {
+            files["player/" + Capabilities.Folder + "/" + Capabilities.GameDataFolder] = Encoding.UTF8.GetBytes("declared");
+            return files;
+        }
+
+        /// While a custom game data folder is set (#210), a switch to a version without the
+        /// game-data-folder capability is refused before anything is downloaded, an installed
+        /// one too; its row is grayed and says why. A version switched to before the folder was
+        /// set doesn't start. Back to Default, it can be used.
+        [Fact]
+        public void ACustomDataFolderRefusesVersionsWithoutTheCapability()
+        {
+            server.Add("2026.12.04.01", Files(5));
+            server.Add("2026.12.05.01", Capable(Files(5, "player/lib02.dll")));
+            server.Add("2026.12.06.01", Capable(Files(5, "player/lib03.dll")));
+            using (var s = Source()) s.Install(s.Release("2026.12.06.01", Ct), Ct);
+            string? custom = Path.Combine(dir, "data");
+            var updater = new UpdaterService(Install(), Build, "2026.12.06.01", log.Add, server.Endpoints, platform: Platform, dataFolder: () => custom);
+
+            var status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.04.01" }));
+            Assert.Equal(("failed", "DataFolder"), ((string?)status["phase"], (string?)status["failure"]));
+            Assert.Contains("predates the game data folder setting", (string?)status["message"]);
+            Assert.False(Directory.Exists(Path.Combine(Root, "player", "2026.12.04.01")));
+            Assert.Null(Install().ReadState("pin"));
+            // A version that declares it is used as before.
+            status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.05.01" }));
+            Assert.Equal("done", (string?)status["phase"]);
+            Assert.True(File.Exists(Path.Combine(Root, "player", "2026.12.05.01", Capabilities.Folder, Capabilities.GameDataFolder)));
+
+            // The rows: the release read and refused is grayed with its reason.
+            static MoonoRelease Release(string version) => new("v" + version, version, false, "https://example.invalid/" + version, "",
+                [("moono-release.json", 1), ($"oni-moono-{version}-{Platform}.zip", 46_000_000)], "2026-12-13T16:00:00Z");
+            MoonoRelease[] listed = [Release("2026.12.06.01"), Release("2026.12.05.01"), Release("2026.12.04.01")];
+            var rows = VersionRows.Rows(updater.Status(), null, listed, Platform);
+            Assert.Equal(["", "", "data-folder"], rows.Select(r => r[7]).ToArray());
+            Assert.Equal(["1", "1", "0"], rows.Select(r => r[5]).ToArray());
+
+            // Back to Default: the same switch installs it.
+            custom = null;
+            Assert.Equal(["", "", ""], VersionRows.Rows(updater.Status(), null, listed, Platform).Select(r => r[7]).ToArray());
+            status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "2026.12.04.01" }));
+            Assert.Equal("done", (string?)status["phase"]);
+            Assert.Equal("2026.12.04.01", Install().ReadState("pin"));
+            // A folder set after the switch, before Play: it doesn't start.
+            custom = Path.Combine(dir, "data");
+            Assert.Null(updater.StartAfterLauncher());
+            Assert.False(updater.RestartInto());
+            Assert.Null(Install().ReadState("switch"));
+            Assert.Contains(log, l => l.Contains("Moono 2026.12.04.01 predates the game data folder setting") && l.Contains("doesn't start"));
+            // The installed one is grayed by its folder; back to latest is not refused.
+            Assert.Equal("data-folder", VersionRows.Rows(updater.Status(), null, listed, Platform).Single(r => r[0] == "2026.12.04.01")[7]);
+            status = Finish(updater, updater.Handle(new JsonObject { ["op"] = "use-version", ["version"] = "latest" }));
+            Assert.Equal(("done", "2026.12.06.01"), ((string?)status["phase"], updater.SwitchTo));
+        }
+
+        /// The rows while a custom game data folder is set: a release not read yet that is older
+        /// than a version known to lack the capability lacks it too; one between that and a
+        /// version known to have it can be chosen (the switch reads its moono-release.json).
+        [Fact]
+        public void UnreadReleasesAreGrayedByTheVersionsKnown()
+        {
+            static MoonoRelease Release(string version) => new("v" + version, version, false, "https://example.invalid/" + version, "",
+                [("moono-release.json", 1), ($"oni-moono-{version}-{Platform}.zip", 46_000_000)], "2026-12-13T16:00:00Z");
+            var status = new JsonObject
+            {
+                ["running"] = "2026.12.20.01", ["build"] = Build, ["pin"] = "", ["dataFolder"] = "/data",
+                ["installed"] = new JsonArray(new JsonObject { ["name"] = "2026.12.10.01", ["minimumSupportedBuild"] = 763796 }),
+                ["gameDataFolder"] = new JsonObject { ["2026.12.10.01"] = false, ["2026.12.20.01"] = true },
+            };
+            MoonoRelease[] listed = [.. new[] { "2026.12.20.01", "2026.12.15.01", "2026.12.10.01", "2026.12.05.01" }.Select(Release)];
+            var rows = VersionRows.Rows(status, null, listed, Platform);
+            Assert.Equal(["", "", "data-folder", "data-folder"], rows.Select(r => r[7]).ToArray());
+            status["dataFolder"] = "";
+            Assert.All(VersionRows.Rows(status, null, listed, Platform), r => Assert.Equal("", r[7]));
+        }
+
         [Fact]
         public void PruneKeepsCurrentPreviousPinAndLatest()
         {
@@ -729,6 +807,8 @@ namespace OniMoono.Tests
                     ["version"] = version,
                     ["tag"] = "v" + version,
                     ["minimumSupportedBuild"] = minimumBuild,
+                    // As scripts/release-json.py lists them: the player's capabilities/ files.
+                    ["capabilities"] = new JsonArray(Capabilities.InManifest(files.Keys).Select(c => (JsonNode)c).ToArray()),
                     ["platforms"] = new JsonObject
                     {
                         [Platform] = new JsonObject

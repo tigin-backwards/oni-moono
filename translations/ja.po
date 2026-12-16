@@ -330,6 +330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "別のゲームアップデート用"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER"
+msgid "needs the Default game data folder"
+msgstr "既定のゲームデータフォルダーが必要"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER_WHY"
+msgid "Set the game data folder back to Default to use this version."
+msgstr "このバージョンを使うには、ゲームデータフォルダーを既定に戻してください。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} も {1} にパッチを当てています（ゲームのコードを書き換えます）。"
@@ -2961,3 +2969,11 @@ msgstr "{0} のコピーが元のファイルと一致しません。"
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "ゲームデータフォルダー {0} がありません。ドライブを接続するか、Moono ランチャーの「システム」ページで別のフォルダーを選んでください。"
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
+msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
+msgstr "Moono {0} はゲームデータフォルダーの設定より古く、{1} を使いません。代わりに Moono {2} が起動します。{0} を使うには、ゲームデータフォルダーを既定に戻してください。"
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
+msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
+msgstr "このゲームアップデート用のバージョンである Moono {0} はゲームデータフォルダーの設定より古く、{1} を使わないため、ゲームを起動しません。Steam でゲームを現在のアップデートに戻し、Moono ランチャーの「システム」ページでゲームデータフォルダーを既定に戻してから、もう一度切り替えてください。"

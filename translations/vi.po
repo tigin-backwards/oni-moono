@@ -329,6 +329,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "cho bản cập nhật trò chơi khác"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER"
+msgid "needs the Default game data folder"
+msgstr "cần thư mục dữ liệu game Mặc định"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER_WHY"
+msgid "Set the game data folder back to Default to use this version."
+msgstr "Hãy đặt lại thư mục dữ liệu game về Mặc định để dùng phiên bản này."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} cũng can thiệp vào {1} (mod này viết lại code của game)."
@@ -2960,3 +2968,11 @@ msgstr "Bản sao của {0} không khớp với bản gốc."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "Thư mục dữ liệu game {0} không có. Hãy kết nối ổ đĩa của nó hoặc chọn thư mục khác ở trang Hệ thống của trình khởi chạy Moono."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
+msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
+msgstr "Moono {0} cũ hơn tùy chọn thư mục dữ liệu game và sẽ không dùng {1}. Moono {2} sẽ chạy thay thế. Hãy đặt lại thư mục dữ liệu game về Mặc định để dùng {0}."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
+msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
+msgstr "Moono {0}, phiên bản cho bản cập nhật trò chơi này, cũ hơn tùy chọn thư mục dữ liệu game và sẽ không dùng {1}, nên trò chơi không khởi động. Hãy chuyển trò chơi về bản cập nhật hiện tại trong Steam, đặt thư mục dữ liệu game về Mặc định ở trang Hệ thống của trình khởi chạy Moono, rồi chuyển lại."

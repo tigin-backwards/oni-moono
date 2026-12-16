@@ -106,7 +106,7 @@ namespace OniMoono.Tests
             Assert.Equal(("This version can't be installed for your game.", false), VersionsText.Failure("Refused"));
             Assert.Equal(("Moono could not be updated.", true), VersionsText.Failure("SomethingNew"));
             Assert.Equal("Details: 404", VersionsText.Details("404"));
-            // GitHubUpdate.Versions' rows: [version, date, labels, game update, size, choosable, notes].
+            // GitHubUpdate.Versions' rows: [version, date, labels, game update, size, choosable, notes, why not].
             string[] playing = ["2026.12.05.01", "", "playing,installed", "U60", "", "1", ""];
             string[] latest = ["2026.12.20.01", "", "latest", "U60", "8", "1", ""];
             string[] other = ["2026.11.19.03", "", "", "U59", "8", "0", ""];
@@ -116,6 +116,14 @@ namespace OniMoono.Tests
             Assert.False(VersionsText.CanUse(playing, null));
             Assert.True(VersionsText.CanUse(latest, null));
             Assert.False(VersionsText.CanUse(other, null));
+            // Older than the game data folder setting while it isn't the default (#210): grayed, and why.
+            string[] older = ["2026.12.01.01", "", "installed", "U60", "", "0", "", "data-folder"];
+            Assert.Equal(["installed", "needs the Default game data folder"], VersionsText.Tags(older));
+            Assert.True(VersionsText.DataFolderBlocked(older));
+            Assert.False(VersionsText.DataFolderBlocked(other));
+            Assert.False(VersionsText.CanUse(older, null));
+            Assert.Equal("Set the game data folder back to Default to use this version.", VersionsText.DataFolderWhy());
+            Assert.Equal(("Set the game data folder back to Default to use this version.", false), VersionsText.Failure("DataFolder"));
             // Once a switch to latest finished: that one can't be chosen again, the one playing can.
             Assert.False(VersionsText.CanUse(latest, "2026.12.20.01"));
             Assert.True(VersionsText.CanUse(playing, "2026.12.20.01"));

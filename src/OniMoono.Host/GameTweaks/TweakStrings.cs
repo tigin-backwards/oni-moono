@@ -115,6 +115,8 @@ namespace OniMoono.Host.GameTweaks
             ("GITHUB_LABEL_PINNED", "pinned", "A label in a version's row: chosen by hand, so updates don't replace it"),
             ("GITHUB_LABEL_LATEST", "latest", "A label in a version's row: the newest release"),
             ("GITHUB_OTHER_GAME", "for another game update", "In a grayed version's row: it doesn't run on this game"),
+            ("GITHUB_DATA_FOLDER", "needs the Default game data folder", "In a grayed version's row: the version is older than the launcher's game data folder setting, so it can't be used while another folder is set"),
+            ("GITHUB_DATA_FOLDER_WHY", "Set the game data folder back to Default to use this version.", "The versions dialog's line for such a version, and a failed switch's reason: the version predates the game data folder setting"),
             ("OVERLAP_REWRITES", "{0} also patches {1} (it rewrites the game's code).", "A row's tooltip: a mod's transpiler on a method the tweak changes; {0}: the mod, {1}: the methods"),
             ("OVERLAP_SKIPS", "{0} also patches {1} (it can skip the game's code).", "A row's tooltip: a mod's prefix that can skip a method the tweak replaces; {0}: the mod, {1}: the methods"),
             ("OVERLAP_PATCHES", "{0} also patches {1}.", "A row's tooltip: a mod's other patches of methods the tweak changes; {0}: the mod, {1}: the methods"),

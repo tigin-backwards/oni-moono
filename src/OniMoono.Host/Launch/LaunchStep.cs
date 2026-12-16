@@ -63,6 +63,8 @@ namespace OniMoono.Host.Launch
             if (plan.SteamAppId) StandaloneLaunch.SetAppId();
 
             PlainPlayer.LogForwarded(Log);
+            // The game data folder's run home, for the updater's checks (DataFolderGate).
+            DataFolderGate.Use(options.RunHome);
             var installRoot = Environment.GetEnvironmentVariable(VersionedInstall.RootVariable) is { Length: > 0 } root ? root : null;
             if (installRoot != null && VersionedStart.Run(installRoot, options.GameDir, options.UseVersion, Log, options.RunHome) is int exit)
             {

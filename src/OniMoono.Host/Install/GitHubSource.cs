@@ -35,6 +35,9 @@ namespace OniMoono.Host.Install
         DiskFull,
         /// The request was refused: not newer, for another game build, a bad version name.
         Refused,
+        /// The version predates the launcher's game data folder, which isn't the default
+        /// (DataFolderGate): it would use the default folder.
+        DataFolder,
         /// Canceled by the player.
         Canceled,
         /// Anything else.
@@ -58,9 +61,13 @@ namespace OniMoono.Host.Install
         public static GitHubEndpoints ForThisProcess() => TestHookSeam.GitHub?.Invoke() ?? Real;
     }
 
-    /// A release's moono-release.json (scripts/release-json.py), for this platform.
+    /// A release's moono-release.json (scripts/release-json.py), for this platform. `Capabilities`:
+    /// what the version declares (Install.Capabilities); none for a release before the list.
     internal sealed record ReleaseFile(string Version, string Tag, long MinimumSupportedBuild, string Archive, long ArchiveSize, string ArchiveSha256,
-        string Manifest, string ManifestSha256);
+        string Manifest, string ManifestSha256, IReadOnlyList<string>? Capabilities = null)
+    {
+        public bool Has(string capability) => Capabilities?.Contains(capability) == true;
+    }
 
     /// Updates a GitHub install (docs/INSTALL-MODES.md, "GitHub install") from GitHub releases:
     /// resolves the latest release itself, reads its moono-release.json and manifest, and
@@ -251,7 +258,10 @@ namespace OniMoono.Host.Install
                 long size = (long)p["archiveSize"]!;
                 if (archive != $"oni-moono-{version}-{platform}.zip" || manifest != $"oni-moono-{version}-{platform}.SHA256SUMS" || !IsSha(archiveSha) || !IsSha(manifestSha) || size <= 0)
                     throw new UpdateException(UpdateFailure.Damaged, $"{ReleaseFileName} of v{version} names unexpected assets");
-                return new ReleaseFile(version, "v" + version, minimum, archive, size, archiveSha, manifest, manifestSha);
+                // A release before the list has none; a name that is no capability's is not one.
+                var capabilities = root["capabilities"] is JsonArray list
+                    ? list.Select(c => c is JsonValue v && v.TryGetValue<string>(out var name) ? name : "").Where(Capabilities.IsName).ToList() : [];
+                return new ReleaseFile(version, "v" + version, minimum, archive, size, archiveSha, manifest, manifestSha, capabilities);
             }
             catch (Exception e) when (e is InvalidOperationException or NullReferenceException or FormatException or InvalidCastException)
             {
@@ -298,14 +308,14 @@ namespace OniMoono.Host.Install
             WriteState(state);
         }
 
-        /// The releases' moono-release.json this install read before: version and minimumSupportedBuild.
-        public static IReadOnlyList<(string Version, long MinimumSupportedBuild)> CachedReleases(VersionedInstall install, string platform)
+        /// The releases' moono-release.json this install read before.
+        public static IReadOnlyList<ReleaseFile> CachedReleases(VersionedInstall install, string platform)
         {
-            var found = new List<(string, long)>();
+            var found = new List<ReleaseFile>();
             if (ReadState(install)["releases"] is not JsonObject releases) return found;
             foreach (var (version, value) in releases)
             {
-                try { if (value is JsonValue v && v.TryGetValue<string>(out var text)) found.Add((version, ParseRelease(Encoding.UTF8.GetBytes(text), version, platform).MinimumSupportedBuild)); }
+                try { if (value is JsonValue v && v.TryGetValue<string>(out var text)) found.Add(ParseRelease(Encoding.UTF8.GetBytes(text), version, platform)); }
                 catch (UpdateException) { }
             }
             return found;

@@ -30,3 +30,15 @@ than the game's default is active. Otherwise it isn't installed and the game run
 
 `Player.log` has a line on the first read: `[Moono] game-data-folder: the game's data folder is
 PATH (the launcher's choice); Steam Cloud saves are off`.
+
+## Older Moono versions
+
+Only Moono versions from this setting on install this tweak. An older one runs the game's own
+`Util.RootFolder`, so it would use the default folder, and its sandbox would grant that folder.
+While another folder is set, Moono doesn't start such a version from an install: the versions
+dialogs gray it, and a pinned one is passed over for the newest version that has the
+`game-data-folder` capability ([INSTALL-MODES.md](../INSTALL-MODES.md#capabilities)).
+
+An older version has no such check itself. Started from its own folder (an extracted release, or
+another install), it uses the default folder. To go back to one by hand, first set the game data
+folder back to Default in the launcher, which moves the data back.

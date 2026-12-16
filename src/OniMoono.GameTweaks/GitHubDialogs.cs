@@ -193,6 +193,7 @@ namespace OniMoono.GameTweaks
             "Permission" => (MoonoTweaksMenu.Ui("GITHUB_PERMISSION"), true),
             "DiskFull" => (MoonoTweaksMenu.Ui("GITHUB_DISK_FULL"), true),
             "Refused" => (MoonoTweaksMenu.Ui("GITHUB_REFUSED"), false),
+            "DataFolder" => (MoonoTweaksMenu.Ui("GITHUB_DATA_FOLDER_WHY"), false),
             _ => (MoonoTweaksMenu.Ui("GITHUB_OTHER"), true),
         };
 
@@ -436,9 +437,9 @@ namespace OniMoono.GameTweaks
                 title.minWidth = 0f;
                 title.preferredWidth = -1f;
             }
-            // No date: the version is one. Only a release for another game update says so, dimmer.
+            // No date: the version is one. A grayed row says why there, dimmer.
             var dateText = refs.GetReference<RectTransform>("DateText").GetComponent<LocText>();
-            dateText.text = row[5] != "1" ? MoonoTweaksMenu.Ui("GITHUB_OTHER_GAME") : "";
+            dateText.text = row[5] != "1" ? Unusable(row) : "";
             dateText.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             Fit(dateText, 12f);
             foreach (var hidden in new[] { "AutoLabel", "LoadButton", "DLCIconPrefab" })
@@ -599,9 +600,14 @@ namespace OniMoono.GameTweaks
 
             foreach (var label in row[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                 parts.Add("<color=#9DE07A>" + Label(label) + "</color>");
-            if (row[5] != "1") parts.Add(MoonoTweaksMenu.Ui("GITHUB_OTHER_GAME"));
+            if (row[5] != "1") parts.Add(Unusable(row));
             return (selected ? "▶ " : "   ") + string.Join("  ·  ", parts);
         }
+
+        /// Why a grayed row can't be used (the host's VersionRows, row[7]): for another game
+        /// update, or older than the game data folder setting while it isn't the default.
+        static string Unusable(string[] row) =>
+            row.Length > 7 && row[7] == "data-folder" ? MoonoTweaksMenu.Ui("GITHUB_DATA_FOLDER") : MoonoTweaksMenu.Ui("GITHUB_OTHER_GAME");
     }
 
     /// Polls the host while a request runs (4 times a second: the host counts the bytes as they

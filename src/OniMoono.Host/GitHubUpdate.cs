@@ -74,7 +74,7 @@ namespace OniMoono.Host
         public static void BeforeRestart()
         {
             if (Sandbox.SandboxChild.Current != null || local?.SwitchTo is not { } version) return;
-            if (VersionedStart.GitHub is { } g) g.Install.WriteState("current", version);
+            if (VersionedStart.GitHub is { } g) { if (!local.HeldBack(version)) g.Install.WriteState("current", version); }
             else if (local.PlainDir != null) local.RestartInto();
         }
 

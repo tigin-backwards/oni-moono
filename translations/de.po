@@ -330,6 +330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "für ein anderes Spielupdate"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER"
+msgid "needs the Default game data folder"
+msgstr "braucht den Spieldatenordner „Standard“"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER_WHY"
+msgid "Set the game data folder back to Default to use this version."
+msgstr "Stelle den Spieldatenordner wieder auf Standard, um diese Version zu nutzen."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} patcht ebenfalls {1} (schreibt den Code des Spiels um)."
@@ -2961,3 +2969,11 @@ msgstr "Die Kopie von {0} stimmt nicht mit dem Original überein."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "Der Spieldatenordner {0} ist nicht da. Schließe sein Laufwerk an oder wähle auf der Seite System des Moono-Launchers einen anderen Ordner."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
+msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
+msgstr "Moono {0} ist älter als die Einstellung für den Spieldatenordner und würde {1} nicht nutzen. Stattdessen läuft Moono {2}. Stelle den Spieldatenordner wieder auf Standard, um {0} zu nutzen."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
+msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
+msgstr "Moono {0}, die Version für dieses Spielupdate, ist älter als die Einstellung für den Spieldatenordner und würde {1} nicht nutzen, daher startet das Spiel nicht. Stelle das Spiel in Steam wieder auf sein aktuelles Update, stelle den Spieldatenordner auf der Seite System des Moono-Launchers auf Standard und wechsle dann erneut."

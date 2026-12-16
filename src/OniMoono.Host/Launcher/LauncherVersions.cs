@@ -188,6 +188,12 @@ namespace OniMoono.Host.Launcher
             var t = g.T;
             var release = UpdateCheck.Listed?.FirstOrDefault(r => UpdateCheck.Version(r.Tag) == row[0]);
             float x = view.X + 16, wrap = view.W - 32 - 18;
+            // A version older than the game data folder setting: how to use it, above its notes.
+            if (VersionsText.DataFolderBlocked(row))
+            {
+                float h = ui.SelectableText("sel:version-data-folder", VersionsText.DataFolderWhy(), x, view.Y, Face.SemiBold, 14, t.Amber, wrap).H + 14;
+                view = view with { Y = view.Y + h, H = view.H - h };
+            }
             if (release == null)
             {
                 ui.SelectableText("sel:version-no-notes", L("NOTES_UNAVAILABLE"), x, view.Y, Face.Regular, 14, t.Muted, wrap);

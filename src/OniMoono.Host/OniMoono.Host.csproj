@@ -92,6 +92,8 @@
   <ItemGroup>
     <!-- The helper App.Restart starts from the player's directory. -->
     <None Include="Restarter" CopyToOutputDirectory="PreserveNewest" />
+    <!-- What this version declares it can do (Install/Capabilities, docs/INSTALL-MODES.md "Capabilities"): one file each in capabilities/ beside the player. -->
+    <None Update="Install/capabilities/*" Link="capabilities/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- BRUTAL License §2.2 and §2.3: the logo on the main menu (BrutalCredit), NOTICE.txt beside the player. -->
     <EmbeddedResource Include="Branding/LOGO_BRUTAL_WHT.png" LogicalName="LOGO_BRUTAL_WHT.png" />
     <!-- The sandbox's Steam table and version records (docs/SANDBOX.md, "Steam"), and the stand-in

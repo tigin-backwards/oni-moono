@@ -9,9 +9,10 @@ SCRIPT = os.path.join(helpers.SCRIPTS, 'release-json.py')
 release_json = helpers.script('release-json.py')
 
 
-def assets(folder, version='2026.12.20.01'):
+def assets(folder, version='2026.12.20.01', capabilities=()):
     for platform in release_json.PLATFORMS:
-        for ext, body in (('zip', f'zip {platform}'), ('SHA256SUMS', f'sums {platform}')):
+        sums = ''.join(f'{"0" * 64}  {p}\n' for p in ('player/OniMoono.dll', *(f'player/capabilities/{c}' for c in capabilities)))
+        for ext, body in (('zip', f'zip {platform}'), ('SHA256SUMS', sums + platform)):
             with open(os.path.join(folder, f'oni-moono-{version}-{platform}.{ext}'), 'w') as f:
                 f.write(body)
 
@@ -39,9 +40,34 @@ class ReleaseJsonTests(unittest.TestCase):
         self.assertEqual(win['archive'], 'oni-moono-2026.12.20.01-windows-x64.zip')
         self.assertEqual(win['archiveSize'], len('zip windows-x64'))
         self.assertEqual(win['archiveSha256'], hashlib.sha256(b'zip windows-x64').hexdigest())
-        self.assertEqual(win['manifestSha256'], hashlib.sha256(b'sums windows-x64').hexdigest())
+        self.assertEqual(win['manifestSha256'], hashlib.sha256(f'{"0" * 64}  player/OniMoono.dll\nwindows-x64'.encode()).hexdigest())
+        self.assertEqual(info['capabilities'], [])
         self.assertEqual(sorted(info['platforms']), sorted(release_json.PLATFORMS))
         self.assertEqual(self.run_script('--check').returncode, 0)
+
+    def test_capabilities_come_from_the_manifests(self):
+        assets(self.dir, capabilities=('game-data-folder',))
+        self.assertEqual(self.run_script('--tag', 'v2026.12.20.01').returncode, 0)
+        with open(os.path.join(self.dir, 'moono-release.json')) as f:
+            info = json.load(f)
+        self.assertEqual(info['capabilities'], ['game-data-folder'])
+        self.assertEqual(self.run_script('--check').returncode, 0)
+        # A file that drops them fails the check.
+        info['capabilities'] = []
+        with open(os.path.join(self.dir, 'moono-release.json'), 'w') as f:
+            json.dump(info, f)
+        p = self.run_script('--check')
+        self.assertEqual(p.returncode, 1)
+        self.assertIn('capabilities', p.stderr)
+
+    def test_platforms_must_agree_on_capabilities(self):
+        assets(self.dir, capabilities=('game-data-folder',))
+        name = os.path.join(self.dir, 'oni-moono-2026.12.20.01-linux-x64.SHA256SUMS')
+        with open(name, 'w') as f:
+            f.write(f'{"0" * 64}  player/OniMoono.dll\n')
+        p = self.run_script('--tag', 'v2026.12.20.01')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('another platform', p.stderr)
 
     def test_a_changed_asset_fails_the_check(self):
         assets(self.dir)

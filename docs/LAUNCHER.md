@@ -149,6 +149,12 @@ and `Util.RootFolder` answers the folder from the first read, before `kplayerpre
 the start with a message, rather than a new empty folder. The original game, without Moono,
 keeps using the default folder.
 
+**Older Moono versions.** A version from before this setting would use the default folder. While
+another folder is set, Moono doesn't start one: the versions dialogs gray it, and a pinned one is
+passed over for the newest version that knows the setting
+([INSTALL-MODES.md](INSTALL-MODES.md#capabilities)). An older version started from its own folder
+can't be stopped: set the folder back to Default before going back to one by hand.
+
 **Mods that build the path themselves.** Mods that use `Util.RootFolder`,
 `KMod.Manager.GetDirectory` or their own folder follow the move (PLib's options do). A survey of
 2,902 Workshop mods' code (December 2026) found 24 that build `Documents\Klei\OxygenNotIncluded`
@@ -635,6 +641,10 @@ never reaches the main menu can be switched from without the game.
   along them, Enter chooses one, Escape closes the dialog (or cancels a running job). The rows
   are a list's items named by the version and its tags, the chosen one selected, a grayed one
   disabled; the bar is a progress indicator.
+- **A custom game data folder.** While the [game data folder](#the-game-data-folder) isn't the
+  default, a version older than that setting is grayed with "needs the Default game data
+  folder", and choosing it shows "Set the game data folder back to Default to use this version."
+  above its notes ([INSTALL-MODES.md](INSTALL-MODES.md#capabilities)).
 - The launcher stays off by default. The game's versions dialog and `--use-version` work as
   before.
 

@@ -1,0 +1,2 @@
+This Moono version reads the game data folder the launcher records (oni-moono/data-folder.json).
+Versions without this file use the default folder whatever is recorded (docs/INSTALL-MODES.md, "Capabilities").

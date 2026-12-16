@@ -330,6 +330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "для другого обновления игры"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER"
+msgid "needs the Default game data folder"
+msgstr "нужна папка данных игры «По умолчанию»"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER_WHY"
+msgid "Set the game data folder back to Default to use this version."
+msgstr "Чтобы использовать эту версию, верните папку данных игры на «По умолчанию»."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "Мод {0} тоже патчит {1} (переписывает код игры)."
@@ -2961,3 +2969,11 @@ msgstr "Копия {0} не совпадает с оригиналом."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "Папки данных игры {0} нет. Подключите её диск или выберите другую папку на странице «Система» лаунчера Moono."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
+msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
+msgstr "Moono {0} старше настройки папки данных игры и не будет использовать {1}. Вместо неё запускается Moono {2}. Чтобы использовать {0}, верните папку данных игры на «По умолчанию»."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
+msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
+msgstr "Moono {0}, версия для этого обновления игры, старше настройки папки данных игры и не будет использовать {1}, поэтому игра не запускается. Верните игру на текущее обновление в Steam, верните папку данных игры на «По умолчанию» на странице «Система» лаунчера Moono, затем переключитесь снова."

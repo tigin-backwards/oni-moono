@@ -385,6 +385,8 @@ game ([LAUNCHER.md](LAUNCHER.md#versions)):
 - Pinned with a newer release out, the badge shows; its **Update** unpins and updates.
 - `--use-version X` keeps its meaning: it pins an installed version, or `latest`, and never
   downloads.
+- While the launcher's game data folder isn't the default, a version older than that setting is
+  grayed and can't be used ([Capabilities](#capabilities)).
 
 The updater checks every request itself, not the game: the version must be a strict release name,
 installed or a release whose `moono-release.json` it fetched from that tag, and for this game build
@@ -687,6 +689,61 @@ nothing, and says so (`VersionedStart`, `VersionedInstall.SourceNeedsBuild`;
   U60-only item they install the U60 version beside their own (about 105 MB on Windows, unused
   until the game updates), keep playing the U59 version, and say nothing. They update with a
   U59 release's setup.
+
+## Capabilities
+
+What a version can do that older versions can't is declared by the version itself
+(`src/OniMoono.Host/Install/Capabilities.cs`): one file each in its player's `capabilities`
+folder. No tag is written down anywhere.
+
+- An installed version has `player\<version>\capabilities\NAME`.
+- The release manifest lists `player/capabilities/NAME`.
+- `moono-release.json` has `"capabilities": ["NAME", …]`. `scripts/release-json.py` reads them
+  from the manifests (every platform's must agree), and `--check` compares them.
+
+A version without the file, as every release before the capability, doesn't have it.
+
+**`game-data-folder`** (#210): the version reads the launcher's
+[game data folder](LAUNCHER.md#the-game-data-folder). An older version uses the default folder
+whatever is recorded, and its sandbox grants that folder. While the recorded folder isn't the
+default (`DataFolderGate`):
+
+- **At start** (`VersionedStart`, Workshop and GitHub installs): a chosen version without it
+  doesn't play. For a pinned one (`--use-version`, the versions dialogs), the newest installed
+  version for the game's build that has it plays instead. The pin stays, and a message says so
+  once per version: "Moono 2026.12.05.01 is older than the game data folder setting and would not
+  use … Moono 2026.12.20.01 plays instead. Set the game data folder back to Default to use
+  2026.12.05.01." When no installed version for the game's build has it (the game switched to an
+  older update in Steam), the game doesn't start, and the message says how to get back.
+- **Kept versions** stay on disk as before ([Disk use](#other-versions)), so Default brings a
+  pinned one back.
+- **The updater** (`UpdaterService`) refuses Use this version, Back to latest and Update to a
+  version without it: from its `moono-release.json` before anything is downloaded, or from the
+  installed version's folder. The failure says "Set the game data folder back to Default to use
+  this version."
+- **A version switched to before the folder was set** (the launcher's Versions, then the System
+  page, then Play) doesn't start: Play starts the running version, and the next start falls back
+  as above.
+- **The versions dialogs** gray such a version with "needs the Default game data folder", and the
+  launcher's shows the sentence above its notes. A release not read yet counts as lacking it when
+  it is older than a version known to lack it. The others stay choosable, and the switch reads
+  their `moono-release.json` first.
+- **The Workshop install** has no rollback, and a version older than the installed one is never
+  installed from the item ([Where updates come from](#where-updates-come-from)). Only
+  `--use-version` reaches an older kept version there, and the start refuses it as above.
+
+Back to Default, nothing is refused.
+
+**What this can't cover.** A version older than this release has none of these checks. Started
+from its own folder (an extracted release, setup's install), from another install on the same
+machine, or as an install's current version from before the folder moved, it uses the default
+folder. Move the game data folder back to Default before going back to such a version by hand
+([game-data-folder](tweaks/game-data-folder.md#older-moono-versions)).
+
+**Tests:** `InstallTests.ACustomDataFolderKeepsOlderVersionsFromStarting`,
+`GitHubUpdaterTests.ACustomDataFolderRefusesVersionsWithoutTheCapability` and
+`UnreadReleasesAreGrayedByTheVersionsKnown`, `test_release_json.py`, and `check-launcher.sh`'s
+Versions with a custom folder.
 
 ## What the installer verifies
 

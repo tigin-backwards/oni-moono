@@ -9,8 +9,11 @@ from a release's tag, for each platform its archive and manifest with their size
 DIST holds the release's archives and manifests (release.yml's digests job, after each archive
 was checked against its manifest). Every platform of PLATFORMS must be there, named by the tag's
 version. minimumSupportedBuild is workshop-item.py's MINIMUM_BUILD, the one the Workshop item's
-mod_info.yaml gives, so both say the same game build. The file is attested with the archives
-(attest.yml), and the dry run checks it against the draft's assets (--check).
+mod_info.yaml gives, so both say the same game build. `capabilities` lists what the version
+declares it can do (src/OniMoono.Host/Install/Capabilities.cs): the names of its
+player/capabilities/ files, read from the manifests, which every platform must agree on. The file
+is attested with the archives (attest.yml), and the dry run checks it against the draft's assets
+(--check).
 """
 
 import argparse
@@ -24,6 +27,7 @@ import sys
 NAME = "moono-release.json"
 PLATFORMS = ("windows-x64", "linux-x64", "osx-arm64")
 TAG = re.compile(r"v([0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2})")
+CAPABILITY = re.compile(r"player/capabilities/([a-z0-9-]{1,64})")
 
 
 def minimum_build():
@@ -43,6 +47,17 @@ def digest(path):
     return h.hexdigest()
 
 
+def capabilities(manifest):
+    """The capabilities a manifest's paths declare (player/capabilities/NAME), sorted."""
+    names = set()
+    with open(manifest, encoding="utf-8") as f:
+        for line in f:
+            m = CAPABILITY.fullmatch(line.rstrip("\r\n")[66:])
+            if m:
+                names.add(m.group(1))
+    return sorted(names)
+
+
 def describe(dist, tag):
     """moono-release.json's content for the assets in `dist`."""
     m = TAG.fullmatch(tag)
@@ -50,6 +65,7 @@ def describe(dist, tag):
         sys.exit(f"release-json: the tag must be vYYYY.MM.DD.NN, not {tag!r}")
     version = m.group(1)
     platforms = {}
+    declared = None
     for platform in PLATFORMS:
         archive = f"oni-moono-{version}-{platform}.zip"
         manifest = f"oni-moono-{version}-{platform}.SHA256SUMS"
@@ -63,7 +79,11 @@ def describe(dist, tag):
             "manifest": manifest,
             "manifestSha256": digest(os.path.join(dist, manifest)),
         }
-    return {"version": version, "tag": tag, "minimumSupportedBuild": minimum_build(), "platforms": platforms}
+        names = capabilities(os.path.join(dist, manifest))
+        if declared is not None and names != declared:
+            sys.exit(f"release-json: {manifest} declares the capabilities {names}, another platform's {declared}")
+        declared = names
+    return {"version": version, "tag": tag, "minimumSupportedBuild": minimum_build(), "capabilities": declared, "platforms": platforms}
 
 
 def check(dist):
@@ -81,6 +101,8 @@ def check(dist):
         got = (info.get("platforms") or {}).get(platform)
         if got != entry:
             problems.append(f"{platform}: {got} is not the assets' {entry}")
+    if info.get("capabilities") != want["capabilities"]:
+        problems.append(f"capabilities {info.get('capabilities')} are not the manifests' {want['capabilities']}")
     if set(info.get("platforms") or {}) != set(PLATFORMS):
         problems.append(f"it names the platforms {sorted(info.get('platforms') or {})}")
     return problems

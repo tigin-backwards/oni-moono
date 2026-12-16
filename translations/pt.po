@@ -330,6 +330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_OTHER_GAME"
 msgid "for another game update"
 msgstr "para outra atualização do jogo"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER"
+msgid "needs the Default game data folder"
+msgstr "precisa da pasta de dados do jogo Padrão"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.GITHUB_DATA_FOLDER_WHY"
+msgid "Set the game data folder back to Default to use this version."
+msgstr "Volte a pasta de dados do jogo para Padrão para usar esta versão."
+
 msgctxt "STRINGS.MOONO.TWEAKS.UI.OVERLAP_REWRITES"
 msgid "{0} also patches {1} (it rewrites the game's code)."
 msgstr "{0} também modifica {1} (reescreve o código do jogo)."
@@ -2961,3 +2969,11 @@ msgstr "A cópia de {0} não é igual ao original."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "A pasta de dados do jogo {0} não existe. Conecte a unidade dela ou escolha outra pasta na página Sistema do launcher do Moono."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
+msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
+msgstr "O Moono {0} é anterior à opção de pasta de dados do jogo e não usaria {1}. O Moono {2} é aberto no lugar dele. Volte a pasta de dados do jogo para Padrão para usar o {0}."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
+msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
+msgstr "O Moono {0}, a versão para esta atualização do jogo, é anterior à opção de pasta de dados do jogo e não usaria {1}, então o jogo não inicia. Volte o jogo para a atualização atual na Steam, volte a pasta de dados do jogo para Padrão na página Sistema do launcher do Moono e depois troque de novo."
