@@ -259,7 +259,8 @@ namespace OniMoono.Host.Launch
         {
             >= 1_000_000_000 => (bytes / 1e9).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB",
             >= 1_000_000 => (bytes / 1e6).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB",
-            _ => Math.Max(1, (bytes + 999) / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " KB",
+            <= 0 => "0 KB",
+            _ => ((bytes + 999) / 1000).ToString(System.Globalization.CultureInfo.InvariantCulture) + " KB",
         };
 
         // ----- The journal -----
@@ -539,7 +540,8 @@ namespace OniMoono.Host.Launch
         (string? Kept, string? Note) Finish(Journal j)
         {
             string? kept = null, note = null;
-            if (j.Mode == "copy" && Directory.Exists(j.Source))
+            // (A copy of nothing, the old folder holding no game data: nothing to keep.)
+            if (j.Mode == "copy" && Directory.Exists(j.Source) && j.Entries.Count > 0)
             {
                 kept = j.Kept ?? KeptName(j.Source);
                 j.Kept = kept;

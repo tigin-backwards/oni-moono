@@ -182,6 +182,26 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void BackToTheDefaultFromAMissingFolderKeepsNothingAndSaysZeroBytes()
+        {
+            // The custom folder's drive unplugged: Default is chosen again with nothing to copy.
+            var m = Move(new CopyFs());
+            Assert.Null(m.Run(source, target, false, m.PreCheck(source, target, T), new DataFolderMove.Progress(), T).Failed);
+            Directory.Delete(source + ".moved-2026-12-15", true);
+            Directory.Delete(target, true);
+            var back = m.PreCheck(target, source, T);
+            Assert.Null(back.Refused);
+            Assert.Equal(0, back.Files);
+            Assert.Empty(back.Entries);
+            Assert.Equal("0 KB", DataFolderMove.Size(back.Bytes));
+            var r = m.Run(target, source, true, back, new DataFolderMove.Progress(), T);
+            Assert.Null(r.Failed);
+            Assert.Null(r.Kept);
+            Assert.Null(State().Folder);
+            Assert.Empty(m.Kept());
+        }
+
+        [Fact]
         public void MovingBackToTheDefaultRecordsNoFolderAndConvertsNothing()
         {
             var m = Move(new CopyFs());

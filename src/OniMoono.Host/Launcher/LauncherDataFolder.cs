@@ -392,7 +392,8 @@ namespace OniMoono.Host.Launcher
                         if (c.CloudColonies > 0) lines.Add((c.CloudColonies == 1 ? L("CLOUD_ONE") : L("CLOUD_MANY", c.CloudColonies), true));
                     }
                     if (c.OnlineOnly > 0) lines.Add((L("ONLINE_ONLY"), true));
-                    if (!c.Rename) lines.Add((L("OLD_KEPT"), false));
+                    // (Nothing to copy, the old folder missing: nothing is kept either.)
+                    if (!c.Rename && c.Entries.Count > 0) lines.Add((L("OLD_KEPT"), false));
                     break;
                 case "has-data" when c != null:
                     lines.Add((L("USE_FOLDER_LINE"), false));
