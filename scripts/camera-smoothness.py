@@ -45,6 +45,11 @@ edges' motion):
 - steady pans (with pans.log): while a pan key is held at full speed, each refresh's step along it
   against the mean of the STEADY_SPAN refreshes either side: the spread (RMS over the mean step)
   and the uneven refreshes (off by over 1 px + 25 %); near-display-rate judder (steady_pans).
+- screen (with R lines): how many refreshes after its draw each picture reached the screen (1:
+  drawn just after a refresh, shown at the next; 2: it waited a refresh behind the one before), and
+  the pictures that never showed: the statistics never named them, and a read of them (each draw
+  reads them) during the refresh they would have had still found an earlier one on the screen.
+  Their refresh counts as one that showed the last picture again (held, stall jank).
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
@@ -87,6 +92,7 @@ def read_trace(path, limits=None, stats=None, presents=None):
                 continue
             try:
                 if p[0] == 'P' and len(p) >= 9:
+                    seen = pictures[-1].get('seen') if pictures else None
                     pictures.append(
                         {
                             'shown': float(p[1]),
@@ -99,10 +105,14 @@ def read_trace(path, limits=None, stats=None, presents=None):
                             'period': float(p[8]),
                         }
                     )
+                    if seen is not None:
+                        pictures[-1]['seen'] = seen
                 elif p[0] == 'Q' and len(p) >= 2 and pictures:
                     pictures[-1]['id'] = int(p[1])
                 elif p[0] == 'R' and len(p) >= 5 and stats is not None:
                     stats.append((int(p[1]), int(p[2]), int(p[3]), float(p[4])))
+                    if pictures:
+                        pictures[-1]['seen'] = max(pictures[-1].get('seen', 0), int(p[1]))
                 elif p[0] == 'H' and len(p) >= 5:
                     handovers.append((float(p[1]), float(p[2]), int(p[3]), int(p[5]) if len(p) >= 6 else None))
                 elif p[0] == 'I' and len(p) >= 2:
@@ -384,7 +394,33 @@ def place(pictures, stats, period):
         nq, tq = placed[near]
         steps = round((p['at'] - pictures[near]['at']) / period)
         p['n'], p['time'], p['estimated'] = nq + steps, tq + steps * period, True
+    # A picture the statistics never named, put on a refresh during which a read of them (each
+    # draw reads them just after its present: the P line's time, the latest present it found in
+    # 'seen') still found an earlier picture on the screen, never showed: a later one replaced it
+    # before it reached the screen, and its refresh showed the last picture again.
+    reads = sorted((p['shown'], p['seen']) for p in pictures if 'seen' in p)
+    at = [r[0] for r in reads]
+    for p in pictures:
+        if 'id' not in p or p['id'] in shown_at or 'time' not in p:
+            continue
+        k = bisect.bisect_left(at, p['time'] + 0.0002)
+        if k < len(at) and at[k] < p['time'] + period - 0.0002 and reads[k][1] < p['id']:
+            p['lost'] = True
     return len(placed)
+
+
+def screen_lag(pictures, period):
+    """How many refreshes after its draw each picture the statistics placed reached the screen
+    (place; a picture drawn just after a refresh and shown at the next one is 1), the share of each
+    count, and the pictures that never showed (place's 'lost')."""
+    lags = {}
+    for p in pictures:
+        if 'time' in p and not p.get('estimated') and not p.get('lost'):
+            k = max(0, math.ceil((p['time'] - p['shown']) / period - 0.05))
+            lags[k] = lags.get(k, 0) + 1
+    total = sum(lags.values())
+    shares = {k: v / total for k, v in sorted(lags.items())} if total else {}
+    return shares, sum(1 for p in pictures if p.get('lost'))
 
 
 def refreshes(pictures, period, game=False):
@@ -408,6 +444,8 @@ def refreshes(pictures, period, game=False):
             pos[1] += (p['y'] - prev['y']) * scale
         pos[2] = math.log(p['size']) * p['height'] / 2
         prev = p
+        if p.get('lost'):
+            continue
         if 'n' in p:
             n = p['n']
         elif game:
@@ -785,6 +823,10 @@ def main(argv=None):
             total['composed'] = game_composed
         if steady:
             total['steady_spread'], total['steady_uneven'], total['steady_refreshes'], total['steady_worst'] = steady
+        if placed and not game:
+            lags, never = screen_lag(pictures, period)
+            total['screen_lag'] = {str(k): v for k, v in lags.items()}
+            total['never_shown'] = never
         json.dump(
             {
                 'source': source,
@@ -814,6 +856,13 @@ def main(argv=None):
     if composed is not None:
         rate += f', {100 * composed:.0f} % composed by DWM'
     print(f'camera smoothness ({source}, {rate}): {fmt(total, latencies)}{left}')
+    if placed and not game:
+        lags, never = screen_lag(pictures, period)
+        print(
+            '  screen: drawn to shown '
+            + ', '.join(f"{k} refresh{'es' if k != 1 else ''} {100 * v:.0f} %" for k, v in lags.items() if v >= 0.005)
+            + f'; {never} pictures never shown (a later one replaced them)'
+        )
     if samples.flight_starts:
         peaks = sorted(f[1] for f in samples.flight_starts)
         print(

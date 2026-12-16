@@ -255,6 +255,32 @@ class CameraSmoothnessTests(unittest.TestCase):
         self.assertGreater(m['jank_stall'], 0)
         self.assertEqual(m['jank_path'], 0)
 
+    def test_a_picture_a_later_one_replaced_is_a_stall(self):
+        # Each picture is drawn just after a refresh and shows at the next; each draw then reads the
+        # statistics, which name the picture before it (on the screen since that refresh). Picture
+        # 61 missed its refresh and picture 62 replaced it: the statistics never name 61, and the
+        # read during the refresh 61 would have had still found 60. The counts alone (60 and 62 two
+        # refreshes apart) would put 61 on that refresh; it held 60 there.
+        def lines(lost):
+            out = ['# moono camera trace 1']
+            for n in range(len(self.xs)):
+                at = START + n * PERIOD + 0.001
+                out.append(f'P {at:.6f} {at + PERIOD:.6f} 1 {self.xs[n]:.5f} 0 {SIZE} {HEIGHT} {PERIOD:.7f}')
+                out.append(f'Q {n + 1}')
+                if n and n - 1 != lost:
+                    out.append(f'R {n} {n} {n} {START + n * PERIOD:.6f}')
+            return '\n'.join(out) + '\n'
+
+        shown = self.metrics(lines(None))
+        self.assertEqual(shown['never_shown'], 0)
+        self.assertEqual(shown['screen_lag'], {'1': 1.0})
+        self.assertEqual(shown['jank_stall'], 0)
+        replaced = self.metrics(lines(61))
+        self.assertEqual(replaced['never_shown'], 1)
+        self.assertGreater(replaced['held'], 0)
+        self.assertGreater(replaced['jank_stall'], 0)
+        self.assertEqual(replaced['jank_path'], 0)
+
     def test_the_share_of_pictures_dwm_composed(self):
         # Player.log's native display lines say how DXGI presented the pictures: composed by DWM,
         # whose refresh times and missed refreshes differ from an overlay plane's.
