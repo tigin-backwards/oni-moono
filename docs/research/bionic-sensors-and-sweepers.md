@@ -222,6 +222,80 @@ second monitor at High priority, speed 3, 1280×720, every default tweak, PerfPr
   need every change to the items' cells, trackers, reservations and storage. The per-update
   grouping is cheap enough.
 
+## The same pattern elsewhere (2026-12-16)
+
+Is there another scan, like the Bionic sensors', that checks many candidates and keeps the
+closest or cheapest by path cost, where `fast-closest-items`' bound (a lower bound per cell from
+the offset table, piles checked from the cheapest) would pay? Every caller of
+`Navigator.GetNavigationCost` and `Workable.GetNavigationCost` in U60 766861 was read.
+`FetchManager.UpdatePickups` is left out: `fetch-by-cell` covers it, and the game already costs
+it once per distinct cell.
+
+**No other candidate reaches 0.2 ms a frame on Windows on any of the colonies, so none is worth
+building.** The times come from the study runs above (PerfProbe's `brainsplit.txt`: each
+Duplicant sensor timed on its own, one Duplicant update a frame) and, for the 200-Duplicant
+colony, from [parallel-brains.md](parallel-brains.md). They bound every candidate below 0.2 ms
+on Windows, so no new run was needed. Windows is estimated at 0.4 times Linux, as in
+parallel-brains.md.
+
+| Candidate | Linux, ms a frame (late-game / pile-heavy / player's large / base-game / 200-Duplicant) | Windows, est. max | Bound exact? | Effort | Worth building |
+|---|---|---|---|---|---|
+| Critter food search (`SolidConsumerMonitor.FindFood`) | part of the critter monitor searches: 0.12 / 0.37 / 0.07 / 0.06 / 0.32 (every monitor together) | under 0.15 | doesn't apply | – | no |
+| Fetch chores and sweep orders (`GlobalChoreProvider.UpdateFetches`, `ClearableManager.CollectAndSortClearables`) | 0.16 / 0.12 / 0.18 / 0.22 / 0.12 | 0.09 | no (a full sort) | small for a memo | no |
+| Sweepers' fetch target (`SolidTransferArm.FindFetchTarget`) | 0.14 / 0.60 / 0.00 / 0.02 / – (with per-item counters) | about 0.1 | doesn't apply (no path cost) | see "Not built" | no |
+| Closest food (`ClosestEdibleSensor`, `FetchManager.FindEdibleFetchTarget`) | 0.049 / 0.068 / 0.004 / 0.045 / – | 0.03 | doesn't apply | – | no |
+| Toilet (`ToiletSensor`) | 0.004 / 0.023 / 0.013 / 0.014 / – | 0.01 | no | – | no |
+| Bionic oxygen canister and gear oil sensors | gear oil 0.001 / – / under 0.001 / – / – | – | yes | none: already covered | done |
+| Other single searches (listed below) | each 0.015 or less where timed | – | – | – | no |
+
+What each scans, and why the bound does or does not fit:
+
+- **Critter food search.** A critter's pre-update (5 critter updates a frame) runs `FindFood`
+  when its target is gone: feeders in a 32×32 box, then plants, then the pickupables in a 16×16
+  box (hundreds beside a pile). The first item of the lowest cost wins (`ProcessEdible`, `<`).
+  But a critter's cost for an item is one path-grid lookup of a single cell
+  (`GetCost(cell)`), not the cheapest of an offset table, so a per-cell bound costs as much as
+  the check it would skip. The per-item work is the tag and diet checks, which decide the order
+  among items of equal cost and must run in the game's order. The monitors together are
+  0.06–0.37 ms on Linux; this one is a part of that. Mods: No Manual Delivery, Storage
+  Network, MoreTek, Morphs Not Included, Creature Gas Feeder and others name `FindFood`.
+- **Fetch chores and sweep orders.** Every Duplicant fetch update (one a frame) costs each fetch
+  chore's destination storage (hundreds of chores) and every debris item marked for sweeping on
+  every world (0–14 in these saves). It then sorts both lists with `List.Sort`, which is
+  unstable. The chore search takes the first sweep order whose preconditions pass, so every
+  cost feeds a sort whose order among equal keys depends on all the items. Skipping far items
+  would change that order, so the bound is not exact here. An exact memo (one cost per
+  destination, or per cell and offset table) would save part of 0.12–0.22 ms on Linux, under
+  0.05 ms on Windows. A colony with thousands of marked items would make it larger; none of
+  ours has them. Mods: Fast Track, Delivery Temperature Limit, Supply to Closest and Stock Bug
+  Fix name `ClearableManager`; Fast Track, Supply to Closest, Prioritize Closer Errands, Resource
+  Hub and others patch `UpdateFetches`.
+- **Sweepers' fetch target.** This search returns the first item in the sweeper's list that
+  passes `IsFetchablePickup`, with no path cost, so it does not have this shape. The prefab
+  index in "Not built" is the cheaper exact change.
+- **Closest food.** `FindEdibleFetchTarget` scans the Duplicant's pickup list, which the fetch
+  update just built with its path costs already in it, and then the food rehydrators. There
+  is no path cost to bound. Mods: Colony Cuisine, Diet Variety, Stale Food First, Resource
+  Hub, MoreTek.
+- **Toilet.** It scans every toilet (2–19), one single-cell cost each, and must call
+  `IsUsable` on all of them for its "any usable toilet" flag.
+- **Bionic oxygen canister and gear oil.** `ClosestOxygenCanisterSensor` and
+  `ClosestLubricantSensor` are `ClosestPickupableSensor<Pickupable>`, whose scan shares its code
+  with the power bank sensor (ARCHITECTURE D18). `fast-closest-items` already patches it, so it
+  already covers them. On these colonies their lists are empty (no canisters or gear oil
+  loose). Bionic Maintenance Tweaks patches `FindClosestPickupable`, and the tweak steps aside
+  for it.
+- **The rest.** Each scans a few candidates with single-cell costs, or none: critter condos
+  (Critter Condo Fix patches `FindCondoTarget`), milk feeders, egg protection, lures, crop
+  tending, seed planting, bee foraging, underwater breathing spots, auto-assigning an
+  assignable, rescue and resuscitation, binge eating and aggression targets. The safe, idle,
+  mingle and balloon-stand cell sensors walk the path grid instead (`PathFinderQueries`) and
+  scan no items. None of these draws `Random` while it searches. The idle cell sensor draws a
+  radius, but it is not a closest-item scan.
+
+So the bound pays only where an item's cost is the cheapest of an offset table and the scan
+keeps one winner: the Bionic sensors (built) and the fetch update (`fetch-by-cell`).
+
 ## Mods
 
 The tweaks step aside per method through `ForeignPatches.Find`
