@@ -170,7 +170,10 @@ More is refused with exit 75 and the forecast; ask the user, then pass `--budget
 - With the Windows slot:
   - `%TEMP%\oni-runq\ID\stage` (`ONI_WIN_STAGE`, where `run-windows.sh` stages the host) and
     `%TEMP%\oni-runq\ID\home` (`ONI_RUN_HOME`, unless the caller set its own), the run home's
-    volume settings at 0, and `ONI_WIN_MONITOR=2` whatever the caller set.
+    volume settings at 0, and `ONI_WIN_MONITOR=2` whatever the caller set. The volumes go in the
+    game data folder the run home's launcher records (`AppData\Local\oni-moono\data-folder.json`),
+    else Documents'; with a record that can't be read or names a missing folder, nowhere, so
+    the default never gets game data a test didn't put there.
   - When the job ends, its game is killed by its run home (never by process name) and the
     folder is removed (`--keep-home` keeps it).
   - A job's own games (run from, or naming, its stage or run home) are recorded and killed with

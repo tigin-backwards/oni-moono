@@ -127,6 +127,33 @@ class Volume(unittest.TestCase):
         self.assertEqual(out.count('Volume_Master'), 1)
         self.assertIn('ints: {}', out)
 
+    def test_custom_data_folder(self):
+        # The launcher's game data folder (#210): the mute goes there, never to the default.
+        with tempfile.TemporaryDirectory() as home:
+            record = os.path.join(home, 'AppData', 'Local', 'oni-moono', 'data-folder.json')
+            os.makedirs(os.path.dirname(record))
+            with open(record, 'w') as f:
+                f.write('{"folder": "Z:\\\\nowhere\\\\Klei\\\\OxygenNotIncluded"}')
+            winenv.mute_prefs(home)
+            self.assertFalse(os.path.exists(os.path.join(home, 'Documents')), 'a missing custom folder: nothing written')
+            with open(record, 'w') as f:
+                f.write('{ damaged')
+            winenv.mute_prefs(home)
+            self.assertFalse(os.path.exists(os.path.join(home, 'Documents')), 'an unreadable record: nothing written')
+            with open(record, 'w') as f:
+                f.write('{}')
+            winenv.mute_prefs(home)
+            self.assertTrue(os.path.exists(os.path.join(home, 'Documents', 'Klei', 'OxygenNotIncluded', 'kplayerprefs.yaml')))
+
+    def test_data_folder_maps_the_record(self):
+        with tempfile.TemporaryDirectory() as home:
+            record = os.path.join(home, 'AppData', 'Local', 'oni-moono', 'data-folder.json')
+            os.makedirs(os.path.dirname(record))
+            with open(record, 'w') as f:
+                f.write('{"folder": "C:\\\\Users\\\\x\\\\AppData\\\\Local\\\\Klei\\\\OxygenNotIncluded"}')
+            folder = '/mnt/c/Users/x/AppData/Local/Klei/OxygenNotIncluded'
+            self.assertEqual(winenv.data_folder(home), folder if os.path.isdir(folder) else None)
+
 
 class Rules(unittest.TestCase):
     def test_violations(self):

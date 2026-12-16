@@ -9,7 +9,8 @@ holds the Windows slot also gets:
 - its own folders: %TEMP%\\oni-runq\\<id>\\stage (ONI_WIN_STAGE: run-windows.sh stages the host
   there) and %TEMP%\\oni-runq\\<id>\\home (ONI_RUN_HOME, unless the caller names its own);
 - ONI_WIN_MONITOR=2 (win_monitor), whatever the caller set: test windows never go on monitor 1;
-- a run home whose game settings have every volume at 0 (mute_prefs).
+- a run home whose game settings have every volume at 0 (mute_prefs), in the game data folder
+  the run home's launcher records (data_folder).
 
 The Windows backend lists game processes (read-only), and kills or boosts only a job's games:
 those whose command line contains its run home, and those recorded for it, by pid and start time.
@@ -126,10 +127,38 @@ def wsl_path(win_path):
     return f'/mnt/{match.group(1).lower()}/' + match.group(2).replace('\\', '/')
 
 
+def data_folder(home):
+    """The game data folder of the run home HOME (a WSL path) as a WSL path: the one its launcher
+    records in AppData\\Local\\oni-moono\\data-folder.json (docs/LAUNCHER.md, "The game data
+    folder"), else the default, Documents\\Klei\\OxygenNotIncluded. None when the record can't be
+    read or names a folder that isn't there: nothing is written then, so neither a default nor a
+    missing folder gets game data of its own (a merge or a "missing" start to test)."""
+    default = os.path.join(home, 'Documents', 'Klei', 'OxygenNotIncluded')
+    record = os.path.join(home, 'AppData', 'Local', 'oni-moono', 'data-folder.json')
+    try:
+        with open(record, encoding='utf-8-sig') as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return default
+    except (OSError, ValueError):
+        return None
+    folder = data.get('folder') if isinstance(data, dict) else None
+    if not folder:
+        return default
+    try:
+        path = wsl_path(folder)
+    except ValueError:
+        return None
+    return path if os.path.isdir(path) else None
+
+
 def mute_prefs(home):
-    """Every volume at 0 in the run home HOME's game settings (a WSL path), creating them when
-    there are none. The other settings stay as they are."""
-    folder = os.path.join(home, 'Documents', 'Klei', 'OxygenNotIncluded')
+    """Every volume at 0 in the run home HOME's game settings (a WSL path), in its game data
+    folder (data_folder), creating them when there are none; nothing when that folder isn't
+    known. The other settings stay as they are."""
+    folder = data_folder(home)
+    if folder is None:
+        return
     path = os.path.join(folder, 'kplayerprefs.yaml')
     os.makedirs(folder, exist_ok=True)
     try:
