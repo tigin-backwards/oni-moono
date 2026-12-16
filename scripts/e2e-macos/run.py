@@ -248,10 +248,20 @@ class RealInput:
     def frames(self, n):
         self.driver.frames(n)
 
+    def pid(self):
+        """The game's process: the player's own, or with the launcher (ONI_LAUNCHER=on), the
+        player it started on Play (LauncherStart.RunGame: the same executable again, a child),
+        which owns the window."""
+        own = self.run.player.process.pid
+        out = subprocess.run(['ps', '-A', '-o', 'pid=,comm='], capture_output=True, text=True).stdout
+        names = dict((int(p), c.strip()) for p, c in (line.strip().split(None, 1) for line in out.splitlines() if len(line.split()) >= 2))
+        same = [p for p in descendants(own) if os.path.basename(names.get(p, '')) == os.path.basename(names.get(own, '?'))]
+        return same[-1] if same else own
+
     def aim(self):
         """The window's place on the display, read again (it moves with a mode change)."""
         state = lambda n: self.driver.state(f'UnityEngine.Screen.{n}')
-        self.keys.geometry(self.run.player.process.pid, state('width'), state('height'), state('fullScreen'))
+        self.keys.geometry(self.pid(), state('width'), state('height'), state('fullScreen'))
 
     def focus(self):
         """The player active and its window key, as a person makes it: activated, then a click on
@@ -259,10 +269,10 @@ class RealInput:
         if self.focused:
             return
         self.focused = True
-        self.keys.call('activate', self.run.player.process.pid, check=False)
+        self.keys.call('activate', self.pid(), check=False)
         self.frames(10)
         self.aim()
-        frame = self.keys.window(self.run.player.process.pid)
+        frame = self.keys.window(self.pid())
         bar = self.keys.origin[1] - frame['y']
         if bar > 4:
             self.keys.move(frame['x'] + frame['w'] / 2, frame['y'] + bar / 2, game=False)
