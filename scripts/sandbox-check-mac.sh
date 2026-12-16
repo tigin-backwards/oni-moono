@@ -33,6 +33,9 @@
 #             colony moved to the cloud and back (tools/LocalSavesTestMod, LOCAL_SAVES_MOD); each
 #             save whole, nothing in cloud_save_files, no file refused. local-off: outside the
 #             sandbox (not in all)
+#   datafolder (not in all) local at standard with the game data moved to a custom folder (the
+#             launcher's Game data folder, #210): the same saves and loads there, and nothing new
+#             in the default folder
 #   launcher  (not in all) the Moono launcher's window, then Play into the sandbox, whose launcher
 #             presents the game's pictures; screenshots of both in OUT
 #   present   (not in all) the launcher presents the game's pictures (ONI_TEST_SANDBOX_PRESENT,
@@ -44,7 +47,7 @@
 #             screen and windowed (the launcher's window in points, the pictures in pixels)
 #   own       a policy folder holding Moono's data folder, shared for writing: written but for
 #             that folder, and the game can't write the policy file (TestSandboxOwnFolders)
-#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|own|local|local-off|present|launcher|display|all]
+#   scripts/sandbox-check-mac.sh PLAYER GAME STEAM_DOUBLE SAVE OUT [strict|standard|relaxed|restart|crash|spoof|redteam|request|own|local|local-off|datafolder|present|launcher|display|all]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -u
@@ -385,8 +388,20 @@ local_saves() {
     rm -rf "$gamedir/cloud_save_files"
     cp -R "$local_mod" "$gamedir/mods/Local/LocalSavesTestMod"
     echo "{\"version\":1,\"mods\":[{\"label\":{\"distribution_platform\":0,\"id\":\"LocalSavesTestMod\",\"title\":\"LocalSavesTestMod\",\"version\":$stamp},\"status\":1,\"enabled\":true,\"enabledForDlc\":[\"\",\"EXPANSION1_ID\"],\"crash_count\":0,\"reinstall_path\":null,\"staticID\":\"LocalSavesTestMod\"}],\"mod_load_in_progress\":false}" > "$gamedir/mods/mods.json"
+    # moved=1: the game data in a custom folder (elsewhere/Klei/OxygenNotIncluded), recorded
+    # as the launcher's Game data folder move records it (docs/LAUNCHER.md, #210); the sandbox
+    # grants that folder in place of the default.
+    local default=$gamedir
+    if [ -n "${moved:-}" ]; then
+        gamedir="$home/elsewhere/Klei/OxygenNotIncluded"
+        mkdir -p "$gamedir"
+        mv "$default"/* "$gamedir/"
+        mkdir -p "$home/Library/Application Support/oni-moono"
+        printf '{\n  "folder": "%s"\n}\n' "$gamedir" > "$home/Library/Application Support/oni-moono/data-folder.json"
+    fi
     local s="$gamedir/save_files/early-base/early-base.sav" f
     local_start "$c" play "$s"
+    [ -z "${moved:-}" ] || expect "$c-play: the game's data folder is the custom one" "$log" "game-data-folder: the game.s data folder is .*elsewhere/Klei/OxygenNotIncluded"
     expect "$c-play: the local colony resumed" "$log" 'Loaded \[.*save_files/early-base/early-base\.sav\]'
     no_game_errors "$c-play"
     grep -q 'SavesDefaultToCloud: Disabled' "$gamedir/kplayerprefs.yaml" && pass "$c-play: cloud saves still off in the options" || fail "$c-play: SavesDefaultToCloud: $(grep SavesDefaultToCloud "$gamedir/kplayerprefs.yaml")"
@@ -401,6 +416,13 @@ local_saves() {
     [ ! -e "$gamedir/save_files/early-base/early-base to delete.sav" ] && pass "$c-menu: the deleted save is gone" || fail "$c-menu: the deleted save remains"
     expect "$c-menu: moved to the cloud and back" "$log" 'LocalSaves: ok back in the local folder'
     [ "${level:-standard}" = off ] || expect "$c-menu: the local saves' folder opened through the launcher" "$log" 'sandbox: opened .*save_files.* for the game'
+    if [ -n "${moved:-}" ]; then
+        # The default folder got nothing but what stays there (DataFolder.Stays).
+        local new
+        new=$(find "$default" -mindepth 1 -maxdepth 1 ! -name prefs ! -name oni-moono ! -name oni-brutal ! -name Agreements ! -name cache ! -name Unity \
+            ! -name 'Player*.log' ! -name 'crash-*' ! -name '*.dmp' -exec basename {} \; | sort | tr '\n' ' ')
+        [ -z "$new" ] && pass "$c: nothing new in the default folder" || fail "$c: in the default folder: $new"
+    fi
 }
 if [ "$which" = local ] || [ "$which" = all ]; then
     level=standard local_saves local
@@ -486,6 +508,10 @@ if [ "$which" = display ]; then
     else
         echo "SKIP display-2x: virtual-display.m did not build ($(head -3 "$out/virtual-display.build.out" | tr '\n' ' '))"
     fi
+fi
+# datafolder (not in all): local_saves with the game data in a custom folder, at standard.
+if [ "$which" = datafolder ]; then
+    moved=1 level=standard local_saves datafolder
 fi
 if [ "$which" = local-off ]; then
     level=off local_saves local-off

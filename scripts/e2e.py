@@ -3694,6 +3694,9 @@ class Player:
         self.tweaks_menu = tweaks_menu
         self.update_check = update_check
         self.home = os.path.join(out, 'home')
+        # `$ONI_RUN_HOME` in a spec's `env` is this player's run home (a folder the launcher's
+        # script picks, launcher-data-folder-custom.yaml).
+        self.extra_env = {k: v.replace('$ONI_RUN_HOME', os.path.abspath(self.home)) for k, v in self.extra_env.items()}
         self.profile = os.path.join(self.home, *PROFILE)
         self.log = os.path.join(out, 'player.log' if kind == 'original' else 'stdout.txt')
         self.save_dir = os.path.join(self.profile, 'save_files', 'e2e')
@@ -3743,22 +3746,28 @@ class Player:
         self.option_files = write_options(self.profile, self.mods, options or {})
         # OniMcp's options: the lane's port, JSON tool text, and none of its own gameplay policies
         # (it turns the global auto-disinfect off and dismisses tutorial notifications by default).
-        with open(os.path.join(self.profile, 'OniMcpConfig.json'), 'w') as f:
-            json.dump(
-                {
-                    'SecurityMigrationVersion': 1,
-                    'Host': 'localhost',
-                    'Port': lane.mcp_port,
-                    # The lane's token on every request (Mcp): a browser page reaching the port
-                    # (DNS rebinding, another local page's origin) is refused.
-                    'AuthEnabled': True,
-                    'AuthToken': lane.mcp_token,
-                    'GlobalAutoDisinfectDisabled': False,
-                    'AutoDismissTutorialNotifications': False,
-                    'ToolTextFormat': 'json',
-                },
-                f,
-            )
+        # In the profile (Application.persistentDataPath, which OniMcp reads first) and in its mod
+        # folder, which it reads next: a spec that moves the game data folder elsewhere
+        # (launcher-data-folder-custom.yaml) takes the profile's copy along, and the mod's moves
+        # with the mods.
+        onimcp_folder = os.path.join(self.profile, 'mods', 'Local', 'OniMcp')
+        for config in [self.profile] + ([onimcp_folder] if os.path.isdir(onimcp_folder) else []):
+            with open(os.path.join(config, 'OniMcpConfig.json'), 'w') as f:
+                json.dump(
+                    {
+                        'SecurityMigrationVersion': 1,
+                        'Host': 'localhost',
+                        'Port': lane.mcp_port,
+                        # The lane's token on every request (Mcp): a browser page reaching the port
+                        # (DNS rebinding, another local page's origin) is refused.
+                        'AuthEnabled': True,
+                        'AuthToken': lane.mcp_token,
+                        'GlobalAutoDisinfectDisabled': False,
+                        'AutoDismissTutorialNotifications': False,
+                        'ToolTextFormat': 'json',
+                    },
+                    f,
+                )
         with open(os.path.join(self.profile, 'kplayerprefs.yaml'), 'w') as f:
             f.write(
                 translation_prefs(translation, language) + f'ints:\n  ResolutionWidth: {WIDTH}\n  ResolutionHeight: {HEIGHT}\n'
@@ -4010,19 +4019,20 @@ class Player:
                 if self.sandbox:
                     raise SpecFailure('the sandbox lane does not run a spec that alters the install (blocked_plugins, stray_plugins, game_settings)')
                 game = blocked_install(game, self.blocked_plugins, install, self.stray_plugins, self.game_settings)
+            # The launcher's records (the sandbox's policy and block log, the game data folder's
+            # data-folder.json) and the sandboxed game's caches go in the run's home
+            # (XDG_DATA_HOME), not the user's ~/.local/share, which every other run would read.
+            os.makedirs(os.path.join(self.home, 'local', 'share'), exist_ok=True)
+            env['XDG_DATA_HOME'] = os.path.join(self.home, 'local', 'share')
             if self.sandbox:
                 game = sandbox_game(game)
                 # The launcher's standard streams carry the e2e tunnel (Tunnel); pages and
                 # folders the game asks for are checked by the launcher, never shown, and
-                # written to opened-urls.txt as the stand-in opener writes them. The
-                # launcher's policy, block log and the game's caches go in the run's home
-                # (XDG_DATA_HOME), not the user's.
-                os.makedirs(os.path.join(self.home, 'local', 'share'), exist_ok=True)
+                # written to opened-urls.txt as the stand-in opener writes them.
                 env.update(
                     ONI_TEST_SANDBOX_TUNNEL='stdio',
                     ONI_MOONO_SANDBOX_NO_OPEN='1',
                     ONI_TEST_SANDBOX_OPENED=env['E2E_OPENED_URLS'],
-                    XDG_DATA_HOME=os.path.join(self.home, 'local', 'share'),
                 )
             env.update(ONI_GAME_DIR=game, ONI_RUN_HOME=self.home, ONI_CONFIG='release')
             # The main menu's update check reads the spec's releases file, as this tag (else

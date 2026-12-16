@@ -1,0 +1,26 @@
+# The launcher's Game data folder on Linux and macOS (docs/LAUNCHER.md, "The game data folder",
+# #210): a custom folder from the picker (`pick:`, the run home's `elsewhere`) and the files moved
+# by the keyboard, then Continue. The game loads the colony from elsewhere/Klei/OxygenNotIncluded
+# and saves there; the default folder (Unity's persistent data folder, the profile) keeps only
+# what stays (Player.log, prefs, Moono's settings, Agreements) and gets nothing new. Ours only;
+# run with and without --sandbox on Linux. `$ONI_RUN_HOME` in `env` is the player's run home.
+from: main-menu
+resumes: true
+extra_saves: [early-base]
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;page:group:OPTIONS_SYSTEM;wait:5;pick:$ONI_RUN_HOME/elsewhere;wait:3;tabto:data-move;key:enter;wait:30;has:data-yes;tabto:data-yes;key:enter;wait:30;has:data-close;key:escape;wait:5;page:play;wait:30;has:continue;click:continue"}
+expect_log:
+  - 'game-data-folder: the game.s data folder is .*elsewhere.Klei.OxygenNotIncluded'
+  - 'load-save-at-start: loading .*elsewhere.Klei.OxygenNotIncluded.save_files.early-base.early-base\.sav'
+  - 'Saved to .*elsewhere.Klei.OxygenNotIncluded.save_files.early-base.data-folder\.sav'
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "SaveLoader.GetActiveSaveFilePath()": {contains: "elsewhere"}
+      "Util.RootFolder()": {contains: "elsewhere"}
+      "SaveLoader.GetCloudSavesAvailable()": false
+  - save: data-folder
+  # (The profile is the default folder: the game's data moved out and nothing came back.)
+  - expect_state:
+      "file:save_files": missing
+      "file:mods": missing
+      "file:kplayerprefs.yaml": missing

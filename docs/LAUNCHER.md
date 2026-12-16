@@ -842,7 +842,11 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - `tests/e2e/launcher-data-folder.yaml` and `launcher-data-folder-back.yaml` (Windows,
   `scripts/e2e-windows/run.py`; the first with and without `--sandbox`): Local app data moved by
   the keyboard, then Continue loads and saves the colony there and Documents gets nothing; and the
-  move back to Default.
+  move back to Default. `launcher-data-folder-custom.yaml` and `launcher-data-folder-custom-back.yaml`
+  do the same on Linux (with and without `--sandbox`) and macOS (`scripts/e2e-macos/run.py`) with a
+  custom folder in the run home (`pick:`): the default folder keeps only what stays.
+  `scripts/sandbox-check-mac.sh … datafolder` plays the local saves case in the macOS sandbox from
+  a custom folder.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame
   (LauncherWindow.RunStep; held while a game data folder move runs, but for `capture:`):
   `page:`, `click:` a widget's id, `pick:` a folder (the Game data folder's picker), `hover:` one

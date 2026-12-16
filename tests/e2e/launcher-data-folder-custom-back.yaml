@@ -1,0 +1,20 @@
+# The launcher's Game data folder moved back on Linux and macOS (docs/LAUNCHER.md, "The game data
+# folder", #210): a custom folder (`pick:`, the run home's `elsewhere`) moved to, then Default
+# chosen and moved back, by the keyboard, then Continue. The game loads and saves in the default
+# folder (the profile) as before. Ours only.
+from: main-menu
+resumes: true
+extra_saves: [early-base]
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;page:group:OPTIONS_SYSTEM;wait:5;pick:$ONI_RUN_HOME/elsewhere;wait:3;tabto:data-move;key:enter;wait:30;has:data-yes;tabto:data-yes;key:enter;wait:30;has:data-close;key:escape;wait:5;tabto:data-choice/0;click:data-choice/0;wait:3;tabto:data-move;key:enter;wait:30;has:data-yes;tabto:data-yes;key:enter;wait:30;has:data-close;key:escape;wait:5;page:play;wait:30;has:continue;click:continue"}
+expect_log:
+  - 'load-save-at-start: loading .*Oxygen Not Included.save_files.early-base.early-base\.sav'
+  - 'Saved to .*Oxygen Not Included.save_files.early-base.data-folder-back\.sav'
+forbid_log: ['game-data-folder: ']
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "Util.RootFolder()": {contains: "Oxygen Not Included"}
+  - save: data-folder-back
+  - expect_state:
+      "file:save_files/early-base": ">= 2"
+      "file:kplayerprefs.yaml": exists
