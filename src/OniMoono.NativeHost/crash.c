@@ -119,6 +119,7 @@ typedef struct
     volatile LONG fatal_writing;     /* a thread copies one in */
     DWORD fatal_thread;
     volatile ULONGLONG fatal_tick;   /* 0: none yet; moved after the copy */
+    volatile LONG fatal_low;         /* it is an access in the first 64 KB, in the runtime's own code */
     /* The sandbox (moono_crash_child_watch): the watcher process as a handle in the game, set by
      * the launcher that started both before the game runs; 0 otherwise. */
     volatile ULONG64 watcher_in_game;
@@ -524,19 +525,35 @@ static void note(EXCEPTION_POINTERS *e, LONG how)
     InterlockedExchange(&noting, 0);
 }
 
+/* coreclr.dll's image, [runtime_low, runtime_low + runtime_size), as the player's install found
+ * it (the runtime is up by then): first_of_all's test for a fault in the runtime's own code. */
+static ULONG_PTR runtime_low, runtime_size;
+
 /* Before the runtime's vectored handler: a fault it may turn into the end of the process itself,
  * in managed code where it formats no record of ours ("Fatal error." with an
- * AccessViolationException, oni-moono-crashes#4; "Stack overflow."), kept for the dump's
- * exception. Its record and context are gone by then: the runtime's handler moves the thread on
- * to its own throw. A null reference (an access in the first 64 KB, the runtime's
- * NullReferenceException, which code may catch) and every other exception cost two compares;
- * managed throws never come here. No formatting and no waiting: the watcher takes it only when
- * the runtime's text follows within 10 s. */
+ * AccessViolationException, oni-moono-crashes#4; "Stack overflow."), or in its own code (the GC's
+ * "Internal CLR error. (0x80131506)" on a GC thread), kept for the dump's exception. Its record and
+ * context are gone by then: the runtime's handler moves the thread on to its own throw, or ends the
+ * process from inside the handler, so no handler after it sees the fault. A null reference in
+ * managed code (an access in the first 64 KB, the runtime's NullReferenceException, which code may
+ * catch) and every other exception cost two compares; one in the runtime's code, as its fatal
+ * errors and its helpers' null references are, costs two more and the copy (marked
+ * fatal_low: the watcher trusts it for less time); managed throws never come here. No formatting
+ * and no waiting: the watcher takes it only when the runtime's text follows. */
 static LONG CALLBACK first_of_all(EXCEPTION_POINTERS *e)
 {
     const EXCEPTION_RECORD *r = e->ExceptionRecord;
     DWORD code = r->ExceptionCode;
-    if (code == 0xC0000005) { if (r->NumberParameters < 2 || r->ExceptionInformation[1] < 0x10000) return EXCEPTION_CONTINUE_SEARCH; }
+    LONG low = 0;
+    if (code == 0xC0000005)
+    {
+        if (r->NumberParameters < 2) return EXCEPTION_CONTINUE_SEARCH;
+        if (r->ExceptionInformation[1] < 0x10000)
+        {
+            if ((ULONG_PTR)r->ExceptionAddress - runtime_low >= runtime_size) return EXCEPTION_CONTINUE_SEARCH;
+            low = 1;
+        }
+    }
     else if (code != 0xC00000FD) return EXCEPTION_CONTINUE_SEARCH;
     if (InterlockedCompareExchange(&shared->fatal_writing, 1, 0) != 0) return EXCEPTION_CONTINUE_SEARCH;
     shared->fatal_tick = 0;
@@ -544,6 +561,7 @@ static LONG CALLBACK first_of_all(EXCEPTION_POINTERS *e)
     shared->fatal_record.ExceptionRecord = NULL;
     shared->fatal_context = *e->ContextRecord;
     shared->fatal_thread = GetCurrentThreadId();
+    shared->fatal_low = low;
     InterlockedExchange64((volatile LONG64 *)&shared->fatal_tick, (LONG64)GetTickCount64());
     InterlockedExchange(&shared->fatal_writing, 0);
     return EXCEPTION_CONTINUE_SEARCH;
@@ -1131,7 +1149,17 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
     CloseHandle(thread);
     /* After the runtime's: its vectored handler runs first, and its filter is called from ours.
      * first_of_all goes before it, for the dump of a fault the runtime ends the process for. */
-    if (shared->dumps) AddVectoredExceptionHandler(1, first_of_all);
+    if (shared->dumps)
+    {
+        MODULEINFO runtime_image;
+        HMODULE runtime = GetModuleHandleW(L"coreclr.dll");
+        if (runtime && K32GetModuleInformation(GetCurrentProcess(), runtime, &runtime_image, sizeof runtime_image))
+        {
+            runtime_low = (ULONG_PTR)runtime_image.lpBaseOfDll;
+            runtime_size = runtime_image.SizeOfImage;
+        }
+        AddVectoredExceptionHandler(1, first_of_all);
+    }
     AddVectoredExceptionHandler(0, first_chance);
     runtime_filter = SetUnhandledExceptionFilter(unhandled);
     keep_ours_first();
@@ -2309,13 +2337,16 @@ static int write_dump(ULONG64 fault_at, DWORD thread)
 
 /* The fault the runtime's fatal-error text is about, for its dump: the newer of the one noted
  * after the runtime's vectored handler (a fault in native code) and first_of_all's (one in
- * managed code, or a stack overflow, which the runtime's handler ends the process for), seen in
- * the last 10 s; 0 when neither was. */
+ * managed code, a stack overflow, or one in the runtime's own code, which the runtime's handler
+ * ends the process for), seen in the last 10 s; 0 when neither was. A null reference in the
+ * runtime's code counts for 5 s only: its helpers' (a write barrier's store through a null
+ * object) become NullReferenceExceptions code catches, while a fatal one's text follows at once,
+ * from the faulting thread itself. */
 static ULONG64 runtime_fault(DWORD *thread)
 {
     ULONGLONG now = GetTickCount64(), fatal = shared->fatal_tick;
     int noted = shared->seen != SEEN_NONE && now - shared->seen_tick < 10000;
-    if (fatal && now - fatal < 10000 && (!noted || fatal > shared->seen_tick))
+    if (fatal && now - fatal < (shared->fatal_low ? 5000u : 10000u) && (!noted || fatal > shared->seen_tick))
     {
         *thread = shared->fatal_thread;
         return shared->fatal_pointers_in_game;
@@ -3403,7 +3434,7 @@ int crash_watch(int argc, wchar_t **argv)
     }
     int hang_dumped = hang_record(&o, end);
     /* A crash, not a kill or an exit: the breadcrumb without its time (crumb_text). */
-    int crashed = explained || runtime.length || shared->fail_fast || shared->fatal_tick || is_fault(code) || code == 0xE0434352u;
+    int crashed = explained || runtime.length || shared->fail_fast || (shared->fatal_tick && !shared->fatal_low) || is_fault(code) || code == 0xE0434352u;
     crumb_record(&o, hang_dumped || hang.active || (hang.ended && end - hang.ended <= HANG_LATE_MS), crashed);
     put(&o, "[engine] native crash: the process ended with ");
     if (code < 0x10000) put_dec(&o, code); else put_hex(&o, code, 8);

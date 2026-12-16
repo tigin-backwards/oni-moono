@@ -25,7 +25,9 @@ namespace OniMoono.TestHooks
         /// into a NullReferenceException that is caught, and the run goes on; `managed-av` a write
         /// from managed code to a page with no access above the first 64 KB, an
         /// AccessViolationException the runtime ends the process for ("Fatal error.", as in
-        /// oni-moono-crashes#4), its thread and address logged first; `blocked` is the
+        /// oni-moono-crashes#4), its thread and address logged first; `runtime-null` a read through a null
+        /// method table in the runtime's own code, on another managed thread (RuntimeNull);
+        /// `blocked` is the
         /// FileLoadException .NET throws when Windows' application control (Smart App Control)
         /// refuses a player assembly (#135), uncaught, as the crash window tells apart. On Linux and macOS `main` and
         /// `worker` fault in libc (strlen of address 1), `heap` is a double free glibc finds, and
@@ -65,6 +67,9 @@ namespace OniMoono.TestHooks
                     EngineLog.Engine($"test native crash: managed-av on thread {NativeCrashes.CurrentThread()} at 0x{page:X}");
                     Write((int*)page);
                     return;
+                case "runtime-null":
+                    RuntimeNull();
+                    return;
                 case "blocked":
                     throw new System.IO.FileLoadException($"Could not load file or assembly '{System.IO.Path.Combine(AppContext.BaseDirectory, "Brutal.Vulkan.dll")}'. "
                         + "An Application Control policy has blocked this file. (0x800711C7)");
@@ -100,6 +105,33 @@ namespace OniMoono.TestHooks
                     Fault(what);
                     return;
             }
+        }
+
+        sealed class Cloned
+        {
+            public object Copy() => MemberwiseClone();
+        }
+
+        static Cloned? corrupted;
+
+        /// `runtime-null`: a fault in the runtime's own code on a thread other than the main one,
+        /// which the runtime ends the process for from inside its vectored handler ("Fatal error.
+        /// Internal CLR error. (0x80131506)"), as a background GC's read through an object whose
+        /// method table is null did in play: an object whose method table pointer is zeroed,
+        /// cloned on a new managed thread (the runtime's AllocateUninitializedClone reads the
+        /// method table at address 0). A GC is no way to it: a Server GC thread's fault is no
+        /// fatal error of the runtime's (our handler after it records it), and which thread
+        /// marks the object is up to the GC.
+        static void RuntimeNull()
+        {
+            var target = corrupted = new Cloned();
+            nint at = *(nint*)System.Runtime.CompilerServices.Unsafe.AsPointer(ref corrupted);
+            var cloner = new Thread(() => target.Copy()) { Name = "Test clone" };
+            EngineLog.Engine($"test native crash: runtime-null on thread {NativeCrashes.CurrentThread()} (the main thread), the object at 0x{at:X}");
+            *(nint*)at = 0;
+            cloner.Start();
+            cloner.Join();
+            EngineLog.Engine("test native crash: runtime-null: the clone did not fault");
         }
 
         /// `sim`: a fault inside SimDLL itself on the main thread, as a bad message would make one:

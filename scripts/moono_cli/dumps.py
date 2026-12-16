@@ -4,7 +4,7 @@ the managed frames; a Linux
 createdump core's notes (signal, threads, mapped files) and its crashreport.json when there is
 one. Nothing here runs anything from the zip: cdb reads the dump as data."""
 
-import contextlib, glob, hashlib, json, os, re, shutil, struct, subprocess, urllib.request, zipfile
+import bisect, contextlib, glob, hashlib, json, os, re, shutil, struct, subprocess, urllib.request, zipfile
 
 from .common import CACHE, REPO, Failure, gh, run, say, wpath, wsl_windows_temp
 
@@ -187,10 +187,108 @@ def md_string(d, rva):
     return d[rva + 4 : rva + 4 + n].decode('utf-16-le', 'replace')
 
 
+# x64 faults Windows dispatches to user mode through KiUserExceptionDispatcher, whose frame holds
+# the fault's CONTEXT at its stack pointer and the EXCEPTION_RECORD 0x4F0 bytes above it.
+DISPATCHED_FAULTS = (0xC0000005, 0xC0000006, 0xC000001D, 0xC0000096, 0xC00000FD, 0xC000008C, 0xC000008E, 0xC0000094, 0x80000002)
+DISPATCH_RECORD = 0x4F0
+CONTEXT_AMD64 = 0x100000
+ACCESS = {0: 'reading', 1: 'writing', 8: 'executing'}
+
+
+def memory_ranges(d, streams):
+    """The minidump's saved memory as sorted (address, offset in the file, size): its memory list
+    (MemoryListStream) and its full-memory list (Memory64ListStream)."""
+    ranges = []
+    if 5 in streams:
+        s = streams[5][1]
+        (count,) = struct.unpack_from('<I', d, s)
+        for i in range(count):
+            start, size, at = struct.unpack_from('<QII', d, s + 4 + 16 * i)
+            ranges.append((start, at, size))
+    if 9 in streams:
+        s = streams[9][1]
+        count, at = struct.unpack_from('<QQ', d, s)
+        for i in range(count):
+            start, size = struct.unpack_from('<QQ', d, s + 16 + 16 * i)
+            ranges.append((start, at, size))
+            at += size
+    return sorted(ranges)
+
+
+def stack_segments(d, ranges, start, at, size, low):
+    """The thread's stack from address LOW to its end (START + SIZE) as contiguous (address,
+    bytes) pieces: the thread list's own copy (AT), else the memory list's ranges in it."""
+    end = start + size
+    if at and at + size <= len(d):
+        return [(low, d[at + low - start : at + size])] if start <= low < end else []
+    pieces = []
+    first = max(0, bisect.bisect_right(ranges, (low, len(d) + 1, 0)) - 1)
+    for r_start, r_at, r_size in ranges[first:]:
+        if r_start >= end:
+            break
+        lo, hi = max(r_start, low), min(r_start + r_size, end)
+        if lo >= hi:
+            continue
+        chunk = d[r_at + lo - r_start : r_at + hi - r_start]
+        if pieces and pieces[-1][0] + len(pieces[-1][1]) == lo:
+            pieces[-1] = (pieces[-1][0], pieces[-1][1] + chunk)
+        else:
+            pieces.append((lo, chunk))
+    return pieces
+
+
+def dispatched_faults(d, threads, modules, ranges=()):
+    """The faults still being dispatched on the threads' stacks: for each thread (THREADS: the
+    minidump's thread list entries as (id, stack start, stack bytes' offset, size, context
+    offset, context size); RANGES: memory_ranges, for stacks the thread list holds no copy of),
+    each KiUserExceptionDispatcher frame above its stack pointer, as {thread, code, address,
+    module, access, target, context} (CONTEXT: the frame's address, for cdb's .cxr), the
+    innermost first. A dump written while the runtime ends the process from inside its vectored
+    handler (its fatal error for a fault in its own code) has the fault only there; its
+    exception stream, if any, is not the fault."""
+    found = []
+    codes = [struct.pack('<I', c) for c in DISPATCHED_FAULTS]
+    for tid, start, at, size, ctx_at, ctx_size in threads:
+        rsp = struct.unpack_from('<Q', d, ctx_at + 0x98)[0] if ctx_size >= 0xA0 and ctx_at + 0xA0 <= len(d) else start
+        low = rsp if start <= rsp < start + size else start
+        for base_address, stack in stack_segments(d, ranges, start, at, size, low):
+            hits = []
+            for code in codes:
+                i = stack.find(code, DISPATCH_RECORD)
+                while i >= 0:
+                    frame = i - DISPATCH_RECORD
+                    if (base_address + frame) % 16 == 0 and i + 0x98 <= len(stack):
+                        hits.append(frame)
+                    i = stack.find(code, i + 4)
+            for frame in sorted(hits):
+                flags = struct.unpack_from('<I', stack, frame + 0x30)[0]
+                ctx_rsp, rip = struct.unpack_from('<Q', stack, frame + 0x98)[0], struct.unpack_from('<Q', stack, frame + 0xF8)[0]
+                code, _, nested, address, params = struct.unpack_from('<IIQQI', stack, frame + DISPATCH_RECORD)
+                if not flags & CONTEXT_AMD64 or nested or address != rip or params > 15 or not base_address + frame < ctx_rsp < start + size:
+                    continue
+                fault = {'thread': tid, 'code': f'0x{code:08X}', 'address': f'0x{address:X}', 'context': base_address + frame}
+                for base, msize, name in modules:
+                    if base <= address < base + msize:
+                        fault['module'] = f'{name.replace(chr(92), "/").rsplit("/", 1)[-1]}+0x{address - base:X}'
+                        break
+                if code in (0xC0000005, 0xC0000006) and params >= 2:
+                    kind, target = struct.unpack_from('<QQ', stack, frame + DISPATCH_RECORD + 0x20)
+                    fault['access'], fault['target'] = ACCESS.get(kind, f'access {kind}'), f'0x{target:X}'
+                found.append(fault)
+    return found
+
+
+def fault_line(fault):
+    """A dispatched fault (dispatched_faults) as one line of text."""
+    access = f' ({fault["access"]} {fault["target"]})' if fault.get('access') else ''
+    return f'{fault["code"]}{access} at {fault.get("module") or fault["address"]} on thread {fault["thread"]} (0x{fault["thread"]:x}; its context at 0x{fault["context"]:x}, KiUserExceptionDispatcher\'s frame)'
+
+
 def minidump_info(path):
     """{arch, cpus, windows_build, cpu_vendor, cpu_family, cpu_model, comment, exception_code,
     exception_address, exception_module, exception_thread, threads, modules} from the minidump's
-    streams."""
+    streams; with `dispatched` (dispatched_faults) when the dump's exception stream is missing or
+    is no fault with its context (a breakpoint, or no context)."""
     with open(path, 'rb') as f:
         d = f.read()
     sig, _, n, rva = struct.unpack_from('<IIII', d, 0)
@@ -228,16 +326,30 @@ def minidump_info(path):
             base, size, _, _, name_rva = struct.unpack_from('<QIIII', d, s + 4 + 108 * i)
             modules.append((base, size, md_string(d, name_rva) or '?'))
     out['modules'] = len(modules)
+    threads = []
     if 3 in streams:
-        out['threads'] = struct.unpack_from('<I', d, streams[3][1])[0]
+        s = streams[3][1]
+        out['threads'] = count = struct.unpack_from('<I', d, s)[0]
+        for i in range(min(count, 65536)):
+            if s + 4 + 48 * (i + 1) > len(d):
+                break
+            tid, _, _, _, _, start, size, at, ctx_size, ctx_at = struct.unpack_from('<IIIIQQIIII', d, s + 4 + 48 * i)
+            threads.append((tid, start, at, size, ctx_at, ctx_size))
+    sound = False
     if 6 in streams:
         s = streams[6][1]
         tid, _, code, _, _, addr = struct.unpack_from('<IIIIQQ', d, s)
+        ctx_size = struct.unpack_from('<I', d, s + 160)[0]
+        sound = code != 0x80000003 and ctx_size > 0
         out.update(exception_thread=tid, exception_code=f'0x{code:08X}', exception_address=f'0x{addr:X}')
         for base, size, name in modules:
             if base <= addr < base + size:
                 out['exception_module'] = f'{name.replace(chr(92), "/").rsplit("/", 1)[-1]}+0x{addr - base:X}'
                 break
+    if not sound and out.get('arch', 'x64') == 'x64' and not (out.get('comment') or '').startswith('hang'):
+        dispatched = dispatched_faults(d, threads, modules, memory_ranges(d, streams))
+        if dispatched:
+            out['dispatched'] = dispatched
     return out
 
 
@@ -484,7 +596,17 @@ def saved_fault(parts):
                 below.append((m.group(1).lower(), line))
     if thread is None or frame is None:
         return None
-    return {'thread': thread, 'frame': frame, 'below': below}
+    return {'thread': thread, 'frame': frame, 'context': frame + FAULT_CONTEXT, 'below': below}
+
+
+def dispatched_fault(info):
+    """The fault for a second pass from minidump_info's `dispatched` faults (the first one: the
+    innermost on the first thread that has one), as saved_fault gives one; None without."""
+    found = (info or {}).get('dispatched')
+    if not found:
+        return None
+    f = found[0]
+    return {'thread': f['thread'], 'context': f['context'], 'below': [], 'code': f['code'][2:].lower(), 'dispatched': f}
 
 
 def unnamed_ips(fault):
@@ -497,7 +619,7 @@ def fault_commands(fault, sos=None, dac=None):
     """cdb's commands for a saved fault: the faulting thread, the fault's context from its
     FaultingExceptionFrame and the stack from it; with SOS, the method tokens of the unnamed
     managed frames under it."""
-    commands = ['.lines -d', f'~~[0x{fault["thread"]:x}]s', '.echo ==== fault context', f'.cxr 0x{fault["frame"] + FAULT_CONTEXT:x}', 'kc 40']
+    commands = ['.lines -d', f'~~[0x{fault["thread"]:x}]s', '.echo ==== fault context', f'.cxr 0x{fault["context"]:x}', 'kc 40']
     ips = unnamed_ips(fault)
     if sos and ips:
         commands += [f'.cordll -ve -u -lp {dac}'] if dac else []
@@ -541,7 +663,7 @@ def fault_highlights(parts, fault, fault_text, name_method=None):
         (m.group(1) for m in (re.match(rf'^\s*\S+\s+\d+\s+{tid}\s.*\s(System\.[\w.]+Exception)\b', ln) for ln in parts.get('managed threads', [])) if m),
         None,
     )
-    code = EXCEPTION_CODES.get(exception, (exception or 'unknown').rsplit('.', 1)[-1])
+    code = fault.get('code') or EXCEPTION_CODES.get(exception, (exception or 'unknown').rsplit('.', 1)[-1])
     top = native[0] if native else 'unknown!unknown'
     module, symbol = top.split('!', 1)
     if symbol == 'Unknown' and below and below[0].startswith(module + '!') and '<unknown method>' not in below[0]:
@@ -550,10 +672,13 @@ def fault_highlights(parts, fault, fault_text, name_method=None):
     picks = []
     if below:
         picks.append("faulting thread's managed stack: " + ' <- '.join(method_name(f).split(' (token', 1)[0] for f in below[:4]))
-    picks.append(
-        f'fault: {exception or "an exception"} on thread {tid}, its context read from the runtime\'s FaultingExceptionFrame'
-        f' (.cxr 0x{fault["frame"] + FAULT_CONTEXT:x}); the dump\'s own exception is the fatal-error path\'s breakpoint'
-    )
+    if fault.get('dispatched'):
+        picks.append(f'fault: {fault_line(fault["dispatched"])}; the dump has no exception of its own for it')
+    else:
+        picks.append(
+            f'fault: {exception or "an exception"} on thread {tid}, its context read from the runtime\'s FaultingExceptionFrame'
+            f' (.cxr 0x{fault["context"]:x}); the dump\'s own exception is the fatal-error path\'s breakpoint'
+        )
     picks.append(f'FAILURE_BUCKET_ID: {code}_{module}!{re.sub(r"\(.*$", "", symbol)}' + (f' (the dump\'s own: {own})' if own else ''))
     if instruction:
         picks.append(f'faulting instruction: {re.sub(r"\s+", " ", instruction)}')
@@ -566,17 +691,21 @@ def fault_highlights(parts, fault, fault_text, name_method=None):
     return picks
 
 
-def cdb_highlights(text, hang=None, fault_text=None, name_method=None):
+def cdb_highlights(text, hang=None, fault_text=None, name_method=None, fault=None):
     """The lines of cdb's output worth printing: the managed stack's summary, the bucket,
     faulting symbol and module, the exception, the main thread's or the faulting stack's top
     frames (native, then managed), the GC's state, the busiest threads and the handle summary.
     FAULT_TEXT: the output of fault_commands for a saved fault, whose lines then take the
-    place of the fatal-error path's (fault_highlights)."""
+    place of the fatal-error path's (fault_highlights); FAULT: that pass's fault (else the saved
+    fault the output names)."""
     lines = text.replace('\r', '').splitlines()
     parts = cdb_parts(text)
     if hang is None:
         hang = 'main thread' in parts
-    fault = saved_fault(parts) if fault_text and not hang else None
+    if fault is None:
+        fault = saved_fault(parts) if fault_text and not hang else None
+    elif not fault_text or hang:
+        fault = None
     fault_picks = fault_highlights(parts, fault, fault_text, name_method) if fault else None
     if fault_picks:
         # The fault's stacks in place of the fatal-error path's.
@@ -657,7 +786,8 @@ def installed_runtime(stamp):
 def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash', name_method=None, symbols=None):
     """Runs cdb on DUMP with the release's symbols (SYMBOLS: a local player folder in their
     place, a build of our own); for a dump whose fault the runtime saved in a
-    FaultingExceptionFrame (saved_fault), a second pass on the fault's context. Returns (raw
+    FaultingExceptionFrame (saved_fault), or that has no exception for a fault still on a thread's
+    stack (dispatched_fault), a second pass on the fault's context. Returns (raw
     output path, highlights) or raises Failure with why it was skipped. NAME_METHOD(module,
     token): see fault_highlights."""
     cdb = cdb_path()
@@ -712,6 +842,11 @@ def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash',
     fault_text = None
     if fault:
         say(f'cdb: the dump holds the fatal-error path\'s breakpoint; reading the fault from its FaultingExceptionFrame on thread {fault["thread"]:x}')
+    elif not hang:
+        fault = dispatched_fault(minidump_info(dump))
+        if fault:
+            say(f'cdb: the dump has no exception for the fault; reading it from KiUserExceptionDispatcher\'s frame on thread {fault["thread"]:x}')
+    if fault:
         fault_text = run_cdb(fault_commands(fault, sos, wstage))
     raw = os.path.join(out_dir, f'cdb-{os.path.splitext(os.path.basename(dump))[0]}.txt')
     with open(raw, 'w', encoding='utf-8') as f:
@@ -720,7 +855,7 @@ def windows_pass(dump, version, out_dir, hang=False, main_tid=None, key='crash',
             f.write('\n\n######## the fault pass\n' + fault_text)
     with contextlib.suppress(OSError):
         os.remove(staged)
-    return raw, cdb_highlights(text, hang, fault_text, name_method)
+    return raw, cdb_highlights(text, hang, fault_text, name_method, fault)
 
 
 # ---------------------------------------------------------------- Linux cores

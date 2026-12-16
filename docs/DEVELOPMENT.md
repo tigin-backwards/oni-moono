@@ -329,7 +329,10 @@ Nothing from the zip is run. Then it prints:
   no exception context, and a `BREAKPOINT_80000003` bucket. When the faulting thread has a
   `FaultingExceptionFrame`, a second cdb pass takes the fault's context from it (`.cxr` at the
   frame + 0x20), and the summary gives that stack, the faulting instruction and a bucket of
-  the exception code and top frame. Game methods SOS cannot name get their names from the
+  the exception code and top frame. Without that frame (a fault in the runtime's own code, as a
+  background GC thread's), the dump's threads' stacks are searched for a fault still in
+  KiUserExceptionDispatcher's frame (its CONTEXT at the frame, the record 0x4F0 above it), even
+  without cdb, and the second pass takes the context from there. Game methods SOS cannot name get their names from the
   frozen game build's assemblies, by token, in the order the host's load-time rewrite gives
   them. SOS is the
   Windows `sos.dll` of a `dotnet-sos` install on the Windows side, else of a `dotnet-sos` or

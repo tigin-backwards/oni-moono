@@ -1326,6 +1326,20 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             want=$(sed -nE 's/.*test native crash: managed-av on thread ([0-9]+) at (0x[0-9A-F]+).*/0xC0000005 thread \1 address \2, context at the fault/p' "$log" | head -1)
             got=$( [ -n "$dump" ] && dump_fault "$dump") || true
             [ -n "$want" ] && [ "$got" = "$want" ] && pass "windows managed-av: dump exception $got" || fail "windows managed-av: dump exception ${got:-no dump}, not ${want:-known}"; }
+        # A null read in the runtime's own code on a thread other than the main one, which the
+        # runtime ends the process for from inside its vectored handler ("Internal CLR error.", a
+        # background GC's fault in play): the dump's exception is that fault, on its thread, at
+        # an address in the first 64 KB, with its context, in coreclr.dll (first_of_all).
+        run runtime-null && { expect "windows runtime-null: runtime text" "$log" 'native crash: runtime: Fatal error\.'
+            expect "windows runtime-null: internal error" "$log" 'native crash: runtime: Internal CLR error\. \(0x80131506\)'
+            expect "windows runtime-null: end" "$log" 'native crash: the process ended with 0xC0000005'
+            main=$(sed -nE 's/.*test native crash: runtime-null on thread ([0-9]+) .*/\1/p' "$log" | head -1)
+            got=$( [ -n "$dump" ] && dump_fault "$dump") || true
+            module=$( [ -n "$dump" ] && python3 -I -c 'import sys; sys.path.insert(0, sys.argv[1]); from moono_cli import dumps; print(dumps.minidump_info(sys.argv[2]).get("exception_module", "none").split("+")[0])' "$root/scripts" "$dump") || true
+            if [[ "$got" =~ ^0xC0000005\ thread\ ([0-9]+)\ address\ 0x([0-9A-F]+),\ context\ at\ the\ fault$ ]] && [ -n "$main" ] \
+                && [ "${BASH_REMATCH[1]}" != "$main" ] && (( 16#${BASH_REMATCH[2]} < 0x10000 )) && [ "$module" = coreclr.dll ]; then
+                pass "windows runtime-null: dump exception $got in $module (main thread $main)"
+            else fail "windows runtime-null: dump exception ${got:-no dump} in ${module:-?} (main thread ${main:-unknown})"; fi; }
         # Windows Error Reporting off (SEM_NOGPFAULTERRORBOX): nothing sees a fast fail.
         run fastfail && { expect "windows fastfail: end" "$log" 'native crash: the process ended with 0xC0000409 \(fast fail'; [ -z "$dump" ] && pass "windows fastfail: no dump" || fail "windows fastfail: a dump"; }
         # With Windows Error Reporting on, as in play: its record names the module and offset, and

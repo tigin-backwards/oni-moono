@@ -274,6 +274,9 @@ def text(record):
                 out.append(
                     f'  exception {info["exception_code"]} at {info.get("exception_module") or info.get("exception_address")} on thread {info.get("exception_thread")}'
                 )
+            for i, fault in enumerate(info.get('dispatched') or []):
+                head = 'no fault in the dump\'s exception; on a stack:' if not i else 'also on a stack:'
+                out.append(f'  {head} {dumps.fault_line(fault)}')
         elif d['kind'] == 'elf-core':
             out.append(f'  {info.get("threads")} threads, signal {info.get("signal")}, {len(info.get("mapped", []))} mapped files')
             if info.get('graphics'):

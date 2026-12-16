@@ -5080,7 +5080,8 @@ with .NET 10 (`--test-native-crash`):
 | `Environment.FailFast`; a stack overflow on a managed thread (in managed code or native code it called) | the runtime's text (`Process terminated.`, `Stack overflow.`), which it handles first | that text with the managed stack, the exit code, a dump (a stack overflow's with its exception, from our first vectored handler) |
 | A file Windows' application control refuses (Smart App Control, #135): .NET's FileLoadException for a player assembly, uncaught | the runtime's text (`Unhandled exception.`) | that text, `Windows blocked NAME (...)`, the exit code; the crash window's page for a blocked file (`--test-native-crash blocked`) |
 | An access violation in managed code above the first 64 KB (oni-moono-crashes#4) | our first vectored handler copies it; the runtime's turns it into an AccessViolationException, prints `Fatal error.` and ends the process | the runtime's text with the managed stack, the exit code, a dump whose exception is the fault, on its thread, with its context (`--test-native-crash managed-av`) |
-| A managed null reference, caught or not; the mods' stack probes | the runtime's vectored handler handles it (ours before it returns after two compares) | nothing (the managed exception is logged as before) |
+| An access violation in the runtime's own code, as a background GC thread's read through a null method table (`Fatal error.` `Internal CLR error. (0x80131506)`) | our first vectored handler copies it (an access in the first 64 KB too, as the fault is in coreclr.dll); the runtime's ends the process from inside its handler | the runtime's text, the exit code, a dump whose exception is the fault, on its thread, with its context (`--test-native-crash runtime-null`, a clone of an object whose method table is null) |
+| A managed null reference, caught or not; the mods' stack probes | the runtime's vectored handler handles it (ours before it returns after two compares; one in the runtime's helpers, a write barrier's, after a copy) | nothing (the managed exception is logged as before) |
 
 **Ours stays the top-level filter.** Klei's SimDLL makes its own filter the top-level one on every
 `SIM_Initialize` (each load; `crashdump.cpp` in its PDB), without chaining to the one before. For a
@@ -5145,13 +5146,20 @@ with the game.
   AccessViolationException (an access above the first 64 KB), which ends the process with
   `Fatal error.`, or ends it with `Stack overflow.`. By then the fault's record and context are
   only copies on the thread's stack, so the dump had no exception and a debugger opened it on
-  the wrong thread (oni-moono-crashes#4). A second vectored handler, first in the list, copies an
-  access violation above 64 KB or a stack overflow into the shared page (record, context,
+  the wrong thread (oni-moono-crashes#4). A fault in the runtime's own code, as a background GC
+  thread's read through an object whose method table is null, ends the process from inside the
+  runtime's handler (`Internal CLR error. (0x80131506)`), so no handler after it runs either. A second
+  vectored handler, first in the list, copies an access violation above 64 KB, one in the first
+  64 KB in coreclr.dll's code, or a stack overflow into the shared page (record, context,
   thread, time), and the watcher gives it to MiniDumpWriteDump as the dump's exception when the
-  runtime's text follows within 10 s, or the fault noted after the runtime's handler when that
-  one is newer. A null reference (an access in the first 64 KB, which code may catch) and every
-  other exception cost it two compares, a managed throw nothing (it never reaches the vectored
-  handlers); a fault it keeps costs a copy of about 1.4 KB, and no wait.
+  runtime's text follows within 10 s (5 s for a null access in coreclr.dll, whose helpers' ones
+  become NullReferenceExceptions code catches), or the fault noted after the runtime's handler
+  when that one is newer. A null reference in managed code (an access in the first 64 KB, which
+  code may catch) and every other exception cost it two compares, a managed throw nothing (it
+  never reaches the vectored handlers); a fault it keeps costs a copy of about 1.4 KB, and no
+  wait. `moono crash` finds the fault of a dump without one (one written before this, or by
+  another path) on the faulting thread's stack, in KiUserExceptionDispatcher's frame, and reads
+  the stack from its context.
 - **Dumps.** The watcher writes a dump only while the game is still there: when the game's
   handlers ask for one (a fault nothing handled, a heap failure), when Windows Error
   Reporting's helper asks (below), when the runtime's `Fatal error.` text starts, or when

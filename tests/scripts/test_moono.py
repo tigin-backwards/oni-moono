@@ -2,7 +2,7 @@
 names, the duplicate scoring, cdb's highlights, minidump and core notes read as bytes, and the
 compare's spec and table. Synthetic fixtures only: no player's log or dump is kept here."""
 
-import io, os, stat, struct, tempfile, unittest, zipfile
+import contextlib, io, os, stat, struct, subprocess, tempfile, unittest, zipfile
 from unittest import mock
 
 import helpers  # noqa: F401  (puts scripts/ on the path)
@@ -414,6 +414,94 @@ Method Name:          UNKNOWN
 mdToken:              0000000006007F52
 """
 
+# A fault pass on a fault still on its thread's stack (the BGC's null method table read).
+CDB_DISPATCHED_PASS = """\
+==== fault context
+rax=000001d529f1e188 rbx=000001d450eec330 rcx=0000000000000001
+rip=00007fff13393cc3 rsp=000000af6317f550 rbp=0000000001000210
+coreclr!MethodTable::GetFlag [inlined in coreclr!SVR::gc_heap::background_mark_simple1+0x193]:
+00007fff`13393cc3 8b0f            mov     ecx,dword ptr [rdi] ds:00000000`00000000=????????
+Call Site
+coreclr!MethodTable::GetFlag
+coreclr!SVR::gc_heap::background_mark_simple1
+coreclr!SVR::gc_heap::bgc_thread_function
+"""
+
+
+# The 2026.12.15.02 dump (a background GC's fault, no exception stream): local only, never
+# committed (crash zips hold players' files).
+def local_crash_file(*parts):
+    """PARTS under out/crash-zips of this checkout, else of the main one (a worktree's)."""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+    roots = [root]
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        common = subprocess.run(['git', 'rev-parse', '--git-common-dir'], cwd=root, capture_output=True, text=True, timeout=10).stdout.strip()
+        if common:
+            roots.append(os.path.dirname(os.path.abspath(os.path.join(root, common))))
+    found = [os.path.join(r, 'out', 'crash-zips', *parts) for r in roots]
+    return next((f for f in found if os.path.exists(f)), found[0])
+
+
+LOCAL_BGC_DUMP = local_crash_file('2026-12-16-e555e7bf', 'unpacked', 'crash-20261216-140849.dmp')
+
+
+def synthetic_minidump(code=0xC0000005, rip=0x7FF600001234, target=0, stream_code=None, stack_copy=False):
+    """A minidump with a system info stream (x64), a module list (one module at 0x7FF600000000),
+    a thread list of two threads (the main one, then one whose stack holds a
+    KiUserExceptionDispatcher frame: CONTEXT at its stack pointer + 0x100, the fault's record
+    0x4F0 above it) and the stacks in a memory list (STACK_COPY: in the thread list's own
+    descriptor), with an exception stream of STREAM_CODE on the main thread when given."""
+    stack_base, stack_size, frame_at = 0x5000_0000, 0x2000, 0x100
+    main_stack = bytes(0x100)
+    stack = bytearray(stack_size)
+    struct.pack_into('<I', stack, frame_at + 0x30, 0x10001F)  # CONTEXT_AMD64 | CONTEXT_ALL
+    struct.pack_into('<Q', stack, frame_at + 0x98, stack_base + 0x1800)  # the fault's rsp
+    struct.pack_into('<Q', stack, frame_at + 0xF8, rip)
+    struct.pack_into('<IIQQI', stack, frame_at + 0x4F0, code, 0, 0, rip, 2)
+    struct.pack_into('<QQ', stack, frame_at + 0x4F0 + 0x20, 0, target)
+    # A stale frame below the thread's stack pointer (+0x80): no fault of now.
+    struct.pack_into('<I', stack, 0x30, 0x10001F)
+    struct.pack_into('<Q', stack, 0x98, stack_base + 0x1800)
+    struct.pack_into('<Q', stack, 0xF8, rip + 1)
+    struct.pack_into('<IIQQI', stack, 0x4F0, 0xC0000005, 0, 0, rip + 1, 2)
+    thread_context = bytearray(0x4D0)
+    struct.pack_into('<Q', thread_context, 0x98, stack_base + 0x80)  # the dispatcher's thread, in a wait
+    main_context = bytearray(0x4D0)
+    struct.pack_into('<Q', main_context, 0x98, 0x6000_0000)
+    name = 'C:\\x\\coreclr.dll'.encode('utf-16-le')
+    sysinfo = struct.pack('<HHHBBIIIIIHH', 9, 0, 0, 12, 1, 10, 0, 26300, 2, 0, 0, 0) + bytes(24)
+    blobs, at = [], 32 + 12 * 6
+
+    def place(data):
+        nonlocal at
+        offset = at
+        blobs.append(data)
+        at += len(data)
+        return offset
+
+    sys_rva = place(sysinfo)
+    name_rva = place(struct.pack('<I', len(name)) + name)
+    modules = struct.pack('<I', 1) + struct.pack('<QIIII', 0x7FF600000000, 0x100000, 0, 0, name_rva) + bytes(108 - 24)
+    mod_rva = place(modules)
+    main_ctx_rva, ctx_rva = place(bytes(main_context)), place(bytes(thread_context))
+    main_stack_rva, stack_rva = place(main_stack), place(bytes(stack))
+    threads = struct.pack('<I', 2)
+    threads += struct.pack('<IIIIQQIIII', 100, 0, 0x20, 0, 0, 0x6000_0000, len(main_stack), 0, 0x4D0, main_ctx_rva)
+    threads += struct.pack('<IIIIQQIIII', 200, 0, 0x20, 0, 0, stack_base, stack_size, stack_rva if stack_copy else 0, 0x4D0, ctx_rva)
+    thr_rva = place(threads)
+    memory = struct.pack('<I', 2) + struct.pack('<QII', 0x6000_0000, len(main_stack), main_stack_rva)
+    # The dispatcher thread's stack in two adjacent ranges, as a dump's memory list may hold it.
+    memory += struct.pack('<QII', stack_base, stack_size, stack_rva)
+    mem_rva = place(memory)
+    streams = [(7, len(sysinfo), sys_rva), (4, len(modules), mod_rva), (3, len(threads), thr_rva), (5, len(memory), mem_rva)]
+    if stream_code is not None:
+        exc = struct.pack('<II', 100, 0) + struct.pack('<IIQQII', stream_code, 0, 0, 0, 0, 0) + bytes(120) + struct.pack('<II', 0x4D0, main_ctx_rva)
+        streams.append((6, len(exc), place(exc)))
+    while len(streams) < 6:
+        streams.append((0, 0, 0))
+    head = struct.pack('<IIIIIIQ', 0x504D444D, 0xA793, 6, 32, 0, 0, 0) + b''.join(struct.pack('<III', *t) for t in streams)
+    return head + b''.join(blobs)
+
 
 class Debugger(unittest.TestCase):
     def test_highlights(self):
@@ -495,6 +583,54 @@ class Debugger(unittest.TestCase):
         with_context = CDB_SAVED_FAULT.replace("Minidump doesn't have an exception context", 'rax=0000000000000000')
         self.assertIsNone(dumps.saved_fault(dumps.cdb_parts(with_context)))
         self.assertIsNone(dumps.saved_fault(dumps.cdb_parts(CDB)))
+
+    def info_of(self, data):
+        with tempfile.NamedTemporaryFile(delete=False, suffix='.dmp') as f:
+            f.write(data)
+        try:
+            return dumps.minidump_info(f.name)
+        finally:
+            os.remove(f.name)
+
+    def test_dispatched_fault_without_an_exception_stream(self):
+        # A fault the runtime ended the process for from inside its vectored handler: the dump
+        # has no exception, and the fault is on the faulting thread's stack, not the main one's.
+        for copy in (False, True):
+            info = self.info_of(synthetic_minidump(target=0, stack_copy=copy))
+            self.assertNotIn('exception_code', info)
+            self.assertEqual(len(info['dispatched']), 1)
+            fault = info['dispatched'][0]
+            self.assertEqual((fault['thread'], fault['code'], fault['module']), (200, '0xC0000005', 'coreclr.dll+0x1234'))
+            self.assertEqual((fault['access'], fault['target'], fault['context']), ('reading', '0x0', 0x5000_0100))
+        self.assertEqual(
+            dumps.fault_line(fault),
+            "0xC0000005 (reading 0x0) at coreclr.dll+0x1234 on thread 200 (0xc8; its context at 0x50000100, KiUserExceptionDispatcher's frame)",
+        )
+        # A breakpoint as the dump's exception (the fatal-error path's) is no fault either.
+        self.assertEqual(self.info_of(synthetic_minidump(stream_code=0x80000003))['dispatched'][0]['thread'], 200)
+        # A dump with a fault of its own is taken as it is; a record whose address is not the
+        # context's instruction, or a breakpoint, is no dispatched fault.
+        self.assertNotIn('dispatched', self.info_of(synthetic_minidump(stream_code=0xC0000005)))
+        self.assertNotIn('dispatched', self.info_of(synthetic_minidump(code=0x80000003)))
+
+    def test_dispatched_fault_pass(self):
+        info = self.info_of(synthetic_minidump())
+        fault = dumps.dispatched_fault(info)
+        self.assertEqual(dumps.fault_commands(fault)[1:5], ['~~[0xc8]s', '.echo ==== fault context', '.cxr 0x50000100', 'kc 40'])
+        self.assertIsNone(dumps.dispatched_fault({}))
+        h = dumps.cdb_highlights(CDB_SAVED_FAULT, False, CDB_DISPATCHED_PASS, None, fault)
+        self.assertTrue(h[0].startswith('fault: 0xC0000005 (reading 0x0) at coreclr.dll+0x1234 on thread 200'))
+        self.assertIn("FAILURE_BUCKET_ID: c0000005_coreclr!MethodTable::GetFlag (the dump's own: BREAKPOINT_80000003_ucrtbase.dll!write_nolock)", h)
+        self.assertIn('  coreclr!SVR::gc_heap::background_mark_simple1', h)
+        # The main thread's managed stack (the dump's own .ecxr) is not the fault's.
+        self.assertFalse(any("faulting thread's managed stack" in line for line in h))
+
+    @unittest.skipUnless(os.path.exists(LOCAL_BGC_DUMP), 'the 2026-12-16-e555e7bf crash zip is not unpacked here (local only)')
+    def test_dispatched_fault_in_a_bgc_dump(self):
+        info = dumps.minidump_info(LOCAL_BGC_DUMP)
+        self.assertNotIn('exception_code', info)
+        fault = info['dispatched'][0]
+        self.assertEqual((fault['thread'], fault['code'], fault['module'], fault['target']), (0x3BF8, '0xC0000005', 'coreclr.dll+0xB3CC3', '0x0'))
 
     def test_method_names_from_metadata(self):
         import glob
