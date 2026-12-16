@@ -50,6 +50,11 @@ edges' motion):
   the pictures that never showed: the statistics never named them, and a read of them (each draw
   reads them) during the refresh they would have had still found an earlier one on the screen.
   Their refresh counts as one that showed the last picture again (held, stall jank).
+- missed refreshes while moving (with R lines; /min of motion, so rates compare across refresh
+  rates): refreshes that showed a moved picture again because the next one came late; `late draw`
+  when the display thread drew none for that refresh (not counted during a posted drag, whose
+  pointer moves every 8 ms), `late flip` when it drew and presented one in time that reached the
+  screen a refresh or more later (refresh_misses).
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
@@ -253,6 +258,32 @@ def steady_pans(series, holds, buttons, flights, period):
     if not n:
         return None
     return 100 * math.sqrt(sq / n) / (med_sum / n), 100 * uneven / n, n, worst
+
+
+def refresh_misses(pictures, period, buttons=()):
+    """Refreshes the display missed while the view moved: two moved pictures in a row, both placed
+    by the statistics, with a refresh or more between them on the screen that showed the first one
+    again. Split by the display thread's own timing: `late draw` when the second was drawn for a
+    refresh past the one after the first (the thread woke or finished late, or had nothing new to
+    draw), `late flip` when it was drawn for the next refresh and presented in time but reached the
+    screen later (the GPU or the flip). A miss during a pointer button's span (pans.log) is left
+    out of `late draw`: a posted drag's pointer moves every 8 ms, so above 125 Hz some refreshes
+    have no new pointer to show. Returns (late draw, late flip, moving refresh pairs)."""
+    placed = sorted((p['id'], p) for p in pictures if 'id' in p and 'n' in p and not p.get('estimated') and not p.get('lost'))
+    draw = flip = pairs = 0
+    for (ia, a), (ib, b) in zip(placed, placed[1:]):
+        if ib != ia + 1 or not (a['moved'] and b['moved']):
+            continue
+        pairs += 1
+        missed = b['n'] - a['n'] - 1
+        if missed <= 0:
+            continue
+        if b['at'] - a['at'] > 1.5 * period:
+            if not any(x <= b['shown'] <= y + 0.03 for x, y in buttons):
+                draw += missed
+        else:
+            flip += missed
+    return draw, flip, pairs
 
 
 def read_pans(path):
@@ -869,6 +900,14 @@ def main(argv=None):
             f'  game flights: {len(peaks)}, largest step a refresh at their start {peaks[-1]:.0f} px'
             f' (median {peaks[len(peaks) // 2]:.0f}), {sum(f[2] for f in samples.flight_starts)} refreshes over {FLIGHT_STEP} px'
         )
+    if placed and not game:
+        late_draw, late_flip, pairs = refresh_misses(pictures, period, read_holds(a.pans)[1] if a.pans and os.path.exists(a.pans) else ())
+        if pairs:
+            minutes = pairs * period / 60
+            print(
+                f'  missed refreshes while moving: {(late_draw + late_flip) / minutes:.0f}/min'
+                f' (late draw {late_draw / minutes:.0f}, late flip {late_flip / minutes:.0f}), one in {pairs / max(1, late_draw + late_flip):.0f}'
+            )
     if steady:
         print(
             f'  steady pans: step spread {steady[0]:.0f} %, uneven {steady[1]:.1f} % of {steady[2]} refreshes'
