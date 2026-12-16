@@ -46,6 +46,17 @@ namespace OniMoono.Host.Launcher
         /// with their progress); else the game.
         void PressPlay()
         {
+            // The game data folder missing or its record unreadable: the game wouldn't start;
+            // System's Game data folder says why and how to choose one (#210).
+            if (DataPlayRefusal() is { } refused)
+            {
+                m.C.Log("launcher: Play refused: " + refused);
+                Say(refused);
+                page = "group:" + GameTweaks.GameTweakNames.OptionsSystem.Key;
+                ui.ResetScroll("page");
+                dataScrollTo = true;
+                return;
+            }
             // (Steam's start and the first check, when Play came before them.)
             if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
             // (While Steam starts, Updates isn't there yet: the decision waits for it too.)

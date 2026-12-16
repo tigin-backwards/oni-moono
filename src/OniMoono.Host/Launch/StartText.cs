@@ -27,7 +27,7 @@ namespace OniMoono.Host.Launch
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
             GameFileDamaged = "GAME_FILE_DAMAGED", GameFileInUse = "GAME_FILE_IN_USE",
-            EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING",
+            EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING", DataFolderUnreadable = "DATA_FOLDER_UNREADABLE",
             DataFolderOldVersion = "DATA_FOLDER_OLD_VERSION", DataFolderNoVersion = "DATA_FOLDER_NO_VERSION";
 
         /// Each string's name (the key's last part), English and where it shows. `{0}`, `{1}`:
@@ -129,6 +129,9 @@ namespace OniMoono.Host.Launch
             (DataFolderMissing,
                 "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page.",
                 "Message box when the game data folder chosen in the launcher is missing (its drive unplugged), so the game doesn't start with an empty one; {0}: the folder"),
+            (DataFolderUnreadable,
+                "Moono can't read its record of the game data folder, {0} ({1}), so it doesn't know where your saves are. Choose the game data folder on the Moono launcher's System page.",
+                "Message box when the launcher's record of the game data folder can't be read (a damaged file), so the game doesn't start with the default folder; {0}: the record's path, {1}: the error, in English"),
             (DataFolderOldVersion,
                 "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}.",
                 "Message box once when the Moono version chosen (pinned) predates the launcher's game data folder, so a newer installed one plays; {0}: the version chosen, {1}: the folder, {2}: the version that plays"),

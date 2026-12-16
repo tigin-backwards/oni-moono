@@ -2778,6 +2778,122 @@ msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
 msgid "This folder isn't there. Connect its drive, or choose another folder."
 msgstr "Esta pasta não existe. Conecte a unidade dela ou escolha outra pasta."
 
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOW_IN"
+msgid "Now in: {0}"
+msgstr "Agora em: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CHOSEN"
+msgid "Chosen: {0}"
+msgstr "Escolhida: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so the game doesn't start. Choose the folder your game data is in and press Use this folder."
+msgstr "O Moono não consegue ler seu registro da pasta de dados do jogo, {0} ({1}), então o jogo não inicia. Escolha a pasta onde estão seus dados do jogo e pressione Usar esta pasta."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_UNREADABLE"
+msgid "Choose the game data folder first: Moono can't read its record."
+msgstr "Escolha primeiro a pasta de dados do jogo: o Moono não consegue ler seu registro."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_MISSING"
+msgid "The game data folder isn't there. Connect its drive, or choose another folder."
+msgstr "A pasta de dados do jogo não existe. Conecte a unidade dela ou escolha outra pasta."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FROM"
+msgid "From {0}"
+msgstr "De {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FOLDER"
+msgid "Replaced game files · {0}"
+msgstr "Arquivos do jogo substituídos · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FROM"
+msgid "Replaced in {0}"
+msgstr "Substituídos em {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_REPLACED_Q"
+msgid "Delete the replaced game files?"
+msgstr "Excluir os arquivos do jogo substituídos?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CANT_UNDO"
+msgid "This can't be undone."
+msgstr "Isso não pode ser desfeito."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_OLD_FOLDER"
+msgid "Delete old folder"
+msgstr "Excluir pasta antiga"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONEDRIVE_KEPT"
+msgid "The old folder is in OneDrive, which keeps syncing it until you delete it."
+msgstr "A pasta antiga está no OneDrive, que continua a sincronizá-la até você excluí-la."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_ALT"
+msgid "Use this folder switches to it as it is, without moving your current files."
+msgstr "Usar esta pasta muda para ela como está, sem mover seus arquivos atuais."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_LINE"
+msgid "Move files adds your current game data to it: {0} files, {1}."
+msgstr "Mover arquivos adiciona a ela seus dados do jogo atuais: {0} arquivos, {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED"
+msgid "{0} files in {1} will be replaced by your current ones (kept in {2})."
+msgstr "{0} arquivos em {1} serão substituídos pelos seus atuais (guardados em {2})."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED_ONE"
+msgid "1 file in {0} will be replaced by your current one (kept in {1})."
+msgstr "1 arquivo em {0} será substituído pelo seu atual (guardado em {1})."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME"
+msgid "{0} files there are the same as yours and are skipped."
+msgstr "{0} arquivos lá são iguais aos seus e serão ignorados."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME_ONE"
+msgid "1 file there is the same as yours and is skipped."
+msgstr "1 arquivo lá é igual ao seu e será ignorado."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SWITCH_Q"
+msgid "{0} isn't there. Switch to {1}?"
+msgstr "{0} não existe. Mudar para {1}?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_Q"
+msgid "Use {0} for the game data?"
+msgstr "Usar {0} para os dados do jogo?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_UNREADABLE_LINE"
+msgid "The damaged record is kept as data-folder.json.unreadable."
+msgstr "O registro danificado fica guardado como data-folder.json.unreadable."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_HEADING"
+msgid "A game data folder move was cut short"
+msgstr "Uma mudança da pasta de dados do jogo foi interrompida"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNDONE"
+msgid "It was undone. Your game data stays in {0}."
+msgstr "Ela foi desfeita. Seus dados do jogo continuam em {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_REPLACED_LEFT"
+msgid "Some files couldn't be put back. They are kept in {0}."
+msgstr "Alguns arquivos não puderam ser devolvidos. Eles estão guardados em {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_FINISHED"
+msgid "It was finished. Your game data is now in {0}."
+msgstr "Ela foi concluída. Seus dados do jogo agora estão em {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNREADABLE"
+msgid "Its record couldn't be read, so nothing was undone. Check the game data folder on the System page. The record is kept as {0}."
+msgstr "Seu registro não pôde ser lido, então nada foi desfeito. Confira a pasta de dados do jogo na página Sistema. O registro fica guardado como {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT"
+msgid "{0} files that were there are kept in {1}."
+msgstr "{0} arquivos que estavam lá estão guardados em {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT_ONE"
+msgid "1 file that was there is kept in {0}."
+msgstr "1 arquivo que estava lá está guardado em {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SETTING_ASIDE"
+msgid "Setting the replaced files aside…"
+msgstr "Separando os arquivos substituídos…"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
 msgid "Move files"
 msgstr "Mover arquivos"
@@ -2795,8 +2911,8 @@ msgid "Delete {0}"
 msgstr "Excluir {0}"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
-msgid "Delete {0}? This can't be undone."
-msgstr "Excluir {0}? Isso não pode ser desfeito."
+msgid "Delete the old game data folder?"
+msgstr "Excluir a pasta de dados antiga?"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
 msgid "Couldn't delete: {0}"
@@ -2969,6 +3085,10 @@ msgstr "A cópia de {0} não é igual ao original."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "A pasta de dados do jogo {0} não existe. Conecte a unidade dela ou escolha outra pasta na página Sistema do launcher do Moono."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so it doesn't know where your saves are. Choose the game data folder on the Moono launcher's System page."
+msgstr "O Moono não consegue ler seu registro da pasta de dados do jogo, {0} ({1}), então não sabe onde estão seus jogos salvos. Escolha a pasta de dados do jogo na página Sistema do launcher do Moono."
 
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
 msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."

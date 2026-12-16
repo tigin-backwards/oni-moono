@@ -1830,6 +1830,11 @@ msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr ""
 
+#. Message box when the launcher's record of the game data folder can't be read (a damaged file), so the game doesn't start with the default folder; {0}: the record's path, {1}: the error, in English
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so it doesn't know where your saves are. Choose the game data folder on the Moono launcher's System page."
+msgstr ""
+
 #. Message box once when the Moono version chosen (pinned) predates the launcher's game data folder, so a newer installed one plays; {0}: the version chosen, {1}: the folder, {2}: the version that plays
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
 msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."
@@ -3350,6 +3355,46 @@ msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
 msgid "This folder isn't there. Connect its drive, or choose another folder."
 msgstr ""
 
+#. Under the game data folder's choices: the folder the game uses now; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOW_IN"
+msgid "Now in: {0}"
+msgstr ""
+
+#. Under that line when another folder is chosen and not moved to yet; {0}: the chosen folder
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CHOSEN"
+msgid "Chosen: {0}"
+msgstr ""
+
+#. Under the game data folder when its record is damaged; {0}: the record's path, {1}: the error, in English
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so the game doesn't start. Choose the folder your game data is in and press Use this folder."
+msgstr ""
+
+#. A short message when Play is pressed while the game data folder's record is damaged (the System page opens)
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_UNREADABLE"
+msgid "Choose the game data folder first: Moono can't read its record."
+msgstr ""
+
+#. A short message when Play is pressed while the game data folder is missing (the System page opens)
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_MISSING"
+msgid "The game data folder isn't there. Connect its drive, or choose another folder."
+msgstr ""
+
+#. A kept old game data folder's row: where it came from; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FROM"
+msgid "From {0}"
+msgstr ""
+
+#. A row under the game data folder: the files a move replaced, kept; {0}: their size, such as 1.2 GB
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FOLDER"
+msgid "Replaced game files · {0}"
+msgstr ""
+
+#. That row's line: the folder whose files were replaced; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FROM"
+msgid "Replaced in {0}"
+msgstr ""
+
 #. The game data folder's button: moves the data to the chosen folder (asks first)
 msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
 msgid "Move files"
@@ -3370,9 +3415,29 @@ msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_NAMED"
 msgid "Delete {0}"
 msgstr ""
 
-#. The question before deleting a kept folder; {0}: its path
+#. The question before deleting a kept old folder (its path is under it)
 msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
-msgid "Delete {0}? This can't be undone."
+msgid "Delete the old game data folder?"
+msgstr ""
+
+#. The question before deleting the kept files a move replaced (their folder's path is under it)
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_REPLACED_Q"
+msgid "Delete the replaced game files?"
+msgstr ""
+
+#. Under a delete question's path
+msgctxt "STRINGS.MOONO.LAUNCHER.CANT_UNDO"
+msgid "This can't be undone."
+msgstr ""
+
+#. The move dialog's button when done: deletes the kept old folder (asks first)
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_OLD_FOLDER"
+msgid "Delete old folder"
+msgstr ""
+
+#. The move dialog when done, when the kept old folder is in OneDrive
+msgctxt "STRINGS.MOONO.LAUNCHER.ONEDRIVE_KEPT"
+msgid "The old folder is in OneDrive, which keeps syncing it until you delete it."
 msgstr ""
 
 #. A short message at the window's bottom; {0}: the error, in English
@@ -3410,9 +3475,94 @@ msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER"
 msgid "Use this folder"
 msgstr ""
 
-#. Under that heading
+#. The question before Use this folder or a switch
 msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_LINE"
 msgid "The game will use it as it is. Nothing is copied or merged."
+msgstr ""
+
+#. The move dialog when the new folder holds game data: the other button
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_ALT"
+msgid "Use this folder switches to it as it is, without moving your current files."
+msgstr ""
+
+#. The move dialog when the new folder holds game data; {0}: how many files, {1}: their size, such as 1.2 GB
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_LINE"
+msgid "Move files adds your current game data to it: {0} files, {1}."
+msgstr ""
+
+#. The move dialog: files both folders have that differ; {0}: how many, {1}: the new folder, {2}: the folder they are kept in
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED"
+msgid "{0} files in {1} will be replaced by your current ones (kept in {2})."
+msgstr ""
+
+#. The same for one file; {0}: the new folder, {1}: the folder it is kept in
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED_ONE"
+msgid "1 file in {0} will be replaced by your current one (kept in {1})."
+msgstr ""
+
+#. The move dialog: files both folders have, identical; {0}: how many
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME"
+msgid "{0} files there are the same as yours and are skipped."
+msgstr ""
+
+#. The same for one file
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME_ONE"
+msgid "1 file there is the same as yours and is skipped."
+msgstr ""
+
+#. The question when the current game data folder is missing and another is chosen; {0}: the missing folder, {1}: the chosen one (Default, Local app data or a path)
+msgctxt "STRINGS.MOONO.LAUNCHER.SWITCH_Q"
+msgid "{0} isn't there. Switch to {1}?"
+msgstr ""
+
+#. The question when the game data folder's record is damaged and a folder is chosen; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_Q"
+msgid "Use {0} for the game data?"
+msgstr ""
+
+#. That question's line (data-folder.json.unreadable: a file name, not translated)
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_UNREADABLE_LINE"
+msgid "The damaged record is kept as data-folder.json.unreadable."
+msgstr ""
+
+#. A dialog at the launcher's start after a move was interrupted (a crash, a power loss) and set right
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_HEADING"
+msgid "A game data folder move was cut short"
+msgstr ""
+
+#. That dialog; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNDONE"
+msgid "It was undone. Your game data stays in {0}."
+msgstr ""
+
+#. That dialog; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_REPLACED_LEFT"
+msgid "Some files couldn't be put back. They are kept in {0}."
+msgstr ""
+
+#. That dialog; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_FINISHED"
+msgid "It was finished. Your game data is now in {0}."
+msgstr ""
+
+#. That dialog when the move's record was damaged; {0}: the file
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNREADABLE"
+msgid "Its record couldn't be read, so nothing was undone. Check the game data folder on the System page. The record is kept as {0}."
+msgstr ""
+
+#. The move dialog when done after a merge; {0}: how many, {1}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT"
+msgid "{0} files that were there are kept in {1}."
+msgstr ""
+
+#. The same for one file; {0}: the folder
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT_ONE"
+msgid "1 file that was there is kept in {0}."
+msgstr ""
+
+#. Under the move's progress bar: the new folder's files being replaced are moved aside first
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SETTING_ASIDE"
+msgid "Setting the replaced files aside…"
 msgstr ""
 
 #. The move dialog: what moves; {0}: how many files, {1}: their size, such as 1.2 GB

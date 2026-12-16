@@ -2777,6 +2777,122 @@ msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
 msgid "This folder isn't there. Connect its drive, or choose another folder."
 msgstr "Thư mục này không có. Hãy kết nối ổ đĩa của nó hoặc chọn thư mục khác."
 
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOW_IN"
+msgid "Now in: {0}"
+msgstr "Hiện ở: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CHOSEN"
+msgid "Chosen: {0}"
+msgstr "Đã chọn: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so the game doesn't start. Choose the folder your game data is in and press Use this folder."
+msgstr "Moono không đọc được bản ghi thư mục dữ liệu game, {0} ({1}), nên game không khởi động. Hãy chọn thư mục chứa dữ liệu game của bạn rồi bấm Dùng thư mục này."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_UNREADABLE"
+msgid "Choose the game data folder first: Moono can't read its record."
+msgstr "Hãy chọn thư mục dữ liệu game trước: Moono không đọc được bản ghi của nó."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_MISSING"
+msgid "The game data folder isn't there. Connect its drive, or choose another folder."
+msgstr "Thư mục dữ liệu game không có. Hãy kết nối ổ đĩa của nó hoặc chọn thư mục khác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FROM"
+msgid "From {0}"
+msgstr "Từ {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FOLDER"
+msgid "Replaced game files · {0}"
+msgstr "Tệp game đã bị thay · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FROM"
+msgid "Replaced in {0}"
+msgstr "Bị thay trong {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_REPLACED_Q"
+msgid "Delete the replaced game files?"
+msgstr "Xóa các tệp game đã bị thay?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CANT_UNDO"
+msgid "This can't be undone."
+msgstr "Không thể hoàn tác."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_OLD_FOLDER"
+msgid "Delete old folder"
+msgstr "Xóa thư mục cũ"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONEDRIVE_KEPT"
+msgid "The old folder is in OneDrive, which keeps syncing it until you delete it."
+msgstr "Thư mục cũ nằm trong OneDrive, nên OneDrive vẫn đồng bộ nó cho đến khi bạn xóa."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_ALT"
+msgid "Use this folder switches to it as it is, without moving your current files."
+msgstr "Dùng thư mục này sẽ chuyển sang thư mục đó như hiện có, không chuyển các tệp hiện tại của bạn."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_LINE"
+msgid "Move files adds your current game data to it: {0} files, {1}."
+msgstr "Chuyển tệp sẽ thêm dữ liệu game hiện tại của bạn vào đó: {0} tệp, {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED"
+msgid "{0} files in {1} will be replaced by your current ones (kept in {2})."
+msgstr "{0} tệp trong {1} sẽ được thay bằng tệp hiện tại của bạn (giữ lại trong {2})."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED_ONE"
+msgid "1 file in {0} will be replaced by your current one (kept in {1})."
+msgstr "1 tệp trong {0} sẽ được thay bằng tệp hiện tại của bạn (giữ lại trong {1})."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME"
+msgid "{0} files there are the same as yours and are skipped."
+msgstr "{0} tệp ở đó giống tệp của bạn và được bỏ qua."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME_ONE"
+msgid "1 file there is the same as yours and is skipped."
+msgstr "1 tệp ở đó giống tệp của bạn và được bỏ qua."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SWITCH_Q"
+msgid "{0} isn't there. Switch to {1}?"
+msgstr "{0} không có. Chuyển sang {1}?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_Q"
+msgid "Use {0} for the game data?"
+msgstr "Dùng {0} cho dữ liệu game?"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_UNREADABLE_LINE"
+msgid "The damaged record is kept as data-folder.json.unreadable."
+msgstr "Bản ghi bị hỏng được giữ lại thành data-folder.json.unreadable."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_HEADING"
+msgid "A game data folder move was cut short"
+msgstr "Một lần chuyển thư mục dữ liệu game đã bị gián đoạn"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNDONE"
+msgid "It was undone. Your game data stays in {0}."
+msgstr "Nó đã được hoàn tác. Dữ liệu game của bạn vẫn ở {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_REPLACED_LEFT"
+msgid "Some files couldn't be put back. They are kept in {0}."
+msgstr "Một số tệp không trả lại được. Chúng được giữ trong {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_FINISHED"
+msgid "It was finished. Your game data is now in {0}."
+msgstr "Nó đã được hoàn tất. Dữ liệu game của bạn giờ ở {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNREADABLE"
+msgid "Its record couldn't be read, so nothing was undone. Check the game data folder on the System page. The record is kept as {0}."
+msgstr "Không đọc được bản ghi của nó nên không hoàn tác gì. Hãy kiểm tra thư mục dữ liệu game ở trang Hệ thống. Bản ghi được giữ lại thành {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT"
+msgid "{0} files that were there are kept in {1}."
+msgstr "{0} tệp từng ở đó được giữ trong {1}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT_ONE"
+msgid "1 file that was there is kept in {0}."
+msgstr "1 tệp từng ở đó được giữ trong {0}."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SETTING_ASIDE"
+msgid "Setting the replaced files aside…"
+msgstr "Đang để riêng các tệp sẽ bị thay…"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
 msgid "Move files"
 msgstr "Chuyển tệp"
@@ -2794,8 +2910,8 @@ msgid "Delete {0}"
 msgstr "Xóa {0}"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
-msgid "Delete {0}? This can't be undone."
-msgstr "Xóa {0}? Không thể hoàn tác."
+msgid "Delete the old game data folder?"
+msgstr "Xóa thư mục dữ liệu cũ?"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
 msgid "Couldn't delete: {0}"
@@ -2968,6 +3084,10 @@ msgstr "Bản sao của {0} không khớp với bản gốc."
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "Thư mục dữ liệu game {0} không có. Hãy kết nối ổ đĩa của nó hoặc chọn thư mục khác ở trang Hệ thống của trình khởi chạy Moono."
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so it doesn't know where your saves are. Choose the game data folder on the Moono launcher's System page."
+msgstr "Moono không đọc được bản ghi thư mục dữ liệu game, {0} ({1}), nên không biết các bản lưu của bạn ở đâu. Hãy chọn thư mục dữ liệu game ở trang Hệ thống của trình khởi chạy Moono."
 
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
 msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."

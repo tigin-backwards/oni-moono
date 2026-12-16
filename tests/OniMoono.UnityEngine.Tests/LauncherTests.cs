@@ -27,6 +27,9 @@ namespace OniMoono.Tests
             Assert.True(LauncherDecision.Decide(Parse(), on, SandboxLevel.Off, Env(), quiet: false).Show);
             // The sandbox needs it, whatever the settings file says (a mod can write that file).
             Assert.True(LauncherDecision.Decide(Parse(), new PlayerSettings { Launcher = false }, SandboxLevel.Standard, Env(), quiet: false).Show);
+            // The game data folder missing or its record unreadable (#210): shown to choose one.
+            Assert.True(LauncherDecision.Decide(Parse(), off, SandboxLevel.Off, Env(), quiet: false, dataFolderProblem: true).Show);
+            Assert.False(LauncherDecision.Decide(Parse("--launcher", "off"), off, SandboxLevel.Off, Env(), quiet: false, dataFolderProblem: true).Show);
             // The command line wins for one start.
             Assert.False(LauncherDecision.Decide(Parse("--launcher", "off"), on, SandboxLevel.Strict, Env(), quiet: false).Show);
             Assert.True(LauncherDecision.Decide(Parse("--launcher", "on"), off, SandboxLevel.Off, Env(), quiet: true).Show);

@@ -44,8 +44,12 @@ namespace OniMoono.Host.Launcher
     /// The System page's Game data folder (docs/LAUNCHER.md, "The game data folder", #210):
     /// Default, Local app data (Windows) or a custom folder. Choosing one changes nothing; Move
     /// files checks the folders (DataFolderMove.PreCheck), asks, and moves while the dialog shows
-    /// its progress, with Cancel. A folder that holds game data already is offered as Use this
-    /// folder, never merged. The kept old folders are listed with their size and Delete.
+    /// its progress, with Cancel. A folder that holds game data already is merged into (the
+    /// question says what is replaced), or used as it is (Use this folder). The folder in use
+    /// shows apart from the one chosen. With the folder missing, a choice is a switch; with the
+    /// record unreadable, a choice is used as it is. The kept old folders and replaced files are
+    /// listed with their size, date, origin and Delete. A move cut short and recovered at this
+    /// start is told once.
     internal sealed unsafe partial class LauncherWindow
     {
         /// The choice shown (null: the active folder's) and a custom folder picked.
@@ -54,8 +58,22 @@ namespace OniMoono.Host.Launcher
         readonly object dataPickLock = new();
         string? dataPickedNow, dataPickProblem;
         bool dataPicking;
-        /// The dialog: null, "checking", "confirm", "has-data", "moving", "done", "failed", "delete".
+        /// The dialog: null, "checking", "confirm", "has-data" (a merge, or Use this folder),
+        /// "switch" (the current folder missing), "use" (the record unreadable), "moving", "done",
+        /// "failed", "delete", "recovered" (a move cut short, recovered at this start).
         string? dataStep;
+        /// Play refused: System's page scrolls to the block at its next drawing, whose view starts
+        /// at `dataViewTop`.
+        bool dataScrollTo;
+        float dataViewTop = 0;
+        /// The record's problem (unreadable), read at the first frame and after each change.
+        string? dataRecordProblem;
+        bool dataRecordRead;
+        /// A recovery at this start, told once (DataFolderMove.ReadNote).
+        DataFolderMove.RecoveryNote? dataNote;
+        bool dataNoteRead;
+        /// The step the delete question returns to ("done": the done dialog's Delete old folder).
+        string? dataDeleteFrom;
         /// The pre-check of the dialog shown: a check closed by Cancel is canceled and forgotten,
         /// so a later one never takes its outcome (another folder's).
         Task<DataFolderMove.Check>? dataCheckTask;
@@ -79,6 +97,7 @@ namespace OniMoono.Host.Launcher
         List<(DataFolder.State.Kept Kept, long Size)>? dataKept;
         Task<List<(DataFolder.State.Kept, long)>>? dataKeptTask;
         float dataHeight = 200;
+        const float KeptRowHeight = 76;
 
         /// While a move runs (or its check, or a kept folder's delete): the mods' model is left
         /// alone (DataTick).
@@ -89,7 +108,7 @@ namespace OniMoono.Host.Launcher
         {
             var list = new List<(string, string?)> { (L("DATA_DEFAULT"), m.DefaultGameSettings) };
             if (DataFolder.LocalAppDataChoice(m.C.Options.RunHome) is { } local) list.Add((L("DATA_LOCAL"), local));
-            string? custom = dataPicked != null ? DataFolder.Under(dataPicked)
+            string? custom = dataPicked != null ? DataFolder.ForChosen(dataPicked)
                 : list.Any(c => DataFolder.Same(c.Item2!, m.C.GameSettings)) ? null : m.C.GameSettings;
             list.Add((L("DATA_CUSTOM"), custom));
             return list;
@@ -114,6 +133,9 @@ namespace OniMoono.Host.Launcher
             int active = ActiveChoice(choices);
             int index = dataChoice ?? active;
             var heading = L("DATA_FOLDER");
+            // Play refused (the folder missing, the record unreadable): the block scrolled to the
+            // view's top, where its line says why.
+            if (dataScrollTo) { dataScrollTo = false; ui.ScrollBy("page", y - dataViewTop); }
             ui.SelectableText("sel:data-heading", heading, x, y + 24, Face.SemiBold, 16, t.Text);
             y += 62;
             var labels = choices.Select(c => c.Label).ToArray();
@@ -130,22 +152,35 @@ namespace OniMoono.Host.Launcher
             string note = isDefault ? "" : L("DATA_NOTE");
             ui.Mark("data-choice", label: heading, description: note);
             y += 42;
-            if (chosen != null)
+            // The folder in use, apart from the one chosen: a move canceled or failed leaves it.
+            ui.SelectableText("sel:data-now", g.FitMiddle(L("DATA_NOW_IN", Shown(m.C.GameSettings)), Face.Regular, 13, w), x, y, Face.Regular, 13, t.Text2);
+            y += 22;
+            bool unreadable = DataRecordProblem() != null;
+            if (unreadable)
+                y += ui.SelectableText("sel:data-unreadable", L("DATA_UNREADABLE", Shown(DataFolder.StatePath(m.DataMoonoFolder)), dataRecordProblem!), x, y, Face.Regular, 13, t.Amber, w).H + 6;
+            else if (!DataFolder.Same(m.C.GameSettings, m.DefaultGameSettings) && !Directory.Exists(m.C.GameSettings))
+                y += ui.SelectableText("sel:data-missing", L("DATA_MISSING"), x, y, Face.Regular, 13, t.Amber, w).H + 6;
+            bool other = chosen != null && !DataFolder.Same(chosen, m.C.GameSettings);
+            if (chosen != null && other)
             {
-                var shown = g.FitMiddle(Shown(chosen), Face.Mono, 12, w);
-                ui.SelectableText("sel:data-path", shown, x, y, Face.Mono, 12, t.Muted);
+                ui.SelectableText("sel:data-path", g.FitMiddle(L("DATA_CHOSEN", Shown(chosen)), Face.Regular, 13, w), x, y, Face.Regular, 13, t.Muted);
                 y += 22;
             }
             if (!isDefault) y += ui.SelectableText("sel:data-note", note, x, y, Face.Regular, 13, t.Text2, w).H + 6;
-            if (index == active && !Directory.Exists(m.C.GameSettings) && !isDefault)
-                y += ui.SelectableText("sel:data-missing", L("DATA_MISSING"), x, y, Face.Regular, 13, t.Amber, w).H + 6;
             lock (dataPickLock)
                 if (dataPickProblem != null) y += ui.SelectableText("sel:data-pick-problem", L("NO_FOLDER_PICKER", dataPickProblem), x, y, Face.Regular, 13, t.Amber, w).H + 6;
-            if (chosen != null && !DataFolder.Same(chosen, m.C.GameSettings))
+            if (chosen != null && (other || unreadable))
             {
                 y += 6;
-                float mw = ui.Width(L("MOVE_FILES"), 120);
-                if (ui.Button("data-move", new Box(x, y, mw, 36), L("MOVE_FILES"), Ui.ButtonKind.Primary, enabled: !DataBusy)) StartDataCheck(chosen, isDefault);
+                // An unreadable record: the chosen folder is used as it is (where the data is
+                // isn't known, so nothing is moved).
+                var label = unreadable ? L("USE_FOLDER") : L("MOVE_FILES");
+                float mw = ui.Width(label, 120);
+                if (ui.Button(unreadable ? "data-use" : "data-move", new Box(x, y, mw, 36), label, Ui.ButtonKind.Primary, enabled: !DataBusy))
+                {
+                    if (unreadable) StartDataUse(chosen, isDefault);
+                    else StartDataCheck(chosen, isDefault);
+                }
                 y += 46;
             }
             // The kept old folders: name, size, path, Delete.
@@ -158,18 +193,24 @@ namespace OniMoono.Host.Launcher
             foreach (var (kept, size) in dataKept ?? [])
             {
                 y += 4;
-                var b = new Box(x, y, w, FolderRowHeight);
+                var b = new Box(x, y, w, KeptRowHeight);
                 g.Fill(new Box(b.X, b.Y, b.W, 1), t.Border);
                 float dw = ui.Width(L("DELETE"), 80, 13);
-                ui.SelectableText("sel:data-kept-name:" + kept.Path, g.Fit(L("KEPT_FOLDER", DataFolderMove.Size(size)), Face.Medium, 14, w - dw - 16), b.X, b.Y + 9, Face.Medium, 14, t.Text);
+                bool replaced = kept.Kind == "replaced";
+                var title = (replaced ? L("REPLACED_FOLDER", DataFolderMove.Size(size)) : L("KEPT_FOLDER", DataFolderMove.Size(size)))
+                    + (kept.Moved > DateTime.MinValue ? " · " + LauncherText.Date(kept.Moved) : "");
+                ui.SelectableText("sel:data-kept-name:" + kept.Path, g.Fit(title, Face.Medium, 14, w - dw - 16), b.X, b.Y + 9, Face.Medium, 14, t.Text);
                 ui.SelectableText("sel:data-kept-path:" + kept.Path, g.FitMiddle(Shown(kept.Path), Face.Mono, 12, w - dw - 16), b.X, b.Y + 31, Face.Mono, 12, t.Muted);
+                if (kept.From.Length > 0)
+                    ui.SelectableText("sel:data-kept-from:" + kept.Path, g.Fit(replaced ? L("REPLACED_FROM", Shown(kept.From)) : L("KEPT_FROM", Shown(kept.From)), Face.Regular, 12, w - dw - 16), b.X, b.Y + 51, Face.Regular, 12, t.Muted);
                 if (ui.Button("data-delete:" + kept.Path, new Box(b.Right - dw, b.Y + (b.H - 30) / 2, dw, 30), L("DELETE"), Ui.ButtonKind.Danger, enabled: !DataBusy, size: 13))
                 {
                     dataDeleting = kept.Path;
+                    dataDeleteFrom = null;
                     dataStep = "delete";
                 }
                 ui.Mark("data-delete:" + kept.Path, label: L("DELETE_NAMED", Shown(kept.Path)));
-                y += FolderRowHeight;
+                y += KeptRowHeight;
             }
             return y - top + 4;
         }
@@ -199,7 +240,7 @@ namespace OniMoono.Host.Launcher
                 dataPicked = dataPickedNow;
                 dataPickedNow = null;
             }
-            m.C.Log($"launcher: data folder: picked {dataPicked} (the data would go to {DataFolder.Under(dataPicked)})");
+            m.C.Log($"launcher: data folder: picked {dataPicked} (the data would go to {DataFolder.ForChosen(dataPicked)})");
         }
 
         /// ONI_LAUNCHER_SCRIPT's `pick:PATH` (tests): as if the picker gave PATH.
@@ -227,7 +268,7 @@ namespace OniMoono.Host.Launcher
             dataCheckTask = Task.Run(() =>
             {
                 DataFolderMove.Check c;
-                try { c = mover.PreCheck(source, target, token); }
+                try { c = mover.PreCheck(source, target, token, toDefault); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     c = new DataFolderMove.Check { Refused = new("MOVE_FAILED", [source, e.Message], e.Message) };
@@ -235,6 +276,40 @@ namespace OniMoono.Host.Launcher
                 Wake();
                 return c;
             });
+        }
+
+        /// The record unreadable: the chosen folder used as it is, after a question (Use this folder).
+        void StartDataUse(string target, bool toDefault)
+        {
+            if (ModsModel.GameRunning()) { Say(L("DATA_GAME_RUNNING")); return; }
+            mods?.WaitForFiles();
+            if (mods?.Updates is { Running: true }) { Say(L("WAIT_FOR_UPDATES")); return; }
+            dataMove = m.DataMove();
+            (dataSource, dataTarget, dataToDefault) = (m.C.GameSettings, target, toDefault);
+            dataCheck = new DataFolderMove.Check { Refused = dataMove.CheckUse(target) };
+            dataFailure = dataCheck.Refused is { } p ? Failure(p) : null;
+            dataStep = dataCheck.Refused != null ? "failed" : "use";
+            m.C.Log($"launcher: data folder: the record is unreadable; asking to use {target}{(dataCheck.Refused != null ? " (refused: " + dataCheck.Refused.English + ")" : "")}");
+        }
+
+        /// The record's problem (unreadable), or null; read once, again after a change.
+        string? DataRecordProblem()
+        {
+            if (!dataRecordRead)
+            {
+                dataRecordRead = true;
+                dataRecordProblem = DataFolder.Resolve(m.DefaultGameSettings, m.DataMoonoFolder).Problem;
+                if (dataRecordProblem != null) m.C.Log($"launcher: data folder: {DataFolder.StatePath(m.DataMoonoFolder)} could not be read ({dataRecordProblem}); Play waits for a folder chosen");
+            }
+            return dataRecordProblem;
+        }
+
+        /// Why Play can't start the game (the folder missing, the record unreadable), or null.
+        public string? DataPlayRefusal()
+        {
+            if (DataRecordProblem() != null) return L("DATA_PLAY_UNREADABLE");
+            if (!DataFolder.Same(m.C.GameSettings, m.DefaultGameSettings) && !Directory.Exists(m.C.GameSettings)) return L("DATA_PLAY_MISSING");
+            return null;
         }
 
         /// ONI_LAUNCHER_SCRIPT's steps taken while a move runs (the others wait for its end): a
@@ -254,6 +329,16 @@ namespace OniMoono.Host.Launcher
         /// The dialog's step each frame: the check's and the move's outcomes taken in.
         void DataTick()
         {
+            if (!dataNoteRead)
+            {
+                dataNoteRead = true;
+                dataNote = DataFolderMove.ReadNote(m.DataMoonoFolder);
+                if (dataNote != null && dataStep == null)
+                {
+                    dataStep = "recovered";
+                    m.C.Log($"launcher: data folder: telling of the move cut short ({dataNote.Kind})");
+                }
+            }
             if (dataStep == "checking" && dataCheckTask is { IsCompleted: true } done)
             {
                 var c = dataCheck = done.IsCompletedSuccessfully ? done.Result
@@ -261,9 +346,9 @@ namespace OniMoono.Host.Launcher
                 dataCheckTask = null;
                 dataCheckCancel?.Dispose();
                 dataCheckCancel = null;
-                dataStep = c.Refused != null ? "failed" : c.TargetHasData ? "has-data" : "confirm";
+                dataStep = c.Refused != null ? "failed" : c.SourceMissing ? "switch" : c.TargetHasData ? "has-data" : "confirm";
                 dataFailure = c.Refused is { } p ? Failure(p) : null;
-                m.C.Log($"launcher: data folder: {(c.Refused != null ? "refused: " + c.Refused.English : c.TargetHasData ? "the target holds game data (Use this folder)" : $"{c.Files} files, {DataFolderMove.Size(c.Bytes)}, {(c.Rename ? "a rename" : "a copy")}, {c.CloudColonies} cloud colonies, {c.OnlineOnly} online only")}");
+                m.C.Log($"launcher: data folder: {(c.Refused != null ? "refused: " + c.Refused.English : c.SourceMissing ? "the current folder isn't there (a switch)" : $"{(c.Merge ? $"a merge into the target's game data ({c.Identical} identical skipped, {c.ReplacedFiles} replaced, kept in {c.Replaced}; or Use this folder), " : "")}{c.Files} files, {DataFolderMove.Size(c.Bytes)}, {(c.Rename ? "a rename" : "a copy")}, {c.CloudColonies} cloud colonies, {c.OnlineOnly} online only")}");
             }
             if (dataStep == "moving" && dataTask is { IsCompleted: true })
             {
@@ -325,6 +410,7 @@ namespace OniMoono.Host.Launcher
             dataPicked = null;
             dataKeptTask = null;
             dataKept = null;
+            dataRecordRead = false;
             if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
             m.C.Log($"launcher: data folder: the launcher reads {folder} now");
         }
@@ -355,7 +441,9 @@ namespace OniMoono.Host.Launcher
             var t = g.T;
             if (dataStep == "delete")
             {
-                switch (Question("data-delete", L("DELETE_KEPT_Q", Shown(dataDeleting!)), "", L("DELETE"), null))
+                // The path in the text, where it wraps, not in the heading.
+                bool replaced = (dataKept ?? []).Any(k => k.Kept.Kind == "replaced" && DataFolder.Same(k.Kept.Path, dataDeleting!));
+                switch (Question("data-delete", (replaced ? L("DELETE_REPLACED_Q") : L("DELETE_KEPT_Q")), Shown(dataDeleting!) + "\n\n" + L("CANT_UNDO"), L("DELETE"), null))
                 {
                     case true:
                         dataStep = null;
@@ -364,7 +452,7 @@ namespace OniMoono.Host.Launcher
                         dataDeleteTask = Task.Run(() => { var why = mover.DeleteKept(kept, active); Wake(); return why; });
                         break;
                     case false:
-                        (dataStep, dataDeleting) = (null, null);
+                        (dataStep, dataDeleting) = (dataDeleteFrom, null);
                         break;
                 }
                 return;
@@ -403,12 +491,26 @@ namespace OniMoono.Host.Launcher
                     if (stop || escape) { dataStep = null; DropDataCheck(); }
                     break;
                 case "confirm":
-                case "has-data":
-                    bool use = dataStep == "has-data";
-                    r = Right("data-yes", use ? L("USE_FOLDER") : L("MOVE_FILES"), Ui.ButtonKind.Primary, r, out var yes);
+                    r = Right("data-yes", L("MOVE_FILES"), Ui.ButtonKind.Primary, r, out var yes);
                     Right("data-no", L("CANCEL"), Ui.ButtonKind.Quiet, r, out var no);
-                    if (yes) StartDataMove(use);
+                    if (yes) StartDataMove(false);
                     else if (no || escape) dataStep = null;
+                    break;
+                case "has-data":
+                    // Move files merges; Use this folder switches to it as it is.
+                    r = Right("data-yes", L("MOVE_FILES"), Ui.ButtonKind.Primary, r, out var merge);
+                    r = Right("data-use-folder", L("USE_FOLDER"), Ui.ButtonKind.Tonal, r, out var useIt);
+                    Right("data-no", L("CANCEL"), Ui.ButtonKind.Quiet, r, out var noMerge);
+                    if (merge) StartDataMove(false);
+                    else if (useIt) StartDataMove(true);
+                    else if (noMerge || escape) dataStep = null;
+                    break;
+                case "switch":
+                case "use":
+                    r = Right("data-yes", dataStep == "switch" ? L("SWITCH") : L("USE_FOLDER"), Ui.ButtonKind.Primary, r, out var switchIt);
+                    Right("data-no", L("CANCEL"), Ui.ButtonKind.Quiet, r, out var noSwitch);
+                    if (switchIt) StartDataMove(true);
+                    else if (noSwitch || escape) dataStep = null;
                     break;
                 case "moving":
                     Right("data-cancel", L("CANCEL"), Ui.ButtonKind.Quiet, r, out var cancel);
@@ -418,9 +520,25 @@ namespace OniMoono.Host.Launcher
                         c.Cancel();
                     }
                     break;
+                case "recovered":
+                    Right("data-close", L("CLOSE"), Ui.ButtonKind.Primary, r, out var seen);
+                    if (seen || escape)
+                    {
+                        dataStep = null;
+                        dataNote = null;
+                        DataFolderMove.ClearNote(m.DataMoonoFolder);
+                    }
+                    break;
                 default:
-                    Right("data-close", L("CLOSE"), dataStep == "done" ? Ui.ButtonKind.Primary : Ui.ButtonKind.Quiet, r, out var close);
-                    if (close || escape) dataStep = null;
+                    r = Right("data-close", L("CLOSE"), dataStep == "done" ? Ui.ButtonKind.Primary : Ui.ButtonKind.Quiet, r, out var close);
+                    // The old folder kept: Delete old folder (asks first) beside Close.
+                    bool deleteOld = false;
+                    if (dataStep == "done" && dataResult?.Kept is { } old && Directory.Exists(old))
+                    {
+                        Right("data-delete-old", L("DELETE_OLD_FOLDER"), Ui.ButtonKind.Danger, r, out deleteOld);
+                        if (deleteOld) (dataDeleting, dataDeleteFrom, dataStep) = (old, "done", "delete");
+                    }
+                    if (!deleteOld && (close || escape)) dataStep = null;
                     break;
             }
         }
@@ -430,6 +548,9 @@ namespace OniMoono.Host.Launcher
             "checking" => L("MOVE_CHECKING"),
             "confirm" => L("MOVE_Q", Shown(dataTarget)),
             "has-data" => L("HAS_DATA", Shown(dataTarget)),
+            "switch" => L("SWITCH_Q", Shown(dataSource), DataChoiceName(dataTarget)),
+            "use" => L("USE_Q", Shown(dataTarget)),
+            "recovered" => L("RECOVERED_HEADING"),
             "moving" => L("MOVING"),
             "done" => L("MOVE_DONE", Shown(m.C.GameSettings)),
             _ => L("MOVE_FAILED_HEADING"),
@@ -454,16 +575,50 @@ namespace OniMoono.Host.Launcher
                     if (!c.Rename && c.Entries.Count > 0) lines.Add((L("OLD_KEPT"), false));
                     break;
                 case "has-data" when c != null:
-                    lines.Add((L("USE_FOLDER_LINE"), false));
+                    // What Move files does to the folder's data, then the other way.
+                    lines.Add((L("MERGE_LINE", c.Files.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), DataFolderMove.Size(c.Bytes)), false));
+                    if (c.ReplacedFiles > 0)
+                        lines.Add((c.ReplacedFiles == 1 ? L("MERGE_REPLACED_ONE", Shown(dataTarget), Path.GetFileName(c.Replaced!)) : L("MERGE_REPLACED", c.ReplacedFiles.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), Shown(dataTarget), Path.GetFileName(c.Replaced!)), true));
+                    if (c.Identical > 0) lines.Add((c.Identical == 1 ? L("MERGE_SAME_ONE") : L("MERGE_SAME", c.Identical.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)), false));
                     if (!dataToDefault)
                     {
                         lines.Add((L("DATA_NOTE"), false));
                         if (c.CloudColonies > 0) lines.Add((c.CloudColonies == 1 ? L("CLOUD_ONE") : L("CLOUD_MANY", c.CloudColonies), true));
                     }
+                    if (c.OnlineOnly > 0) lines.Add((L("ONLINE_ONLY"), true));
+                    if (!c.Rename && c.Files > 0) lines.Add((L("OLD_KEPT"), false));
+                    lines.Add((L("USE_FOLDER_ALT"), false));
+                    break;
+                case "switch" when c != null:
+                case "use" when c != null:
+                    lines.Add((L("USE_FOLDER_LINE"), false));
+                    if (dataStep == "use") lines.Add((L("USE_UNREADABLE_LINE"), false));
+                    if (!dataToDefault) lines.Add((L("DATA_NOTE"), false));
+                    break;
+                case "recovered" when dataNote is { } n:
+                    switch (n.Kind)
+                    {
+                        case "undone":
+                            lines.Add((L("RECOVERED_UNDONE", Shown(n.Source)), false));
+                            if (n.Kept != null) lines.Add((L("RECOVERED_REPLACED_LEFT", Shown(n.Kept)), true));
+                            break;
+                        case "finished":
+                            lines.Add((L("RECOVERED_FINISHED", Shown(n.Target)), false));
+                            if (n.Kept != null) lines.Add((L("OLD_KEPT_AT", Shown(n.Kept)), false));
+                            break;
+                        default:
+                            lines.Add((L("RECOVERED_UNREADABLE", Shown(n.Kept ?? "")), true));
+                            break;
+                    }
                     break;
                 case "done" when dataResult is { } r:
                     if (r.Converted > 0) lines.Add((r.Converted == 1 ? L("CLOUD_DONE_ONE") : L("CLOUD_DONE_MANY", r.Converted), false));
-                    if (r.Kept != null) lines.Add((L("OLD_KEPT_AT", Shown(r.Kept)), false));
+                    if (r.Replaced != null) lines.Add((r.ReplacedFiles == 1 ? L("REPLACED_AT_ONE", Shown(r.Replaced)) : L("REPLACED_AT", r.ReplacedFiles.ToString("N0", System.Globalization.CultureInfo.InvariantCulture), Shown(r.Replaced)), false));
+                    if (r.Kept != null)
+                    {
+                        lines.Add((L("OLD_KEPT_AT", Shown(r.Kept)), false));
+                        if (InOneDrive(r.Kept)) lines.Add((L("ONEDRIVE_KEPT"), true));
+                    }
                     if (r.Note != null) lines.Add((r.Note, true));
                     break;
                 case "failed":
@@ -472,6 +627,22 @@ namespace OniMoono.Host.Launcher
                     break;
             }
             return lines;
+        }
+
+        /// A choice's name for a question: Default or Local app data by name, else its path.
+        string DataChoiceName(string folder) =>
+            DataFolder.Same(folder, m.DefaultGameSettings) ? L("DATA_DEFAULT")
+            : DataFolder.LocalAppDataChoice(m.C.Options.RunHome) is { } local && DataFolder.Same(folder, local) ? L("DATA_LOCAL")
+            : Shown(folder);
+
+        /// Whether a folder is in OneDrive (Windows): under a OneDrive folder its variables name,
+        /// or in a folder named OneDrive (or "OneDrive - NAME").
+        static bool InOneDrive(string path)
+        {
+            if (!OperatingSystem.IsWindows()) return false;
+            foreach (var v in new[] { "OneDrive", "OneDriveConsumer", "OneDriveCommercial" })
+                if (Environment.GetEnvironmentVariable(v) is { Length: > 3 } root && DataFolder.Inside(path, root)) return true;
+            return path.Split('\\').Any(part => part.Equals("OneDrive", StringComparison.OrdinalIgnoreCase) || part.StartsWith("OneDrive - ", StringComparison.OrdinalIgnoreCase));
         }
 
         void DataBar(Box b)
@@ -483,6 +654,7 @@ namespace OniMoono.Host.Launcher
                 "verify" => L("MOVE_VERIFYING"),
                 "convert" => L("MOVE_CONVERTING"),
                 "undo" => L("MOVE_UNDOING"),
+                "displace" => L("MOVE_SETTING_ASIDE"),
                 _ => p != null && dataCheck is { Rename: false, Bytes: > 0 } k ? L("MOVE_PROGRESS", DataFolderMove.Size(Math.Min(Interlocked.Read(ref p.Done), k.Bytes)), DataFolderMove.Size(k.Bytes)) : "",
             };
             if (p != null && dataCheck is { Rename: true }) line = p.Step == "move" ? L("MOVING") : line;

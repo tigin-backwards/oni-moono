@@ -22,8 +22,9 @@ namespace OniMoono.Host
             var folder = Launcher.LauncherStart.SandboxFolder(options.RunHome);
             var policyPath = Sandbox.SandboxPolicy.PathIn(folder);
             var policy = Sandbox.SandboxPolicy.Read(policyPath, out var policyProblem);
+            var dataState = Launch.DataFolder.Resolve(defaultGameSettings, Launch.DataFolder.MoonoFolder(folder));
             var (show, why) = Launcher.LauncherDecision.Decide(options, settings, policyProblem == null ? policy.Level : Sandbox.SandboxLevel.Off,
-                Environment.GetEnvironmentVariable, Launch.DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false));
+                Environment.GetEnvironmentVariable, Launch.DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false), dataState.Missing || dataState.Problem != null);
             Launch.LaunchStep.Log.Add($"launcher: {(show ? "shown" : "not shown")} ({why})");
             if (!show) return null;
             var logPath = Path.Combine(EngineConfig.PersistentDataPath, "oni-moono", "launcher.log");
@@ -213,7 +214,16 @@ namespace OniMoono.Host
             {
                 var data = Launch.DataFolder.Resolve(defaultGameSettings, dataMoonoFolder);
                 (gameSettings, dataFolderDefault) = (data.Folder, data.IsDefault);
-                if (data.Problem != null) Launch.LaunchStep.Log.Add($"data folder: {Launch.DataFolder.StatePath(dataMoonoFolder)} could not be read ({data.Problem}); the default applies");
+                // An unreadable record: where the data is isn't known, so the game doesn't start
+                // with the default's (it may hold none, or older saves) until the launcher's
+                // System page names the folder.
+                if (data.Problem != null)
+                {
+                    var record = Launch.DataFolder.StatePath(dataMoonoFolder);
+                    Launch.LaunchStep.Log.Add($"data folder: {record} could not be read ({data.Problem}); the game doesn't start");
+                    Launch.StandaloneLaunch.Tell(Launch.StartText.Text(Launch.StartText.DataFolderUnreadable, record, data.Problem), error: true, test: options.RunHome != null);
+                    return 2;
+                }
                 if (!data.IsDefault) Launch.LaunchStep.Log.Add($"data folder: {data.Folder} (the launcher's choice; Steam Cloud saves off)");
                 if (data.Missing)
                 {

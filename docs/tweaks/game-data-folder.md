@@ -31,6 +31,12 @@ than the game's default is active. Otherwise it isn't installed and the game run
 `Player.log` has a line on the first read: `[Moono] game-data-folder: the game's data folder is
 PATH (the launcher's choice); Steam Cloud saves are off`.
 
+The host doesn't start the game when the launcher's record of the folder can't be read, as when
+the folder is missing: the default may hold no data or older data, so the player chooses on the
+launcher's System page first. Moving back to Default merges into whatever the default holds (a
+run of the original game there makes its own `kplayerprefs.yaml`), the current files winning and
+the default's own kept in `OxygenNotIncluded.replaced-DATE` (LAUNCHER.md).
+
 ## Older Moono versions
 
 Only Moono versions from this setting on install this tweak. An older one runs the game's own

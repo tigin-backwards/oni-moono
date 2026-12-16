@@ -23,7 +23,7 @@ namespace OniMoono.Host.Launch
     /// sandbox the launcher hands it over (SandboxChild.Handover.GameData).
     internal static class DataFolder
     {
-        public const string StateName = "data-folder.json", JournalName = "data-folder-move.json";
+        public const string StateName = "data-folder.json", JournalName = "data-folder-move.json", RecoveredName = "data-folder-recovered.json";
 
         /// Moono's folder for the state and the journal: `oni-moono` in the local application
         /// data folder (LauncherStart.SandboxFolder's), outside every data folder.
@@ -40,9 +40,28 @@ namespace OniMoono.Host.Launch
         }
         public static string StatePath(string moonoFolder) => Path.Combine(moonoFolder, StateName);
         public static string JournalPath(string moonoFolder) => Path.Combine(moonoFolder, JournalName);
+        public static string RecoveredPath(string moonoFolder) => Path.Combine(moonoFolder, RecoveredName);
 
         /// The data folder under a chosen folder: `Klei\OxygenNotIncluded` in it, as in Documents.
         public static string Under(string chosen) => Path.Combine(Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen)), "Klei", "OxygenNotIncluded");
+
+        /// The data folder for a folder the player picked as Custom: `Klei\OxygenNotIncluded` in
+        /// it (Under), unless it is such a folder already, so none is nested in another: a
+        /// `Klei\OxygenNotIncluded` (or Linux's and macOS's `Klei/Oxygen Not Included`) is used
+        /// itself, a `Klei` folder gives its `OxygenNotIncluded` (the one there, if it has either),
+        /// and a folder holding the game's settings (`kplayerprefs.yaml`) is used itself.
+        public static string ForChosen(string chosen)
+        {
+            var full = Normal(chosen);
+            var cmp = OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+            string name = Path.GetFileName(full), parent = Path.GetFileName(Path.GetDirectoryName(full) ?? "");
+            bool Game(string n) => string.Equals(n, "OxygenNotIncluded", cmp) || string.Equals(n, "Oxygen Not Included", cmp);
+            if (Game(name) && string.Equals(parent, "Klei", cmp)) return full;
+            if (string.Equals(name, "Klei", cmp))
+                return new[] { "OxygenNotIncluded", "Oxygen Not Included" }.Select(n => Path.Combine(full, n)).FirstOrDefault(Directory.Exists) ?? Path.Combine(full, "OxygenNotIncluded");
+            if (File.Exists(Path.Combine(full, "kplayerprefs.yaml"))) return full;
+            return Under(full);
+        }
 
         /// Windows' Local app data choice (`%LOCALAPPDATA%\Klei\OxygenNotIncluded`), or the run
         /// home's in a test run; null on other systems.
@@ -57,7 +76,9 @@ namespace OniMoono.Host.Launch
             public string? Folder;
             public readonly List<Kept> Left = new();
 
-            public sealed record Kept(string Path, string From, DateTime Moved);
+            /// `Kind`: "moved" (the old folder after a copy) or "replaced" (the target's files a
+            /// merge displaced; `From`: the folder they were in).
+            public sealed record Kept(string Path, string From, DateTime Moved, string Kind = "moved");
 
             public static State Read(string path, out string? problem)
             {
@@ -72,7 +93,7 @@ namespace OniMoono.Host.Launch
                     if (root["kept"] is JsonArray kept)
                         foreach (var k in kept.OfType<JsonObject>())
                             if (k["path"]?.GetValue<string>() is { Length: > 0 } p && Path.IsPathFullyQualified(p))
-                                s.Left.Add(new Kept(p, k["from"]?.GetValue<string>() ?? "", k["moved"]?.GetValue<DateTime>() ?? DateTime.MinValue));
+                                s.Left.Add(new Kept(p, k["from"]?.GetValue<string>() ?? "", k["moved"]?.GetValue<DateTime>() ?? DateTime.MinValue, k["kind"]?.GetValue<string>() ?? "moved"));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
                 {
@@ -87,7 +108,7 @@ namespace OniMoono.Host.Launch
                 var root = new JsonObject();
                 if (Folder != null) root["folder"] = Folder;
                 if (Left.Count > 0)
-                    root["kept"] = new JsonArray(Left.Select(k => (JsonNode)new JsonObject { ["path"] = k.Path, ["from"] = k.From, ["moved"] = k.Moved }).ToArray());
+                    root["kept"] = new JsonArray(Left.Select(k => (JsonNode)new JsonObject { ["path"] = k.Path, ["from"] = k.From, ["moved"] = k.Moved, ["kind"] = k.Kind }).ToArray());
                 WriteWhole(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
             }
         }
@@ -109,7 +130,9 @@ namespace OniMoono.Host.Launch
 
         /// The folder this start uses: the recorded one, else the default. `Missing`: the
         /// recorded folder isn't there (its drive unplugged, deleted): the game must not start
-        /// with a new, empty one in its place.
+        /// with a new, empty one in its place. `Problem`: the record couldn't be read, so where the
+        /// data is isn't known: the folder given is the default, and neither the game nor the
+        /// launcher's Play starts until the player chooses one (the launcher's Use this folder).
         public static (string Folder, bool IsDefault, bool Missing, string? Problem) Resolve(string defaultFolder, string moonoFolder)
         {
             var state = State.Read(StatePath(moonoFolder), out var problem);

@@ -2778,6 +2778,122 @@ msgctxt "STRINGS.MOONO.LAUNCHER.DATA_MISSING"
 msgid "This folder isn't there. Connect its drive, or choose another folder."
 msgstr "このフォルダーがありません。ドライブを接続するか、別のフォルダーを選んでください。"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_NOW_IN"
+msgid "Now in: {0}"
+msgstr "現在の場所: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_CHOSEN"
+msgid "Chosen: {0}"
+msgstr "選択中: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so the game doesn't start. Choose the folder your game data is in and press Use this folder."
+msgstr "Moono はゲームデータフォルダーの記録 {0}（{1}）を読めないため、ゲームを起動しません。ゲームデータがあるフォルダーを選び、「このフォルダーを使う」を押してください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_UNREADABLE"
+msgid "Choose the game data folder first: Moono can't read its record."
+msgstr "先にゲームデータフォルダーを選んでください。Moono はその記録を読めません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DATA_PLAY_MISSING"
+msgid "The game data folder isn't there. Connect its drive, or choose another folder."
+msgstr "ゲームデータフォルダーがありません。ドライブを接続するか、別のフォルダーを選んでください。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.KEPT_FROM"
+msgid "From {0}"
+msgstr "移動元: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FOLDER"
+msgid "Replaced game files · {0}"
+msgstr "置き換えられたゲームファイル · {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_FROM"
+msgid "Replaced in {0}"
+msgstr "置き換え先: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_REPLACED_Q"
+msgid "Delete the replaced game files?"
+msgstr "置き換えられたゲームファイルを削除しますか？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CANT_UNDO"
+msgid "This can't be undone."
+msgstr "元に戻せません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_OLD_FOLDER"
+msgid "Delete old folder"
+msgstr "以前のフォルダーを削除"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ONEDRIVE_KEPT"
+msgid "The old folder is in OneDrive, which keeps syncing it until you delete it."
+msgstr "以前のフォルダーは OneDrive にあり、削除するまで同期され続けます。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_FOLDER_ALT"
+msgid "Use this folder switches to it as it is, without moving your current files."
+msgstr "「このフォルダーを使う」は、現在のファイルを移動せず、このフォルダーをそのまま使うように切り替えます。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_LINE"
+msgid "Move files adds your current game data to it: {0} files, {1}."
+msgstr "「ファイルを移動」は現在のゲームデータをこのフォルダーに追加します: {0} 個のファイル、{1}。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED"
+msgid "{0} files in {1} will be replaced by your current ones (kept in {2})."
+msgstr "{1} の {0} 個のファイルが現在のファイルで置き換えられます（{2} に保管）。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_REPLACED_ONE"
+msgid "1 file in {0} will be replaced by your current one (kept in {1})."
+msgstr "{0} の 1 個のファイルが現在のファイルで置き換えられます（{1} に保管）。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME"
+msgid "{0} files there are the same as yours and are skipped."
+msgstr "そこにある {0} 個のファイルは現在のものと同じなので、スキップします。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MERGE_SAME_ONE"
+msgid "1 file there is the same as yours and is skipped."
+msgstr "そこにある 1 個のファイルは現在のものと同じなので、スキップします。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SWITCH_Q"
+msgid "{0} isn't there. Switch to {1}?"
+msgstr "{0} がありません。{1} に切り替えますか？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_Q"
+msgid "Use {0} for the game data?"
+msgstr "{0} をゲームデータに使いますか？"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.USE_UNREADABLE_LINE"
+msgid "The damaged record is kept as data-folder.json.unreadable."
+msgstr "破損した記録は data-folder.json.unreadable として残します。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_HEADING"
+msgid "A game data folder move was cut short"
+msgstr "ゲームデータフォルダーの移動が中断されました"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNDONE"
+msgid "It was undone. Your game data stays in {0}."
+msgstr "移動は元に戻されました。ゲームデータは {0} にあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_REPLACED_LEFT"
+msgid "Some files couldn't be put back. They are kept in {0}."
+msgstr "一部のファイルを元に戻せませんでした。{0} に保管してあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_FINISHED"
+msgid "It was finished. Your game data is now in {0}."
+msgstr "移動は完了しました。ゲームデータは現在 {0} にあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RECOVERED_UNREADABLE"
+msgid "Its record couldn't be read, so nothing was undone. Check the game data folder on the System page. The record is kept as {0}."
+msgstr "移動の記録を読めなかったため、何も元に戻していません。「システム」ページでゲームデータフォルダーを確認してください。記録は {0} として残してあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT"
+msgid "{0} files that were there are kept in {1}."
+msgstr "そこにあった {0} 個のファイルは {1} に保管してあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.REPLACED_AT_ONE"
+msgid "1 file that was there is kept in {0}."
+msgstr "そこにあった 1 個のファイルは {0} に保管してあります。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_SETTING_ASIDE"
+msgid "Setting the replaced files aside…"
+msgstr "置き換えるファイルを退避しています…"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.MOVE_FILES"
 msgid "Move files"
 msgstr "ファイルを移動"
@@ -2795,8 +2911,8 @@ msgid "Delete {0}"
 msgstr "{0} を削除"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_Q"
-msgid "Delete {0}? This can't be undone."
-msgstr "{0} を削除しますか？元に戻せません。"
+msgid "Delete the old game data folder?"
+msgstr "以前のゲームデータフォルダーを削除しますか？"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_DELETE"
 msgid "Couldn't delete: {0}"
@@ -2969,6 +3085,10 @@ msgstr "{0} のコピーが元のファイルと一致しません。"
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_MISSING"
 msgid "The game data folder {0} isn't there. Connect its drive, or choose another folder on the Moono launcher's System page."
 msgstr "ゲームデータフォルダー {0} がありません。ドライブを接続するか、Moono ランチャーの「システム」ページで別のフォルダーを選んでください。"
+
+msgctxt "STRINGS.MOONO.START.DATA_FOLDER_UNREADABLE"
+msgid "Moono can't read its record of the game data folder, {0} ({1}), so it doesn't know where your saves are. Choose the game data folder on the Moono launcher's System page."
+msgstr "Moono はゲームデータフォルダーの記録 {0}（{1}）を読めないため、セーブデータの場所がわかりません。Moono ランチャーの「システム」ページでゲームデータフォルダーを選んでください。"
 
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_OLD_VERSION"
 msgid "Moono {0} is older than the game data folder setting and would not use {1}. Moono {2} plays instead. Set the game data folder back to Default to use {0}."

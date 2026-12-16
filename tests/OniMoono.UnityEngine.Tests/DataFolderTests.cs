@@ -89,6 +89,19 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void ATargetWithOtherFilesIsRefusedUnlessItIsTheDefault()
+        {
+            Directory.CreateDirectory(target);
+            File.WriteAllText(Path.Combine(target, "notes.txt"), "mine");
+            Assert.Equal("MOVE_NOT_EMPTY", Move().PreCheck(source, target, T).Refused?.Key);
+            // The game's default folder: anything in it is the game's, merged into.
+            var c = Move().PreCheck(source, target, T, toDefault: true);
+            Assert.Null(c.Refused);
+            Assert.True(c.Merge);
+            Assert.Empty(c.Displaced);
+        }
+
+        [Fact]
         public void ATargetWithOtherFilesIsRefusedAndOneWithGameDataIsOfferedForUse()
         {
             Directory.CreateDirectory(target);
@@ -99,6 +112,7 @@ namespace OniMoono.Tests
             var c = Move().PreCheck(source, target, T);
             Assert.Null(c.Refused);
             Assert.True(c.TargetHasData);
+            Assert.True(c.Merge);
             // Use this folder: no copy, the record switched, its prefs' cloud default off.
             var before = Snapshot(source);
             Assert.Null(Move().Use(target, toDefault: false).Failed);
@@ -432,6 +446,269 @@ namespace OniMoono.Tests
             Assert.Contains("nothing undone", Move().Recover());
             Assert.True(File.Exists(DataFolder.JournalPath(moono) + ".unreadable"));
             Assert.True(File.Exists(Path.Combine(source, "kplayerprefs.yaml")));
+        }
+
+        // ----- A merge into a folder that holds game data -----
+
+        void WriteIn(string folder, string rel, string text)
+        {
+            var p = Path.Combine(folder, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+            File.WriteAllText(p, text);
+        }
+
+        /// The target as a run of the original game leaves it: its own prefs, an older copy of a
+        /// colony's save, a colony of its own, and a file the same as the source's.
+        Dictionary<string, string> PlantTarget()
+        {
+            WriteIn(target, "kplayerprefs.yaml", "strings: {}\nfloats:\n  Volume_Master: 0\n");
+            WriteIn(target, "save_files/Colony A/Colony A.sav", "an older save");
+            WriteIn(target, "save_files/Other/Other.sav", "a colony of its own");
+            WriteIn(target, "keybindings.json", "[]");
+            return Snapshot(target);
+        }
+
+        void AssertMerged(Dictionary<string, string> before, Dictionary<string, string> targetBefore, DataFolderMove.Result r)
+        {
+            Assert.Null(r.Failed);
+            var after = Snapshot(target);
+            // The source's files came in and won; the target's own stayed.
+            Assert.Equal(before["save_files/Colony A/Colony A.sav"], after["save_files/Colony A/Colony A.sav"]);
+            Assert.Equal(before["save_files/Colony A/auto_save/Colony A Cycle 1.sav"], after["save_files/Colony A/auto_save/Colony A Cycle 1.sav"]);
+            Assert.Equal(before["mods/Local/Thing/mod.yaml"], after["mods/Local/Thing/mod.yaml"]);
+            Assert.Contains("SelectedLanguageType: None", after["kplayerprefs.yaml"]);
+            Assert.Equal("a colony of its own", after["save_files/Other/Other.sav"]);
+            // The target's replaced files, kept by their paths and recorded.
+            var replaced = target + ".replaced-2026-12-15";
+            Assert.Equal(replaced, r.Replaced);
+            Assert.Equal(2, r.ReplacedFiles);
+            var aside = Snapshot(replaced);
+            Assert.Equal(targetBefore["kplayerprefs.yaml"], aside["kplayerprefs.yaml"]);
+            Assert.Equal("an older save", aside["save_files/Colony A/Colony A.sav"]);
+            Assert.Equal(2, aside.Count);
+            Assert.Contains(State().Left, k => k.Path == replaced && k.Kind == "replaced" && k.From == DataFolder.Normal(target));
+            Assert.Equal(DataFolder.Normal(target), State().Folder);
+            Assert.False(File.Exists(DataFolder.JournalPath(moono)));
+        }
+
+        [Fact]
+        public void AMergeSkipsIdenticalFilesAndKeepsTheReplacedOnesByCopy()
+        {
+            var before = Snapshot(source);
+            var targetBefore = PlantTarget();
+            var m = Move(new CopyFs());
+            var c = m.PreCheck(source, target, T);
+            Assert.Null(c.Refused);
+            Assert.True(c.Merge);
+            Assert.Equal(1, c.Identical);
+            Assert.Equal(2, c.ReplacedFiles);
+            Assert.Equal(target + ".replaced-2026-12-15", c.Replaced);
+            Assert.Equal(new[] { "kplayerprefs.yaml", Path.Combine("save_files", "Colony A", "Colony A.sav") }, c.Displaced);
+            Assert.DoesNotContain("keybindings.json", c.Entries);
+            var r = m.Run(source, target, false, c, new DataFolderMove.Progress(), T);
+            AssertMerged(before, targetBefore, r);
+            // A copy: the old folder kept whole, the identical file too.
+            Assert.Equal(before, Snapshot(source + ".moved-2026-12-15"));
+            Assert.False(Directory.Exists(source));
+        }
+
+        [Fact]
+        public void AMergeByRenameKeepsTheSkippedFilesInTheOldFolder()
+        {
+            var before = Snapshot(source);
+            var targetBefore = PlantTarget();
+            var m = Move();
+            var c = m.PreCheck(source, target, T);
+            Assert.True(c.Rename);
+            var r = m.Run(source, target, false, c, new DataFolderMove.Progress(), T);
+            AssertMerged(before, targetBefore, r);
+            // What was renamed in is gone from the source; the identical file left is kept.
+            Assert.Equal(new[] { "keybindings.json" }, Snapshot(r.Kept!).Keys);
+            Assert.False(Directory.Exists(source));
+        }
+
+        [Fact]
+        public void AMergeWithNothingInCommonReplacesNothing()
+        {
+            WriteIn(target, "kplayerprefs.yaml", File.ReadAllText(Path.Combine(source, "kplayerprefs.yaml")));
+            WriteIn(target, "save_files/Other/Other.sav", "a colony of its own");
+            var m = Move(new CopyFs());
+            var c = m.PreCheck(source, target, T);
+            Assert.Empty(c.Displaced);
+            Assert.Equal(1, c.Identical);
+            var r = m.Run(source, target, false, c, new DataFolderMove.Progress(), T);
+            Assert.Null(r.Failed);
+            Assert.Null(r.Replaced);
+            Assert.DoesNotContain(State().Left, k => k.Kind == "replaced");
+            Assert.True(File.Exists(Path.Combine(target, "save_files", "Other", "Other.sav")));
+            Assert.True(File.Exists(Path.Combine(target, "save_files", "Colony A", "Colony A.sav")));
+        }
+
+        [Fact]
+        public void AFileWhereTheTargetHasAFolderDisplacesTheFolder()
+        {
+            WriteIn(target, "kplayerprefs.yaml", "strings: {}\n");
+            WriteIn(target, "keybindings.json/inside.txt", "a folder by that name");
+            var m = Move();
+            var c = m.PreCheck(source, target, T);
+            Assert.Contains("keybindings.json", c.Displaced);
+            var r = m.Run(source, target, false, c, new DataFolderMove.Progress(), T);
+            Assert.Null(r.Failed);
+            Assert.True(File.Exists(Path.Combine(target, "keybindings.json")));
+            Assert.Equal("a folder by that name", File.ReadAllText(Path.Combine(r.Replaced!, "keybindings.json", "inside.txt")));
+        }
+
+        [Fact]
+        public void AFileThatAppearsInTheTargetAfterTheCheckStopsTheMerge()
+        {
+            var before = Snapshot(source);
+            PlantTarget();
+            var m = Move(new CopyFs());
+            var c = m.PreCheck(source, target, T);
+            WriteIn(target, "mods/mods.json", "the game's, written meanwhile");
+            var targetBefore = Snapshot(target);
+            var r = m.Run(source, target, false, c, new DataFolderMove.Progress(), T);
+            Assert.Equal("MOVE_FAILED", r.Failed?.Key);
+            Assert.Equal(targetBefore, Snapshot(target));
+            Assert.Equal(before, Snapshot(source));
+            Assert.Null(State().Folder);
+        }
+
+        [Fact]
+        public void ACanceledMergePutsTheTargetsFilesBack()
+        {
+            var before = Snapshot(source);
+            var targetBefore = PlantTarget();
+            using var cancel = new CancellationTokenSource();
+            int files = 0;
+            var fs = new FaultFs { WrapCreate = (p, s) => { if (++files == 3) cancel.Cancel(); return s; } };
+            var m = Move(fs);
+            var r = m.Run(source, target, false, m.PreCheck(source, target, T), new DataFolderMove.Progress(), cancel.Token);
+            Assert.True(r.Canceled);
+            Assert.Equal(before, Snapshot(source));
+            Assert.Equal(targetBefore, Snapshot(target));
+            Assert.False(Directory.Exists(target + ".replaced-2026-12-15"));
+            Assert.Null(State().Folder);
+            Assert.Empty(State().Left);
+        }
+
+        [Fact]
+        public void AMergeCutShortIsUndoneAtTheNextStartTheReplacedFilesFirst()
+        {
+            var before = Snapshot(source);
+            var targetBefore = PlantTarget();
+            // A crash four files into the copy: both displaced files are aside, some copies made
+            // (the source's prefs among them, where the target's was).
+            int files = 0;
+            var fs = new FaultFs { WrapCreate = (p, s) => ++files == 4 ? throw new Crash() : s };
+            var m = Move(fs);
+            var c = m.PreCheck(source, target, T);
+            Assert.Throws<Crash>(() => m.Run(source, target, false, c, new DataFolderMove.Progress(), T));
+            Assert.True(File.Exists(Path.Combine(target + ".replaced-2026-12-15", "kplayerprefs.yaml")));
+            var line = Move().Recover();
+            Assert.Contains("undone", line);
+            Assert.Equal(before, Snapshot(source));
+            Assert.Equal(targetBefore, Snapshot(target));
+            Assert.False(Directory.Exists(target + ".replaced-2026-12-15"));
+            Assert.Null(State().Folder);
+            // The launcher tells of it once.
+            var note = DataFolderMove.ReadNote(moono);
+            Assert.Equal("undone", note?.Kind);
+            Assert.Equal(DataFolder.Normal(source), note?.Source);
+            Assert.Null(note?.Kept);
+            DataFolderMove.ClearNote(moono);
+            Assert.Null(DataFolderMove.ReadNote(moono));
+        }
+
+        [Fact]
+        public void AMergeByRenameCutShortIsMovedBack()
+        {
+            var before = Snapshot(source);
+            var targetBefore = PlantTarget();
+            // A crash while converting the cloud colonies, after everything was renamed in.
+            var fs = new FaultFs { BeforeMoveFolder = (from, to) => { if (from.Contains("cloud_save_files") && from.EndsWith("Colony A", StringComparison.Ordinal)) throw new Crash(); } };
+            var m = new DataFolderMove(fs, moono, log.Add) { Unix = false, MaxPath = int.MaxValue, Now = () => new DateTime(2026, 12, 15) };
+            var c = Move().PreCheck(source, target, T);
+            Assert.True(c.Rename);
+            Assert.Throws<Crash>(() => m.Run(source, target, false, c, new DataFolderMove.Progress(), T));
+            Assert.Contains("undone", Move().Recover());
+            Assert.Equal(before, Snapshot(source));
+            Assert.Equal(targetBefore, Snapshot(target));
+            Assert.False(Directory.Exists(target + ".replaced-2026-12-15"));
+        }
+
+        [Fact]
+        public void AMergeCutShortAfterItsSwitchIsFinished()
+        {
+            var before = Snapshot(source);
+            var targetBefore = PlantTarget();
+            var fs = new FaultFs { BeforeMoveFolder = (from, to) => { if (to.Contains(".moved-")) throw new Crash(); } };
+            var m = Move(fs);
+            Assert.Throws<Crash>(() => m.Run(source, target, false, m.PreCheck(source, target, T), new DataFolderMove.Progress(), T));
+            Assert.Contains("finished", Move().Recover());
+            Assert.Equal(before, Snapshot(source + ".moved-2026-12-15"));
+            Assert.Equal("an older save", File.ReadAllText(Path.Combine(target + ".replaced-2026-12-15", "save_files", "Colony A", "Colony A.sav")));
+            Assert.Equal(2, State().Left.Count);
+            Assert.Equal("finished", DataFolderMove.ReadNote(moono)?.Kind);
+        }
+
+        [Fact]
+        public void AnUndoThatCantPutAFileBackKeepsItAndRecordsIt()
+        {
+            PlantTarget();
+            int files = 0;
+            var fs = new FaultFs { WrapCreate = (p, s) => ++files == 4 ? throw new Crash() : s };
+            var m = Move(fs);
+            Assert.Throws<Crash>(() => m.Run(source, target, false, m.PreCheck(source, target, T), new DataFolderMove.Progress(), T));
+            // Something new where the target's prefs were (not the move's copy: the source's is
+            // gone too), so the undo can't put the target's back.
+            File.Delete(Path.Combine(source, "kplayerprefs.yaml"));
+            File.WriteAllText(Path.Combine(target, "kplayerprefs.yaml"), "in the way");
+            Move().Recover();
+            var replaced = target + ".replaced-2026-12-15";
+            Assert.True(File.Exists(Path.Combine(replaced, "kplayerprefs.yaml")));
+            Assert.Contains(State().Left, k => k.Path == replaced && k.Kind == "replaced");
+            Assert.Equal(replaced, DataFolderMove.ReadNote(moono)?.Kept);
+        }
+
+        // ----- A custom folder that is a data folder already, the record unreadable -----
+
+        [Fact]
+        public void AKleiFolderPickedIsUsedNotNested()
+        {
+            var klei = Path.Combine(root, "Documents", "Klei");
+            Assert.Equal(DataFolder.Normal(source), DataFolder.ForChosen(source));
+            Assert.Equal(DataFolder.Normal(source), DataFolder.ForChosen(klei));
+            Assert.Equal(Path.Combine(chosen, "Klei", "OxygenNotIncluded"), DataFolder.ForChosen(chosen));
+            Assert.Equal(Path.Combine(chosen, "Klei", "OxygenNotIncluded"), DataFolder.ForChosen(Path.Combine(chosen, "Klei")));
+            // A folder holding the game's settings (a copy of one) is used itself.
+            var backup = Path.Combine(root, "backup");
+            WriteIn(backup, "kplayerprefs.yaml", "strings: {}\n");
+            Assert.Equal(backup, DataFolder.ForChosen(backup));
+        }
+
+        [Fact]
+        public void AnUnreadableRecordIsAProblemAndUseKeepsItAside()
+        {
+            File.WriteAllText(DataFolder.StatePath(moono), "{ damaged");
+            var r = DataFolder.Resolve(source, moono);
+            Assert.NotNull(r.Problem);
+            Assert.True(r.IsDefault);
+            Assert.Null(Move().CheckUse(target));
+            Assert.Null(Move().Use(target, toDefault: false).Failed);
+            Assert.True(Directory.Exists(target), "the folder used is made");
+            Assert.Equal(DataFolder.Normal(target), State().Folder);
+            Assert.Equal("{ damaged", File.ReadAllText(DataFolder.StatePath(moono) + ".unreadable"));
+            Assert.Null(DataFolder.Resolve(source, moono).Problem);
+        }
+
+        [Fact]
+        public void TheCurrentFolderMissingIsASwitch()
+        {
+            var gone = Path.Combine(root, "gone", "Klei", "OxygenNotIncluded");
+            var c = Move().PreCheck(gone, source, T, toDefault: true);
+            Assert.Null(c.Refused);
+            Assert.True(c.SourceMissing);
         }
 
         // ----- Resolve and the prefs -----

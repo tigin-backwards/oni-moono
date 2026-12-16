@@ -359,23 +359,45 @@ check "a long list leaves Install in sight" grep -q "visible add-install: yes" "
 check "and the details' title" grep -q "visible sel:add-mod:0-title: yes" "$log"
 check "the keyboard reaches Install" grep -q "tabto add-install: reached" "$log"
 check "a rich-text name installs, logged as its visible text" grep -q "launcher: Universal Electrolyzer 1.0.0 installed into" "$log"
-# The Game data folder (docs/LAUNCHER.md, "The game data folder"): a folder from the picker,
-# moved by the keyboard (the saves there, the logs and Moono's settings left), then back to
-# Default.
+# The Game data folder (docs/LAUNCHER.md, "The game data folder"): a Klei folder from the picker
+# (its OxygenNotIncluded holds the data, none nested in it), moved by the keyboard (the saves
+# there, the logs and Moono's settings left), the folder in use shown apart from the one chosen.
 : > "$log"
+rec="$(dirname "$sb")/data-folder.json"
 mkdir -p "$gs/save_files/Base" && printf x > "$gs/save_files/Base/Base.sav"
-mkdir -p "$home/elsewhere"
-run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;pick:$home/elsewhere;wait:3;tabto:data-move;key:enter;wait:10;has:data-yes;tabto:data-yes;key:enter;wait:10;\
-has:data-close;capture:$out/data-moved.png;key:escape;wait:3;quit"
+mkdir -p "$home/elsewhere/Klei"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;pick:$home/elsewhere/Klei;wait:3;has:sel:data-now;has:sel:data-path;capture:$out/data-chosen.png;\
+tabto:data-move;key:enter;wait:10;has:data-yes;tabto:data-yes;key:enter;wait:10;has:data-close;capture:$out/data-moved.png;key:escape;wait:3;quit"
 check "Move files moves the game data" test -f "$home/elsewhere/Klei/OxygenNotIncluded/save_files/Base/Base.sav"
-check "the move is recorded" grep -q "elsewhere/Klei/OxygenNotIncluded" "$(dirname "$sb")/data-folder.json"
+check "a Klei folder picked gets no second one inside" test ! -e "$home/elsewhere/Klei/Klei"
+check "the move is recorded" grep -q "elsewhere/Klei/OxygenNotIncluded" "$rec"
 check "Moono's settings stay" test -f "$gs/oni-moono/settings.json"
-run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;tabto:data-choice/0;click:data-choice/0;wait:3;tabto:data-move;key:enter;wait:10;tabto:data-yes;key:enter;wait:10;key:escape;wait:3;quit"
-check "back to Default" test -f "$gs/save_files/Base/Base.sav"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
-check "the default is recorded" bash -c 'test -f "$1" && ! grep -q folder "$1"' _ "$(dirname "$sb")/data-folder.json"
+check "the folder in use and the one chosen show apart" bash -c 'grep -q "has sel:data-now: yes" "$1" && grep -q "has sel:data-path: yes" "$1"' _ "$log"
+# A run of the original game at Default meanwhile (its prefs, an older copy of the save): Default
+# chosen again merges, the current save winning and the default's own kept as .replaced-DATE,
+# listed with its date and origin, and deleted after a question.
+printf 'strings: {}\n' > "$gs/kplayerprefs.yaml"
+mkdir -p "$gs/save_files/Base" && printf older > "$gs/save_files/Base/Base.sav"
+replaced="$gs.replaced-$(date +%Y-%m-%d)"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;tabto:data-choice/0;click:data-choice/0;wait:3;tabto:data-move;key:enter;wait:10;has:data-use-folder;\
+capture:$out/data-merge-q.png;tabto:data-yes;key:enter;wait:10;has:data-close;capture:$out/data-merged.png;key:escape;wait:10;has:sel:data-kept-from:$replaced;\
+capture:$out/data-rows.png;tabto:data-delete:$replaced;key:enter;wait:3;has:data-delete-yes;capture:$out/data-delete-q.png;tabto:data-delete-yes;key:enter;wait:10;quit"
+check "back to Default merges into its game data" grep -q "a merge into the target's game data (0 identical skipped, 1 replaced" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "the current save wins" bash -c '[ "$(cat "$1")" = x ]' _ "$gs/save_files/Base/Base.sav"
+check "the default's own files stay" grep -q 'strings: {}' "$gs/kplayerprefs.yaml"
+check "the replaced files are listed with their origin" grep -q "has sel:data-kept-from:$replaced: yes" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "and kept until deleted after a question" bash -c 'grep -q "has data-delete-yes: yes" "$1" && test ! -e "$2"' _ "$log" "$replaced"
+check "the custom folder is empty and gone" test ! -e "$home/elsewhere/Klei/OxygenNotIncluded"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "the default is recorded" bash -c 'test -f "$1" && ! grep -q folder "$1"' _ "$rec"
+rm -f "$gs/kplayerprefs.yaml"
 # The window closed during a copy (to another file system, Linux's /dev/shm): the move is canceled
-# and undone, then the launcher closes; the data stays where it was.
+# and undone, then the launcher closes; the data stays where it was. Then a copy that ends: the
+# done dialog's Delete old folder deletes the kept one after a question; and back.
 if [ -z "$mac" ] && [ -d /dev/shm ]; then
     shm="$(mktemp -d /dev/shm/check-launcher-XXXXXX)"
     head -c 400000000 /dev/zero > "$gs/save_files/Base/big.bin"
@@ -386,9 +408,49 @@ if [ -z "$mac" ] && [ -d /dev/shm ]; then
     check "the data stays" test -f "$gs/save_files/Base/big.bin"
     check "nothing is left of the copy" test ! -e "$shm/Klei"
     # shellcheck disable=SC2016  # (expanded by the inner bash)
-    check "the record stays Default" bash -c '! grep -q folder "$1"' _ "$(dirname "$sb")/data-folder.json"
-    rm -rf "$shm" "$gs/save_files/Base/big.bin"
+    check "the record stays Default" bash -c '! grep -q folder "$1"' _ "$rec"
+    rm -f "$gs/save_files/Base/big.bin"
+    : > "$log"
+    run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;pick:$shm;wait:3;tabto:data-move;key:enter;wait:10;has:data-yes;tabto:data-yes;key:enter;wait:20;\
+has:data-delete-old;capture:$out/data-done.png;tabto:data-delete-old;key:enter;wait:3;has:data-delete-yes;tabto:data-delete-yes;key:enter;wait:10;quit"
+    check "a copy's done dialog offers Delete old folder" grep -q "has data-delete-old: yes" "$log"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "which deletes the kept folder after a question" bash -c 'grep -q "has data-delete-yes: yes" "$1" && ! compgen -G "$2.moved-*" > /dev/null' _ "$log" "$gs"
+    run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_SYSTEM;wait:3;tabto:data-choice/0;click:data-choice/0;wait:3;tabto:data-move;key:enter;wait:10;tabto:data-yes;key:enter;wait:20;key:escape;wait:3;quit"
+    check "and back" test -f "$gs/save_files/Base/Base.sav"
+    rm -rf "$shm" "$gs".moved-*
 fi
+# A recorded folder that isn't there (its drive unplugged): Play opens System, which says so, and
+# Default is a switch, no move of nothing; no folder is made for the missing one.
+printf '{"folder": "%s"}\n' "$home/gone/Klei/OxygenNotIncluded" > "$rec"
+: > "$log"
+run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_SCRIPT="page:play;wait:3;click:play;wait:3;has:sel:data-missing;visible:sel:data-missing;tabto:data-choice/0;click:data-choice/0;wait:3;\
+tabto:data-move;key:enter;wait:10;has:data-yes;capture:$out/data-switch-q.png;tabto:data-yes;key:enter;wait:10;key:escape;wait:3;quit"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Play with the folder missing opens System, scrolled to why" bash -c 'grep -q "Play refused" "$1" && grep -q "visible sel:data-missing: yes" "$1"' _ "$log"
+check "Default is a switch" grep -q "the current folder isn't there (a switch)" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "switched to Default" bash -c '! grep -q folder "$1"' _ "$rec"
+check "no folder made for the missing one" test ! -e "$home/gone"
+# The record damaged: Play opens System, which says so; Use this folder (on Default) writes a new
+# record and keeps the damaged one aside.
+printf '{ damaged' > "$rec"
+: > "$log"
+run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_SCRIPT="page:play;wait:3;click:play;wait:3;has:sel:data-unreadable;visible:sel:data-unreadable;capture:$out/data-unreadable.png;tabto:data-use;key:enter;wait:3;\
+has:data-yes;capture:$out/data-use-q.png;tabto:data-yes;key:enter;wait:10;key:escape;wait:3;quit"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Play with the record unreadable opens System, scrolled to why" bash -c 'grep -q "Play refused" "$1" && grep -q "visible sel:data-unreadable: yes" "$1"' _ "$log"
+check "Use this folder writes a readable record" python3 -c 'import json, sys; json.load(open(sys.argv[1]))' "$rec"
+check "the damaged record is kept" grep -q damaged "$rec.unreadable"
+rm -f "$rec.unreadable"
+# A move cut short (its journal left): undone at the start, and the launcher says so once.
+python3 -c 'import json, sys; json.dump({"source": sys.argv[1], "target": sys.argv[2], "mode": "copy", "phase": "moving", "targetExisted": False, "entries": [], "conversions": []}, open(sys.argv[3], "w"))' \
+    "$gs" "$home/cut/Klei/OxygenNotIncluded" "$(dirname "$sb")/data-folder-move.json"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="wait:3;has:data-close;capture:$out/data-recovered.png;key:escape;wait:3;quit"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "a move cut short is told at the start" bash -c 'grep -q "telling of the move cut short (undone)" "$1" && grep -q "has data-close: yes" "$1"' _ "$log"
+check "and once" test ! -e "$(dirname "$sb")/data-folder-recovered.json"
 # (A local mod naming its GitHub updates: its row and panel in the languages below.)
 printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as

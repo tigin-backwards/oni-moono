@@ -874,7 +874,7 @@ namespace OniMoono.Host.Launcher
             }
             if (mirror) { mirrorHeight = MirrorRow(x, ry, w); ry += mirrorHeight; }
             // The game data folder (LauncherDataFolder), at the top of the folders.
-            if (mirror) { dataHeight = DataFolderBlock(x, ry, w); ry += dataHeight; }
+            if (mirror) { dataViewTop = view.Y; dataHeight = DataFolderBlock(x, ry, w); ry += dataHeight; }
             if (folders.Count > 0) Folders(x, ry, w, folders);
             g.PopClip();
         }

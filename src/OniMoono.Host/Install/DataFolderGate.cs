@@ -25,12 +25,14 @@ namespace OniMoono.Host.Install
         public static bool Supports(string version) => VersionedInstall.CompareVersions(version, LastWithout) > 0;
 
         /// The game data folder the launcher recorded, when it isn't the game's default; null with
-        /// the default. `runHome`: a test run's.
+        /// the default. An unreadable record counts as a custom folder (its path is given): an
+        /// older version would use the default folder. `runHome`: a test run's.
         public static string? Custom(string? runHome)
         {
             var defaultFolder = Launch.PlayerLanguage.SettingsFolder(runHome, OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable,
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), OperatingSystem.IsMacOS());
             var data = Launch.DataFolder.Resolve(defaultFolder, Launch.DataFolder.MoonoFolder(Launch.DataFolder.LocalData(runHome)));
+            if (data.Problem != null) return Launch.DataFolder.StatePath(Launch.DataFolder.MoonoFolder(Launch.DataFolder.LocalData(runHome)));
             return data.IsDefault ? null : data.Folder;
         }
 

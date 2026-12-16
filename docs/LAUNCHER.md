@@ -81,10 +81,14 @@ moves it (#210):
 - **Local app data** (Windows): `%LOCALAPPDATA%\Klei\OxygenNotIncluded`, outside Documents and
   OneDrive.
 - **Custom…:** the system's folder picker; the data goes to `Klei\OxygenNotIncluded` in the chosen
-  folder, as in Documents.
+  folder, as in Documents. A folder that is one already is used itself, never nested: a
+  `Klei\OxygenNotIncluded` (or `Klei/Oxygen Not Included`), a `Klei` folder (its
+  `OxygenNotIncluded`), or a folder holding the game's `kplayerprefs.yaml`.
 
-The row shows the chosen folder's path and, for any folder but the default, "This disables Steam
-Cloud for saves." Choosing changes nothing. **Move files** checks the folders, asks, then moves.
+Under the choices, "Now in:" names the folder the game uses; a chosen one that differs shows apart
+as "Chosen:", so a canceled or failed move leaves no doubt. For any folder but the default the row
+says "This disables Steam Cloud for saves." Choosing changes nothing. **Move files** checks the
+folders, asks, then moves.
 
 **What moves.** The whole folder. On Linux and macOS that folder also holds what stays:
 `Player.log` and `Player-prev.log`, Unity's `prefs`, Moono's `oni-moono` settings, crash reports and
@@ -105,9 +109,28 @@ Moving back to Default converts nothing back to the cloud; the game's own button
 
 **The question.** The file count and size, the cloud colonies that become local, "Files stored
 only online will be downloaded." when OneDrive's Files On-Demand keeps some online only, and, for
-a copy, that the old folder is kept. A target folder that holds game data already (settings, saves
-or mods) offers **Use this folder** instead: the game switches to it as it is, nothing is copied
-or merged.
+a copy, that the old folder is kept.
+
+**A target that holds game data** (settings, saves or mods; for Default, anything: a run of the
+original game leaves a `kplayerprefs.yaml` there) is merged into by Move files, file by file:
+
+- a file only the current folder has comes in;
+- a file both have with the same size and SHA-256 is skipped;
+- a file both have that differs comes from the current folder (the one the player has been
+  using), and the target's is first moved, never deleted, to a kept `OxygenNotIncluded.replaced-DATE`
+  folder beside it (on Linux and macOS `… .replaced-DATE`), by the same relative path. So is a
+  target's file where the current folder has a folder of that name, or the other way round;
+- the target's other files stay.
+
+The question says what happens before Move, for example "3 files in FOLDER will be replaced by
+your current ones (kept in ….replaced-DATE)." and how many identical files are skipped. **Use this
+folder** stays as the other way: the game switches to the target as it is, nothing copied or
+merged. After the merge System lists the replaced files' folder with its size, date, the folder
+they were replaced in and Delete (asks first), as the kept old folders.
+
+**The current folder missing** (its drive unplugged): any choice is a switch, not a move of
+nothing: "FOLDER isn't there. Switch to Default?", and Switch records it as Use this folder does.
+No folder is made for the missing one.
 
 **Checks before anything changes** (`DataFolderMove.PreCheck`):
 
@@ -116,7 +139,7 @@ or merged.
   game's or the Workshop's folders (or LocalLow's Moono settings on Windows);
 - the target and its `Klei` folder aren't a link or junction, and the game data holds none (the
   sandbox shares no folder through a link);
-- the target is empty, or holds game data (Use this folder);
+- the target is empty, or holds game data (a merge, or Use this folder), or is the default;
 - Moono can write there, and the path leaves the game's files under Windows' 260 characters;
 - with the sandbox on, the target's drive keeps Windows permissions (not exFAT or FAT32);
 - across drives: free space for the copy and 64 MB more.
@@ -125,31 +148,45 @@ or merged.
 
 1. A journal, `oni-moono/data-folder-move.json` in the local application data folder (outside
    both data folders), is written before anything changes, and again before each step.
-2. On one drive, with no file online only: the folder (or each entry) is renamed.
+2. On one drive, with no file online only: the folder (or each entry) is renamed. A merge first
+   renames the target's files that are replaced to its `.replaced-DATE` folder (on the target's
+   drive), then brings in each entry the target lacks (a folder whole).
 3. Across drives: every file copied with its times, then each copy read back and checked against
    the original's size and SHA-256. The progress shows with Cancel.
 4. The cloud colonies are made local in the new folder.
 5. Only then the active folder is recorded, in `oni-moono/data-folder.json` beside the sandbox's
    policy folder, where the sandboxed game can't write (settings.json is in a folder it can).
 6. After a copy, the old folder is renamed `OxygenNotIncluded.moved-DATE` (on Linux and macOS a
-   `… .moved-DATE` folder with the entries that moved). System lists it with its size and Delete,
-   which asks first, then deletes in the background (the window keeps drawing; the folder's
-   buttons wait for it). Nothing is deleted by itself.
+   `… .moved-DATE` folder with the entries that moved); so are the identical files a merge by
+   renames left behind. System lists it with its size, date, the folder it came from and Delete,
+   which asks first (the path under the question, where it wraps), then deletes in the background
+   (the window keeps drawing; the folder's buttons wait for it). The done dialog has **Delete old
+   folder** beside Close, which asks the same; when the old folder is in OneDrive it says OneDrive
+   keeps syncing it until it is deleted. Nothing is deleted by itself.
 
-A failure or Cancel before step 5 undoes everything: renames go back, the partial copy is deleted,
-the record stays, and the dialog names the file (in use by another program, the drive full, a
+A failure or Cancel before step 5 undoes everything: a merge's replaced files go back first, renames
+go back, the partial copy is deleted, the record stays, and the dialog names the file (in use by another program, the drive full, a
 copy that doesn't match, an online-only file whose cloud app isn't running). Closing the window
 during the move cancels it: the window stays until the undo ends, then closes. Closing it during
 the check, or the check's Cancel, drops the check: a later one never takes its outcome. A move cut short
 (a crash, a power loss, the launcher killed) is finished or undone from the journal at the next
 start, by the launcher or by the game, before anything reads the folder: before the switch it is
-undone, after it finished; `launcher.log` and `Player.log` say which. The undo deletes a copy only while its original is still there, and
-moves an entry back only where nothing is.
+undone, after it finished; `launcher.log` and `Player.log` say which, and the launcher tells the
+player once at its next start ("A game data folder move was cut short": undone, the data still in
+FOLDER, or finished, the data now in FOLDER). The undo deletes a copy only while its original is
+still there, moves an entry back only where nothing is, and puts a replaced file back only once
+what came in its place is undone; one it can't put back stays in the `.replaced-DATE` folder,
+listed on System.
 
 **At the game's start.** The game reads the record (in the sandbox, its launcher hands it over)
 and `Util.RootFolder` answers the folder from the first read, before `kplayerprefs.yaml`,
 `mods.json` and the mods are read. A recorded folder that isn't there (its drive unplugged) stops
-the start with a message, rather than a new empty folder. The original game, without Moono,
+the start with a message, rather than a new empty folder. So does a record that can't be read (a
+damaged `data-folder.json`): where the data is isn't known, so neither the game nor the launcher's
+Play starts with the default's. The launcher opens on its own in either case (when it isn't off by
+`--launcher off`), Play goes to System, and System says why. With the record damaged, a choice's
+button is **Use this folder**, which asks, then writes a new record and keeps the damaged one as
+`data-folder.json.unreadable`. The original game, without Moono,
 keeps using the default folder.
 
 **Older Moono versions.** A version from before this setting (v2026.12.15.02 and older) would use
@@ -859,6 +896,12 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   move back to Default. `launcher-data-folder-custom.yaml` and `launcher-data-folder-custom-back.yaml`
   do the same on Linux (with and without `--sandbox`) and macOS (`scripts/e2e-macos/run.py`) with a
   custom folder in the run home (`pick:`): the default folder keeps only what stays.
+  `launcher-data-folder-merge.yaml` (Windows) and `launcher-data-folder-custom-merge.yaml` (Linux,
+  macOS) start with the data in a custom folder and an older copy of the save and a
+  `kplayerprefs.yaml` in the default (`data_folder:`), merge back to Default and load the current
+  save; the default's own are in its `.replaced-DATE` folder. `scripts/check-launcher.sh` covers the
+  merge's question, the replaced files' row and Delete, a copy's Delete old folder, a missing
+  folder's switch, a damaged record's Use this folder and the told recovery.
   `scripts/sandbox-check-mac.sh … datafolder` plays the local saves case in the macOS sandbox from
   a custom folder.
 - `ONI_LAUNCHER_SCRIPT="page:sandbox;click:level:Strict;capture:FILE;quit"`: steps one a frame

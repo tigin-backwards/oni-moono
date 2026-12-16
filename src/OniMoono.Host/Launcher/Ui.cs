@@ -903,6 +903,9 @@ namespace OniMoono.Host.Launcher
             return x - a < z - x ? left : next;
         }
 
+        /// A scrolled area moved by `by` at its next frame (a part of it brought into view).
+        public void ScrollBy(string id, float by) => scrollBy[id] = scrollBy.GetValueOrDefault(id) + by;
+
         /// A scrolled area: its offset for `content` high in `view`, moved by the wheel over it.
         public float Scroll(string id, Box view, float content)
         {

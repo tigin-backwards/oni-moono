@@ -104,7 +104,7 @@ namespace OniMoono.Host.Launch
     }
 
     /// Moving the game's data folder (#210, docs/LAUNCHER.md, "The game data folder"). Only
-    /// when the player presses Move, only while the game isn't running, and never merging:
+    /// when the player presses Move, and only while the game isn't running:
     ///
     /// 1. A journal (DataFolder.JournalPath, outside both folders) is written before anything
     ///    changes, so a move cut short (a crash, a power loss, the launcher killed) is rolled back
@@ -112,13 +112,19 @@ namespace OniMoono.Host.Launch
     /// 2. On one volume, each entry (or the whole folder) is renamed. Across volumes, or when
     ///    files are online only (OneDrive's Files On-Demand), every file is copied with its
     ///    times, then each copy read back and checked against the original's size and SHA-256.
-    /// 3. Moving away from the default, Steam Cloud colonies become local ones, as the game's
+    /// 3. A target that holds game data already (the default, after a run of the original game)
+    ///    is merged into: a file only the source has comes in, one both have with the same size
+    ///    and SHA-256 is skipped, and one both have that differs comes from the source (the folder
+    ///    the player has been using), the target's own moved first, never deleted, to a kept
+    ///    `NAME.replaced-DATE` folder beside it, by the same relative path.
+    /// 4. Moving away from the default, Steam Cloud colonies become local ones, as the game's
     ///    Convert all to local does (LoadScreen.ConvertColonyToLocal: each colony folder moved
     ///    from cloud_save_files/STEAM_ID to save_files).
-    /// 4. Only then the active folder is recorded (DataFolder.State). Any failure or cancel before
-    ///    leaves the record as it was, removes the partial copy and leaves the source untouched.
-    /// 5. After a copy the old entries are kept, renamed to `NAME.moved-DATE`, for the player to
-    ///    delete; nothing is deleted by itself.
+    /// 5. Only then the active folder is recorded (DataFolder.State). Any failure or cancel before
+    ///    leaves the record as it was, puts the displaced files back, removes the partial copy
+    ///    and leaves the source untouched.
+    /// 6. After a copy (or a merge that left files in the source) the old entries are kept,
+    ///    renamed to `NAME.moved-DATE`, for the player to delete; nothing is deleted by itself.
     internal sealed class DataFolderMove
     {
         public sealed record Problem(string Key, string[] Args, string English)
@@ -132,16 +138,32 @@ namespace OniMoono.Host.Launch
         public sealed class Check
         {
             public Problem? Refused;
-            /// The target holds the game's data already: Use this folder, never a merge.
+            /// The target holds the game's data already: Move files merges (Merge), and Use this
+            /// folder switches to it without copying.
             public bool TargetHasData;
+            /// The current folder isn't there (its drive unplugged): nothing to move, only a
+            /// switch (Use).
+            public bool SourceMissing;
             public bool Rename;
+            /// The files that move (a merge: those that come in), and their size.
             public int Files;
             public long Bytes;
             /// Files stored online only (a cloud provider's placeholders), downloaded by the copy.
             public int OnlineOnly;
-            public int CloudColonies;
+            /// The Steam Cloud colonies made local: by a move (a merge: the target's too), and by
+            /// Use this folder (the target's).
+            public int CloudColonies, UseCloudColonies;
             public long? FreeBytes;
+            /// What moves: the source's entries (a merge: the relative paths that come in, a
+            /// folder whole when the target hasn't it).
             public List<string> Entries = new();
+            /// A merge into the target's data: Displaced are the target's paths that the source's
+            /// replace (moved to Replaced first), ReplacedFiles their files, Identical the files
+            /// skipped as the same.
+            public bool Merge;
+            public List<string> Displaced = new();
+            public int ReplacedFiles, Identical;
+            public string? Replaced;
         }
 
         public sealed class Progress
@@ -173,7 +195,9 @@ namespace OniMoono.Host.Launch
 
         // ----- The pre-check -----
 
-        public Check PreCheck(string source, string target, CancellationToken cancel = default)
+        /// `toDefault`: the target is the game's default folder, merged into whatever it holds
+        /// (any of it is the game's); another folder is merged into only when it holds game data.
+        public Check PreCheck(string source, string target, CancellationToken cancel = default, bool toDefault = false)
         {
             var c = new Check();
             source = DataFolder.Normal(source);
@@ -191,9 +215,9 @@ namespace OniMoono.Host.Launch
             if (File.Exists(target)) { Refuse(P("MOVE_NOT_EMPTY", "{0} isn't empty.", target)); return c; }
             if (Directory.Exists(target) && DataFolder.Movable(target, Unix).Count > 0)
             {
-                if (DataFolder.HoldsGameData(target)) { c.TargetHasData = true; c.CloudColonies = DataFolder.CloudColonies(target).Count; return c; }
-                Refuse(P("MOVE_NOT_EMPTY", "{0} isn't empty.", target));
-                return c;
+                if (!toDefault && !DataFolder.HoldsGameData(target)) { Refuse(P("MOVE_NOT_EMPTY", "{0} isn't empty.", target)); return c; }
+                c.TargetHasData = true;
+                c.UseCloudColonies = DataFolder.CloudColonies(target).Count;
             }
             var existing = Existing(target);
             if (existing == null) { Refuse(P("MOVE_NO_DRIVE", "{0} can't be reached.", target)); return c; }
@@ -203,29 +227,42 @@ namespace OniMoono.Host.Launch
                 Refuse(P("MOVE_NO_PERMISSIONS", "{0} is on a drive with the {1} file system, which the sandbox can't use. Choose an NTFS drive.", target, fileSystem));
                 return c;
             }
-            if (!Directory.Exists(source)) return c;
+            if (!Directory.Exists(source)) { c.SourceMissing = true; return c; }
             if (fs.IsLink(source)) { Refuse(P("MOVE_LINK", "{0} is a link or junction. Choose another folder.", source)); return c; }
-            c.Entries = DataFolder.Movable(source, Unix);
             int longest = 0;
-            foreach (var entry in c.Entries)
+            // Counts what moves under `path` (a file or a folder), refusing a link in it.
+            Problem? Walk(string path)
             {
-                var path = Path.Combine(source, entry);
-                if (fs.IsLink(path)) { Refuse(P("MOVE_HAS_LINK", "{0} is a link or junction. Move it by hand first.", path)); return c; }
-                if (File.Exists(path)) { Count(c, new FileInfo(path)); longest = Math.Max(longest, entry.Length); continue; }
+                if (fs.IsLink(path)) return Refuse(P("MOVE_HAS_LINK", "{0} is a link or junction. Move it by hand first.", path));
+                if (File.Exists(path)) { Count(c, new FileInfo(path)); longest = Math.Max(longest, path.Length - source.Length); return null; }
                 foreach (var info in new DirectoryInfo(path).EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0, IgnoreInaccessible = false }))
                 {
                     cancel.ThrowIfCancellationRequested();
-                    if (info.LinkTarget != null) { Refuse(P("MOVE_HAS_LINK", "{0} is a link or junction. Move it by hand first.", info.FullName)); return c; }
+                    if (info.LinkTarget != null) return Refuse(P("MOVE_HAS_LINK", "{0} is a link or junction. Move it by hand first.", info.FullName));
                     longest = Math.Max(longest, info.FullName.Length - source.Length);
                     if (info is FileInfo file) Count(c, file);
                 }
+                return null;
+            }
+            if (c.TargetHasData)
+            {
+                c.Merge = true;
+                if (Plan(c, source, target, "", Walk, cancel) is { } refused) { c.Refused = refused; return c; }
+                c.Replaced = ReplacedName(target);
+                longest = Math.Max(longest, c.Displaced.Select(d => d.Length + 1).DefaultIfEmpty(0).Max() + c.Replaced.Length - target.Length);
+            }
+            else
+            {
+                c.Entries = DataFolder.Movable(source, Unix);
+                foreach (var entry in c.Entries)
+                    if (Walk(Path.Combine(source, entry)) != null) return c;
             }
             if (target.Length + longest > MaxPath)
             {
                 Refuse(P("MOVE_TOO_LONG", "{0} is too long a path for the game's files. Choose a shorter one.", target));
                 return c;
             }
-            c.CloudColonies = DataFolder.CloudColonies(source).Count;
+            c.CloudColonies = c.Merge ? DataFolder.CloudColonies(source).Union(DataFolder.CloudColonies(target)).Count() : DataFolder.CloudColonies(source).Count;
             // A rename when both are on one volume and nothing is online only.
             c.Rename = c.OnlineOnly == 0 && fs.SameVolume(source, existing);
             if (!c.Rename)
@@ -236,6 +273,56 @@ namespace OniMoono.Host.Launch
                     Refuse(P("MOVE_NO_SPACE", "{0} needs {1} free, and its drive has {2}.", target, Size(c.Bytes + 64_000_000), Size(c.FreeBytes.Value)));
             }
             return c;
+        }
+
+        /// A merge's plan under the relative folder `rel` (both folders have it): each of the
+        /// source's entries comes in when the target hasn't it; a folder both have is planned
+        /// inside; a file both have is skipped when its size and SHA-256 match, else the target's
+        /// is displaced and the source's comes in (so is one that is a file in one and a folder in
+        /// the other). The target's links are refused where the merge would touch them.
+        Problem? Plan(Check c, string source, string target, string rel, Func<string, Problem?> walk, CancellationToken cancel)
+        {
+            var from = rel.Length == 0 ? source : Path.Combine(source, rel);
+            var names = rel.Length == 0 ? DataFolder.Movable(source, Unix)
+                : Directory.EnumerateFileSystemEntries(from).Select(Path.GetFileName).OfType<string>().OrderBy(n => n, StringComparer.Ordinal).ToList();
+            foreach (var name in names)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var r = rel.Length == 0 ? name : Path.Combine(rel, name);
+                string s = Path.Combine(source, r), t = Path.Combine(target, r);
+                if (fs.IsLink(s)) return P("MOVE_HAS_LINK", "{0} is a link or junction. Move it by hand first.", s);
+                if (!Exists(t)) { c.Entries.Add(r); if (walk(s) is { } p) return p; continue; }
+                if (fs.IsLink(t)) return P("MOVE_HAS_LINK", "{0} is a link or junction. Move it by hand first.", t);
+                bool folder = Directory.Exists(s);
+                if (folder && Directory.Exists(t)) { if (Plan(c, source, target, r, walk, cancel) is { } p) return p; continue; }
+                if (!folder && File.Exists(t) && SameContent(s, t, cancel)) { c.Identical++; continue; }
+                c.Displaced.Add(r);
+                c.ReplacedFiles += File.Exists(t) ? 1 : Directory.EnumerateFiles(t, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Count();
+                c.Entries.Add(r);
+                if (walk(s) is { } q) return q;
+            }
+            return null;
+        }
+
+        /// Whether two files have the same size and SHA-256.
+        bool SameContent(string a, string b, CancellationToken cancel)
+        {
+            if (new FileInfo(a).Length != new FileInfo(b).Length) return false;
+            return Hash(a, cancel).AsSpan().SequenceEqual(Hash(b, cancel));
+        }
+
+        byte[] Hash(string path, CancellationToken cancel)
+        {
+            using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[1 << 20];
+            using var input = fs.OpenRead(path);
+            int n;
+            while ((n = input.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                sha.AppendData(buffer, 0, n);
+            }
+            return sha.GetHashAndReset();
         }
 
         static void Count(Check c, FileInfo f)
@@ -269,17 +356,20 @@ namespace OniMoono.Host.Launch
         sealed class Journal
         {
             public string Source = "", Target = "", Mode = "copy", Phase = "moving";
-            public bool TargetExisted, ToDefault, Convert;
-            public string? KleiMade, Kept;
+            public bool TargetExisted, ToDefault, Convert, Merge;
+            public string? KleiMade, Kept, Replaced;
             public List<string> Entries = new();
+            /// A merge's target paths moved to Replaced before the source's come in.
+            public List<string> Displaced = new();
             public List<(string From, string To)> Conversions = new();
 
             public JsonObject ToJson() => new()
             {
                 ["source"] = Source, ["target"] = Target, ["mode"] = Mode, ["phase"] = Phase,
                 ["targetExisted"] = TargetExisted, ["toDefault"] = ToDefault, ["convert"] = Convert,
-                ["kleiMade"] = KleiMade, ["kept"] = Kept,
+                ["kleiMade"] = KleiMade, ["kept"] = Kept, ["merge"] = Merge, ["replaced"] = Replaced,
                 ["entries"] = new JsonArray(Entries.Select(e => (JsonNode)e).ToArray()),
+                ["displaced"] = new JsonArray(Displaced.Select(e => (JsonNode)e).ToArray()),
                 ["conversions"] = new JsonArray(Conversions.Select(c => (JsonNode)new JsonArray(c.From, c.To)).ToArray()),
             };
 
@@ -291,8 +381,10 @@ namespace OniMoono.Host.Launch
                     Phase = o["phase"]!.GetValue<string>(), TargetExisted = o["targetExisted"]!.GetValue<bool>(),
                     ToDefault = o["toDefault"]?.GetValue<bool>() ?? false, Convert = o["convert"]?.GetValue<bool>() ?? false,
                     KleiMade = o["kleiMade"]?.GetValue<string>(), Kept = o["kept"]?.GetValue<string>(),
+                    Merge = o["merge"]?.GetValue<bool>() ?? false, Replaced = o["replaced"]?.GetValue<string>(),
                 };
                 foreach (var e in o["entries"]!.AsArray()) j.Entries.Add(e!.GetValue<string>());
+                if (o["displaced"] is JsonArray displaced) foreach (var e in displaced) j.Displaced.Add(e!.GetValue<string>());
                 foreach (var c in o["conversions"]!.AsArray()) j.Conversions.Add((c![0]!.GetValue<string>(), c[1]!.GetValue<string>()));
                 return j;
             }
@@ -304,8 +396,9 @@ namespace OniMoono.Host.Launch
 
         // ----- The move -----
 
-        /// The outcome: null when moved (and recorded), else why not (nothing changed).
-        public sealed record Result(Problem? Failed, bool Canceled, string? Kept, int Converted, string? Note);
+        /// The outcome: null when moved (and recorded), else why not (nothing changed). `Replaced`:
+        /// a merge's kept folder with the target's displaced files (`ReplacedFiles` of them).
+        public sealed record Result(Problem? Failed, bool Canceled, string? Kept, int Converted, string? Note, string? Replaced = null, int ReplacedFiles = 0);
 
         /// Moves `source`'s data to `target` and records `target` as active (`toDefault`: the
         /// game's default, recorded as none). `check` is PreCheck's for the same folders.
@@ -313,22 +406,49 @@ namespace OniMoono.Host.Launch
         {
             source = DataFolder.Normal(source);
             target = DataFolder.Normal(target);
-            if (check.Refused != null || check.TargetHasData) throw new InvalidOperationException("the pre-check refused this move");
+            if (check.Refused != null || check.TargetHasData && !check.Merge && !check.SourceMissing) throw new InvalidOperationException("the pre-check refused this move");
             var j = new Journal
             {
                 Source = source, Target = target, ToDefault = toDefault, Convert = !toDefault, TargetExisted = Directory.Exists(target),
-                Entries = check.Entries.ToList(),
-                Mode = check.Rename ? (!Directory.Exists(target) && DataFolder.Movable(source, Unix).Count == Directory.EnumerateFileSystemEntries(source).Count() ? "rename-folder" : "rename") : "copy",
+                Entries = check.Entries.ToList(), Merge = check.Merge, Displaced = check.Displaced.ToList(),
+                Mode = check.Rename ? (!check.Merge && !Directory.Exists(target) && DataFolder.Movable(source, Unix).Count == Directory.EnumerateFileSystemEntries(source).Count() ? "rename-folder" : "rename") : "copy",
             };
             if (!Directory.Exists(source)) j.Mode = "rename";
+            // A merge brings in only what the target lacked at the check: one that appeared since
+            // (the game run meanwhile) would be taken for the move's own by an undo.
+            if (j.Merge && j.Entries.Except(j.Displaced).FirstOrDefault(e => Exists(Path.Combine(target, e))) is { } appeared)
+                return new Result(P("MOVE_FAILED", "Couldn't copy {0}: {1}", Path.Combine(target, appeared), "it appeared after the check; try again"), false, null, 0, null);
+            if (j.Displaced.Count > 0) j.Replaced = check.Replaced is { } planned && !Exists(planned) ? planned : ReplacedName(target);
             var klei = Path.GetDirectoryName(target)!;
             if (!Directory.Exists(klei)) j.KleiMade = FirstMissing(klei);
-            log($"data folder: moving {source} to {target} ({j.Mode}, {check.Files} files, {Size(check.Bytes)}{(check.OnlineOnly > 0 ? $", {check.OnlineOnly} online only" : "")})");
+            log($"data folder: moving {source} to {target} ({j.Mode}{(j.Merge ? $", a merge: {check.Identical} identical files skipped, {check.ReplacedFiles} of the target's replaced, kept in {j.Replaced}" : "")}, {check.Files} files, {Size(check.Bytes)}{(check.OnlineOnly > 0 ? $", {check.OnlineOnly} online only" : "")})");
             Save(j);
             progress.Total = j.Mode == "copy" ? check.Bytes * 2 : Math.Max(1, check.Entries.Count);
             try
             {
                 fs.MakeFolder(klei);
+                // A merge: the target's files that the source's replace go aside first (renamed
+                // beside the target, on its volume), so none is ever overwritten.
+                if (j.Replaced != null)
+                {
+                    progress.Step = "displace";
+                    foreach (var d in j.Displaced)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        string at = Path.Combine(target, d), aside = Path.Combine(j.Replaced, d);
+                        progress.Current = at;
+                        fs.MakeFolder(Path.GetDirectoryName(aside)!);
+                        try
+                        {
+                            if (Directory.Exists(at)) fs.MoveFolder(at, aside);
+                            else fs.MoveFile(at, aside);
+                        }
+                        catch (Exception x) when (x is IOException or UnauthorizedAccessException)
+                        {
+                            throw new MoveFailed(P("MOVE_LOCKED", "{0} is in use by another program. Close it and try again.", Locked(at) ?? at), x);
+                        }
+                    }
+                }
                 progress.Step = "move";
                 if (j.Mode == "rename-folder")
                 {
@@ -374,9 +494,9 @@ namespace OniMoono.Host.Launch
                 Record(toDefault ? null : target, null);
                 var (kept, note) = Finish(j);
                 File.Delete(JournalFile);
-                log($"data folder: now {target}{(converted > 0 ? $"; {converted} Steam Cloud colonies made local" : "")}{(kept != null ? $"; the old folder kept as {kept}" : "")}{(note != null ? "; " + note : "")}");
+                log($"data folder: now {target}{(converted > 0 ? $"; {converted} Steam Cloud colonies made local" : "")}{(kept != null ? $"; the old folder kept as {kept}" : "")}{(j.Replaced != null ? $"; the replaced files kept in {j.Replaced}" : "")}{(note != null ? "; " + note : "")}");
                 progress.Step = "done";
-                return new Result(null, false, kept, converted, note);
+                return new Result(null, false, kept, converted, note, j.Replaced, check.ReplacedFiles);
             }
             catch (Exception e) when (e is OperationCanceledException or MoveFailed or IOException or UnauthorizedAccessException)
             {
@@ -536,12 +656,23 @@ namespace OniMoono.Host.Launch
         }
 
         /// After the switch: a copy's source entries kept as `NAME.moved-DATE` (renamed on its
-        /// volume), and Default to cloud saves turned off in the new folder.
+        /// volume), so are a merge's left in the source (the identical files it skipped), a
+        /// merge's replaced folder recorded as kept, and Default to cloud saves turned off in the
+        /// new folder.
         (string? Kept, string? Note) Finish(Journal j)
         {
             string? kept = null, note = null;
+            if (j.Replaced != null && Directory.Exists(j.Replaced))
+            {
+                try { Record(null, new DataFolder.State.Kept(j.Replaced, j.Target, Now(), "replaced")); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"data folder: the replaced files' folder {j.Replaced} could not be recorded: {e.Message}"); }
+            }
+            // What of the source stays: a copy's entries; a merge's top-level entries (by a
+            // rename, only when files are left in them).
+            var top = j.Merge && Directory.Exists(j.Source) ? DataFolder.Movable(j.Source, Unix) : j.Entries;
+            bool keep = Directory.Exists(j.Source) && top.Count > 0 && (j.Mode == "copy" || j.Merge && top.Any(e => HasFiles(Path.Combine(j.Source, e))));
             // (A copy of nothing, the old folder holding no game data: nothing to keep.)
-            if (j.Mode == "copy" && Directory.Exists(j.Source) && j.Entries.Count > 0)
+            if (keep)
             {
                 kept = j.Kept ?? KeptName(j.Source);
                 j.Kept = kept;
@@ -552,7 +683,7 @@ namespace OniMoono.Host.Launch
                     else
                     {
                         fs.MakeFolder(kept);
-                        foreach (var e in j.Entries)
+                        foreach (var e in top)
                         {
                             var from = Path.Combine(j.Source, e);
                             if (Directory.Exists(from)) fs.MoveFolder(from, Path.Combine(kept, e));
@@ -569,10 +700,11 @@ namespace OniMoono.Host.Launch
                     kept = Directory.Exists(kept) ? kept : null;
                 }
             }
-            else if (j.Mode != "copy" && !DataFolder.Same(j.Source, j.Target) && Directory.Exists(j.Source) && !Directory.EnumerateFileSystemEntries(j.Source).Any())
+            else if (j.Mode != "copy" && !DataFolder.Same(j.Source, j.Target) && Directory.Exists(j.Source))
             {
-                // Every entry renamed away: the empty folder goes.
-                try { Directory.Delete(j.Source); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                // Every entry renamed away: the empty folders go (never a file).
+                foreach (var e in top) RemoveEmptyTree(Path.Combine(j.Source, e));
+                RemoveEmpty(j.Source);
             }
             if (j.Convert)
             {
@@ -593,6 +725,10 @@ namespace OniMoono.Host.Launch
             return (kept, note);
         }
 
+        /// Whether a file, or a folder with a file in it.
+        static bool HasFiles(string path) =>
+            File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Any();
+
         string KeptName(string source)
         {
             var name = $"{source}.moved-{Now():yyyy-MM-dd}";
@@ -600,18 +736,37 @@ namespace OniMoono.Host.Launch
             return name;
         }
 
+        /// The folder a merge moves the target's displaced files to: `TARGET.replaced-DATE`.
+        string ReplacedName(string target)
+        {
+            var name = $"{target}.replaced-{Now():yyyy-MM-dd}";
+            for (int i = 2; Directory.Exists(name) || File.Exists(name); i++) name = $"{target}.replaced-{Now():yyyy-MM-dd}-{i}";
+            return name;
+        }
+
         /// The state file with the active folder (and a kept folder added): read, changed, written.
         void Record(string? folder, DataFolder.State.Kept? kept)
         {
-            var s = DataFolder.State.Read(StateFile, out _);
+            var s = DataFolder.State.Read(StateFile, out var problem);
+            // An unreadable record is never written over: it is kept aside for a look first.
+            if (problem != null && File.Exists(StateFile))
+            {
+                var aside = StateFile + ".unreadable";
+                for (int i = 2; File.Exists(aside); i++) aside = $"{StateFile}.unreadable-{i}";
+                File.Copy(StateFile, aside);
+                log($"data folder: the unreadable record ({problem}) kept as {aside}");
+            }
             if (kept == null) s.Folder = folder;
             else if (!s.Left.Any(k => DataFolder.Same(k.Path, kept.Path))) s.Left.Add(kept);
             s.Write(StateFile);
         }
 
-        /// Undoes what a move did before its switch: conversions put back, renamed entries moved
-        /// back, copies deleted. A copy is deleted only while its original is still in place,
-        /// and an entry is moved back only to where nothing is, so an undo never loses data.
+        /// Undoes what a move did before its switch: conversions put back, a merge's displaced
+        /// files put back first, renamed entries moved back, copies deleted. A copy is deleted
+        /// only while its original is still in place, an entry is moved back only to where
+        /// nothing is, and a displaced path's content is undone only when the target's own file
+        /// is safe aside, so an undo never loses data. What can't be put back stays in the
+        /// replaced folder, recorded as kept.
         void RollBack(Journal j)
         {
             for (int i = j.Conversions.Count - 1; i >= 0; i--)
@@ -620,26 +775,33 @@ namespace OniMoono.Host.Launch
                 if (Exists(from) || !Exists(to)) continue;
                 Try(() => { if (Directory.Exists(to)) fs.MoveFolder(to, from); else fs.MoveFile(to, from); }, $"put {to} back to {from}");
             }
+            var displaced = new HashSet<string>(j.Displaced, StringComparer.Ordinal);
+            if (j.Replaced != null)
+                foreach (var d in j.Displaced)
+                {
+                    string aside = Path.Combine(j.Replaced, d), at = Path.Combine(j.Target, d), from = Path.Combine(j.Source, d);
+                    // Never moved aside: what is at `at` is the target's own.
+                    if (!Exists(aside)) continue;
+                    // What is there now came from the source: undone, then the target's put back.
+                    if (Exists(at)) UndoEntry(j, from, at);
+                    if (!Exists(at)) Try(() => { if (Directory.Exists(aside)) fs.MoveFolder(aside, at); else fs.MoveFile(aside, at); }, $"put {aside} back to {at}");
+                    else log($"data folder: could not put {aside} back: {at} is in the way");
+                }
             if (j.Mode == "rename-folder")
             {
                 if (!Exists(j.Source) && Directory.Exists(j.Target)) Try(() => fs.MoveFolder(j.Target, j.Source), $"move {j.Target} back to {j.Source}");
             }
-            else if (j.Mode == "rename")
-            {
-                foreach (var e in j.Entries)
-                {
-                    string from = Path.Combine(j.Source, e), to = Path.Combine(j.Target, e);
-                    if (Exists(from) || !Exists(to)) continue;
-                    Try(() => { if (Directory.Exists(to)) fs.MoveFolder(to, from); else fs.MoveFile(to, from); }, $"move {to} back to {from}");
-                }
-            }
             else
-            {
                 foreach (var e in j.Entries)
+                    if (!displaced.Contains(e)) UndoEntry(j, Path.Combine(j.Source, e), Path.Combine(j.Target, e));
+            if (j.Replaced != null && Directory.Exists(j.Replaced))
+            {
+                RemoveEmptyTree(j.Replaced);
+                if (Directory.Exists(j.Replaced))
                 {
-                    string from = Path.Combine(j.Source, e), to = Path.Combine(j.Target, e);
-                    if (!Exists(from) || !Exists(to)) continue;
-                    Try(() => fs.DeleteTree(to), $"delete the partial copy {to}");
+                    log($"data folder: some replaced files could not be put back; they stay in {j.Replaced}");
+                    try { Record(null, new DataFolder.State.Kept(j.Replaced, j.Target, Now(), "replaced")); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"data folder: {j.Replaced} could not be recorded: {e.Message}"); }
                 }
             }
             // The folders the move made, when empty.
@@ -647,6 +809,31 @@ namespace OniMoono.Host.Launch
             if (j.KleiMade != null)
                 for (string? p = Path.GetDirectoryName(j.Target); p != null && DataFolder.Inside(p, j.KleiMade); p = Path.GetDirectoryName(p)) RemoveEmpty(p);
             try { File.Delete(JournalFile); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"data folder: the journal could not be removed: {e.Message}"); }
+        }
+
+        /// One entry's move undone: a rename's moved back when its place in the source is free, a
+        /// copy's deleted while its original is still in place.
+        void UndoEntry(Journal j, string from, string to)
+        {
+            if (j.Mode == "copy")
+            {
+                if (Exists(from) && Exists(to)) Try(() => fs.DeleteTree(to), $"delete the partial copy {to}");
+                return;
+            }
+            if (Exists(from) || !Exists(to)) return;
+            Try(() => { if (Directory.Exists(to)) fs.MoveFolder(to, from); else fs.MoveFile(to, from); }, $"move {to} back to {from}");
+        }
+
+        /// The empty folders in a folder and itself removed, bottom up; never a file.
+        void RemoveEmptyTree(string folder)
+        {
+            if (!Directory.Exists(folder) || fs.IsLink(folder)) return;
+            try
+            {
+                foreach (var d in Directory.EnumerateDirectories(folder).ToList()) RemoveEmptyTree(d);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            RemoveEmpty(folder);
         }
 
         static bool Exists(string p) => Directory.Exists(p) || File.Exists(p);
@@ -667,7 +854,9 @@ namespace OniMoono.Host.Launch
 
         /// A move cut short at an earlier start: rolled back when its switch wasn't recorded,
         /// else finished (the old folder kept). Run before the game's folder is read, by the
-        /// launcher and by the game outside the sandbox. A line for the log, or null.
+        /// launcher and by the game outside the sandbox. A line for the log, or null. What was
+        /// done is also noted (DataFolder.RecoveredPath) for the launcher to tell the player once
+        /// (ReadNote).
         public string? Recover()
         {
             if (!File.Exists(JournalFile)) return null;
@@ -677,6 +866,7 @@ namespace OniMoono.Host.Launch
             {
                 // Unreadable: nothing is undone blind; it is kept aside for a look.
                 try { File.Move(JournalFile, JournalFile + ".unreadable", overwrite: true); } catch (IOException) { }
+                Note(new RecoveryNote("unreadable", "", "", JournalFile + ".unreadable"));
                 return $"data folder: the move journal could not be read ({e.Message}); left as {JournalFile}.unreadable, nothing undone";
             }
             // The phase is journaled as switched before the record changes, so the record is never
@@ -687,16 +877,66 @@ namespace OniMoono.Host.Launch
                 Record(j.ToDefault ? null : j.Target, null);
                 var (kept, note) = Finish(j);
                 File.Delete(JournalFile);
+                Note(new RecoveryNote("finished", j.Source, j.Target, kept));
                 return $"data folder: a move to {j.Target} cut short after its switch was finished{(kept != null ? $"; the old folder kept as {kept}" : "")}{(note != null ? "; " + note : "")}";
             }
             RollBack(j);
+            Note(new RecoveryNote("undone", j.Source, j.Target, j.Replaced != null && Directory.Exists(j.Replaced) ? j.Replaced : null));
             return $"data folder: a move to {j.Target} cut short was undone; the game data stays in {j.Source}";
+        }
+
+        /// What Recover did, for the launcher to say once: `Kind` "undone" (the data stays in
+        /// Source; Kept: replaced files that couldn't be put back), "finished" (the data is in
+        /// Target; Kept: the old folder) or "unreadable" (nothing undone; Kept: the journal).
+        public sealed record RecoveryNote(string Kind, string Source, string Target, string? Kept);
+
+        void Note(RecoveryNote n)
+        {
+            try
+            {
+                DataFolder.WriteWhole(DataFolder.RecoveredPath(moonoFolder), new JsonObject { ["kind"] = n.Kind, ["source"] = n.Source, ["target"] = n.Target, ["kept"] = n.Kept }.ToJsonString() + "\n");
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"data folder: the recovery note could not be written: {e.Message}"); }
+        }
+
+        /// The note of a recovery not yet shown, or null.
+        public static RecoveryNote? ReadNote(string moonoFolder)
+        {
+            try
+            {
+                var path = DataFolder.RecoveredPath(moonoFolder);
+                if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path)) is not JsonObject o) return null;
+                return new RecoveryNote(o["kind"]?.GetValue<string>() ?? "", o["source"]?.GetValue<string>() ?? "", o["target"]?.GetValue<string>() ?? "", o["kept"]?.GetValue<string>());
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) { return null; }
+        }
+
+        /// The note shown: removed.
+        public static void ClearNote(string moonoFolder)
+        {
+            try { File.Delete(DataFolder.RecoveredPath(moonoFolder)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
 
         // ----- Use this folder, and the kept folders -----
 
-        /// Use a folder that holds the game's data already, without copying: its cloud colonies
-        /// made local (away from the default), then recorded.
+        /// Whether a folder can be used as it is (the record unreadable): not Moono's or the
+        /// game's, not a link, not a file; null when it can.
+        public Problem? CheckUse(string target)
+        {
+            target = DataFolder.Normal(target);
+            foreach (var f in Forbidden)
+                if (DataFolder.Inside(target, f) || DataFolder.Inside(f, target)) return P("MOVE_FORBIDDEN", "{0} can't hold the game data: it's Moono's or the game's folder ({1}).", target, f);
+            foreach (var p in new[] { target, Path.GetDirectoryName(target)! })
+                if ((Directory.Exists(p) || File.Exists(p)) && fs.IsLink(p)) return P("MOVE_LINK", "{0} is a link or junction. Choose another folder.", p);
+            if (File.Exists(target)) return P("MOVE_NOT_EMPTY", "{0} isn't empty.", target);
+            if (Existing(target) == null) return P("MOVE_NO_DRIVE", "{0} can't be reached.", target);
+            return null;
+        }
+
+        /// Use a folder without copying (one that holds the game's data already, or any when the
+        /// current folder is missing or the record unreadable): its cloud colonies made local
+        /// (away from the default), then recorded. A folder other than the default that isn't
+        /// there is made, so the record never names a missing one.
         public Result Use(string target, bool toDefault)
         {
             target = DataFolder.Normal(target);
@@ -705,6 +945,7 @@ namespace OniMoono.Host.Launch
             int converted = 0;
             try
             {
+                if (!toDefault && !Directory.Exists(target)) fs.MakeFolder(target);
                 if (j.Convert) converted = ConvertCloud(target, j);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
