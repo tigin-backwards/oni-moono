@@ -334,6 +334,8 @@ powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(wslpa
 pans=$!
 # After the zoom in at frame 630, which would take the fly's size back.
 [ -n "${FLY:-}" ] && scripted+=(--input "640:fly:$FLY")
+# EXTRA_INPUT="F:ACTION[:ARG] ...": more --input steps (a mid-run resize, say).
+for e in ${EXTRA_INPUT:-}; do scripted+=(--input "$e"); done
 # OVERLAY=KEY (F6, or shift+F3): the overlay its key opens, at frame 660, before the pans.
 if [ -n "${OVERLAY:-}" ]; then
     case "$OVERLAY" in
@@ -344,7 +346,7 @@ fi
 # Unpaused at speed 3 (a fixture loads paused): Space at frame 620; "input f650" marks it.
 set +e
 timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
-    --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 1 -monitor 2 --no-focus --frame-stats \
+    --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 1 -monitor "${ONI_WIN_MONITOR:-2}" --no-focus --frame-stats \
     --smooth-camera "${SMOOTH:-on}" --smooth-camera-margin "${MARGIN:-normal}" "${cap[@]}" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" "${raw[@]}" \
     > "$out/game.out" 2>&1
 echo "exit $?"
