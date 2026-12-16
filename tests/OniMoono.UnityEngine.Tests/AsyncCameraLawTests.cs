@@ -185,6 +185,28 @@ namespace OniMoono.Tests
             Assert.InRange(motion.Path.FrameTime, .15f, .3f);
         }
 
+        /// A rest that came with a stall's step keeps it while the frame rate is uneven, and takes
+        /// the frame's own once the frame's, the usual and ONI's smoothed times have settled on
+        /// another (the next pan then eases out its release by the frame rate it runs at).
+        [Fact]
+        public void ARestLetsGoOfAStallsStepOnceTheFrameRateSettles()
+        {
+            var game = new Game { Position = new(60, 80, 0), Size = 10, TargetSize = 10, SmoothDt = .091f };
+            var motion = new AsyncCameraMotion();
+            double time = 10;
+            motion.Sample(1, 0, game.Scene(time, .091f), time);
+            Assert.Equal(.091f, motion.Path.FrameTime, 4);
+            for (int k = 1; k <= 12; k++)
+            {
+                game.Update(1f / 15);
+                time += 1.0 / 15;
+                motion.Sample(1, k, game.Scene(time, 1f / 15), time + .01);
+                if (k == 2) Assert.Equal(.091f, motion.Path.FrameTime, 4);
+            }
+            Assert.Equal(1f / 15, motion.Path.FrameTime, 4);
+            Assert.Equal(0, motion.Path.Duration);
+        }
+
         /// Frames a pan button holds still, and the first after its up, keep the step of the frame
         /// before (the launcher steers the button's up on the frame it has, the game on its
         /// newest), also over a stall's frame; a change of the frame rate by half or more that all three times see takes the

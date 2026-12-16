@@ -271,7 +271,11 @@ the launcher shows the view, in the sandbox:
   at any frame rate. Frames at rest change their step only when the frame's own time, the last
   frames' usual one and ONI's smoothed one all moved by half or more. Under load, with frames of
   40 to 300 ms, a rest frame took a step of its own, often two to four times the release's,
-  and the view glided 20 to 70 px when it came, 3 to 7 times a run; now 0 to 1.
+  and the view glided 20 to 70 px when it came, 3 to 7 times a run; now 0 to 1. They also take
+  the frame's own step once those three agree within a tenth and the kept step is a quarter or
+  more off: a rest kept a stall's or a catch-up frame's step for as long as one of them stayed
+  within twice it (0.091 s for 518 frames at 15 fps; 0.011 s for 2,725 frames at 50 fps), and
+  the pans started from it eased in and out by that step.
 - Such a rest frame goes on from the last step of that path at or before the frame, not from
   the path's start: its pose has the pan keys' changes since then in it. From the start, the
   game replayed a key let go there on the frame's pose (the key held, then its release's step),

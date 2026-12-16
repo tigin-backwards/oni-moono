@@ -1657,10 +1657,23 @@ namespace OniMoono.Engine.Rendering
         // own time step, the last frames' usual one and ONI's smoothed one all see: under load,
         // with frames of 40 to 300 ms, one of them often went over (or under) twice the step, and
         // each time the rest frame took a step of its own.
+        // Nor once the frame rate has settled away from the kept step: a rest kept a stall's step
+        // for as long as one of the three times stayed within twice it (0.081 to 0.091 s for 500
+        // frames and more at 15 fps), and the next pan, started on it, eased its release out over
+        // that step (36 to 6 px in a refresh).
         static bool Resting(CameraTrajectory previous, CameraTrajectory next, float frameTime, float usual, float smoothDt) =>
             previous.FrameTime > 0 && previous.Duration == 0 && next.Duration == 0 &&
             (Near(previous.FrameTime, frameTime) || Near(previous.FrameTime, usual) || Near(previous.FrameTime, smoothDt)) &&
+            !SettledElsewhere(previous.FrameTime, frameTime, usual, smoothDt) &&
             previous.DriveX == next.DriveX && previous.DriveY == next.DriveY && Alike(previous, next);
+
+        // The frame's time step, the last frames' usual one and ONI's smoothed one agree within
+        // a tenth, and `step` is a quarter or more away from them.
+        static bool SettledElsewhere(float step, float frameTime, float usual, float smoothDt)
+        {
+            float low = Math.Min(frameTime, Math.Min(usual, smoothDt)), high = Math.Max(frameTime, Math.Max(usual, smoothDt));
+            return low > 0 && high < 1.1f * low && (step > 1.25f * high || 1.25f * step < low);
+        }
 
         // A frame that a pan button holds still (in the sandbox, the launcher steers the button),
         // and the first after its up, keep the time step of the frame before, and ONI's smoothDt
