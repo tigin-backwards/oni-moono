@@ -1135,6 +1135,36 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr ""
 
+#. Row title (fast-closest-items)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr ""
+
+#. The line under the title (fast-closest-items)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr ""
+
+#. Tooltip: the measured gain (fast-closest-items)
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr ""
+
+#. Row title (fast-arm-batches)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr ""
+
+#. The line under the title (fast-arm-batches)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr ""
+
+#. Tooltip: the measured gain (fast-arm-batches)
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr ""
+
 #. Row title (compact-nav-links)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.COMPACT_NAV_LINKS.TITLE"
 msgid "Compact navigation links"

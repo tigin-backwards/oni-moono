@@ -842,6 +842,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Когда плитка или постройка меняет область, каждое существо в ней заново считает существ области и пересоздаёт комнату области, поэтому стадо из тысяч вызывало долгую паузу. Теперь каждый подсчёт продолжает предыдущий, а комнаты требуют меньше работы, с тем же результатом."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "Быстрый поиск припасов для бионических дубликантов"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "Бионические дубликанты тратят меньше работы на поиск батарей и других припасов."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "Быстрое обновление автоподборщиков"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "Проверки автоподборщиков равномерно распределяются по ядрам процессора."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "Поиск батарей одним бионическим дубликантом ~1,1 → ~0,35 мс, ~0,36 мс за кадр при 12 бионических дубликантах"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "Обновление автоподборщиков раз в игровую секунду ~14 → ~9 мс"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "Подвисание после смены плитки рядом с 5 000 существ ~1 с → ~0,05 с"

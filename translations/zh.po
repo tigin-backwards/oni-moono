@@ -610,6 +610,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "当地块或建筑改变某个区域时，区域内的每只小动物都会重新清点该区域的小动物并重建该区域的房间，因此数千只的兽群会造成长时间停顿。现在每次清点都从上一次接着数，重建房间的工作也更少，结果相同。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "更快的仿生补给搜索"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "仿生复制人寻找能量块和其他补给时工作量更少。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "更快的自动清扫器更新"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "自动清扫器的检查平均分配到各个 CPU 核心。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "一个仿生复制人寻找能量块 约 1.1 → 约 0.35 毫秒，12 个仿生复制人时每帧约 0.36 毫秒"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "每游戏秒一次的自动清扫器更新 约 14 → 约 9 毫秒"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "在 5,000 只小动物旁改动地块后的卡顿约 1 秒 → 约 0.05 秒"

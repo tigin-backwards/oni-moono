@@ -121,6 +121,12 @@ namespace OniMoono.Host.GameTweaks
         static readonly TweakGain CrowdingGain = new("CROWDING", "the hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s",
             "a late-game Spaced Out colony with 5,000 critters in one open area", "Linux under WSL2", "2026-12-13", "docs/PERFORMANCE.md#the-tweaks (fast-crowding-checks)");
 
+        static readonly TweakGain ClosestGain = new("CLOSEST", "a Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants",
+            "a late-game Spaced Out colony with 2,300 power banks", "Windows", "2026-12-16", "docs/research/bionic-sensors-and-sweepers.md");
+
+        static readonly TweakGain ArmsGain = new("ARMS", "the auto-sweepers' update once a game second ~14 → ~9 ms",
+            "a very late colony with 324 auto-sweepers beside large piles", "Windows", "2026-12-16", "docs/research/bionic-sensors-and-sweepers.md");
+
         static readonly TweakGain EntriesGain = new("ENTRIES", "4.2 M fewer objects and 7.9 M fewer references for a full memory cleanup to trace on a late-game colony; its pause an estimated ~12% shorter (from a cost model, not timed)",
             "a late-game Spaced Out colony with every DLC (cycle 17,000+)", "Linux under WSL2", "2026-11-17", "docs/research/live-managed-heap.md#designs (reachable objects 29.60 → 25.36 M, references 85.96 → 78.08 M, small-object heap 2,982 → 2,632 MB)");
 
@@ -210,6 +216,8 @@ namespace OniMoono.Host.GameTweaks
             new(FastPipeRebuilds, Simulation, "Faster pipe network rebuilds", "Building or removing pipes doesn't stall the game.", "", PipesGain),
             new("fast-crowding-checks", Simulation, "Faster critter crowding checks", "Building or digging where many critters roam doesn't stall the game.",
                 "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result.", CrowdingGain),
+            new("fast-closest-items", Simulation, "Faster Bionic supply searches", "Less work for Bionic Duplicants finding power banks and other supplies.", "", ClosestGain),
+            new("fast-arm-batches", Simulation, "Faster auto-sweeper updates", "Auto-sweepers' checks spread evenly over the CPU's cores.", "", ArmsGain),
             new(CompactNavLinks, Simulation, "Compact navigation links", "Pathfinding data uses much less memory."),
             new("fast-smi-lookups", Simulation, "Faster state machine lookups", "Less work finding an object's state machines."),
             new("fast-save-roots", Simulation, "Faster conveyor item moves", "Items moving between rails and buildings take less work."),
@@ -268,7 +276,7 @@ namespace OniMoono.Host.GameTweaks
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks"];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches"];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),

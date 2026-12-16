@@ -96,6 +96,12 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
   the room updates, `OvercrowdingMonitor.UpdateRegion`, `RoomProber.UpdateRoom` and `ClearRoom`,
   `AssignmentManager.RemoveFromAllGroups`; the single room per joining critter also for patches of
   the room types' set-up or checks, or a mod's own room types, constraints or checks),
+  `fast-closest-items` (the Bionic Duplicants' closest-item scan,
+  `ClosestPickupableSensor<T>.FindClosestPickupable`, and what it calls for an item:
+  `FetchManager.IsFetchablePickup_Exclude`, `Workable.GetNavigationCost` and `GetOffsets`,
+  `OffsetTracker.GetOffsets`, `Navigator.GetNavigationCost`),
+  `fast-arm-batches` (the auto-sweepers' batch updater, `SolidTransferArmBatchUpdater.Reset` and
+  `RunItem`),
   `direct-rail-bridges` (the conveyor bridge's update, the rails' `AddPickupable` and
   `RemovePickupable`, `Pickupable.OnStore` and what it calls for a rail item, the egg's and the
   world inventory's store handlers; see [Conveyor bridge moves](tweaks/direct-rail-bridges.md)),
@@ -490,6 +496,8 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **Faster conveyor rebuilds** (`fast-conveyor-paths`): Building or removing conveyor rails doesn't stall the game. *Measured: no hitch on rail edits (was 0.05–0.5 s); a late-game Spaced Out colony with every DLC (cycle 17,000+), Linux under WSL2, 2026-10-25.*
 - **[Faster pipe network rebuilds](tweaks/fast-pipe-rebuilds.md)** (`fast-pipe-rebuilds`): Building or removing pipes doesn't stall the game. *Measured: each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms); a late-game base-game colony with 27,000 pipes, Linux under WSL2, 2026-11-10.*
 - **Faster critter crowding checks** (`fast-crowding-checks`): Building or digging where many critters roam doesn't stall the game. When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result. *Measured: the hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s; a late-game Spaced Out colony with 5,000 critters in one open area, Linux under WSL2, 2026-12-13.*
+- **Faster Bionic supply searches** (`fast-closest-items`): Less work for Bionic Duplicants finding power banks and other supplies. *Measured: a Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants; a late-game Spaced Out colony with 2,300 power banks, Windows, 2026-12-16.*
+- **Faster auto-sweeper updates** (`fast-arm-batches`): Auto-sweepers' checks spread evenly over the CPU's cores. *Measured: the auto-sweepers' update once a game second ~14 → ~9 ms; a very late colony with 324 auto-sweepers beside large piles, Windows, 2026-12-16.*
 - **Compact navigation links** (`compact-nav-links`): Pathfinding data uses much less memory.
 - **Faster state machine lookups** (`fast-smi-lookups`): Less work finding an object's state machines.
 - **Faster conveyor item moves** (`fast-save-roots`): Items moving between rails and buildings take less work.

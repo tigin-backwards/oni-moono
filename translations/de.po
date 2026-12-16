@@ -842,6 +842,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Ändert ein Feld oder Gebäude einen Bereich, zählt jedes Tier darin die Tiere des Bereichs erneut und erstellt den Raum des Bereichs neu, sodass eine Herde von Tausenden eine lange Pause verursachte. Jede Zählung setzt jetzt bei der letzten an und die Räume brauchen weniger Arbeit, mit demselben Ergebnis."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "Schnellere Suche bionischer Vorräte"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "Weniger Aufwand für bionische Duplikanten bei der Suche nach Energiespeichern und anderen Vorräten."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "Schnellere Aktualisierung der Auto-Kehrer"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "Die Prüfungen der Auto-Kehrer verteilen sich gleichmäßig auf die CPU-Kerne."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "Energiespeicher-Suche eines bionischen Duplikanten ~1,1 → ~0,35 ms, ~0,36 ms pro Frame mit 12 bionischen Duplikanten"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "Die Aktualisierung der Auto-Kehrer einmal pro Spielsekunde ~14 → ~9 ms"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "Ruckler nach einer Feldänderung neben 5.000 Tieren ~1 s → ~0,05 s"

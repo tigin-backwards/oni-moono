@@ -613,6 +613,8 @@ That gives the CPU side's direction, not player-facing frame rates.
 | `fast-conveyor-paths`<br>the conveyor network's rebuild finds its paths from an index | the load, from the menu to the colony, 28.3–29.0 → 25.4–27.6 s | exact |
 | `fast-pipe-rebuilds` (U60)<br>one handler checks the rebuilt kind of pipes instead of every pipe handling every rebuild | a pipe network rebuild 50–66 → 28–41 ms (the handlers 6–10 ms of it)<br>frame unchanged: no rebuild in play without pipe edits | exact |
 | `fast-crowding-checks`<br>a critter's crowding count goes on from the cavity's last count when critters were only added since; a critter joining a cavity remakes its room once, and the old room comes off the end of the room list without a walk of every assignment (#202) | Linux, 2026-12-13, a late-game Spaced Out colony with 5,000 critters in one open area, one off/on launch, four tile changes each: the crowding counts in the room prober's refresh 596–1,009 → 1–6 ms, the refresh 687–1,190 → 61–341 ms; pipe changes cost nothing either way<br>the rooms, one launch each way, eight tile and ladder changes: the room updates in the refresh 53–110 → 2–8 ms, the refresh 104–331 → 39–105 ms (a loaded machine: frames of 300–600 ms around it)<br>verify: 0 wrong in 36,865 carried counts; 0 wrong in 90,113 rooms taken off the end and 90,846 assignment walks skipped, with 84,012 first rooms left out | exact |
+| `fast-closest-items`<br>a Bionic Duplicant's closest-item scan (power banks, oxygen canisters, gear oil) checks the items pile by pile from a path-cost bound and stops once no pile can beat the best | Windows, 2026-12-16, a late-game Spaced Out colony with 12 Bionic Duplicants and 2,346 loose power banks, one launch, 12 alternating segments: the power bank sensor 1.10 → 0.35 ms an update, about −0.36 ms a frame<br>verify: 0 differed in 8,193 scans | exact |
+| `fast-arm-batches`<br>the auto-sweepers' once-a-second job hands out one sweeper a work item instead of 8 | Windows, 2026-12-16, a very late colony with 324 auto-sweepers beside large piles, one launch, 12 alternating segments: the sweepers' update 14.1 → 9.0 ms a run (once a game second), frame rate 22.2 → 23.1 fps (median pair ratio 1.035)<br>verify: every sweeper handed out once in 1,088 runs | exact |
 | `compact-nav-links`<br>the pathfinding grids keep each cell's links packed | managed heap after the windows 8,129–8,337 → 7,891–8,104 MB<br>frame within noise | exact |
 | `fast-smi-lookups`<br>state machine lookups (`GetSMI<T>()`) are answered from earlier answers | frame within noise | exact |
 | `fast-save-roots`<br>a stored item leaves the save list by a reference search instead of `Equals` on every saved item of its kind | Linux, 2026-11-12, a late-game colony, six off/on pairs in one run: item hand-offs (`Pickupable.OnStore`) −19%, the conveyor rails' update −9%, the 200 ms sim step −3% | exact |
@@ -673,6 +675,16 @@ Notes on the rows (more in [TWEAKS.md](TWEAKS.md)):
   is each critter's own update: moving between the cavities' lists (the old one's front removal
   is a shift of the rest), its crowding effects and tags, the event that wakes it, and the
   game's flood of the cavity.
+- `fast-closest-items`: each Bionic Duplicant's brain update scans every power bank on its worlds
+  (`ClosestPickupableSensor<T>.FindClosestPickupable`), checking each one and its path cost. An
+  item's work offsets are a subset of its offset table's first offsets, so its cell gives a lower
+  bound on its cost; whole piles that cannot beat the best are passed over. On the same colony,
+  in the same launch, the frame rate went from 68.5 to 78.7 fps (median pair ratio 1.13), more
+  than the time saved explains; take it as noise until repeated. Details:
+  [research/bionic-sensors-and-sweepers.md](research/bionic-sensors-and-sweepers.md).
+- `fast-arm-batches`: the job ran the sweepers 8 to a work item, and 8 sweepers beside big piles
+  held the main thread while the other threads idled. On Linux the same colony's update went
+  from 18.3 to 10.7 ms a run. Colonies whose sweepers have little in reach gain little.
 - `trim-anim-lists`: the batch groups' frame, frame element and symbol frame lists grew by
   doubling. On U60 with every DLC it cut 5,923 lists, 66.5 MB of unused slots, and c100's live
   managed heap at the load went from 8,251 to 8,186 MB (2026-11-03, Linux).

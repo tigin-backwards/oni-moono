@@ -841,6 +841,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Khi một ô hoặc công trình thay đổi một khu vực, mỗi sinh vật trong đó lại đếm lại các sinh vật của khu vực và tạo lại phòng của khu vực, nên một đàn hàng nghìn con gây ra một lần dừng dài. Giờ mỗi lần đếm tiếp nối lần trước và việc tạo phòng tốn ít công hơn, với cùng kết quả."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "Tìm vật phẩm cho Bionic nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "Ít công việc hơn khi Duplicant Bionic tìm pin dự trữ và các vật phẩm khác."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "Cập nhật máy quét tự động nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "Việc kiểm tra của máy quét tự động được chia đều cho các nhân CPU."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "Một lần tìm pin dự trữ của Duplicant Bionic ~1,1 → ~0,35 ms, ~0,36 ms mỗi khung hình với 12 Duplicant Bionic"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "Lần cập nhật máy quét tự động mỗi giây trong game ~14 → ~9 ms"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "Lần khựng sau khi đổi một ô cạnh 5.000 sinh vật ~1 giây → ~0,05 giây"

@@ -842,6 +842,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Quand une case ou un bâtiment modifie une zone, chaque créature qui s'y trouve recompte les créatures de la zone et refait la pièce de la zone : un troupeau de milliers de bêtes causait une longue pause. Chaque comptage reprend désormais là où le précédent s'est arrêté et les pièces demandent moins de travail, avec le même résultat."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "Recherche plus rapide de fournitures bioniques"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "Moins de travail pour les duplicants bioniques qui cherchent des batteries portables et d'autres fournitures."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "Mise à jour plus rapide des balayeurs automatiques"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "Les vérifications des balayeurs automatiques se répartissent également sur les cœurs du processeur."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "La recherche de batteries d'un duplicant bionique ~1,1 → ~0,35 ms, ~0,36 ms par image avec 12 duplicants bioniques"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "La mise à jour des balayeurs automatiques une fois par seconde de jeu ~14 → ~9 ms"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "L'à-coup après une case modifiée près de 5 000 créatures ~1 s → ~0,05 s"

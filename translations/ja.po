@@ -842,6 +842,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "タイルや建物がエリアを変えると、そこにいる生き物がそれぞれエリア内の生き物を数え直し、エリアの部屋を作り直すため、数千匹の群れでは長い停止が起きていました。各カウントは前回の続きから数え、部屋の作り直しも軽くなり、結果は同じです。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "バイオニック用品の検索の高速化"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "バイオニック複製人間がパワーバンクなどの用品を探す処理を軽くします。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "自動スイーパーの更新の高速化"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "自動スイーパーのチェックを CPU の各コアに均等に分けます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "バイオニック複製人間1人のパワーバンク検索 約1.1 → 約0.35 ms、バイオニック12人で1フレーム約0.36 ms"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "ゲーム内1秒ごとの自動スイーパーの更新 約14 → 約9 ms"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "5,000匹の生き物のそばでタイルを変えた後の停止 約1秒 → 約0.05秒"

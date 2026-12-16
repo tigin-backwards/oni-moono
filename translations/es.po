@@ -842,6 +842,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Cuando una casilla o un edificio cambia una zona, cada criatura que hay en ella vuelve a contar las criaturas de la zona y rehace la sala de la zona, así que una manada de miles causaba una pausa larga. Ahora cada recuento sigue desde el anterior y las salas cuestan menos trabajo, con el mismo resultado."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
+msgid "Faster Bionic supply searches"
+msgstr "Búsqueda más rápida de suministros biónicos"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
+msgid "Less work for Bionic Duplicants finding power banks and other supplies."
+msgstr "Menos trabajo para los duplicantes biónicos al buscar bancos de energía y otros suministros."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
+msgid "Faster auto-sweeper updates"
+msgstr "Actualización más rápida de barredoras automáticas"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
+msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
+msgstr "Las comprobaciones de las barredoras automáticas se reparten por igual entre los núcleos de la CPU."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
+msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
+msgstr "La búsqueda de bancos de energía de un duplicante biónico ~1,1 → ~0,35 ms, ~0,36 ms por fotograma con 12 duplicantes biónicos"
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
+msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
+msgstr "La actualización de las barredoras automáticas una vez por segundo de juego ~14 → ~9 ms"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "El tirón tras cambiar una casilla junto a 5.000 criaturas ~1 s → ~0,05 s"
