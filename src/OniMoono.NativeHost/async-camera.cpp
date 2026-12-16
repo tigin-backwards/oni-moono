@@ -233,6 +233,18 @@ struct Camera
     // the full-screen window flips without DWM's composition (an overlay plane).
     ComPtr<IDXGISwapChainMedia> media;
     bool mediaQueried{};
+    // The last statistics read said the picture flipped onto the screen without DWM's
+    // composition (an overlay plane, or independent flip): the pictures then go at sync interval
+    // 0, where a newer picture replaces one still queued (IDXGISwapChain::Present; without
+    // DXGI_PRESENT_ALLOW_TEARING it never tears). At sync interval 1 a picture that missed its
+    // refresh stayed queued and each one after it waited behind the one before: 97 % of the
+    // pictures of a 60 fps run reached the screen two refreshes after their Present. And a
+    // refresh in every 69 (each 1.15 s at 59.87 Hz) got no new picture: a 59 fps beat from
+    // outside Moono on the test machine, which the game presenting its own frames at interval 1
+    // has as well (camera off, in the sandbox or out of it) and interval 0 does not. Near 60 fps
+    // the refreshes that showed a picture again while moving went from 1.6 to 2.0 % to 0.2 to
+    // 0.5 %. Composed by DWM, interval 1 as before.
+    bool flipped{};
     long long modes[4]{};
     // Moved pictures that came a refresh or more late (CPU interval over 1.5 periods), and of
     // them those presented within 50 ms after a handover (the game's frame on the GPU).
@@ -599,6 +611,9 @@ struct Camera
         if (media && SUCCEEDED(media->GetFrameStatisticsMedia(&mediaStats)))
         {
             if (mediaStats.PresentCount > statsPresent && unsigned(mediaStats.CompositionMode) < 4) modes[mediaStats.CompositionMode]++;
+            if (mediaStats.PresentCount > statsPresent)
+                flipped = mediaStats.CompositionMode == DXGI_FRAME_PRESENTATION_MODE_OVERLAY ||
+                          mediaStats.CompositionMode == DXGI_FRAME_PRESENTATION_MODE_NONE;
             stats = {mediaStats.PresentCount, mediaStats.PresentRefreshCount, mediaStats.SyncRefreshCount, mediaStats.SyncQPCTime, mediaStats.SyncGPUTime};
         }
         else if (FAILED(chain->GetFrameStatistics(&stats)))
@@ -1157,9 +1172,9 @@ struct Camera
         context->PSSetShaderResources(6, 4, edges);
         context->PSSetSamplers(1, 1, repeatSampler.GetAddressOf());
         context->Draw(3, 0);
-        // One camera picture per available refresh. Interval zero can replace a pending
-        // picture even when the FPS counter reports a successful Present for both.
-        HRESULT presented = chain->Present(1, DXGI_PRESENT_DO_NOT_WAIT);
+        // One camera picture per available refresh, drawn just after a refresh (the latency
+        // waitable, afterRefresh). On an overlay plane at sync interval 0 (flipped): see there.
+        HRESULT presented = chain->Present(flipped ? 0 : 1, DXGI_PRESENT_DO_NOT_WAIT);
         if (presented == DXGI_ERROR_WAS_STILL_DRAWING)
         {
             dirty = true;
@@ -1213,6 +1228,17 @@ struct Camera
         dirty = false;
         current = next;
         return true;
+    }
+    // Just after the display's next refresh after `now` (under gpu), from the measured period and
+    // the last refresh DXGI's statistics gave; 0 without them. With no picture queued the latency
+    // waitable no longer wakes the thread at a refresh, and pictures timed by the period alone
+    // drifted through it, a picture drawn late in a refresh missing the next one. Drawn this soon
+    // after a refresh, a picture has the whole refresh to reach the screen.
+    double afterRefresh(double now) const
+    {
+        if (!(clock.period > 0) || !(clock.last > 0) || now - clock.last > 1 || now < clock.last)
+            return 0;
+        return clock.last + std::ceil((now - clock.last) / clock.period) * clock.period + .0007;
     }
     void run()
     {
@@ -1282,12 +1308,18 @@ struct Camera
                 failed = true;
                 return;
             }
-            double period;
+            double period, next;
+            double now = seconds();
             {
                 std::lock_guard lock(gpu);
                 period = refreshPeriod(frame.hz);
+                next = afterRefresh(now);
             }
-            double now = seconds();
+            if (next > 0)
+            {
+                due = next;
+                continue;
+            }
             if (due == 0 || now - due > period * 4)
                 due = now;
             due += period;

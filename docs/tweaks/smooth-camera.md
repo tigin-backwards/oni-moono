@@ -161,8 +161,16 @@ Waiting until the next pointer poll let a second game frame replace the first be
 was shown. During a drag, pan, zoom or glide the thread keeps its refresh deadline across
 handovers so that a new game frame cannot bring a step of the motion forward.
 
-Each picture the display thread presents takes a refresh of its own (a sync interval of 1: the
-pictures show in order), so each is drawn for the refresh after the last one's. One drawn less
+Each picture the display thread presents takes a refresh of its own, so each is drawn for the
+refresh after the last one's, just after a refresh (the swap chain's latency waitable, else the
+refresh times in DXGI's statistics), and goes at sync interval 1 when DWM composes the window and
+at 0 on an overlay plane. At 1 a picture that once missed its refresh stayed queued, and each
+after it waited behind the one before: on the overlay plane 97 % of the pictures of a 60 fps run
+reached the screen two refreshes after their Present, 33 ms. At 0 the newest picture replaces one
+still queued and shows at the next refresh, without tearing (no `DXGI_PRESENT_ALLOW_TEARING`).
+On the test machine interval 0 also missed none of the refreshes that interval 1 lost every
+1.15 s at 59.87 Hz, a 59 fps beat from outside Moono: the game presenting its own frames does it
+too, camera off, in the sandbox or out of it. One drawn less
 than half a refresh after the last (an input event waking the thread, a present that came late)
 was drawn for the same refresh as the last one and showed the view a refresh behind: a 30 to
 37 px step in a fast pan, 13 to 29 times in a 40 s run of pans and drags.
@@ -657,8 +665,19 @@ frame shows off as a stop and a jump (300 px for a 200 ms frame) and on as nothi
 display's rate, off repeats a picture every few refreshes (40 % of the steps of a steady pan
 uneven at 50 fps) and on stays even; there the game's own pictures go out at once, and on is
 about 10 ms later to the first 2 px and level by 40 px. Composed by DWM, either way loses about
-twice as many refreshes and a refresh of latency. On the overlay plane both lose a refresh every
-12.7 s, the beat of the plane's 59.869 Hz against DWM's 59.951 Hz.
+twice as many refreshes and a refresh of latency. On the overlay plane both lost a refresh every
+1.15 s on the test machine (see "The frame rate with vsync").
+
+Since the display thread presents at sync interval 0 on the overlay plane, on the early colony
+(refreshes that showed the last picture again while moving, and steps off their neighbors' mean
+by over 1 px and 25 %, from DXGI's statistics; latency to 2 px):
+
+| Run | held | uneven steps | latency 2 px |
+|---|---|---|---|
+| 60 fps with 3 % of frames 30-80 ms and 0.2 % 150-250 ms, before | 2.0 % | 4.8 % | 42 ms |
+| After | 0.3 % | 0.7 % | 26 ms |
+| 50 fps, before | 1.8 % | 3.8 % | 38 ms |
+| After | 0.3 % | 0.9 % | 25 ms |
 
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
 and the option does nothing (`Player.log`: `smooth camera: off (…)`).
