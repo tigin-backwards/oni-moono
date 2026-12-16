@@ -608,6 +608,7 @@ class Daemon:
                 'phase',
                 'after',
                 'cancelled_by',
+                'monitor',
             )
         }
         d['waits'] = self.reasons.get(job['id'])
