@@ -294,10 +294,12 @@ static inline double camera_pose_gap(CameraPose a, CameraPose b, int height)
  * ONI took the flight's first step at once (a third to a half of it at 15 fps),
  * and the frame reached the display a frame later still. Eased out over a frame time (at most
  * CAMERA_GLIDE_LONGEST) that came out as 4-6 refreshes of 1,000-1,400 px each and then the
- * flight's own 150 px; over CAMERA_FLIGHT_GLIDE it looks like ONI's flight at 60 fps (its lerp
- * at zoomSpeed 5 has a time constant of 0.2 s). */
+ * flight's own 150 px. Over CAMERA_FLIGHT_GLIDE its fastest refresh moves about as far as ONI's
+ * flight at 60 fps (a lerp at zoomSpeed 5, time constant 0.2 s) in its first and fastest frame:
+ * the glide's smoothstep peaks at 1.5 times its mean speed, mid-way, where the zoom in has made a
+ * world unit more pixels. Over 0.25 s that peak was 1.5 to 1.8 times ONI's at 60 fps. */
 #define CAMERA_FLIGHT_GLIDE_PIXELS 500.0
-#define CAMERA_FLIGHT_GLIDE 0.25
+#define CAMERA_FLIGHT_GLIDE 0.4
 
 /* The next frames of such a flight land a little away from the last one's trajectory (ONI's
  * smoothDt moves), and a pan key pressed during it is steered onto another. Restarting the

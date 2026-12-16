@@ -396,8 +396,9 @@ or a Duplicant portrait focusing the camera, the Home key). ONI takes the flight
 that frame at once, a third to a half of the flight at 15 fps, so the original shows it as one picture
 1,400 to 1,500 pixels from the last. Eased over the frame time, the display moved 1,000 to 1,400
 pixels a refresh for 4 to 6 refreshes and then dropped to the flight's own 150. It eases such a
-jump over 0.25 s instead, about the pace of ONI's flight at 60 fps (its zoom speed of 5 gives a
-time constant of 0.2 s), and the flight's next frames and a pan key pressed during it join that
+jump over 0.4 s instead: its fastest refresh then moves about as far as ONI's flight does in its
+first frame at 60 fps (its zoom speed of 5 gives a time constant of 0.2 s; over 0.25 s it moved 1.5
+to 1.8 times as far), and the flight's next frames and a pan key pressed during it join that
 glide rather than restart it. A pan button gripped during it, or held when the flight starts,
 pins the center to the pointer, as in ONI, where a drag cancels the flight but not its zoom; the
 zoom goes on easing from the size shown. Cut, that zoom jumped 800 to 2,300 pixels in one picture.
