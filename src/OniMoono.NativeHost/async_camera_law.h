@@ -27,6 +27,8 @@ typedef struct CameraTrajectory {
     float driveFrames;            /* frames the held keys are assumed held for (INFINITY: until the next frame) */
     float left, bottom, width, height, aspect; /* ConstrainToWorld's limits (width 0: none) */
     float wallClock;              /* 1: the drive's steps are wall-clock (camera_law_step) though driveFrames ends */
+    CameraPose velocity;          /* the view's speed at `start` (world units a second), the curve's (camera_law_between) */
+    float hasVelocity;            /* 1: `velocity` is known (a rebase or an advance); 0: the first step's own speed */
 } CameraTrajectory;
 
 /* freeX, freeY: the step's position before ConstrainToWorld (camera_law_between). */
@@ -128,15 +130,141 @@ static inline CameraLawState camera_law_begin(const CameraTrajectory *t)
     return s;
 }
 
-/* The pose `r` of the way from step state `a` to the next one, `b`: a straight line to where `b`
- * was before ConstrainToWorld, then constrained. At a world edge the view goes on at the step's
- * speed and stops there, as the game's frames do, rather than crawling the step's last stretch
- * (30 px a refresh slowed to 2 to 5 over the last frame's refreshes); away from one, the same
- * line. At r 0 and 1 it is the steps' own poses. */
-static inline CameraPose camera_law_between(const CameraTrajectory *t, const CameraLawState *a, const CameraLawState *b, float r)
+/* The steps around the one under way: `a` (step n) to `b` (n + 1), with `before` (n - 1, when
+ * n > 0) and `after` (n + 2) for the curve's speed at both ends (camera_law_between). Where the
+ * keys' drive ends at `a` or `b` (a key let go: camera_law_releasing), `aHeld` and `bHeld` are
+ * the step after it with the keys still held: the curve keeps the held pan's speed to the step
+ * the drive ends at, so a release leaves the part of the step the display showed as it was. */
+typedef struct { CameraLawState before, a, b, after, aHeld, bHeld; int n; } CameraLawSpan;
+
+static inline int camera_law_drive_ends(const CameraTrajectory *t, int i)
 {
-    CameraPose p = { a->x + (b->freeX - a->x) * r, a->y + (b->freeY - a->y) * r, a->size + (b->size - a->size) * r };
+    return (t->driveX != 0 || t->driveY != 0) && i > 0 && camera_law_drive(t, i) > 0 && !(camera_law_drive(t, i + 1) > 0);
+}
+
+static inline void camera_law_span(const CameraTrajectory *t, int n, CameraLawSpan *w)
+{
+    CameraLawState s = camera_law_begin(t);
+    w->before = s;
+    for (int i = 1; i <= n; i++) {
+        w->before = s;
+        camera_law_step(t, &s, camera_law_drive(t, i));
+    }
+    w->a = s;
+    w->aHeld = s;
+    if (camera_law_drive_ends(t, n)) camera_law_step(t, &w->aHeld, 1);
+    camera_law_step(t, &s, camera_law_drive(t, n + 1));
+    w->b = s;
+    w->bHeld = s;
+    camera_law_step(t, &s, camera_law_drive(t, n + 2));
+    w->after = s;
+    if (camera_law_drive_ends(t, n + 1)) camera_law_step(t, &w->bHeld, 1);
+    else w->bHeld = s;
+    w->n = n;
+}
+
+/* The curve's speed at a step between the moves into and out of it (a step's worth each):
+ * their harmonic mean (Fritsch-Butland), none where the motion turns or stops. */
+static inline float camera_law_tangent(float into, float outOf)
+{
+    return into * outOf > 0 ? 2 * into * outOf / (into + outOf) : 0;
+}
+
+/* A step's speed at its start, `speed`, at most twice its move and none against it: the view
+ * never goes back, and its speed within the step does not dip and rise again. With
+ * Fritsch-Carlson's bound, three times, the step after a pan key's release at 15 fps slowed from
+ * 54 to 10 px a refresh and sped up to 11. */
+static inline float camera_law_start_tangent(float speed, float move)
+{
+    if (!(speed * move > 0)) return 0;
+    float limit = 2 * fabsf(move);
+    return speed > limit ? limit : speed < -limit ? -limit : speed;
+}
+
+static inline float camera_law_hermite(float a, float b, float ma, float mb, float r)
+{
+    float u = 1 - r;
+    return a + (b - a) * (r * r * (3 - 2 * r)) + ma * (r * u * u) - mb * (r * r * u);
+}
+
+static inline float camera_law_hermite_slope(float a, float b, float ma, float mb, float r)
+{
+    float u = 1 - r;
+    return (b - a) * (6 * r * u) + ma * (u * (1 - 3 * r)) + mb * (r * (3 * r - 2));
+}
+
+/* The curve's speeds at the span's two steps, a step's worth each: the move each step makes
+ * is to the next step's pose before ConstrainToWorld. At the start, the speed the view had
+ * there (`velocity`) when known; else, and from rest, the speed that changes evenly over the
+ * first step to the next one's (its move twice, less that speed), so a key or a wheel turn from
+ * rest answers about as soon as on straight lines. The first step's own speed there made ONI's
+ * ease-in of a pan key slow in the middle of the first step (37 to 32 to 34 px a refresh). */
+static inline void camera_law_tangents(const CameraTrajectory *t, const CameraLawSpan *w, CameraPose *ma, CameraPose *mb)
+{
+    CameraPose d = { w->b.freeX - w->a.x, w->b.freeY - w->a.y, w->b.size - w->a.size };
+    CameraPose e = { w->bHeld.freeX - w->b.x, w->bHeld.freeY - w->b.y, w->bHeld.size - w->b.size };
+    mb->x = camera_law_tangent(d.x, e.x);
+    mb->y = camera_law_tangent(d.y, e.y);
+    mb->size = camera_law_tangent(d.size, e.size);
+    if (w->n > 0) {
+        CameraPose o = { w->aHeld.freeX - w->a.x, w->aHeld.freeY - w->a.y, w->aHeld.size - w->a.size };
+        int held = camera_law_drive_ends(t, w->n);
+        if (!held) o = d;
+        ma->x = camera_law_start_tangent(camera_law_tangent(w->a.freeX - w->before.x, o.x), d.x);
+        ma->y = camera_law_start_tangent(camera_law_tangent(w->a.freeY - w->before.y, o.y), d.y);
+        ma->size = camera_law_start_tangent(camera_law_tangent(w->a.size - w->before.size, o.size), d.size);
+    } else if (t->hasVelocity != 0 && (t->velocity.x != 0 || t->velocity.y != 0 || t->velocity.size != 0)) {
+        ma->x = camera_law_start_tangent(t->velocity.x * t->frameTime, d.x);
+        ma->y = camera_law_start_tangent(t->velocity.y * t->frameTime, d.y);
+        ma->size = camera_law_start_tangent(t->velocity.size * t->frameTime, d.size);
+    } else {
+        ma->x = camera_law_start_tangent(2 * d.x - mb->x, d.x);
+        ma->y = camera_law_start_tangent(2 * d.y - mb->y, d.y);
+        ma->size = camera_law_start_tangent(2 * d.size - mb->size, d.size);
+    }
+}
+
+/* The pose `r` of the way from the span's step `a` to the next one, `b`: a curve (cubic Hermite)
+ * through the steps' poses rather than a straight line, so the speed changes smoothly from one
+ * step to the next. At 15 fps a pan key's release slowed in stairs, 36 to 13 to 4 to 1 px a
+ * refresh for four refreshes each, where ONI at 60 fps slows 36, 30, 25. The curve goes to where
+ * `b` was before ConstrainToWorld, then is constrained: at a world edge the view goes on at the
+ * step's speed and stops there, as the game's frames do, rather than crawling the step's last
+ * stretch (30 px a refresh slowed to 2 to 5 over the last frame's refreshes). At r 0 and 1 it is
+ * the steps' own poses. `free`: the pose before ConstrainToWorld, and `line` the straight line's
+ * (the pan left between steps goes with it: camera_law_rebase). */
+static inline CameraPose camera_law_curve(const CameraTrajectory *t, const CameraLawSpan *w, float r, CameraPose *free, CameraPose *line)
+{
+    CameraPose ma, mb;
+    camera_law_tangents(t, w, &ma, &mb);
+    CameraPose p = { camera_law_hermite(w->a.x, w->b.freeX, ma.x, mb.x, r), camera_law_hermite(w->a.y, w->b.freeY, ma.y, mb.y, r),
+                     camera_law_hermite(w->a.size, w->b.size, ma.size, mb.size, r) };
+    if (free) *free = p;
+    if (line) {
+        line->x = w->a.x + (w->b.freeX - w->a.x) * r;
+        line->y = w->a.y + (w->b.freeY - w->a.y) * r;
+        line->size = w->a.size + (w->b.size - w->a.size) * r;
+    }
     return camera_law_constrain(t, p);
+}
+
+static inline CameraPose camera_law_between(const CameraTrajectory *t, const CameraLawSpan *w, float r)
+{
+    return camera_law_curve(t, w, r, 0, 0);
+}
+
+/* The view's speed `r` of the way through the span (world units a second); none along an axis
+ * ConstrainToWorld holds. */
+static inline CameraPose camera_law_velocity(const CameraTrajectory *t, const CameraLawSpan *w, float r)
+{
+    CameraPose ma, mb, free;
+    camera_law_tangents(t, w, &ma, &mb);
+    CameraPose held = camera_law_curve(t, w, r, &free, 0);
+    float k = t->frameTime > 0 ? 1 / t->frameTime : 0;
+    CameraPose v = { held.x != free.x ? 0 : camera_law_hermite_slope(w->a.x, w->b.freeX, ma.x, mb.x, r) * k,
+                     held.y != free.y ? 0 : camera_law_hermite_slope(w->a.y, w->b.freeY, ma.y, mb.y, r) * k,
+                     camera_law_hermite_slope(w->a.size, w->b.size, ma.size, mb.size, r) * k };
+    return v;
 }
 
 static inline CameraPose camera_law_at(const CameraTrajectory *t, double now)
@@ -158,13 +286,15 @@ static inline CameraPose camera_law_at(const CameraTrajectory *t, double now)
     if (frames > CAMERA_LAW_MAX_FRAMES) frames = CAMERA_LAW_MAX_FRAMES;
     int n = (int)frames;
     float r = (float)(frames - n);
-    CameraLawState s = camera_law_begin(t);
-    for (int i = 1; i <= n; i++) camera_law_step(t, &s, camera_law_drive(t, i));
-    CameraPose a = { s.x, s.y, s.size };
-    if (r <= 0) return a;
-    CameraLawState was = s;
-    camera_law_step(t, &s, camera_law_drive(t, n + 1));
-    return camera_law_between(t, &was, &s, r);
+    if (r <= 0) {
+        CameraLawState s = camera_law_begin(t);
+        for (int i = 1; i <= n; i++) camera_law_step(t, &s, camera_law_drive(t, i));
+        CameraPose a = { s.x, s.y, s.size };
+        return a;
+    }
+    CameraLawSpan w;
+    camera_law_span(t, n, &w);
+    return camera_law_between(t, &w, r);
 }
 
 /* Seconds after `start` until the rule moves the view less than `epsilon` (world units) a

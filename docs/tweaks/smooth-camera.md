@@ -21,10 +21,15 @@ Between game frames the view moves by the game's own camera rule
 (`CameraController.NormalCamUpdate` and `ConstrainToWorld`): from the pose each game frame
 rendered, with the game's camera state after it (its smoothed frame time, the held keys and the
 pan they have left, the flight or zoom target), the presenter steps the rule at the game's frame
-time and moves in a straight line from one step to the next. At the world's edge the line runs to
-where the step was before `ConstrainToWorld` and is clamped, so a pan keeps its speed up to the
-edge and stops there, as the game's frames do; clamping each step and joining them slowed the
-last frame's stretch from 30 px a refresh to 2 to 5 at a 30 fps cap. At the next game frame's time the
+time and moves along a curve through the steps (a monotone cubic Hermite), so its speed changes
+smoothly from one step to the next and it never goes past a step and back. In straight lines, a
+pan key's release at a 15 fps cap slowed in stairs (36 to 13 to 4 px a refresh, four refreshes
+each), where ONI at 60 fps slows by 15 % a refresh. The curve keeps the held pan's speed to the
+end of the step a released key still drives, so the part of it already shown stays as it was,
+and a frame or a key that hands over mid-motion goes on at the speed shown. At the
+world's edge the curve runs to where the step was before `ConstrainToWorld` and is clamped, so a
+pan keeps its speed up to the edge and stops there, as the game's frames do; clamping each step
+and joining them slowed the last frame's stretch from 30 px a refresh to 2 to 5 at a 30 fps cap. At the next game frame's time the
 view is where that frame puts the camera, so a new frame changes nothing on screen when the
 input and the frame time stayed the same. A key pressed or let go, a wheel detent or a new
 flight shows from the frame that sees it; a frame that comes earlier or later than the last ones

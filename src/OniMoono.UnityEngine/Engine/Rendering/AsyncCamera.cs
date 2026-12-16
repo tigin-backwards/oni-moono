@@ -1035,7 +1035,7 @@ namespace OniMoono.Engine.Rendering
     internal readonly record struct CameraTrajectory(double Start, double Duration, AsyncCamera.Pose From,
         AsyncCamera.Pose To, float FrameTime, float SmoothDt, float ZoomRate, float Flight, float AnchorX, float AnchorY,
         float PanX, float PanY, float DriveX, float DriveY, float PanSpeed, float Easing, float DriveFrames,
-        AsyncCamera.Area Limits, float Aspect, float WallClock = 0)
+        AsyncCamera.Area Limits, float Aspect, float WallClock = 0, AsyncCamera.Pose Velocity = default, float HasVelocity = 0)
     {
         // A minute at 60 Hz; later the pose holds.
         internal const int MaxFrames = 3600;
@@ -1050,12 +1050,120 @@ namespace OniMoono.Engine.Rendering
 
         internal State Begin() => new() { X = From.X, Y = From.Y, Size = From.Size, Smooth = SmoothDt, PanX = PanX, PanY = PanY, Flight = Flight != 0, FreeX = From.X, FreeY = From.Y };
 
-        // camera_law_between: the pose `t` of the way from step state `a` to the next, `b`, in a
-        // straight line to where `b` was before ConstrainToWorld, then constrained. At a world
-        // edge the view goes on at the step's speed and stops there, as the game's frames do,
-        // instead of crawling the step's last stretch.
-        internal AsyncCamera.Pose Between(in State a, in State b, float t) =>
-            Constrain(new(a.X + (b.FreeX - a.X) * t, a.Y + (b.FreeY - a.Y) * t, a.Size + (b.Size - a.Size) * t));
+        // camera_law_span: the steps around the one under way, A (step N) to B (N + 1), with
+        // Before (N - 1, when N > 0) and After (N + 2) for the curve's speed at both ends. Where
+        // the keys' drive ends at A or B (a key let go: Releasing), AHeld and BHeld are the step
+        // after it with the keys still held: the curve keeps the held pan's speed to the step the
+        // drive ends at, so a release leaves the part of the step the display showed as it was.
+        internal struct Span
+        {
+            public State Before, A, B, After, AHeld, BHeld;
+            public int N;
+        }
+
+        bool DriveEnds(int i) => (DriveX != 0 || DriveY != 0) && i > 0 && Drive(i) > 0 && !(Drive(i + 1) > 0);
+
+        internal Span SpanAt(int n)
+        {
+            var w = new Span { N = n };
+            var s = Begin();
+            w.Before = s;
+            for (int i = 1; i <= n; i++)
+            {
+                w.Before = s;
+                Step(ref s, Drive(i));
+            }
+            w.A = s;
+            w.AHeld = s;
+            if (DriveEnds(n)) Step(ref w.AHeld, 1);
+            Step(ref s, Drive(n + 1));
+            w.B = s;
+            w.BHeld = s;
+            Step(ref s, Drive(n + 2));
+            w.After = s;
+            if (DriveEnds(n + 1)) Step(ref w.BHeld, 1);
+            else w.BHeld = s;
+            return w;
+        }
+
+        // camera_law_tangent: the curve's speed at a step between the moves into and out of it,
+        // their harmonic mean (Fritsch-Butland), none where the motion turns or stops.
+        static float Tangent(float into, float outOf) => into * outOf > 0 ? 2 * into * outOf / (into + outOf) : 0;
+
+        // camera_law_start_tangent: a step's speed at its start, at most twice its move and none
+        // against it: the view never goes back, and its speed within the step does not dip and
+        // rise again.
+        static float StartTangent(float speed, float move)
+        {
+            if (!(speed * move > 0)) return 0;
+            float limit = 2 * Math.Abs(move);
+            return speed > limit ? limit : speed < -limit ? -limit : speed;
+        }
+
+        static float Hermite(float a, float b, float ma, float mb, float r)
+        {
+            float u = 1 - r;
+            return a + (b - a) * (r * r * (3 - 2 * r)) + ma * (r * u * u) - mb * (r * r * u);
+        }
+
+        static float HermiteSlope(float a, float b, float ma, float mb, float r)
+        {
+            float u = 1 - r;
+            return (b - a) * (6 * r * u) + ma * (u * (1 - 3 * r)) + mb * (r * (3 * r - 2));
+        }
+
+        // camera_law_tangents: the curve's speeds at the span's two steps, a step's worth each.
+        // At the start, the speed the view had there (Velocity) when known; else, and from rest,
+        // the speed that changes evenly over the first step to the next one's, so a key or a
+        // wheel turn from rest answers about as soon as on straight lines (with the first step's
+        // own speed, ONI's ease-in of a pan key slowed in the middle of the first step).
+        void Tangents(in Span w, out AsyncCamera.Pose ma, out AsyncCamera.Pose mb)
+        {
+            float dx = w.B.FreeX - w.A.X, dy = w.B.FreeY - w.A.Y, ds = w.B.Size - w.A.Size;
+            mb = new(Tangent(dx, w.BHeld.FreeX - w.B.X), Tangent(dy, w.BHeld.FreeY - w.B.Y), Tangent(ds, w.BHeld.Size - w.B.Size));
+            if (w.N > 0)
+            {
+                bool held = DriveEnds(w.N);
+                float ox = held ? w.AHeld.FreeX - w.A.X : dx, oy = held ? w.AHeld.FreeY - w.A.Y : dy, os = held ? w.AHeld.Size - w.A.Size : ds;
+                ma = new(StartTangent(Tangent(w.A.FreeX - w.Before.X, ox), dx), StartTangent(Tangent(w.A.FreeY - w.Before.Y, oy), dy),
+                    StartTangent(Tangent(w.A.Size - w.Before.Size, os), ds));
+            }
+            else if (HasVelocity != 0 && (Velocity.X != 0 || Velocity.Y != 0 || Velocity.Size != 0))
+                ma = new(StartTangent(Velocity.X * FrameTime, dx), StartTangent(Velocity.Y * FrameTime, dy), StartTangent(Velocity.Size * FrameTime, ds));
+            else
+                ma = new(StartTangent(2 * dx - mb.X, dx), StartTangent(2 * dy - mb.Y, dy), StartTangent(2 * ds - mb.Size, ds));
+        }
+
+        // camera_law_curve: the pose `r` of the way from the span's step A to the next, B, on a
+        // curve (cubic Hermite) through the steps' poses, so the speed changes smoothly from one
+        // step to the next (at 15 fps a pan key's release slowed in stairs, 36 to 13 to 4 to 1 px
+        // a refresh for four refreshes each). The curve goes to where B was before
+        // ConstrainToWorld, then is constrained: at a world edge the view goes on at the step's
+        // speed and stops there, as the game's frames do, instead of crawling the step's last
+        // stretch. `free`: the pose before ConstrainToWorld; `line`: the straight line's (the pan
+        // left between steps goes with it: Rebased).
+        internal AsyncCamera.Pose Between(in Span w, float r, out AsyncCamera.Pose free, out AsyncCamera.Pose line)
+        {
+            Tangents(w, out var ma, out var mb);
+            free = new(Hermite(w.A.X, w.B.FreeX, ma.X, mb.X, r), Hermite(w.A.Y, w.B.FreeY, ma.Y, mb.Y, r),
+                Hermite(w.A.Size, w.B.Size, ma.Size, mb.Size, r));
+            line = new(w.A.X + (w.B.FreeX - w.A.X) * r, w.A.Y + (w.B.FreeY - w.A.Y) * r, w.A.Size + (w.B.Size - w.A.Size) * r);
+            return Constrain(free);
+        }
+
+        internal AsyncCamera.Pose Between(in Span w, float r) => Between(w, r, out _, out _);
+
+        // camera_law_velocity: the view's speed `r` of the way through the span (world units a
+        // second), none along an axis ConstrainToWorld holds.
+        internal AsyncCamera.Pose VelocityAt(in Span w, float r)
+        {
+            Tangents(w, out var ma, out var mb);
+            var held = Between(w, r, out var free, out _);
+            float k = FrameTime > 0 ? 1 / FrameTime : 0;
+            return new(held.X != free.X ? 0 : HermiteSlope(w.A.X, w.B.FreeX, ma.X, mb.X, r) * k,
+                held.Y != free.Y ? 0 : HermiteSlope(w.A.Y, w.B.FreeY, ma.Y, mb.Y, r) * k,
+                HermiteSlope(w.A.Size, w.B.Size, ma.Size, mb.Size, r) * k);
+        }
 
         static float Clamp01(float t) => t < 0 ? 0 : t > 1 ? 1 : t;
 
@@ -1081,7 +1189,8 @@ namespace OniMoono.Engine.Rendering
             float ax = float.IsFinite(u) ? (u - .5f) * 2 * aspect : 0;
             float ay = float.IsFinite(v) ? (v - .5f) * 2 : 0;
             var pose = Constrain(new(x - ax * From.Size, y - ay * From.Size, From.Size));
-            return this with { From = pose, AnchorX = ax, AnchorY = ay };
+            // Another point under the cursor: the speed shown zoomed about the old one.
+            return this with { From = pose, AnchorX = ax, AnchorY = ay, HasVelocity = 0 };
         }
 
         // The share of step `i` (from 1) the keys are held for: 1 through DriveFrames, the
@@ -1191,8 +1300,17 @@ namespace OniMoono.Engine.Rendering
             return (float)Math.Min(Math.Floor(frames) + 1, DriveFrames);
         }
 
+        // Another point under the cursor: the speed shown zoomed about the old one (AtGrip).
         internal CameraTrajectory WithZoom(double time, int height, float x, float y, float size, float rate) =>
-            (Rebased(time) with { To = To with { Size = size }, Flight = 0, ZoomRate = rate, AnchorX = x, AnchorY = y }).Settled(height);
+            (Rebased(time) with
+            {
+                To = To with { Size = size },
+                Flight = 0,
+                ZoomRate = rate,
+                AnchorX = x,
+                AnchorY = y,
+                HasVelocity = x == AnchorX && y == AnchorY ? 1 : 0,
+            }).Settled(height);
 
         CameraTrajectory Settled(int height) => this with { Duration = Settle(Epsilon(From.Size, height)) };
 
@@ -1205,21 +1323,41 @@ namespace OniMoono.Engine.Rendering
             double frames = Math.Max(0, time - p.Start) / p.FrameTime;
             int n = (int)Math.Min(Math.Floor(frames), CameraTrajectory.MaxFrames);
             float t = frames >= CameraTrajectory.MaxFrames ? 0 : (float)(frames - n);
-            var s = p.Begin();
-            for (int i = 1; i <= n; i++) p.Step(ref s, p.Drive(i));
-            var a = s;
-            if (t > 0) p.Step(ref s, p.Drive(n + 1));
+            var w = p.SpanAt(n);
+            State a = w.A, s = w.B;
+            AsyncCamera.Pose from = new(a.X, a.Y, a.Size), free = from, line = from;
+            if (t > 0) from = p.Between(w, t, out free, out line);
             static float Mix(float from, float to, float t) => from + (to - from) * t;
             return p with
             {
                 Start = time,
-                From = t > 0 ? p.Between(a, s, t) : new(a.X, a.Y, a.Size),
+                From = from,
+                // The curve goes on at the speed shown there (Between).
+                Velocity = p.VelocityAt(w, t),
+                HasVelocity = 1,
                 SmoothDt = Mix(a.Smooth, s.Smooth, t),
-                PanX = Mix(a.PanX, s.PanX, t),
-                PanY = Mix(a.PanY, s.PanY, t),
+                // The pan left as the straight line has it, less the curve's lead on that line:
+                // the view comes to rest where the steps do.
+                PanX = Mix(a.PanX, s.PanX, t) + (line.X - free.X),
+                PanY = Mix(a.PanY, s.PanY, t) + (line.Y - free.Y),
                 Flight = (t > 0 ? s.Flight : a.Flight) ? 1 : 0,
                 DriveFrames = (float)Math.Max(0, p.DriveFrames - n - t),
             };
+        }
+
+        /// The view's speed at `time` as At shows it (world units a second); none once it settled.
+        internal AsyncCamera.Pose VelocityAt(double time)
+        {
+            double age = Math.Max(0, time - Start);
+            if (!(age < Duration)) return default;
+            if (!(FrameTime > 0))
+            {
+                float k = (float)(1 / Duration);
+                return new((To.X - From.X) * k, (To.Y - From.Y) * k, (To.Size - From.Size) * k);
+            }
+            double frames = Math.Min(age / FrameTime, MaxFrames);
+            int n = (int)frames;
+            return VelocityAt(SpanAt(n), (float)(frames - n));
         }
 
         /// ONI's smoothDt as the trajectory has it at `time`, between two steps as At shows it.
@@ -1265,11 +1403,14 @@ namespace OniMoono.Engine.Rendering
             if (!(FrameTime > 0) || !(time > Start)) return this;
             int n = (int)Math.Min(Math.Floor((Math.Min(time - Start, Duration)) / FrameTime), MaxFrames);
             if (n <= 0) return this;
-            var s = Begin();
-            for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
+            var w = SpanAt(n);
+            var s = w.A;
             return this with
             {
                 Start = Start + n * (double)FrameTime,
+                // The curve's speed at that step, so it goes on the same (Between).
+                Velocity = VelocityAt(w, 0),
+                HasVelocity = 1,
                 Duration = Math.Max(0, Duration - n * (double)FrameTime),
                 From = new(s.X, s.Y, s.Size),
                 SmoothDt = s.Smooth,
@@ -1292,15 +1433,21 @@ namespace OniMoono.Engine.Rendering
             double frames = Math.Min(age / FrameTime, MaxFrames);
             int n = (int)frames;
             float t = (float)(frames - n);
-            var s = Begin();
-            for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
-            state = s;
-            if (t <= 0) return true;
-            Step(ref s, Drive(n + 1));
-            var pose = Between(state, s, t);
+            if (t <= 0)
+            {
+                var s = Begin();
+                for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
+                state = s;
+                return true;
+            }
+            var w = SpanAt(n);
+            state = w.A;
+            var pose = Between(w, t, out var free, out var line);
+            var b = w.B;
             (state.X, state.Y, state.Size) = (pose.X, pose.Y, pose.Size);
-            state.PanX += (s.PanX - state.PanX) * t;
-            state.PanY += (s.PanY - state.PanY) * t;
+            // As Rebased: the view comes to rest where the steps do.
+            state.PanX += (b.PanX - state.PanX) * t + (line.X - free.X);
+            state.PanY += (b.PanY - state.PanY) * t + (line.Y - free.Y);
             return true;
         }
 
@@ -1321,12 +1468,13 @@ namespace OniMoono.Engine.Rendering
             double frames = Math.Min(age / FrameTime, MaxFrames);
             int n = (int)frames;
             float t = (float)(frames - n);
-            var s = Begin();
-            for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
-            if (t <= 0) return new(s.X, s.Y, s.Size);
-            var a = s;
-            Step(ref s, Drive(n + 1));
-            return Between(a, s, t);
+            if (t <= 0)
+            {
+                var s = Begin();
+                for (int i = 1; i <= n; i++) Step(ref s, Drive(i));
+                return new(s.X, s.Y, s.Size);
+            }
+            return Between(SpanAt(n), t);
         }
 
         // Seconds after Start until the rule moves the view less than `epsilon` (world units) a
@@ -1428,6 +1576,12 @@ namespace OniMoono.Engine.Rendering
                     var previousPath = Path;
                     Path = new(stamp, 0, camera, new(target.x, target.y, target.z), frameTime, law.y, target.w, scene.WheelZoom ? 0 : 1,
                         law.z, law.w, pan.x, pan.y, driveX, driveY, pan.w, pan.z, driveFrames, limits, scene.Aspect);
+                    // The curve between steps starts at the speed the last path had there
+                    // (CameraTrajectory.Between); from the frame's first step's own speed, each
+                    // handover changed it. Not when the zoom's point under the cursor moved: that
+                    // speed zoomed about the old one.
+                    if (!newWorld && (AsyncCamera.SteadySize(camera.Size, target.z) || previousPath.AnchorX == law.z && previousPath.AnchorY == law.w))
+                        Path = Path with { Velocity = previousPath.VelocityAt(stamp), HasVelocity = 1 };
                     // Keep the trajectory the player was following, unless the frame changed
                     // its direction, target, wheel anchor, speed or world limits.
                     // A pan let go goes on with its drive to its step's end (CameraTrajectory.Releasing),

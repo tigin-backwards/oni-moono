@@ -43,10 +43,16 @@ static void trajectory(void)
         p = camera_at(&t, t.start + i * (double)t.frameTime);
         NEAR(p.x, s.x, 1e-4);
     }
-    /* Between frames: a straight line from one frame's pose to the next. */
+    /* Between frames: a curve from one frame's pose to the next that never goes past either,
+     * whose speed is the same on both sides of each frame's pose. */
     CameraPose a = camera_at(&t, t.start + t.frameTime), b = camera_at(&t, t.start + 2 * t.frameTime);
     p = camera_at(&t, t.start + 1.25 * t.frameTime);
-    NEAR(p.x, a.x + (b.x - a.x) * .25f, 1e-4);
+    CHECK((p.x - a.x) * (b.x - p.x) > 0 && p.x != a.x + (b.x - a.x) * .25f);
+    {
+        double knot = t.start + 2 * t.frameTime, h = .02 * t.frameTime;
+        float into = b.x - camera_at(&t, knot - h).x, outOf = camera_at(&t, knot + h).x - b.x;
+        NEAR(outOf / into, 1, .05);
+    }
     /* It settles, and holds there. */
     t.duration = camera_law_settle(&t, camera_law_epsilon(8, 1080));
     CHECK(t.duration > .1 && t.duration < 5);
@@ -522,7 +528,10 @@ static void glide(void)
     CHECK(camera_glide_start(&g, was, is, jump, &still, 20));
     NEAR(g.duration, CAMERA_GLIDE_LONGEST, 1e-9);
     /* A key let go at 15 fps, steered from its time after the picture for the next refresh was
-     * drawn with the key held: the view eases from that picture and never steps back. */
+     * drawn with the key held: the view eases from that picture and never steps back. The curve
+     * keeps the held pan's speed to the end of the driven step and slows within the next
+     * (camera_law_between), so the picture after the drawn one is ahead of it even without the
+     * glide (on straight lines it was behind). */
     CameraTrajectory held = { 0 };
     held.duration = INFINITY;
     held.from = held.to = (CameraPose) { 100, 50, 20 };
@@ -538,7 +547,7 @@ static void glide(void)
     CameraTrajectory let = held;
     camera_law_release(&let, 1 - .3 * period, camera_law_epsilon(20, 1440));
     CameraPose back = camera_at(&let, drawnFor + period);
-    CHECK(back.x < drawn.x); /* without the glide: back */
+    CHECK(back.x > drawn.x);
     CameraGlide steer = { 0 };
     CHECK(camera_glide_steer(&steer, drawn, drawnFor, (drawn.x - camera_at(&let, drawnFor).x) * 1440 / 40, &let));
     NEAR(camera_glided(&steer, camera_at(&let, drawnFor), drawnFor).x, drawn.x, 1e-4);
@@ -1128,6 +1137,51 @@ static void flight_start_glide(void)
     CHECK(!(g.duration > 0));
 }
 
+/* A pan key let go at 15 and 30 fps (CameraTrajectory.WithKeys, AsyncCameraLawTests'
+ * AReleasedPanSlowsWithoutStairs: the same numbers): the curve between steps slows without
+ * stairs, never faster again, and carries on at the speed shown across an advance (a frame that
+ * landed on the view hands the display its trajectory from the last step) and a rebase. */
+static void release_curve(void)
+{
+    for (int fps = 15; fps <= 30; fps += 15) {
+        CameraTrajectory held = { 0 };
+        held.start = 10;
+        held.duration = INFINITY;
+        held.from = held.to = (CameraPose) { 100, 50, 20 };
+        held.frameTime = held.smoothDt = 1.f / fps;
+        held.zoomRate = 5;
+        held.driveX = 1;
+        held.panSpeed = 1.5f / 20;
+        held.easing = 9;
+        held.driveFrames = INFINITY;
+        held.aspect = 16 / 9.f;
+        double up = 13 + .37 / fps, refresh = 1 / 60.0;
+        float through = 0;
+        CHECK(camera_law_releasing(&held, up, &through));
+        CameraTrajectory let = held;
+        let.driveFrames = through;
+        let.duration = camera_law_settle(&let, camera_law_epsilon(20, 1440));
+        NEAR(camera_law_at(&let, up + .5 / fps).x, camera_law_at(&held, up + .5 / fps).x, 1e-4);
+        float steps[43], jerk = 0;
+        for (int k = 0; k < 43; k++)
+            steps[k] = (camera_law_at(&let, up + (k - 2) * refresh).x - camera_law_at(&let, up + (k - 3) * refresh).x) * 1440 / 40;
+        for (int k = 1; k < 43; k++) {
+            CHECK(steps[k] <= steps[k - 1] + .01f);
+            if (k < 42) jerk += fabsf(steps[k + 1] - 2 * steps[k] + steps[k - 1]);
+        }
+        CHECK(jerk / steps[0] < .8f);
+        /* A rebase where the view slows: the same pose, the same speed, the same rest. */
+        double at = up + 2.5 / fps;
+        CameraTrajectory q = camera_law_rebase(&let, at);
+        q.duration = camera_law_settle(&q, camera_law_epsilon(20, 1440));
+        NEAR(camera_law_at(&q, at).x, camera_law_at(&let, at).x, 1e-4);
+        float before = camera_law_at(&let, at).x - camera_law_at(&let, at - .002).x;
+        float after = camera_law_at(&q, at + .002).x - camera_law_at(&q, at).x;
+        NEAR(after / before, 1, .1);
+        NEAR(camera_law_at(&q, 20).x, camera_law_at(&let, 20).x, 1e-3);
+    }
+}
+
 int main(void)
 {
     trajectory();
@@ -1150,6 +1204,7 @@ int main(void)
     grip_hold();
     wall_clock_release();
     wall_clock_key_up();
+    release_curve();
     if (failures) {
         fprintf(stderr, "async_camera_test: %d failed\n", failures);
         return 1;

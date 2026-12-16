@@ -262,17 +262,22 @@ static inline CameraTrajectory camera_law_rebase(const CameraTrajectory *p, doub
     double whole = floor(frames);
     int n = (int)(whole < CAMERA_LAW_MAX_FRAMES ? whole : CAMERA_LAW_MAX_FRAMES);
     float t = frames >= CAMERA_LAW_MAX_FRAMES ? 0 : (float)(frames - n);
-    CameraLawState s = camera_law_begin(p);
-    for (int i = 1; i <= n; i++) camera_law_step(p, &s, camera_law_drive(p, i));
-    CameraLawState a = s;
-    if (t > 0) camera_law_step(p, &s, camera_law_drive(p, n + 1));
+    CameraLawSpan w;
+    camera_law_span(p, n, &w);
+    CameraLawState a = w.a, s = w.b;
     CameraTrajectory q = *p;
     q.start = time;
-    CameraPose from = { a.x, a.y, a.size };
-    q.from = t > 0 ? camera_law_between(p, &a, &s, t) : from;
+    CameraPose from = { a.x, a.y, a.size }, free = from, line = from;
+    if (t > 0) from = camera_law_curve(p, &w, t, &free, &line);
+    q.from = from;
+    /* The curve goes on at the speed shown there (camera_law_between). */
+    q.velocity = camera_law_velocity(p, &w, t);
+    q.hasVelocity = 1;
     q.smoothDt = a.smooth + (s.smooth - a.smooth) * t;
-    q.panX = a.panX + (s.panX - a.panX) * t;
-    q.panY = a.panY + (s.panY - a.panY) * t;
+    /* The pan left as the straight line has it, less the curve's lead on that line: the view
+     * comes to rest where the steps do. */
+    q.panX = a.panX + (s.panX - a.panX) * t + (line.x - free.x);
+    q.panY = a.panY + (s.panY - a.panY) * t + (line.y - free.y);
     q.flight = (t > 0 ? s.flight : a.flight) ? 1.f : 0.f;
     double left = p->driveFrames - n - t;
     q.driveFrames = (float)(left > 0 ? left : 0);
@@ -308,6 +313,8 @@ static inline void camera_steer_grip(CameraTrajectory *p, float x, float y, floa
     p->from.x = x - p->anchorX * p->from.size;
     p->from.y = y - p->anchorY * p->from.size;
     p->from = camera_law_constrain(p, p->from);
+    /* Another point under the cursor: the speed shown zoomed about the old one. */
+    p->hasVelocity = 0;
 }
 
 /* The frame with the events it did not take applied to its trajectory, from each one's time
@@ -386,6 +393,8 @@ static inline int camera_steer_apply(CameraSteer *s, const SteerFrame *f, SteerF
             float size = now > 0 ? fmaxf(target / s->zoomFactor, s->minSize) : now < 0 ? fminf(target * s->zoomFactor, s->maxSize) : target;
             float ax = isfinite(e->u) ? (e->u - .5f) * 2 * aspect : 0, ay = isfinite(e->v) ? (e->v - .5f) * 2 : 0;
             p = camera_law_rebase(&p, e->time);
+            /* Another point under the cursor: the speed shown zoomed about the old one. */
+            if (ax != p.anchorX || ay != p.anchorY) p.hasVelocity = 0;
             p.to.size = size; p.flight = 0; p.zoomRate = s->zoomSpeed; p.anchorX = ax; p.anchorY = ay;
             camera_steer_settle(&p, f->height);
             changed = 1;

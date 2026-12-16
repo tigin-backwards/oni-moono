@@ -583,7 +583,8 @@ namespace OniMoono.Tests
                 Assert.Null(AsyncCamera.ShownMotion(30.03, new Vector4(0, 0, 12, ZoomSpeed)));
                 var turn = AsyncCamera.ShownMotion(30.03, new Vector4(0, 0, 10, ZoomSpeed));
                 Assert.Equal(acceptsWheel, turn.HasValue);
-                if (acceptsWheel) Assert.Equal(11.8f, turn.Value.Size, 3);
+                // 0.6 of a 30 fps step from 30.01, on the curve between steps (11.8 on a straight line).
+                if (acceptsWheel) Assert.Equal(11.7927f, turn.Value.Size, 3);
                 AsyncCamera.NoteScene(74 + keys, 1, scene with { SampleTime = 30.04 });
                 Assert.Null(AsyncCamera.ShownMotion(30.05, new Vector4(0, 0, 10, ZoomSpeed)));
             }
@@ -783,11 +784,40 @@ namespace OniMoono.Tests
             Assert.True(retimed.PanX > 0);
         }
 
+        [Theory]
+        [InlineData(15)]
+        [InlineData(30)]
+        public void AReleasedPanSlowsWithoutStairs(int fps)
+        {
+            // Between steps the view follows a curve through them (CameraTrajectory.Between). On
+            // straight lines a pan key's release at 15 fps slowed in stairs, 41 to 29 to 16, 16,
+            // 16 to 12 px a refresh; ONI at 60 fps slows by 15 % a refresh.
+            var held = new CameraTrajectory(10, double.PositiveInfinity, new(100, 50, 20), new(100, 50, 20), 1f / fps, 1f / fps, ZoomSpeed, 0, 0, 0,
+                0, 0, 1, 0, KeyPanningSpeed / 20, KeyPanningEasing, float.PositiveInfinity, default, Aspect);
+            double up = 13 + .37 / fps, refresh = 1 / 60.0;
+            var let = held.WithKeys(up, Height, 0, 0);
+            // The part of the step the display showed with the key held stays as it was.
+            Assert.Equal(held.At(up + .5 / fps).X, let.At(up + .5 / fps).X, 4);
+            var steps = new List<float>();
+            for (int k = -3; k < 40; k++)
+                steps.Add((let.At(up + (k + 1) * refresh).X - let.At(up + k * refresh).X) * Height / (2 * 20));
+            float speed = steps[0], jerk = 0;
+            for (int k = 1; k < steps.Count; k++)
+            {
+                Assert.True(steps[k] <= steps[k - 1] + .01f, $"refresh {k}: {steps[k]} after {steps[k - 1]}");
+                if (k + 1 < steps.Count) jerk += Math.Abs(steps[k + 1] - 2 * steps[k] + steps[k - 1]);
+            }
+            output.WriteLine($"{fps} fps: " + string.Join(" ", steps.ConvertAll(v => v.ToString("0"))) + $", jerk {jerk / speed:0.00}");
+            // The steps' changes over the release, against the held speed: on straight lines 1.04
+            // at 15 fps and 0.96 at 30, on the curve 0.69 and 0.55.
+            Assert.InRange(jerk / speed, 0, .8f);
+        }
+
         [Fact]
         public void TheCSideIsTheSameStructure()
         {
-            // async_camera_law.h's CameraTrajectory: two doubles, two poses, 19 floats, padded to 8 bytes.
-            Assert.Equal(120, System.Runtime.CompilerServices.Unsafe.SizeOf<CameraTrajectory>());
+            // async_camera_law.h's CameraTrajectory: two doubles, three poses, 20 floats, padded to 8 bytes.
+            Assert.Equal(136, System.Runtime.CompilerServices.Unsafe.SizeOf<CameraTrajectory>());
         }
     }
 }

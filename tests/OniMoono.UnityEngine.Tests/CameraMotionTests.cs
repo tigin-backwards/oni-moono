@@ -22,8 +22,8 @@ namespace OniMoono.Tests
             // CameraFrame: 176 bytes of ints, floats and poses (the lead and the cache's flag
             // among them), then the trajectory (two doubles, two poses, 19 floats, padded) and the render
             // target's height, padded to the doubles' 8: sizeof(CameraFrame) with gcc on x86-64.
-            Assert.Equal(312, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
-            Assert.Equal(304, (int)Marshal.OffsetOf<NativeAsyncCamera.Frame>(nameof(NativeAsyncCamera.Frame.RenderHeight)));
+            Assert.Equal(328, Unsafe.SizeOf<NativeAsyncCamera.Frame>());
+            Assert.Equal(320, (int)Marshal.OffsetOf<NativeAsyncCamera.Frame>(nameof(NativeAsyncCamera.Frame.RenderHeight)));
         }
 
         static CameraMotionSummary Summary(long refreshes, long missed) => new()
