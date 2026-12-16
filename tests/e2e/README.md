@@ -241,6 +241,10 @@ game_settings: {autoResumeGame: true}   # the copy's settings.yml (the game's de
                                  # runner waits for that colony (save-quit-to-menu-autoresume.yaml)
 extra_saves: [terra-wide]        # more colonies in the profile: fixtures/NAME.sav (and NAME.png)
                                  # as save_files/NAME/NAME.sav, for the Load screen
+data_folder: {start: elsewhere, default: {kplayerprefs.yaml: "strings: {}\n"}}   # ours: the game
+                                 # data starts in RUN_HOME/elsewhere/Klei/OxygenNotIncluded, recorded
+                                 # as the launcher's game data folder; the default folder holds only
+                                 # `default`'s files (launcher-data-folder-merge.yaml)
 resumes: true                    # the start loads a colony by itself (the launcher's Continue or
                                  # Load): its Duplicants and load dialogs are waited for first
 retired_colonies: [retired-chart-colony]   # Colony Summary entries: fixtures/NAME.json as
@@ -428,6 +432,7 @@ colony's frame rate would autorepeat). E2eDriver's key log (`driver: {keys.log: 
     "selected:MinionIdentity.GetComponent<Traits>": {contains: QuickLearner}
     "file:blueprints/e2e.blueprint": exists         # file:PATH, in the run's profile (no driver)
     "file:mods/config/Mod/presets": ">= 1"           # a folder reads as its count of entries
+    "file:../OxygenNotIncluded.replaced-*/kplayerprefs.yaml": exists   # `*`: the first match, as glob
     "mass:debris": {save_as: before}                # remember a value...
 - expect_state: {"mass:debris": ">= 0.95 * before"} # ...and compare with it later
 - expect_state: {"Research.Instance.queuedTech.Count": "== original"}   # the original's value here

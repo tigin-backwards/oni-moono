@@ -1,0 +1,32 @@
+# The launcher's Game data folder moved back into a default folder that holds game data
+# (docs/LAUNCHER.md, "The game data folder", #210): the data starts in a custom folder
+# (`data_folder`), and Documents' folder holds what a run of the original game there leaves: its
+# own kplayerprefs.yaml and an older copy of the colony's save. Default chosen and Move files
+# merges by the keyboard: the player's current files win, and the default's own are kept in
+# OxygenNotIncluded.replaced-DATE. Continue then loads the current save from Documents.
+# Windows (scripts/e2e-windows/run.py), ours only.
+from: main-menu
+resumes: true
+extra_saves: [early-base]
+data_folder:
+  start: elsewhere
+  default:
+    kplayerprefs.yaml: "strings: {}\nints: {}\nfloats:\n  Volume_Master: 0\n"
+    save_files/early-base/early-base.sav: "an older copy of the save"
+env: {ONI_LAUNCHER: "on", ONI_LAUNCHER_STEAM: "off", ONI_ONIMAXXING: "off", ONI_LAUNCHER_SCRIPT: "wait:60;page:group:OPTIONS_SYSTEM;wait:5;has:sel:data-now;tabto:data-choice/0;click:data-choice/0;wait:3;tabto:data-move;key:enter;wait:30;has:data-use-folder;tabto:data-yes;key:enter;wait:30;has:data-close;key:escape;wait:5;page:play;wait:30;has:continue;click:continue"}
+expect_log:
+  - 'load-save-at-start: loading .*Documents.Klei.OxygenNotIncluded.save_files.early-base.early-base\.sav'
+  - 'Saved to .*Documents.Klei.OxygenNotIncluded.save_files.early-base.data-folder-merge\.sav'
+forbid_log: ['game-data-folder: ']
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "SaveLoader.GetActiveSaveFilePath()": {contains: "Documents"}
+  - save: data-folder-merge
+  # (The newer save won; the default's own older copy and prefs are kept by their paths; the
+  # custom folder is empty and gone after the renames.)
+  - expect_state:
+      "file:save_files/early-base": ">= 2"
+      "file:../OxygenNotIncluded.replaced-*/save_files/early-base/early-base.sav": "an older copy of the save"
+      "file:../OxygenNotIncluded.replaced-*/kplayerprefs.yaml": {contains: "Volume_Master: 0"}
+      "file:../../../elsewhere/Klei/OxygenNotIncluded": missing

@@ -182,6 +182,7 @@ TOP_KEYS = {
     'forbid_log',
     'allowed_signatures',
     'moono_item',
+    'data_folder',
 }
 # `game_args`: arguments for the game itself, after the original's own (its executable's
 # arguments) and after the game's executable in our Steam form (`-- GAME-EXECUTABLE ARGS`), which
@@ -3677,9 +3678,11 @@ class Player:
         game_args=(),
         player_args=(),
         moono_item=False,
+        data_folder=None,
     ):
         self.kind, self.out, self.env, self.lane = kind, out, env, lane
         self.moono_item = moono_item
+        self.data_folder = data_folder
         self.player_args = list(player_args or ())
         self.game_args = list(game_args or ())
         self.test_mods = list(test_mods or ())
@@ -3954,7 +3957,39 @@ class Player:
             'staticID': mod_yaml_value(source, 'staticID') or wid,
         }
 
+    # What stays in Linux's default data folder (Unity's persistent data folder) when the game's
+    # data moves, as the host's DataFolder.Stays has it.
+    DATA_STAYS = ('prefs', 'oni-moono', 'oni-brutal', 'Agreements', 'cache', 'Unity')
+
+    def place_data_folder(self, native=os.path.abspath, local_data=('local', 'share')):
+        """`data_folder: {start: DIR, default: {PATH: TEXT}}` (ours): the launcher's game data folder
+        set before the start, as a move would leave it. The profile's game data is in
+        RUN_HOME/DIR/Klei/OxygenNotIncluded, recorded in the run home's
+        LOCAL_DATA/oni-moono/data-folder.json (`native` gives the path the host reads), and the
+        default folder (the profile) holds only `default`'s files, as a run of the original game
+        there leaves them (launcher-data-folder-merge.yaml). Once, at the first start."""
+        spec = self.data_folder
+        if not spec or self.kind != 'ours' or getattr(self, 'data_placed', False):
+            return
+        self.data_placed = True
+        custom = os.path.join(self.home, *spec['start'].split('/'), 'Klei', 'OxygenNotIncluded')
+        os.makedirs(custom, exist_ok=True)
+        stays = self.DATA_STAYS if PROFILE[0] == 'config' else ()
+        for name in os.listdir(self.profile):
+            if name not in stays and not (name.startswith('Player') and name.endswith('.log')):
+                shutil.move(os.path.join(self.profile, name), os.path.join(custom, name))
+        for rel, text in (spec.get('default') or {}).items():
+            path = os.path.join(self.profile, *rel.split('/'))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w') as f:
+                f.write(text)
+        record = os.path.join(self.home, *local_data, 'oni-moono', 'data-folder.json')
+        os.makedirs(os.path.dirname(record), exist_ok=True)
+        with open(record, 'w') as f:
+            json.dump({'folder': native(os.path.realpath(custom))}, f)
+
     def start(self):
+        self.place_data_folder()
         for port in (self.lane.mcp_port, self.lane.driver_port):
             if port_open(port):
                 raise SpecFailure(f'port {port} is already in use (another session?)')
@@ -5679,6 +5714,9 @@ class Run:
     def state_value(self, expr):
         if expr.startswith('file:'):
             path = os.path.join(self.player.profile, expr[5:])
+            # (A `*` matches as glob does: a kept folder named for the day, `.replaced-*`.)
+            if '*' in path:
+                path = (sorted(glob.glob(path)) or [path])[0]
             if not os.path.exists(path):
                 return None
             if os.path.isdir(path):
@@ -5940,6 +5978,7 @@ class Run:
                 test_mods=spec.get('test_mods', ()),
                 game_args=spec.get('game_args', ()),
                 moono_item=spec.get('moono_item', False),
+                data_folder=spec.get('data_folder'),
             )
             self.mcp.on_reply = self.player.watchdog.progress
             records = open(os.path.join(self.out, 'results.jsonl'), 'w')

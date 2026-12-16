@@ -513,6 +513,8 @@ class WinPlayer(e2e.Player):
         self.guard = None
 
     def start(self):
+        # `data_folder`: recorded in the Windows home's AppData\\Local, as a Windows path.
+        self.place_data_folder(native=lambda p: wpath(p), local_data=('AppData', 'Local'))
         env = dict(os.environ, E2E_DRIVER_PORT=str(self.lane.driver_port), E2E_DRIVER_TOKEN=self.lane.driver_token)
         env.update(self.workshop_env)
         # The spec's `env` reaches our player as on Linux (e2e.py's Player.start); WSLENV carries
