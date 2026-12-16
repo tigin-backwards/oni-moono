@@ -112,8 +112,10 @@ run ONI_LAUNCHER_CAPTURE="$out/pages" ONI_LAUNCHER_THEME=dark
 check "every page drawn (dark)" pages
 run ONI_LAUNCHER_CAPTURE="$out/pages-light" ONI_LAUNCHER_THEME=light
 check "every page drawn (light)" pages_light
+# (The allowed column scrolled before the typed folder's row is clicked: in a smaller window,
+# as macOS's, the row is drawn below the column's end, where a click doesn't reach it.)
 run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;click:switch:fast-jobs;page:sandbox;click:level:Strict;click:site;type:example.org;key:enter;click:allow:0;click:allow:1;\
-click:folder;type:$home/shared;key:enter;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;click:folder;type:/;wait:3;has:sel:sandbox-folder-typed-warning;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:updates-mode/0;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
+click:folder;type:$home/shared;key:enter;wait:3;hover:access:$home/docs/0;wheel:-5;wait:3;click:access:$home/shared/1;wait:20;has:sel:folder-program:$home/shared;click:folder;type:/;wait:3;has:sel:sandbox-folder-typed-warning;capture:$out/folders.png;page:mods;click:modon:0:MyLocalMod;has:filter:all;has:filter:outdated;has:check-updates;has:updates-mode/0;click:mod:1:3468585385;has:workshop-page;has:all-notes;capture:$out/after.png;quit"
 settings="$gs/oni-moono/settings.json"
 check "a switch writes settings.json" grep -q '"fast-jobs": false' "$settings"
 check "the sandbox needs the launcher: on in settings.json" grep -q '"launcher": true' "$settings"
