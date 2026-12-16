@@ -481,7 +481,8 @@ screen at 2560x1440, speed 3, the game capped at 15 fps (`FPS=30` for 30, `FPS=0
 the game's vsync pacing), 40 s of pan keys,
 clicks and right drags posted to the sandbox's launcher window (the drag's pointer moves every
 8 ms, as a real mouse's do), then a summary of the 5 s windows and the game's frame rate;
-`SAVE` names the fixture, `SMOOTH=off` runs without the smooth camera for a comparison.
+`SAVE` names the fixture, `SMOOTH=off` runs without the smooth camera for a comparison, `MARGIN=`
+sets the margin row (`--smooth-camera-margin`).
 The display thread reads the pointer and its buttons from the system, which a posted drag never
 moves or presses, so it saw no drag and followed one only through the game's frames. The test
 hooks' `ONI_TEST_CAMERA_POINTER` (on in these runs; `POINTER=0` turns it off) gives it the
@@ -507,8 +508,9 @@ need a person at the keyboard and mouse.
 
 A fixed cap gives steady frames whose pictures reach the launcher at once; a loaded PC does not.
 The test hooks' `TestCameraLoad` gives a run that unevenness, each from a seed so a run repeats
-(`SEED:MIN-MAX[:SPIKE[:SMIN-SMAX[:FROM]]]`, in ms: a time drawn evenly from MIN to MAX, or with
-SPIKE percent chance from SMIN to SMAX, 150 to 300 by default, from game frame FROM on):
+(`SEED:MIN-MAX[:SPIKE[:SMIN-SMAX[:FROM[:HITCH:HMIN-HMAX]]]]`, in ms: a time drawn evenly from MIN to MAX, or with
+SPIKE percent chance from SMIN to SMAX, 150 to 300 by default, or with HITCH percent chance from
+HMIN to HMAX, from game frame FROM on):
 `JITTER=` makes each game frame last at least the time drawn (`ONI_TEST_CAMERA_FRAMES`; with
 `FPS=0`, `JITTER=7:45-85:3:150-300:640` is 12 to 22 fps with a spike in 3 % of frames);
 `HANDOVER_DELAY=` holds each picture that long between the game reading its camera and handing it
@@ -537,7 +539,12 @@ against an ideal path. With `ONI_TEST_CAMERA_TRACE=PATH` (the test hooks) the di
 writes a line to PATH for each picture it presents (when, for which refresh, the pose), each game
 frame handed over and each input event it steered (`async_camera_metrics.h`), and the game logs
 where its camera was at each frame (`camera trace: G` in `Player.log`), which are the pictures
-when the smooth camera is off. `scripts/smooth-camera-pans.sh` sets it and ends with the report.
+when the smooth camera is off. With it off in the sandbox, the launcher's window presents those
+pictures and writes the trace too (`SandboxPresent`): its DXGI present count as each present
+returns and DXGI's frame statistics, so each game frame goes on the refresh it reached the screen
+at, as the display thread's pictures do. Before that, the script put each game frame on its own
+refresh by the mode's whole rate (59 Hz for a 59.95 Hz display): at 60 fps that hid the refreshes
+the display repeated and the pictures it never showed. `scripts/smooth-camera-pans.sh` sets it and ends with the report.
 
 The refreshes are the display's own: on Windows the trace carries DXGI's frame statistics (which
 refresh each present reached the screen at, and when), so the script takes the refresh period
@@ -584,6 +591,7 @@ motion. The metrics, over the refreshes during motion:
 | path jank after | Major path jank a minute by the input it came after, within 0.5 s (`pans.log`): a pan key's press, its release, a pointer button's release, none | Points at the handover to fix: a release whose tail steps back shows as key-up jank (101/min against 0 in a try that did) |
 | back steps | Refreshes whose step goes back against the view's motion over the 4 refreshes before it, by over 1 px and a tenth of that motion (one per snap); input spans count | Each is the view snapping back, the jump a player reports |
 | latency p50/p95 (ms) | From each pan key's press (`pans.log`) to the first refresh that moved the view 0.5 px its way | Under 50 ms feels attached to the key; over 100 ms feels sluggish |
+| steady pans | While a pan key is held at full speed (0.3 s after its press to its release, no pointer button down then or 0.5 s before, no game flight), each refresh's step along the key against the mean step of the 3 refreshes either side: the spread (RMS of the differences over the mean step) and the share of uneven refreshes (off by over 1 px + 25 %) | Judder at a near-display frame rate: a game at 50 fps on a 60 Hz display repeats every sixth picture (steps 0, 1.2, 1.2, …); the fit-based jitter blurs that into the ease of the pan, this does not |
 
 Where the numbers come from: frame-time tools rank smoothness by the slow tail (the 1 % lows and
 percentile curves of [NVIDIA's stutter analysis](https://developer.nvidia.com/content/analysing-stutter-%E2%80%93-mining-more-percentiles-0),
@@ -626,6 +634,31 @@ twice as much (`RAW=1`), most of it as game frames are handed over.
 
 `RAW=1`'s latency runs from each steered event (the trace's I lines; key releases and wheel turns
 too) to the first change in the view's motion.
+
+Near 60 fps, the case most players are in, measured with the smooth camera on and off
+(`SMOOTH=off`) in turn on the same colony and seed, both on the overlay plane (59.87 Hz); latency is
+the median time from a pan key's press to 2 and to 40 px of motion its way, and the late-game
+colony's rows count its paused stretch, where it runs at 60 fps:
+
+| Run | jank | held | steady pans uneven (worst) | latency 2/40 px |
+|---|---|---|---|---|
+| Early colony, 60 fps, off | 3.0 % | 1.5 % | 4.0 % (31 px) | 61/111 ms |
+| On | 3.7 % | 1.5 % | 2.9 % (36 px) | 43/82 ms |
+| Late-game colony, 60 fps, off | 3.7 % | 1.6 % | 3.7 % (31 px) | 57/107 ms |
+| On | 3.4 % | 1.4 % | 1.9 % (36 px) | 42/88 ms |
+| Late-game colony, 60 fps with 3 % of frames 30-80 ms and 0.2 % 150-250 ms, off | 7.2 % | 3.1 % | 8.5 % (300 px) | 51/100 ms |
+| On | 3.0 % | 1.3 % | 3.7 % (36 px) | 41/82 ms |
+| Early colony, 50 fps, off | 34.8 % | 15.1 % | 40.5 % (39 px) | 29/80 ms |
+| On | 3.1 % | 1.7 % | 3.5 % (70 px) | 39/87 ms |
+
+At a steady 60 fps the two look the same; the smooth camera answers a key about 20 ms sooner, as
+the game's own pictures wait in the swap chain's queue behind the display's refreshes. A slow
+frame shows off as a stop and a jump (300 px for a 200 ms frame) and on as nothing. Below the
+display's rate, off repeats a picture every few refreshes (40 % of the steps of a steady pan
+uneven at 50 fps) and on stays even; there the game's own pictures go out at once, and on is
+about 10 ms later to the first 2 px and level by 40 px. Composed by DWM, either way loses about
+twice as many refreshes and a refresh of latency. On the overlay plane both lose a refresh every
+12.7 s, the beat of the plane's 59.869 Hz against DWM's 59.951 Hz.
 
 With OpenGL or Direct3D 11, or on Windows with Present through Direct3D off, the row is locked
 and the option does nothing (`Player.log`: `smooth camera: off (…)`).

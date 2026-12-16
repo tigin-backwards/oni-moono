@@ -33,6 +33,10 @@ namespace OniMoono.Host.Sandbox
         /// null otherwise.
         public static string? TestSetting;
 
+        /// Test runs: the camera trace's file (the test hooks' ONI_TEST_CAMERA_TRACE), where the
+        /// launcher traces the game's pictures it presents with the smooth camera off; else null.
+        public static string? TracePath;
+
         /// `--sandbox-present-game` (Options): the game presents its pictures itself in the
         /// sandbox, as before the launcher did (diagnosis; docs/SANDBOX.md).
         public static bool GameOption;
@@ -1234,7 +1238,50 @@ namespace OniMoono.Host.Sandbox
             if (Dxgi.Failed(hr)) return $"ReleaseSync(0) failed ({Dxgi.Hr(hr)})";
             if (!chain.PresentCopied(interval)) return chain.Failure;
             Count(t1 - t0, Stopwatch.GetTimestamp() - t1);
+            TracePicture();
             return null;
+        }
+
+        // The camera trace (SandboxPresent.TracePath; scripts/camera-smoothness.py) of
+        // the game's pictures this window presents, with the smooth camera off: an `O` line per
+        // picture (its DXGI present count, the time Present returned on the Stopwatch clock, and
+        // how DXGI presented the latest picture shown: 1 composed by DWM, 2 an overlay plane, 0
+        // neither, -1 unknown) and DXGI's statistics as `R` lines, as the display thread writes
+        // them. The script puts each game frame (`camera trace: G`, logged after its present) on
+        // the refresh its present reached the screen at, as it does the display thread's pictures.
+        StreamWriter? trace;
+        void* traceMedia, traceMediaFor;
+        uint traceStats;
+        int traceLines;
+
+        void TracePicture()
+        {
+            if (SandboxPresent.TracePath is not { } path || chain == null || chain.SwapChain == null) return;
+            try
+            {
+                trace ??= new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite));
+                if (traceMediaFor != chain.SwapChain)
+                {
+                    Dxgi.Release(ref traceMedia);
+                    traceMediaFor = chain.SwapChain;
+                    void* m = null;
+                    if (!Dxgi.Failed(Dxgi.QueryInterface(chain.SwapChain, Dxgi.IIDSwapChainMedia, &m))) traceMedia = m;
+                }
+                uint present = 0;
+                if (Dxgi.Failed(Dxgi.GetLastPresentCount(chain.SwapChain, &present))) return;
+                double now = (double)Stopwatch.GetTimestamp() / Stopwatch.Frequency;
+                Dxgi.FrameStatisticsMedia s = default;
+                int mode = -1;
+                if (traceMedia != null && !Dxgi.Failed(Dxgi.GetFrameStatisticsMedia(traceMedia, &s)) && s.PresentCount > traceStats)
+                {
+                    traceStats = s.PresentCount;
+                    mode = s.CompositionMode switch { 0 => 1, 1 => 2, _ => 0 };
+                    trace.Write(FormattableString.Invariant($"R {s.PresentCount} {s.PresentRefreshCount} {s.SyncRefreshCount} {(double)s.SyncQPCTime.QuadPart / Stopwatch.Frequency:0.000000}\n"));
+                }
+                trace.Write(FormattableString.Invariant($"O {present} {now:0.000000} {mode}\n"));
+                if (++traceLines % 60 == 0) trace.Flush();
+            }
+            catch (IOException) { }
         }
 
         bool disposed;
@@ -1246,8 +1293,10 @@ namespace OniMoono.Host.Sandbox
             events.CompleteAdding();
             StopCamera();
             ReleaseTerrain();
+            try { trace?.Dispose(); } catch (IOException) { }
             if (OperatingSystem.IsWindows())
             {
+                Dxgi.Release(ref traceMedia);
                 Dxgi.Release(ref keyedMutex);
                 Dxgi.Release(ref shared);
                 chain?.Dispose();

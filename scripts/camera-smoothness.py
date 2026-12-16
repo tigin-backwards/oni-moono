@@ -6,9 +6,10 @@ display refresh, set against an ideal path fitted to it, during motion.
     camera-smoothness.py [--trace FILE] [--log Player.log] [--pans pans.log] [--period S]
                          [--drop-every N] [--json] [--worst N]
 
---trace: the display thread's lines (P, Q, R, H, I, D, L; async_camera_metrics.h). --log: the game's
-`camera trace: G` lines (TestCameraTrace), the pictures when there is no display thread (the smooth
-camera off). --pans: scripts/smooth-camera-pans.sh's pans.log, for the latency of its key presses
+--trace: the display thread's lines (P, Q, R, H, I, D, L; async_camera_metrics.h), or with the
+smooth camera off in the sandbox the launcher's (O: each picture's present count and time; R).
+--log: the game's `camera trace: G` lines (TestCameraTrace), the pictures when there is no display
+thread (the smooth camera off), put on their refreshes by the O and R lines when there are some. --pans: scripts/smooth-camera-pans.sh's pans.log, for the latency of its key presses
 and a row per case (CASES=1). --drop-every N leaves out every Nth moved picture (a synthetic
 stutter, to check the metrics). Not part of the product.
 
@@ -41,6 +42,9 @@ edges' motion):
   before it (a mean of 1 px a refresh or more) by over 1 px and a tenth of that motion: the view
   snapping back. Counted over all refreshes, input spans too (a snap back follows an input as
   often as not), but not a zoom's nor after the game moved the camera itself; with the worst.
+- steady pans (with pans.log): while a pan key is held at full speed, each refresh's step along it
+  against the mean of the STEADY_SPAN refreshes either side: the spread (RMS over the mean step)
+  and the uneven refreshes (off by over 1 px + 25 %); near-display-rate judder (steady_pans).
 - latency p50/p95 (ms): from each pan key's press (pans.log) to the first refresh that moved the
   view at least 0.5 px its way; without pans.log, from each steered input event (I lines) to the
   first refresh whose motion changed by 0.5 px.
@@ -74,7 +78,7 @@ AFTER = 0.5  # s: path jank this soon after an input is counted as that input's
 CAUSES = ('key down', 'key up', 'button up', 'none')
 
 
-def read_trace(path, limits=None, stats=None):
+def read_trace(path, limits=None, stats=None, presents=None):
     pictures, handovers, inputs = [], [], []
     with open(path, errors='replace') as f:
         for line in f:
@@ -103,6 +107,8 @@ def read_trace(path, limits=None, stats=None):
                     handovers.append((float(p[1]), float(p[2]), int(p[3]), int(p[5]) if len(p) >= 6 else None))
                 elif p[0] == 'I' and len(p) >= 2:
                     inputs.append(float(p[1]))
+                elif p[0] == 'O' and len(p) >= 4 and presents is not None:
+                    presents.append((int(p[1]), float(p[2]), int(p[3])))
                 elif p[0] == 'L' and len(p) >= 7 and limits is not None:
                     limits.append(tuple(float(v) for v in p[1:7]))
             except ValueError:
@@ -146,6 +152,97 @@ def read_game(path):
             except (ValueError, IndexError):
                 continue
     return pictures, hz
+
+
+def name_presents(pictures, presents):
+    """The game's frames (`camera trace: G`, logged as the game's thread ends the frame) get the
+    present count of the launcher's picture they were (the trace's O lines, written as each present
+    returned). The game's presenter thread presents a frame after its thread logged it, often a
+    frame or two later, so the first O line after a frame can be an earlier frame's: each frame is
+    one present, so frame i is present i + k for the k most frames give (the first O line after
+    them), and a frame whose present would come before it gets none. The share of the O lines'
+    pictures DWM composed (1 composed, 2 an overlay plane, 0 neither), or None."""
+    times = [t for _, t, _ in presents]
+    at = {p: t for p, t, _ in presents}
+    offsets = {}
+    for i, p in enumerate(pictures):
+        j = bisect.bisect_right(times, p['shown'])
+        if j < len(presents):
+            k = presents[j][0] - i
+            offsets[k] = offsets.get(k, 0) + 1
+    if offsets:
+        k = max(offsets, key=offsets.get)
+        for i, p in enumerate(pictures):
+            t = at.get(i + k)
+            if t is not None and t >= p['shown'] - 0.001 and t - p['shown'] < 0.25:
+                p['id'] = i + k
+    modes = [m for _, _, m in presents if m > 0]
+    return sum(1 for m in modes if m == 1) / len(modes) if modes else None
+
+
+STEADY_FROM = 0.3  # s after a pan key's press: ONI's pan has eased in
+STEADY_SPAN = 3  # refreshes either side of the local mean step
+
+
+def read_holds(path):
+    """Pan keys held (down, up, direction) and pointer button spans (down, up) from pans.log."""
+    holds, buttons, down = [], [], {}
+    with open(path, errors='replace') as f:
+        for line in f:
+            m = re.match(r'([0-9.]+) (key [wasd]|rclick|rdrag|click) (down|up)', line)
+            if not m:
+                continue
+            t, what, edge = float(m.group(1)), m.group(2), m.group(3)
+            if edge == 'down':
+                down[what] = t
+            elif what in down:
+                a = down.pop(what)
+                if what.startswith('key'):
+                    holds.append((a, t, DIRECTIONS[what[-1]]))
+                else:
+                    buttons.append((a, t))
+    return holds, buttons
+
+
+def steady_pans(series, holds, buttons, flights, period):
+    """How evenly the view stepped while a pan key was held at full speed (from STEADY_FROM after
+    the press to the release, no pointer button down then or in the 0.5 s before, no game flight):
+    each refresh's step along the key against the mean of the STEADY_SPAN refreshes either side.
+    At a steady 60 fps on a 60 Hz display every step is the same; a game a little slower than the
+    display repeats a picture every few refreshes (judder: steps of 0, 1.2, 1.2, ...), one a
+    little faster skips one. Returns (spread %, uneven %, refreshes, largest step off the local mean
+    px): the RMS of the steps less their local means over the mean of those; the refreshes off their
+    local mean by over 1 px + 25 % of it (each one a visible stumble)."""
+    times = [t for _, _, _, t in series]
+    pos = [p for _, p, _, _ in series]
+    sq = med_sum = 0.0
+    n = uneven = 0
+    worst = 0.0
+    for a, b, (dx, dy) in holds:
+        a += STEADY_FROM
+        if b - a < 0.15 or any(x - 0.5 < b and a < y + 0.5 for x, y in buttons):
+            continue
+        if any(a - FLIGHT_TIME - FIT < f < b for f in flights):
+            continue
+        i0, i1 = bisect.bisect_left(times, a), bisect.bisect_right(times, b)
+        steps = [step(pos, i) for i in range(max(i0, 1), i1)]
+        if len(steps) < 2 * STEADY_SPAN + 2 or any(abs(v[2]) > 0.5 for v in steps):
+            continue
+        along = [v[0] * dx + v[1] * dy for v in steps]
+        for j, v in enumerate(along):
+            near = along[max(0, j - STEADY_SPAN) : j + STEADY_SPAN + 1]
+            m = sum(near) / len(near)
+            if m < 1:
+                continue
+            n += 1
+            sq += (v - m) ** 2
+            med_sum += m
+            worst = max(worst, abs(v - m))
+            if abs(v - m) > 1 + 0.25 * m:
+                uneven += 1
+    if not n:
+        return None
+    return 100 * math.sqrt(sq / n) / (med_sum / n), 100 * uneven / n, n, worst
 
 
 def read_pans(path):
@@ -311,10 +408,10 @@ def refreshes(pictures, period, game=False):
             pos[1] += (p['y'] - prev['y']) * scale
         pos[2] = math.log(p['size']) * p['height'] / 2
         prev = p
-        if game:
-            n = math.ceil(p['shown'] / period - 1e-6)
-        elif 'n' in p:
+        if 'n' in p:
             n = p['n']
+        elif game:
+            n = math.ceil(p['shown'] / period - 1e-6)
         else:
             late = max(0, math.ceil((p['shown'] - p['at']) / period - 1e-3))
             n = round((p['at'] + late * period) / period)
@@ -637,22 +734,27 @@ def main(argv=None):
     ap.add_argument('--worst', type=int, default=5)
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
-    pictures, handovers, inputs, game, hz, limits, stats = [], [], [], False, 0.0, [], []
+    pictures, handovers, inputs, game, hz, limits, stats, presents = [], [], [], False, 0.0, [], [], []
     if a.trace:
         try:
-            pictures, handovers, inputs = read_trace(a.trace, limits, stats)
+            pictures, handovers, inputs = read_trace(a.trace, limits, stats, presents)
         except OSError:
             pass
+    game_composed = None
     if not pictures and a.log:
         pictures, hz = read_game(a.log)
         game = True
+        # With the smooth camera off in the sandbox, the launcher's O and R lines put each frame
+        # on the refresh it showed at (name_presents), as the display thread's pictures.
+        if presents and stats:
+            game_composed = name_presents(pictures, presents)
     if not pictures:
         print('camera smoothness: no camera trace')
         return 1
     periods = sorted(p['period'] for p in pictures if 1e-3 < p['period'] < 1)
     paced = periods[len(periods) // 2] if periods else 0.0
     period = a.period or (paced if paced else 1 / hz if hz > 0 else 1 / 60)
-    clock = None if game or a.period else display_clock(stats, paced)
+    clock = None if a.period or (game and not presents) else display_clock(stats, paced)
     placed = 0
     if clock:
         period = clock
@@ -665,6 +767,11 @@ def main(argv=None):
     targets = read_targets(a.log) if a.log and not game else []
     samples, latencies, handover_times = analyse(pictures, period, game, keys, inputs, handovers, spans, limits, targets)
     total = samples.summary(period)
+    steady = None
+    if a.pans and os.path.exists(a.pans):
+        holds, buttons = read_holds(a.pans)
+        flights = [h[0] for h in handovers if h[1] >= FLIGHT and h[3]] + (read_targets(a.log) if a.log else [])
+        steady = steady_pans(refreshes(pictures, period, game), holds, buttons, sorted(flights), period)
     source = 'the game\'s frames' if game else 'the display thread'
     if a.json:
         total.pop('events', None)
@@ -674,6 +781,10 @@ def main(argv=None):
             total['major_path_after'] = path_causes(samples, causes, period)
         if a.log and not game:
             total['composed'] = presentation(a.log)
+        elif game_composed is not None:
+            total['composed'] = game_composed
+        if steady:
+            total['steady_spread'], total['steady_uneven'], total['steady_refreshes'], total['steady_worst'] = steady
         json.dump(
             {
                 'source': source,
@@ -697,9 +808,9 @@ def main(argv=None):
         rate = (
             f'{1 / period:.3f} Hz from the display, paced at {1 / paced:.3f} Hz, {100 * placed / max(1, len(pictures)):.0f} % of pictures placed'
             if paced
-            else f'{1 / period:.3f} Hz from the display'
+            else f'{1 / period:.3f} Hz from the display, {100 * placed / max(1, len(pictures)):.0f} % of pictures placed'
         )
-    composed = None if game or not a.log else presentation(a.log)
+    composed = game_composed if game else presentation(a.log) if a.log else None
     if composed is not None:
         rate += f', {100 * composed:.0f} % composed by DWM'
     print(f'camera smoothness ({source}, {rate}): {fmt(total, latencies)}{left}')
@@ -708,6 +819,11 @@ def main(argv=None):
         print(
             f'  game flights: {len(peaks)}, largest step a refresh at their start {peaks[-1]:.0f} px'
             f' (median {peaks[len(peaks) // 2]:.0f}), {sum(f[2] for f in samples.flight_starts)} refreshes over {FLIGHT_STEP} px'
+        )
+    if steady:
+        print(
+            f'  steady pans: step spread {steady[0]:.0f} %, uneven {steady[1]:.1f} % of {steady[2]} refreshes'
+            f' ({steady[2] * period:.1f} s), largest {steady[3]:.0f} px off the local mean'
         )
     if causes and samples.rows:
         after = path_causes(samples, causes, period)

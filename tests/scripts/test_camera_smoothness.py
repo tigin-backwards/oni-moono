@@ -274,6 +274,43 @@ class CameraSmoothnessTests(unittest.TestCase):
             cs.main(['--trace', trace, '--log', log])
         self.assertIn('40 % composed by DWM', out.getvalue())
 
+    def test_the_launchers_statistics_place_the_game_frames(self):
+        # The smooth camera off in the sandbox: the game runs at the display's 59.94 Hz, each frame
+        # logged as the game's thread ends it, its present 3 ms later; the mode says 59 Hz. Every 30th frame reaches the screen a
+        # refresh late, with the frame after it: a refresh repeats the picture before and the late
+        # one never shows. By the mode's rate each frame takes the next refresh and nothing shows;
+        # the launcher's O and R lines put each frame on the refresh it showed at.
+        real = 1 / 59.94
+        x, log, trace = 0.0, ['[engine] camera trace: refresh 59'], ['# moono camera trace 1']
+        for n in range(int(2.5 / real)):
+            x += 30 * real * max(0.0, min(1.0, (n - 10) / 9, (130 - n) / 9))
+            presented = START + n * real + 0.2 * real
+            refresh = n + 3 if n % 30 in (0, 1) and n else n + 2
+            trace.append(f'O {n + 1} {presented:.6f} 2')
+            trace.append(f'R {n + 1} {refresh} {refresh} {START + refresh * real:.6f}')
+            log.append(f'[engine] camera trace: G {presented - 0.003:.6f} {x:.5f} 0 {SIZE} {HEIGHT}')
+        log = self.write('Player.log', '\n'.join(log) + '\n')
+        by_mode = self.run_json('--log', log)
+        self.assertAlmostEqual(1 / by_mode['period'], 59, delta=0.01)
+        self.assertEqual(by_mode['held'], 0)
+        placed = self.run_json('--trace', self.write('o.txt', '\n'.join(trace) + '\n'), '--log', log)
+        self.assertAlmostEqual(1 / placed['period'], 59.94, delta=0.01)
+        self.assertGreater(placed['held'], 1)
+        self.assertGreater(placed['jank_stall'], 1)
+        self.assertEqual(placed['composed'], 0)
+
+    def test_steady_pans_show_a_near_display_rate_judder(self):
+        # A key held 2 s: at 60 fps each refresh steps the same; at 50 fps every sixth refresh
+        # repeats the picture before it.
+        pans = self.write('pans.log', f'{START + 0.2:.4f} key d down\n{START + 2.2:.4f} key d up\n')
+        even = self.metrics(trace(self.xs), '--pans', pans)
+        self.assertLess(even['steady_uneven'], 1)
+        self.assertLess(even['steady_spread'], 5)
+        fifty = [self.xs[n - n % 6 + (5 if n % 6 == 5 else 0)] if n % 6 != 5 else self.xs[n - 1] for n in range(len(self.xs))]
+        judder = self.metrics(trace(fifty), '--pans', pans)
+        self.assertGreater(judder['steady_uneven'], 10)
+        self.assertGreater(judder['steady_spread'], 20)
+
     def test_no_trace(self):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

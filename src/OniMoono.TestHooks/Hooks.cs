@@ -22,6 +22,8 @@ namespace OniMoono.TestHooks
             // "probe" opens the launcher's own probe window, for Steam's overlay; F12 timed on its
             // way to the game; the overlay opened by the launcher after N s.
             SandboxPresent.TestSetting = env("ONI_TEST_SANDBOX_PRESENT");
+            // The camera trace of the pictures the launcher presents with the smooth camera off.
+            SandboxPresent.TracePath = TestCameraTrace.Path;
             OniMoono.Desktop.Gl.LauncherWindow.Probe = env("ONI_TEST_SANDBOX_PRESENT_PROBE") == "1";
             if (int.TryParse(env("ONI_TEST_SANDBOX_PRESENT_ACTIVATE"), out int activate)) OniMoono.Desktop.Gl.LauncherProbeWindow.ActivateAfter = activate;
             TestHookSeam.Option = HookOptions.Read;

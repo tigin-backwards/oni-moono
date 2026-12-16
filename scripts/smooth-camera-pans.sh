@@ -32,16 +32,19 @@
 # sandbox, it reads the pointer and buttons the launcher's window took from the posted messages
 # (ONI_TEST_CAMERA_POINTER), so it follows a posted drag between game frames as it follows a real
 # one; with the system's, which never moves or presses, it saw no drag at all.
-# A loaded machine's uneven timing (the test hooks' TestCameraLoad; each SEED:MIN-MAX[:SPIKE%[:SMIN-SMAX[:FROM]]]
+# A loaded machine's uneven timing (the test hooks' TestCameraLoad; each SEED:MIN-MAX[:SPIKE%[:SMIN-SMAX[:FROM[:HITCH%:HMIN-HMAX]]]]
 # in ms, seeded so a run repeats): JITTER= each game frame lasts a time drawn from it (e.g.
-# 7:45-85:3:150-300:640, with FPS=0: 12 to 22 fps and a spike of 150-300 ms in 3 % of frames);
+# 7:45-85:3:150-300:640, with FPS=0: 12 to 22 fps and a spike of 150-300 ms in 3 % of frames;
+# with FPS=60, 21:0-0:3:30-80:700:0.2:150-250: 60 fps with a 30-80 ms frame in 3 % of frames and a
+# 150-250 ms hitch in 0.2 %);
 # HANDOVER_DELAY= each picture reaches the launcher that much after its pose was read (e.g.
 # 7:0-25:5:40-120); INPUT_DELAY= the launcher's window thread takes a key, button or wheel event that late (e.g.
 # 7:0-30:5:50-150). BURN=N: N busy loops at normal priority (separate PowerShell jobs of this run)
 # during the cycle, a real CPU load.
 # FPS=0: no cap (the game's own pacing, vsync by default). SMOOTH=off: the smooth camera off, for
-# a comparison (the summary then has the frame rate only).
-#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [POINTER=0] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] [JITTER=SPEC] [HANDOVER_DELAY=SPEC] [INPUT_DELAY=SPEC] [BURN=N] scripts/smooth-camera-pans.sh
+# a comparison (the summary then has the frame rate only). MARGIN=off|normal|wide: the smooth
+# camera's margin (--smooth-camera-margin; normal by default).
+#   SAVE=NAME [FPS=15] [SMOOTH=off] [VIDEO=1] [POINTER=0] [FLY=X,Y,SIZE] [OVERLAY=KEY] [NOSANDBOX=1 | RAW=1] [STALLS=1] [CASES=1] [JITTER=SPEC] [HANDOVER_DELAY=SPEC] [INPUT_DELAY=SPEC] [BURN=N] [MARGIN=off|normal|wide] scripts/smooth-camera-pans.sh
 #   scripts/smooth-camera-pans.sh --summary Player.log...   (the summary of earlier runs)
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -115,7 +118,7 @@ if [ "${1:-}" = --summary ]; then shift; summary "$@"; exit; fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
 source "$root/scripts/env.sh"
 source "$root/scripts/runq-submit.sh"
-runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env POINTER --env OVERLAY --env JITTER --env HANDOVER_DELAY --env INPUT_DELAY --env BURN -- "$root/scripts/smooth-camera-pans.sh" "$@"
+runq_self_submit --kind windows --label "smooth-camera-pans" --env SAVE --env FPS --env SMOOTH --env VIDEO --env NOSANDBOX --env RAW --env STALLS --env CASES --env FLY --env KEYS --env POINTER --env OVERLAY --env JITTER --env HANDOVER_DELAY --env INPUT_DELAY --env BURN --env MARGIN -- "$root/scripts/smooth-camera-pans.sh" "$@"
 [ -f "$root/out/win/host/OniMoono.exe" ] || { echo "no out/win/host (scripts/build-windows.sh)"; exit 1; }
 cd /mnt/c
 win_temp="$(win_echo TEMP)"
@@ -342,7 +345,7 @@ fi
 set +e
 timeout 900 "$stage/host/OniMoono.exe" "${sandbox[@]}" --game "$game" --run-home "$home_win" --audio-wav "$home_win" --game-tweak none --splash none --log-paths full \
     --native-override "steam_api64=$stage_win\\steamstub\\steam_api64.dll" -screen-fullscreen 1 -monitor 2 --no-focus --frame-stats \
-    --smooth-camera "${SMOOTH:-on}" "${cap[@]}" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" "${raw[@]}" \
+    --smooth-camera "${SMOOTH:-on}" --smooth-camera-margin "${MARGIN:-normal}" "${cap[@]}" --frames 20000 --input 600:key:Escape --input 620:key:Space --input 630:key:KeypadPlus --input 650:gc "${scripted[@]}" "${raw[@]}" \
     > "$out/game.out" 2>&1
 echo "exit $?"
 set -e

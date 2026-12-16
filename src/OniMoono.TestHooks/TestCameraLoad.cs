@@ -11,9 +11,10 @@ namespace OniMoono.TestHooks
     /// JITTER=, HANDOVER_DELAY=, INPUT_DELAY=). A fixed frame cap gives steady frames that reach the
     /// launcher at once; a CPU-loaded PC gives frames of 40, 250, 60 ms, pictures that reach the
     /// launcher long after their pose was read, and window messages handled late. Each variable is
-    /// `SEED:MIN-MAX[:SPIKE[:SMIN-SMAX[:FROM]]]`, in milliseconds: a time drawn evenly from MIN to MAX,
-    /// or with SPIKE percent chance from SMIN to SMAX (150-300 by default), from a System.Random of
-    /// SEED, so a run repeats; FROM, the first game frame it applies to (0).
+    /// `SEED:MIN-MAX[:SPIKE[:SMIN-SMAX[:FROM[:HITCH:HMIN-HMAX]]]]`, in milliseconds: a time drawn evenly
+    /// from MIN to MAX, or with SPIKE percent chance from SMIN to SMAX (150-300 by default), or with
+    /// HITCH percent chance from HMIN to HMAX (a rarer, longer stop beside the spikes), from a
+    /// System.Random of SEED, so a run repeats; FROM, the first game frame it applies to (0).
     /// - ONI_TEST_CAMERA_FRAMES (the game): each frame lasts at least the time drawn, from the end of
     ///   the frame before (the frame cap and the smooth camera's pacing still apply after it).
     /// - ONI_TEST_CAMERA_HANDOVER_DELAY (the sandboxed game): each picture's handover to the
@@ -29,14 +30,15 @@ namespace OniMoono.TestHooks
         internal sealed class Draw
         {
             readonly Random random;
-            readonly double min, max, spike, spikeMin, spikeMax;
+            readonly double min, max, spike, spikeMin, spikeMax, hitch, hitchMin, hitchMax;
             public readonly int From;
             public int Spikes;
 
-            Draw(int seed, double min, double max, double spike, double spikeMin, double spikeMax, int from)
+            Draw(int seed, double min, double max, double spike, double spikeMin, double spikeMax, int from, double hitch, double hitchMin, double hitchMax)
             {
                 random = new Random(seed);
                 (this.min, this.max, this.spike, this.spikeMin, this.spikeMax, From) = (min, max, spike, spikeMin, spikeMax, from);
+                (this.hitch, this.hitchMin, this.hitchMax) = (hitch, hitchMin, hitchMax);
             }
 
             /// The spec, or null when it is unset or malformed.
@@ -58,7 +60,10 @@ namespace OniMoono.TestHooks
                 if (p.Length > 2 && !double.TryParse(p[2], c, out spike)) return null;
                 if (p.Length > 3 && !Range(p[3], out spikeMin, out spikeMax)) return null;
                 if (p.Length > 4 && !int.TryParse(p[4], out from)) return null;
-                return new Draw(seed, min, max, spike, spikeMin, spikeMax, from);
+                double hitch = 0, hitchMin = 0, hitchMax = 0;
+                if (p.Length is 6 or > 7) return null;
+                if (p.Length == 7 && (!double.TryParse(p[5], c, out hitch) || !Range(p[6], out hitchMin, out hitchMax))) return null;
+                return new Draw(seed, min, max, spike, spikeMin, spikeMax, from, hitch, hitchMin, hitchMax);
             }
 
             /// The next time, in seconds.
@@ -66,15 +71,18 @@ namespace OniMoono.TestHooks
             {
                 lock (random)
                 {
-                    bool isSpike = spike > 0 && random.NextDouble() * 100 < spike;
-                    if (isSpike) Spikes++;
-                    var (a, b) = isSpike ? (spikeMin, spikeMax) : (min, max);
+                    double roll = spike > 0 || hitch > 0 ? random.NextDouble() * 100 : 100; // as before HITCH: no draw without spikes
+                    bool isHitch = hitch > 0 && roll < hitch, isSpike = !isHitch && spike > 0 && roll < hitch + spike;
+                    if (isSpike || isHitch) Spikes++;
+                    var (a, b) = isHitch ? (hitchMin, hitchMax) : isSpike ? (spikeMin, spikeMax) : (min, max);
                     return (a + random.NextDouble() * (b - a)) / 1000;
                 }
             }
 
             public override string ToString() =>
-                string.Create(CultureInfo.InvariantCulture, $"{min:0.#}-{max:0.#} ms, {spike:0.##} % spikes of {spikeMin:0}-{spikeMax:0} ms, from frame {From}");
+                string.Create(CultureInfo.InvariantCulture, $"{min:0.#}-{max:0.#} ms, {spike:0.##} % spikes of {spikeMin:0}-{spikeMax:0} ms")
+                + (hitch > 0 ? string.Create(CultureInfo.InvariantCulture, $", {hitch:0.##} % hitches of {hitchMin:0}-{hitchMax:0} ms") : "")
+                + string.Create(CultureInfo.InvariantCulture, $", from frame {From}");
         }
 
         static Draw? frames;

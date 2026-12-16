@@ -173,6 +173,20 @@ namespace OniMoono.Desktop.D3d11
             [FieldOffset(13 * 8)] public delegate* unmanaged<IDXGISwapChain*, uint, uint, uint, DXGI_FORMAT, uint, int> ResizeBuffers;
             [FieldOffset(14 * 8), Const(1)] public delegate* unmanaged<IDXGISwapChain*, Dxgi.ModeDesc*, int> ResizeTarget;
             [FieldOffset(15 * 8)] public delegate* unmanaged<IDXGISwapChain*, IDXGIOutput**, int> GetContainingOutput;
+            [FieldOffset(17 * 8)] public delegate* unmanaged<IDXGISwapChain*, uint*, int> GetLastPresentCount;
+        }
+    }
+
+    [Native(Header = "dxgi1_3.h", Base = typeof(IUnknown))]
+    internal unsafe struct IDXGISwapChainMedia
+    {
+        public static readonly Guid IID = new("dd95b90b-f05f-4f6a-bd65-25bfb264bd84");
+        public Vtbl* lpVtbl;
+
+        [StructLayout(LayoutKind.Explicit)]
+        public struct Vtbl
+        {
+            [FieldOffset(3 * 8)] public delegate* unmanaged<IDXGISwapChainMedia*, Dxgi.FrameStatisticsMedia*, int> GetFrameStatisticsMedia;
         }
     }
 
