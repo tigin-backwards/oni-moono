@@ -348,10 +348,14 @@ struct Camera
     }
     // AcquireSync and ReleaseSync can enter the immediate context/driver themselves.
     // Keep the entire ownership transfer mutually exclusive with Draw and Present. The wait for
-    // the game's release of key 1 is not: AcquireSync tries without waiting under the lock, which
-    // is let go between tries, so the display thread draws on meanwhile. That wait took up to
-    // 50 ms at 50 to 60 fps (the trace's K lines), and with the lock held through it the display
-    // stopped for two to four refreshes several times a run.
+    // the game's release of key 1 took up to 50 ms at 50 to 60 fps (the trace's K lines), so
+    // AcquireSync tries without waiting under the lock, which is let go between tries. A try with
+    // a zero timeout still waits, though: timed, the first try took the whole wait every time, 5
+    // to 14 ms over 100 times in a 60 fps run, a draw behind it. After an event query on this
+    // device had signaled, the try took none, so it waits for this device's own queued work.
+    // Waiting outside the lock (the device's ID3D11Multithread lock on) or for the query first
+    // changed nothing on the screen: whole-GPU stalls of 50 to 65 ms held the draws inside
+    // Direct3D as well, and the runs' jank followed how many refreshes the pictures queued.
     HRESULT handover(ID3D11Texture2D *shared, IDXGIKeyedMutex *key, DWORD timeout, const Frame &next)
     {
         double asked = seconds();
