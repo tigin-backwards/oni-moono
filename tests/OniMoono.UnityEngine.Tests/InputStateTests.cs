@@ -12,6 +12,10 @@ namespace OniMoono.Tests
     // the order they happened.
     public class InputStateTests
     {
+        // The feed queues IMGUI events, which only the main thread may do: an earlier test's
+        // main thread is another pool thread once xunit moves this class to a new one.
+        public InputStateTests() => OniMoono.Engine.Threads.SetMainThread();
+
         [Fact]
         public void ReleaseThenPressInOneFrameLeavesTheKeyHeld()
         {
