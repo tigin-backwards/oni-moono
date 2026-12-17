@@ -24,7 +24,9 @@ namespace OniMoono.Host.Launch
     /// on its own in a throwaway context: if the runtime refuses that too, the file is the
     /// problem; if not, Moono's image is, and it is made once more without the conversion cache
     /// (an entry damaged on disk), and a second failure is Moono's crash to report. Crash report
-    /// #36 (private): Assembly-CSharp-firstpass from the cache, "Bad IL format".
+    /// #36 (private): Assembly-CSharp-firstpass from the cache, "Bad IL format". A failure that is
+    /// not the image's (NotTheImage) is not retried: crashes#44 blamed the image for a type
+    /// initializer that failed as Moono's mscorlib.dll couldn't be opened.
     internal static class GameImage
     {
         /// `load(cached)`: the assembly from `path`, its conversions read from the cache when
@@ -36,9 +38,9 @@ namespace OniMoono.Host.Launch
                 return load(true);
             }
             // A file that can't be opened, or another process holds, is GameFiles' to tell; another game assembly found
-            // damaged as this one's rewrite resolved it is told as it is.
+            // damaged as this one's rewrite resolved it is told as it is; a failure that isn't the image's goes on as it is.
             catch (Exception e) when (e is not (UnauthorizedAccessException or FileNotFoundException or DirectoryNotFoundException or OutOfMemoryException or GameFileInUseException)
-                                      && Find(e) == null)
+                                      && Find(e) == null && !NotTheImage(e, path))
             {
                 var name = System.IO.Path.GetFileName(path);
                 var alone = LoadsAlone(path);
@@ -85,6 +87,45 @@ namespace OniMoono.Host.Launch
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
                 return $"unreadable ({e.Message})";
+            }
+        }
+
+        /// Whether `e`, thrown as Moono made and loaded its image of `path`, is no fault of that
+        /// image, so making it again without the cache would fail the same way: a type initializer
+        /// that failed (Moono's own code that runs as the image loads; crashes#44's MonoTypeOrder,
+        /// whose mscorlib.dll an antivirus blocked), or a load failure naming another assembly.
+        public static bool NotTheImage(Exception? e, string path)
+        {
+            for (; e != null; e = e.InnerException)
+            {
+                if (e is TypeInitializationException) return true;
+                var named = e switch
+                {
+                    FileNotFoundException f => f.FileName,
+                    FileLoadException l => l.FileName,
+                    BadImageFormatException b => b.FileName,
+                    _ => null,
+                };
+                if (!string.IsNullOrEmpty(named) && !Names(named, path)) return true;
+            }
+            return false;
+        }
+
+        /// Whether `named` (a path, or an assembly's name) is the assembly at `path`; a name that
+        /// doesn't parse counts as it.
+        static bool Names(string named, string path)
+        {
+            var windows = OperatingSystem.IsWindows();
+            if (System.IO.Path.IsPathFullyQualified(named))
+                return string.Equals(System.IO.Path.GetFullPath(named), System.IO.Path.GetFullPath(path), windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+            try
+            {
+                return new AssemblyName(named).Name is not { Length: > 0 } simple
+                    || string.Equals(simple, System.IO.Path.GetFileNameWithoutExtension(path), StringComparison.OrdinalIgnoreCase);
+            }
+            catch (Exception x) when (x is ArgumentException or FileLoadException)
+            {
+                return true;
             }
         }
 

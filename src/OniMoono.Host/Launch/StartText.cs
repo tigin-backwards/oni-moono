@@ -26,7 +26,7 @@ namespace OniMoono.Host.Launch
             WriteDeniedOther = "WRITE_DENIED_OTHER", WriteDeniedStays = "WRITE_DENIED_STAYS", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
             SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
-            GameFileDamaged = "GAME_FILE_DAMAGED", GameFileInUse = "GAME_FILE_IN_USE",
+            GameFileDamaged = "GAME_FILE_DAMAGED", GameFileInUse = "GAME_FILE_IN_USE", OwnFileBlocked = "OWN_FILE_BLOCKED",
             EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING", DataFolderUnreadable = "DATA_FOLDER_UNREADABLE",
             DataFolderOldVersion = "DATA_FOLDER_OLD_VERSION", DataFolderNoVersion = "DATA_FOLDER_NO_VERSION";
 
@@ -100,6 +100,11 @@ namespace OniMoono.Host.Launch
                 "Moono couldn't read the game's file {1}: another program is using it. The game's folder:\n{0}\n\n" +
                 "Steam may be updating or verifying the game, or an antivirus may be scanning it. Wait until that is done, then start Moono again.",
                 "Message box before the game starts when a game file stays locked by another program for 10 seconds (Steam updating or verifying the game, an antivirus scan); {0}: the game's folder, {1}: the file"),
+            (OwnFileBlocked,
+                "Moono couldn't open one of its own files, although it is there:\n{0}\n\n" +
+                "Your antivirus or other security software most likely blocks it. Add Moono's folder to its exclusions:\n{1}\n\n" +
+                "Then start Moono again.",
+                "Message box before the game starts when a file in Moono's own folder is there but can't be opened (an antivirus blocks it); {0}: the file, {1}: Moono's folder. Exclusions as Windows Security names them in the language"),
             (NoGraphics,
                 "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\n" +
                 "Check that your graphics driver is installed and working. After a driver update, restart the computer.\n\n" +

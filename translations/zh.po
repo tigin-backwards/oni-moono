@@ -1398,6 +1398,10 @@ msgctxt "STRINGS.MOONO.START.GAME_FILE_IN_USE"
 msgid "Moono couldn't read the game's file {1}: another program is using it. The game's folder:\n{0}\n\nSteam may be updating or verifying the game, or an antivirus may be scanning it. Wait until that is done, then start Moono again."
 msgstr "Moono 无法读取游戏文件 {1}：另一个程序正在使用它。游戏文件夹：\n{0}\n\nSteam 可能正在更新或验证游戏，或者杀毒软件正在扫描它。请等待完成后再重新启动 Moono。"
 
+msgctxt "STRINGS.MOONO.START.OWN_FILE_BLOCKED"
+msgid "Moono couldn't open one of its own files, although it is there:\n{0}\n\nYour antivirus or other security software most likely blocks it. Add Moono's folder to its exclusions:\n{1}\n\nThen start Moono again."
+msgstr "Moono 无法打开它自己的一个文件，尽管该文件存在：\n{0}\n\n很可能是杀毒软件或其他安全软件阻止了它。请将 Moono 的文件夹添加到其排除项中：\n{1}\n\n然后重新启动 Moono。"
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono 无法启动游戏的图形。每个渲染器都失败了：\n{0}\n\n请检查显卡驱动是否已安装并正常工作。更新驱动后，请重新启动电脑。\n\n日志中有更多信息：\n{1}"

@@ -435,6 +435,15 @@ namespace OniMoono.Host
                 Launch.StandaloneLaunch.Tell(Launch.GameFiles.InUseMessage(options.GameDir, inUse.Path), error: true, test: false);
                 return 2;
             }
+            catch (Exception e) when (Launch.OwnFiles.Find(e) is { } blocked)
+            {
+                // One of Moono's own assemblies there but not opened, as the preload first loads
+                // most of them (Harmony, the runtime's facades): an antivirus, most likely (crashes#44).
+                EngineLog.Engine(Launch.OwnFiles.LogLine(blocked, e));
+                Launch.StandaloneLaunch.Tell(Launch.OwnFiles.Message(blocked, Launch.OwnFiles.Folder(AppContext.BaseDirectory, Environment.GetEnvironmentVariable)),
+                    error: true, test: false);
+                return 2;
+            }
             EngineConfig.BuildAssemblies = AssemblyPolicy.BuildAssemblyNames(dataDir);
             EngineLog.Engine($"Preloaded {assemblies.Count} scripting assemblies");
             StartupStats.Mark("assemblies preloaded");
