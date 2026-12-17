@@ -202,6 +202,7 @@ MOONO_ITEM_ID = '3999999999'
 TEST_MODS = (
     'OverlapTestMod',
     'UnpauseProbeTestMod',
+    'ErrandsPanelProbeTestMod',
     'SelectCycleTestMod',
     'CommandLineTestMod',
     'ReachStressTestMod',

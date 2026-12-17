@@ -1,0 +1,26 @@
+# The fast-errands-tab game tweak (src/OniMoono.GameTweaks/FastErrandsTab.cs) finds a building's
+# errand rows from one walk of each Duplicant's errand list a refresh, and leaves the rows' order
+# alone when the refresh would end with it unchanged. Ours only (`--player ours`): the original
+# has no such tweak.
+#
+# The Errands panel probe (tools/ErrandsPanelProbeTestMod, as in issue-214-errands-panel.yaml)
+# gives a storage locker queued fetch errands in a mid-game colony of 50 Duplicants and switches
+# between its Status and Errands tabs at speed 3: 150 errands all for one tag (rows for a few of
+# them), 150 with a tag each (a row per Duplicant for each: 7,500 rows), then 10 of each. With
+# ONI_TWEAK_VERIFY=1 each row is also found by the game's walk and the rows are moved as the game
+# moves them: no row and no list's order may differ. With ONI_VERIFY_UI_CACHES=1 the layout walk
+# also goes through the rows the panel keeps hidden (the engine's walk stops at inactive rects):
+# none may hold a layout element the walk would calculate.
+from: 2minnow
+game_tweaks: [fast-errands-tab]
+test_mods: [ErrandsPanelProbeTestMod]
+env: {ONI_TWEAK_VERIFY: "1", ONI_VERIFY_UI_CACHES: "1"}
+forbid_log: ['layout inactive skip wrong', 'layout roots wrong']
+steps:
+  - wait_state: {state: {"type:ErrandsPanelProbeTestMod.Mod::Done": ">= 1"}, seconds: 600}
+  - expect_state:
+      "type:ErrandsPanelProbeTestMod.Mod::Done": 1
+      "type:OniMoono.GameTweaks.FastErrandsTab::Errands": "> 100000"
+      "type:OniMoono.GameTweaks.FastErrandsTab::Differed": 0
+      "type:OniMoono.GameTweaks.FastErrandsTab::ListsChecked": "> 1000"
+      "type:OniMoono.GameTweaks.FastErrandsTab::OrdersDiffered": 0

@@ -998,6 +998,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.EFFECT"
 msgid "Consumables, Vitals and Priorities open much faster with many Duplicants."
 msgstr "Consumíveis, Vitais e Prioridades abrem bem mais rápido com muitos Duplicantes."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.TITLE"
+msgid "Smoother errands tab"
+msgstr "Aba de tarefas mais fluida"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.EFFECT"
+msgid "A building's Errands tab doesn't slow the game when it has many errands."
+msgstr "A aba Tarefas de um edifício não deixa o jogo lento quando há muitas tarefas."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ERRANDS"
+msgid "A building's Errands tab with 150 errands ~28 → ~2 ms a frame"
+msgstr "A aba Tarefas de um edifício com 150 tarefas ~28 → ~2 ms por quadro"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.TITLE"
 msgid "Faster animation events"
 msgstr "Eventos de animação mais rápidos"

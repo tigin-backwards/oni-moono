@@ -124,6 +124,9 @@ namespace OniMoono.Host.GameTweaks
         static readonly TweakGain ClosestGain = new("CLOSEST", "a Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants",
             "a late-game Spaced Out colony with 2,300 power banks", "Windows", "2026-12-16", "docs/research/bionic-sensors-and-sweepers.md");
 
+        static readonly TweakGain ErrandsGain = new("ERRANDS", "a building's Errands tab with 150 errands ~28 → ~2 ms a frame",
+            "a mid-game Spaced Out colony with 50 Duplicants", "Windows", "2026-12-17", "docs/PERFORMANCE.md#the-tweaks (fast-errands-tab)");
+
         static readonly TweakGain ArmsGain = new("ARMS", "the auto-sweepers' update once a game second ~14 → ~9 ms",
             "a very late colony with 324 auto-sweepers beside large piles", "Windows", "2026-12-16", "docs/research/bionic-sensors-and-sweepers.md");
 
@@ -235,6 +238,7 @@ namespace OniMoono.Host.GameTweaks
             new(LazyTableRefresh, Graphics, "Update only the table rows in sight", "Tables such as Vitals and Priorities don't stutter with many Duplicants.",
                 "Rows out of sight update as they scroll into view. Off while a mod changes how tables update.", ChangesBehaviour: true, OnByDefault: true),
             new("fast-table-rows", Graphics, "Tables open sooner", "Consumables, Vitals and Priorities open much faster with many Duplicants."),
+            new("fast-errands-tab", Graphics, "Smoother errands tab", "A building's Errands tab doesn't slow the game when it has many errands.", "", ErrandsGain),
 
             new("fast-anim-events", Graphics, "Faster animation events", "Less work checking animations' sound and effect cues."),
             new("fast-anim-frames", Graphics, "Quicker animation loops", "Less work finding each looping animation's current frame."),
@@ -276,7 +280,7 @@ namespace OniMoono.Host.GameTweaks
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches"];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab"];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),

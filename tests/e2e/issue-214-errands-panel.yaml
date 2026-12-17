@@ -1,0 +1,13 @@
+# #214: frames with a storage building's Errands tab open and closed
+# (tools/ErrandsPanelProbeTestMod), in both players: a measurement, not a check. The probe gives
+# a storage locker queued fetch errands in a mid-game colony of 50 Duplicants, selects it and plays
+# at speed 3, 12 s on the Status tab and 12 s on the Errands tab for each of four sets of errands:
+# 150 all for one tag, 150 with a tag each, 10 for one tag, 10 with a tag each; then 12 s with a
+# Duplicant selected and 12 s with its Show Navigation on. Its
+# `ErrandsProbe:` lines give each phase's frame times and the time a frame spends in the panel's
+# methods and uGUI's canvas update.
+from: 2minnow
+test_mods: [ErrandsPanelProbeTestMod]
+steps:
+  - wait_state: {state: {"type:ErrandsPanelProbeTestMod.Mod::Done": ">= 1"}, seconds: 600}
+  - expect_state: {"type:ErrandsPanelProbeTestMod.Mod::Done": 1}

@@ -57,6 +57,7 @@ namespace OniMoono.GameTweaks
                 case FastOverlayRemovals.Name: FastOverlayRemovals.Install(harmony); return true;
                 case FastCrowdingChecks.Name: FastCrowdingChecks.Install(harmony); return true;
                 case FastClosestItems.Name: FastClosestItems.Install(harmony); return true;
+                case FastErrandsTab.Name: FastErrandsTab.Install(harmony); return true;
                 case FastArmBatches.Name: FastArmBatches.Install(harmony); return true;
                 case FastTableRows.Name: FastTableRows.Install(harmony); return true;
                 case DirectRailBridges.Name: DirectRailBridges.Install(harmony); return true;

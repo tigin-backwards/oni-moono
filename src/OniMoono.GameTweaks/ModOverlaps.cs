@@ -217,6 +217,7 @@ namespace OniMoono.GameTweaks
             Add(FastOverlayRemovals.Name, FastOverlayRemovals.Guarded);
             Add(FastCrowdingChecks.Name, FastCrowdingChecks.Guarded);
             Add(FastClosestItems.Name, FastClosestItems.Guarded);
+            Add(FastErrandsTab.Name, FastErrandsTab.Guarded);
             Add(FastArmBatches.Name, FastArmBatches.Guarded);
             Add(FastConveyorSteps.Name, FastConveyorSteps.Guarded);
             Add(DirectRailBridges.Name, DirectRailBridges.Guarded);

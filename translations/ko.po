@@ -998,6 +998,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_TABLE_ROWS.EFFECT"
 msgid "Consumables, Vitals and Priorities open much faster with many Duplicants."
 msgstr "복제체가 많아도 소모품, 생명징후, 우선순위가 훨씬 빨리 열립니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.TITLE"
+msgid "Smoother errands tab"
+msgstr "더 부드러운 작업 탭"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.EFFECT"
+msgid "A building's Errands tab doesn't slow the game when it has many errands."
+msgstr "작업이 많은 건물의 작업 탭이 게임을 느리게 하지 않습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ERRANDS"
+msgid "A building's Errands tab with 150 errands ~28 → ~2 ms a frame"
+msgstr "작업 150개가 있는 건물의 작업 탭 약 28 → 약 2ms/프레임"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.TITLE"
 msgid "Faster animation events"
 msgstr "더 빠른 애니메이션 이벤트"

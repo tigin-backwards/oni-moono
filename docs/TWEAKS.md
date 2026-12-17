@@ -119,6 +119,10 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
   offsets), `fetch-by-cell` (the fetch groups' update and lists, what makes an item pickable and
   the fetch order; for path costs and probes only its skip of unreachable worlds),
   `fast-table-rows` (the tables' widget lookups and Consumables' scroller refresh),
+  `fast-errands-tab` (a building's Errands tab: `BuildingChoresPanel.RefreshDetails`,
+  `AddChoreEntry`, `GetChoreEntry` and `GetDupeEntry`, and what its walk calls:
+  `ChoreConsumer.GetLastPreconditionSnapshot`, `Chore.Precondition.Context.IsPotentialSuccess`,
+  `FetchAreaChore.StatesInstance.SameDestination`),
   `lazy-table-refresh` (the tables' update, sort and row refresh and the columns' dirty marks),
   `fix-table-scroll` (the tables' scroller placing and the layout groups' child placing),
   `fast-serialization` (for the report history only: the serializer's writers),
@@ -512,6 +516,7 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 
 - **[Update only the table rows in sight](tweaks/lazy-table-refresh.md)** (`lazy-table-refresh`): Tables such as Vitals and Priorities don't stutter with many Duplicants. Rows out of sight update as they scroll into view. Off while a mod changes how tables update. *On by default; left out of `exact`.*
 - **[Tables open sooner](tweaks/fast-table-rows.md)** (`fast-table-rows`): Consumables, Vitals and Priorities open much faster with many Duplicants.
+- **Smoother errands tab** (`fast-errands-tab`): A building's Errands tab doesn't slow the game when it has many errands. *Measured: a building's Errands tab with 150 errands ~28 → ~2 ms a frame; a mid-game Spaced Out colony with 50 Duplicants, Windows, 2026-12-17.*
 - **[Faster animation events](tweaks/fast-anim-events.md)** (`fast-anim-events`): Less work checking animations' sound and effect cues.
 - **Quicker animation loops** (`fast-anim-frames`): Less work finding each looping animation's current frame.
 - **Faster animation cleanup** (`fast-anim-cleanup`): Less work clearing removed animations.
