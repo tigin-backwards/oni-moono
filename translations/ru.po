@@ -870,10 +870,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
 msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
 msgstr "Кадр ~10,3 → ~9,8 мс, около 460 из 690 отрисовок анимаций за кадр пропускаются"
 
-msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
-msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
-msgstr "Кадр ~10,3 → ~9,8 мс, около 460 из 690 отрисовок анимаций за кадр пропускаются"
-
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "Подвисание после смены плитки рядом с 5 000 существ ~1 с → ~0,05 с"
