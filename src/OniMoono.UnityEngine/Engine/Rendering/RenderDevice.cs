@@ -188,8 +188,16 @@ namespace OniMoono.Engine.Rendering
         /// last call; null when it has nothing to say.
         public virtual string TakeQueueCounters(int frames) => null;
 
-        /// Draws GL immediate-mode geometry with the pass activated by SetPass.
-        public abstract void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection);
+        /// Draws GL immediate-mode geometry with the pass activated by SetPass. `data` holds the
+        /// vertices one after another: ImmediateVertex.Floats floats each (position, color, eight
+        /// texture coordinates), or ImmediateVertex.CompactFloats when `compact` (position and
+        /// color, every texture coordinate zero). The span is the caller's again on return.
+        public abstract void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<float> data, bool compact, Matrix4x4 modelView, Matrix4x4 projection);
+
+        /// The same for whole vertices (blits, IMGUI): their fields are the floats of the full
+        /// layout, in order.
+        public void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection)
+            => DrawImmediate(primitive, System.Runtime.InteropServices.MemoryMarshal.Cast<ImmediateVertex, float>(vertices), false, modelView, projection);
 
         /// Draws a mesh's sub-mesh (-1: every sub-mesh, in order) with the pass activated by
         /// SetPass, placed by objectToWorld under that view and projection (Graphics.DrawMeshNow).
@@ -333,12 +341,38 @@ namespace OniMoono.Engine.Rendering
         Quads = 7,
     }
 
+    /// A GL.Begin vertex: its fields are the 39 floats of the full immediate layout, in order.
     internal struct ImmediateVertex
     {
         public Vector3 Position;
         public Color Color;
         /// Texture coordinates per unit (GL.MultiTexCoord); unit 0 is GL.TexCoord.
         public Vector4 Uv0, Uv1, Uv2, Uv3, Uv4, Uv5, Uv6, Uv7;
+
+        /// Floats of a vertex in the full layout (position, color, eight texture coordinates)
+        /// and in the compact one (position and color: every texture coordinate zero).
+        public const int Floats = 3 + 4 + 32, CompactFloats = 3 + 4;
+
+        /// `count` vertices of `data` in the full layout into `into` (count * Floats floats):
+        /// copied, or each compact one followed by its 32 zero texture coordinates.
+        public static unsafe void CopyFull(ReadOnlySpan<float> data, bool compact, int count, Span<float> into)
+        {
+            if (!compact)
+            {
+                data[..(count * Floats)].CopyTo(into);
+                return;
+            }
+            if (into.Length < count * Floats || data.Length < count * CompactFloats) throw new ArgumentException("immediate data too short");
+            fixed (float* source = data, target = into)
+            {
+                byte* s = (byte*)source, t = (byte*)target;
+                for (int i = 0; i < count; i++, s += CompactFloats * 4, t += Floats * 4)
+                {
+                    System.Runtime.CompilerServices.Unsafe.CopyBlockUnaligned(t, s, CompactFloats * 4);
+                    System.Runtime.CompilerServices.Unsafe.InitBlockUnaligned(t + CompactFloats * 4, 0, (Floats - CompactFloats) * 4);
+                }
+            }
+        }
     }
 
     /// Unity's null graphics device (-nographics): it accepts all work and produces nothing; no
@@ -365,7 +399,7 @@ namespace OniMoono.Engine.Rendering
         public override void Clear(bool color, bool depth, Color backgroundColor, float depthValue) { }
         protected override void ApplyCamera(in CameraConstants camera) { }
         public override void Draw(in DrawRequest draw) { }
-        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection) { }
+        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<float> data, bool compact, Matrix4x4 modelView, Matrix4x4 projection) { }
         public override void DrawMeshNow(MeshNative mesh, int subMesh, Matrix4x4 objectToWorld, Matrix4x4 view, Matrix4x4 projection) { }
         public override void Present() { }
     }

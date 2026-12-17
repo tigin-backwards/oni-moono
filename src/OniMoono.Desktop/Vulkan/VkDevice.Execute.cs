@@ -662,7 +662,7 @@ namespace OniMoono.Desktop.Vulkan
             return true;
         }
 
-        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int at, bool compact, int count, int[] indices)
         {
             if (deviceLost || recorded.Program.Vk is not { } program || ViewportEmpty) return;
             if (!PrepareTextures(recorded))
@@ -680,7 +680,8 @@ namespace OniMoono.Desktop.Vulkan
             };
             if (!Bind(recorded, program, VkPipelines.ImmediateLayout, null, topology)) return;
             var cb = frames.Main;
-            var (vertices, at) = frames.Stream(MemoryMarshal.AsBytes(data.AsSpan()), 16);
+            var (vertices, start, pointer) = frames.Stream((long)count * VkPipelines.ImmediateStride, 16);
+            ImmediateVertex.CopyFull(data.AsSpan(at), compact, count, new Span<float>((void*)pointer, count * ImmediateVertex.Floats));
             var inputs = program.Inputs;
             Span<VkBuffer> buffers = stackalloc VkBuffer[inputs.Length];
             Span<Brutal.ByteSize64> offsets = stackalloc Brutal.ByteSize64[inputs.Length];
@@ -690,7 +691,7 @@ namespace OniMoono.Desktop.Vulkan
                 bool constant = channel < 0 || channel == (int)Channel.Normal || channel == (int)Channel.Tangent;
                 buffers[i] = constant ? constants.Buffer : vertices;
                 offsets[i] = (Brutal.ByteSize64)(constant ? ConstantOffset(channel)
-                    : at + (channel == (int)Channel.Position ? 0 : channel == (int)Channel.Color ? 12 : 28 + (channel - (int)Channel.Uv0) * 16));
+                    : start + (channel == (int)Channel.Position ? 0 : channel == (int)Channel.Color ? 12 : 28 + (channel - (int)Channel.Uv0) * 16));
             }
             BindVertexBuffers(cb, inputs, buffers, offsets);
             if (indices != null)

@@ -81,8 +81,13 @@ namespace OniMoono.Tests
             MeshDrawProperties.Add(draw.Properties);
             MeshDrawRequests.Add(draw);
         }
-        public override void DrawImmediate(OniMoono.Engine.Rendering.ImmediatePrimitive primitive, ReadOnlySpan<OniMoono.Engine.Rendering.ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection)
-            => Draws.Add((pass, vertices.ToArray(), projection));
+        public override void DrawImmediate(OniMoono.Engine.Rendering.ImmediatePrimitive primitive, ReadOnlySpan<float> data, bool compact, Matrix4x4 modelView, Matrix4x4 projection)
+        {
+            int count = data.Length / (compact ? OniMoono.Engine.Rendering.ImmediateVertex.CompactFloats : OniMoono.Engine.Rendering.ImmediateVertex.Floats);
+            var vertices = new OniMoono.Engine.Rendering.ImmediateVertex[count];
+            OniMoono.Engine.Rendering.ImmediateVertex.CopyFull(data, compact, count, System.Runtime.InteropServices.MemoryMarshal.Cast<OniMoono.Engine.Rendering.ImmediateVertex, float>(vertices.AsSpan()));
+            Draws.Add((pass, vertices, projection));
+        }
         /// Graphics.DrawMeshNow draws: the pass's material, mesh, sub-mesh and matrices.
         public readonly List<(Material Material, OniMoono.Engine.Rendering.MeshNative Mesh, int SubMesh, Matrix4x4 ObjectToWorld, Matrix4x4 View, Matrix4x4 Projection)> MeshNowDraws = new();
         public override void DrawMeshNow(OniMoono.Engine.Rendering.MeshNative mesh, int subMesh, Matrix4x4 objectToWorld, Matrix4x4 view, Matrix4x4 projection)

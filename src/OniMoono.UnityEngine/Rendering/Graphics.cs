@@ -198,9 +198,9 @@ namespace UnityEngine
         public static void Vertex3(float x, float y, float z) => GLState.Vertex(new Vector3(x, y, z));
         public static void Vertex(Vector3 v) => GLState.Vertex(v);
         public static void Color(Color c) => GLState.Current.Color = c;
-        public static void TexCoord(Vector3 v) => GLState.Current.Uv0 = new Vector4(v.x, v.y, v.z, 0f);
-        public static void TexCoord2(float x, float y) => GLState.Current.Uv0 = new Vector4(x, y, 0f, 0f);
-        public static void TexCoord3(float x, float y, float z) => GLState.Current.Uv0 = new Vector4(x, y, z, 0f);
+        public static void TexCoord(Vector3 v) => GLState.SetUv(0, new Vector4(v.x, v.y, v.z, 0f));
+        public static void TexCoord2(float x, float y) => GLState.SetUv(0, new Vector4(x, y, 0f, 0f));
+        public static void TexCoord3(float x, float y, float z) => GLState.SetUv(0, new Vector4(x, y, z, 0f));
         public static void MultiTexCoord2(int unit, float x, float y) => GLState.SetUv(unit, new Vector4(x, y, 0f, 0f));
         public static void MultiTexCoord3(int unit, float x, float y, float z) => GLState.SetUv(unit, new Vector4(x, y, z, 0f));
         public static void MultiTexCoord(int unit, Vector3 v) => GLState.SetUv(unit, new Vector4(v.x, v.y, v.z, 0f));
@@ -254,9 +254,17 @@ namespace OniMoono.Engine.Rendering
         public static Matrix4x4 ModelView = Matrix4x4.identity;
         public static Matrix4x4 Projection = Matrix4x4.identity;
         static readonly Stack<(Matrix4x4, Matrix4x4)> stack = new();
+        /// The attributes the next vertex gets (GL.Color, GL.TexCoord); its texture coordinates
+        /// change through SetUv alone, which keeps currentUv.
         public static ImmediateVertex Current = new() { Color = Color.white };
-        static readonly List<ImmediateVertex> vertices = new();
         static ImmediatePrimitive? mode;
+        /// The primitive's vertices so far, in the compact layout (position, color) while every
+        /// texture coordinate given has been zero, else in the full one (`full`).
+        static float[] data = new float[1 << 12];
+        static int length;
+        static bool full;
+        /// Some texture coordinate of Current is not +0 (any bit set).
+        static bool currentUv;
 
         /// Size of what drawing currently goes to (the active render texture or the screen).
         public static Vector2 TargetSize
@@ -307,7 +315,10 @@ namespace OniMoono.Engine.Rendering
                 case 5: Current.Uv5 = uv; break;
                 case 6: Current.Uv6 = uv; break;
                 case 7: Current.Uv7 = uv; break;
+                default: return;
             }
+            var uvs = System.Runtime.InteropServices.MemoryMarshal.CreateReadOnlySpan(ref Current.Uv0, 8);
+            currentUv = System.Runtime.InteropServices.MemoryMarshal.AsBytes(uvs).IndexOfAnyExcept((byte)0) >= 0;
         }
 
         public static void Begin(int glMode)
@@ -319,24 +330,60 @@ namespace OniMoono.Engine.Rendering
                 return;
             }
             mode = (ImmediatePrimitive)glMode;
-            vertices.Clear();
+            length = 0;
+            full = currentUv;
         }
 
         public static void Vertex(Vector3 position)
         {
             if (mode == null) return;
-            var v = Current;
-            v.Position = position;
-            vertices.Add(v);
+            if (currentUv && !full) Widen();
+            var d = data;
+            int o = length;
+            if (full)
+            {
+                if (o + ImmediateVertex.Floats > d.Length) d = Grow(ImmediateVertex.Floats);
+                ref var v = ref System.Runtime.CompilerServices.Unsafe.As<float, ImmediateVertex>(ref d[o]);
+                v = Current;
+                v.Position = position;
+                length = o + ImmediateVertex.Floats;
+                return;
+            }
+            if (o + ImmediateVertex.CompactFloats > d.Length) d = Grow(ImmediateVertex.CompactFloats);
+            var c = Current.Color;
+            d[o] = position.x;
+            d[o + 1] = position.y;
+            d[o + 2] = position.z;
+            d[o + 3] = c.r;
+            d[o + 4] = c.g;
+            d[o + 5] = c.b;
+            d[o + 6] = c.a;
+            length = o + ImmediateVertex.CompactFloats;
+        }
+
+        static float[] Grow(int more)
+        {
+            Array.Resize(ref data, Math.Max(data.Length * 2, length + more));
+            return data;
+        }
+
+        /// A texture coordinate after compact vertices: they go to the full layout.
+        static void Widen()
+        {
+            int count = length / ImmediateVertex.CompactFloats;
+            var wide = new float[Math.Max(data.Length, (count + 1) * ImmediateVertex.Floats)];
+            ImmediateVertex.CopyFull(data.AsSpan(0, length), true, count, wide);
+            data = wide;
+            length = count * ImmediateVertex.Floats;
+            full = true;
         }
 
         public static void End()
         {
             if (mode is not { } m) return;
             mode = null;
-            var span = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(vertices);
-            GraphicsDevice.Current.DrawImmediate(m, span, ModelView, Projection);
-            vertices.Clear();
+            GraphicsDevice.Current.DrawImmediate(m, data.AsSpan(0, length), !full, ModelView, Projection);
+            length = 0;
         }
     }
 

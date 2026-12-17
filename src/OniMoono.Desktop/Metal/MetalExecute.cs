@@ -778,15 +778,15 @@ namespace OniMoono.Desktop.Metal
             Drew(program);
         }
 
-        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int at, bool compact, int count, int[] indices)
         {
             long started = MetalTimings.Start();
-            ExecuteImmediateNow(recorded, primitive, data, count, indices);
+            ExecuteImmediateNow(recorded, primitive, data, at, compact, count, indices);
             MetalTimings.Add(ref MetalTimings.Draws, started);
             MetalTimings.Add(ref MetalTimings.Immediate, started);
         }
 
-        void ExecuteImmediateNow(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        void ExecuteImmediateNow(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int at, bool compact, int count, int[] indices)
         {
             if (lost != null || recorded.Program.Mtl is not { } program || program.Refused != null || ViewportEmpty || ScissorEmpty) return;
             var textures = Textures(recorded, program);
@@ -798,8 +798,8 @@ namespace OniMoono.Desktop.Metal
             if (encoder == 0) return;
             // The vertices and indices staged before anything is bound: without either
             // (MetalRefusals) the draw is left out.
-            var bytes = MemoryMarshal.AsBytes(data.AsSpan());
-            var (vertices, vertexOffset, vertexBytes, ownVertices) = staging.Take(bytes.Length, encodingSerial);
+            int floats = count * ImmediateVertex.Floats;
+            var (vertices, vertexOffset, vertexBytes, ownVertices) = staging.Take((long)floats * 4, encodingSerial);
             if (vertices == 0) return;
             var ib = indices != null ? MemoryMarshal.AsBytes(indices.AsSpan()) : default;
             var (indexBuffer, indexOffset, indexBytes, ownIndices) = indices != null ? staging.Take(ib.Length, encodingSerial) : default;
@@ -809,7 +809,7 @@ namespace OniMoono.Desktop.Metal
                 if (ownIndices) ObjC.Release(ref indexBuffer);
                 return;
             }
-            bytes.CopyTo(new Span<byte>((byte*)vertexBytes, bytes.Length));
+            ImmediateVertex.CopyFull(data.AsSpan(at), compact, count, new Span<float>((void*)vertexBytes, floats));
             VertexBuffer(encoder, vertices, vertexOffset, ImmediateSlot);
             VertexBuffer(encoder, constants, 0, ConstantSlot);
             if (indices != null)

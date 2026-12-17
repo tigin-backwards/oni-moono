@@ -439,26 +439,20 @@ namespace OniMoono.Desktop.Vulkan
             return recorder.Record(program, recorder.StateOf(pass), inputs, worker.Arena);
         }
 
-        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection)
+        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<float> data, bool compact, Matrix4x4 modelView, Matrix4x4 projection)
         {
-            if (vertices.Length == 0) return;
+            int count = data.Length / (compact ? ImmediateVertex.CompactFloats : ImmediateVertex.Floats);
+            if (count == 0) return;
             var recorded = RecordPass(modelView, Matrix4x4.identity, projection, out _);
             if (recorded == null) return;
-            const int floats = VkPipelines.ImmediateStride / 4;
-            var data = new float[vertices.Length * floats];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                var v = vertices[i];
-                int o = i * floats;
-                data[o] = v.Position.x; data[o + 1] = v.Position.y; data[o + 2] = v.Position.z;
-                data[o + 3] = v.Color.r; data[o + 4] = v.Color.g; data[o + 5] = v.Color.b; data[o + 6] = v.Color.a;
-                Uv(data, o, 0, v.Uv0); Uv(data, o, 1, v.Uv1); Uv(data, o, 2, v.Uv2); Uv(data, o, 3, v.Uv3);
-                Uv(data, o, 4, v.Uv4); Uv(data, o, 5, v.Uv5); Uv(data, o, 6, v.Uv6); Uv(data, o, 7, v.Uv7);
-            }
+            // The frame's arena: the worker reads it until the frame has run. Widened to the
+            // pipeline's interleaved layout as it is streamed (ExecuteImmediate).
+            var (array, at) = worker.Arena.Floats(data.Length);
+            data.CopyTo(array.AsSpan(at, data.Length));
             int[] indices = null;
             if (primitive == ImmediatePrimitive.Quads)
             {
-                int quads = vertices.Length / 4;
+                int quads = count / 4;
                 indices = new int[quads * 6];
                 for (int q = 0; q < quads; q++)
                 {
@@ -466,8 +460,7 @@ namespace OniMoono.Desktop.Vulkan
                     indices.AsSpan(q * 6, 6).SetValues(b, b + 1, b + 2, b, b + 2, b + 3);
                 }
             }
-            int count = vertices.Length;
-            PostImmediate(() => ExecuteImmediate(recorded, primitive, data, count, indices));
+            PostImmediate(() => ExecuteImmediate(recorded, primitive, array, at, compact, count, indices));
         }
 
         // The immutable vertex data, material and pass are already recorded for this game
@@ -547,15 +540,6 @@ namespace OniMoono.Desktop.Vulkan
                 if (white != null) PrepareForSampling(cb, white, autoGenerateMips: false);
                 presenter.CaptureCleanMap(cb, frames, scene, generation, frame, sky, source, white?.Image, flip);
             });
-        }
-
-        static void Uv(float[] data, int vertex, int set, Vector4 uv)
-        {
-            int at = vertex + 7 + set * 4;
-            data[at] = uv.x;
-            data[at + 1] = uv.y;
-            data[at + 2] = uv.z;
-            data[at + 3] = uv.w;
         }
 
         public override void DrawMeshNow(MeshNative mesh, int subMesh, Matrix4x4 objectToWorld, Matrix4x4 view, Matrix4x4 projection)

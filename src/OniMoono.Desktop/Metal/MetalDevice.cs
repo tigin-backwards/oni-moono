@@ -347,28 +347,19 @@ namespace OniMoono.Desktop.Metal
             return recorder.Record(program, recorder.StateOf(pass), inputs, worker.Arena);
         }
 
-        /// GL.Begin geometry, interleaved as VkDevice.DrawImmediate writes it (position, color,
-        /// eight texture coordinates), quads as two triangles each.
-        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection)
+        /// GL.Begin geometry in the frame's arena, widened to the interleaved layout VkDevice
+        /// streams (position, color, eight texture coordinates) as it is staged; quads as two
+        /// triangles each.
+        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<float> data, bool compact, Matrix4x4 modelView, Matrix4x4 projection)
         {
-            if (vertices.Length == 0) return;
+            int count = data.Length / (compact ? ImmediateVertex.CompactFloats : ImmediateVertex.Floats);
+            if (count == 0) return;
             var recorded = RecordPass(modelView, Matrix4x4.identity, projection);
             if (recorded == null) return;
-            const int floats = Vulkan.VkPipelines.ImmediateStride / 4;
-            var data = new float[vertices.Length * floats];
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                var v = vertices[i];
-                int o = i * floats;
-                data[o] = v.Position.x; data[o + 1] = v.Position.y; data[o + 2] = v.Position.z;
-                data[o + 3] = v.Color.r; data[o + 4] = v.Color.g; data[o + 5] = v.Color.b; data[o + 6] = v.Color.a;
-                Uv(data, o, 0, v.Uv0); Uv(data, o, 1, v.Uv1); Uv(data, o, 2, v.Uv2); Uv(data, o, 3, v.Uv3);
-                Uv(data, o, 4, v.Uv4); Uv(data, o, 5, v.Uv5); Uv(data, o, 6, v.Uv6); Uv(data, o, 7, v.Uv7);
-            }
             int[] indices = null;
             if (primitive == ImmediatePrimitive.Quads)
             {
-                int quads = vertices.Length / 4;
+                int quads = count / 4;
                 if (quads == 0) return;
                 indices = new int[quads * 6];
                 for (int q = 0; q < quads; q++)
@@ -377,17 +368,9 @@ namespace OniMoono.Desktop.Metal
                     indices.AsSpan(q * 6, 6).SetValues(b, b + 1, b + 2, b, b + 2, b + 3);
                 }
             }
-            int count = vertices.Length;
-            worker.Post(() => ExecuteImmediate(recorded, primitive, data, count, indices));
-        }
-
-        static void Uv(float[] data, int vertex, int set, Vector4 uv)
-        {
-            int at = vertex + 7 + set * 4;
-            data[at] = uv.x;
-            data[at + 1] = uv.y;
-            data[at + 2] = uv.z;
-            data[at + 3] = uv.w;
+            var (array, at) = worker.Arena.Floats(data.Length);
+            data.CopyTo(array.AsSpan(at, data.Length));
+            worker.Post(() => ExecuteImmediate(recorded, primitive, array, at, compact, count, indices));
         }
 
         public override void DrawMeshNow(MeshNative mesh, int subMesh, Matrix4x4 objectToWorld, Matrix4x4 view, Matrix4x4 projection)

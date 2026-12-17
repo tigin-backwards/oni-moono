@@ -890,55 +890,42 @@ namespace OniMoono.Desktop.Gl
 
         /// GL immediate geometry with the pass set by SetPass: the model-view matrix acts as
         /// the object transform under an identity view.
-        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<ImmediateVertex> vertices, Matrix4x4 modelView, Matrix4x4 projection)
+        public override void DrawImmediate(ImmediatePrimitive primitive, ReadOnlySpan<float> data, bool compact, Matrix4x4 modelView, Matrix4x4 projection)
         {
-            if (vertices.Length == 0) return;
+            int count = data.Length / (compact ? ImmediateVertex.CompactFloats : ImmediateVertex.Floats);
+            if (count == 0) return;
             var recorded = RecordPass(modelView, Matrix4x4.identity, projection, out var shader);
             if (recorded == null) return;
 
-            // Interleaved: position, color, eight texture coordinates; in the frame's arena,
-            // which the GL thread reads until the frame has run.
-            const int stride = sizeof(float) * (3 + 4 + 32);
-            int length = vertices.Length * (stride / 4);
-            var (array, at) = worker.Arena.Floats(length);
-            var data = array.AsSpan(at, length);
-            for (int i = 0; i < vertices.Length; i++)
-            {
-                ref readonly var v = ref vertices[i];
-                int o = i * (stride / 4);
-                data[o] = v.Position.x; data[o + 1] = v.Position.y; data[o + 2] = v.Position.z;
-                data[o + 3] = v.Color.r; data[o + 4] = v.Color.g; data[o + 5] = v.Color.b; data[o + 6] = v.Color.a;
-                Uv(data, o + 7, v.Uv0);
-                Uv(data, o + 11, v.Uv1);
-                Uv(data, o + 15, v.Uv2);
-                Uv(data, o + 19, v.Uv3);
-                Uv(data, o + 23, v.Uv4);
-                Uv(data, o + 27, v.Uv5);
-                Uv(data, o + 31, v.Uv6);
-                Uv(data, o + 35, v.Uv7);
-            }
-            int count = vertices.Length;
+            // In the frame's arena, which the GL thread reads until the frame has run; widened
+            // there to the interleaved layout (position, color, eight texture coordinates).
+            var (array, at) = worker.Arena.Floats(data.Length);
+            data.CopyTo(array.AsSpan(at, data.Length));
             if (GlGpuProfile.Enabled) recorded.Label = "immediate " + shader.ShaderName;
-            worker.Post(worker.Arena.Command(immediateNow ??= ImmediateNow, (recorded, primitive, array, at, length, count)));
+            worker.Post(worker.Arena.Command(immediateNow ??= ImmediateNow, (recorded, primitive, array, at, compact, count)));
             GlTextures.FlushUploads(worker);
         }
 
         // The immediate draw's work (GL thread), recorded as a StateCommand with this delegate, made once.
-        Action<(ProgramInputs Recorded, ImmediatePrimitive Primitive, float[] Array, int At, int Length, int Count)> immediateNow;
+        Action<(ProgramInputs Recorded, ImmediatePrimitive Primitive, float[] Array, int At, bool Compact, int Count)> immediateNow;
 
-        void ImmediateNow((ProgramInputs Recorded, ImmediatePrimitive Primitive, float[] Array, int At, int Length, int Count) d)
+        /// The interleaved vertices of the immediate draw being made (GL thread): grown, never shrunk.
+        float[] immediateFull = [];
+
+        void ImmediateNow((ProgramInputs Recorded, ImmediatePrimitive Primitive, float[] Array, int At, bool Compact, int Count) d)
         {
             uint q = GlGpuProfile.Enabled ? GlGpuProfile.Begin() : 0;
-            ExecuteImmediate(d.Recorded, d.Primitive, d.Array.AsSpan(d.At, d.Length), d.Count);
+            int length = d.Count * ImmediateVertex.Floats;
+            ReadOnlySpan<float> data;
+            if (d.Compact)
+            {
+                if (immediateFull.Length < length) immediateFull = new float[Math.Max(length, immediateFull.Length * 2)];
+                ImmediateVertex.CopyFull(d.Array.AsSpan(d.At), true, d.Count, immediateFull);
+                data = immediateFull.AsSpan(0, length);
+            }
+            else data = d.Array.AsSpan(d.At, length);
+            ExecuteImmediate(d.Recorded, d.Primitive, data, d.Count);
             if (GlGpuProfile.Enabled) GlGpuProfile.End(d.Recorded.Label, q);
-        }
-
-        static void Uv(Span<float> data, int o, in Vector4 uv)
-        {
-            data[o] = uv.x;
-            data[o + 1] = uv.y;
-            data[o + 2] = uv.z;
-            data[o + 3] = uv.w;
         }
 
         /// The quads' triangle indices (GL thread): grown, never shrunk; entries depend only on

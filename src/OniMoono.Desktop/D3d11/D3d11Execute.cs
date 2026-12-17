@@ -306,14 +306,14 @@ namespace OniMoono.Desktop.D3d11
         ID3D11Buffer* immediateVertices, immediateIndices;
         long immediateVertexCapacity, immediateIndexCapacity;
 
-        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        void ExecuteImmediate(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int at, bool compact, int count, int[] indices)
         {
             long started = D3d11Timings.Start();
-            ExecuteImmediateNow(recorded, primitive, data, count, indices);
+            ExecuteImmediateNow(recorded, primitive, data, at, compact, count, indices);
             D3d11Timings.Add(ref D3d11Timings.Draws, started);
         }
 
-        void ExecuteImmediateNow(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int count, int[] indices)
+        void ExecuteImmediateNow(ProgramInputs recorded, ImmediatePrimitive primitive, float[] data, int at, bool compact, int count, int[] indices)
         {
             if (lost != null || recorded.Program.D3d is not { } program || ViewportEmpty) return;
             var layout = Layout(program, Vulkan.VkPipelines.ImmediateLayout, null);
@@ -326,11 +326,11 @@ namespace OniMoono.Desktop.D3d11
                 _ => D3D11_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
             };
             Bind(recorded, program, layout, topology);
-            var bytes = MemoryMarshal.AsBytes(data.AsSpan());
-            var into = Write(ref immediateVertices, ref immediateVertexCapacity, bytes.Length, D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
+            int floats = count * ImmediateVertex.Floats;
+            var into = Write(ref immediateVertices, ref immediateVertexCapacity, (long)floats * 4, D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER);
             try
             {
-                bytes.CopyTo(new Span<byte>(into, bytes.Length));
+                ImmediateVertex.CopyFull(data.AsSpan(at), compact, count, new Span<float>(into, floats));
             }
             finally
             {
@@ -353,10 +353,10 @@ namespace OniMoono.Desktop.D3d11
             if (indices != null)
             {
                 var ib = MemoryMarshal.AsBytes(indices.AsSpan());
-                var at = Write(ref immediateIndices, ref immediateIndexCapacity, ib.Length, D3D11_BIND_FLAG.D3D11_BIND_INDEX_BUFFER);
+                var indexAt = Write(ref immediateIndices, ref immediateIndexCapacity, ib.Length, D3D11_BIND_FLAG.D3D11_BIND_INDEX_BUFFER);
                 try
                 {
-                    ib.CopyTo(new Span<byte>(at, ib.Length));
+                    ib.CopyTo(new Span<byte>(indexAt, ib.Length));
                 }
                 finally
                 {
