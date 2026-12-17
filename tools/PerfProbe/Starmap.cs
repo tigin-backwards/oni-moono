@@ -22,8 +22,11 @@ namespace PerfProbe
             typeof(ClusterMapPath), typeof(UnityEngine.UI.Graphic), typeof(Canvas), typeof(Material), typeof(Mesh),
         };
 
-        static int Count(object o, string field) =>
-            Traverse.Create(o).Field(field).GetValue() is ICollection c ? c.Count : -1;
+        static int Count(object o, string field) => CountOf(Traverse.Create(o).Field(field).GetValue());
+
+        /// A collection's count, or its Count property's (U60's event entry lists are no ICollection).
+        static int CountOf(object v) =>
+            v is ICollection c ? c.Count : v?.GetType().GetProperty("Count")?.GetValue(v) is int n ? n : -1;
 
         /// Subscriptions on a game object's event system: all of them, and for each given hash.
         static string Subscriptions(GameObject go, params int[] hashes)
@@ -33,10 +36,10 @@ namespace PerfProbe
             var map = Traverse.Create(events).Field("entryMap").GetValue() as IDictionary;
             if (map == null) return "?";
             int total = 0;
-            foreach (var v in map.Values) total += ((ICollection)v).Count;
+            foreach (var v in map.Values) total += CountOf(v);
             var parts = new List<string> { $"{total} in all" };
             foreach (int h in hashes)
-                parts.Add($"{h}: {(map.Contains(h) ? ((ICollection)map[h]).Count : 0)}");
+                parts.Add($"{h}: {(map.Contains(h) ? CountOf(map[h]) : 0)}");
             return string.Join(", ", parts);
         }
 
