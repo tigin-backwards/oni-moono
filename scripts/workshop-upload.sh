@@ -122,8 +122,10 @@ upload() {
         status=0
         run_steamcmd "$steam" "$dir/login.txt" "$dir/check.log" 180 || status=$?
         # steamcmd can print more before the OK ("Waiting for user info...Waiting for compat in
-        # post-logon took: 0.05sOK"), and its "@ShutdownOnFailedCommand" echo is not a failure.
-        if [ $status -ne 0 ] || ! grep -qE 'Waiting for user info\.\.\..*OK' "$dir/check.log"; then
+        # post-logon took: 0.05sOK"), sometimes with the OK on the next line ("...roaming config
+        # store loaded successfully - 308 bytes." then "OK"), and its "@ShutdownOnFailedCommand"
+        # echo is not a failure.
+        if [ $status -ne 0 ] || ! grep -qzP 'Waiting for user info\.\.\.[^\n]*(\n[^\n]*)?OK' "$dir/check.log"; then
             line="$(grep -v '@ShutdownOnFailedCommand' "$dir/check.log" | grep -m1 -iE 'FAILED|Invalid Password|Login Failure|License expired|password:|cached credentials not found|Steam Guard|confirm the login' || true)"
             [ $status -ne 124 ] || line="no sign-in within 3 minutes"
             fail "The cached Steam session in STEAM_CONFIG_VDF has expired or was revoked (steamcmd: ${line:-exit $status}). $REPRIME."
