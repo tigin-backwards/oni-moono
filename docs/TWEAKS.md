@@ -102,6 +102,9 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
   `OffsetTracker.GetOffsets`, `Navigator.GetNavigationCost`),
   `fast-arm-batches` (the auto-sweepers' batch updater, `SolidTransferArmBatchUpdater.Reset` and
   `RunItem`),
+  `cull-anim-batches` (the animation batches' draws, `KAnimBatchManager.Render`, and what fills
+  an animation group's texture: `KBatchGroupData.WriteAnimData` and `WriteBuildData`,
+  `KAnimBatchGroup.InitBuildAndAnimTex` and `GetMaterial`),
   `direct-rail-bridges` (the conveyor bridge's update, the rails' `AddPickupable` and
   `RemovePickupable`, `Pickupable.OnStore` and what it calls for a rail item, the egg's and the
   world inventory's store handlers; see [Conveyor bridge moves](tweaks/direct-rail-bridges.md)),
@@ -521,6 +524,7 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **Quicker animation loops** (`fast-anim-frames`): Less work finding each looping animation's current frame.
 - **Faster animation cleanup** (`fast-anim-cleanup`): Less work clearing removed animations.
 - **Parallel animation uploads** (`fast-anim-batches`): Animation data for the graphics card is prepared on several threads.
+- **Skip unseen animations** (`cull-anim-batches`): Animations out of view aren't drawn. *Measured: a frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped; a late-game Spaced Out colony with every DLC (cycle 17,000+), Windows, 2026-12-17.*
 - **Fewer animation uploads** (`fast-symbol-overrides`): Swapped animation parts are re-sent to the graphics card only when they change.
 - **Trimmed animation lists** (`trim-anim-lists`): Animation data uses about 65 MB less memory.
 - **Smoother decor overlay** (`fast-overlay-removals`): The Decor overlay doesn't stutter when items are stored or used up.

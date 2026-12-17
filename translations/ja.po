@@ -866,6 +866,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
 msgstr "ゲーム内1秒ごとの自動スイーパーの更新 約14 → 約9 ms"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
+msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
+msgstr "1フレーム 約10.3 → 約9.8 ms、1フレームあたりのアニメーション描画690回のうち約460回を省略"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "5,000匹の生き物のそばでタイルを変えた後の停止 約1秒 → 約0.05秒"
@@ -1041,6 +1045,14 @@ msgstr "アニメーション転送の並列化"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
 msgid "Animation data for the graphics card is prepared on several threads."
 msgstr "グラフィックカード向けのアニメーションデータを複数のスレッドで準備します。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.TITLE"
+msgid "Skip unseen animations"
+msgstr "見えないアニメーションを省略"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.EFFECT"
+msgid "Animations out of view aren't drawn."
+msgstr "画面外のアニメーションは描画されません。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
 msgid "Fewer animation uploads"

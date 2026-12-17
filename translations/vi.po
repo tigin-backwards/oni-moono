@@ -865,6 +865,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
 msgstr "Lần cập nhật máy quét tự động mỗi giây trong game ~14 → ~9 ms"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
+msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
+msgstr "Một khung hình ~10,3 → ~9,8 ms, bỏ qua khoảng 460 trong 690 lần vẽ hoạt ảnh mỗi khung hình"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "Lần khựng sau khi đổi một ô cạnh 5.000 sinh vật ~1 giây → ~0,05 giây"
@@ -1040,6 +1044,14 @@ msgstr "Đẩy dữ liệu hoạt ảnh song song"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
 msgid "Animation data for the graphics card is prepared on several threads."
 msgstr "Dữ liệu hoạt ảnh gửi lên card đồ họa được chuẩn bị đồng thời trên nhiều luồng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.TITLE"
+msgid "Skip unseen animations"
+msgstr "Bỏ qua hoạt ảnh không thấy"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.EFFECT"
+msgid "Animations out of view aren't drawn."
+msgstr "Hoạt ảnh ngoài tầm nhìn không được vẽ."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
 msgid "Fewer animation uploads"

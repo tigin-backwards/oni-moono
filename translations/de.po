@@ -866,6 +866,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
 msgstr "Die Aktualisierung der Auto-Kehrer einmal pro Spielsekunde ~14 → ~9 ms"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
+msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
+msgstr "Ein Frame ~10,3 → ~9,8 ms, etwa 460 von 690 Animationszeichnungen pro Frame übersprungen"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "Ruckler nach einer Feldänderung neben 5.000 Tieren ~1 s → ~0,05 s"
@@ -1041,6 +1045,14 @@ msgstr "Parallele Animations-Uploads"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
 msgid "Animation data for the graphics card is prepared on several threads."
 msgstr "Animationsdaten für die Grafikkarte werden auf mehreren Threads vorbereitet."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.TITLE"
+msgid "Skip unseen animations"
+msgstr "Unsichtbare Animationen überspringen"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.EFFECT"
+msgid "Animations out of view aren't drawn."
+msgstr "Animationen außerhalb der Sicht werden nicht gezeichnet."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
 msgid "Fewer animation uploads"

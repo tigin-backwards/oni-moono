@@ -74,6 +74,11 @@ namespace OniMoono.Engine.Rendering
         /// when that camera renders again.
         public bool DuringRender;
         public bool OrbitalBackdrop;
+        /// A box (world space) holding everything the draw can put on screen, given by its
+        /// caller (CulledDraws): a camera whose view misses it skips the draw. The draw keeps
+        /// the mesh's own bounds for its sorting distance.
+        public bool HasCullBounds;
+        public Bounds CullBounds;
     }
 
     /// Unity's built-in forward renderer, independent of the graphics device (ARCHITECTURE §3.5).
@@ -1897,6 +1902,11 @@ namespace OniMoono.Engine.Rendering
                     else if (q.OrbitalBackdrop && SeparatingSky) continue;
                     var bounds = mesh.QueuedWorldBounds(q.Matrix);
                     if (!frustum.Intersects(bounds)) continue;
+                    if (q.HasCullBounds && !frustum.Intersects(q.CullBounds))
+                    {
+                        RenderSplit.QueuedCulledByBounds++;
+                        continue;
+                    }
                     var item = NewDrawItem();
                     item.Mesh = mesh;
                     item.SubMesh = Math.Clamp(q.SubMesh, 0, Math.Max(0, mesh.SubMeshes.Count - 1));

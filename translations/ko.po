@@ -866,6 +866,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
 msgstr "게임 1초마다 하는 자동 청소기 업데이트 ~14 → ~9 ms"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
+msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
+msgstr "프레임 ~10.3 → ~9.8 ms, 프레임당 애니메이션 그리기 690회 중 약 460회 생략"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "생물 5,000마리 옆에서 타일을 바꾼 뒤의 멈칫 ~1초 → ~0.05초"
@@ -1041,6 +1045,14 @@ msgstr "병렬 애니메이션 업로드"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_BATCHES.EFFECT"
 msgid "Animation data for the graphics card is prepared on several threads."
 msgstr "그래픽 카드로 보낼 애니메이션 데이터를 여러 스레드에서 준비합니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.TITLE"
+msgid "Skip unseen animations"
+msgstr "보이지 않는 애니메이션 건너뛰기"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.CULL_ANIM_BATCHES.EFFECT"
+msgid "Animations out of view aren't drawn."
+msgstr "화면 밖의 애니메이션은 그리지 않습니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_SYMBOL_OVERRIDES.TITLE"
 msgid "Fewer animation uploads"

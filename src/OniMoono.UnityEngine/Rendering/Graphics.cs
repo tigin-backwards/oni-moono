@@ -90,6 +90,13 @@ namespace UnityEngine
         public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties)
         {
             if (mesh == null) throw new ArgumentNullException(nameof(mesh));
+            QueueMesh(mesh, matrix, material, layer, camera, submeshIndex, properties, false, default);
+        }
+
+        /// DrawMesh's queueing, with a cull box from the caller (CulledDraws) when hasCullBounds.
+        internal static void QueueMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties,
+            bool hasCullBounds, Bounds cullBounds)
+        {
             PropertySheet shared = null;
             if (properties != null && !properties.isEmpty)
             {
@@ -99,7 +106,7 @@ namespace UnityEngine
             FrameRenderer.Queue(new QueuedMesh
             {
                 Mesh = mesh, Matrix = matrix, Material = material, Layer = layer, Camera = camera, SubMesh = submeshIndex, Properties = shared,
-                OrbitalBackdrop = properties?.ColonyOrbitalBackdrop == true
+                OrbitalBackdrop = properties?.ColonyOrbitalBackdrop == true, HasCullBounds = hasCullBounds, CullBounds = cullBounds
             });
         }
 

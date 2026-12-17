@@ -16,6 +16,7 @@ namespace PerfProbe
             Overlays.Install(harmony, path);
             Rebuilds.Install(harmony, path);
             AllocSites.Install(harmony, path);
+            Offscreen.Install(harmony, path);
             if (System.IO.File.Exists(System.IO.Path.Combine(path, "layout.txt"))) LayoutTrace.Install(harmony);
             var keeper = new GameObject("PerfProbe");
             Object.DontDestroyOnLoad(keeper);
@@ -1847,6 +1848,8 @@ namespace PerfProbe
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "actions.txt"))) StartCoroutine(Video.Actions(this, Path));
             // `rebuild.txt` (Rebuilds), `screens.txt` (Screens), `starmap.txt` (Starmap), `cameras.txt` (Cameras).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "cameras.txt"))) StartCoroutine(Cameras.Run(System.IO.Path.Combine(Path, "cameras.txt")));
+            // `offscreen.txt`: the visual systems' work for objects out of view (Offscreen).
+            if (System.IO.File.Exists(System.IO.Path.Combine(Path, "offscreen.txt"))) StartCoroutine(Offscreen.Run(System.IO.Path.Combine(Path, "offscreen.txt")));
             // `ab.txt`: a change against itself switched off, alternating in one run (Toggle).
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "ab.txt"))) StartCoroutine(Toggle.Run(System.IO.Path.Combine(Path, "ab.txt")));
             if (System.IO.File.Exists(System.IO.Path.Combine(Path, "rebuild.txt"))) StartCoroutine(Rebuilds.Run(System.IO.Path.Combine(Path, "rebuild.txt")));

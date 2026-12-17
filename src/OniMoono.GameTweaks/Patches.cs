@@ -12,6 +12,7 @@ namespace OniMoono.GameTweaks
                 case OffscreenConveyors.Name: OffscreenConveyors.Install(harmony); return true;
                 case FastSaveTypeChecks.Name: FastSaveTypeChecks.Install(harmony); return true;
                 case FastAnimCleanup.Name: FastAnimCleanup.Install(harmony); return true;
+                case CullAnimBatches.Name: CullAnimBatches.Install(harmony); return true;
                 case FastSublimation.Name: FastSublimation.Install(harmony); return true;
                 case FastAnimEvents.Name: FastAnimEvents.Install(harmony); return true;
                 case FastSymbolOverrides.Name: FastSymbolOverrides.Install(harmony); return true;

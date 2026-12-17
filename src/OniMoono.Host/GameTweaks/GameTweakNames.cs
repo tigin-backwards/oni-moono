@@ -127,6 +127,9 @@ namespace OniMoono.Host.GameTweaks
         static readonly TweakGain ErrandsGain = new("ERRANDS", "a building's Errands tab with 150 errands ~28 → ~2 ms a frame",
             "a mid-game Spaced Out colony with 50 Duplicants", "Windows", "2026-12-17", "docs/PERFORMANCE.md#the-tweaks (fast-errands-tab)");
 
+        static readonly TweakGain CullGain = new("CULL", "a frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped",
+            "a late-game Spaced Out colony with every DLC (cycle 17,000+)", "Windows", "2026-12-17", "docs/research/off-screen-visuals.md");
+
         static readonly TweakGain ArmsGain = new("ARMS", "the auto-sweepers' update once a game second ~14 → ~9 ms",
             "a very late colony with 324 auto-sweepers beside large piles", "Windows", "2026-12-16", "docs/research/bionic-sensors-and-sweepers.md");
 
@@ -244,6 +247,7 @@ namespace OniMoono.Host.GameTweaks
             new("fast-anim-frames", Graphics, "Quicker animation loops", "Less work finding each looping animation's current frame."),
             new("fast-anim-cleanup", Graphics, "Faster animation cleanup", "Less work clearing removed animations."),
             new("fast-anim-batches", Graphics, "Parallel animation uploads", "Animation data for the graphics card is prepared on several threads."),
+            new("cull-anim-batches", Graphics, "Skip unseen animations", "Animations out of view aren't drawn.", "", CullGain),
             new("fast-symbol-overrides", Graphics, "Fewer animation uploads", "Swapped animation parts are re-sent to the graphics card only when they change."),
             new("trim-anim-lists", Graphics, "Trimmed animation lists", "Animation data uses about 65 MB less memory."),
             new("fast-overlay-removals", Graphics, "Smoother decor overlay", "The Decor overlay doesn't stutter when items are stored or used up."),
@@ -280,7 +284,7 @@ namespace OniMoono.Host.GameTweaks
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab"];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches"];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),
