@@ -264,6 +264,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (deviceLost) return false;
                 deviceLost = true;
                 EngineLog.Engine($"vulkan: the device was lost ({caps.Name}, {vk.DriverInfo}): {e.Message}\n{e.StackTrace}");
+                EngineLog.Engine("vulkan: the driver's fault report: " + (vk.DeviceFault ? VkDeviceFault.Query(vk.Device) : "none (no VK_EXT_device_fault)"));
                 return false;
             }
             if (failuresLogged.Add($"{e.GetType().FullName}: {e.Message}")) Debug.LogException(e);
@@ -319,6 +320,8 @@ namespace OniMoono.Desktop.Vulkan
                 EngineLog.Close();
                 Environment.Exit(70);
             }
+            if (presented == VkStartGuard.FramesToClear && VkFault.Has("fault-report"))
+                EngineLog.Engine("vulkan: ONI_VULKAN_FAIL=fault-report: " + (vk.DeviceFault ? VkDeviceFault.Query(vk.Device) : "no VK_EXT_device_fault"));
             if (presented == VkStartGuard.FramesToClear && guard != null)
             {
                 guard.Clear();

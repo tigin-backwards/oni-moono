@@ -23,7 +23,9 @@ namespace OniMoono.Desktop.Vulkan
     ///   crash would (the start-up guard's test);
     /// - `crash-in-instance`: the process ends before the instance is made, its guard's line
     ///   written, as a crash in the loader, a layer or a driver would (#139);
-    /// - `guard-build:X`: the start-up guard keys this run's build as X.
+    /// - `guard-build:X`: the start-up guard keys this run's build as X;
+    /// - `fault-report`: the driver's device-fault report (VkDeviceFault) is asked of the
+    ///   working device once the start-up guard's frames are on screen, and logged.
     internal static class VkFault
     {
         static Dictionary<string, string> faults = new(StringComparer.Ordinal);

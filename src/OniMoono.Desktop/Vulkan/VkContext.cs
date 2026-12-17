@@ -44,6 +44,9 @@ namespace OniMoono.Desktop.Vulkan
         /// and VK_EXT_memory_priority (render targets ask to stay in video memory), when the
         /// driver has them (#115).
         public bool MemoryBudget, MemoryPriority;
+        /// VK_EXT_device_fault with its deviceFault feature: a lost device's log says what the
+        /// driver reports faulted (VkDeviceFault, #215).
+        public bool DeviceFault;
         /// Render targets get memory of their own at the highest priority rather than a place
         /// in VMA's shared blocks (#115); ONI_VULKAN_TARGETS=pooled shares the blocks, as
         /// before.
@@ -388,9 +391,16 @@ namespace OniMoono.Desktop.Vulkan
             var f13 = new VkPhysicalDeviceVulkan13Features();
             var fPriority = new VkPhysicalDeviceMemoryPriorityFeaturesEXT();
             bool priorityExtension = Physical.SupportsExtension("VK_EXT_memory_priority"u8);
+            var fFault = new VkPhysicalDeviceFaultFeaturesEXT();
+            bool faultExtension = Physical.SupportsExtension("VK_EXT_device_fault"u8);
             features.Next = &f12;
             f12.Next = &f13;
             if (priorityExtension) f13.Next = &fPriority;
+            if (faultExtension)
+            {
+                if (priorityExtension) fPriority.Next = &fFault;
+                else f13.Next = &fFault;
+            }
             Physical.GetFeatures2(ref features);
             TextureCompressionBC = features.Features.TextureCompressionBC;
             SamplerAnisotropy = features.Features.SamplerAnisotropy;
@@ -398,6 +408,7 @@ namespace OniMoono.Desktop.Vulkan
             PushDescriptors = Physical.SupportsExtension("VK_KHR_push_descriptor"u8);
             MemoryBudget = Physical.SupportsExtension("VK_EXT_memory_budget"u8);
             MemoryPriority = priorityExtension && fPriority.MemoryPriority;
+            DeviceFault = faultExtension && fFault.DeviceFault;
             // Windows, presenting through DXGI (VkDxgiTarget): a D3D11 texture imported as an
             // image, its keyed mutex taken and given back by the presenter's submissions.
             if (OperatingSystem.IsWindows())
@@ -425,7 +436,13 @@ namespace OniMoono.Desktop.Vulkan
             var ePriority = new VkPhysicalDeviceMemoryPriorityFeaturesEXT { MemoryPriority = true };
             enable.Next = &e12;
             e12.Next = &e13;
+            var eFault = new VkPhysicalDeviceFaultFeaturesEXT { DeviceFault = true };
             if (MemoryPriority) e13.Next = &ePriority;
+            if (DeviceFault)
+            {
+                if (MemoryPriority) ePriority.Next = &eFault;
+                else e13.Next = &eFault;
+            }
             QueueFamily = Physical.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit);
             float priority = 1f;
             var queueInfo = new VkDeviceQueueCreateInfo { QueueFamilyIndex = QueueFamily, QueueCount = 1, QueuePriorities = &priority };
@@ -433,6 +450,7 @@ namespace OniMoono.Desktop.Vulkan
             if (PushDescriptors) deviceExtensions.Add("VK_KHR_push_descriptor");
             if (MemoryBudget) deviceExtensions.Add("VK_EXT_memory_budget");
             if (MemoryPriority) deviceExtensions.Add("VK_EXT_memory_priority");
+            if (DeviceFault) deviceExtensions.Add("VK_EXT_device_fault");
             if (ExternalFd)
             {
                 deviceExtensions.Add("VK_KHR_external_memory_fd");
@@ -477,7 +495,8 @@ namespace OniMoono.Desktop.Vulkan
             FailAt("context");
             EngineLog.Engine($"vulkan: using {why}; {DriverInfo}; BC textures {(TextureCompressionBC ? "sampled" : "decoded on upload")}, "
                              + $"descriptors {(PushDescriptors ? "pushed" : "from per-frame pools")}; memory budgets {(MemoryBudget ? "from the driver" : "estimated")}, "
-                             + $"render targets {(OwnTargetMemory ? "in memory of their own" : "in shared blocks (ONI_VULKAN_TARGETS)")}{(OwnTargetMemory && MemoryPriority ? " at high priority" : "")}");
+                             + $"render targets {(OwnTargetMemory ? "in memory of their own" : "in shared blocks (ONI_VULKAN_TARGETS)")}{(OwnTargetMemory && MemoryPriority ? " at high priority" : "")}; "
+                             + $"device faults {(DeviceFault ? "reported (VK_EXT_device_fault)" : faultExtension ? "not reported (VK_EXT_device_fault without its feature)" : "not reported (no VK_EXT_device_fault)")}");
             // What tells drivers apart when the DXGI handover fails (#107); once per session.
             if (OperatingSystem.IsWindows())
                 EngineLog.Engine($"vulkan: {DriverIdentity}; VK_KHR_external_memory_win32 {YesNo(ExternalMemoryWin32)}, VK_KHR_win32_keyed_mutex {YesNo(Win32KeyedMutex)}, "
