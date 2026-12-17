@@ -1,0 +1,12 @@
+# A picture of the starmap (ClusterMapScreen) of a late-game Spaced Out colony, paused at its
+# default zoom: about 3,000 canvas draws, 2,000 of them off the screen (Mask stencil writes and
+# pops among them), and animations whose program reads no vertex position. Ours only: two
+# builds' or settings' pictures compare the canvas's off-screen draws and its baking
+# (docs/research/starmap-rendering.md; ONI_CANVAS_OFFSCREEN=0 and ONI_CANVAS_BAKE_UNREAD=1 give
+# the drawing before them).
+from: U57
+steps:
+  - open: {management: starmap}
+  - shot: {name: starmap, varied: true}
+  # Paused, the map's animations still play: the second picture says how much two differ.
+  - shot: {name: again, varied: true}

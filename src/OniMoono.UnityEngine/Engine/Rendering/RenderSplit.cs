@@ -59,7 +59,7 @@ namespace OniMoono.Engine.Rendering
         // Counts.
         public static long CamerasRendered, CamerasOutside, Visible, QueuedSeen, QueuedDrawn, QueuedCulledByBounds, CanvasGathered, CanvasItems, CanvasMerges, CanvasMergesRebuilt,
             CanvasMergedVertices, CanvasBaked, CanvasBakedVertices, CanvasNestedRebuilt, UiMeshesSet, UiMeshesCopied, TextMeshesCopied, OverlayBatches, CameraBatches,
-            SortedDraws;
+            SortedDraws, CanvasOffScreen;
 
         sealed class CameraStat
         {
@@ -139,7 +139,7 @@ namespace OniMoono.Engine.Rendering
             b.Append($"; all {Ms(all, frames):F3}");
             double per(long n) => n / (double)Math.Max(1, frames);
             b.Append($"; counts a frame: cameras {per(CamerasRendered):F1} ({per(CamerasOutside):F1} outside the render phase), visible renderers {per(Visible):F0}, queued meshes {per(QueuedSeen):F0} ({per(QueuedDrawn):F0} in view, {per(QueuedCulledByBounds):F0} out of view by their callers' bounds), sorted draws {per(SortedDraws):F0}, "
-                     + $"canvas batches {per(OverlayBatches):F1} overlay and {per(CameraBatches):F1} camera, canvas draws {per(CanvasGathered):F0} into {per(CanvasItems):F0} items, merges {per(CanvasMerges):F0} ({per(CanvasMergesRebuilt):F1} rebuilt, {per(CanvasMergedVertices):F0} vertices), "
+                     + $"canvas batches {per(OverlayBatches):F1} overlay and {per(CameraBatches):F1} camera, canvas draws {per(CanvasGathered):F0} ({per(CanvasOffScreen):F0} more off the screen) into {per(CanvasItems):F0} items, merges {per(CanvasMerges):F0} ({per(CanvasMergesRebuilt):F1} rebuilt, {per(CanvasMergedVertices):F0} vertices), "
                      + $"nested meshes rebuilt {per(CanvasNestedRebuilt):F2}, elements baked {per(CanvasBaked):F1} ({per(CanvasBakedVertices):F0} vertices), UI meshes set {per(UiMeshesSet):F0} ({per(UiMeshesCopied):F1} changed, text {per(TextMeshesCopied):F1})");
             b.Append($"; post-late: canvas roots {Ms(CanvasRootsTicks, frames):F3}, moves {Ms(CanvasMovesTicks, frames):F3}, build {Ms(CanvasBuildTicks, frames):F3}");
             foreach (var (label, d) in new[] { ("preWillRender", preWillRender), ("willRender", willRender) })
@@ -156,7 +156,7 @@ namespace OniMoono.Engine.Rendering
             preWillRender.Clear();
             cameras.Clear();
             CamerasRendered = CamerasOutside = Visible = QueuedSeen = QueuedDrawn = QueuedCulledByBounds = CanvasGathered = CanvasItems = CanvasMerges = CanvasMergesRebuilt = CanvasMergedVertices
-                = CanvasBaked = CanvasBakedVertices = CanvasNestedRebuilt = UiMeshesSet = UiMeshesCopied = TextMeshesCopied = OverlayBatches = CameraBatches = SortedDraws = 0;
+                = CanvasBaked = CanvasBakedVertices = CanvasNestedRebuilt = UiMeshesSet = UiMeshesCopied = TextMeshesCopied = OverlayBatches = CameraBatches = SortedDraws = CanvasOffScreen = 0;
             return b.ToString();
         }
     }

@@ -4109,6 +4109,20 @@ change a pixel (`CanvasLayering`):
   meshes made for the check: a kept mesh made again for another order within a frame changes
   under the draws already queued).
 
+An overlay canvas draw whose pixels are known from its mesh (the shaders that may move, above,
+without a vertex offset) and whose baked bounds lie wholly beyond one edge of the screen is left
+out before the ordering: it would change no pixel's color, depth or stencil. That holds for a
+`Mask`'s stencil write and pop too, so the stencil the screen holds, and every test of it, is
+the same; the barriers left out no longer divide the draws between them, which is exact for the
+same reason. A late-game starmap at its default zoom leaves out about 1,900 of 3,000 draws. Draws
+that follow the pointer layer, super-sized captures and `RenderOverlaysInto` keep every draw.
+`ONI_CANVAS_OFFSCREEN=0` draws them all; `ONI_VERIFY_CANVAS_OFFSCREEN=1` checks each draw left
+out vertex by vertex and compares every pixel of the overlays drawn with and without them every
+120th frame. An element whose shader reads no vertex position (Klei's `BatchedAnimationUI`) is
+baked in its own space, as its positions are never read: one that moves is not baked and
+uploaded again (`ONI_CANVAS_BAKE_UNREAD=1` bakes it as before). `ONI_CANVAS_CENSUS=1` logs the
+overlay draws by kind, on and off the screen.
+
 A renderer with `cullTransparentMesh` on (the default for one added at run time) whose mesh has
 every vertex alpha below 0.001 is not collected, as measured in the original
 (`docs/cleanroom/ugui.md`, "CanvasRenderer.cullTransparentMesh"). It is still numbered and still

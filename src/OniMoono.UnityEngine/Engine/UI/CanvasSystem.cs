@@ -1169,7 +1169,9 @@ namespace OniMoono.Engine.UI
             return (alpha, blocks);
         }
 
-        static DrawItem Item(CanvasBatch b, in CanvasDraw d, bool overlay)
+        /// The element's draw, or null when nothing of it is drawn. With `cull`, also null for a
+        /// draw off the screen of that size (OffScreen) that does not follow `hover`.
+        static DrawItem Item(CanvasBatch b, in CanvasDraw d, bool overlay, Vector2? cull = null, Transform hover = null)
         {
             var r = d.Renderer;
             // An element destroyed, culled or cleared after the build (later in PostLateUpdate:
@@ -1182,7 +1184,19 @@ namespace OniMoono.Engine.UI
             // drawn, as in Unity (screens hidden through a CanvasGroup stay active).
             if (!d.Material || alpha <= 0f) return null;
             var (toSpace, spaceToWorld) = SpaceOf(b, d);
+            // A program that reads no vertex position (Klei's BatchedAnimationUI: the starmap's
+            // animations, which follow their animated symbols and so move every frame) gets the
+            // geometry in its own space: its positions are never read, so the element is not
+            // baked and uploaded again each time it moves (a late-game colony's starmap: about
+            // 160 elements and 100,000 vertices a frame). The mesh's bounds then say nothing of
+            // where it draws, which they never did for such a program (PointerBounds).
+            if (!bakeUnread && !ReadsVertexPosition(d.Material)) toSpace = Matrix4x4.identity;
             var mesh = BuildMesh(r, toSpace, new Color(r.Color.r, r.Color.g, r.Color.b, alpha));
+            if (cull is { } screen && OffScreen(d.Material, mesh, spaceToWorld, screen) && (hover is null || !r.GameObject.Transform.IsChildOf(hover)))
+            {
+                Rendering.RenderSplit.CanvasOffScreen++;
+                return null;
+            }
             var texture = r.Texture ?? d.Material.MainTextureQuiet;
             var state = new UiDrawState(
                 d.Pop ? null : r.Texture,
@@ -1205,6 +1219,10 @@ namespace OniMoono.Engine.UI
         }
 
         static readonly string[] ClipKeywords = ["UNITY_UI_CLIP_RECT"];
+
+        /// ONI_CANVAS_BAKE_UNREAD=1 bakes positions into the canvas's space for programs that do
+        /// not read them too (for measuring and comparing pictures).
+        static readonly bool bakeUnread = Environment.GetEnvironmentVariable("ONI_CANVAS_BAKE_UNREAD") == "1";
 
         /// What an element's draw puts in its property sheet: the sheet's whole content, so an
         /// unchanged state leaves the sheet as it is, and equal states mean equal sheets.
@@ -1268,7 +1286,7 @@ namespace OniMoono.Engine.UI
         /// canvas's draws are first put in the order that lets the most of them merge without
         /// changing a pixel (CanvasLayering; OrderFor); a camera's canvas keeps its hierarchy
         /// order.
-        static List<DrawItem> Batched(CanvasBatch b, bool overlay, Transform hover = null, List<DrawItem> pointer = null)
+        static List<DrawItem> Batched(CanvasBatch b, bool overlay, Transform hover = null, List<DrawItem> pointer = null, bool cull = false)
         {
             var items = FrameRenderer.NewDrawList();
             // The run list is this call's (a call from inside it, none expected, takes its own).
@@ -1277,11 +1295,13 @@ namespace OniMoono.Engine.UI
             var g = gathered ?? new Gathered();
             gathered = null;
             int n = 0;
+            Vector2? screen = cull ? ScreenSize : null;
             foreach (var d in b.Draws)
             {
-                if (Item(b, d, overlay) is not { } item) continue;
+                if (Item(b, d, overlay, screen, hover) is not { } item) continue;
                 g.Add(n++, item, StateOf(d.Renderer, item), NestedSpace(d), d.Renderer, d.Pop);
             }
+            if (DrawCensus.On && overlay && !freshMeshes) DrawCensus.Note(g, n);
             long layerStart = stats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             var order = overlay && n > 1 ? OrderFor(b.Canvas, g, n) : null;
             if (stats) statsLayerTicks += System.Diagnostics.Stopwatch.GetTimestamp() - layerStart;
@@ -1363,6 +1383,137 @@ namespace OniMoono.Engine.UI
         }
 
         static Gathered gathered = new();
+
+        // ----- Off the screen -----
+        //
+        // An overlay canvas draws in screen pixels, and nothing culls its elements: a large
+        // canvas, scrolled or zoomed, draws everything in it. The starmap of a late-game colony
+        // at its default zoom draws about 3,000 elements a frame, 2,000 of them off the screen
+        // (each of 561 hexes is a uGUI Mask: its fill as a stencil write and again as the pop,
+        // and two borders). Each still cost its gathering, the draw order and its recording.
+        //
+        // A draw whose pixels are known from its geometry (a PlainShaders program without a
+        // vertex offset: OffScreen) and whose baked mesh's bounds, taken to the screen, lie wholly
+        // beyond one edge rasterizes no pixel: no color, depth or stencil of the target changes,
+        // so it is left out. That holds for a Mask's stencil write and its pop as for any other
+        // draw: neither touches a pixel on the screen, so the stencil the screen's pixels hold,
+        // and every later test of it, is what it would have been. The draw order is computed
+        // over the draws left (a barrier left out no longer divides them, which is again exact:
+        // between the barriers still drawn no draw changes the screen's stencil). A draw that
+        // follows the pointer (AsyncCamera's pointer layer) is kept, as are all draws of a
+        // super-sized capture and of RenderOverlaysInto, whose targets are not the screen.
+        //
+        // ONI_CANVAS_OFFSCREEN=0 draws them all. ONI_VERIFY_CANVAS_OFFSCREEN=1 checks each draw
+        // left out vertex by vertex, and every 120th frame draws the overlays again into a
+        // target of their own with and without them and compares every pixel.
+
+        internal static bool CullOffScreen = Environment.GetEnvironmentVariable("ONI_CANVAS_OFFSCREEN") != "0";
+        static readonly bool verifyOffScreen = Environment.GetEnvironmentVariable("ONI_VERIFY_CANVAS_OFFSCREEN") == "1";
+        static long offScreenVerified, offScreenWrong;
+
+        /// Whether the draw's pixels are known from its mesh and its bounds miss the screen
+        /// (`screen`: the overlays' projection's size in pixels).
+        static bool OffScreen(Material material, MeshNative mesh, in Matrix4x4 objectToWorld, Vector2 screen)
+        {
+            if (material.Native is not MaterialNative native || native.Shader is not { } shader || shader.Native is not ShaderNative program
+                || !PlainShaders.Contains(program.ShaderName)) return false;
+            if (material.GetFloat(VertexOffsetXId) != 0f || material.GetFloat(VertexOffsetYId) != 0f) return false;
+            var bounds = mesh.Bounds;
+            if (!ScreenRect(objectToWorld, bounds.center, bounds.extents, out double x0, out double y0, out double x1, out double y1)) return false;
+            bool off = x1 < 0 || y1 < 0 || x0 > screen.x || y0 > screen.y;
+            if (off && verifyOffScreen) VerifyOffScreen(mesh, objectToWorld, material, screen);
+            return off;
+        }
+
+        /// ONI_VERIFY_CANVAS_OFFSCREEN: every vertex of a draw left out lies beyond one edge.
+        static void VerifyOffScreen(MeshNative mesh, in Matrix4x4 objectToWorld, Material material, Vector2 screen)
+        {
+            bool left = true, below = true, right = true, above = true;
+            for (int v = 0; v < mesh.VertexCount; v++)
+            {
+                var p = objectToWorld.MultiplyPoint3x4(mesh.Positions[v]);
+                left &= p.x < 0f;
+                below &= p.y < 0f;
+                right &= p.x > screen.x;
+                above &= p.y > screen.y;
+            }
+            if (!(left || below || right || above))
+                EngineLog.Engine($"canvas off-screen wrong ({++offScreenWrong}): a draw with {mesh.VertexCount} vertices reaches the screen ({material.name})");
+            if (++offScreenVerified % 100000 == 0)
+                EngineLog.Engine($"canvas off-screen: {offScreenVerified} draws left out verified, {offScreenWrong} wrong");
+        }
+
+        /// ONI_CANVAS_CENSUS=1 (diagnostics): every 300 frames, the overlay canvases' draws a
+        /// frame by kind (shader, Mask push, pop, stencil-tested) and by whether they lie off the
+        /// screen: by their baked mesh's bounds for shaders that place vertices as the mesh does,
+        /// else (marked ~) by their object's position with a margin of ONI_CANVAS_CENSUS_MARGIN
+        /// pixels (150). It counts the draws gathered: with ONI_CANVAS_OFFSCREEN=0 for all of them.
+        internal static class DrawCensus
+        {
+            public static readonly bool On = Environment.GetEnvironmentVariable("ONI_CANVAS_CENSUS") == "1";
+            static readonly float margin = float.TryParse(Environment.GetEnvironmentVariable("ONI_CANVAS_CENSUS_MARGIN"), out var m) ? m : 150f;
+            static readonly Dictionary<string, (long On, long Off)> counts = new();
+            static readonly Dictionary<string, long> offNames = new();
+            static int frame = -1, frames;
+            static readonly int StencilCompId = ShaderPropertyIds.Get("_StencilComp");
+
+            public static void Note(Gathered g, int n)
+            {
+                if (Time.frameCount != frame)
+                {
+                    frame = Time.frameCount;
+                    if (++frames == 300) Flush();
+                }
+                var size = ScreenSize;
+                for (int i = 0; i < n; i++)
+                {
+                    var item = g.Items[i];
+                    var material = item.Material;
+                    string shader = material.shader is { } s && s.Native is ShaderNative p ? p.ShaderName : "(none)";
+                    bool plain = PlainShaders.Contains(shader);
+                    string kind = g.Pops[i] ? "pop" : material.GetFloat(StencilOpId) != 0f ? "push" : material.HasProperty(StencilCompId) && material.GetFloat(StencilCompId) is var c && c != 8f && c != 0f ? "masked" : "plain";
+                    bool off;
+                    if (plain)
+                    {
+                        var bounds = item.Mesh.Bounds;
+                        off = ScreenRect(item.ObjectToWorld, bounds.center, bounds.extents, out double x0, out double y0, out double x1, out double y1)
+                              && (x1 < 0 || y1 < 0 || x0 > size.x || y0 > size.y);
+                    }
+                    else
+                    {
+                        var at = Hierarchy.Position(g.Renderers[i].GameObject.Transform);
+                        off = at.x < -margin || at.y < -margin || at.x > size.x + margin || at.y > size.y + margin;
+                        shader += "~";
+                    }
+                    string key = shader + " " + kind;
+                    var v = counts.GetValueOrDefault(key);
+                    counts[key] = off ? (v.On, v.Off + 1) : (v.On + 1, v.Off);
+                    if (off)
+                    {
+                        string name = g.Renderers[i].GameObject.Name;
+                        int cut = name.IndexOf('(');
+                        if (cut > 0) name = name[..cut];
+                        offNames[key + " " + name] = offNames.GetValueOrDefault(key + " " + name) + 1;
+                    }
+                }
+            }
+
+            static void Flush()
+            {
+                var size = ScreenSize;
+                var sb = new System.Text.StringBuilder($"canvas census ({size.x}x{size.y}, a frame, on/off screen):");
+                foreach (var (key, (on, off)) in counts) sb.Append($" [{key}: {on / (double)frames:F0}/{off / (double)frames:F0}]");
+                EngineLog.Engine(sb.ToString());
+                sb.Clear().Append("canvas census off-screen by object:");
+                var top = new List<KeyValuePair<string, long>>(offNames);
+                top.Sort((a, b) => b.Value.CompareTo(a.Value));
+                for (int i = 0; i < Math.Min(25, top.Count); i++) sb.Append($" [{top[i].Key}: {top[i].Value / (double)frames:F0}]");
+                EngineLog.Engine(sb.ToString());
+                counts.Clear();
+                offNames.Clear();
+                frames = 0;
+            }
+        }
 
         // ----- The layered order -----
         //
@@ -2053,7 +2204,7 @@ namespace OniMoono.Engine.UI
                 Rendering.RenderSplit.Enter(Rendering.RenderSplit.Part.OverlayBatch);
                 Rendering.RenderSplit.OverlayBatches++;
                 pointer?.Clear();
-                var batched = Batched(b, overlay: true, hover, pointer);
+                var batched = Batched(b, overlay: true, hover, pointer, cull: CullOffScreen && !FrameRenderer.RenderingCapture);
                 Rendering.RenderSplit.Exit();
                 FrameRenderer.DrawQueue(device, batched);
                 if (pointer is { Count: > 0 })
@@ -2063,7 +2214,7 @@ namespace OniMoono.Engine.UI
                     device.MapPointerTarget(false);
                 }
             }
-            if (verifyPixels && bound && Reorder && !FrameRenderer.RenderingCapture && ++pixelFrames % 120 == 0) VerifyPixels(device, size);
+            if ((verifyPixels && Reorder || verifyOffScreen && CullOffScreen) && bound && !FrameRenderer.RenderingCapture && ++pixelFrames % 120 == 0) VerifyPixels(device, size);
         }
 
         // Normalized top-first bounds of the widgets actually drawn. Keep a pixel of
@@ -2073,6 +2224,8 @@ namespace OniMoono.Engine.UI
             double left = size.x, bottom = size.y, right = 0, top = 0;
             foreach (var item in draws)
             {
+                // A program that does not place vertices where the mesh does: bounds unknown.
+                if (!ReadsVertexPosition(item.Material)) return new Rect(0, 0, 1, 1);
                 var b = item.Mesh.Bounds;
                 if (!ScreenRect(item.ObjectToWorld, b.center, b.extents, out var l, out var d, out var r, out var u))
                     return new Rect(0, 0, 1, 1);
@@ -2198,9 +2351,12 @@ namespace OniMoono.Engine.UI
             try
             {
                 freshMeshes = true;
+                // ONI_VERIFY_CANVAS_OFFSCREEN compares with and without the draws off the screen
+                // (in the layered order), ONI_VERIFY_CANVAS_PIXELS in order and reordered.
+                bool cullPass = verifyOffScreen;
                 for (int pass = 0; pass < 2; pass++)
                 {
-                    Reorder = pass == 1;
+                    if (!cullPass) Reorder = pass == 1;
                     FrameRenderer.Bind(device, RenderTargetBinding.Of(target));
                     device.SetViewport(new Rect(0f, 0f, w, h));
                     device.SetCamera(new CameraConstants(Matrix4x4.identity, Matrix4x4.Ortho(0f, size.x, 0f, size.y, -1000f, 1000f), Vector3.zero, -1000f, 1000f, true, size));
@@ -2211,7 +2367,7 @@ namespace OniMoono.Engine.UI
                     {
                         if (!IsOverlay(b.Root) || b.Draws.Count == 0) continue;
                         device.SetCamera(OverlayCamera(b.Root, Matrix4x4.Ortho(0f, size.x, 0f, size.y, -1000f, 1000f), size));
-                        FrameRenderer.DrawQueue(device, Batched(b, overlay: true));
+                        FrameRenderer.DrawQueue(device, Batched(b, overlay: true, cull: cullPass && pass == 1));
                     }
                     device.ReadPixelsRgba8(target, new RectInt(0, 0, w, h), pass == 0 ? pixelsOff : pixelsOn, 0, w * 4);
                 }
@@ -2235,12 +2391,12 @@ namespace OniMoono.Engine.UI
             pixelsCompared++;
             if (differ > 0)
             {
-                EngineLog.Engine($"canvas pixels wrong ({++pixelsDiffered}): {differ} of {w * h} pixels differ reordered, the first at ({first % w}, {first / w}): "
+                EngineLog.Engine($"canvas pixels wrong ({++pixelsDiffered}): {differ} of {w * h} pixels differ {(verifyOffScreen ? "without the draws off the screen" : "reordered")}, the first at ({first % w}, {first / w}): "
                                  + $"in order {PixelText(pixelsOff, first)}, reordered {PixelText(pixelsOn, first)}");
                 if (pixelsDiffered <= 3) LogDrawsAt(first % w + 0.5f, first / w + 0.5f);
             }
             if (pixelsCompared % 10 == 0 || differ > 0)
-                EngineLog.Engine($"canvas pixels: {pixelsCompared} frames compared reordered and in order, {pixelsDiffered} differed");
+                EngineLog.Engine($"canvas pixels: {pixelsCompared} frames compared {(verifyOffScreen ? "with and without the draws off the screen" : "reordered and in order")}, {pixelsDiffered} differed");
         }
 
         /// Screen Space - Camera canvases draw with their camera; World Space canvases with
