@@ -1,0 +1,14 @@
+# A picture of a Duplicant's Show Navigation lines (tools/NavigationProbeTestMod with
+# NAVPROBE_STILL=1): in a late-game colony the probe selects the Duplicant whose flood reaches the
+# most cells, turns its Show Navigation on, pauses the game and moves the camera out to it. Ours
+# only (the variable reaches ours alone): two builds' pictures compare GL.Begin's path, pixel for
+# pixel (the compact immediate vertices, #214).
+from: U57
+test_mods: [NavigationProbeTestMod]
+env: {NAVPROBE_STILL: "1"}
+steps:
+  - wait_state: {state: {"type:NavigationProbeTestMod.Mod::Done": ">= 1"}, seconds: 600}
+  - expect_state: {"type:NavigationProbeTestMod.Mod::Done": 1}
+  - world_shot: {name: navigation, varied: true}
+  # Paused, buildings' status icons still blink: two pictures differ by about 1 %.
+  - world_shot: {name: again, same_as: navigation, threshold: 0.02}

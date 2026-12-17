@@ -1,0 +1,11 @@
+# #214: frames with a Duplicant's Show Navigation on and off (tools/NavigationProbeTestMod), in
+# both players: a measurement, not a check. In a late-game colony the probe selects the Duplicant
+# whose flood reaches the most cells, follows it and plays at speed 3, 12 s each: selected, Show
+# Navigation on, off with the probe's own flood each frame (no drawing), on again, selected. Its
+# `NavProbe:` lines give each phase's frame times and the time a frame spends in NavPathDrawer's
+# OnPostRender, Navigator.RunQuery, GL.End (ours only) and the probe's flood.
+from: U57
+test_mods: [NavigationProbeTestMod]
+steps:
+  - wait_state: {state: {"type:NavigationProbeTestMod.Mod::Done": ">= 1"}, seconds: 900}
+  - expect_state: {"type:NavigationProbeTestMod.Mod::Done": 1}

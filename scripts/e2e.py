@@ -203,6 +203,7 @@ TEST_MODS = (
     'OverlapTestMod',
     'UnpauseProbeTestMod',
     'ErrandsPanelProbeTestMod',
+    'NavigationProbeTestMod',
     'SelectCycleTestMod',
     'CommandLineTestMod',
     'ReachStressTestMod',
