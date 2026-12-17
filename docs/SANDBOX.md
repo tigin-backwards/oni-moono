@@ -143,6 +143,12 @@ It can't reach Steam from the container, but its code runs there; keeping it out
   unreachable host does, and is logged.
 - At Standard and Strict: mods that open raw sockets (not HTTP through .NET): refused. At Relaxed
   they work.
+- Mods' direct-IP and LAN multiplayer (ONI Together's LAN mode and its Riptide transport, for
+  example): turn the sandbox off. At Relaxed a client reaches a host on a public address but not
+  one on the local network (on macOS, both); hosting doesn't work sandboxed.
+- Workshop subscriptions: at most 10 a minute, subscribing and unsubscribing together. A mod that
+  subscribes to more at once (a multiplayer mod fetching the host's mods, for example) gets the
+  rest refused, and logged.
 - Remote Play: not measured. Steam's overlay works, through the launcher (see [How the game is
   shown](#how-the-game-is-shown)). Steam Input runs in the broker, outside the sandbox, and its
   state reaches the game through the broker; not measured with a controller yet.
@@ -1067,7 +1073,8 @@ release player ignores it and logs that it did.
   refused.
 - Handles the game made: Workshop queries (`CreateQueryUGCDetailsRequest`, at most 1,000 items),
   the files of the items they found (`UGCDownload`, `UGCDownloadToLocation`), the files Steam
-  downloaded (`UGCRead`), its listen sockets, poll groups and connections.
+  downloaded (`UGCRead`), its listen sockets, poll groups and connections. A connection arriving
+  on one of its listen sockets it may read, put in a poll group or close before accepting it.
 - Peers: peer-to-peer packets, connections and ISteamNetworkingMessages' sessions and messages
   only with members of a lobby the game is in; packet and message sizes and P2P channels capped
   (messages are read on at most 64 channels); the relay can't be turned off (it hides the player's address);

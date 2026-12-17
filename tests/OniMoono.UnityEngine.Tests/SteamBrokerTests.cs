@@ -221,7 +221,10 @@ namespace OniMoono.Tests
             public IReadOnlyCollection<string> Achievements() => ["ACH_ONE"];
             public IReadOnlyCollection<uint> Apps() => [457140, 1452490];
             public ulong ConnectionPeer(uint connection) => 9;
-            public uint ConnectionListenSocket(uint connection) => 33;
+            /// The listen socket each connection came in on (an unknown handle: 0, as Steam's
+            /// GetConnectionInfo failing reads).
+            public Dictionary<uint, uint> ConnectionSockets = new();
+            public uint ConnectionListenSocket(uint connection) => ConnectionSockets.TryGetValue(connection, out var s) ? s : 0;
             public HashSet<ulong> FriendLobbies = new();
             public bool FriendInLobby(ulong lobby) => FriendLobbies.Contains(lobby);
             public string Launch;
@@ -540,6 +543,49 @@ namespace OniMoono.Tests
                 Assert.Contains("connection option 201", b.Call("SteamAPI_ISteamNetworkingSockets_ConnectP2P", [0, (ulong)id, 0, 1, (ulong)o]).Reason);
             Assert.Contains("not one of the game's", b.Call("SteamAPI_ISteamNetworkingSockets_SendMessageToConnection", [0, 78, 0, 0, 8, 0]).Reason);
             Assert.Contains("relay", b.Call("SteamAPI_ISteamNetworking_AllowP2PPacketRelay", [0, 0]).Reason);
+        }
+
+        [Fact]
+        public void AHostReadsAnIncomingConnectionBeforeAcceptingIt()
+        {
+            // ONI Together's host reads a connection's state (GetConnectionInfo) before it accepts it.
+            using var b = new Broker();
+            const string S = "SteamAPI_ISteamNetworkingSockets_";
+            b.Valve = call => new SteamReturn { Value = call.Def.Name == S + "CreateListenSocketP2P" ? 33UL : call.Def.Name == S + "CreatePollGroup" ? 44UL : 1 };
+            Assert.Null(b.Call(S + "CreateListenSocketP2P", [0, 0, 0, 0]).Reason);
+            Assert.Null(b.Call(S + "CreatePollGroup", [0]).Reason);
+            b.Live.ConnectionSockets[90] = 33; // arriving on the game's socket
+            b.Live.ConnectionSockets[91] = 34; // on a socket the game didn't open
+            var info = new byte[1024];
+            fixed (byte* p = info)
+            {
+                ulong i = (ulong)p;
+                string Info(ulong conn) => b.Call(S + "GetConnectionInfo", [0, conn, i]).Reason;
+                string Status(ulong conn) => b.Call(S + "GetConnectionRealTimeStatus", [0, conn, i, 0, 0]).Reason;
+                Assert.Null(Info(90));
+                Assert.Null(Status(90));
+                Assert.Null(b.Call(S + "SetConnectionPollGroup", [0, 90, 44]).Reason);
+                Assert.Contains("not one of the game's", Info(91));
+                Assert.Contains("not one of the game's", Status(91));
+                Assert.Contains("not one of the game's", b.Call(S + "SetConnectionPollGroup", [0, 91, 44]).Reason);
+                Assert.Contains("not one of the game's", b.Call(S + "CloseConnection", [0, 91, 0, 0, 0]).Reason);
+                Assert.Contains("not one of the game's", Info(92)); // unknown to Steam
+                Assert.DoesNotContain(90u, b.Checks.Connections);
+
+                // Accepted (the peer a member of the game's lobby): allowed as before, and its own.
+                b.Live.Lobbies[1000] = [1, 9];
+                Enter(b, 1000);
+                Assert.Null(b.Call(S + "AcceptConnection", [0, 90]).Reason);
+                Assert.Contains(90u, b.Checks.Connections);
+                Assert.Null(Info(90));
+                Assert.Null(Status(90));
+                Assert.Null(b.Call(S + "SendMessageToConnection", [0, 90, i, 8, 8, 0]).Reason);
+                Assert.Contains("not one of the game's", b.Call(S + "SendMessageToConnection", [0, 91, i, 8, 8, 0]).Reason);
+
+                // A host refuses one it won't accept by closing it.
+                b.Live.ConnectionSockets[93] = 33;
+                Assert.Null(b.Call(S + "CloseConnection", [0, 93, 0, 0, 0]).Reason);
+            }
         }
 
         static byte[] Identity(ulong user)

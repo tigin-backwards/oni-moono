@@ -140,6 +140,16 @@ namespace OniMoono.Host.Sandbox.Steam
             return false;
         }
 
+        /// One of the game's connections, or one arriving on a listen socket the game opened (not
+        /// yet accepted: the game reads its state, sets its poll group or closes it to refuse it).
+        /// An unknown handle reads as socket 0, which the game never has.
+        string? ConnectionOrIncoming(uint conn)
+        {
+            if (Connections.Contains(conn)) return null;
+            uint socket = Live.ConnectionListenSocket(conn);
+            return socket != 0 && ListenSockets.Contains(socket) ? null : "not one of the game's connections";
+        }
+
         string? LobbyIn(ulong lobby) => Lobbies.Contains(lobby) ? null : "not a lobby the game is in";
         string? LobbyOwned(ulong lobby) => !Lobbies.Contains(lobby) ? "not a lobby the game is in" : Live.LobbyOwner(lobby) != Live.Me ? "not a lobby the game owns" : null;
         string? AppAllowed(uint app) => Live.Apps().Contains(app) ? null : $"app {app} is not the game or one of its DLCs";
@@ -398,7 +408,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 lock (c.Connections) c.Connections.Add(conn);
                 return null;
             });
-            Add(Sockets + "CloseConnection", (c, x) => !c.Connections.Contains(x.UInt(1)) ? "not one of the game's connections" : Utf8Length(x.String(3)) > 128 ? "a reason longer than 128 bytes" : null,
+            Add(Sockets + "CloseConnection", (c, x) => c.ConnectionOrIncoming(x.UInt(1)) ?? (Utf8Length(x.String(3)) > 128 ? "a reason longer than 128 bytes" : null),
                 (SteamChecks c, SteamWire.Call x, ref SteamReturn r) => { c.Connections.Remove(x.UInt(1)); c.ConnectionGroup.Remove(x.UInt(1)); });
             Add(Sockets + "CloseListenSocket", (c, x) => c.ListenSockets.Contains(x.UInt(1)) ? null : "not one of the game's sockets",
                 (SteamChecks c, SteamWire.Call x, ref SteamReturn r) => { lock (c.ListenSockets) c.ListenSockets.Remove(x.UInt(1)); });
@@ -406,16 +416,17 @@ namespace OniMoono.Host.Sandbox.Steam
                 (SteamChecks c, SteamWire.Call x, ref SteamReturn r) => { if ((uint)r.Value != 0) lock (c.PollGroups) c.PollGroups.Add((uint)r.Value); });
             Add(Sockets + "DestroyPollGroup", (c, x) => c.PollGroups.Contains(x.UInt(1)) ? null : "not one of the game's poll groups",
                 (SteamChecks c, SteamWire.Call x, ref SteamReturn r) => { lock (c.PollGroups) c.PollGroups.Remove(x.UInt(1)); });
-            Add(Sockets + "SetConnectionPollGroup", (c, x) => !c.Connections.Contains(x.UInt(1)) ? "not one of the game's connections"
-                : x.UInt(2) != 0 && !c.PollGroups.Contains(x.UInt(2)) ? "not one of the game's poll groups" : null,
+            Add(Sockets + "SetConnectionPollGroup", (c, x) => c.ConnectionOrIncoming(x.UInt(1))
+                ?? (x.UInt(2) != 0 && !c.PollGroups.Contains(x.UInt(2)) ? "not one of the game's poll groups" : null),
                 (SteamChecks c, SteamWire.Call x, ref SteamReturn r) =>
                 {
                     if ((byte)r.Value == 0) return;
                     if (x.UInt(2) == 0) c.ConnectionGroup.Remove(x.UInt(1));
                     else c.ConnectionGroup[x.UInt(1)] = x.UInt(2);
                 });
-            Add(Sockets + "GetConnectionInfo", (c, x) => c.Connections.Contains(x.UInt(1)) ? null : "not one of the game's connections");
-            Add(Sockets + "GetConnectionRealTimeStatus", (c, x) => !c.Connections.Contains(x.UInt(1)) ? "not one of the game's connections" : x.Int(3) is < 0 or > 64 ? "more than 64 lanes" : null);
+            // A host reads an incoming connection's state before it accepts it (ONI Together does).
+            Add(Sockets + "GetConnectionInfo", (c, x) => c.ConnectionOrIncoming(x.UInt(1)));
+            Add(Sockets + "GetConnectionRealTimeStatus", (c, x) => c.ConnectionOrIncoming(x.UInt(1)) ?? (x.Int(3) is < 0 or > 64 ? "more than 64 lanes" : null));
             Add(Sockets + "SendMessageToConnection", (c, x) => !c.Connections.Contains(x.UInt(1)) ? "not one of the game's connections"
                 : x.UInt(3) > MostMessage ? $"a message of {x.UInt(3)} bytes (at most {MostMessage})" : null);
 

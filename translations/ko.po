@@ -870,6 +870,10 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
 msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
 msgstr "프레임 ~10.3 → ~9.8 ms, 프레임당 애니메이션 그리기 690회 중 약 460회 생략"
 
+msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
+msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
+msgstr "프레임 ~10.3 → ~9.8 ms, 프레임당 애니메이션 그리기 690회 중 약 460회 생략"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr "생물 5,000마리 옆에서 타일을 바꾼 뒤의 멈칫 ~1초 → ~0.05초"
