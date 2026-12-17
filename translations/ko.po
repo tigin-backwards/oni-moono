@@ -848,23 +848,23 @@ msgstr "더 빠른 바이오닉 보급품 찾기"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
 msgid "Less work for Bionic Duplicants finding power banks and other supplies."
-msgstr "바이오닉 복제인간이 파워 뱅크와 다른 보급품을 찾는 작업이 줄어듭니다."
+msgstr "바이오닉 복제체가 파워 뱅크와 다른 보급품을 찾는 작업이 줄어듭니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
 msgid "Faster auto-sweeper updates"
-msgstr "더 빠른 자동 청소기 업데이트"
+msgstr "더 빠른 자동정리기 업데이트"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
 msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
-msgstr "자동 청소기의 검사가 CPU 코어에 고르게 나뉩니다."
+msgstr "자동정리기의 검사가 CPU 코어에 고르게 나뉩니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
 msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
-msgstr "바이오닉 복제인간 한 명의 파워 뱅크 찾기 ~1.1 → ~0.35 ms, 바이오닉 12명일 때 프레임당 ~0.36 ms"
+msgstr "바이오닉 복제체 한 명의 파워 뱅크 찾기 ~1.1 → ~0.35 ms, 바이오닉 12명일 때 프레임당 ~0.36 ms"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
-msgstr "게임 1초마다 하는 자동 청소기 업데이트 ~14 → ~9 ms"
+msgstr "게임 1초마다 하는 자동정리기 업데이트 ~14 → ~9 ms"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
 msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
@@ -1004,15 +1004,15 @@ msgstr "복제체가 많아도 소모품, 생명징후, 우선순위가 훨씬 �
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.TITLE"
 msgid "Smoother errands tab"
-msgstr "더 부드러운 작업 탭"
+msgstr "더 부드러운 용무 탭"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.EFFECT"
 msgid "A building's Errands tab doesn't slow the game when it has many errands."
-msgstr "작업이 많은 건물의 작업 탭이 게임을 느리게 하지 않습니다."
+msgstr "용무가 많은 건물의 용무 탭이 게임을 느리게 하지 않습니다."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ERRANDS"
 msgid "A building's Errands tab with 150 errands ~28 → ~2 ms a frame"
-msgstr "작업 150개가 있는 건물의 작업 탭 약 28 → 약 2ms/프레임"
+msgstr "용무 150개가 있는 건물의 용무 탭 약 28 → 약 2ms/프레임"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.TITLE"
 msgid "Faster animation events"

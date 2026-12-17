@@ -616,7 +616,7 @@ msgstr "更快的仿生补给搜索"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
 msgid "Less work for Bionic Duplicants finding power banks and other supplies."
-msgstr "仿生复制人寻找能量块和其他补给时工作量更少。"
+msgstr "仿生复制人寻找移动电源和其他补给时工作量更少。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
 msgid "Faster auto-sweeper updates"
@@ -628,7 +628,7 @@ msgstr "自动清扫器的检查平均分配到各个 CPU 核心。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
 msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
-msgstr "一个仿生复制人寻找能量块 约 1.1 → 约 0.35 毫秒，12 个仿生复制人时每帧约 0.36 毫秒"
+msgstr "一个仿生复制人寻找移动电源 约 1.1 → 约 0.35 毫秒，12 个仿生复制人时每帧约 0.36 毫秒"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
@@ -732,15 +732,15 @@ msgstr "复制人很多时，饮食、状态和优先级界面打开得快得多
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.TITLE"
 msgid "Smoother errands tab"
-msgstr "更流畅的差事标签页"
+msgstr "更流畅的任务标签页"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ERRANDS_TAB.EFFECT"
 msgid "A building's Errands tab doesn't slow the game when it has many errands."
-msgstr "建筑的差事标签页在差事很多时不会拖慢游戏。"
+msgstr "建筑的任务标签页在任务很多时不会拖慢游戏。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ERRANDS"
 msgid "A building's Errands tab with 150 errands ~28 → ~2 ms a frame"
-msgstr "有 150 个差事的建筑的差事标签页 每帧 约 28 → 约 2 毫秒"
+msgstr "有 150 个任务的建筑的任务标签页 每帧 约 28 → 约 2 毫秒"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ANIM_EVENTS.TITLE"
 msgid "Faster animation events"

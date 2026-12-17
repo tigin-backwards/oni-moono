@@ -856,7 +856,7 @@ msgstr "Mise à jour plus rapide des balayeurs automatiques"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
 msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
-msgstr "Les vérifications des balayeurs automatiques se répartissent également sur les cœurs du processeur."
+msgstr "Les vérifications des balayeurs automatiques se répartissent uniformément sur les cœurs du processeur."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
 msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"

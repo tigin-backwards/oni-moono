@@ -852,11 +852,11 @@ msgstr "Бионические дубликанты тратят меньше р
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
 msgid "Faster auto-sweeper updates"
-msgstr "Быстрое обновление автоподборщиков"
+msgstr "Быстрое обновление автосборщиков"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.EFFECT"
 msgid "Auto-sweepers' checks spread evenly over the CPU's cores."
-msgstr "Проверки автоподборщиков равномерно распределяются по ядрам процессора."
+msgstr "Проверки автосборщиков равномерно распределяются по ядрам процессора."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
 msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
@@ -864,7 +864,7 @@ msgstr "Поиск батарей одним бионическим дублик
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.ARMS"
 msgid "The auto-sweepers' update once a game second ~14 → ~9 ms"
-msgstr "Обновление автоподборщиков раз в игровую секунду ~14 → ~9 мс"
+msgstr "Обновление автосборщиков раз в игровую секунду ~14 → ~9 мс"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CULL"
 msgid "A frame ~10.3 → ~9.8 ms, with about 460 of 690 animation draws a frame skipped"
