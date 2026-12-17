@@ -252,10 +252,21 @@ namespace UnityEngine.UI
         }
 
         /// Children before parents. A rect without layout elements or a layout group ends the walk:
-        /// layouts below it are roots of their own.
+        /// layouts below it are roots of their own. An inactive rect ends it too: the walk goes on
+        /// below one with a layout group (its own component, disabled or not, keeps it going), but
+        /// every layout element there is a Behaviour that is not active and enabled, so nothing
+        /// below calculates anything. A pooled list's hidden rows are such rects: an Errands tab
+        /// that once showed 7,500 rows walked all of them on every layout of its 10 shown ones,
+        /// about 20 ms a rebuild (#214). ONI_VERIFY_UI_CACHES=1 walks them anyway and logs
+        /// `layout inactive skip wrong` for a layout element found enabled there.
         static void Calculate(RectTransform rect, Action<ILayoutElement> step)
         {
             if (rect == null) return;
+            if (!rect.gameObject.activeInHierarchy)
+            {
+                if (verify) VerifyInactive(rect);
+                return;
+            }
             if (pruning != null && pending.Count > 0 && LeftToItsRebuild(rect)) return;
             var elements = Active<ILayoutElement>(rect);
             if (elements.Count > 0 || rect.GetComponent<ILayoutGroup>() as Object != null)
@@ -264,6 +275,20 @@ namespace UnityEngine.UI
                 foreach (var e in elements) step(e);
             }
             Scratch<ILayoutElement>.Return(elements);
+        }
+
+        static long inactiveSkipWrong;
+
+        /// Verify mode: the layout elements the walk would have calculated under an inactive rect
+        /// (none: Active keeps only components that are not Behaviours or are active and enabled).
+        static void VerifyInactive(RectTransform rect)
+        {
+            var elements = Active<ILayoutElement>(rect);
+            if (elements.Count > 0)
+                OniMoono.Engine.EngineLog.Engine($"layout inactive skip wrong ({++inactiveSkipWrong}): {rect.name} is inactive and holds {elements.Count} layout elements the walk calculates");
+            Scratch<ILayoutElement>.Return(elements);
+            for (int i = 0; i < rect.childCount; i++)
+                if (rect.GetChild(i) is RectTransform child) VerifyInactive(child);
         }
 
         /// Parents before children; on one object the self controllers (fitters) before the
