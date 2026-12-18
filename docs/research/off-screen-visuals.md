@@ -24,8 +24,8 @@ and the pile-heavy colony (cycle 15,305), default tweaks, the camera where the s
   (`KBatchedAnimController.UpdateAnim`, about 1.1 ms of the late-game colony's 1.3 ms on Linux)
   are for controllers in the chunks around the view but off screen. Whether a controller is in
   those chunks decides whether its animation clock runs, and that clock ends animations, which
-  ends chores: tightening the area changes the game. Only the batch writes they cause are visual
-  (a design below, not built).
+  ends chores: tightening the area changes the game. Only the batch writes they cause are visual;
+  deferring those was measured as an upper bound at −0.13 ms on Windows and is not built (below).
 
 - **Windows, one launch per colony, tweak alternated in 8 segments:** the late-game colony
   10.28 → 9.79 ms a frame (97.7 → 102.2 fps; p50 9.34 → 8.61 ms), the pile-heavy colony 41.97 →
@@ -59,7 +59,7 @@ Linux, ms a frame of the main thread (sampled), with the off-screen share from t
 | System | Late-game | Pile-heavy | Off screen | What already culls it | Exact to skip more? |
 |---|---|---|---|---|---|
 | Animation updates (`UpdateAnim`) | 1.31 | 1.61 | 78% margin, 17% not visible (late); 70% and 12% (pile) | Controllers outside the chunks around the view are suspended; moving ones keep updating their position | **No.** A controller's clock runs only while it is in those chunks (or moving), and the clock fires animation ends (`TriggerStop` → the animation queue → chores) and loop entries. A tighter area would end animations at other times. Only the batch dirty marks are visual (below) |
-| Batch writes (`KAnimBatchManager.UpdateDirty`, `KAnimBatch.SetDirty`) | 0.42 + 0.28 | 1.15 + 0.35 | 3,200 of 4,400 dirty marks a frame are margin controllers | Batch sets outside the chunks are inactive (not written, not drawn) | Possibly: a batch whose box misses the view could keep its dirty set until it can be seen. Not built (below) |
+| Batch writes (`KAnimBatchManager.UpdateDirty`, `KAnimBatch.SetDirty`) | 0.42 + 0.28 | 1.15 + 0.35 | 3,200 of 4,400 dirty marks a frame are margin controllers | Batch sets outside the chunks are inactive (not written, not drawn) | No: measured as an upper bound, −0.13 ms on Windows, and not exact without per-camera hooks (below) |
 | **Batch draws** (recording, culling, sorting) | ~1.1 of the render phase's 1.8 | ~2.6 of 3.8 | **460 of 690 draws; 1,220 of 1,600** | none: the batch mesh's bounds are infinite | **Yes: `cull-anim-batches`** |
 | Animation events (`AnimEventManager`) | 0.47 | 0.83 | 2,840 margin and 1,630 not visible of 4,600 playing entries | Sounds are culled by distance inside `SoundEvent.OnPlay` | No: the loop's frame tracking drives animation ends and the event effects |
 | Moving controllers' chunk moves (`ProcessMovingAnims`) | 0.22 | 0.26 | most moving controllers are off screen | — | No: keeps the chunk lists, which decide visibility |
@@ -141,14 +141,62 @@ vertex work for them. The pile-heavy colony (Linux, the same timing): 1,220 of i
 
 ## Not built: deferring off-screen batch writes
 
-A batch whose box misses the view is written each frame its controllers mark it dirty (3,200
-marks a frame on the late-game colony are margin controllers). Keeping its dirty set until its
-box could meet a view would save part of `UpdateDirty` (0.42–1.15 ms on Linux, partly on
-workers) and the texture uploads. It is harder than the draw cull: the decision must be made
-before the cameras render (with this frame's camera positions, every camera that draws the
-layer, the captures), the box must come from the controllers rather than from the written bytes,
-and writing a controller applies its symbol overrides, game code that would then run later. The
-draw cull above takes most of the per-batch main-thread cost; this one is left as a design.
+The idea: a batch whose box misses every view keeps its dirty controllers pending, and its
+instance, symbol and override writes and texture uploads wait until the box could meet a view.
+It was measured as an upper bound and studied for exactness (2026-12-17). It is neither worth it
+nor cheap to make exact.
+
+**Measured (upper bound).** A throwaway build: before `KAnimBatchManager.UpdateDirty`, each
+dirty batch whose last box (from `cull-anim-batches`) misses the main camera's view, 2 cells
+wider, still runs `ApplySymbolOverrides` for its dirty controllers, as the game does. Its writes
+and `Apply` calls are skipped and its indices kept pending until the box meets the view. This
+counts no cost for the box or for keeping the bytes exact (both below), so a real version can
+only save less. Late-game colony, PerfProbe `ab.txt` on the switch, 8 segments of 20 s:
+
+| | Linux (direction) | Windows (unfocused, High, speed 3) |
+|---|---|---|
+| Dirty controllers a frame, deferred | 350 of 790 | 280 of 630 |
+| Batches a frame written, deferred | 50, 72 | 44, 60 |
+| `UpdateDirty` with its prefixes, ms a frame (stopwatch), off → on | 0.39 → 0.35 | 0.172 → 0.163 |
+| Frame, ms (mean of 4 segments), off → on | 16.88 → 15.91 (segments 14.9–18.3) | 8.68 → 8.55 (segments 8.34–8.84) |
+
+On Windows that is −0.13 ms at most, within the segments' spread. The reason is that
+`fast-anim-batches` already writes the instance and symbol data on workers. What stays on the
+main thread is `ApplySymbolOverrides`, which is game code and must keep running. The uploads of
+about 60 small batch textures a frame are cheap on Vulkan. (The 4,400 dirty marks a frame
+counted earlier are marks: one controller is marked several times a frame. About 630–790
+distinct controllers are written.)
+
+**Why it is also hard to make exact:**
+
+1. *Views.* `World.LateUpdate` runs `UpdateDirty` and queues the draws in one call, before any
+   camera renders, and the camera can still move after it. With the smooth camera, the frame is
+   drawn again for the lead (1.2–1.4 screens, shifted toward the motion) and for the guard
+   photograph. The guard is 1.65 screens plus the remaining flight's travel, which has no fixed
+   bound, and it is planned on the presenting side. Timelapse captures already write the whole
+   world (`UpdateActiveArea(0, 9999)`). A margin is not a proof. Exact deferral needs an engine
+   hook before each camera culls, which writes the pending batches whose box meets that
+   camera's view.
+2. *Boxes.* A deferred batch's bytes are stale, so its box would have to come from the
+   controllers. That means reading each one's transform (`GetTransformMatrix`, the position or
+   a tracker's pivot), which is most of the write's own work.
+3. *Side effects.* `ApplySymbolOverrides` is game code: `SymbolOverrideController.ApplyOverrides`
+   (version-gated, or every frame when asked), `FaceGraph.ApplyShape` (lazily sets
+   `BlinkMonitor.eye_anim`), `SpeechMonitor.DrawMouth` (adds an override), and the atlas
+   property blocks. It must run in the same frames. The rest is pure and only touches the batch
+   and the controller's own record: the instance write (getters, the controller's own 112-byte
+   record, the copy; UI batches excepted, as their transform writes canvas fields), the symbol
+   and override block copies (version-gated slots) and `Apply`.
+4. *Reveal.* Each write is absolute: the full record from the controller's current state, and
+   the full blocks when the version differs. It is not a delta, and the game relies on that for
+   batch sets outside the active chunks. But with continuous writing, the bytes hold the state as of a
+   controller's last dirty frame. A deferred write holds the state at reveal. The two differ
+   whenever bytes-relevant state changes without a dirty mark: a tracker's parent moving while
+   the tracked controller is not visible, or the explicit `SetDirty` calls the game adds where
+   it needs them (`Telepad`, `HeatCompressor`, the pump guides). Identical bytes would need the
+   instance record computed at each dirty frame, which keeps the expensive half. `Deregister`
+   also writes into the data texture directly and re-dirties every slot, so pending indices
+   must be remapped.
 
 ## Not exact: a tighter animation area
 
