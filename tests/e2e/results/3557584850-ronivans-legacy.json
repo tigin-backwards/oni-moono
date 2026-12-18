@@ -62,6 +62,45 @@
      "details": 0.002155
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261217-224136-94e30662",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-17T22:47:15",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261217-224136-94e30662",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-17T22:48:59",
+    "lane": 1,
+    "reference_run": "20261217-224136-94e30662",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {
+     "details": 9e-06
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-17",
+  "commit": "666a7a84b",
+  "mod_dlls": {
+   "3557584850": {
+    "RonivansLegacy_ChemicalProcessing.dll": "082348ef4d553515a1caf31c640bbbf0c7bf5cb24bc0527b0aa27c47e3aa2e75"
+   }
+  }
  }
 }

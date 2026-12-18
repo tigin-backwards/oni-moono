@@ -6,7 +6,7 @@
  "verdict": "played",
  "why": "passed once in the original and twice in ours",
  "findings": [],
- "note": "the ration box's Allow Manual Use check box (the mod's side screen) unticked and ticked again by clicks; nothing stored while unticked; side screen dump and shot",
+ "note": "the ration box's Allow Manual Storage check box (the mod's side screen) unticked and ticked again by clicks; nothing stored while unticked; side screen dump and shot",
  "updated": "2026-10-23",
  "commit": "f72dfcb",
  "mod_dlls": {
@@ -62,6 +62,49 @@
      "side-screen": 0.0
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261218-000442-272c38c6",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-18T00:04:42",
+    "lane": 3,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261218-000442-272c38c6",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-18T00:10:11",
+    "lane": 3,
+    "reference_run": "20261218-000442-272c38c6",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "side-screen": {
+      "differences": 0
+     }
+    },
+    "shots": {
+     "side-screen": 0.0
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-18",
+  "commit": "dce431338",
+  "mod_dlls": {
+   "2047308624": {
+    "NoManualDelivery.dll": "13e7ac2f11043a0363f6cf9b6a83d82b8bf9a374f6cffa296de325b00c805f50"
+   }
+  }
  }
 }

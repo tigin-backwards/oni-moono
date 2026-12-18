@@ -234,7 +234,7 @@ played = {
     '2837919908': 'clicks select what is under the cursor (its flat-scaled world selector); played on a late-game colony and the save it was reported with',
     '1960947963': 'hover cards draw as in the original (needed ARCHITECTURE D17, D18)',
     '2815406414': 'tiles connect as in the original (needed D21)',
-    '3630759126': 'menu and a late-game colony with 0 errors (needed its IMGUI and asset bundle API, D20, the TMP caret fix); a multiplayer session needs two Steam accounts, not tested',
+    '3630759126': 'menu and a late-game colony with 0 errors (needed its IMGUI and asset bundle API, D20, the TMP caret fix); a multiplayer session needs two Steam accounts, not tested. In the sandbox (standard): it writes its log, ONI_Together_Log.txt, into the game\'s folder, which the sandbox refuses, so its OnLoad fails and the player exits while loading',
     '3775625682': "a player's images packed and shown on a canvas as in the original (needed `Texture2D.PackTextures`)",
     '3781314647': 'a colony with its new elements, 0 errors in both players (needed `Shader.GetPropertyCount/Name/Type`)',
     '2958243747': "issue #2's set",

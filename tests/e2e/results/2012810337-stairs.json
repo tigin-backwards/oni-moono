@@ -58,6 +58,47 @@
     },
     "shots": {}
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261217-224136-94e30662",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-17T22:41:36",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261217-224136-94e30662",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-17T22:42:44",
+    "lane": 1,
+    "reference_run": "20261217-224136-94e30662",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {
+     "user-menu": {
+      "differences": 0
+     }
+    },
+    "shots": {},
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-17",
+  "commit": "666a7a84b",
+  "mod_dlls": {
+   "2012810337": {
+    "Stairs.dll": "18f8da84e0c92cc11734d001c83e93c62b4668269198f1caeea384220a32d8e5"
+   }
+  }
  }
 }
