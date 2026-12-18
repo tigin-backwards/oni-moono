@@ -1,0 +1,21 @@
+# All Duplicants is black!!! (3853478147), class V.
+#
+# What it does: a Db.Initialize postfix recolors the Duplicants' skin in the anim atlases: it
+# finds the head, arm, leg, neck, eye and mouth symbols' regions, copies each atlas holding them
+# (Graphics.Blit into a temporary render texture, ReadPixels into a new texture of the same
+# color space, which Texture.isDataSRGB picks), shades the skin pixels dark brown and puts the
+# copies in KAnimBatchManager's batch groups. A Personality.GetMiniIcon postfix recolors the
+# portraits the same way.
+# How a player reaches it: every Duplicant, from the main menu on.
+# What changes: the Duplicants' skin color.
+#
+# Ours lacked Texture.isDataSRGB, so the postfix threw MissingMethodException, the Db was left
+# half made and the colony did not load. The colony loads, the mod logs its recolor and the
+# colony runs.
+from: 2minnow
+mods: [3853478147]
+expect_log:
+  - '\[All Duplicants is black!!!\] Applied skin color \(RGB 50, 33, 26\) to \d+ mouth regions in \d+ mouth symbols'
+steps:
+  - run: {seconds: 20}
+  - expect: {duplicants: ">=1"}

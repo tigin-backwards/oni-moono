@@ -14,7 +14,7 @@ Workshop mods tried in this player, ranked by subscribers in
 - **Mods added to the catalog since:** by their rank on build 766087 or 766861, tried on that build.
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`). Their notes say so.
-- **In the sandbox:** 52 mods that onimaxxing's analysis flags as writing files, using the
+- **In the sandbox:** 53 mods that onimaxxing's analysis flags as writing files, using the
   network or starting programs were also played in Moono's sandbox, at its standard level. From
   the build 766861 sweep of December 17 on, sweeps and mod specs run Moono in the sandbox at its
   standard level. A mod that breaks only there says so in its note.
@@ -3506,7 +3506,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3413 | [Material Access Control / 物资通行过滤](https://steamcommunity.com/sharedfiles/filedetails/?id=3855421824) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3414 | [Remember Dig Filters](https://steamcommunity.com/sharedfiles/filedetails/?id=3854875969) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3415 | [Thermal Tepidizer Overhaul](https://steamcommunity.com/sharedfiles/filedetails/?id=3853994494) | ✅ | ✅ | ⬜ | swept on U60, not played |
-| 3416 | [All Duplicants is black!!!](https://steamcommunity.com/sharedfiles/filedetails/?id=3853478147) | ✅ | ⬜ | ⬜ | its colony fails in ours, in its U60 sweep batch: the player exits (1) while loading (the player exited with code 1); ArgumentException: The Object you want to instantiate is null @ UnityEngine.Object.Instantiate; ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection @ Util.GetRandom[T]; Assert failed: Cannot send a frame to the sim with zero active regions @ SubworldZoneRenderData.GenerateTexture (and 25 more) |
+| 3416 | [All Duplicants is black!!!](https://steamcommunity.com/sharedfiles/filedetails/?id=3853478147) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3853478147-all-duplicants-is-black.yaml in the sandbox (standard): Texture.isDataSRGB added |
 | 3417 | [Fast Insulated Self Sealing AirLock - U60 Fix](https://steamcommunity.com/sharedfiles/filedetails/?id=3853311513) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 3429 | [Catastrophe](https://steamcommunity.com/sharedfiles/filedetails/?id=3853456254) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3435 | [食物属性加成 (Food Attribute Bonus)](https://steamcommunity.com/sharedfiles/filedetails/?id=3856077095) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: step start: the player exited (1) before OniMcp started (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ CustomGameSettings.OnPrefabInit; System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.TypeInitializationException: The type initializer for "FoodRehydratorConfig" threw an exception. ---> System.Collections.Gene |

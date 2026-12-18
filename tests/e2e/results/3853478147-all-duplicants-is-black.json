@@ -1,0 +1,58 @@
+{
+ "spec": "mods/3853478147-all-duplicants-is-black.yaml",
+ "mods": [
+  "3853478147"
+ ],
+ "verdict": "pending",
+ "why": "no run in the original",
+ "findings": [],
+ "note": "Texture.isDataSRGB added",
+ "updated": "2026-12-18",
+ "commit": "816974899",
+ "mod_dlls": {
+  "3853478147": {
+   "DarkSkinDuplicants.dll": "db41d8464b4e7a1ad1664bc9b79404e18886c855b5888778f2420df99469e00d"
+  }
+ },
+ "runs": {
+  "original": [],
+  "ours": [],
+  "sandbox_original": [
+   {
+    "run": "20261218-114041-1a74a450",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-18T11:40:41",
+    "lane": 2,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261218-114041-1a74a450",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-18T11:42:19",
+    "lane": 2,
+    "reference_run": "20261218-114041-1a74a450",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {},
+    "level": "standard"
+   }
+  ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-18",
+  "commit": "191f15849",
+  "mod_dlls": {
+   "3853478147": {
+    "DarkSkinDuplicants.dll": "db41d8464b4e7a1ad1664bc9b79404e18886c855b5888778f2420df99469e00d"
+   }
+  }
+ }
+}

@@ -93,7 +93,7 @@ id	rank	original	ours	note
 3855421824	3413	ok	ok	
 3854875969	3414	ok	ok	
 3853994494	3415	ok	ok	
-3853478147	3416	ok	colony	the player exits (1) while loading (the player exited with code 1); ArgumentException: The Object you want to instantiate is null @ UnityEngine.Object.Instantiate; ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection @ Util.GetRandom[T]; Assert failed: Cannot send a frame to the sim with zero active regions @ SubworldZoneRenderData.GenerateTexture (and 25 more)
+3853478147	3416	ok	ok	passes its spec in both players on the player of commit 7b9f8eadf, which adds Texture.isDataSRGB (its sweep batch exited in ours while the colony loaded: the mod's Db.Initialize postfix reads it)
 3853456254	3429	ok	ok	
 3856077095	3435	menu	-	step start: the player exited (1) before OniMcp started (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ CustomGameSettings.OnPrefabInit; System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.TypeInitializationException: The type initializer for "FoodRehydratorConfig" threw an exception. ---> System.Collections.Gene
 3855552854	3436	ok	ok	
