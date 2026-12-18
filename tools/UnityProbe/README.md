@@ -17,6 +17,10 @@ player's own mods folder:
    `true` and `enabledForDlc` to `[""]`, and start it again.
 4. Read the `PROBE` lines in `Player.log`.
 
+In e2e runs the probe's settings (`PROBE_SCENARIO` and the `PROBE_*` parts below) come from the
+environment of `scripts/e2e.py`, which both players inherit: runq keeps `PROBE_*` in a job's
+environment. `E2E_ORIGINAL_ENV` gives the original alone a setting.
+
 What it records (each line prefixed `PROBE f<frame>`): lifecycle scenarios (Destroy, activation,
 coroutines, start/late-update timing; Start order, scenarios 12 to 19; Destroy of objects whose
 Start is pending, scenario 20, alone with `PROBE_SCENARIO=startdestroy`; Destroy from an Awake
@@ -114,8 +118,8 @@ RemoveKey and SmoothTangents, Graphics.CopyTexture, a few small members (Garbage
 Camera.cullingMatrix, SpriteRenderer.drawMode, NativeArray), particle bursts and velocity over
 lifetime, collider bounds, VideoPlayer URL sources, IMGUI's SelectionGrid and PasswordField,
 `Physics.SyncTransforms` (`sync`), `Texture2D.ignoreMipmapLimit` (`mipmap`), `Texture.isDataSRGB`
-(`srgb`), `AudioSource.volume` (`volume`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, and
-the original needs `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text` in `E2E_ORIGINAL_ENV`).
+(`srgb`), `AudioSource.volume` (`volume`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, with
+`PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text`).
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and
 compare with `ag-check.py ORIGINAL.log OURS.log [PART…]`, which masks what differs between runs
@@ -467,17 +471,16 @@ the players' `ND` lines. ARCHITECTURE D62 records what it measured.
 With `PROBE_SCENARIO=objequality` only the object-equality probe runs (`ObjectEquality.cs`, lines
 `OE …`, 10 s into the main menu): `UnityEngine.Object`'s `==`, `!=`, `Equals` and `GetHashCode` for
 C# null, live, pending-destroy, destroyed and never-created objects, and List, HashSet and
-Dictionary with two destroyed objects. The original needs `PROBE_SCENARIO=objequality` in
-`E2E_ORIGINAL_ENV`; run `tests/e2e/probe-objequality.yaml` and diff the players' `OE` lines.
+Dictionary with two destroyed objects. Run `tests/e2e/probe-objequality.yaml` with
+`PROBE_SCENARIO=objequality` and diff the players' `OE` lines.
 `ObjectEqualityTests` encodes it.
 
 With `PROBE_SCENARIO=negscale` only the mirrored-draw probe runs (`NegativeScale.cs`, lines `NS …`,
 10 s into the main menu): a quad with one winding drawn into a 16 × 16 render texture with a Cull
 Back material (Klei/Unlit Transparent), a Cull Off one (Sprites/Default) and the dig placer's own
 material and mesh, through a MeshRenderer, a parent and child, Graphics.DrawMesh, DrawMeshNow and a
-SpriteRenderer, at scales with 0 to 3 negative axes and turned 180 degrees about y. The original
-needs `PROBE_SCENARIO=negscale` in `E2E_ORIGINAL_ENV`; run `tests/e2e/probe-negscale.yaml` and
-diff the players' `NS` lines. Measured (U60 766861, Linux): a MeshRenderer whose transform's
+SpriteRenderer, at scales with 0 to 3 negative axes and turned 180 degrees about y. Run
+`tests/e2e/probe-negscale.yaml` with `PROBE_SCENARIO=negscale` and diff the players' `NS` lines. Measured (U60 766861, Linux): a MeshRenderer whose transform's
 determinant is negative (one or three negative axes, through its parents; z alone too) has its
 winding turned over, so Cull Back shows the faces it hides otherwise; a SpriteRenderer,
 Graphics.DrawMesh and DrawMeshNow keep the winding whatever the scale. `MirroredCullTests`
@@ -639,10 +642,9 @@ its particles leave; velocity, animated and total velocity and position under ve
 lifetime and its speed modifier; the rows `BakeMesh` gives a single-row sheet with random rows;
 particles falling onto a collision plane (dampen 1, with a velocity module pushing, with bounce,
 with lifetime loss); how far noise moves resting particles at several strengths, frequencies and
-dampings; rotation by speed; and billboard quads under a 3D start rotation. The original's
-`PROBE_SCENARIO` reaches it only through `runq run --env PROBE_SCENARIO` around
-`scripts/e2e.py --player original tests/e2e/probe-particlesnow.yaml` (runq filters the
-environment). `ParticleSnowTests` encodes the results (j0013390).
+dampings; rotation by speed; and billboard quads under a 3D start rotation. Run
+`scripts/e2e.py --player original tests/e2e/probe-particlesnow.yaml` with
+`PROBE_SCENARIO=particlesnow`. `ParticleSnowTests` encodes the results (j0013390).
 
 With `PROBE_SCENARIO=destroyflags` only the destroy-flags probe runs (`DestroyFlags.cs`, lines
 `DF …`, at the main menu): the active flags each component sees in its OnDisable and OnDestroy
@@ -660,16 +662,14 @@ objects are gone. A Destroy made by an OnDestroy that a destruction point runs w
 next destruction point. `DestroyCascadeTests` encodes the results.
 
 With `PROBE_SCENARIO=startpassdestroy` only the start-pass destroy probe runs (`StartPassDestroy.cs`,
-lines `SP …`, at the main menu, `tests/e2e/probe-startpassdestroy.yaml`; give the original the
-setting through `E2E_ORIGINAL_ENV`): a Start creates objects; those without Update start in
+lines `SP …`, at the main menu, `tests/e2e/probe-startpassdestroy.yaml`): a Start creates objects; those without Update start in
 the pass after Update and destroy themselves or another object, one with Update starts in the
 Update pass and destroys itself. In the original the first two are still there in that
 frame's LateUpdate and gone after it, the third is gone by LateUpdate (issue #130,
 ARCHITECTURE D67). `StartPassDestroyTests` encodes the results.
 
 With `PROBE_SCENARIO=rebuilddirty` only the rebuild-dirty probe runs (`RebuildDirty.cs`, lines
-`RD …`, at the main menu, `tests/e2e/probe-rebuilddirty.yaml`; give the original the setting
-through `E2E_ORIGINAL_ENV`): a canvas element of the probe's own makes one change at a time from
+`RD …`, at the main menu, `tests/e2e/probe-rebuilddirty.yaml`): a canvas element of the probe's own makes one change at a time from
 inside the graphic rebuild and the layout rebuild (texts, images, sizes, activation, objects
 made, ScrollRects, masks), and each line counts the errors that frame logged. In the original,
 TextMeshPro texts changed, shown or made in the graphic rebuild log nothing and stay as they

@@ -133,6 +133,8 @@ DEFAULTS = {
         'ONI_*',
         'ALLOC_*',
         'ORIG_*',
+        # tools/UnityProbe's settings (PROBE_SCENARIO and its parts), for both players.
+        'PROBE_*',
         'GALLIUM_DRIVER',
         'MESA_*',
         'LIBGL_*',
