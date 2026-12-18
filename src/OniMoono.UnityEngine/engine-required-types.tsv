@@ -100,3 +100,5 @@ UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationMode	# Textu
 UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationType	# TextureSheetAnimationModule.animation
 UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationTimeMode	# TextureSheetAnimationModule.timeMode
 UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemShapeType	# mods (Blow Dryer Rework): ShapeModule.shapeType
+UnityEngine.CoreModule	UnityEngine.Cubemap	# mods (Unity Explorer): isinst Cubemap in its inspector for every Unity object
+UnityEngine.CoreModule	UnityEngine.CubemapFace	# Cubemap.GetPixel and GetPixels' face

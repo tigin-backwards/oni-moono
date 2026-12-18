@@ -123,6 +123,14 @@ namespace UnityEngine
         public override bool isReadable => Data.Readable;
     }
 
+    /// The type alone, for mods that test for one (Unity Explorer's inspector asks `is Cubemap` of
+    /// every Unity object). Ours never makes one, so there is no constructor, and its members stay
+    /// API gaps (D58).
+    public sealed partial class Cubemap
+    {
+        Cubemap() { }
+    }
+
     public partial class RenderTexture
     {
         protected internal RenderTexture() { }
