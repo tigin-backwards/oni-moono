@@ -11,10 +11,10 @@ Workshop mods tried in this player, ranked by subscribers in
   (not run again on 763023, 763325, 763612, 763796, 764025, 764961, 766087 or 766861). Mods
   the catalog flags as malware are left out; those it flags as broken by the update are listed
   from its analysis, not run.
-- **Mods added to the catalog since:** by their rank on build 766087, tried on that build.
+- **Mods added to the catalog since:** by their rank on build 766087 or 766861, tried on that build.
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`). Their notes say so.
-- **In the sandbox:** 48 mods that onimaxxing's analysis flags as writing files, using the
+- **In the sandbox:** 52 mods that onimaxxing's analysis flags as writing files, using the
   network or starting programs were also played in Moono's sandbox, at its standard level. From
   the build 766861 sweep of December 17 on, sweeps and mod specs run Moono in the sandbox at its
   standard level. A mod that breaks only there says so in its note.
@@ -638,7 +638,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 596 | [Space POI Additional Info](https://steamcommunity.com/sharedfiles/filedetails/?id=2713204755) | ✅ | ✅ | ✅ | spec tests/e2e/mods/2713204755-space-poi-additional-info.yaml: the starmap revealed around the colony; the Sandy Ore Field clicked on it shows Maximum Mass, Time Until Full and Refill Rate rows in its panel (dumped and shot) |
 | 597 | [squirrel behavior correction](https://steamcommunity.com/sharedfiles/filedetails/?id=1973325790) | ✅ | ✅ | ✅ | spec tests/e2e/mods/1973325790-squirrel-behavior-correction.yaml: a Pip beside a Storage Bin holding 200 kg of copper ore for 600 s: the bin keeps it all and no ore lies loose (rummaging not observed directly) |
 | 598 | [大一统:大一统](https://steamcommunity.com/sharedfiles/filedetails/?id=2959893715) | ✅ | ✅ | ✅ | spec tests/e2e/mods/2959893715-da-yi-tong.yaml: with its precise-mining option on, four dug sandstone cells leave all of their mass as debris (the game half) |
-| 599 | [More Plants](https://steamcommunity.com/sharedfiles/filedetails/?id=2819853217) | ❌ | ❌ | ⬜ | fails to load in the original as well, in its sweep batch |
+| 599 | [More Plants](https://steamcommunity.com/sharedfiles/filedetails/?id=2819853217) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 600 | [Tweaked Biological Cargo Bay](https://steamcommunity.com/sharedfiles/filedetails/?id=1891479671) | ✅ | ✅ | ✅ | spec tests/e2e/mods/1891479671-tweaked-biological-cargo-bay.yaml: played on vanilla-base (base game), smaller spec: the Biological Cargo Bay's storage allows item removal, so a hatch egg stored in a bay stood on the surface is Stored but not StoredPrivate (open to fetch errands); no mission is flown |
 | 601 | [[MG]Air Filter(过滤器)](https://steamcommunity.com/sharedfiles/filedetails/?id=2646067420) | ❌ | ❌ | ⬜ | broken upstream: calls `ConsumedElement(Tag, float)`, which the game no longer has, and the error dialog quits the game (same in the original) |
 | 602 | [Quicker On The Ladder 更快的梯子](https://steamcommunity.com/sharedfiles/filedetails/?id=3302173423) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3302173423-quicker-on-the-ladder.yaml: Controler.json's ladder 3 and plastic ladder 2: three Ladder cells built and one selected climb 3 times as fast |
@@ -1257,7 +1257,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 1212 | [小人工作最大等级上限自定义](https://steamcommunity.com/sharedfiles/filedetails/?id=3571290810) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3571290810-skill-level-cap-50.yaml: digging lifts a Duplicant's Excavation to 15 |
 | 1213 | [Building-Super Solar Panel 超级太阳能发电板](https://steamcommunity.com/sharedfiles/filedetails/?id=3376657142) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3376657142-super-solar-panel.yaml: options set the Solar Panel's wattage; a built one is selected |
 | 1214 | [控温砖（Temperature Moderation Tile）](https://steamcommunity.com/sharedfiles/filedetails/?id=3227539567) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3227539567-temperature-moderation-tile.yaml: after Temperature Modulation the Utilities menu lists the tile (shot); a built one's slider field takes 50 (dumped) |
-| 1214 | [New Skills](https://steamcommunity.com/sharedfiles/filedetails/?id=3836950960) | ⬜ | ⬜ | ⬜ | skipped by the mod gate: 3836950960: not reviewed by onimaxxing yet: upload 12635779885808231343 (version 2.0.0) is analyzed, not reviewed |
+| 1214 | [New Skills](https://steamcommunity.com/sharedfiles/filedetails/?id=3836950960) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 1215 | [Crabs flip Compost](https://steamcommunity.com/sharedfiles/filedetails/?id=3609497880) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3609497880-crabs-flip-compost.yaml: Pokeshell prefabs carry the mod's compost monitor; a spawned one lives |
 | 1216 | [调谐仪(多合一)](https://steamcommunity.com/sharedfiles/filedetails/?id=3519403656) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3519403656-geotuner-all-in-one.yaml: options double the products ratio; a built Geotuner's capacity control (dumps match) takes 3 and its power need goes from 240 W to 720 W |
 | 1217 | [NeodymiumStyle Hairstyle MOD "LAYNA"](https://steamcommunity.com/sharedfiles/filedetails/?id=3427945960) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3427945960-neodymiumstyle-hairstyle-layna.yaml: with Dupery Fixed, Layna joins the personalities and her hair loads as an accessory |
@@ -1633,7 +1633,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 1580 | [Bionics Expanded](https://steamcommunity.com/sharedfiles/filedetails/?id=3798248283) | ✅ | ✅ | ⚠️ | spec tests/e2e/mods/3798248283-bionics-expanded.yaml: its skills exist; the Stations menu shot lists the Booster Recycler, whose recipes are dumped; known findings: `scroll-normalized-position` |
 | 1581 | [Show Liquid on Airflow Tiles](https://steamcommunity.com/sharedfiles/filedetails/?id=3163125334) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3163125334-show-liquid-on-airflow-tiles.yaml: water poured beside an Airflow Tile makes it replace its element; world shot |
 | 1581 | [Need More Bigger Worlds - Vanilla World maps v.2 - second part](https://steamcommunity.com/sharedfiles/filedetails/?id=1846071893) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
-| 1581 | [Greenhouse](https://steamcommunity.com/sharedfiles/filedetails/?id=3828419350) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 1581 | [Greenhouse](https://steamcommunity.com/sharedfiles/filedetails/?id=3828419350) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 1582 | [Easy planting 轻松种植](https://steamcommunity.com/sharedfiles/filedetails/?id=3001135560) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3001135560-easy-planting.yaml: farm plants' irrigation and fertilizer are a hundredth of the game's |
 | 1583 | [Ranch station floodable](https://steamcommunity.com/sharedfiles/filedetails/?id=3743125812) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3743125812-ranch-station-floodable.yaml: a Grooming Station built in water has no flooding |
 | 1584 | [火箭舱外空间64x64_墙窗可拆可替换](https://steamcommunity.com/sharedfiles/filedetails/?id=3308085465) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3308085465-rocket-interior-64x64.yaml: rocket interiors are 64x64; the rocket walls carry the changes |
@@ -1740,7 +1740,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 1680 | [除湿机Steam absorber](https://steamcommunity.com/sharedfiles/filedetails/?id=3012182492) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3012182492-steam-absorber.yaml: Advanced Filtration unlocks the Dehumidifier (Utilities menu shot matches); one built out of copper ore waits for power |
 | 1681 | [Super bigger Storage / 超大容量储物](https://steamcommunity.com/sharedfiles/filedetails/?id=3772304726) | ✅ | ✅ | ⚠️ | spec tests/e2e/mods/3772304726-super-bigger-storage.yaml: the storage prefabs have the mod's capacities; a storage bin built in the corridor offers 10,000,000 kg on its capacity side screen (dump matches) and the ration box holds 1,000,000 kg; known findings: `float-tostring-shortest`, `unused-input-caret-layout` |
 | 1682 | [Overheat Control](https://steamcommunity.com/sharedfiles/filedetails/?id=3519929015) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3519929015-overheat-control.yaml: the research station's temperature monitor cuts it off once it is heated past its shutdown temperature and marks it cooling; selected, it shows the monitoring status |
-| 1682 | [Critter Terrarium](https://steamcommunity.com/sharedfiles/filedetails/?id=3824495381) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 1682 | [Critter Terrarium](https://steamcommunity.com/sharedfiles/filedetails/?id=3824495381) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 1684 | [超级增幅块](https://steamcommunity.com/sharedfiles/filedetails/?id=3527264251) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3527264251-super-booster.yaml: with PLib from Easy Vacuum, the boosters' descriptions list +10000 to their attributes |
 | 1685 | [Rebalanced Skills](https://steamcommunity.com/sharedfiles/filedetails/?id=2687208049) | ✅ | ✅ | ✅ | spec tests/e2e/mods/2687208049-rebalanced-skills.yaml: the skills database has the new tiers and prerequisites, and the Skills screen tree laid out by them matches (shot) |
 | 1687 | [Reservoir Resources Counted](https://steamcommunity.com/sharedfiles/filedetails/?id=3770883011) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3770883011-reservoir-resources-counted.yaml: 500 kg of water in a liquid reservoir counts in the active world's water total |
@@ -2079,7 +2079,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2012 | [食物转换器（Food Convert）](https://steamcommunity.com/sharedfiles/filedetails/?id=3592585682) | ✅ | ✅ | ⚠️ | spec tests/e2e/mods/3592585682-food-converter.yaml: one built is selected; its recipe list dump and shot match; known findings: `scroll-normalized-position` |
 | 2012 | [斯巴达300螃蟹 Sparta 300 Crab](https://steamcommunity.com/sharedfiles/filedetails/?id=2887724537) | ❌ | ❌ | ⬜ | crashes vanilla at startup (onimaxxing analysis, not run here) |
 | 2013 | [Controlled Storage](https://steamcommunity.com/sharedfiles/filedetails/?id=3658128284) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3658128284-controlled-storage.yaml: a Storage Bin's Delivery Control side screen dump and shot match; its Duplicants Deposit box forbids deliveries |
-| 2013 | [Geysers,But Better](https://steamcommunity.com/sharedfiles/filedetails/?id=3821633440) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 2013 | [Geysers,But Better](https://steamcommunity.com/sharedfiles/filedetails/?id=3821633440) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2014 | [[Deprecated] Reloading In Motion](https://steamcommunity.com/sharedfiles/filedetails/?id=2182976959) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 2015 | [The Bog Upgrade](https://steamcommunity.com/sharedfiles/filedetails/?id=1860093511) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 2019 | [High Precision Temperature FIXED](https://steamcommunity.com/sharedfiles/filedetails/?id=3647713426) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3647713426-high-precision-temperature-fixed.yaml: temperatures read with four decimals, in the hover card too |
@@ -2196,6 +2196,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2122 | [Orbital Science Uses Researching Skill](https://steamcommunity.com/sharedfiles/filedetails/?id=2790411820) | ✅ | ✅ | ⬜ | swept on U59, not played |
 | 2123 | [Building Notifications](https://steamcommunity.com/sharedfiles/filedetails/?id=2633971775) | ✅ | ✅ | ⬜ | swept on U59, not played |
 | 2124 | [Rotate Floor Lamps](https://steamcommunity.com/sharedfiles/filedetails/?id=1864485284) | ✅ | ✅ | ⬜ | swept on U59, not played |
+| 2124 | [间歇泉建造 / Geyser Construction](https://steamcommunity.com/sharedfiles/filedetails/?id=3853795282) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2125 | [Bottler_Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3756857086) | ✅ | ✅ | ⬜ | swept on U59, not played |
 | 2125 | [Ethanol Rocket Engine](https://steamcommunity.com/sharedfiles/filedetails/?id=2116047456) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 2126 | [Dynamic Radbolts](https://steamcommunity.com/sharedfiles/filedetails/?id=3261914818) | ✅ | ✅ | ⬜ | swept on U59, not played |
@@ -2425,6 +2426,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2337 | [[OUTDATED] 슈-퍼 슈트 (Super Suit)](https://steamcommunity.com/sharedfiles/filedetails/?id=1803989441) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 2338 | [Increased Production Queue Limit to 999](https://steamcommunity.com/sharedfiles/filedetails/?id=3735999362) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3735999362-production-queue-999.yaml: a load spec: the colony loads with it, its patched methods as in the original, and two minutes of play pass |
 | 2339 | [[DEPRECATED] No Auto Menu Material Selection - replaced by Sticky Materials](https://steamcommunity.com/sharedfiles/filedetails/?id=3604021349) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
+| 2339 | [Flydo Upgrades](https://steamcommunity.com/sharedfiles/filedetails/?id=3853223041) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2340 | [Outdated. Export Daily Reports (Alpha)](https://steamcommunity.com/sharedfiles/filedetails/?id=1736659376) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 2340 | [缺氧模组名称翻译（ONI Mod Name Translator）](https://steamcommunity.com/sharedfiles/filedetails/?id=3848443531) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2341 | [传送器充能加速 WarpPortalRecharge](https://steamcommunity.com/sharedfiles/filedetails/?id=3775374548) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3775374548-warp-portal-recharge.yaml: the mod's transpiler targets and its 3000 -> 600 replacement are logged as in the original; a minute of play |
@@ -2599,7 +2601,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2494 | [ONI Together Experimental](https://steamcommunity.com/sharedfiles/filedetails/?id=3787172081) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
 | 2495 | [更强大的辐射与光照运输.](https://steamcommunity.com/sharedfiles/filedetails/?id=3776712425) | ⬜ | ⬜ | ⬜ | skipped: SteamCMD could not download it, so no upload to check against onimaxxing's review |
 | 2496 | [Shove Vole Out](https://steamcommunity.com/sharedfiles/filedetails/?id=2272415382) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
-| 2496 | [Jlib](https://steamcommunity.com/sharedfiles/filedetails/?id=3835083839) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: the player hung (no log output or OniMcp/E2eDriver reply for 5 min); diagnostics in /home/nigit/projects/oni-brutal/out/wt-newmods/out/sweep/u60-new-2026-12-b04-0035/20261208-215410-f452f1d5/original-1/hang: hang-dump of 2866889 at 2026-12-09 00:09:47: the main thread is sleeping (futex_do_wait), 5% of a core over 4 s: waiting, a deadlock if it never wakes; step start: the player exited (0) before OniMcp started (the player exited with code 0) |
+| 2496 | [Jlib](https://steamcommunity.com/sharedfiles/filedetails/?id=3835083839) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: the player hung (no log output or OniMcp/E2eDriver reply for 5 min); diagnostics in out/sweep/u60-new-2026-12b-b00-0011/20261218-015138-475b9bde/original-1/hang: hang-dump of 947067 at 2026-12-18 02:30:33: the main thread is sleeping (futex_do_wait), 3% of a core over 4 s: waiting, a deadlock if it never wakes; step start: the player exited (0) before OniMcp started (the player exited with code 0) |
 | 2497 | [Dual Rates](https://steamcommunity.com/sharedfiles/filedetails/?id=3813560391) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3813560391-dual-rates.yaml: the game's mass formatter answers a per-second rate with both rates; the outhouse's details shot as in the original |
 | 2497 | [ElecGrowsAll · 电生万物 — Batteries, Thermal Power & Fabricators](https://steamcommunity.com/sharedfiles/filedetails/?id=3847329243) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2498 | [单个气泵抽气量滑条 Per Pump Gas Pump Rate](https://steamcommunity.com/sharedfiles/filedetails/?id=3771255252) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3771255252-per-pump-gas-pump-rate.yaml: a load spec: the colony loads with it, its patched methods as in the original, and two minutes of play pass |
@@ -2615,7 +2617,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2508 | [Sanishell roe in more liquids](https://steamcommunity.com/sharedfiles/filedetails/?id=3773434382) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3773434382-sanishell-roe-in-more-liquids.yaml: options set the rate 4x. setup spawns a Pokeshell at the bottom of the pit west of the printing pod and pours 1500 kg of salt water into it. The modifier's function is the mod's; after 600 s the Pokeshell is still in salt water, and the colony has its three Duplicants |
 | 2509 | [Hide or Delete Asteroid_new删除星球](https://steamcommunity.com/sharedfiles/filedetails/?id=3672585131) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3672585131-hide-or-delete-asteroid.yaml: the starmap opens and the start asteroid is selected: its user menu has both buttons (dumped); "!Delete!" on it is refused (the mod logs that it skips the start world), and the colony keeps its worlds |
 | 2510 | [More Magma](https://steamcommunity.com/sharedfiles/filedetails/?id=3497590979) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3497590979-more-magma.yaml: from a colony: the pause menu's Main Menu, Quit Without Saving, New Game, Survival, Classic, Terra by its coordinate (fixed seed), launched and embarked. Worldgen expectations are functional: the core's band of cells above the neutronium floor holds far more mass than the game's elements could (more than 5,000,000 kg over 161 x 8 cells: at least 50 cells of 100,000 kg magma), and holds magma |
-| 2510 | [RobotOverhau](https://steamcommunity.com/sharedfiles/filedetails/?id=3802648448) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 2510 | [RobotOverhau](https://steamcommunity.com/sharedfiles/filedetails/?id=3802648448) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2511 | [Breath Traits Affect Suffocation Fixed](https://steamcommunity.com/sharedfiles/filedetails/?id=3814848982) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3814848982-breath-traits-affect-suffocation.yaml: setup gives the first Duplicant the Mouth Breather trait (Traits.Add, as trait sources do). His breath modifier is then twice the game's standard breath rate, lost; his suffocation monitor is compared with the original's, and the colony runs on |
 | 2512 | [Rover Charger](https://steamcommunity.com/sharedfiles/filedetails/?id=3782934153) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3782934153-rover-charger.yaml: setup spawns a Rover and a charged Power Bank on the floor of the dug-out corridor west of the printing pod. A Duplicant delivers the bank to the Rover, which then has bank charge |
 | 2513 | [Remove Scale Growth Penalty（移除痛苦不长鳞片惩罚）](https://steamcommunity.com/sharedfiles/filedetails/?id=3680212165) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3680212165-remove-scale-growth-penalty.yaml: setup spawns a Drecko in the dug-out corridor west of the printing pod. Its happiness monitor's miserable effects carry no scale growth penalty (the sum of their ScaleGrowthDelta modifiers is 0), and the colony runs on |
@@ -2882,6 +2884,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2741 | [Data Not Included](https://steamcommunity.com/sharedfiles/filedetails/?id=2282239760) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
 | 2742 | [Power Sensor Generate](https://steamcommunity.com/sharedfiles/filedetails/?id=3805467322) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3805467322-power-sensor-generate.yaml: setup grants Advanced Power Regulation and builds the sensor in the dug-out corridor west of the printing pod. It shows in the Automation menu; selected, its details screen is dumped |
 | 2743 | [Remote Worker Farming/远程操控坞支持收获植物](https://steamcommunity.com/sharedfiles/filedetails/?id=3734958591) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3734958591-remote-worker-farming.yaml: the Remote Worker's prefab is set up for farm chores (as in the original); the colony runs on |
+| 2743 | [电力太空服/Add Electric Jet Suit](https://steamcommunity.com/sharedfiles/filedetails/?id=3853561362) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2744 | [Battery Priority](https://steamcommunity.com/sharedfiles/filedetails/?id=3821598547) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3821598547-battery-priority.yaml: setup builds a Battery in the dug-out corridor west of the printing pod. Selected, its slider side screen shows the priority, up to 10 (dumped) |
 | 2745 | [Watch Your Step](https://steamcommunity.com/sharedfiles/filedetails/?id=3818353735) | ❌ | ❌ | ⬜ | broken on U60 (build 761015): its patch on `PathFinder.AddPotentials` fails, it logs an error ("Disabled; vanilla navigation retained"), and the original exits (1) at the main menu before a colony loads; not run in ours |
 | 2746 | [2格凝胶门 / Two-Tile Visco-Gel Lock](https://steamcommunity.com/sharedfiles/filedetails/?id=3800957907) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3800957907-two-tile-visco-gel-lock.yaml: setup grants Liquid Piping and builds the lock across the dug-out corridor west of the printing pod. It shows in the Utilities menu; selected, its details screen is dumped, and the colony runs on |
@@ -2909,6 +2912,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2765 | [Sandbox: Critter Control 小动物沙盒工具](https://steamcommunity.com/sharedfiles/filedetails/?id=3813290084) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3813290084-sandbox-critter-control.yaml: setup spawns a Hatch in the dug-out corridor west of the printing pod. It carries the mod's control (inactive outside sandbox, as in the original); the colony runs on |
 | 2766 | [棒棒糖（Lollipop）](https://steamcommunity.com/sharedfiles/filedetails/?id=3761681684) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3761681684-lollipop.yaml: setup grants Food Repurposing and builds a Lollipop in the dug-out corridor west of the printing pod. It shows in the Furniture menu; selected, its details screen is dumped |
 | 2767 | [⚡ Power Overhauled – Realistic Electrical System (ALPHA STAGE)](https://steamcommunity.com/sharedfiles/filedetails/?id=3619073345) | ❌ | ❌ | ⬜ | broken upstream: its wires use anims (3x1_5wire_kanim and others) the upload does not ship (no anim folder), so the original logs "Missing Anim", fails its Wire_3x1_5 in RegisterBuilding (NullReferenceException) and exits (1) while loading a colony; not run in ours |
+| 2767 | [综合水处理站（Integrated Water Processor）](https://steamcommunity.com/sharedfiles/filedetails/?id=3854733352) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2768 | [Insulated Solid Conduit](https://steamcommunity.com/sharedfiles/filedetails/?id=3797381549) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3797381549-insulated-solid-conduit.yaml: setup grants Solid Transport and builds a segment in the dug-out corridor west of the printing pod. It shows in the Conveyance menu; selected, its details screen is dumped |
 | 2769 | [堡垒门信号线合理化(Bunker Door Signal Rationalization)](https://steamcommunity.com/sharedfiles/filedetails/?id=2248885376) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 2770 | [Don't Count Eggs on Rails](https://steamcommunity.com/sharedfiles/filedetails/?id=3816668531) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3816668531-dont-count-eggs-on-rails.yaml: setup builds a Critter Sensor in the dug-out corridor west of the printing pod and spawns a Hatch egg on the floor; after 30 s the sensor counts it as in the original (eggs on the floor still count), and the colony runs on |
@@ -2948,7 +2952,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2801 | [Very Large Refrigerator](https://steamcommunity.com/sharedfiles/filedetails/?id=3248853673) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3248853673-very-large-refrigerator.yaml: setup grants the research. The fridge is in the Food menu; built of sandstone in the corridor west of the printing pod and selected, its storage's capacity is the float maximum |
 | 2801 | [食物原料生成器 / Food Ingredient Generator](https://steamcommunity.com/sharedfiles/filedetails/?id=3839009559) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2802 | [Room Contents](https://steamcommunity.com/sharedfiles/filedetails/?id=3785248999) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3785248999-room-contents.yaml: the Rooms overlay is opened and the corridor west of the printing pod clicked: the panel opens for that cavity; leaving the overlay closes it |
-| 2802 | [【个人开发测试版】白夜生态培养仓 / Baiye Ecology Culture](https://steamcommunity.com/sharedfiles/filedetails/?id=3818610049) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 2802 | [【个人开发测试版】白夜生态培养仓 / Baiye Ecology Culture](https://steamcommunity.com/sharedfiles/filedetails/?id=3818610049) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2803 | [吸收房间物质的黑洞A black hole that absorbs matter inside the room](https://steamcommunity.com/sharedfiles/filedetails/?id=3777914397) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3777914397-void-hole.yaml: setup closes the corridor west of the printing pod with a column of tiles at its east end (x 119), making it a room, and builds a Black Hole in it. It takes nothing until its filter lets something through: with All ticked in its filter side screen, after 30 s of play the void store holds the gas it took |
 | 2804 | [Debug Building Tweaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3824075068) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3824075068-debug-building-tweaks.yaml: both dev pumps carry the settings; setup builds a dev gas pump in the corridor west of the printing pod, and selected it shows the settings panel |
 | 2805 | [动作与心情扩展 / Better Action Showcase](https://steamcommunity.com/sharedfiles/filedetails/?id=3823525950) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3823525950-better-action-showcase.yaml: each of the three Duplicants carries the controller, and the colony plays for 120 s |
@@ -3058,7 +3062,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2896 | [让飞寻机固定在房间工作Let Feixunji work fixedly in the room](https://steamcommunity.com/sharedfiles/filedetails/?id=3781509996) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3781509996-flydo-workstation.yaml: the building is listed in the Automation menu and its card opens from there (dumped) |
 | 2896 | [MyTools](https://steamcommunity.com/sharedfiles/filedetails/?id=3776244124) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
 | 2897 | [Print Gabriel - It's Me With Game Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=2792987628) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/2792987628-print-gabriel.yaml: Dupery imports the personality into the game's Personalities and loads its accessories |
-| 2897 | [环云科技](https://steamcommunity.com/sharedfiles/filedetails/?id=3831025437) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 2897 | [环云科技](https://steamcommunity.com/sharedfiles/filedetails/?id=3831025437) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2898 | [Hover Card Skins · 悬浮卡片皮肤](https://steamcommunity.com/sharedfiles/filedetails/?id=3805853538) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3805853538-hover-card-skins.yaml: the mod starts, as its log says, and the colony plays for 30 s |
 | 2899 | [【个人开发测试版】模组清单管理 / Mod List Presets](https://steamcommunity.com/sharedfiles/filedetails/?id=3818632179) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3818632179-mod-list-presets.yaml: the mod loads, as its log says, and the colony plays for 30 s; the Mods screen is not opened here |
 | 2900 | [Storage Pod Redux](https://steamcommunity.com/sharedfiles/filedetails/?id=3812993268) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3812993268-storage-pod-redux.yaml: setup grants Refined Objects. Both pods hold what their options say, and the Storage Pod is listed in the Base menu, its card opened from there (dumped) |
@@ -3086,7 +3090,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2918 | [Dupe Murmur](https://steamcommunity.com/sharedfiles/filedetails/?id=3828148039) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3828148039-dupe-murmur.yaml: the mod loads, as its log says, and the colony plays for 120 s |
 | 2918 | [隔离锁/屏障](https://steamcommunity.com/sharedfiles/filedetails/?id=3822907213) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
 | 2919 | [Rename & Hide Asteroids](https://steamcommunity.com/sharedfiles/filedetails/?id=3826868436) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3826868436-rename-and-hide-asteroids.yaml: the mod loads and the colony plays for 30 s |
-| 2919 | [SPACE POI INFO & ROCKET ALERTS](https://steamcommunity.com/sharedfiles/filedetails/?id=3806110059) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 2919 | [SPACE POI INFO & ROCKET ALERTS](https://steamcommunity.com/sharedfiles/filedetails/?id=3806110059) | ❌ | ❌ | ⬜ | fails to load in the original as well, in the colony, in its U60 sweep batch: the player exits (255) while loading (the player exited with code 255) |
 | 2920 | [Atomic Bank Tweaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3796741033) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3796741033-atomic-bank-tweaks.yaml: the atomic bank's recipe takes uranium ore, as the mod rewrote it; the colony runs |
 | 2920 | [变异农场实验室 U60修复版 (MutantFarmLab U60 Fix)](https://steamcommunity.com/sharedfiles/filedetails/?id=3851643863) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2921 | [氯气升华站](https://steamcommunity.com/sharedfiles/filedetails/?id=3786962460) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3786962460-chlorine-sublimation-station.yaml: the Oxygen menu lists the station and its card opens; in ours the card's requirement line (a bullet with nested indents and a link) lays out 4.5 px narrower (preferred width 160.45 vs 164.95) |
@@ -3164,6 +3168,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 2976 | [Oxygen Not Included - Nederlands](https://steamcommunity.com/sharedfiles/filedetails/?id=3410128736) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3410128736-dutch-translation.yaml: in Dutch (picked through the prefs, as its Translations screen does), a colony's research and priorities screens and pause menu, then the main menu, the options menu and its Game options screen, laid out and drawn as in the original |
 | 2977 | [Test](https://steamcommunity.com/sharedfiles/filedetails/?id=2314036934) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/2314036934-test-2314036934.yaml: the colony loads with it installed and plays for 30 s |
 | 2977 | [Element Brush / 元素笔刷](https://steamcommunity.com/sharedfiles/filedetails/?id=3848999366) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 2977 | [Transport Rail System](https://steamcommunity.com/sharedfiles/filedetails/?id=3856049164) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 2978 | [Canister Drop](https://steamcommunity.com/sharedfiles/filedetails/?id=3814958093) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3814958093-canister-drop.yaml: setup grants the research. The building is listed in the Base menu and its card opens from there (dumped) |
 | 2979 | [Superfridge-Beta](https://steamcommunity.com/sharedfiles/filedetails/?id=3808978833) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3808978833-superfridge-beta.yaml: setup grants the research. The building is listed in the Food menu and its card opens from there (dumped) |
 | 2980 | [完美蒸汽机Perfect steam engine](https://steamcommunity.com/sharedfiles/filedetails/?id=3807576432) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3807576432-perfect-steam-engine.yaml: setup grants the research. The building is listed in the Power menu (shot) |
@@ -3222,13 +3227,16 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3015 | [adv test](https://steamcommunity.com/sharedfiles/filedetails/?id=2787783943) | ❌ | ❌ | ⬜ | broken on U60 (build 761015), in the original too: its generators' ConfigureBuildingTemplate writes ManualDeliveryKG.requestedItemTag, which U60 no longer exposes (FieldAccessException in RegisterBuilding), and the original exits (1) while loading a colony; not run in ours (spec tests/e2e/mods/2787783943-adv-test.yaml) |
 | 3015 | [超级液热](https://steamcommunity.com/sharedfiles/filedetails/?id=3830579281) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 3015 | [MicroController: Programmable logic control](https://steamcommunity.com/sharedfiles/filedetails/?id=3847953417) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3015 | [InsulatedFarmTiles+](https://steamcommunity.com/sharedfiles/filedetails/?id=3853277416) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3016 | [Capybara Cables 水豚电缆](https://steamcommunity.com/sharedfiles/filedetails/?id=3829632114) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3829632114-capybara-cables.yaml: the mod loads and the colony plays for 30 s |
 | 3016 | [更专注的保持工作 FocusedWork](https://steamcommunity.com/sharedfiles/filedetails/?id=3846802719) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3016 | [FastInsulatedSelfSealingAirlocks+](https://steamcommunity.com/sharedfiles/filedetails/?id=3853277226) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3017 | [Printerceptor Unlock Fix](https://steamcommunity.com/sharedfiles/filedetails/?id=3828904777) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3828904777-printerceptor-unlock-fix.yaml: the mod loads and the colony plays for 30 s; no Printerceptor is in this colony |
 | 3017 | [Flatulence Auto-Bottling — Fix + Accumulated Emission](https://steamcommunity.com/sharedfiles/filedetails/?id=3834004234) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); System.IO.FileNotFoundException: Could not load file or assembly "PLib, Version=N.N, Culture=neutral, PublicKeyToken=null" or one of its dependencies @ FlatulenceBottlingFix.FlatulenceBottlingFixMod.OnLoad; null Exception while loading mod Local.FlatulenceBottlingFix at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ FlatulenceBottlingFix.FlatulenceBottlingFixMod.OnLoad |
 | 3018 | [AI Advisor](https://steamcommunity.com/sharedfiles/filedetails/?id=3828163036) | ❌ | ❌ | ⬜ | broken on U60 (build 761015), in the original too: its prefix on KIconToggleMenu.Setup matches no U60 method (HarmonyException: undefined target method), KMod reports the mod failed to load and the original exits (1) while loading a colony; not run in ours (spec tests/e2e/mods/3828163036-ai-advisor.yaml) |
 | 3018 | [生物驱离器](https://steamcommunity.com/sharedfiles/filedetails/?id=3818729087) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
 | 3019 | [黄色警报按个人优先级指派](https://steamcommunity.com/sharedfiles/filedetails/?id=3823501325) | ⬜ | ⬜ | ⬜ | skipped: SteamCMD cannot download it |
+| 3019 | [ONI 配方库存控制](https://steamcommunity.com/sharedfiles/filedetails/?id=3856174477) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3020 | [自用-核抑危hyw](https://steamcommunity.com/sharedfiles/filedetails/?id=3820168351) | ❌ | ❌ | ⬜ | broken on U60 (build 761015), in the original too: its patch on a Research Reactor state lambda fails (HarmonyException, its InvalidOperationException), KMod reports the mod failed to load and the original exits (1) before its colony loads; not run in ours (spec tests/e2e/mods/3820168351-reactor-meltdown-choice.yaml) |
 | 3021 | [不要呕吐致死（Don't puke yourself to death）](https://steamcommunity.com/sharedfiles/filedetails/?id=3820112013) | ❌ | ❌ | ⬜ | broken on U60 (build 761015), in the original too: its patch on the VomitChore constructor matches no U60 method (HarmonyException: undefined target method), KMod reports the mod failed to load and the original exits (1) while loading a colony; not run in ours (spec tests/e2e/mods/3820112013-dont-puke-yourself-to-death.yaml) |
 | 3021 | [Show Range Lights](https://steamcommunity.com/sharedfiles/filedetails/?id=3831518214) | ⬜ | ⬜ | ⬜ | skipped: not reviewed by onimaxxing yet: its upload (version 1.0.0) is analyzed, not reviewed |
@@ -3251,6 +3259,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3038 | [喜羊羊联机 · 缺氧 Steam 好友联机（by Ry1bw）](https://steamcommunity.com/sharedfiles/filedetails/?id=3830871884) | ⬜ | ⬜ | ⬜ | skipped: SteamCMD could not download it, so no upload to check against onimaxxing's review |
 | 3039 | [UI Clicks Monitor](https://steamcommunity.com/sharedfiles/filedetails/?id=3750885704) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3750885704-ui-clicks-monitor.yaml: the mod loads, as its log says, the pause menu is opened and closed, and the colony plays for 30 s |
 | 3039 | [Hostile Creatures【敌对生物-作者开发版】](https://steamcommunity.com/sharedfiles/filedetails/?id=3766885974) | ❌ | ❌ | ⬜ | broken by the U60 update (onimaxxing analysis, not run here) |
+| 3039 | [动态温度调节 / Dynamic Temperature Delta](https://steamcommunity.com/sharedfiles/filedetails/?id=3855376976) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3040 | [Lucian测试](https://steamcommunity.com/sharedfiles/filedetails/?id=3622225056) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3622225056-lucian-test.yaml: the mod loads and the colony plays for 30 s |
 | 3041 | [oil new](https://steamcommunity.com/sharedfiles/filedetails/?id=3193865049) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/3193865049-oil-new.yaml: the mod loads and the colony plays for 30 s; no Oil Well is set up here |
 | 3042 | [](https://steamcommunity.com/sharedfiles/filedetails/?id=2192711035) | ✅ | ✅ | ✅ | on U60: spec tests/e2e/mods/2192711035-italian-translation-2192711035.yaml: in Italian (picked through the prefs, as its Translations screen does), a colony's research and priorities screens and pause menu, then the main menu, the options menu and its Game options screen, laid out and drawn as in the original |
@@ -3273,7 +3282,9 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3065 | [World Scout](https://steamcommunity.com/sharedfiles/filedetails/?id=3850667617) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3067 | [SmarterGroomingStation/SmarterRanchStation/精准照料站](https://steamcommunity.com/sharedfiles/filedetails/?id=3840807611) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3074 | [去除沙盒模式限制 / Remove Sandbox Lock Mode (Fixed)](https://steamcommunity.com/sharedfiles/filedetails/?id=3850504146) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3080 | [沙盒功能补充](https://steamcommunity.com/sharedfiles/filedetails/?id=3855856960) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3081 | [Super Geotuner](https://steamcommunity.com/sharedfiles/filedetails/?id=3851317876) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3081 | [Heavy Pollution](https://steamcommunity.com/sharedfiles/filedetails/?id=3855118515) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3082 | [专用太空服外观](https://steamcommunity.com/sharedfiles/filedetails/?id=3850961955) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3083 | [制冰机管道送水](https://steamcommunity.com/sharedfiles/filedetails/?id=3849604174) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3086 | [Dual-Lane Pipes](https://steamcommunity.com/sharedfiles/filedetails/?id=3847676291) | ✅ | ✅ | ⬜ | swept on U60, not played |
@@ -3290,6 +3301,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3103 | [ExpressiveDupes](https://steamcommunity.com/sharedfiles/filedetails/?id=3846409345) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3104 | [运载管道概览](https://steamcommunity.com/sharedfiles/filedetails/?id=3844595727) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3107 | [ONI Together: Epic Online Services Transport](https://steamcommunity.com/sharedfiles/filedetails/?id=3847673454) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3109 | [可建造自然砖（重制版）](https://steamcommunity.com/sharedfiles/filedetails/?id=3855321758) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3112 | [复制人属性范围调节 (DupeStatTuner) - 兴趣属性 1~99 随机](https://steamcommunity.com/sharedfiles/filedetails/?id=3847826509) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3113 | [隐形动物栅栏 / Animal Fence](https://steamcommunity.com/sharedfiles/filedetails/?id=3843278253) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3116 | [No Accidental Uprooting](https://steamcommunity.com/sharedfiles/filedetails/?id=3849262108) | ✅ | ✅ | ⬜ | swept on U60, not played |
@@ -3298,38 +3310,53 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3119 | [Pipe Census](https://steamcommunity.com/sharedfiles/filedetails/?id=3840736307) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3120 | [Project Ⅲ: Incremental Insight Initiative](https://steamcommunity.com/sharedfiles/filedetails/?id=3835334051) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3123 | [农业生物工程 U60修复版 (Agricultural Bio-Refinery U60 Fix)](https://steamcommunity.com/sharedfiles/filedetails/?id=3851636360) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3123 | [Machine Recipe Priority](https://steamcommunity.com/sharedfiles/filedetails/?id=3853375770) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3124 | [更好的喂食器](https://steamcommunity.com/sharedfiles/filedetails/?id=3846671196) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3125 | [温度调节器_修复版](https://steamcommunity.com/sharedfiles/filedetails/?id=3845780126) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3126 | [Deconstruct Rocket Walls 拆除火箭舱壁](https://steamcommunity.com/sharedfiles/filedetails/?id=3833020372) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3128 | [Craftable Ruins Ladder](https://steamcommunity.com/sharedfiles/filedetails/?id=3851858500) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3128 | [星球特质修改和地图边缘调整](https://steamcommunity.com/sharedfiles/filedetails/?id=3855851411) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3129 | [CritterCustomizer/小动物自定义](https://steamcommunity.com/sharedfiles/filedetails/?id=3849925409) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3131 | [掠夺者行星包](https://steamcommunity.com/sharedfiles/filedetails/?id=3849079295) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3132 | [变异重做：遗传与叠加 U60修复版 (Mutant Plus U60 Fix)](https://steamcommunity.com/sharedfiles/filedetails/?id=3851644386) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3133 | [蓝图材料替换 / Blueprint Material Replacer](https://steamcommunity.com/sharedfiles/filedetails/?id=3847870918) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3134 | [Branch Wire Load](https://steamcommunity.com/sharedfiles/filedetails/?id=3847489830) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3135 | [预设蓝图皮肤 / Preset Blueprint Skins](https://steamcommunity.com/sharedfiles/filedetails/?id=3844704834) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3139 | [研究队列面板](https://steamcommunity.com/sharedfiles/filedetails/?id=3855858092) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3141 | [空间站扩展 Space Station Extension](https://steamcommunity.com/sharedfiles/filedetails/?id=3852543615) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3148 | [离子科技1.2.0.0](https://steamcommunity.com/sharedfiles/filedetails/?id=3851185633) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3151 | [喷气服增强 Jet Suit Tweaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3854792553) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3152 | [Bionic Maintenance Tweaks｜仿生保养调整](https://steamcommunity.com/sharedfiles/filedetails/?id=3851674409) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3153 | [区域化清扫器 - 性能优化版](https://steamcommunity.com/sharedfiles/filedetails/?id=3845559490) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3156 | [自用游戏体验优化 QoL Tweaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3854798040) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3160 | [火箭系统修改](https://steamcommunity.com/sharedfiles/filedetails/?id=3855856213) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3161 | [Duplicant Footprints](https://steamcommunity.com/sharedfiles/filedetails/?id=3849280489) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3161 | [【个人开发测试版】白楪循环冲水马桶 / Baiye Recirculating Lavatory](https://steamcommunity.com/sharedfiles/filedetails/?id=3855595534) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3162 | [Expanded Building](https://steamcommunity.com/sharedfiles/filedetails/?id=3851641514) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3162 | [天然背景墙与天然方块 / Natural Backwall & Tile](https://steamcommunity.com/sharedfiles/filedetails/?id=3854331561) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3163 | [Storage Temperature Limit Filter (Moono)](https://steamcommunity.com/sharedfiles/filedetails/?id=3844598826) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3168 | [建造菜单宽度可调 (BuildMenuWidth)](https://steamcommunity.com/sharedfiles/filedetails/?id=3852790476) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3169 | [Auto Sweeper Plus](https://steamcommunity.com/sharedfiles/filedetails/?id=3851389576) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3170 | [StorageNetworkTrading-储存网络交易](https://steamcommunity.com/sharedfiles/filedetails/?id=3850136988) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: step start: the player exited (1) before OniMcp started (the player exited with code 1); First anim file needs to be non-null. StorageNetworkCoreComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles; First anim file needs to be non-null. StorageNetworkEnergySensorComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles |
+| 3170 | [植物手动变异 U60修复版 (PlantManualMutate U60 Fix)](https://steamcommunity.com/sharedfiles/filedetails/?id=3854692855) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3171 | [食物发电器 / Food Power Generator](https://steamcommunity.com/sharedfiles/filedetails/?id=3845724884) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3172 | [调节阀无需操作（修复版）](https://steamcommunity.com/sharedfiles/filedetails/?id=3844831395) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3173 | [懒人debug模式 / 总是调试](https://steamcommunity.com/sharedfiles/filedetails/?id=3842425993) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3174 | [Cycle Hotkey – Next/Previous keys for build categories and overlays](https://steamcommunity.com/sharedfiles/filedetails/?id=3833568107) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3177 | [脱水机增加出水口（Add a water outlet to the dehydrator）](https://steamcommunity.com/sharedfiles/filedetails/?id=3851644454) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3177 | [Gravitas Toolkit](https://steamcommunity.com/sharedfiles/filedetails/?id=3848304314) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3178 | [华丽装饰雕像（装饰范围可调）/ Real Decor Statue](https://steamcommunity.com/sharedfiles/filedetails/?id=3847239981) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3179 | [管道消失术（PipeVanisher）](https://steamcommunity.com/sharedfiles/filedetails/?id=3844926008) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3181 | [打印舱](https://steamcommunity.com/sharedfiles/filedetails/?id=3855854012) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3182 | [小人属性经验倍率](https://steamcommunity.com/sharedfiles/filedetails/?id=3855297735) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3187 | [复制人方位/Duplicant Markers](https://steamcommunity.com/sharedfiles/filedetails/?id=3851654632) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3188 | [Fallout Shelter: Vault 111 Total Base Conversion](https://steamcommunity.com/sharedfiles/filedetails/?id=3850333789) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3189 | [Realistic Vaccum Space & Planetoid Orbits](https://steamcommunity.com/sharedfiles/filedetails/?id=3845411457) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3189 | [泉水调节器 / Geyser Tuner](https://steamcommunity.com/sharedfiles/filedetails/?id=3856684246) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3190 | [Cryo Pod 冬眠舱](https://steamcommunity.com/sharedfiles/filedetails/?id=3844109126) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3190 | [High Capacity Pipes](https://steamcommunity.com/sharedfiles/filedetails/?id=3856340974) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3195 | [信息卡自定布局](https://steamcommunity.com/sharedfiles/filedetails/?id=3843965397) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3195 | [HydroBalance / Hydroponic Farm Heat Exchange Fix · 液培砖热交换修复](https://steamcommunity.com/sharedfiles/filedetails/?id=3857382229) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3196 | [Chester](https://steamcommunity.com/sharedfiles/filedetails/?id=3850011767) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3198 | [Better Delecta Vole](https://steamcommunity.com/sharedfiles/filedetails/?id=3849484836) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3199 | [增加自动化存储接口 (Auto Storage Ports)](https://steamcommunity.com/sharedfiles/filedetails/?id=3839532584) | ✅ | ✅ | ⬜ | swept on U60, not played |
@@ -3354,35 +3381,46 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3228 | [Bionic Gunk Auto Drain 粘渣油休息即排空](https://steamcommunity.com/sharedfiles/filedetails/?id=3847919620) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3229 | [花盆种植作物](https://steamcommunity.com/sharedfiles/filedetails/?id=3844288377) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3230 | [Final Countdown (终末到来之前)](https://steamcommunity.com/sharedfiles/filedetails/?id=3843445766) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3231 | [【个人开发测试版】紧凑高压输运 / Compact Pressure Flow](https://steamcommunity.com/sharedfiles/filedetails/?id=3855596973) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); First anim file needs to be non-null. BaiyePressureGasAdapterComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles; First anim file needs to be non-null. BaiyePressureGasBridgeComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles |
 | 3237 | [MoveThisHereMP](https://steamcommunity.com/sharedfiles/filedetails/?id=3851614451) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3238 | [BaltoTale](https://steamcommunity.com/sharedfiles/filedetails/?id=3850599021) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3238 | [植物与动物自由调校（PlantCritterTuner）](https://steamcommunity.com/sharedfiles/filedetails/?id=3857099041) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3239 | [OniOnline](https://steamcommunity.com/sharedfiles/filedetails/?id=3835145552) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3835145552-onionline.yaml: AudioSource.volume added |
+| 3239 | [巨无霸星球(原版三倍面积)](https://steamcommunity.com/sharedfiles/filedetails/?id=3856629100) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3240 | [建筑预览建造优化 / Build Preview Improvements](https://steamcommunity.com/sharedfiles/filedetails/?id=3851609976) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3240 | [Geyser Calculation](https://steamcommunity.com/sharedfiles/filedetails/?id=3854451368) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3241 | [Automatic Geyser Calculation [RUS + Extra]](https://steamcommunity.com/sharedfiles/filedetails/?id=3850275070) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3242 | [耐高温电线](https://steamcommunity.com/sharedfiles/filedetails/?id=3849593241) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3243 | [成就面板解锁/Achievement Unlocker](https://steamcommunity.com/sharedfiles/filedetails/?id=3848022224) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3244 | [BuffCustomizer](https://steamcommunity.com/sharedfiles/filedetails/?id=3845552970) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3245 | [No X-Ray Vision](https://steamcommunity.com/sharedfiles/filedetails/?id=3833459206) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3252 | [The Multiplayer Co-op Pack](https://steamcommunity.com/sharedfiles/filedetails/?id=3856480581) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3253 | [强化药剂 / Fortifying Tonics](https://steamcommunity.com/sharedfiles/filedetails/?id=3850255463) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3253 | [Fair Carnivore](https://steamcommunity.com/sharedfiles/filedetails/?id=3855776252) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3254 | [一键退出重启 + 自动挖落土 (Moono)](https://steamcommunity.com/sharedfiles/filedetails/?id=3846513794) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3254 | [【个人开发测试版】白夜喷泉建造器 / Baiye Geyser Builder](https://steamcommunity.com/sharedfiles/filedetails/?id=3855596607) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3255 | [ONI AI Control](https://steamcommunity.com/sharedfiles/filedetails/?id=3843557037) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3258 | [Honest Instant Mop](https://steamcommunity.com/sharedfiles/filedetails/?id=3853070493) | ✅ | ✅ | ⬜ | swept on U60, not played |
-| 3259 | [Overview Ring](https://steamcommunity.com/sharedfiles/filedetails/?id=3852993585) | ⬜ | ⬜ | ⬜ | skipped by the mod gate: 3852993585: onimaxxing flags it: obfuscated |
+| 3259 | [Overview Ring](https://steamcommunity.com/sharedfiles/filedetails/?id=3852993585) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3260 | [拼音/首字母搜索](https://steamcommunity.com/sharedfiles/filedetails/?id=3851282229) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3261 | [优先级预设 / Priority Presets](https://steamcommunity.com/sharedfiles/filedetails/?id=3850129780) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3262 | [SpaceStoreRebuilt](https://steamcommunity.com/sharedfiles/filedetails/?id=3849993136) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3263 | [Solar Panel Auto Clearing](https://steamcommunity.com/sharedfiles/filedetails/?id=3849835105) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3264 | [流星雨管理器](https://steamcommunity.com/sharedfiles/filedetails/?id=3846669079) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3265 | [Reveal everything! 显示全星图~](https://steamcommunity.com/sharedfiles/filedetails/?id=3839074987) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); HarmonyLib.HarmonyException: Patching exception in method null ---> System.ArgumentException: Undefined target method for patch method static System.Boolean RevealStarMap.Patches.PropertyTextures_FogOfWar_Patch::Prefix(TextureRegion region, System.IntN xN, System.IntN yN, System.IntN xN, System.IntN yN) @ HarmonyLib.PatchClassProcessor.PatchWithAttributes; null Exception while loading mod liyux.RevealStarMap at RUN/ |
+| 3266 | [Liquid Decomposer](https://steamcommunity.com/sharedfiles/filedetails/?id=3857748295) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3271 | [【已废弃】增加自动化存储接口 (Auto Storage Ports)](https://steamcommunity.com/sharedfiles/filedetails/?id=3835338778) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3273 | [丰碑扩展](https://steamcommunity.com/sharedfiles/filedetails/?id=3852403668) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3273 | [Mass Display Tweaks](https://steamcommunity.com/sharedfiles/filedetails/?id=3855589363) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3274 | [Wire Load 1.5x 电路负载1.5倍](https://steamcommunity.com/sharedfiles/filedetails/?id=3851711203) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3274 | [迁移物品](https://steamcommunity.com/sharedfiles/filedetails/?id=3854802792) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3275 | [彩色米虱木](https://steamcommunity.com/sharedfiles/filedetails/?id=3849608720) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3276 | [Advanced Power System - Kubota V5 TH ](https://steamcommunity.com/sharedfiles/filedetails/?id=3848090112) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3277 | [VariablePowerPumpsTR](https://steamcommunity.com/sharedfiles/filedetails/?id=3846623352) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3278 | [建造材料温度限制 · U60  /  Build Material Temperature Limit · U60](https://steamcommunity.com/sharedfiles/filedetails/?id=3844586266) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3279 | [自动火箭资源运输 / Auto Rocket Resource Transport](https://steamcommunity.com/sharedfiles/filedetails/?id=3835972926) | ✅ | ✅ | ⬜ | swept on U60, not played |
-| 3290 | [Ranching Revolution](https://steamcommunity.com/sharedfiles/filedetails/?id=3853150019) | ⬜ | ⬜ | ⬜ | skipped by the mod gate: 3853150019: not reviewed by onimaxxing yet: upload 4175591029990283087 is not analyzed (its current upload is 3324974589166956341) |
+| 3282 | [星际交易行 / Stellar Exchange](https://steamcommunity.com/sharedfiles/filedetails/?id=3854389836) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3290 | [Ranching Revolution](https://steamcommunity.com/sharedfiles/filedetails/?id=3853150019) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3291 | [Suit Networks](https://steamcommunity.com/sharedfiles/filedetails/?id=3849293316) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3292 | [智能立体库（自动化仓库）/ Smart Warehouse](https://steamcommunity.com/sharedfiles/filedetails/?id=3849033902) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3293 | [Precision Readout](https://steamcommunity.com/sharedfiles/filedetails/?id=3839437410) | ✅ | ✅ | ⬜ | swept on U60, not played |
@@ -3390,8 +3428,14 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3295 | [Smart Blueprints](https://steamcommunity.com/sharedfiles/filedetails/?id=3852954982) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3296 | [储水草 / Water Herb](https://steamcommunity.com/sharedfiles/filedetails/?id=3852276220) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3297 | [沙盒实体状态编辑器 / Sandbox Entity State Editor](https://steamcommunity.com/sharedfiles/filedetails/?id=3852237686) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3297 | [小动物自主回畜舍 / Critter Return to Stable](https://steamcommunity.com/sharedfiles/filedetails/?id=3854946847) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3298 | [过滤介质选择 Filter Medium Selector](https://steamcommunity.com/sharedfiles/filedetails/?id=3847307901) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3298 | [Production Queue ±10](https://steamcommunity.com/sharedfiles/filedetails/?id=3856395969) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3299 | [Drop Tweaks - Reduce hauling jobs (10x📦 -> 1x📦)](https://steamcommunity.com/sharedfiles/filedetails/?id=3844199100) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3301 | [Sealed Conveyor Rail / 密封运输轨道](https://steamcommunity.com/sharedfiles/filedetails/?id=3855949212) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3302 | [植物系统修改](https://steamcommunity.com/sharedfiles/filedetails/?id=3855855249) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3303 | [Map Overlay [U60版本修复]](https://steamcommunity.com/sharedfiles/filedetails/?id=3855506179) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3304 | [SmartSelection](https://steamcommunity.com/sharedfiles/filedetails/?id=3855402224) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3305 | [殖民地触控 / ONI Touch Controls](https://steamcommunity.com/sharedfiles/filedetails/?id=3850627680) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3306 | [Better burger-mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3848888098) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3307 | [Rocket Platform 400kg (火箭平台 400kg)](https://steamcommunity.com/sharedfiles/filedetails/?id=3848640581) | ✅ | ✅ | ⬜ | swept on U60, not played |
@@ -3403,19 +3447,33 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3317 | [工具箱 / Toolbox](https://steamcommunity.com/sharedfiles/filedetails/?id=3850475423) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3318 | [默认关闭消毒 / No Auto Disinfect](https://steamcommunity.com/sharedfiles/filedetails/?id=3850120711) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3319 | [聚合物压塑器不排蒸汽](https://steamcommunity.com/sharedfiles/filedetails/?id=3850101078) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3319 | [Auto Filling Critter Dropoffs](https://steamcommunity.com/sharedfiles/filedetails/?id=3853380114) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3320 | [Unity Explorer](https://steamcommunity.com/sharedfiles/filedetails/?id=3849273030) | ❌ | ❌ | ⬜ | on U60: spec fails in ours: tests/e2e/mods/3849273030-unity-explorer.yaml: at the main menu (the mod breaks the game's start-up upstream): Unity Explorer comes up, F7 hides and shows it, Object Search finds MainMenu objects and the Inspector opens them, its settings in its own folder; fails in ours: the C# Console compiles nothing (its Mono compiler, mcs, needs Mono's AppDomain.DefineDynamicAssembly), the Scene Explorer has no scene loader (SceneManager.sceneCountInBuildSettings), and the Canvas inspector lists our engine's members, not Unity's (a run of ours failed). In the sandbox (standard): fails |
 | 3321 | [共线电话](https://steamcommunity.com/sharedfiles/filedetails/?id=3849056573) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3322 | [种植面板空白优化（Planter Panel Layout Fix）](https://steamcommunity.com/sharedfiles/filedetails/?id=3848643851) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3322 | [Vanilla Research Planner / 科技研究队列](https://steamcommunity.com/sharedfiles/filedetails/?id=3855474412) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3323 | [Strict Disallow](https://steamcommunity.com/sharedfiles/filedetails/?id=3841110739) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3323 | [更多大型植物补丁 / MoreLargePlantsPatch](https://steamcommunity.com/sharedfiles/filedetails/?id=3854645959) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3324 | [Flexible Water Cooler](https://steamcommunity.com/sharedfiles/filedetails/?id=3854106690) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3325 | [Workshop Profiles fix 侧屏版-不再突破屏幕](https://steamcommunity.com/sharedfiles/filedetails/?id=3853760432) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3326 | [MatureTrees](https://steamcommunity.com/sharedfiles/filedetails/?id=3853276988) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3327 | [ONI Real-time multiplayer (alpha)](https://steamcommunity.com/sharedfiles/filedetails/?id=3801215824) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3328 | [RemoteWarpConduit 远程供给传送器](https://steamcommunity.com/sharedfiles/filedetails/?id=3845187392) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3845187392-remote-warp-conduit.yaml: no-save-gc's transpiler runs after the mod's save hook. In the sandbox (standard): its connection to the relay server is refused, so no cargo reaches other colonies |
 | 3332 | [琥珀动物捕草 / Amber Critter Trap Plant](https://steamcommunity.com/sharedfiles/filedetails/?id=3853020170) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3333 | [Traduzione Italiana Completa (Base + Tutti i DLC)](https://steamcommunity.com/sharedfiles/filedetails/?id=3852868861) | ⬜ | ⬜ | ⬜ | a translation: installed disabled, as a subscription leaves it; not swept |
 | 3334 | [OniMulti - Multiplayer](https://steamcommunity.com/sharedfiles/filedetails/?id=3851065026) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3851065026-onimulti.yaml: Chore's patched type initializer stays unrun, as on Mono |
+| 3334 | [帧率上限 FramePacer](https://steamcommunity.com/sharedfiles/filedetails/?id=3857534785) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3335 | [禁用殖民地诊断](https://steamcommunity.com/sharedfiles/filedetails/?id=3849942936) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3335 | [Print FemFlox - Mutant Race Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3855668306) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3336 | [TEST-修复异常流星雨](https://steamcommunity.com/sharedfiles/filedetails/?id=3846662671) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3336 | [Backwall Dig Order](https://steamcommunity.com/sharedfiles/filedetails/?id=3855482429) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3337 | [Bionic Classic Look 仿生人经典外观](https://steamcommunity.com/sharedfiles/filedetails/?id=3845101481) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3338 | [植物叠加层](https://steamcommunity.com/sharedfiles/filedetails/?id=3844595260) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3340 | [先行者星舰](https://steamcommunity.com/sharedfiles/filedetails/?id=3857206621) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3341 | [cute bees](https://steamcommunity.com/sharedfiles/filedetails/?id=3857020245) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3342 | [Geyser Calculated Average Output Tooltip [AI FIX]](https://steamcommunity.com/sharedfiles/filedetails/?id=3855301541) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3343 | [Prioritize older food items and modifiable quality preferences 优先吃陈旧食物以及可修改品质偏好](https://steamcommunity.com/sharedfiles/filedetails/?id=3854224512) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: step start: the player exited (1) before OniMcp started (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ FoodSelectPriority.FoodSelectMod.RegisterOptions; null Exception while loading mod awild.foodselect at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ FoodSelectPriority.FoodSelectMod.RegisterOptions |
+| 3344 | [Flexible Soda Fountain](https://steamcommunity.com/sharedfiles/filedetails/?id=3854105199) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3347 | [Lantern Depths](https://steamcommunity.com/sharedfiles/filedetails/?id=3850790702) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3348 | [Twitch Chaos Colony](https://steamcommunity.com/sharedfiles/filedetails/?id=3845401510) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3351 | [手动延迟摄影](https://steamcommunity.com/sharedfiles/filedetails/?id=3852865606) | ✅ | ✅ | ⬜ | swept on U60, not played |
@@ -3424,9 +3482,36 @@ Worldgen mods are checked for working content, not identical layouts.
 | 3354 | [干板墙标签](https://steamcommunity.com/sharedfiles/filedetails/?id=3850609927) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3355 | [可定制的液温散热器](https://steamcommunity.com/sharedfiles/filedetails/?id=3845292927) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3356 | [Azərbaycan dili (az-AZ)](https://steamcommunity.com/sharedfiles/filedetails/?id=3843636886) | ⬜ | ⬜ | ⬜ | a translation: installed disabled, as a subscription leaves it; not swept |
+| 3363 | [Liquid Pipette + Gas Pipette](https://steamcommunity.com/sharedfiles/filedetails/?id=3857569761) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3364 | [Haul Lens / Hauling Time by Item & Travel Heatmap](https://steamcommunity.com/sharedfiles/filedetails/?id=3856997360) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3367 | [Flydo Upgrades](https://steamcommunity.com/sharedfiles/filedetails/?id=3853181494) | ⬜ | ⬜ | ⬜ | removed from the Workshop: not downloadable |
 | 3368 | [TodoListClean](https://steamcommunity.com/sharedfiles/filedetails/?id=3852242354) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3368 | [小动物传感器(品种筛选+幼崽)](https://steamcommunity.com/sharedfiles/filedetails/?id=3854575790) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | 3369 | [联机test](https://steamcommunity.com/sharedfiles/filedetails/?id=3846220062) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3369 | [植物温度管理器](https://steamcommunity.com/sharedfiles/filedetails/?id=3854049179) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3370 | [Realistic Coolers](https://steamcommunity.com/sharedfiles/filedetails/?id=3853434248) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3378 | [Ice Machine Temperature Target Setter (可设置温度目标的制冰机)](https://steamcommunity.com/sharedfiles/filedetails/?id=3856249274) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3379 | [Dig Neutronium Improved](https://steamcommunity.com/sharedfiles/filedetails/?id=3856242974) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3381 | [StorageNetwork Infinite Reservoir Extension / 无限气液库扩展](https://steamcommunity.com/sharedfiles/filedetails/?id=3854043561) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: step start: the player exited (1) before OniMcp started (the player exited with code 1); First anim file needs to be non-null. StorageNetworkCoreComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles; First anim file needs to be non-null. StorageNetworkEnergySensorComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles |
+| 3388 | [크리터 문](https://steamcommunity.com/sharedfiles/filedetails/?id=3856434984) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3389 | [Relentless Geysers](https://steamcommunity.com/sharedfiles/filedetails/?id=3854510982) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3390 | [Printing Pod Smart Reroll｜打印舱自动重选（Chinese and English Versions）](https://steamcommunity.com/sharedfiles/filedetails/?id=3854317081) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3400 | [建筑选单子分类排序](https://steamcommunity.com/sharedfiles/filedetails/?id=3855682527) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3402 | [安全区 Safe Area — Liquid Lock Debris Protection](https://steamcommunity.com/sharedfiles/filedetails/?id=3854128090) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3408 | [Guaranteed Hydrogen Gas Vent](https://steamcommunity.com/sharedfiles/filedetails/?id=3857896617) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3409 | [Guaranteed Cool Slush Geyser](https://steamcommunity.com/sharedfiles/filedetails/?id=3857875881) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3410 | [功能植物不破土食 / Utility Plants for Locavore](https://steamcommunity.com/sharedfiles/filedetails/?id=3857691255) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3411 | [蛋也算肉 / Egg Carnivore](https://steamcommunity.com/sharedfiles/filedetails/?id=3857230970) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3412 | [Bonbon Tree Planter Fix / 糖心树种植箱修复](https://steamcommunity.com/sharedfiles/filedetails/?id=3855498166) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3413 | [Material Access Control / 物资通行过滤](https://steamcommunity.com/sharedfiles/filedetails/?id=3855421824) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3414 | [Remember Dig Filters](https://steamcommunity.com/sharedfiles/filedetails/?id=3854875969) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3415 | [Thermal Tepidizer Overhaul](https://steamcommunity.com/sharedfiles/filedetails/?id=3853994494) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3416 | [All Duplicants is black!!!](https://steamcommunity.com/sharedfiles/filedetails/?id=3853478147) | ✅ | ⬜ | ⬜ | its colony fails in ours, in its U60 sweep batch: the player exits (1) while loading (the player exited with code 1); ArgumentException: The Object you want to instantiate is null @ UnityEngine.Object.Instantiate; ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection @ Util.GetRandom[T]; Assert failed: Cannot send a frame to the sim with zero active regions @ SubworldZoneRenderData.GenerateTexture (and 25 more) |
+| 3417 | [Fast Insulated Self Sealing AirLock - U60 Fix](https://steamcommunity.com/sharedfiles/filedetails/?id=3853311513) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
+| 3429 | [Catastrophe](https://steamcommunity.com/sharedfiles/filedetails/?id=3853456254) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3435 | [食物属性加成 (Food Attribute Bonus)](https://steamcommunity.com/sharedfiles/filedetails/?id=3856077095) | ❌ | ❌ | ⬜ | fails to load in the original as well, at the main menu, in its U60 sweep batch: step start: the player exited (1) before OniMcp started (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ CustomGameSettings.OnPrefabInit; System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.TypeInitializationException: The type initializer for "FoodRehydratorConfig" threw an exception. ---> System.Collections.Gene |
+| 3436 | [Offgas Dig Filters](https://steamcommunity.com/sharedfiles/filedetails/?id=3855552854) | ✅ | ✅ | ⬜ | swept on U60, not played |
+| 3437 | [命运骰子星球 The Die Is Cast](https://steamcommunity.com/sharedfiles/filedetails/?id=3854293045) | ✅ | ✅ | ⬜ | swept on U60, not played |
 | – | [3793108683](https://steamcommunity.com/sharedfiles/filedetails/?id=3793108683) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3793108683-advanced-mopping.yaml: the Mop tool's liquid filter opens; with Water unticked a drag marks nothing, ticked it marks the three cells; Duplicants mop them, as in the original |
 
 ## Known differences

@@ -1292,3 +1292,88 @@
 3367	3853181494	0		Flydo Upgrades
 3368	3852242354	0		TodoListClean
 3369	3846220062	0		联机test
+2124	3853795282	230		间歇泉建造 | Geyser Construction
+2339	3853223041	156		Flydo Upgrades
+2743	3853561362	66		电力太空服/Add Electric Jet Suit
+2767	3854733352	62		综合水处理站（Integrated Water Processor）
+2977	3856049164	34		Transport Rail System
+3015	3853277416	31		InsulatedFarmTiles+
+3016	3853277226	31		FastInsulatedSelfSealingAirlocks+
+3019	3856174477	30		ONI 配方库存控制
+3039	3855376976	28		动态温度调节 / Dynamic Temperature Delta
+3080	3855856960	24		沙盒功能补充
+3081	3855118515	24		Heavy Pollution
+3109	3855321758	21		可建造自然砖（重制版）
+3123	3853375770	20		Machine Recipe Priority
+3128	3855851411	20		星球特质修改和地图边缘调整
+3139	3855858092	19		研究队列面板
+3151	3854792553	18		喷气服增强 Jet Suit Tweaks
+3156	3854798040	17		自用游戏体验优化 QoL Tweaks
+3160	3855856213	17		火箭系统修改
+3161	3855595534	17		【个人开发测试版】白楪循环冲水马桶 / Baiye Recirculating Lavatory
+3162	3854331561	17		天然背景墙与天然方块 / Natural Backwall & Tile
+3170	3854692855	16		植物手动变异 U60修复版 (PlantManualMutate U60 Fix)
+3177	3848304314	15		Gravitas Toolkit
+3181	3855854012	15		打印舱
+3182	3855297735	15		小人属性经验倍率
+3189	3856684246	14		泉水调节器 / Geyser Tuner
+3190	3856340974	14		High Capacity Pipes
+3195	3857382229	13		HydroBalance | Hydroponic Farm Heat Exchange Fix · 液培砖热交换修复
+3231	3855596973	11		【个人开发测试版】紧凑高压输运 / Compact Pressure Flow
+3238	3857099041	11		植物与动物自由调校（PlantCritterTuner）
+3239	3856629100	11		巨无霸星球(原版三倍面积)
+3240	3854451368	11		Geyser Calculation
+3252	3856480581	10		The Multiplayer Co-op Pack
+3253	3855776252	10		Fair Carnivore
+3254	3855596607	10		【个人开发测试版】白夜喷泉建造器 / Baiye Geyser Builder
+3266	3857748295	9		Liquid Decomposer
+3273	3855589363	9		Mass Display Tweaks
+3274	3854802792	9		迁移物品
+3282	3854389836	8		星际交易行 | Stellar Exchange
+3297	3854946847	7		小动物自主回畜舍 | Critter Return to Stable
+3298	3856395969	7		Production Queue ±10
+3301	3855949212	7		Sealed Conveyor Rail | 密封运输轨道
+3302	3855855249	7		植物系统修改
+3303	3855506179	7		Map Overlay [U60版本修复]
+3304	3855402224	7		SmartSelection
+3319	3853380114	6		Auto Filling Critter Dropoffs
+3322	3855474412	6		Vanilla Research Planner | 科技研究队列
+3323	3854645959	6		更多大型植物补丁 | MoreLargePlantsPatch
+3324	3854106690	6		Flexible Water Cooler
+3325	3853760432	6		Workshop Profiles fix 侧屏版-不再突破屏幕
+3326	3853276988	6		MatureTrees
+3334	3857534785	5		帧率上限 FramePacer
+3335	3855668306	5		Print FemFlox - Mutant Race Mod
+3336	3855482429	5		Backwall Dig Order
+3340	3857206621	5		先行者星舰
+3341	3857020245	5		cute bees
+3342	3855301541	5		Geyser Calculated Average Output Tooltip [AI FIX]
+3343	3854224512	5		Prioritize older food items and modifiable quality preferences 优先吃陈旧食物以及可修改品质偏好
+3344	3854105199	5		Flexible Soda Fountain
+3363	3857569761	4		Liquid Pipette + Gas Pipette
+3364	3856997360	4		Haul Lens | Hauling Time by Item & Travel Heatmap
+3368	3854575790	4		小动物传感器(品种筛选+幼崽)
+3369	3854049179	4		植物温度管理器
+3370	3853434248	4		Realistic Coolers
+3378	3856249274	3		Ice Machine Temperature Target Setter (可设置温度目标的制冰机)
+3379	3856242974	3		Dig Neutronium Improved
+3381	3854043561	3		StorageNetwork Infinite Reservoir Extension | 无限气液库扩展
+3388	3856434984	3		크리터 문
+3389	3854510982	3		Relentless Geysers
+3390	3854317081	3		Printing Pod Smart Reroll｜打印舱自动重选（Chinese and English Versions）
+3400	3855682527	2		建筑选单子分类排序
+3402	3854128090	2		安全区 Safe Area — Liquid Lock Debris Protection
+3408	3857896617	2		Guaranteed Hydrogen Gas Vent
+3409	3857875881	2		Guaranteed Cool Slush Geyser
+3410	3857691255	2		功能植物不破土食 | Utility Plants for Locavore
+3411	3857230970	2		蛋也算肉 | Egg Carnivore
+3412	3855498166	2		Bonbon Tree Planter Fix | 糖心树种植箱修复
+3413	3855421824	2		Material Access Control | 物资通行过滤
+3414	3854875969	2		Remember Dig Filters
+3415	3853994494	2		Thermal Tepidizer Overhaul
+3416	3853478147	2		All Duplicants is black!!!
+3417	3853311513	2	notLoading	Fast Insulated Self Sealing AirLock - U60 Fix
+3429	3853456254	1		Catastrophe
+3435	3856077095	1		食物属性加成 (Food Attribute Bonus)
+3436	3855552854	1		Offgas Dig Filters
+3437	3854293045	1		命运骰子星球 The Die Is Cast

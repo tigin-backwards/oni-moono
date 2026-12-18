@@ -1,0 +1,100 @@
+# scripts/mod-sweep.py u60-new-2026-12b: 96 mods, batches of 12, the save 2minnow, 90 s of play, ours in the sandbox at standard; commit 927cb2ad0, 2026-12-17
+# Batches 00, 01, 02 and 04 ran again on commit bf7c13c2a: the mod gate of both players rewrote the same cache file at once, so their first runs failed every mod in the original
+# Gravitas Toolkit (3848304314) passed the mod gate in that rerun (onimaxxing reviewed its new upload), which moved the batches: 3856684246 and 3853760432 were swept as their own batch on the same commit
+id	rank	original	ours	note
+2819853217	599	ok	ok	
+3836950960	1214	ok	ok	
+3828419350	1581	ok	ok	
+3824495381	1682	ok	ok	
+3821633440	2013	ok	ok	
+3853795282	2124	ok	ok	
+3853223041	2339	ok	ok	
+3835083839	2496	menu	-	the player hung (no log output or OniMcp/E2eDriver reply for 5 min); diagnostics in out/sweep/u60-new-2026-12b-b00-0011/20261218-015138-475b9bde/original-1/hang: hang-dump of 947067 at 2026-12-18 02:30:33: the main thread is sleeping (futex_do_wait), 3% of a core over 4 s: waiting, a deadlock if it never wakes; step start: the player exited (0) before OniMcp started (the player exited with code 0)
+3802648448	2510	ok	ok	
+3853561362	2743	ok	ok	
+3854733352	2767	ok	ok	
+3818610049	2802	ok	ok	
+3831025437	2897	ok	ok	
+3806110059	2919	colony	-	the player exits (255) while loading (the player exited with code 255)
+3856049164	2977	ok	ok	
+3853277416	3015	ok	ok	
+3853277226	3016	ok	ok	
+3856174477	3019	ok	ok	
+3855376976	3039	ok	ok	
+3855856960	3080	ok	ok	
+3855118515	3081	ok	ok	
+3855321758	3109	ok	ok	
+3853375770	3123	ok	ok	
+3855851411	3128	ok	ok	
+3855858092	3139	ok	ok	
+3854792553	3151	ok	ok	
+3854798040	3156	ok	ok	
+3855856213	3160	ok	ok	
+3855595534	3161	ok	ok	
+3854331561	3162	ok	ok	
+3854692855	3170	ok	ok	
+3848304314	3177	ok	ok	
+3855854012	3181	ok	ok	
+3855297735	3182	ok	ok	
+3856684246	3189	ok	ok	
+3856340974	3190	ok	ok	
+3857382229	3195	ok	ok	
+3855596973	3231	menu	-	the original disables it ("Failed to load mod ...disabling"): step start: the player exited (1) while loading (the player exited with code 1); First anim file needs to be non-null. BaiyePressureGasAdapterComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles; First anim file needs to be non-null. BaiyePressureGasBridgeComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles
+3857099041	3238	ok	ok	
+3856629100	3239	ok	ok	
+3854451368	3240	ok	ok	
+3856480581	3252	ok	ok	
+3855776252	3253	ok	ok	
+3855596607	3254	ok	ok	
+3852993585	3259	ok	ok	
+3857748295	3266	ok	ok	
+3855589363	3273	ok	ok	
+3854802792	3274	ok	ok	
+3854389836	3282	ok	ok	
+3853150019	3290	ok	ok	
+3854946847	3297	ok	ok	
+3856395969	3298	ok	ok	
+3855949212	3301	ok	ok	
+3855855249	3302	ok	ok	
+3855506179	3303	ok	ok	
+3855402224	3304	ok	ok	
+3853380114	3319	ok	ok	
+3855474412	3322	ok	ok	
+3854645959	3323	ok	ok	
+3854106690	3324	ok	ok	
+3853760432	3325	ok	ok	
+3853276988	3326	ok	ok	
+3857534785	3334	ok	ok	
+3855668306	3335	ok	ok	
+3855482429	3336	ok	ok	
+3857206621	3340	ok	ok	
+3857020245	3341	ok	ok	
+3855301541	3342	ok	ok	
+3854224512	3343	menu	-	step start: the player exited (1) before OniMcp started (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ FoodSelectPriority.FoodSelectMod.RegisterOptions; null Exception while loading mod awild.foodselect at RUN/home/config/unityNd/Klei/Oxygen Not Included/mods/Local/N @ FoodSelectPriority.FoodSelectMod.RegisterOptions
+3854105199	3344	ok	ok	
+3857569761	3363	ok	ok	
+3856997360	3364	ok	ok	
+3854575790	3368	ok	ok	
+3854049179	3369	ok	ok	
+3853434248	3370	ok	ok	
+3856249274	3378	ok	ok	
+3856242974	3379	ok	ok	
+3854043561	3381	menu	-	step start: the player exited (1) before OniMcp started (the player exited with code 1); First anim file needs to be non-null. StorageNetworkCoreComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles; First anim file needs to be non-null. StorageNetworkEnergySensorComplete (UnityEngine.GameObject) @ KAnimControllerBase.set_AnimFiles
+3856434984	3388	ok	ok	
+3854510982	3389	ok	ok	
+3854317081	3390	ok	ok	
+3855682527	3400	ok	ok	
+3854128090	3402	ok	ok	
+3857896617	3408	ok	ok	
+3857875881	3409	ok	ok	
+3857691255	3410	ok	ok	
+3857230970	3411	ok	ok	
+3855498166	3412	ok	ok	
+3855421824	3413	ok	ok	
+3854875969	3414	ok	ok	
+3853994494	3415	ok	ok	
+3853478147	3416	ok	colony	the player exits (1) while loading (the player exited with code 1); ArgumentException: The Object you want to instantiate is null @ UnityEngine.Object.Instantiate; ArgumentOutOfRangeException: Index was out of range. Must be non-negative and less than the size of the collection @ Util.GetRandom[T]; Assert failed: Cannot send a frame to the sim with zero active regions @ SubworldZoneRenderData.GenerateTexture (and 25 more)
+3853456254	3429	ok	ok	
+3856077095	3435	menu	-	step start: the player exited (1) before OniMcp started (the player exited with code 1); System.NullReferenceException: Object reference not set to an instance of an object @ CustomGameSettings.OnPrefabInit; System.Reflection.TargetInvocationException: Exception has been thrown by the target of an invocation. ---> System.TypeInitializationException: The type initializer for "FoodRehydratorConfig" threw an exception. ---> System.Collections.Gene
+3855552854	3436	ok	ok	
+3854293045	3437	ok	ok	
