@@ -302,6 +302,20 @@ class Profile(unittest.TestCase):
                 self.assertIsNone(ws_mods.unpack('9000000002'))
                 self.assertFalse(os.path.exists(os.path.join(ws, '9000000002')))
 
+    def test_steamcmd_is_the_main_checkouts_when_the_worktree_has_none(self):
+        with tempfile.TemporaryDirectory() as temp:
+            tree, main = os.path.join(temp, 'tree'), os.path.join(temp, 'main')
+            own, shared = (os.path.join(r, 'out', 'local-tools', 'steamcmd') for r in (tree, main))
+            find = lambda env: ws_mods.steamcmd_folder(env, tree, lambda root: main)
+            self.assertEqual(find({}), own)  # neither has it: this checkout's, as before
+            os.makedirs(shared)
+            open(os.path.join(shared, 'steamcmd.sh'), 'w').close()
+            self.assertEqual(find({}), shared)
+            os.makedirs(own)
+            open(os.path.join(own, 'steamcmd.sh'), 'w').close()
+            self.assertEqual(find({}), own)
+            self.assertEqual(find({'ONI_STEAMCMD': '/elsewhere'}), '/elsewhere')
+
 
 class Layouts(unittest.TestCase):
     """unpack's sources: SteamCMD's legacy zip or plain folder, else DepotDownloader's plain

@@ -15,7 +15,8 @@ computes it (Local.Subscribe), or KMod disables it as changed. Every mod passes 
 (scripts/mod-gate.py) before it is installed: profile installs none of them when it skips one.
 
 Environment:
-  ONI_STEAMCMD       SteamCMD's folder, holding steamcmd.sh (default out/local-tools/steamcmd)
+  ONI_STEAMCMD       SteamCMD's folder, holding steamcmd.sh (default out/local-tools/steamcmd, the
+                     main checkout's in a worktree that has none)
   ONI_STEAMCMD_SNAP  the snap whose shell runs SteamCMD (default steam, where its 32-bit
                      libraries are); empty runs steamcmd.sh directly
   ONI_DEPOTDOWNLOADER  DepotDownloader's folder, holding DepotDownloader.exe (default
@@ -25,7 +26,33 @@ Environment:
 import json, os, re, shutil, subprocess, sys, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STEAMCMD = os.environ.get('ONI_STEAMCMD') or os.path.join(ROOT, 'out', 'local-tools', 'steamcmd')
+
+
+def main_checkout(root=ROOT):
+    """The repository's main checkout (the folder of git's common directory), ROOT itself there;
+    None when git does not tell."""
+    try:
+        common = subprocess.run(['git', '-C', root, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return None
+    return os.path.dirname(common) if common else None
+
+
+def steamcmd_folder(env=os.environ, root=ROOT, main=main_checkout):
+    """ONI_STEAMCMD, else this checkout's out/local-tools/steamcmd when it holds steamcmd.sh, else
+    the main checkout's when that one does: a fresh worktree has none, and without SteamCMD every
+    item went to DepotDownloader."""
+    if env.get('ONI_STEAMCMD'):
+        return env['ONI_STEAMCMD']
+    own = os.path.join(root, 'out', 'local-tools', 'steamcmd')
+    if os.path.exists(os.path.join(own, 'steamcmd.sh')):
+        return own
+    shared = main(root)
+    shared = shared and os.path.join(shared, 'out', 'local-tools', 'steamcmd')
+    return shared if shared and os.path.exists(os.path.join(shared, 'steamcmd.sh')) else own
+
+
+STEAMCMD = steamcmd_folder()
 SNAP = os.environ.get('ONI_STEAMCMD_SNAP', 'steam')
 CONTENT = os.path.join(STEAMCMD, 'dl', 'steamapps', 'workshop', 'content', '457140')
 WS = os.environ.get('ONI_WS') or os.path.join(ROOT, 'out', 'ws')
@@ -100,11 +127,8 @@ def steamcmd(ids):
 def main_ws():
     """out/ws of the repository's main checkout, where items unpacked earlier and the local
     builds not on the Workshop (Fast Track's, 9000000001) are kept; None in the main checkout."""
-    try:
-        common = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True).stdout.strip()
-    except OSError:
-        return None
-    ws = os.path.join(os.path.dirname(common), 'out', 'ws') if common else None
+    main = main_checkout()
+    ws = os.path.join(main, 'out', 'ws') if main else None
     return ws if ws and os.path.realpath(ws) != os.path.realpath(WS) else None
 
 
