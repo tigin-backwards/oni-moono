@@ -39,6 +39,17 @@ namespace UnityEngine
 
         public int mipmapCount => TextureData.MipCount;
 
+        /// Whether the texels are sRGB-encoded. Measured in the original (UnityProbe apigaps
+        /// "srgb", the game's gamma color space): a script's texture is sRGB unless made linear
+        /// or of a UNorm GraphicsFormat, whatever its TextureFormat; Reinitialize keeps it; a
+        /// loaded texture has its file's color space (the anim atlases are linear, the sprites
+        /// sRGB); a render texture is never sRGB there, whatever its readWrite or GraphicsFormat
+        /// asked. Readable from any thread; a destroyed texture throws.
+        public bool isDataSRGB
+            => TextureData is RenderTextureNative rt
+                ? rt.Srgb && QualitySettings.activeColorSpace == ColorSpace.Linear
+                : TextureData.Srgb;
+
         public virtual UnityEngine.Rendering.TextureDimension dimension => (UnityEngine.Rendering.TextureDimension)TextureData.Dimension;
 
         public uint updateCount => TextureData.UpdateCount;

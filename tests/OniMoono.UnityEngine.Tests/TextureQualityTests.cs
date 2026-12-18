@@ -22,7 +22,7 @@ namespace OniMoono.Tests
         }
 
         /// A Texture2D as an asset file has it (texels inline), bound into a texture made here.
-        internal static Texture2D Asset(int width, int height, TextureFormat format, int mips, bool readable, bool? ignoreLimit = false)
+        internal static Texture2D Asset(int width, int height, TextureFormat format, int mips, bool readable, bool? ignoreLimit = false, int colorSpace = 1)
         {
             var t = new Texture2D(1, 1);
             long size = TextureFormats.ImageSize(format, width, height, mips);
@@ -52,7 +52,7 @@ namespace OniMoono.Tests
             f.Add("m_ImageCount", 1);
             f.Add("m_TextureDimension", 2);
             f.Add("m_TextureSettings", settings);
-            f.Add("m_ColorSpace", 1);
+            f.Add("m_ColorSpace", colorSpace);
             f.Add("image data", image);
             f.Add("m_StreamData", stream);
             Native(t).Bind(f, null);

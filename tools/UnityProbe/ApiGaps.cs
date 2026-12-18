@@ -26,6 +26,10 @@
 //   mipmap  Texture2D.ignoreMipmapLimit: its defaults, what a texture of three colored levels
 //           draws under globalTextureMipmapLimit 0 to 5 as it is toggled, after LoadImage,
 //           Reinitialize and Instantiate, on non-readable and loaded textures.
+//   srgb    Texture.isDataSRGB: script textures by constructor (linear flag, GraphicsFormat),
+//           render textures by readWrite, loaded textures (anim atlases, sprites, fonts),
+//           destroyed, from a worker thread; and a texel's round trip through the Blit and
+//           ReadPixels a mod built on it does (All Duplicants is black!!!).
 //   volume  AudioSource.volume: its default, what values read back, on disabled, inactive,
 //           instantiated and destroyed sources, from a worker thread.
 //   text    Input.inputString while a spec types (tests/e2e/probe-inputstring.yaml): each frame a
@@ -124,7 +128,7 @@ namespace SemanticsProbe
             {
                 ("rt", ActiveParts), ("shader", ShaderParts), ("rtctor", CtorParts), ("web", WebParts), ("webspin", WebSpinParts), ("curve", CurveParts),
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
-                ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("volume", VolumeParts),
+                ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("srgb", SrgbParts), ("volume", VolumeParts),
                 ("text", TextParts),
             };
             foreach (var (name, run) in steps)
@@ -1653,6 +1657,120 @@ namespace SemanticsProbe
             yield return null;
             L("destroyed " + Try(() => s.volume) + " / " + Try(() => { s.volume = 0.5f; return "ok"; }));
         }
+        // ---- srgb: Texture.isDataSRGB (All Duplicants is black!!!) ----
+
+        static string Srgb(Texture t) => Try(() => t.isDataSRGB);
+
+        /// A texel of `source` copied as the mod does: Blit into a temporary render texture of
+        /// the read/write mode its isDataSRGB picks, ReadPixels into a texture of the same linear
+        /// flag; the texel read back and the copy's isDataSRGB.
+        static string RoundTrip(Texture2D source, int x, int y)
+        {
+            bool linear = !source.isDataSRGB;
+            var copy = new Texture2D(source.width, source.height, TextureFormat.RGBA32, source.mipmapCount > 1, linear);
+            var previous = RenderTexture.active;
+            var rt = RenderTexture.GetTemporary(source.width, source.height, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.sRGB);
+            Graphics.Blit(source, rt);
+            RenderTexture.active = rt;
+            copy.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
+            RenderTexture.active = previous;
+            string rtSrgb = rt.sRGB + "/" + Srgb(rt);
+            RenderTexture.ReleaseTemporary(rt);
+            var c = copy.GetPixels32()[y * source.width + x];
+            string result = "linear=" + linear + " rt sRGB/isDataSRGB=" + rtSrgb + " copy isDataSRGB=" + Srgb(copy) + " texel=" + c.r + "," + c.g + "," + c.b + "," + c.a;
+            Destroy(copy);
+            return result;
+        }
+
+        IEnumerator SrgbParts()
+        {
+            L("activeColorSpace=" + QualitySettings.activeColorSpace);
+            L("new Texture2D(4, 4): " + Srgb(new Texture2D(4, 4)));
+            L("new Texture2D(4, 4, RGBA32, false): " + Srgb(new Texture2D(4, 4, TextureFormat.RGBA32, false)));
+            L("new Texture2D(4, 4, RGBA32, false, false): " + Srgb(new Texture2D(4, 4, TextureFormat.RGBA32, false, false)));
+            L("new Texture2D(4, 4, RGBA32, false, true): " + Srgb(new Texture2D(4, 4, TextureFormat.RGBA32, false, true)));
+            L("new Texture2D(4, 4, RGBA32, true, true): " + Srgb(new Texture2D(4, 4, TextureFormat.RGBA32, true, true)));
+            L("new Texture2D(4, 4, RGB24, false, true): " + Srgb(new Texture2D(4, 4, TextureFormat.RGB24, false, true)));
+            L("new Texture2D(4, 4, RFloat, false, false): " + Srgb(new Texture2D(4, 4, TextureFormat.RFloat, false, false)));
+            L("new Texture2D(4, 4, Alpha8, false, false): " + Srgb(new Texture2D(4, 4, TextureFormat.Alpha8, false, false)));
+            L("new Texture2D(4, 4, R8G8B8A8_SRGB): " + Srgb(new Texture2D(4, 4, GraphicsFormat.R8G8B8A8_SRGB, TextureCreationFlags.None)));
+            L("new Texture2D(4, 4, R8G8B8A8_UNorm): " + Srgb(new Texture2D(4, 4, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.None)));
+            var reinit = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+            reinit.Reinitialize(8, 8);
+            L("linear, Reinitialize(8, 8): " + Srgb(reinit));
+            L("linear, Instantiate: " + Try(() => Instantiate(reinit).isDataSRGB));
+            L("new Texture2DArray(4, 4, 2, RGBA32, false, true): " + Try(() => new Texture2DArray(4, 4, 2, TextureFormat.RGBA32, false, true).isDataSRGB));
+            L("new Texture2DArray(4, 4, 2, RGBA32, false, false): " + Try(() => new Texture2DArray(4, 4, 2, TextureFormat.RGBA32, false, false).isDataSRGB));
+            L("new Cubemap(4, RGBA32, false): " + Try(() => new Cubemap(4, TextureFormat.RGBA32, false).isDataSRGB));
+            foreach (var rw in new[] { RenderTextureReadWrite.Default, RenderTextureReadWrite.Linear, RenderTextureReadWrite.sRGB })
+            {
+                var rt = new RenderTexture(4, 4, 0, RenderTextureFormat.ARGB32, rw);
+                L("new RenderTexture(ARGB32, " + rw + "): before Create " + Srgb(rt) + " sRGB=" + rt.sRGB + ", after " + Try(() => { rt.Create(); return rt.isDataSRGB; }));
+                rt.Release();
+                var tmp = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.ARGB32, rw);
+                L("GetTemporary(ARGB32, " + rw + "): " + Srgb(tmp) + " sRGB=" + tmp.sRGB);
+                RenderTexture.ReleaseTemporary(tmp);
+                var half = RenderTexture.GetTemporary(4, 4, 0, RenderTextureFormat.ARGBHalf, rw);
+                L("GetTemporary(ARGBHalf, " + rw + "): " + Srgb(half));
+                RenderTexture.ReleaseTemporary(half);
+            }
+            L("new RenderTexture(4, 4, 0): " + Srgb(new RenderTexture(4, 4, 0)));
+            L("new RenderTexture(R8G8B8A8_SRGB): " + Srgb(new RenderTexture(4, 4, 0, GraphicsFormat.R8G8B8A8_SRGB)));
+            // Loaded textures: every one the player has, counted by name prefix kind.
+            var loaded = Resources.FindObjectsOfTypeAll<Texture2D>();
+            int srgbCount = 0, linearCount = 0;
+            var linearNames = new List<string>();
+            foreach (var t in loaded)
+            {
+                if (t.isDataSRGB) srgbCount++;
+                else { linearCount++; linearNames.Add(t.name); }
+            }
+            linearNames.Sort(StringComparer.Ordinal);
+            L("loaded Texture2D: sRGB " + srgbCount + " linear " + linearCount);
+            L("loaded linear, first 20: " + string.Join("|", linearNames.Take(20)));
+            int animSrgb = 0, animLinear = 0;
+            Texture2D atlas = null;
+            foreach (var anim in Assets.Anims)
+            {
+                if (anim == null) continue;
+                foreach (var t in anim.textureList)
+                {
+                    if (t == null) continue;
+                    if (atlas == null) atlas = t;
+                    if (t.isDataSRGB) animSrgb++; else animLinear++;
+                }
+            }
+            L("anim atlases: sRGB " + animSrgb + " linear " + animLinear);
+            if (atlas != null)
+            {
+                L("first atlas '" + atlas.name + "' " + atlas.width + "x" + atlas.height + " " + atlas.format + " mips=" + atlas.mipmapCount + " readable=" + atlas.isReadable + " isDataSRGB=" + Srgb(atlas));
+                L("first atlas round trip: " + Try(() => RoundTrip(atlas, atlas.width / 2, atlas.height / 2)));
+            }
+            var sprite = Assets.Sprites.Values.FirstOrDefault(s => s != null && s.texture != null);
+            if (sprite != null) L("sprite '" + sprite.name + "' texture " + sprite.texture.format + " isDataSRGB=" + Srgb(sprite.texture));
+            var font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().OrderBy(f => f.name, StringComparer.Ordinal).FirstOrDefault(f => f.atlasTexture != null);
+            if (font != null) L("font '" + font.name + "' atlas " + font.atlasTexture.format + " isDataSRGB=" + Srgb(font.atlasTexture));
+            // A known texel through the mod's copy, from a script texture of each flag.
+            foreach (var linear in new[] { false, true })
+            {
+                var t = new Texture2D(4, 4, TextureFormat.RGBA32, false, linear);
+                t.SetPixels32(Enumerable.Repeat(new Color32(200, 120, 60, 255), 16).ToArray());
+                t.SetPixel(1, 1, new Color32(30, 90, 150, 128));
+                t.Apply(false, true);
+                L("script linear=" + linear + " (not readable) round trip (1,1): " + Try(() => RoundTrip(t, 1, 1)) + "; (2,2): " + Try(() => RoundTrip(t, 2, 2)));
+                Destroy(t);
+            }
+            string threaded = null;
+            var shared = new Texture2D(4, 4, TextureFormat.RGBA32, false, true);
+            var thread = new Thread(() => threaded = Srgb(shared));
+            thread.Start();
+            thread.Join();
+            L("from a worker thread: " + threaded);
+            Destroy(shared);
+            yield return null;
+            L("destroyed: " + Srgb(shared));
+        }
+
         // ---- text: Input.inputString (联机 Mod's LAN address prompt) ----
 
         static string Esc(string s)
