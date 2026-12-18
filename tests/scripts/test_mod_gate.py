@@ -193,6 +193,33 @@ class Gate(unittest.TestCase):
         with self.assertRaises(ValueError):
             oni.get('../../etc/passwd')
 
+    def test_gates_at_once_share_the_cache(self):
+        # A sweep's two players install at once: both gates fetch and write the same files.
+        import threading
+
+        files, cache = onimaxxing(), tempfile.mkdtemp(dir=self.temp.name)
+        barrier = threading.Barrier(4)
+        fake = Fake(files)
+
+        def fetch(url):
+            data = fake(url)
+            with contextlib.suppress(threading.BrokenBarrierError):
+                barrier.wait(timeout=2)  # every gate fetched: they write together
+            return data
+
+        verdicts = []
+
+        def one():
+            verdicts.append(gate.gate([MID], ws=self.ws, acf=self.acf, oni=gate.Onimaxxing(761015, cache=cache, fetch=fetch), depot=self.depot))
+
+        threads = [threading.Thread(target=one) for _ in range(4)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        self.assertEqual([v[MID]['verdict'] for v in verdicts], ['pass'] * 4)
+        self.assertEqual([f for _, _, names in os.walk(cache) for f in names if f.endswith('.tmp')], [])
+
     def test_unreachable_onimaxxing_skips(self):
         def down(url):
             raise ConnectionError('down')

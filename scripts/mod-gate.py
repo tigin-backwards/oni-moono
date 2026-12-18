@@ -38,7 +38,7 @@ Environment:
   ONI_GAME_BUILD  the game build whose onimaxxing data is read (default: the build in the game
                   folder's name, ONI_GAME_DIR or scripts/env.sh's, else U59's 744825)"""
 
-import argparse, hashlib, json, os, re, sys, time, urllib.error, urllib.request
+import argparse, contextlib, hashlib, json, os, re, sys, threading, time, urllib.error, urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WS = os.environ.get('ONI_WS') or os.path.join(ROOT, 'out', 'ws')
@@ -114,6 +114,15 @@ def http_get(url):
     raise ConnectionError(f'{url}: {last}')
 
 
+def replace(path, data):
+    """PATH holds DATA, written whole: other gates (a sweep's two players install at once) read
+    the cache meanwhile and may write the same file, so each writes a temporary file of its own."""
+    tmp = f'{path}.{os.getpid()}.{threading.get_ident()}.tmp'
+    with open(tmp, 'wb') as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
 class Onimaxxing:
     """onimaxxing's published data for one build, cached in CACHE (out/modgate/cache/BUILD) with
     the time each file was fetched. What comes back is data, parsed as JSON and nothing else."""
@@ -144,14 +153,12 @@ class Onimaxxing:
             else:
                 os.makedirs(os.path.dirname(path), exist_ok=True)
                 if data is not None:
-                    with open(path + '.tmp', 'wb') as f:
-                        f.write(data)
-                    os.replace(path + '.tmp', path)
-                elif os.path.exists(path):
-                    os.remove(path)
+                    replace(path, data)
+                else:
+                    with contextlib.suppress(FileNotFoundError):
+                        os.remove(path)
                 meta = {'url': f'{CDN}/{self.build}/{rel}', 'fetchedAt': int(time.time()), 'found': data is not None}
-                with open(path + '.meta', 'w', encoding='utf-8') as f:
-                    json.dump(meta, f)
+                replace(path + '.meta', json.dumps(meta).encode())
         if not meta.get('found') or not os.path.exists(path):
             return None
         with open(path, encoding='utf-8') as f:
