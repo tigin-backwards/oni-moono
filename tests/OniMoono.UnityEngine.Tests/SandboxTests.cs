@@ -1746,6 +1746,23 @@ namespace OniMoono.Tests
             Assert.Contains(pipewireOnly.Log, l => l.Contains("so the game has no sound", StringComparison.Ordinal));
         }
 
+        /// A PULSE_SERVER that names no server (the test players' mute, scripts/contain.sh) leaves
+        /// the game without sound: the runtime folder's server is not used in its place, as
+        /// PulseAudio's own clients don't.
+        [Fact]
+        public void APulseServerNamingNoServerMeansNoSound()
+        {
+            var inputs = LinuxInputs(SandboxLevel.Standard, new() { ["PULSE_SERVER"] = "unix:/nonexistent/oni-tests-no-audio", ["XDG_RUNTIME_DIR"] = "/run/user/1000" });
+            var muted = SandboxLinuxPlan.Make(inputs with { Exists = p => p == "/run/user/1000/pulse/native" });
+            Assert.Null(muted.SoundServer);
+            Assert.Null(muted.SoundFilter);
+            Assert.DoesNotContain(muted.Rules, r => r.Contains("/sound", StringComparison.Ordinal) || r.Contains("pulse/native", StringComparison.Ordinal));
+            Assert.Contains(muted.Log, l => l.Contains("names no server the game can reach", StringComparison.Ordinal));
+            // Unset, the runtime folder's server is the one.
+            var unset = SandboxLinuxPlan.Make(LinuxInputs(SandboxLevel.Standard, new() { ["XDG_RUNTIME_DIR"] = "/run/user/1000" }) with { Exists = p => p == "/run/user/1000/pulse/native" });
+            Assert.Equal("/run/user/1000/pulse/native", unset.SoundServer);
+        }
+
         static byte[] Tags(params object[] values)
         {
             var o = new List<byte>();

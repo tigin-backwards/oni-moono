@@ -166,17 +166,23 @@ namespace OniMoono.Host.Sandbox
             // The sound server: PulseAudio's (or PipeWire's for it), named or in the runtime
             // folder, through the launcher's filter (SandboxSoundFilter), never its own sockets:
             // any client of PulseAudio, pipewire-pulse or PipeWire can have the server load a
-            // library it names. PipeWire's own (pipewire-0) isn't shared at all.
+            // library it names. PipeWire's own (pipewire-0) isn't shared at all. A PULSE_SERVER
+            // that is set is the only place looked, as PulseAudio's clients do: one naming no
+            // server (the test players' mute) leaves the game without sound, not on the
+            // runtime folder's server.
             var pulse = new List<string>();
-            foreach (var server in (i.Env("PULSE_SERVER") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            var named = (i.Env("PULSE_SERVER") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            foreach (var server in named)
                 if (server.StartsWith("unix:/", StringComparison.Ordinal)) pulse.Add(server[5..]);
             string? pipewire = null;
             if (i.Env("XDG_RUNTIME_DIR") is { Length: > 0 } runtime)
             {
-                pulse.Add(Path.Combine(runtime, "pulse", "native"));
+                if (named.Length == 0) pulse.Add(Path.Combine(runtime, "pulse", "native"));
                 pipewire = Path.Combine(runtime, "pipewire-0");
             }
             p.SoundServer = pulse.FirstOrDefault(i.Exists);
+            if (p.SoundServer == null && named.Length > 0)
+                p.Log.Add($"sandbox: sound: PULSE_SERVER ({string.Join(' ', named)}) names no server the game can reach, so the game has no sound");
             if (p.SoundServer != null && i.SoundFilter != null)
             {
                 p.SoundFilter = i.SoundFilter;
