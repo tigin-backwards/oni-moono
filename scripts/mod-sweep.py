@@ -4,7 +4,7 @@ to the main menu and then a colony played for a short while; a failing batch is 
 each failure names its mod.
   scripts/mod-sweep.py NAME [--ranks A-B] [--ids ID...] [--batch N] [--seconds S] [--from SAVE]
                        [--first-lane L] [--last-lane L] [--players N] [--download] [--batches I,J-K]
-                       [--flagged] [--dry-run]
+                       [--sandbox relaxed|standard|strict|off] [--flagged] [--dry-run]
 NAME names the sweep: its results go to tests/e2e/sweeps/NAME.tsv (scripts/modtable.py reads
 every file there), its runs and state to out/sweep/NAME/ (E2E_OUT moves out/sweep). A sweep that
 is run again goes on where it stopped: a batch whose state file exists is not run again (delete
@@ -43,12 +43,18 @@ grant stands in for them, as in e2e.py. Per batch:
      pass are a failure of the mods together (an interaction, recorded for each of them) or a
      flaky one: the batch is run once more and a failure that does not come back is noted, not
      counted.
+Ours plays in Moono's sandbox at --sandbox LEVEL (default standard; off for none), the
+original outside it, as the reference; the baseline's run of ours is in the sandbox too. A mod
+(or set of mods) that fails in ours runs once more in ours, alone, outside the sandbox: when it
+passes there it fails only in the sandbox, recorded as ours ok with a note that starts "In the
+sandbox (LEVEL):", else it fails in ours as above. A sweep keeps its level: run one again at
+another level under a new NAME.
 A bisection first splits off the mods whose own assemblies the failing run's errors name (its
 frames), else it halves the set. A failure's stage is the main menu when the player had not
 begun loading the save ("Loading save
 file:" in its log), else the colony.
 
-tests/e2e/sweeps/NAME.tsv: comment lines (#), then a header and one line per mod: id, rank,
+tests/e2e/sweeps/NAME.tsv: comment lines (#; the first gives the sandbox level), then a header and one line per mod: id, rank,
 original, ours, note. original and ours are ok, menu (fails by or at the main menu), colony (the
 main menu is fine; loading or playing the colony fails) or - (not run: a translation, a mod that
 cannot be downloaded, one the mod gate skips, or ours after the original failed). The note
@@ -142,8 +148,9 @@ def titles(folder, mid):
 class Runner:
     """Runs of e2e.py's Run, at most PLAYERS at once, each on a lane of its own."""
 
-    def __init__(self, name, env, save, seconds, first, last, players):
+    def __init__(self, name, env, save, seconds, first, last, players, sandbox='off'):
         self.name, self.env, self.save, self.seconds = name, env, save, seconds
+        self.sandbox = sandbox  # ours' sandbox level: relaxed, standard, strict or off
         self.first, self.last = first, last
         self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=players)
         self.budget = e2e.Budget()
@@ -159,11 +166,13 @@ class Runner:
             out += [r for r in self.requires.get(m, []) if downloaded(r)] + [m]
         return list(dict.fromkeys(out))
 
-    def play(self, kind, mods, tag):
-        """One run: {kind, mods, outcome, signatures, menu_signatures, loading, disabled, out}."""
+    def play(self, kind, mods, tag, sandbox=None):
+        """One run: {kind, mods, outcome, signatures, menu_signatures, loading, disabled, out}.
+        Ours plays at the sweep's sandbox level, or SANDBOX ('off' for outside the sandbox)."""
+        sandbox = sandbox or self.sandbox
         with self.lock:
             self.count += 1
-            label = f'{tag}-{self.count:04d}'
+            label = f'{tag}-{self.count:04d}' + ('-nosandbox' if kind == 'ours' and sandbox == 'off' and self.sandbox != 'off' else '')
         spec = {
             'name': f'{self.name}-{label}',
             'from': self.save,
@@ -188,7 +197,7 @@ class Runner:
                 if not granted:
                     held.enter_context(e2e.machine_lock(log=log))
                     held.enter_context(self.budget.hold(e2e.player_gb(spec, e2e.fixture_of(spec)), f'sweep {label} {kind} lane {lane.number}', log))
-                result = e2e.Run(spec, kind, 1, self.env, lane, log, run_id=self.run_id).execute()
+                result = e2e.Run(spec, kind, 1, self.env, lane, log, run_id=self.run_id, sandbox=sandbox).execute()
         finally:
             lane.release()
         if (
@@ -401,12 +410,10 @@ def sweep_batch(runner, number, batch, baseline, names):
         # batch only through another mod of it (a library it does not ship) fails there as well.
         named = [part for part, run in found if run is not None]
         alone = dict(zip([p[0] for p in named], runner.many([('original', part, tag) for part in named]))) if named else {}
+        failing = []  # (mods, ours' failing run, together): failures of ours
         for part, run in found:
             if run is None:
-                for m in part:
-                    verdicts.setdefault(
-                        m, ('ok', stage(ours), 'fails in ours only together with ' + ', '.join(x for x in part if x != m) + ': ' + judge.why(ours)[:400])
-                    )
+                failing.append((part, ours, True))
                 continue
             original_alone = alone[part[0]]
             if original_fails(original_alone) or names[part[0]] & set(original_alone['disabled']):
@@ -416,7 +423,23 @@ def sweep_batch(runner, number, batch, baseline, names):
                     'fails alone in the original too (it loads only with another mod of its batch): ' + original_why(original_alone, baseline['original']),
                 )
             else:
-                verdicts[part[0]] = ('ok', stage(run), judge.why(run)[:600])
+                failing.append((part, run, False))
+        # In the sandbox, each failure runs once more in ours outside it: one that passes there
+        # fails only in the sandbox.
+        outside = runner.many([('ours', part, tag, 'off') for part, _, _ in failing]) if failing and runner.sandbox != 'off' else [None] * len(failing)
+        for (part, run, together), plain_run in zip(failing, outside):
+            for m in part:
+                why = (
+                    ('fails in ours only together with ' + ', '.join(x for x in part if x != m) + ': ' + judge.why(run)[:400])
+                    if together
+                    else judge.why(run)[:600]
+                )
+                if plain_run is not None and not judge.fails(plain_run):
+                    where = 'at the main menu' if stage(run) == 'menu' else 'in the colony'
+                    verdict = ('ok', 'ok', f'In the sandbox ({runner.sandbox}): fails {where}, outside it passes: {why}')
+                else:
+                    verdict = ('ok', stage(run), why)
+                verdicts.setdefault(m, verdict)
         break
     for m in mods:
         verdicts.setdefault(m, ('ok', 'ok', ''))
@@ -439,6 +462,7 @@ def parse_args(argv):
     p.add_argument('--players', type=int, default=2)
     p.add_argument('--screen', default='1280x1024', help="the players' screen: tall enough for the MOD DIFFERENCES dialog of a whole batch")
     p.add_argument('--download', action='store_true')
+    p.add_argument('--sandbox', choices=('relaxed', 'standard', 'strict', 'off'), default='standard', help="ours' sandbox level (the original never is)")
     p.add_argument('--flagged', action='store_true', help='sweep the mods flagged notLoading, crashesAtStartup or unanalysed too (never malware)')
     p.add_argument('--batches', help='only these batch numbers: 0,3,5-7')
     p.add_argument('--dry-run', action='store_true', help='print the batches and stop')
@@ -471,7 +495,7 @@ def write_results(path, name, opts, ranks, state_dir):
     with open(path, 'w', encoding='utf-8') as f:
         f.write(
             f'# scripts/mod-sweep.py {name}: {len(rows)} mods, batches of {opts.batch}, the save {opts.save}, '
-            f'{opts.seconds} s of play; commit {commit}, {time.strftime("%Y-%m-%d")}\n'
+            f'{opts.seconds} s of play, ours in the sandbox at {opts.sandbox}; commit {commit}, {time.strftime("%Y-%m-%d")}\n'
         )
         f.write('id\trank\toriginal\tours\tnote\n')
         for r in rows:
@@ -549,16 +573,23 @@ def main(argv):
     e2e.install_teardown()
     e2e.start_reaper()
     players = min(opts.players, len(e2e.runq_lanes() or [0] * opts.players))
-    runner = Runner(opts.name, env, opts.save, opts.seconds, opts.first_lane, opts.last_lane, players)
+    runner = Runner(opts.name, env, opts.save, opts.seconds, opts.first_lane, opts.last_lane, players, opts.sandbox)
     runner.requires = {r['id']: [q for q in info.get(r['id'], {}).get('requires', []) if q in info and not info[q]['malware']] for r in chosen}
     baseline_path = os.path.join(state_dir, 'baseline.json')
     if os.path.exists(baseline_path):
         baseline = json.load(open(baseline_path))
+        if baseline.get('sandbox', 'off') != opts.sandbox:
+            sys.exit(f'mod-sweep: {opts.name} runs ours in the sandbox at {baseline.get("sandbox", "off")}, not {opts.sandbox}: name a new sweep')
     else:
         original, ours = runner.many([('original', [], 'base'), ('ours', [], 'base')])
         if original['outcome'] or ours['outcome']:
             sys.exit(f'mod-sweep: the save does not play without mods: {original["outcome"] or ours["outcome"]}')
-        baseline = {'original': original['signatures'], 'ours': ours['signatures'], 'engine': qa_tools.unknown(ours['signatures'], original['signatures'])}
+        baseline = {
+            'original': original['signatures'],
+            'ours': ours['signatures'],
+            'engine': qa_tools.unknown(ours['signatures'], original['signatures']),
+            'sandbox': opts.sandbox,
+        }
         json.dump(baseline, open(baseline_path, 'w'), indent=1)
         say(f'baseline: {len(baseline["engine"])} signature(s) ours logs without mods and the original does not')
     results = os.path.join(RESULTS, opts.name + '.tsv')

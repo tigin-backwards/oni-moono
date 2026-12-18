@@ -1416,6 +1416,8 @@ among them. A release's player doesn't, so a check by hand needs a test build of
 - e2e's sandbox lane: `scripts/e2e.py --sandbox standard SPEC` (Linux; Windows through
   `scripts/e2e-windows/run.py`) runs ours in the sandbox, compared with the original as usual
   ([The e2e tunnel](#the-e2e-tunnel), [tests/e2e/README.md](../tests/e2e/README.md#the-sandbox-lane)).
+  Mod specs and `scripts/mod-sweep.py` run ours there at `standard` by default (`--sandbox off`
+  runs them outside it).
 - The preferences' audit: `scripts/sandbox-audit-windows.sh` (through runq, kind windows, about
   10 minutes), the game with `tools/SandboxAudit` outside the sandbox and in it, with the test
   settings of [Preferences and integrations](#preferences-and-integrations); its job folder holds

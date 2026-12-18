@@ -30,7 +30,10 @@ What our runs recorded:
   record wins over its main one, and its note starts "on U60:";
 - a record's sandbox lane (`scripts/e2e.py --sandbox LEVEL`, its `sandbox` key): a mod that fails
   only there gets "In the sandbox (LEVEL): ..." in its Played note (SANDBOX_NOTES says why), and
-  the introduction counts the mods played in the sandbox.
+  the introduction counts the mods played in the sandbox. A record played in the sandbox alone
+  (mod specs play there by default since 2026-12-17) takes its sandbox lane's verdict, and its
+  note says where it played. A sweep's mod that fails only in the sandbox has ours ok and a note
+  that starts "In the sandbox (LEVEL):".
 
 On a branch that builds against U60 (ci/game-refs.json's default build), the mods of `broken_u60`
 (broken by members U60 removed; their records are U59's) get that note in place of their U59 one."""
@@ -63,6 +66,13 @@ def read_results(folder):
     for path in sorted(glob.glob(os.path.join(folder, '*.json'))):
         with open(path, encoding='utf-8') as f:
             record = json.load(f)
+        lane = record.get('sandbox') or {}
+        if record.get('verdict') == 'pending' and not record.get('runs', {}).get('ours') and lane.get('verdict') in ('played', 'warning', 'failed'):
+            # Played in the sandbox alone (mod specs' default since 2026-12-17): its sandbox
+            # lane's verdict is the record's.
+            runs = record['runs'].get('sandbox', [])
+            findings = sorted({f for r in runs for f in r.get('findings', [])}) if lane['verdict'] == 'warning' else []
+            record = dict(record, verdict=lane['verdict'], why=lane.get('why', ''), findings=findings, sandbox_only=lane.get('level') or 'standard')
         if record.get('verdict') not in ('played', 'warning', 'failed'):
             continue
         # A spec outside mods/ checks an engine fix with the mods it needs
@@ -126,7 +136,8 @@ def finding_text(ident, findings):
 def record_status(record, findings):
     """(Played mark, note) of a spec record; a U60 one's note starts "on U60:"."""
     on = 'on U60: ' if record.get('u60') else ''
-    note = f'tests/e2e/{record["spec"]}' + (f': {record["note"]}' if record.get('note') else '')
+    where = f' in the sandbox ({record["sandbox_only"]})' if record.get('sandbox_only') else ''
+    note = f'tests/e2e/{record["spec"]}{where}' + (f': {record["note"]}' if record.get('note') else '')
     if record['verdict'] == 'played':
         return '✅', f'{on}spec {note}'
     if record['verdict'] == 'warning':
@@ -833,8 +844,12 @@ def with_record(mid, flags):
     loads, colony, play, note = status(mid, flags)
     if mid not in results or mid in structural:
         return loads, colony, play, note
+    # A record played in the sandbox alone gives way to a hand-written note (a mod that is not
+    # playable here, as the original's runs show).
+    if results[mid].get('sandbox_only') and any(mid in s for s in (played, differences, unplayed, not_playable, broken)):
+        return loads, colony, play, note
     play, note = record_status(results[mid], FINDINGS)
-    note += sandbox_note(mid)
+    note += '' if results[mid].get('sandbox_only') else sandbox_note(mid)
     return (Y, Y, play, note) if play != N else (loads, colony, play, note)
 
 
@@ -884,8 +899,9 @@ Workshop mods tried in this player, ranked by subscribers in
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`).{U60_NOTES}
 - **In the sandbox:** {len(SANDBOXED)} mods that onimaxxing's analysis flags as writing files, using the
-  network or starting programs were also played in Moono's sandbox, at its standard level. A mod
-  that breaks only there says so in its Played note.
+  network or starting programs were also played in Moono's sandbox, at its standard level. From
+  the build 766861 sweep of December 17 on, sweeps and mod specs run Moono in the sandbox at its
+  standard level. A mod that breaks only there says so in its note.
 
 Worldgen mods are checked for working content, not identical layouts.
 

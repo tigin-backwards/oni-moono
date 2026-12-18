@@ -644,6 +644,12 @@ it finds mods that work in ours but not in the sandbox, because they write outsi
 folders, make their own network calls, start programs, or open pages and folders. On Linux and
 on Windows (`scripts/e2e-windows/run.py --sandbox standard SPEC`); not on macOS.
 
+Mod specs (`tests/e2e/mods/`) play ours in the sandbox at `standard` when neither says
+otherwise: mod compatibility is judged there. `--sandbox off` (or `E2E_SANDBOX=off`) plays them
+outside it, and a mod spec that alters the install plays outside it on its own. Every other spec
+plays outside the sandbox unless asked, as players do by default. `scripts/mod-sweep.py` does
+the same with its own `--sandbox LEVEL` (default `standard`).
+
 - **No port.** The sandboxed game can't listen on one, so OniMcp and E2eDriver answer through
   the sandbox's launcher, whose standard input and output the runner owns (the e2e tunnel,
   [SANDBOX.md](../../docs/SANDBOX.md#the-e2e-tunnel)). The player's log is its standard error,
@@ -651,7 +657,8 @@ on Windows (`scripts/e2e-windows/run.py --sandbox standard SPEC`); not on macOS.
 - **The install.** e2e's install links its files to the game's and the DLC's downloads, and the
   sandbox follows no link out of the game's folder: the lane plays a folder of hard links to them
   (`out/e2e/.sandbox-game/`, made once). A spec that alters the install (`blocked_plugins`,
-  `stray_plugins`, `game_settings`) isn't run in the lane.
+  `stray_plugins`, `game_settings`) isn't run in the lane: asked for with `--sandbox`, it fails;
+  a mod spec's default leaves it outside the sandbox.
 - **What differs.** Pages and folders the game opens are checked by the launcher and never shown;
   on Linux the launcher writes those that pass to `opened-urls.txt` (`ONI_TEST_SANDBOX_OPENED`),
   as the stand-in opener does (on Windows the file stays empty). Only Moono's `ONI_*` variables
@@ -664,7 +671,8 @@ on Windows (`scripts/e2e-windows/run.py --sandbox standard SPEC`); not on macOS.
   invocation's original run. With `--record`, those runs go under `runs.sandbox` (with their
   level) and `runs.sandbox_original`, and the record gets `sandbox: {level, verdict, why,
   updated, commit, mod_dlls}`, played once. The spec's runs, verdict, date and commit stay its
-  unsandboxed ones.
+  unsandboxed ones. A mod spec recorded in the sandbox alone has no runs of ours outside it:
+  `scripts/modtable.py` takes its sandbox verdict and says where it played.
 
 ## Mod specs and fixtures
 

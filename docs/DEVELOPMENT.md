@@ -495,7 +495,9 @@ original or both, and checks what came of it.
   login), as `e2e.py` and `qa.sh` do before a run. `scripts/fixtures.py bless PATH` uploads a
   new or re-blessed one and updates the manifest.
 - **Mod sweeps.** `scripts/mod-sweep.py NAME` runs Workshop mods in batches through the same
-  machinery, in both players, and bisects failing batches.
+  machinery, in both players, and bisects failing batches. Ours plays in Moono's sandbox at
+  `standard` (`--sandbox LEVEL`, or `off`), as mod specs do by default; a mod that fails there
+  runs once more outside it, to tell a sandbox-only failure from one of ours.
   `scripts/modtable.py > docs/MOD_COMPATIBILITY.md` regenerates the compatibility table from the
   results.
 

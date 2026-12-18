@@ -873,5 +873,35 @@ class SpacedOut(unittest.TestCase):
         self.assertEqual(e2e.check_spec({'from': 'main-menu', 'spaced_out': False, 'steps': []}), [])
 
 
+class SandboxDefault(unittest.TestCase):
+    def setUp(self):
+        self.saved = os.environ.pop('E2E_SANDBOX', None)
+
+    def tearDown(self):
+        os.environ.pop('E2E_SANDBOX', None)
+        if self.saved is not None:
+            os.environ['E2E_SANDBOX'] = self.saved
+
+    def test_mod_specs_play_in_the_sandbox_at_standard(self):
+        self.assertEqual(e2e.sandbox_level({'path': 'mods/1-x.yaml'}), 'standard')
+        self.assertIsNone(e2e.sandbox_level({'path': 'early-base.yaml'}))
+        self.assertIsNone(e2e.sandbox_level(None))
+
+    def test_a_mod_spec_that_alters_the_install_plays_outside_it(self):
+        for key, value in (('blocked_plugins', {'libSimDLL.so': 'missing'}), ('stray_plugins', ['x.so']), ('game_settings', {'a': 1})):
+            self.assertIsNone(e2e.sandbox_level({'path': 'mods/1-x.yaml', key: value}), key)
+
+    def test_the_environment_and_a_callers_level_win(self):
+        os.environ['E2E_SANDBOX'] = 'off'
+        self.assertIsNone(e2e.sandbox_level({'path': 'mods/1-x.yaml'}))
+        os.environ['E2E_SANDBOX'] = 'strict'
+        self.assertEqual(e2e.sandbox_level({'path': 'early-base.yaml'}), 'strict')
+        self.assertEqual(e2e.sandbox_level({'path': 'mods/1-x.yaml'}, 'relaxed'), 'relaxed')
+        self.assertIsNone(e2e.sandbox_level({'path': 'mods/1-x.yaml'}, 'off'))
+        os.environ['E2E_SANDBOX'] = 'loose'
+        with self.assertRaises(e2e.SpecFailure):
+            e2e.sandbox_level({'path': 'mods/1-x.yaml'})
+
+
 if __name__ == '__main__':
     unittest.main()

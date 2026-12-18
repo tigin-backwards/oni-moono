@@ -15,8 +15,9 @@ Workshop mods tried in this player, ranked by subscribers in
 - **Broken by U60:** Fast Track (GitHub) and 14 Workshop mods use game code U60 removed
   (`LocText.ModifyLinkStrings`, `PlantAttributes.YieldAmount`). Their notes say so.
 - **In the sandbox:** 48 mods that onimaxxing's analysis flags as writing files, using the
-  network or starting programs were also played in Moono's sandbox, at its standard level. A mod
-  that breaks only there says so in its Played note.
+  network or starting programs were also played in Moono's sandbox, at its standard level. From
+  the build 766861 sweep of December 17 on, sweeps and mod specs run Moono in the sandbox at its
+  standard level. A mod that breaks only there says so in its note.
 
 Worldgen mods are checked for working content, not identical layouts.
 
@@ -1811,7 +1812,7 @@ Worldgen mods are checked for working content, not identical layouts.
 | 1752 | [Arabic Lang Fix - مصحح اللغة العربية](https://steamcommunity.com/sharedfiles/filedetails/?id=3482358273) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3482358273-arabic-lang-fix.yaml: in English the build watermark gains the translator credit (dump) |
 | 1753 | [[DLC] Ethanol as Rocket Fuel](https://steamcommunity.com/sharedfiles/filedetails/?id=2664006534) | ✅ | ✅ | ✅ | spec tests/e2e/mods/2664006534-ethanol-as-rocket-fuel.yaml: petroleum engines and a built small engine take combustible liquid |
 | 1754 | [Super Incubator](https://steamcommunity.com/sharedfiles/filedetails/?id=3738526308) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3738526308-super-incubator.yaml: the Food menu card (shot); a built super incubator with its logic output |
-| 1755 | [Multiplayer Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3728274068) | ✅ | ✅ | ⬜ | swept on U59, not played |
+| 1755 | [Multiplayer Mod](https://steamcommunity.com/sharedfiles/filedetails/?id=3728274068) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3728274068-multiplayer-mod.yaml in the sandbox (standard): menus only, recorded in the original: the main menu's MULTIPLAYER panel (dump); Host LAN asks for a loaded colony |
 | 1757 | [DirtCycle](https://steamcommunity.com/sharedfiles/filedetails/?id=3589054256) | ✅ | ✅ | ⚠️ | spec tests/e2e/mods/3589054256-dirtcycle.yaml: a Rock Granulator selected lists the dirt cycle's recipes (dump); known findings: `scroll-normalized-position` |
 | 1757 | [SuperCeramic](https://steamcommunity.com/sharedfiles/filedetails/?id=2059512251) | ❌ | ❌ | ⬜ | does not load in vanilla (onimaxxing analysis, not run here) |
 | 1758 | [Choose an Ingredient](https://steamcommunity.com/sharedfiles/filedetails/?id=3744010266) | ✅ | ✅ | ✅ | spec tests/e2e/mods/3744010266-choose-an-ingredient.yaml: a built Deodorizer shows the ingredient filter side screen (dump) |

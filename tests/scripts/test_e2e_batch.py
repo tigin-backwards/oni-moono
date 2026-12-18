@@ -595,6 +595,21 @@ class ModTable(unittest.TestCase):
             'runs': {},
         }
 
+    def test_a_record_played_in_the_sandbox_alone_takes_its_verdict(self):
+        sandboxed = dict(self.record('9990001', 'pending', 'its tool marks only sandstone'), runs={'original': [{}], 'ours': [], 'sandbox': [{}]})
+        sandboxed['sandbox'] = {'level': 'standard', 'verdict': 'played', 'why': ''}
+        rows = self.table({'a': sandboxed})
+        self.assertTrue(
+            rows['Played Mod'].endswith('| ✅ | ✅ | ✅ | spec tests/e2e/mods/9990001-x.yaml in the sandbox (standard): its tool marks only sandstone |'),
+            rows['Played Mod'],
+        )
+
+    def test_a_sweeps_sandbox_only_failure_keeps_its_note(self):
+        rows = self.table({}, load_sweep='9990001\t2\tok\tok\tIn the sandbox (standard): fails in the colony, outside it passes: x\n')
+        self.assertTrue(
+            rows['Played Mod'].endswith('| ✅ | ✅ | ⬜ | In the sandbox (standard): fails in the colony, outside it passes: x |'), rows['Played Mod']
+        )
+
     def test_u60_records_win_and_say_so(self):
         rows = self.table(
             {'a': self.record('9990001', 'failed', 'the button does nothing')},

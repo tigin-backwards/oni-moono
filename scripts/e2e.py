@@ -3,10 +3,12 @@
   scripts/e2e.py [--player ours|original|both] [--repeat N] [--bless] [--lanes N] [--first-lane L]
                  [--last-lane L] [--displays :88,:89 | --xvfb-run] [--no-perf-wait] [--max-wait MIN]
                  [--results PATH] [--run-id ID] [--record [--note TEXT]] [--hold | --hold-on-fail]
-                 [--list FILE] [--sandbox relaxed|standard|strict] SPEC...
+                 [--list FILE] [--sandbox relaxed|standard|strict|off] SPEC...
   --sandbox LEVEL                            ours in Moono's sandbox at LEVEL (E2E_SANDBOX), reached
                                              through its launcher (the e2e tunnel); the original as
-                                             always; its record's runs go under `sandbox`
+                                             always; its record's runs go under `sandbox`. Mod
+                                             specs (tests/e2e/mods/) default to standard, the rest
+                                             to off; `off` plays a mod spec outside it
   --list FILE                                the specs FILE names, one a line (tests/e2e/release.txt):
                                              `SPEC [ours] [player-args='ARGS']  # comment`; `ours` runs
                                              that spec in ours only, even under --player both, and
@@ -3681,6 +3683,7 @@ class Player:
         player_args=(),
         moono_item=False,
         data_folder=None,
+        sandbox=None,
     ):
         self.kind, self.out, self.env, self.lane = kind, out, env, lane
         self.moono_item = moono_item
@@ -3708,9 +3711,9 @@ class Player:
         self.fixture = fixture and os.path.join(self.save_dir, os.path.basename(fixture))
         self.display = self.xauthority = None
         self.process = self.xvfb = self.wm = self.scope = None
-        # E2E_SANDBOX (--sandbox LEVEL): ours runs in Moono's sandbox, reached through its
-        # launcher (Tunnel); the original never is.
-        self.sandbox = sandbox_level() if kind == 'ours' else None
+        # SANDBOX (sandbox_level: --sandbox LEVEL, else Standard for a mod spec): ours runs in
+        # Moono's sandbox, reached through its launcher (Tunnel); the original never is.
+        self.sandbox = sandbox if kind == 'ours' else None
         self.tunnel = self.tunnel_log = None
         self.watchdog = Watchdog(self)
         self.sampler = None
@@ -4457,14 +4460,31 @@ def original_player(executable, lane, root=OUT):
 
 
 SANDBOX_LEVELS = ('relaxed', 'standard', 'strict')
+# The level a mod spec (tests/e2e/mods/) plays ours at when neither --sandbox nor E2E_SANDBOX
+# says: mod compatibility is judged in the sandbox. Other specs play outside it, as players do
+# by default.
+MOD_SPEC_SANDBOX = 'standard'
 
 
-def sandbox_level():
-    """E2E_SANDBOX: the sandbox level ours runs at (--sandbox LEVEL), or None."""
-    level = os.environ.get('E2E_SANDBOX') or None
-    if level and level not in SANDBOX_LEVELS:
-        raise SpecFailure(f'E2E_SANDBOX is {level!r}: relaxed, standard or strict')
-    return level
+def alters_install(spec):
+    """Whether SPEC alters the install (blocked_plugins, stray_plugins, game_settings), which the
+    sandbox lane does not play."""
+    return bool(spec.get('blocked_plugins') or spec.get('stray_plugins') or spec.get('game_settings'))
+
+
+def sandbox_level(spec=None, level=None):
+    """The sandbox level ours plays SPEC at, or None (outside the sandbox): LEVEL (a caller's
+    choice, as mod-sweep's), else E2E_SANDBOX (--sandbox LEVEL), else MOD_SPEC_SANDBOX for a mod
+    spec that does not alter the install (one that does plays outside it), else None. `off` is
+    None."""
+    level = level or os.environ.get('E2E_SANDBOX') or None
+    if level and level not in SANDBOX_LEVELS + ('off',):
+        raise SpecFailure(f'the sandbox level is {level!r}: relaxed, standard, strict or off')
+    if level:
+        return None if level == 'off' else level
+    if spec and (spec.get('path') or '').startswith('mods/') and not alters_install(spec):
+        return MOD_SPEC_SANDBOX
+    return None
 
 
 def sandbox_game(source):
@@ -5132,8 +5152,11 @@ def point_latest(folder, target):
 class Run:
     """One spec in one player: the step interpreter."""
 
-    def __init__(self, spec, kind, index, env, lane, log, perf_wait=True, original_values=None, hold=None, run_id=None):
+    def __init__(self, spec, kind, index, env, lane, log, perf_wait=True, original_values=None, hold=None, run_id=None, sandbox=None):
         self.spec, self.kind, self.index, self.env, self.lane, self.log = spec, kind, index, env, lane, log
+        # Ours' sandbox level (sandbox_level): SANDBOX (relaxed, standard, strict or off) wins
+        # over E2E_SANDBOX and the mod specs' default.
+        self.sandbox = sandbox_level(spec, sandbox) if kind == 'ours' else None
         self.run_id = run_id or new_run_id()
         self.out = run_folder(spec['name'], self.run_id, kind, index)
         self.perf_wait = perf_wait
@@ -5981,6 +6004,7 @@ class Run:
                 game_args=spec.get('game_args', ()),
                 moono_item=spec.get('moono_item', False),
                 data_folder=spec.get('data_folder'),
+                sandbox=self.sandbox,
             )
             self.mcp.on_reply = self.player.watchdog.progress
             records = open(os.path.join(self.out, 'results.jsonl'), 'w')
@@ -6731,8 +6755,8 @@ def parse_args(argv):
         except ValueError:
             raise SpecError('--max-wait takes minutes')
     if opts['sandbox'] is not None:
-        if opts['sandbox'] not in SANDBOX_LEVELS:
-            raise SpecError('--sandbox is relaxed, standard or strict')
+        if opts['sandbox'] not in SANDBOX_LEVELS + ('off',):
+            raise SpecError('--sandbox is relaxed, standard, strict or off')
         # The players read it (Player.sandbox), as they read E2E_PLAYER_ARGS.
         os.environ['E2E_SANDBOX'] = opts['sandbox']
     if opts['run_id'] is not None and not re.fullmatch(r'[\w.-]+', opts['run_id']):
@@ -6842,8 +6866,8 @@ def main(argv):
     def process(job, lane, log):
         spec, kind, index = job['spec'], job['kind'], job['index']
         record = {'spec': spec['name'], 'player': kind, 'index': index, 'mods': spec['mods'], 'run': run_id, 'started': time.strftime('%Y-%m-%dT%H:%M:%S')}
-        if kind == 'ours' and sandbox_level():
-            record['sandbox'] = sandbox_level()
+        if kind == 'ours' and sandbox_level(spec):
+            record['sandbox'] = sandbox_level(spec)
         with state:
             originals = [results[d] for d in job['after'] if d in results]
         reference = None
