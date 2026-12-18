@@ -13,7 +13,10 @@ namespace OniMoono.Host.Launch
     /// "file not found" moments after the versioned start had found it). A message for the player
     /// (StartText.OwnFileBlocked), not a .NET exception. Only a load failure that names such a
     /// file (by its path, or by an assembly name the runtime takes from that folder) and is "file
-    /// not found", "path not found" or "access denied" counts; anything else is left to crash.
+    /// not found", "path not found", "access denied", or a sharing or lock violation (another
+    /// program holds the file: crashes#46, a facade in engine/ as the game first used it; the
+    /// resolver tries such a file again for a moment first, GameFiles.OpenShortly) counts;
+    /// anything else is left to crash.
     internal static class OwnFiles
     {
         public sealed record Blocked(string Path, int HResult);
@@ -29,7 +32,7 @@ namespace OniMoono.Host.Launch
         {
             for (; e != null; e = e.InnerException)
             {
-                if (e.HResult is not (FileNotFound or PathNotFound or AccessDenied)) continue;
+                if (e.HResult is not (FileNotFound or PathNotFound or AccessDenied or GameFiles.SharingViolation or GameFiles.LockViolation)) continue;
                 var name = e switch
                 {
                     FileNotFoundException f => f.FileName,

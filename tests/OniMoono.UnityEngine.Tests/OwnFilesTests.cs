@@ -2,8 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Threading.Tasks;
 using OniMoono.Host.Launch;
 using Xunit;
 
@@ -24,7 +26,17 @@ namespace OniMoono.Tests
             StartText.Use(null);
         }
 
-        public void Dispose() => Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(host))!, true);
+        public void Dispose()
+        {
+            try
+            {
+                Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(host))!, true);
+            }
+            // Windows: an assembly a collectible context loaded stays mapped until a collection.
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows())
+            {
+            }
+        }
 
         const string MscorlibName = "mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089";
 
@@ -59,6 +71,95 @@ namespace OniMoono.Tests
             var blocked = Find(AsReported(new LoadFailure(facade, 0x80070005)), []);
             Assert.Equal(facade, blocked?.Path);
             Assert.Equal(unchecked((int)0x80070005), blocked?.HResult);
+        }
+
+        /// crashes#46: a facade in engine/ that another program held (ERROR_SHARING_VIOLATION) as a
+        /// field's type first resolved, wrapped by the runtime as its resolver's failure; a lock
+        /// violation is the same.
+        [Fact]
+        public void AnOwnFileInUseIsBlocked()
+        {
+            var facade = Path.Combine(host, "engine", "UnityEngine.TextRenderingModule.dll");
+            foreach (var hresult in new uint[] { 0x80070020, 0x80070021 })
+            {
+                var e = new FileLoadException("Could not load", "UnityEngine.TextRenderingModule, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null",
+                    new LoadFailure(facade, hresult));
+                var blocked = Find(e, []);
+                Assert.Equal(facade, blocked?.Path);
+                Assert.Equal(unchecked((int)hresult), blocked?.HResult);
+            }
+            Assert.Null(Find(new LoadFailure(Path.Combine(host, "engine", "UnityEngine.TextRenderingModule.dll"), 0x80070020), [], exists: false));
+        }
+
+        /// A file another process holds is tried again for a moment (1.5 s), each try in the log;
+        /// opened in that time, it loads.
+        [Fact]
+        public void AFileInUseIsTriedAgainForAMoment()
+        {
+            var path = Path.Combine(host, "engine", "UnityEngine.TextRenderingModule.dll");
+            var log = new List<string>();
+            var slept = new List<TimeSpan>();
+            int tries = 0;
+            var opened = GameFiles.OpenShortly(path, () => ++tries < 3 ? throw new LoadFailure(path, 0x80070020) : "loaded", log.Add, sleep: slept.Add);
+            Assert.Equal("loaded", opened);
+            Assert.Equal([TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200)], slept);
+            Assert.Equal(3, log.Count);
+            Assert.Contains("try 1 of 5, 0x80070020", log[0]);
+            Assert.Contains("opened after 3 tries", log[2]);
+
+            log.Clear();
+            slept.Clear();
+            tries = 0;
+            var thrown = Assert.Throws<LoadFailure>(() => GameFiles.OpenShortly<string>(path, () => { tries++; throw new LoadFailure(path, 0x80070021); }, log.Add, sleep: slept.Add));
+            Assert.Equal(5, tries);
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), slept.Aggregate(TimeSpan.Zero, (a, b) => a + b));
+            Assert.Contains("given up", log[^1]);
+            Assert.Equal(path, OwnFiles.Find(thrown, host, [], _ => true)?.Path);
+        }
+
+        /// Not found and access denied are not waited for: an antivirus that took or blocks the
+        /// file does not let it go in a moment.
+        [Fact]
+        public void OtherFailuresAreNotTriedAgain()
+        {
+            var path = Path.Combine(host, "engine", "UnityEngine.CoreModule.dll");
+            foreach (var hresult in new uint[] { 0x80070002, 0x80070005 })
+            {
+                int tries = 0;
+                var log = new List<string>();
+                Assert.Throws<LoadFailure>(() => GameFiles.OpenShortly<string>(path, () => { tries++; throw new LoadFailure(path, hresult); }, log.Add, sleep: _ => { }));
+                Assert.Equal(1, tries);
+                Assert.Empty(log);
+            }
+        }
+
+        /// Windows: the runtime's own failure for an assembly file another process holds without
+        /// sharing, and its load once that process lets it go (no failure the runtime remembers).
+        [Fact]
+        public async Task TheRuntimeLoadsAnOwnFileOnceItIsReleased()
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            var copy = Path.Combine(host, "packages", "Moono.Own.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+            File.Copy(typeof(OwnFilesTests).Assembly.Location, copy);
+            var context = new AssemblyLoadContext("own files in use", isCollectible: true);
+            var log = new List<string>();
+            try
+            {
+                var holder = new FileStream(copy, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                var thrown = Assert.ThrowsAny<IOException>(() => context.LoadFromAssemblyPath(copy));
+                Assert.True(GameFiles.InUse(thrown), $"not in use: {thrown.GetType().Name} 0x{thrown.HResult:X8} {thrown.Message}");
+                Assert.Equal(copy, OwnFiles.Find(thrown, host, [], File.Exists)?.Path);
+                var release = Task.Delay(250, TestContext.Current.CancellationToken).ContinueWith(_ => holder.Dispose(), TestContext.Current.CancellationToken);
+                var loaded = GameFiles.OpenShortly(copy, () => context.LoadFromAssemblyPath(copy), log.Add);
+                await release;
+                Assert.Equal(typeof(OwnFilesTests).Assembly.GetName().Name, loaded.GetName().Name);
+                Assert.Contains("opened after", log[^1]);
+            }
+            finally
+            {
+                context.Unload();
+            }
         }
 
         /// Not the message: a file that is really gone (the versioned start's check tells that),

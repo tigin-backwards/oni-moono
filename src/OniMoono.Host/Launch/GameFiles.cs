@@ -60,11 +60,43 @@ namespace OniMoono.Host.Launch
         }
 
         /// A sharing or lock violation: another process holds the file. Windows: ERROR_SHARING_VIOLATION
-        /// or ERROR_LOCK_VIOLATION; Linux and macOS: flock's EWOULDBLOCK (EAGAIN: 11, 35).
+        /// or ERROR_LOCK_VIOLATION (the runtime's FileLoadException for an assembly file carries them
+        /// too; no other system gives these HRESULTs); Linux and macOS: flock's EWOULDBLOCK (EAGAIN: 11, 35).
         public static bool InUse(IOException e) =>
             e is not (FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
-            && (OperatingSystem.IsWindows() ? e.HResult is unchecked((int)0x80070020) or unchecked((int)0x80070021)
-                : OperatingSystem.IsMacOS() ? e.HResult == 35 : e.HResult == 11);
+            && (e.HResult is SharingViolation or LockViolation
+                || (!OperatingSystem.IsWindows() && e.HResult == (OperatingSystem.IsMacOS() ? 35 : 11)));
+
+        internal const int SharingViolation = unchecked((int)0x80070020), LockViolation = unchecked((int)0x80070021);
+
+        /// The waits between the tries of OpenShortly: 1.5 s in all.
+        public static readonly TimeSpan[] ShortWaits = [TimeSpan.FromMilliseconds(100), TimeSpan.FromMilliseconds(200), TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(800)];
+
+        /// `open()`, tried again after each of `waits` (ShortWaits) while another process holds
+        /// `path` (InUse: an antivirus scanning a file Moono just read, crashes#46), with a line in
+        /// `log` (the engine log) for each try that failed and for the one that worked after; still
+        /// held after the last, its exception goes on. Any other failure goes on at once.
+        public static T OpenShortly<T>(string path, Func<T> open, Action<string> log, IReadOnlyList<TimeSpan>? waits = null, Action<TimeSpan>? sleep = null)
+        {
+            waits ??= ShortWaits;
+            sleep ??= Thread.Sleep;
+            for (int tries = 0; ; tries++)
+            {
+                try
+                {
+                    var opened = open();
+                    if (tries > 0) log($"files: {path} opened after {tries + 1} tries");
+                    return opened;
+                }
+                catch (IOException e) when (InUse(e))
+                {
+                    bool last = tries >= waits.Count;
+                    log($"files: {path} is in use by another process (try {tries + 1} of {waits.Count + 1}, 0x{e.HResult:X8})" + (last ? "; given up" : $"; again in {waits[tries].TotalMilliseconds:0} ms"));
+                    if (last) throw;
+                    sleep(waits[tries]);
+                }
+            }
+        }
 
         /// The GameFileInUseException in `e` or the exceptions it wraps (the runtime wraps one
         /// thrown from the load context's resolver), else null.

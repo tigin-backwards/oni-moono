@@ -413,7 +413,7 @@ namespace OniMoono.Host
             if (effective.EnabledTweaks.Contains(GameTweaks.PagedPathGrids.Name)) GameTweaks.PagedPathGrids.Enable();
             // exact-worldgen too: worldgen's floats as on Mono.
             if (effective.EnabledTweaks.Contains(GameTweaks.ExactWorldgen.Name)) GameTweaks.ExactWorldgen.Enable();
-            AssemblyPolicy.Install(layout, AppContext.BaseDirectory);
+            AssemblyPolicy.Install(layout, AppContext.BaseDirectory, options.GameDir, Player.StopForFile);
             if (options.CheckNatives) return NativeCheck.Run(layout, AssemblyPolicy.RuntimeAssemblyPaths(), options.NativeArch ?? AssemblyPolicy.ProcessCpu, options.NativeDir);
             List<Assembly> assemblies;
             try

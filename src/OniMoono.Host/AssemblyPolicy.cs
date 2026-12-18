@@ -70,8 +70,19 @@ namespace OniMoono.Host
         public static List<string> MissingPackages(string hostDir) =>
             replacedPackages.Order(StringComparer.Ordinal).Where(p => !File.Exists(Path.Combine(hostDir, "packages", p + ".dll"))).ToList();
 
-        public static void Install(OniMoono.Engine.Platform.GameLayout game, string hostDir)
+        /// The game's folder, for the message about a game file another process holds.
+        static string gameDir = "";
+
+        /// Tells the player an error and ends the process (Player.StopForFile): the engine log's
+        /// line, then the message.
+        static Action<string, string> stop = (_, _) => { };
+
+        /// `stopForFile`: Player.StopForFile, a delegate so the tweaks' drift scan, which walks
+        /// what this class uses, does not walk the player.
+        public static void Install(OniMoono.Engine.Platform.GameLayout game, string hostDir, string gameFolder, Action<string, string> stopForFile)
         {
+            gameDir = gameFolder;
+            stop = stopForFile;
             packagesDir = Path.Combine(hostDir, "packages");
             layout = game;
             managedDir = Path.Combine(game.DataDir, "Managed");
@@ -106,15 +117,42 @@ namespace OniMoono.Host
         /// facade for is one nothing references, so it is never loaded.
         static bool IsUnityEngineModule(string name) => name == "UnityEngine" || (name.StartsWith("UnityEngine.", StringComparison.Ordinal) && name.EndsWith("Module", StringComparison.Ordinal));
 
+        /// A file of Moono's own the runtime can't open although it is there (OwnFiles), or a game
+        /// file another process holds (GameFiles), is the player's message and the end of the
+        /// process, whenever the game first needs the assembly (crashes#46: a facade, from a field's
+        /// type as the first scene loaded), not a .NET exception the game may not catch.
         static Assembly? Resolve(AssemblyLoadContext context, AssemblyName name)
+        {
+            try
+            {
+                return Locate(context, name);
+            }
+            catch (Exception e) when (Launch.OwnFiles.Find(e) is { } blocked)
+            {
+                stop(Launch.OwnFiles.LogLine(blocked, e), Launch.OwnFiles.Message(blocked, Launch.OwnFiles.Folder(AppContext.BaseDirectory, Environment.GetEnvironmentVariable)));
+                throw;
+            }
+            catch (Exception e) when (Launch.GameFiles.FindInUse(e) is { } inUse)
+            {
+                stop($"game files: {inUse.Path} is in use by another process: {e}", Launch.GameFiles.InUseMessage(gameDir, inUse.Path));
+                throw;
+            }
+        }
+
+        /// A file of Moono's own (engine/, packages/), tried again for a moment while another
+        /// process holds it (GameFiles.OpenShortly: an antivirus scanning it, crashes#46).
+        static Assembly LoadOwn(AssemblyLoadContext context, string path) =>
+            Launch.GameFiles.OpenShortly(path, () => context.LoadFromAssemblyPath(path), EngineLog.Engine);
+
+        static Assembly? Locate(AssemblyLoadContext context, AssemblyName name)
         {
             var simple = name.Name;
             if (string.IsNullOrEmpty(simple)) return null;
-            if (IsEngineAssembly(simple)) return context.LoadFromAssemblyPath(Path.Combine(engineDir, simple + ".dll"));
+            if (IsEngineAssembly(simple)) return LoadOwn(context, Path.Combine(engineDir, simple + ".dll"));
             if (IsUnityEngineModule(simple)) return null;
             if (unitySupportPackages.Contains(simple) || monoClassLibraries.Contains(simple)) return null;
             // Unity's packages come from packages/ only (Program checks they are all there).
-            if (replacedPackages.Contains(simple)) return context.LoadFromAssemblyPath(Path.Combine(packagesDir, simple + ".dll"));
+            if (replacedPackages.Contains(simple)) return LoadOwn(context, Path.Combine(packagesDir, simple + ".dll"));
             var path = Path.Combine(managedDir, simple + ".dll");
             if (!File.Exists(path)) return null;
             // A file the runtime refuses is the player's message to verify the game's files
@@ -140,7 +178,19 @@ namespace OniMoono.Host
                 image = optimized;
                 EngineLog.Engine($"game image: {simple}.dll asks for its code unoptimized (Debuggable); compiled optimized, as on Mono");
             }
-            if (image == null) return context.LoadFromAssemblyPath(path);
+            // The runtime opens the file again: another process may hold it by now (an antivirus
+            // scanning it for the read above), tried again for a moment, then the player's message.
+            if (image == null)
+            {
+                try
+                {
+                    return Launch.GameFiles.OpenShortly(path, () => context.LoadFromAssemblyPath(path), EngineLog.Engine);
+                }
+                catch (IOException e) when (Launch.GameFiles.InUse(e))
+                {
+                    throw new Launch.GameFileInUseException(path, e);
+                }
+            }
             var assembly = context.LoadFromStream(new MemoryStream(image));
             ModAccess.RecordGameLocation(assembly, path);
             // Its types are listed in its file's order, as on Mono (MonoTypeOrder).

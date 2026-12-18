@@ -205,6 +205,26 @@ namespace OniMoono.Host
             return 1;
         }
 
+        static readonly object stopping = new();
+
+        /// A file the game can't go on without (AssemblyPolicy: one of Moono's own an antivirus
+        /// blocks, a game file another process holds), whenever the game first needs it: the error
+        /// for the player as at a quit for one (TellBeforeQuit), then the process ends with 2, as
+        /// Program's start-up messages do. Once: another thread's failure waits here until then.
+        internal static void StopForFile(string logLine, string message)
+        {
+            lock (stopping)
+            {
+                EngineLog.Engine(logLine);
+                EngineLog.Engine($"Quit: the error for the player: {Launch.StandaloneLaunch.TellBeforeQuit(message)}");
+                EngineLog.Engine("Exiting with code 2");
+                EngineLog.Close();
+                Console.Out.Flush();
+                Console.Error.Flush();
+                ProcessExit(2);
+            }
+        }
+
         /// The window and its graphics device for the renderer option (Renderers.Open: Vulkan
         /// unless it cannot start or OpenGL was chosen).
         internal static (OniMoono.Desktop.GlfwPlatform, OniMoono.Engine.Rendering.RenderDevice) OpenDevice(Options options, OniMoono.Desktop.WindowSettings? settings = null)
