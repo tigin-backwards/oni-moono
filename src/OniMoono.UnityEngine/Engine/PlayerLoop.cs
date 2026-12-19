@@ -155,6 +155,7 @@ namespace OniMoono.Engine
             if (++statFrames < 60) return;
             double T(int i) => statTotals[i] / 60;
             EngineLog.Engine($"frame stats (ms/frame over 60): early+fixed {T(4):F2}, update {T(5):F2}, late {T(6):F2}, post-late {T(7):F2}, particles {T(8):F2}, render {T(0):F2}, gui {T(1):F2}, end of frame {T(2):F2}, present {T(3):F2}, gpu {OniMoono.Engine.Rendering.GraphicsDevice.Current.TakeGpuFrameMilliseconds():F2}");
+            if (EarlyFrameParts.TakeWindow(60, T(4)) is { } earlyParts) EngineLog.Engine(earlyParts);
             var counters = OniMoono.Engine.Rendering.GraphicsDevice.Current.TakeFrameCounters(60);
             if (counters != null) EngineLog.Engine("frame counts (per frame over 60): " + counters);
             var rawLoads = OniMoono.Engine.Rendering.RawTextureLoads.EndWindow(60);
@@ -239,16 +240,33 @@ namespace OniMoono.Engine
             UI.CanvasArrays.Sweep();
             Time.BeginFrame(FixedFrameSeconds > 0 ? FixedFrameSeconds : realDelta);
             RunPhase(FrameStart);
+            long earlyStarted = FrameStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            if (FrameStats) EarlyFrameParts.Frame[EarlyFrameParts.Start] += earlyStarted - FrameStartedAt;
 
             RunPhase(EarlyUpdate);
+
+            long startsStarted = 0;
+            if (FrameStats)
+            {
+                startsStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                var parts = EarlyFrameParts.Frame;
+                parts[EarlyFrameParts.OtherEarly] += startsStarted - earlyStarted - parts[EarlyFrameParts.Poll] - parts[EarlyFrameParts.Window];
+            }
 
             // Passes of pending Starts (measured in the original, UnityProbe scenarios 13 to 18):
             // at the start of the frame, after each FixedUpdate pass, after Update and after
             // LateUpdate. Each runs the Starts queued before it began; the update passes start
             // their own members just before their first callback.
             BehaviourManager.RunStarts();
+            long fixedStarted = 0;
+            if (FrameStats)
+            {
+                fixedStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                EarlyFrameParts.Frame[EarlyFrameParts.Starts] += fixedStarted - startsStarted;
+            }
             while (Time.BeginFixedStep())
             {
+                if (FrameStats) EarlyFrameParts.FixedSteps++;
                 try
                 {
                     BehaviourManager.RunFixedUpdate();
@@ -263,6 +281,11 @@ namespace OniMoono.Engine
                 {
                     Time.EndFixedStep();
                 }
+            }
+            if (FrameStats)
+            {
+                EarlyFrameParts.Frame[EarlyFrameParts.Fixed] += System.Diagnostics.Stopwatch.GetTimestamp() - fixedStarted;
+                EarlyFrameParts.EndFrame();
             }
 
             Mark(4);

@@ -405,6 +405,7 @@ namespace OniMoono.Desktop
                 window.OnKey += (w, key, scancode, action, mods) =>
                 {
                     TestInputTrace?.Invoke($"key {(int)key} scancode {scancode} action {(int)action} mods {(int)mods}");
+                    if (OniMoono.Engine.PlayerLoop.FrameStats) OniMoono.Engine.EarlyFrameParts.Keys++;
                     // Raw input steered the view from this key already (CameraInput): its time.
                     if (CameraInput.Steering) CameraInput.TookKey(key, (int)action, CameraInput.Now);
                     KeyEvent(key, scancode, action, mods);
@@ -444,7 +445,11 @@ namespace OniMoono.Desktop
                     }
                     else Report(() => OnMouseButton(button, action, held));
                 };
-                window.OnCursorPos += (_, pos) => Report(() => feed.MouseMoved(ToPixels(pos)));
+                window.OnCursorPos += (_, pos) =>
+                {
+                    if (OniMoono.Engine.PlayerLoop.FrameStats) OniMoono.Engine.EarlyFrameParts.Pointer++;
+                    Report(() => feed.MouseMoved(ToPixels(pos)));
+                };
                 window.OnScroll += (_, offset) =>
                 {
                     TestInputTrace?.Invoke($"scroll {offset.X} {offset.Y}");
@@ -1679,6 +1684,7 @@ namespace OniMoono.Desktop
 
         public bool PollEvents(InputState input)
         {
+            long pollStarted = OniMoono.Engine.PlayerLoop.FrameStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
             if (remoteEnded)
             {
                 remoteEnded = false;
@@ -1712,6 +1718,7 @@ namespace OniMoono.Desktop
             // What came in while the last frame pumped messages, in the order it came, then the
             // messages since.
             inGlfw++;
+            long eventsStarted = OniMoono.Engine.PlayerLoop.FrameStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0, events = 0;
             try
             {
                 if (pumped.Count > 0)
@@ -1733,6 +1740,7 @@ namespace OniMoono.Desktop
             finally
             {
                 inGlfw--;
+                if (OniMoono.Engine.PlayerLoop.FrameStats) events = System.Diagnostics.Stopwatch.GetTimestamp() - eventsStarted;
             }
             ThrowCallbackFailure();
             // DXGI's exclusive full screen lost the focus, or the device left it because DXGI did
@@ -1754,6 +1762,7 @@ namespace OniMoono.Desktop
             // Each close of the window is one quit request: Application.wantsToQuit may refuse it.
             bool open = !closeRequested;
             closeRequested = false;
+            if (OniMoono.Engine.PlayerLoop.FrameStats) OniMoono.Engine.EarlyFrameParts.PlatformPolled(events, System.Diagnostics.Stopwatch.GetTimestamp() - pollStarted);
             return open;
         }
 
@@ -1982,9 +1991,17 @@ namespace OniMoono.Desktop
                 code = KeyMap.ToUnity(key);
                 if (OperatingSystem.IsMacOS() && KeyMap.MacFunctionKey(scancode) is var function and not KeyCode.None) code = function;
                 // Printable keys follow the layout unless the build asks for positions (KeyboardLayout).
-                if (KeyboardLayout.IsPrintable(key) && !OniMoono.Engine.Assets.ProjectSettings.UsePhysicalKeys
-                    && KeyboardLayout.Current(key, scancode) is { } layoutCode)
-                    code = layoutCode;
+                if (KeyboardLayout.IsPrintable(key) && !OniMoono.Engine.Assets.ProjectSettings.UsePhysicalKeys)
+                {
+                    long read = OniMoono.Engine.PlayerLoop.FrameStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+                    var layoutCode = KeyboardLayout.Current(key, scancode);
+                    if (OniMoono.Engine.PlayerLoop.FrameStats)
+                    {
+                        OniMoono.Engine.EarlyFrameParts.Layouts++;
+                        OniMoono.Engine.EarlyFrameParts.LayoutTicks += System.Diagnostics.Stopwatch.GetTimestamp() - read;
+                    }
+                    if (layoutCode is { } layout) code = layout;
+                }
                 if (action == GlfwKeyAction.Press) pressed[scancode] = code;
             }
             if (code == KeyCode.None || !KeyMap.Reported(code, OperatingSystem.IsMacOS())) return;

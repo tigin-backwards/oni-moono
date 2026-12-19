@@ -41,6 +41,37 @@ namespace OniMoono.Tests
 
         static double Ms(long ticks) => ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
 
+        /// #220: the early+fixed phase's parts are logged only for a window where the phase took
+        /// longer than usual, with the slowest frame's own parts.
+        [Fact]
+        public void EarlyFixedPartsAreLoggedOnlyForASlowWindow()
+        {
+            var tick = System.Diagnostics.Stopwatch.Frequency / 1000; // 1 ms
+            EarlyFrameParts.TakeWindow(60, 0);
+            for (int f = 0; f < 60; f++)
+            {
+                EarlyFrameParts.PlatformPolled(f == 7 ? 50 * tick : 0, f == 7 ? 51 * tick : 0);
+                EarlyFrameParts.Keys = 2;
+                EarlyFrameParts.FixedSteps = 1;
+                EarlyFrameParts.EndFrame();
+            }
+            Assert.Null(EarlyFrameParts.TakeWindow(60, 0.07));
+            for (int f = 0; f < 60; f++)
+            {
+                EarlyFrameParts.PlatformPolled(f == 7 ? 50 * tick : 0, f == 7 ? 51 * tick : 0);
+                EarlyFrameParts.Keys = 2;
+                EarlyFrameParts.FixedSteps = 1;
+                EarlyFrameParts.EndFrame();
+            }
+            var line = EarlyFrameParts.TakeWindow(60, 0.85);
+            Assert.NotNull(line);
+            Assert.StartsWith("early+fixed parts (ms/frame over 60): frame start 0.00, window events 0.83 (120 keys", line);
+            Assert.Contains("window queries 0.02", line);
+            Assert.Contains("fixed 0.00 (60 steps)", line);
+            Assert.Contains("the slowest frame's (51.0 ms): frame start 0.00, window events 50.00 (2 keys", line);
+            Assert.Contains("window queries 1.00", line);
+        }
+
         [Fact]
         public void TheSimStepSplitsIntoSimDllAndTheManagedRest()
         {
