@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Builds the Windows player's vma.dll and shaderc_shared.dll from source with the static C
-# runtime (src/OniMoono.NativeLibs), and puts them in DEST over the ones BRUTAL's packages
-# ship, which import MSVCP140.dll: built with MSVC 14.41, their std::mutex faults under an
-# MSVCP140.dll older than 14.40 (#126). DEST's SPIRV-Tools-shared.dll goes: the player never
-# loads it (shaderc_shared.dll has SPIRV-Tools linked in). The same for the Moono launcher's
+# Builds the Windows player's vma.dll, shaderc_shared.dll and SPIRV-Tools-shared.dll from source
+# with the static C runtime (src/OniMoono.NativeLibs), and puts them in DEST over the ones
+# BRUTAL's packages ship, which import MSVCP140.dll: built with MSVC 14.41, their std::mutex
+# faults under an MSVCP140.dll older than 14.40 (#126). (shaderc_shared.dll has SPIRV-Tools
+# linked in without its C API exported; the Vulkan device edits a shipped SPIR-V program with
+# SPIRV-Tools-shared.dll's, HumanAtlasSpirv.) The same for the Moono launcher's
 # SDL3.dll and SDL3_ttf.dll (sdl.cmd; BRUTAL's SDL3_ttf.dll imports VCRUNTIME140_1.dll), built
 # and kept on their own (their own KEY), when DEST has them.
 #   scripts/build-native-libs.sh DEST
@@ -84,8 +85,8 @@ if [ -f "$dest/SDL3_ttf.dll" ]; then
 fi
 key="$( (cat "$dir/sources.sh" "$dir/vma.cpp" "$dir/build.cmd" "$0"; echo "msvc=$MOONO_MSVC") | sha256sum | cut -c1-16)"
 built="$root/out/native-libs/$key"
-libs=(vma.dll shaderc_shared.dll)
-if ! [ -f "$built/vma.dll" ] || ! [ -f "$built/shaderc_shared.dll" ]; then
+libs=(vma.dll shaderc_shared.dll SPIRV-Tools-shared.dll)
+if ! [ -f "$built/vma.dll" ] || ! [ -f "$built/shaderc_shared.dll" ] || ! [ -f "$built/SPIRV-Tools-shared.dll" ]; then
     [ -n "$native" ] || command -v cmd.exe >/dev/null || { echo "build-native-libs: needs Windows (WSL's cmd.exe, or Git Bash) and its Visual Studio C++ build tools" >&2; exit 3; }
     sources="${ONI_NATIVE_SOURCES:-$HOME/.cache/oni-moono/native-sources}"
     mkdir -p "$sources"
@@ -123,4 +124,3 @@ if ! [ -f "$built/vma.dll" ] || ! [ -f "$built/shaderc_shared.dll" ]; then
     rm -rf "$built"; mv "$built.part" "$built"
 fi
 for lib in "${libs[@]}"; do cp "$built/$lib" "$dest/"; done
-rm -f "$dest/SPIRV-Tools-shared.dll"

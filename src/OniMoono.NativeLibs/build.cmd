@@ -1,5 +1,6 @@
 @echo off
-rem Builds the Windows player's vma.dll and shaderc_shared.dll with MSVC and the static C runtime
+rem Builds the Windows player's vma.dll, shaderc_shared.dll and SPIRV-Tools-shared.dll with MSVC
+rem and the static C runtime
 rem (/MT, CMake's MultiThreaded), in the current folder, which holds vma.cpp and the unpacked
 rem sources (sources.sh): vma\, vulkan-headers\, and shaderc\ with glslang, spirv-tools and
 rem spirv-headers in its third_party\ (scripts/build-native-libs.sh puts them there). The DLLs
@@ -45,9 +46,12 @@ cmake -G Ninja -S shaderc -B b -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_L
     -DSHADERC_SKIP_COPYRIGHT_CHECK=ON -DSHADERC_ENABLE_WERROR_COMPILE=OFF ^
     -DSPIRV_SKIP_TESTS=ON -DSPIRV_SKIP_EXECUTABLES=ON -DSPIRV_WERROR=OFF ^
     -DENABLE_GLSLANG_BINARIES=OFF -DGLSLANG_TESTS=OFF || exit /b 1
+rem SPIRV-Tools-shared.dll: SPIRV-Tools' C API on its own (the Vulkan device edits a shipped SPIR-V
+rem program with it, HumanAtlasSpirv), from the same configuration.
 if "%jobs%"=="0" (
-    ninja -C b shaderc_shared || exit /b 1
+    ninja -C b shaderc_shared SPIRV-Tools-shared || exit /b 1
 ) else (
-    ninja -C b -j %jobs% shaderc_shared || exit /b 1
+    ninja -C b -j %jobs% shaderc_shared SPIRV-Tools-shared || exit /b 1
 )
 copy /y b\libshaderc\shaderc_shared.dll out\ >nul || exit /b 1
+copy /y b\third_party\spirv-tools\source\SPIRV-Tools-shared.dll out\ >nul || exit /b 1
