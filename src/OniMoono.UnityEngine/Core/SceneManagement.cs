@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OniMoono.Engine;
+using OniMoono.Engine.Assets;
 
 namespace UnityEngine.SceneManagement
 {
@@ -60,6 +61,10 @@ namespace UnityEngine.SceneManagement
     {
         public static int sceneCount => Scenes.Loaded.Count;
 
+        /// The scenes in the player's build settings (Unity Explorer lists them by index): 3 in
+        /// the game (launchscene, frontend, backend), from any thread (UnityProbe apigaps "scenes").
+        public static int sceneCountInBuildSettings => ProjectSettings.BuildScenes.Count;
+
         public static event Events.UnityAction<Scene, LoadSceneMode> sceneLoaded;
         public static event Events.UnityAction<Scene> sceneUnloaded;
         public static event Events.UnityAction<Scene, Scene> activeSceneChanged;
@@ -81,6 +86,16 @@ namespace UnityEngine.SceneManagement
         }
 
         public static Scene GetActiveScene() => new(Scenes.Active);
+
+        /// The loaded scene of a build index, an invalid scene when it is not loaded. Measured in
+        /// the original (UnityProbe apigaps "scenes"): an index outside the build settings throws.
+        public static Scene GetSceneByBuildIndex(int buildIndex)
+        {
+            if (buildIndex < 0 || buildIndex >= ProjectSettings.BuildScenes.Count)
+                throw new ArgumentException($"GetSceneByBuildIndex: Invalid build index: {buildIndex}\nTo add a scene to the build settings use the menu File->Build Settings...");
+            foreach (var s in Scenes.Loaded) if (s.BuildIndex == buildIndex) return new(s);
+            return default;
+        }
 
         /// A loaded scene by its place among them. Out of range, the original player throws
         /// IndexOutOfRangeException with this message (UnityProbe's frametiming).
@@ -108,5 +123,21 @@ namespace UnityEngine.SceneManagement
             Threads.AssertMainThread("LoadScene");
             SceneLoader.Request(sceneBuildIndex);
         }
+    }
+
+    /// Build settings lookups. Unity Explorer finds the type by name and lists each build
+    /// scene's path.
+    public static partial class SceneUtility
+    {
+        /// The build scene's path, "" for an index outside the build settings.
+        public static string GetScenePathByBuildIndex(int buildIndex)
+        {
+            var scenes = ProjectSettings.BuildScenes;
+            return buildIndex >= 0 && buildIndex < scenes.Count ? scenes[buildIndex] : "";
+        }
+
+        /// The build index of the scene at `scenePath` or of that name, -1 when no build scene has
+        /// it (null and "" included).
+        public static int GetBuildIndexByScenePath(string scenePath) => SceneLoader.BuildIndexOf(scenePath);
     }
 }

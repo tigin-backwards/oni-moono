@@ -102,3 +102,4 @@ UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemAnimationTimeMode	# T
 UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemShapeType	# mods (Blow Dryer Rework): ShapeModule.shapeType
 UnityEngine.CoreModule	UnityEngine.Cubemap	# mods (Unity Explorer): isinst Cubemap in its inspector for every Unity object
 UnityEngine.CoreModule	UnityEngine.CubemapFace	# Cubemap.GetPixel and GetPixels' face
+UnityEngine.CoreModule	UnityEngine.SceneManagement.SceneUtility	# mods (Unity Explorer): GetScenePathByBuildIndex by reflection, for each of sceneCountInBuildSettings

@@ -211,6 +211,25 @@ namespace UnityEngine
 
         Texture2DNative Data => (Texture2DNative)NativeOrThrow;
 
+        /// Object.Instantiate, as measured in the original (UnityProbe apigaps "texclone"): the
+        /// clone has the texture's size, format, mip count, color space, sampler settings,
+        /// readability and mipmap-limit flag, updateCount 0, and a copy of its texels (unapplied
+        /// changes included; the two share nothing after). A non-readable texture's texels are
+        /// not copied: its clone draws opaque black, and a loaded one logs an error.
+        internal override Object EngineCloneAsset()
+        {
+            var source = Data;
+            if (!source.Readable && source.IsPersistent)
+                Debug.LogError("No texture data available. Please mark the texture readable or don't instantiate it.");
+            var t = new Texture2DNative();
+            source.CopyInto(t);
+            var clone = new Texture2D(t);
+            if (Threads.IsMainThread) GraphicsDevice.Current.PrepareAhead(t);
+            return clone;
+        }
+
+        Texture2D(Texture2DNative native) => Bind(native);
+
         public TextureFormat format => Data.Format;
 
         public override bool isReadable => Data.Readable;
@@ -602,15 +621,19 @@ namespace OniMoono.Engine.Rendering
 
         /// Rebuilds levels 1… of an uncompressed texture by averaging 2×2 texels of the level
         /// above (edge texels repeat for odd sizes).
-        public static void BuildMips(Texture2DNative t)
+        public static void BuildMips(Texture2DNative t) => BuildMips(t, 0);
+
+        /// BuildMips for one slice of an array or face of a cubemap (each a 2D mip chain).
+        public static void BuildMips(TexelTextureNative t, int slice)
         {
             if (t.MipCount <= 1 || !TextureFormats.CanEncode(t.Format) || t.Memory == null) return;
+            long start = slice * t.SliceSize;
             for (int m = 1; m < t.MipCount; m++)
             {
                 int sw = Math.Max(1, t.Width >> (m - 1)), sh = Math.Max(1, t.Height >> (m - 1));
                 int dw = Math.Max(1, t.Width >> m), dh = Math.Max(1, t.Height >> m);
-                var src = t.Memory.Slice(t.MipOffset(m - 1), t.MipSize(m - 1));
-                var dst = t.Memory.Slice(t.MipOffset(m), t.MipSize(m));
+                var src = t.Memory.Slice(start + TextureFormats.MipOffset(t.Format, t.Width, t.Height, m - 1), TextureFormats.MipSize(t.Format, sw, sh));
+                var dst = t.Memory.Slice(start + TextureFormats.MipOffset(t.Format, t.Width, t.Height, m), TextureFormats.MipSize(t.Format, dw, dh));
                 for (int y = 0; y < dh; y++)
                 {
                     int y0 = Math.Min(2 * y, sh - 1), y1 = Math.Min(2 * y + 1, sh - 1);

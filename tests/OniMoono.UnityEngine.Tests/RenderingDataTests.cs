@@ -325,8 +325,9 @@ namespace OniMoono.Tests
             Assert.Equal(1, desc.msaaSamples);
             Assert.Equal(1, desc.volumeDepth);
             Assert.False(desc.sRGB);
+            // In the game's gamma color space it stays UNorm (UnityProbe apigaps "tempsrgb").
             desc.sRGB = true;
-            Assert.Equal(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, desc.graphicsFormat);
+            Assert.Equal(UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, desc.graphicsFormat);
             desc.sRGB = false;
             Assert.Equal(RenderTextureFormat.ARGB32, desc.colorFormat);
             desc.depthBufferBits = 20;

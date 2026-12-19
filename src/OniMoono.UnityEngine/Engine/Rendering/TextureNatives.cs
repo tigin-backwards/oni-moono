@@ -421,6 +421,56 @@ namespace OniMoono.Engine.Rendering
 
         public abstract long SliceSize { get; }
 
+        /// Object.Instantiate: `clone` gets this texture's description, sampler settings and,
+        /// when it is readable, a copy of its texels; a texture made at run time (the global
+        /// mipmap limit leaves it alone). A non-readable texture's clone gets no texels, as in
+        /// the original (UnityProbe apigaps "texclone"): opaque black (OpaqueBlack).
+        public void CopyInto(TexelTextureNative clone)
+        {
+            clone.Width = Width;
+            clone.Height = Height;
+            clone.Depth = Depth;
+            clone.Dimension = Dimension;
+            clone.Format = Format;
+            clone.Srgb = Srgb;
+            clone.MipCount = MipCount;
+            clone.Readable = Readable;
+            clone.FilterMode = FilterMode;
+            clone.Aniso = Aniso;
+            clone.MipBias = MipBias;
+            clone.WrapU = WrapU;
+            clone.WrapV = WrapV;
+            clone.WrapW = WrapW;
+            clone.IgnoreMipmapLimit = IgnoreMipmapLimit;
+            long size = this is Texture3DNative ? SliceSize : SliceSize * Depth;
+            if (Readable && Texels is { } texels)
+            {
+                clone.Adopt(new PixelMemory(texels.Span[..checked((int)Math.Min(size, texels.Size))]));
+                return;
+            }
+            clone.Allocate(size, 0);
+            OpaqueBlack(clone.Memory.Span, Format);
+        }
+
+        /// Fills texels of `format` with opaque black where the format can say it: uncompressed
+        /// formats and the DXT1/DXT5 blocks; other formats stay 0.
+        static void OpaqueBlack(Span<byte> texels, TextureFormat format)
+        {
+            if (TextureFormats.CanEncode(format))
+            {
+                if (!TextureFormats.TryGetBlock(format, out _, out _, out int bpp)) return;
+                Span<byte> texel = stackalloc byte[bpp];
+                TextureFormats.Encode(format, texel, 1, 0, 0, Color.black);
+                for (int i = 0; i + bpp <= texels.Length; i += bpp) texel.CopyTo(texels[i..]);
+            }
+            else if (format is TextureFormat.DXT5 or TextureFormat.DXT5Crunched)
+            {
+                // Alpha endpoints 255 (index 0 everywhere), colors 0.
+                for (int i = 0; i + 16 <= texels.Length; i += 16) texels[i] = texels[i + 1] = 255;
+            }
+            // DXT1: endpoints 0 and indices 0 are opaque black already.
+        }
+
         /// A loaded texture follows the global mipmap limit unless it ignores it. Bundles older
         /// than Unity 2022.2 have no m_IgnoreMipmapLimit: their textures followed the limit then
         /// (masterTextureLimit), and still do.
@@ -492,6 +542,20 @@ namespace OniMoono.Engine.Rendering
             IgnoreMipmapLimit = IgnoresLimit(f);
             SetSource(TexelSource.From(f));
         }
+    }
+
+    /// Cubemap: six faces (CubemapFace order) stored one after another, each with its full mip
+    /// chain. Made by scripts only. The devices upload it as a 2D texture of its first face: a
+    /// cube sampler reads the default cube, as for a texture of any other shape.
+    internal sealed class CubemapNative : TexelTextureNative
+    {
+        public CubemapNative()
+        {
+            Dimension = TextureKind.Cube;
+            Depth = 6;
+        }
+
+        public override long SliceSize => TextureFormats.ImageSize(Format, Width, Height, MipCount);
     }
 
     /// Texture3D: mip levels stored largest first, each holding all depth slices.

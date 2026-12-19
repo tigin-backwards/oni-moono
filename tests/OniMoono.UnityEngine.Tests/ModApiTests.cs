@@ -48,13 +48,16 @@ namespace OniMoono.Tests
             Assert.True(texture == null);
         }
 
+        /// In the game's gamma color space no mode makes an sRGB temporary (UnityProbe apigaps
+        /// "tempsrgb"; TextureColorSpaceTests has the rest).
         [Fact]
         public void TemporaryRenderTexturesTakeTheirReadWriteMode()
         {
+            Assert.Equal(ColorSpace.Gamma, QualitySettings.activeColorSpace);
             var linear = RenderTexture.GetTemporary(16, 16, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
             var srgb = RenderTexture.GetTemporary(16, 16, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
             Assert.False(linear.sRGB);
-            Assert.True(srgb.sRGB);
+            Assert.False(srgb.sRGB);
             RenderTexture.ReleaseTemporary(linear);
             RenderTexture.ReleaseTemporary(srgb);
         }

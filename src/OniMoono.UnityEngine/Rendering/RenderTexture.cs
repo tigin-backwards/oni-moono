@@ -112,25 +112,6 @@ namespace UnityEngine
         }
     }
 
-    public partial class Texture2DArray
-    {
-        Texture2DArrayNative Data => (Texture2DArrayNative)NativeOrThrow;
-
-        public int depth => Data.Depth;
-
-        public TextureFormat format => Data.Format;
-
-        public override bool isReadable => Data.Readable;
-    }
-
-    /// The type alone, for mods that test for one (Unity Explorer's inspector asks `is Cubemap` of
-    /// every Unity object). Ours never makes one, so there is no constructor, and its members stay
-    /// API gaps (D58).
-    public sealed partial class Cubemap
-    {
-        Cubemap() { }
-    }
-
     public partial class RenderTexture
     {
         protected internal RenderTexture() { }
@@ -272,12 +253,10 @@ namespace UnityEngine
         /// its pool up with one kept description and makes a new one only for a texture it creates.
         static RenderTextureNative Describe(RenderTextureNative into, int width, int height, int depth, RenderTextureFormat format, RenderTextureReadWrite readWrite)
         {
-            bool srgb = readWrite switch
-            {
-                RenderTextureReadWrite.Linear => false,
-                RenderTextureReadWrite.sRGB => true,
-                _ => QualitySettings.activeColorSpace == ColorSpace.Linear,
-            };
+            // sRGB, asked for or by default, only in a linear-color-space project: in the game's
+            // gamma space a temporary is UNorm whatever it asks for (UnityProbe apigaps
+            // "tempsrgb"), as the constructor's.
+            bool srgb = readWrite != RenderTextureReadWrite.Linear && QualitySettings.activeColorSpace == ColorSpace.Linear;
             if ((format == RenderTextureFormat.Depth || format == RenderTextureFormat.Shadowmap) && depth < 16) depth = 16;
             into.Width = width;
             into.Height = height;
@@ -561,11 +540,12 @@ namespace UnityEngine
         }
 
         /// The color format stores sRGB-encoded values; setting it picks the sRGB or linear
-        /// variant of the format.
+        /// variant of the format. Setting it true does nothing in a gamma-color-space project,
+        /// the game's (UnityProbe apigaps "tempsrgb").
         public bool sRGB
         {
             get => graphicsFormat is GraphicsFormat.R8G8B8A8_SRGB or GraphicsFormat.B8G8R8A8_SRGB;
-            set => graphicsFormat = (graphicsFormat, value) switch
+            set => graphicsFormat = (graphicsFormat, value && QualitySettings.activeColorSpace == ColorSpace.Linear) switch
             {
                 (GraphicsFormat.R8G8B8A8_UNorm, true) => GraphicsFormat.R8G8B8A8_SRGB,
                 (GraphicsFormat.R8G8B8A8_SRGB, false) => GraphicsFormat.R8G8B8A8_UNorm,

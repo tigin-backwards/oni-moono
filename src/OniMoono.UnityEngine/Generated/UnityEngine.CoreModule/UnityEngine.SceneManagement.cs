@@ -18,4 +18,7 @@ namespace UnityEngine.SceneManagement
     public partial class SceneManager
     {
     }
+    public static partial class SceneUtility
+    {
+    }
 }
