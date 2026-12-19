@@ -54,6 +54,45 @@
      "suppressed": 0.0
     }
    }
+  ],
+  "sandbox_original": [
+   {
+    "run": "20261218-194440-3bfcb35f",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-18T19:44:40",
+    "lane": 1,
+    "signatures": 0
+   }
+  ],
+  "sandbox": [
+   {
+    "run": "20261218-194440-3bfcb35f",
+    "index": 1,
+    "verdict": "pass",
+    "date": "2026-12-18T19:45:25",
+    "lane": 1,
+    "reference_run": "20261218-194440-3bfcb35f",
+    "new_signatures": 0,
+    "findings": [],
+    "ui_dump": {},
+    "shots": {
+     "suppressed": 0.0
+    },
+    "level": "standard"
+   }
   ]
+ },
+ "sandbox": {
+  "level": "standard",
+  "verdict": "played",
+  "why": "passed once in the original and 1 time(s) in ours",
+  "updated": "2026-12-18",
+  "commit": "dd57a11ef",
+  "mod_dlls": {
+   "1832319118": {
+    "SuppressNotifications.dll": "602a9d9c1d506845761f663a4022c4a2f09f79cc66b6ab6c6a26c55910c12b39"
+   }
+  }
  }
 }
