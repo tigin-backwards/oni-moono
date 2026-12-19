@@ -9,8 +9,9 @@
 #   on Metal (scripts/soak.py): memory over time, GC pauses, frames over a second, no new
 #   signature against the build's budget.
 # The game data is fetched with the refs-reader app's short-lived token, never cached; only
-# verdicts, counts and the runs' records are printed or uploaded (no game files, saves, logs or
-# shots). A run without the app's key (a fork's) skips everything.
+# verdicts, counts and the runs' records are printed or uploaded (no game files, saves or logs;
+# shots only from a by-hand run of named specs). A run without the app's key (a fork's) skips
+# everything.
 name: macOS game tests
 
 on:
@@ -121,6 +122,15 @@ jobs:
           path: ${{ runner.temp }}/e2e/runs/macos-*.json
           if-no-files-found: ignore
           retention-days: 14
+      # The named specs' screenshots, to look at a renderer change (a by-hand run only; the
+      # scheduled and push runs upload none).
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-shots-only
+          path: ${{ runner.temp }}/e2e/**/*.png
+          if-no-files-found: ignore
+          retention-days: 7
 
   soak:
     name: Soak on Metal (20 minutes at speed 3)

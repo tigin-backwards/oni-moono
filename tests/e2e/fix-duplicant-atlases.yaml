@@ -12,7 +12,9 @@
 # e2e runs ours with `exact`, which leaves the tweak out, so `game_tweaks` turns it on.
 from: early-base
 game_tweaks: [fix-duplicant-atlases]
-forbid_log: ['duplicant atlases: 13', 'is drawn as shipped', 'Atlas overflow']
+# The renderers' build failures of the edited programs, too.
+forbid_log: ['duplicant atlases: 13', 'is drawn as shipped', 'Atlas overflow', "metal: shader 'Klei/BatchedAnimationHuman'",
+  "d3d11: shader 'Klei/BatchedAnimationHuman'", "vulkan: shader 'Klei/BatchedAnimationHuman' variant", "for shader 'Klei/BatchedAnimationHuman'"]
 steps:
   - run: {seconds: 10}
   - expect_state:

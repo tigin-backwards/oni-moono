@@ -1,0 +1,30 @@
+# fix-duplicant-atlases, the bug on screen (docs/tweaks/fix-duplicant-atlases.md). Ours only:
+# a Bionic Duplicant (Dupery Fixed, More Bionics, Pholith) given Lynk's look, a hat and five
+# symbol overrides from clothing builds, 14 atlases, close up over six frames. e2e runs ours with
+# `exact`, which leaves the tweak out: the game keeps 13, logs `Atlas overflow`, and parts of
+# the Duplicant draw as red boxes in the shots. fix-duplicant-atlases-red-on is the same with
+# the tweak. Run by hand (e2e.py --spec, or the macOS game tests' `only`), not in a list.
+from: early-base
+mods: [3172734005, 3385429972, 3742784298]
+setup:
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<Accessorizer>", method: ApplyMinionPersonality, args: [{"$": "Db.Get().Personalities.Get(\"LYNK\")"}]}}
+  - driver: {setup.call: {type: MinionResume, method: ApplyHat, args: ["hat_role_mining1", {"$": "Components.LiveMinionIdentities.Items[0].GetComponent<KBatchedAnimController>"}]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<SymbolOverrideController>", method: AddSymbolOverride, args: ["torso", {"$": "Db.Get().Permits.ClothingItems.resources[5].AnimFile.GetData().build.symbols[0]"}, 10]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<SymbolOverrideController>", method: AddSymbolOverride, args: ["belt", {"$": "Db.Get().Permits.ClothingItems.resources[25].AnimFile.GetData().build.symbols[0]"}, 10]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<SymbolOverrideController>", method: AddSymbolOverride, args: ["leg", {"$": "Db.Get().Permits.ClothingItems.resources[45].AnimFile.GetData().build.symbols[0]"}, 10]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<SymbolOverrideController>", method: AddSymbolOverride, args: ["arm_sleeve", {"$": "Db.Get().Permits.ClothingItems.resources[65].AnimFile.GetData().build.symbols[0]"}, 10]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<SymbolOverrideController>", method: AddSymbolOverride, args: ["neck", {"$": "Db.Get().Permits.ClothingItems.resources[85].AnimFile.GetData().build.symbols[0]"}, 10]}}
+  - driver: {camera.set: {pos: [124.5, 208.5], ortho: 3}}
+steps:
+  - expect_state: {"Components.LiveMinionIdentities.Items[0].model": BionicMinion}
+  - world_shot: {name: frame0, ortho: 3, at: [124, 208]}
+  - run: {seconds: 0.3, speed: 1}
+  - world_shot: {name: frame1, ortho: 3, at: [124, 208]}
+  - run: {seconds: 0.3, speed: 1}
+  - world_shot: {name: frame2, ortho: 3, at: [124, 208]}
+  - run: {seconds: 0.3, speed: 1}
+  - world_shot: {name: frame3, ortho: 3, at: [124, 208]}
+  - run: {seconds: 0.3, speed: 1}
+  - world_shot: {name: frame4, ortho: 3, at: [124, 208]}
+  - run: {seconds: 0.3, speed: 1}
+  - world_shot: {name: frame5, ortho: 3, at: [124, 208]}
