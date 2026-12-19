@@ -57,6 +57,24 @@ namespace OniMoono.Tests
             Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 3, new nint[3]));
         }
 
+        /// A GPU the loader wrapped around a null (a layer reported it without writing it) is
+        /// left out: the loader would abort on the first call given it (oni-moono-crashes#48).
+        /// Wrappers without the loader's mark are kept, as before.
+        [Fact]
+        public unsafe void GpusTheLoaderWrappedAroundNothingAreLeftOut()
+        {
+            var wrappers = new ulong[3 * 4];
+            fixed (ulong* w = wrappers)
+            {
+                w[0 * 4 + 2] = VkContext.LoaderTrampolineMagic; w[0 * 4 + 3] = 0x5000;
+                w[1 * 4 + 2] = VkContext.LoaderTrampolineMagic; w[1 * 4 + 3] = 0;
+                w[2 * 4 + 2] = 0x1234; w[2 * 4 + 3] = 0;
+                Assert.False(VkContext.LoaderWrappedNothing((nint)(w + 0 * 4)));
+                Assert.True(VkContext.LoaderWrappedNothing((nint)(w + 1 * 4)));
+                Assert.False(VkContext.LoaderWrappedNothing((nint)(w + 2 * 4)));
+            }
+        }
+
         /// heap-limit:MB caps the device-local heaps alone, as a small iGPU's would be (#114).
         [Fact]
         public void HeapLimitCapsDeviceLocalHeapsOnly()

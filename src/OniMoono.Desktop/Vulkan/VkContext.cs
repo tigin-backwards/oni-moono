@@ -712,6 +712,10 @@ namespace OniMoono.Desktop.Vulkan
             var wrapped = LoaderWrapped(result, written, handles);
             if (wrapped.Length != count || result is not (VkResult.Success or VkResult.Incomplete))
                 EngineLog.Engine($"vulkan: the loader counted {count} GPU(s) and then wrapped {wrapped.Length} (the second answer: {written}, {result}); a driver or layer changed its answer, and the GPUs wrapped are used");
+            int beforeEmpty = wrapped.Length;
+            wrapped = wrapped.Where(h => !LoaderWrappedNothing(h)).ToArray();
+            if (wrapped.Length != beforeEmpty)
+                EngineLog.Engine($"vulkan: {beforeEmpty - wrapped.Length} of the {beforeEmpty} GPU(s) the loader wrapped hold no driver handle (a layer reported a GPU it never wrote); they are left out");
             var listed = Instance.PhysicalDevices;
             return wrapped.Select(h => listed.FirstOrDefault(pd => pd.VkHandle == h) ?? NewPhysicalDevice(Instance, new VkPhysicalDevice(h))).ToArray();
         }
@@ -726,6 +730,25 @@ namespace OniMoono.Desktop.Vulkan
             => result is VkResult.Success or VkResult.Incomplete
                 ? handles.Take(Math.Clamp(written, 0, handles.Count)).Where(h => h != 0).ToArray()
                 : [];
+
+        /// The loader's mark on a physical device it wrapped (PHYS_TRAMP_MAGIC_NUMBER, loader_common.h).
+        internal const ulong LoaderTrampolineMagic = 0x10ADED020210ADED;
+
+        /// Whether a handle the loader wrapped holds no handle of the layers' and drivers' below
+        /// it. The loader wraps whatever the chain left in the caller's array, a null it never
+        /// wrote too, and every call on such a GPU then ends the process: its trampolines take
+        /// the handle within (loader_unwrap_physical_device) and abort on a wrong mark or a null
+        /// one ("Invalid physicalDevice"). Seen on a hybrid laptop with AMD's switchable-graphics
+        /// layer of an early-2020 driver, a Radeon 535 beside an Intel GPU: one GPU reported and
+        /// wrapped, 0xC0000409 in its first vkGetPhysicalDeviceProperties
+        /// (oni-moono-crashes#48). The wrapper is {dispatch, instance, mark, handle} from loader
+        /// 1.3.204, the first 1.3 one, to the current one; only a wrapper that bears the mark is
+        /// judged, so any other layout keeps every GPU as before.
+        internal static bool LoaderWrappedNothing(nint handle)
+        {
+            var wrapper = (ulong*)handle;
+            return wrapper[2] == LoaderTrampolineMagic && wrapper[3] == 0;
+        }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
         static Brutal.Bool32 OnValidationMessage(VkDebugUtilsMessageSeverityFlagsEXT severity, VkDebugUtilsMessageTypeFlagsEXT type, VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
