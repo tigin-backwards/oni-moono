@@ -66,6 +66,7 @@ namespace OniMoono.GameTweaks
                 case FastAnimFrames.Name: FastAnimFrames.Install(harmony); return true;
                 case FastConveyorSteps.Name: FastConveyorSteps.Install(harmony); return true;
                 case OldColonyRelease.Name: OldColonyRelease.Install(harmony); return true;
+                case DuplicantAtlases.Name: DuplicantAtlases.Install(harmony); return true;
                 default: return false;
             }
         }

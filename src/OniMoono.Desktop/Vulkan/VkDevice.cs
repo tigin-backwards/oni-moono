@@ -120,6 +120,11 @@ namespace OniMoono.Desktop.Vulkan
                     surface = new VkSurfaceKHR((nint)rawSurface);
                 }
                 FillCaps();
+                // Before any program is built. The changed program's samplers are combined image
+                // samplers that both stages see, each counted as a sampler and a sampled image.
+                var limits = vk.Limits;
+                HumanAtlases.Decide(limits.MaxPerStageDescriptorSamplers >= HumanAtlases.ProgramSamplers && limits.MaxPerStageDescriptorSampledImages >= HumanAtlases.ProgramSamplers,
+                    $"maxPerStageDescriptorSamplers {limits.MaxPerStageDescriptorSamplers}, maxPerStageDescriptorSampledImages {limits.MaxPerStageDescriptorSampledImages}");
                 frames = new VkFrames(vk);
                 programs = new VkPrograms(vk);
                 pipelines = new VkPipelines(vk);
@@ -221,6 +226,8 @@ namespace OniMoono.Desktop.Vulkan
         /// changes, and its GLCore programs compiled for a capture read the world's property
         /// textures (drawn by Unity's Vulkan programs) turned over.
         public override bool CaptureTileShaders => false;
+
+        public override int MaxHumanAtlases => HumanAtlases.Enabled ? HumanAtlases.Count : base.MaxHumanAtlases;
 
         public static bool IsDeviceLost(Exception e)
             => e is VkResultError { Result: VkResult.ErrorDeviceLost } || e.InnerException is VkResultError { Result: VkResult.ErrorDeviceLost };

@@ -2774,6 +2774,21 @@ renderer, restricted to what the game uses (*usage §1*):
   Linux is unchanged: the original there is GLCore. Metal (a macOS port) also renders into
   render textures with the projection flipped and UVs starting at the top, as Direct3D does, so
   both apply there and are to be measured against the macOS original.
+- *Duplicants from 16 atlases (`fix-duplicant-atlases`, a bug of the game's).* A Duplicant drawn
+  from more than 13 atlas textures (hat, outfit, a mod's face and hair parts, the animation it
+  plays) shows solid red boxes on parts of its body in the original: the game gives the
+  Duplicants' material 13 atlases and `Klei/BatchedAnimationHuman` reads `atlas0` to `atlas12`,
+  drawing a part of any other red. With the tweak on, `HumanAtlases` adds `atlas13` to
+  `atlas15` to its GLCore fragment stage, at the uniform locations after the program's last, with
+  their branches before the red one, and the tweak raises the game's limit to the device's
+  `RenderDevice.MaxHumanAtlases`. OpenGL builds that text where the driver has 19 texture units a
+  fragment stage and 23 a program. Vulkan draws this shader on its GLCore route (Unity's Vulkan
+  program has the 13 samplers compiled in), with the light row unturned as `AnimationLight` does,
+  since the shipped SPIR-V reads the pixel's own row: Duplicants are lit as before. Direct3D 11
+  and Metal keep 13 (shipped programs). A text of another shape is kept, logged once. Measured
+  with the same change made by a mod (docs/tweaks/fix-duplicant-atlases.md): a Bionic Duplicant
+  with 13 textures and `anim_bionic_absorb` went from up to 16,163 red pixels in four of six
+  frames to none.
 - A renderer draws its material's forward passes: those whose LightMode is none, `Always`,
   `ForwardBase` or `Vertex`. A pass keeps its tags in its state (`m_State.m_Tags`, the
   subshader's merged in), and the build stores LightMode upper-case, so values compare without
@@ -3601,7 +3616,8 @@ Only the work posted for resources differs (`IResourceWork`).
   - **`ONI_VULKAN_ROUTE=glcore`** sends every shader this way: a diagnostic, and the route a build
     with only GLCore programs would take (all 517 of Klei's Linux GLCore programs are in the macOS
     data unchanged). Every QA dogfood scenario then matches OpenGL's references, and the scenario
-    `colony-glcore` checks the world that way. Klei's shaders take the shipped route otherwise.
+    `colony-glcore` checks the world that way. Klei's shaders take the shipped route otherwise, but
+    `Klei/BatchedAnimationHuman` with `fix-duplicant-atlases` (§3.5, Duplicants from 16 atlases).
 - *Conventions.*
   - **Reversed Z, UVs from the top.** Unity's Vulkan programs are compiled with reversed Z and UVs
     starting at the top, as Unity's manual ("Platform-specific rendering differences") describes.
