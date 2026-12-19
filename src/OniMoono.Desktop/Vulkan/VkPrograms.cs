@@ -105,11 +105,17 @@ namespace OniMoono.Desktop.Vulkan
 
         static readonly bool ForceGlCore = Environment.GetEnvironmentVariable("ONI_VULKAN_ROUTE") == "glcore";
 
+        /// The Duplicants' shader takes the GLCore route in place of Unity's Vulkan programs, which
+        /// have its 13 atlas samplers compiled in, to be drawn from 16 (HumanAtlases).
+        static bool AtlasRoute(ShaderNative shader)
+            => !ForceGlCore && HumanAtlases.Applies(shader.ShaderName) && shader.HasProgramsFor(ShaderNative.VulkanPlatform);
+
         static (uint Platform, string Why) Route(ShaderNative shader)
         {
             uint fallback = shader.HasOpenGLCorePrograms ? ShaderNative.OpenGLCorePlatform : 0;
             // Diagnostic: every shader takes the GLCore route.
             if (ForceGlCore && fallback != 0) return (fallback, "ONI_VULKAN_ROUTE=glcore");
+            if (AtlasRoute(shader) && fallback != 0) return (fallback, $"{HumanAtlases.Count} atlases, fix-duplicant-atlases");
             if (!shader.HasProgramsFor(ShaderNative.VulkanPlatform)) return (fallback, "no Vulkan programs");
             try
             {
@@ -424,11 +430,16 @@ namespace OniMoono.Desktop.Vulkan
                 NotDrawn(shader, variant.Keywords, "a geometry stage");
                 return program;
             }
+            var fragmentSource = HumanAtlases.Fragment(shader.ShaderName, variant.VertexSource, variant.FragmentSource);
+            // Lit as Unity's Vulkan program lit it (read from its SPIR-V): that one takes the light
+            // buffer at the pixel's own world row, `vs_TEXCOORD1.y * _WorldSizeInfo.w`, where the
+            // GLCore text turns it into `1 - y / height` (AnimationLight).
+            if (AtlasRoute(shader)) fragmentSource = AnimationLight.Fragment(shader.ShaderName, fragmentSource);
             compiler ??= new VkShaderCompiler();
             VkShaderCompiler.Compiled compiled;
             try
             {
-                compiled = compiler.Compile(variant.VertexSource, variant.FragmentSource, shader.ShaderName);
+                compiled = compiler.Compile(variant.VertexSource, fragmentSource, shader.ShaderName);
             }
             catch (NotSupportedException e)
             {

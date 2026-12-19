@@ -146,6 +146,11 @@ namespace OniMoono.Desktop.Gl
             if (GlPrograms.Extensions.Contains("GL_NVX_gpu_memory_info")) (startEvictions, startEvicted) = NvxEvictions();
             GlBindless.Initialize(caps.Vendor);
             EngineLog.Engine(GlBindless.Enabled ? "textures: bindless (ARB_bindless_texture)" : $"textures: bound to units ({GlBindless.Reason})");
+            // Before any program is built (GlWarmup starts below). Units count with bindless
+            // textures too: a texture whose handle is not resident is bound to its sampler's unit.
+            int fragmentUnits = GlApi.GetInteger(MaxTextureImageUnits), programUnits = GlApi.GetInteger(MaxCombinedTextureImageUnits);
+            HumanAtlases.Decide(fragmentUnits >= HumanAtlases.FragmentSamplers && programUnits >= HumanAtlases.ProgramSamplers,
+                $"GL_MAX_TEXTURE_IMAGE_UNITS {fragmentUnits}, GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS {programUnits}");
             if (DebugOutput) EnableDebugOutput();
             EngineLog.Engine($"OpenGL: {caps.VersionString} / {caps.Name} / {caps.Vendor}");
             EngineLog.Engine(ProgramSupport(GlApi.GetInteger(0x87FE), GlPrograms.Extensions.Contains("GL_KHR_parallel_shader_compile"),
@@ -252,6 +257,8 @@ namespace OniMoono.Desktop.Gl
         long failedCommands;
 
         public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands);
+
+        public override int MaxHumanAtlases => HumanAtlases.Enabled ? HumanAtlases.Count : base.MaxHumanAtlases;
 
         /// Video memory in MB (SystemInfo.graphicsMemorySize), 0 when the driver reports none:
         /// - the dedicated video memory of NVX_gpu_memory_info (NVIDIA's driver, and Mesa's

@@ -1250,6 +1250,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
 msgid "Loading a save no longer keeps the colony before it in memory."
 msgstr "Das Laden eines Spielstands behält die vorige Kolonie nicht mehr im Speicher."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
+msgid "Duplicants without red boxes"
+msgstr "Duplikanten ohne rote Kästen"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
+msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
+msgstr "Duplikanten mit vielen Kleidungs-, Hut- oder Mod-Teilen werden vollständig gezeichnet, nicht mit roten Kästen."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.DETAIL"
+msgid "Works with Vulkan and OpenGL. With Direct3D 11 or Metal (macOS), the boxes stay as in the original."
+msgstr "Funktioniert mit Vulkan und OpenGL. Mit Direct3D 11 oder Metal (macOS) bleiben die Kästen wie im Original."
+
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Mit Moono spielen?"

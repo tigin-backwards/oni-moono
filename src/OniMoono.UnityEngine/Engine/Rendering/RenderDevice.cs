@@ -81,6 +81,12 @@ namespace OniMoono.Engine.Rendering
         /// render the light buffer each for themselves.
         public virtual bool CaptureTileShaders => true;
 
+        /// The atlas textures the device's program for the Duplicants' animations
+        /// (`Klei/BatchedAnimationHuman`) reads: the game's 13, or 16 where it draws the program
+        /// with three more (HumanAtlases; the game tweak fix-duplicant-atlases gives the game that
+        /// number).
+        public virtual int MaxHumanAtlases => 13;
+
         /// Cameras drawing to the screen draw into a screen-sized render texture of the frame
         /// renderer's, with a render texture's conventions, which is drawn into the back buffer
         /// before the overlay canvases (FrameRenderer.CameraScreen), as the original does on
