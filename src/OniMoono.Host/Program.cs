@@ -426,6 +426,9 @@ namespace OniMoono.Host
             if (effective.EnabledTweaks.Contains(GameTweaks.PagedPathGrids.Name)) GameTweaks.PagedPathGrids.Enable();
             // exact-worldgen too: worldgen's floats as on Mono.
             if (effective.EnabledTweaks.Contains(GameTweaks.ExactWorldgen.Name)) GameTweaks.ExactWorldgen.Enable();
+            // fix-duplicant-atlases: the device that opens draws the Duplicants' program with 16
+            // atlases where it can (HumanAtlases), decided before it builds a program.
+            OniMoono.Desktop.Gl.HumanAtlases.Requested = effective.EnabledTweaks.Contains(GameTweaks.GameTweakNames.DuplicantAtlases);
             AssemblyPolicy.Install(layout, AppContext.BaseDirectory, options.GameDir, Player.StopForFile);
             if (options.CheckNatives) return NativeCheck.Run(layout, AssemblyPolicy.RuntimeAssemblyPaths(), options.NativeArch ?? AssemblyPolicy.ProcessCpu, options.NativeDir);
             List<Assembly> assemblies;
