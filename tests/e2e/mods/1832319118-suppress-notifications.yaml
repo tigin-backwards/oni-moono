@@ -13,7 +13,7 @@ from: early-base
 mods: [1832319118]
 setup:
   # Selected here: Duplicants idle in front of it, and a click would pick one of them.
-  - driver: {setup.call: {target: "SelectTool.Instance", method: Select, args: [{$expr: "all:ResearchCenter::[0]"}]}}
+  - driver: {setup.call: {target: "SelectTool.Instance", method: Select, args: [{"$": "all:ResearchCenter::[0].GetComponent<KSelectable>"}]}}
 steps:
   - driver: {camera.set: {cell: [126, 208], ortho: 8}}
   - ui_wait: {path: "**/DetailsScreen", cond: stable}
