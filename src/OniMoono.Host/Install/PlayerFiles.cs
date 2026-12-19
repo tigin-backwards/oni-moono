@@ -13,8 +13,8 @@ namespace OniMoono.Host.Install
     /// on Unity's Mono) both do it: one source file compiled into both, so it keeps to what
     /// netstandard2.1 has. A version's moono.json names, per platform, the folder holding the
     /// release archive's oni-moono folder and its SHA256SUMS manifest; the manifest's player/
-    /// files are copied into a new folder, each hashed as it is read, and the folder is moved to
-    /// player/VERSION only when every one matched.
+    /// files are copied into a new folder, each hashed as it is read and flushed to the disk, and
+    /// the folder is moved to player/VERSION only when every one matched.
     internal static class PlayerFiles
     {
         public const string IncomingPrefix = ".incoming-";
@@ -155,15 +155,16 @@ namespace OniMoono.Host.Install
                         }
                         sha.TransformFinalBlock(buffer, 0, 0);
                         got = Hex(sha.Hash!);
+                        output.Flush(flushToDisk: true);
                     }
                     if (got != hash) return $"{path} doesn't match the manifest";
                     if (makeExecutable != null && IsExecutable(to)) makeExecutable(to);
                 }
                 current = null;
                 // What choosing among installed versions reads, beside the player.
-                File.WriteAllBytes(Path.Combine(incoming, ModInfoFile), modInfo);
-                File.WriteAllBytes(Path.Combine(incoming, MarkerFile), marker);
-                File.WriteAllBytes(Path.Combine(incoming, SavedManifestFile), manifest);
+                WriteFlushed(Path.Combine(incoming, ModInfoFile), modInfo);
+                WriteFlushed(Path.Combine(incoming, MarkerFile), marker);
+                WriteFlushed(Path.Combine(incoming, SavedManifestFile), manifest);
                 Directory.Move(incoming, Path.Combine(playerDir, version));
                 incoming = "";
                 return null;
@@ -183,6 +184,18 @@ namespace OniMoono.Host.Install
                     catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
                 }
             }
+        }
+
+        /// `bytes` written to `path` and flushed to the disk before it is closed. A version's files
+        /// are, before its folder moves into place: the move is on the disk at once, the files'
+        /// data only when the system writes its cache, so a computer that stops in between (a
+        /// crash, a power cut) would keep a version whose files are zeros, which no start-up check
+        /// notices (crashes#47: its netstandard.dll and zh.po were).
+        public static void WriteFlushed(string path, byte[] bytes)
+        {
+            using var output = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None);
+            output.Write(bytes, 0, bytes.Length);
+            output.Flush(flushToDisk: true);
         }
 
         /// A program file by its name: what antivirus software quarantines (Moono's .dll files
@@ -241,16 +254,16 @@ namespace OniMoono.Host.Install
         {
             bool changed = false;
             var host = Path.Combine(versionDir, WindowsHostLibrary);
-            if (File.Exists(host)) changed |= Replace(Path.Combine(root, WindowsHostLibrary), host, File.ReadAllBytes(host));
+            if (File.Exists(host)) changed |= Replace(Path.Combine(root, WindowsHostLibrary), File.ReadAllBytes(host));
             var fresh = Path.Combine(versionDir, "OniMoono.exe");
             var bytes = File.ReadAllBytes(fresh);
-            foreach (var name in WindowsEntryFiles) changed |= Replace(Path.Combine(root, name), fresh, bytes);
+            foreach (var name in WindowsEntryFiles) changed |= Replace(Path.Combine(root, name), bytes);
             return changed;
         }
 
-        /// `path` made a copy of `fresh` (its bytes `bytes`), the file there renamed to NAME.old
-        /// first; false when it was that already.
-        static bool Replace(string path, string fresh, byte[] bytes)
+        /// `path` made a copy of the version's file `bytes` (written flushed, WriteFlushed), the file
+        /// there renamed to NAME.old first; false when it was that already.
+        static bool Replace(string path, byte[] bytes)
         {
             if (File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(bytes)) return false;
             if (File.Exists(path))
@@ -258,7 +271,7 @@ namespace OniMoono.Host.Install
                 if (File.Exists(path + ".old")) File.Delete(path + ".old");
                 File.Move(path, path + ".old");
             }
-            File.Copy(fresh, path);
+            WriteFlushed(path, bytes);
             return true;
         }
 

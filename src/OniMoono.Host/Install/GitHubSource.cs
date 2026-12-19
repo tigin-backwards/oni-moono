@@ -386,9 +386,9 @@ namespace OniMoono.Host.Install
                 if (fetch.Count > 0) Fetch(release, fetch, incoming, cancel);
                 Begin("installing", 0);
                 // What choosing among installed versions reads, beside the player.
-                File.WriteAllBytes(Path.Combine(incoming, PlayerFiles.ModInfoFile), ModInfoFor(release));
-                File.WriteAllBytes(Path.Combine(incoming, PlayerFiles.MarkerFile), MarkerFor(release, platform));
-                File.WriteAllBytes(Path.Combine(incoming, PlayerFiles.SavedManifestFile), manifest);
+                PlayerFiles.WriteFlushed(Path.Combine(incoming, PlayerFiles.ModInfoFile), ModInfoFor(release));
+                PlayerFiles.WriteFlushed(Path.Combine(incoming, PlayerFiles.MarkerFile), MarkerFor(release, platform));
+                PlayerFiles.WriteFlushed(Path.Combine(incoming, PlayerFiles.SavedManifestFile), manifest);
                 Directory.Move(incoming, target);
                 incoming = "";
                 log($"github: version {release.Version} installed in {target}");
@@ -463,6 +463,7 @@ namespace OniMoono.Host.Install
                     counted?.Invoke(k);
                 }
                 got = Convert.ToHexStringLower(sha.GetHashAndReset());
+                output.Flush(flushToDisk: true); // on the disk before the folder moves (PlayerFiles.WriteFlushed)
             }
             if (got != n.Hash) throw new UpdateException(UpdateFailure.Damaged, $"{n.Path} doesn't match the manifest");
             if (!OperatingSystem.IsWindows() && PlayerFiles.IsExecutable(to))

@@ -220,6 +220,41 @@ namespace OniMoono.Tests
             Assert.Contains(Mscorlib, log);
         }
 
+        /// crashes#47: a versioned install's netstandard.dll, zeros on disk after the computer
+        /// stopped during the install, is "file not found" to the runtime, and a plain read of it
+        /// works. Its saved release manifest tells it apart from a blocked file: the message is to
+        /// delete the version's folder. A file that matches, one the manifest doesn't list, and a
+        /// folder without a manifest keep the antivirus message.
+        [Fact]
+        public void AFileThatDiffersFromTheSavedManifestIsDamaged()
+        {
+            var root = Path.GetDirectoryName(Path.GetDirectoryName(host))!;
+            var netstandard = Path.Combine(host, "netstandard.dll");
+            var facade = Path.Combine(host, "engine", "UnityEngine.CoreModule.dll");
+            Directory.CreateDirectory(Path.GetDirectoryName(facade)!);
+            byte[] real = [0x4d, 0x5a, 0x90, 0x00, 1, 2, 3];
+            File.WriteAllBytes(netstandard, new byte[real.Length]);
+            File.WriteAllBytes(facade, real);
+            var blocked = new OwnFiles.Blocked(netstandard, unchecked((int)0x80070002));
+            var notFound = new FileNotFoundException("", "netstandard, Version=2.0.0.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51");
+            Assert.False(OwnFiles.Damaged(netstandard, host));
+            Assert.StartsWith("Moono couldn't open one of its own files", OwnFiles.Message(blocked, root, host));
+
+            var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(real));
+            File.WriteAllText(Path.Combine(host, "SHA256SUMS"), $"{hash}  player/netstandard.dll\n{hash}  player/engine/UnityEngine.CoreModule.dll\n");
+            Assert.True(OwnFiles.Damaged(netstandard, host));
+            Assert.False(OwnFiles.Damaged(facade, host));
+            Assert.False(OwnFiles.Damaged(Path.Combine(host, "Other.dll"), host));
+            Assert.Equal($"One of Moono's own files is damaged:\n{netstandard}\n\n"
+                + "It doesn't match the file Moono installed. This can happen when the computer stops while Moono installs an update. "
+                + $"To repair it, delete this folder, then start the game again:\n{host}", OwnFiles.Message(blocked, root, host));
+            Assert.Contains("doesn't match its version's release manifest", OwnFiles.LogLine(blocked, notFound, host));
+            Assert.StartsWith("Moono couldn't open", OwnFiles.Message(new OwnFiles.Blocked(facade, unchecked((int)0x80070002)), root, host));
+
+            // As the runtime gives it, empty message and all: found through the trusted list.
+            Assert.Equal(netstandard, OwnFiles.Find(new TypeInitializationException("OniMoono.Host.PathGridPagesRewrite", notFound), host, [netstandard], File.Exists)?.Path);
+        }
+
         /// Moono's image of the game assembly is not made again for a failure that isn't the
         /// image's: the exception goes on as it is.
         [Fact]

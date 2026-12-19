@@ -304,6 +304,19 @@ namespace OniMoono.Host
             }
             StartupStats.Mark("host starts (runtime up)");
             UnhandledExceptions.Install();
+            // One of Moono's own files the runtime can't open as the main thread first needs it,
+            // AssemblyPolicy's resolver not there yet or not asked (crashes#47: netstandard.dll, a
+            // trusted platform assembly, zeros on disk as a tweak's type initializer first used
+            // it): the player's message (OwnFiles), as the resolver's, not a .NET crash.
+            {
+                int mainThread = Environment.CurrentManagedThreadId;
+                AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+                {
+                    if (Environment.CurrentManagedThreadId == mainThread && args.ExceptionObject is Exception e && Launch.OwnFiles.Find(e) is { } blocked)
+                        Player.StopForFile(Launch.OwnFiles.LogLine(blocked, e),
+                            Launch.OwnFiles.Message(blocked, Launch.OwnFiles.Folder(AppContext.BaseDirectory, Environment.GetEnvironmentVariable)));
+                };
+            }
             // A write the system refuses in the game's settings folder (ransomware protection,
             // a read-only file) is told to the player, with what to do (#160).
             new Launch.WriteDenied(gameSettings, OperatingSystem.IsWindows(), Environment.ProcessPath ?? "OniMoono.exe")

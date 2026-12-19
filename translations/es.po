@@ -1426,6 +1426,10 @@ msgctxt "STRINGS.MOONO.START.OWN_FILE_BLOCKED"
 msgid "Moono couldn't open one of its own files, although it is there:\n{0}\n\nYour antivirus or other security software most likely blocks it. Add Moono's folder to its exclusions:\n{1}\n\nThen start Moono again."
 msgstr "Moono no pudo abrir uno de sus propios archivos, aunque está ahí:\n{0}\n\nLo más probable es que tu antivirus u otro software de seguridad lo bloquee. Agrega la carpeta de Moono a sus exclusiones:\n{1}\n\nDespués, vuelve a iniciar Moono."
 
+msgctxt "STRINGS.MOONO.START.OWN_FILE_DAMAGED"
+msgid "One of Moono's own files is damaged:\n{0}\n\nIt doesn't match the file Moono installed. This can happen when the computer stops while Moono installs an update. To repair it, delete this folder, then start the game again:\n{1}"
+msgstr "Uno de los archivos de Moono está dañado:\n{0}\n\nNo coincide con el archivo que instaló Moono. Esto puede ocurrir si el equipo se detiene mientras Moono instala una actualización. Para repararlo, elimina esta carpeta y vuelve a iniciar el juego:\n{1}"
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono no pudo iniciar los gráficos del juego. Todos los renderizadores fallaron:\n{0}\n\nComprueba que el controlador gráfico esté instalado y funcione. Después de actualizar el controlador, reinicia el equipo.\n\nEl registro tiene más detalles:\n{1}"

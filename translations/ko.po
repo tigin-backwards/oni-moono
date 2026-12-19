@@ -1426,6 +1426,10 @@ msgctxt "STRINGS.MOONO.START.OWN_FILE_BLOCKED"
 msgid "Moono couldn't open one of its own files, although it is there:\n{0}\n\nYour antivirus or other security software most likely blocks it. Add Moono's folder to its exclusions:\n{1}\n\nThen start Moono again."
 msgstr "Moono가 자체 파일 하나를 열지 못했습니다. 파일은 그 자리에 있습니다:\n{0}\n\n백신 프로그램이나 다른 보안 소프트웨어가 차단하고 있을 가능성이 높습니다. Moono 폴더를 제외 항목에 추가하세요:\n{1}\n\n그런 다음 Moono를 다시 시작하세요."
 
+msgctxt "STRINGS.MOONO.START.OWN_FILE_DAMAGED"
+msgid "One of Moono's own files is damaged:\n{0}\n\nIt doesn't match the file Moono installed. This can happen when the computer stops while Moono installs an update. To repair it, delete this folder, then start the game again:\n{1}"
+msgstr "Moono 자체 파일 중 하나가 손상되었습니다:\n{0}\n\nMoono가 설치한 파일과 일치하지 않습니다. Moono가 업데이트를 설치하는 동안 컴퓨터가 멈추면 이런 일이 생길 수 있습니다. 복구하려면 이 폴더를 삭제한 다음 게임을 다시 시작하세요:\n{1}"
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono가 게임 그래픽을 시작하지 못했습니다. 모든 렌더러가 실패했습니다:\n{0}\n\n그래픽 드라이버가 설치되어 있고 정상적으로 작동하는지 확인하세요. 드라이버를 업데이트한 뒤에는 컴퓨터를 다시 시작하세요.\n\n자세한 내용은 로그에 있습니다:\n{1}"

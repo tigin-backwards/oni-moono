@@ -1425,6 +1425,10 @@ msgctxt "STRINGS.MOONO.START.OWN_FILE_BLOCKED"
 msgid "Moono couldn't open one of its own files, although it is there:\n{0}\n\nYour antivirus or other security software most likely blocks it. Add Moono's folder to its exclusions:\n{1}\n\nThen start Moono again."
 msgstr "Moono không mở được một tệp của chính nó, dù tệp vẫn còn đó:\n{0}\n\nRất có thể phần mềm diệt virus hoặc phần mềm bảo mật khác đang chặn nó. Hãy thêm thư mục của Moono vào danh sách loại trừ của phần mềm đó:\n{1}\n\nSau đó khởi động lại Moono."
 
+msgctxt "STRINGS.MOONO.START.OWN_FILE_DAMAGED"
+msgid "One of Moono's own files is damaged:\n{0}\n\nIt doesn't match the file Moono installed. This can happen when the computer stops while Moono installs an update. To repair it, delete this folder, then start the game again:\n{1}"
+msgstr "Một tệp của Moono bị hỏng:\n{0}\n\nTệp này không khớp với tệp Moono đã cài đặt. Điều này có thể xảy ra khi máy tính dừng lại trong lúc Moono cài đặt bản cập nhật. Để sửa, hãy xóa thư mục này rồi khởi động lại trò chơi:\n{1}"
+
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr "Moono không thể khởi động đồ họa của trò chơi. Mọi trình kết xuất đều thất bại:\n{0}\n\nHãy kiểm tra trình điều khiển đồ họa đã được cài đặt và hoạt động. Sau khi cập nhật trình điều khiển, hãy khởi động lại máy tính.\n\nNhật ký có thêm chi tiết:\n{1}"
