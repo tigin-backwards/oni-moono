@@ -354,8 +354,11 @@ namespace OniMoono.Desktop.Metal
         }
 
         /// The Metal device's probe (HumanAtlases.Decide): every fragment program of the shader
-        /// takes the edit. The edit adds textures (31 a stage at the least) and no sampler.
-        public static bool HumanProbe(ShaderNative shader)
+        /// takes the edit and its MSL compiles on `device` (the library kept for the build, as
+        /// Library keeps every source), so an edit Metal refuses leaves the shader as shipped and
+        /// the game at 13, never undrawn. The edit adds textures (31 a stage at the least) and no
+        /// sampler.
+        public static bool HumanProbe(ShaderNative shader, nint device)
         {
             var programs = shader.ProgramsFor(ShaderNative.MetalPlatform);
             if (programs == null) return false;
@@ -364,7 +367,8 @@ namespace OniMoono.Desktop.Metal
                 foreach (var pass in sub.Passes)
                     foreach (var f in pass.MetalFragmentVariants)
                     {
-                        if (HumanEdit(shader, programs.Metal(f.BlobIndex), programs.Parameters(pass.Data, "progFragment", f.ParameterBlobIndex)) == null) return false;
+                        var edit = HumanEdit(shader, programs.Metal(f.BlobIndex), programs.Parameters(pass.Data, "progFragment", f.ParameterBlobIndex));
+                        if (edit == null || Library(device, edit.Value.Program.Source, shader.ShaderName) == 0) return false;
                         count++;
                     }
             return count > 0;

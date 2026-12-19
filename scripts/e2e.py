@@ -6275,6 +6275,20 @@ def fnmatch_name(name, pattern):
 # ---------------------------------------------------------------- differential checks (§5.3)
 
 
+def first_log_lines(log, patterns, width=240):
+    """The first line each pattern matches in the log, cut to `width` characters (our engine's
+    messages; a compiler's error past its first line stays out)."""
+    text = open(log, encoding='utf-8', errors='replace').read() if log and os.path.exists(log) else ''
+    found = {}
+    for p in patterns:
+        m = re.search(p, text, re.M)
+        if m:
+            start = text.rfind('\n', 0, m.start()) + 1
+            end = text.find('\n', m.end())
+            found[p] = text[start : end if end >= 0 else len(text)][:width]
+    return found
+
+
 def log_matches(log, patterns):
     if not patterns:
         return {}
@@ -6940,6 +6954,7 @@ def main(argv):
         forbidden = [p for p, found in log_matches(result['log'], spec.get('forbid_log', [])).items() if found]
         if forbidden:
             reasons.append('forbidden log lines present: ' + ', '.join(forbidden))
+            reasons += [f'  first {p!r} line: {line}' for p, line in first_log_lines(result['log'], forbidden).items()]
         record['findings'] = checks.get('findings', [])
         record.update(verdict='fail' if reasons else 'warn' if record['findings'] else 'pass', reasons=reasons)
         if opts['bless'] and kind == 'original' and not result['outcome'] and index == 1:

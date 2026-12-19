@@ -127,9 +127,10 @@ namespace OniMoono.Desktop.Metal
             Device = Mtl.MTLCreateSystemDefaultDevice();
             if (Device == 0) throw new InvalidOperationException("MTLCreateSystemDefaultDevice returned no device");
             MetalPrograms.Refusals = refusals;
-            // Before any program is built: the probe edits the Duplicants' fragment programs
-            // (MetalPrograms.HumanProbe).
-            Gl.HumanAtlases.Decide(true, null, MetalPrograms.HumanProbe);
+            // Before any program is built: the probe edits the Duplicants' fragment programs and
+            // compiles them (MetalPrograms.HumanProbe).
+            var device = Device;
+            Gl.HumanAtlases.Decide(true, null, shader => MetalPrograms.HumanProbe(shader, device));
             using (Pool())
             {
                 Name = ObjC.String(Send(Device, S.name)) ?? "Metal device";
