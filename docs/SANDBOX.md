@@ -892,7 +892,8 @@ the game's folder, the installed version) and the settings, before the log opens
 
 Why the capabilities: `registryRead` for time zones and Vulkan's driver lookup; `lpacCom` for
 COM, which the sound uses; `lpacMedia` and `lpacServicesManagement` for the sound device's
-change notices, without which FMOD doesn't start; `lpacAppExperience` for the window's visual
+change notices, without which FMOD doesn't start (since #219 the game then starts, sound
+included when the device opens: [sound-fallback](tweaks/sound-fallback.md)); `lpacAppExperience` for the window's visual
 style (below), which also lets the game reach Text Services Framework (IMEs). At Relaxed, `internetClient` for the internet
 and `lpacIdentityServices` for TLS in the game (without it Windows' TLS, SChannel, doesn't load:
 "the requested security package does not exist").

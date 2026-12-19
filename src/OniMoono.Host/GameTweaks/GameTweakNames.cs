@@ -292,9 +292,13 @@ namespace OniMoono.Host.GameTweaks
         /// diagnostic (OniMoono.GameTweaks.SimDataCheck, #91), defer-failed-load-shutdown
         /// (OniMoono.GameTweaks.FailedLoadShutdown, #150), failed-load-dialog
         /// (OniMoono.GameTweaks.FailedLoadDialog, #150), no-repeat-scene-gc
-        /// (OniMoono.GameTweaks.SceneChangeGc, #192) and pump-during-loads
-        /// (OniMoono.GameTweaks.LoadPump).
-        public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog", "no-repeat-scene-gc", LoadPump];
+        /// (OniMoono.GameTweaks.SceneChangeGc, #192), pump-during-loads
+        /// (OniMoono.GameTweaks.LoadPump) and sound-fallback (OniMoono.GameTweaks.SoundFallback, #219).
+        public static readonly string[] AlwaysOn = ["skip-own-workshop-item", "wait-timelapse-writes", "sim-data-check", "defer-failed-load-shutdown", "failed-load-dialog", "no-repeat-scene-gc", LoadPump, SoundFallback];
+
+        /// sound-fallback (OniMoono.GameTweaks.SoundFallback): the game starts without sound when
+        /// FMOD can't open the sound device (#219).
+        public const string SoundFallback = "sound-fallback";
 
         /// pump-during-loads (OniMoono.GameTweaks.LoadPump): the window's messages while the
         /// game's serializer reads a save.

@@ -390,6 +390,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "и ещё {0}"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SOUND_OFF_TITLE"
+msgid "NO SOUND"
+msgstr "НЕТ ЗВУКА"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SOUND_OFF_BODY"
+msgid "The game couldn't open your sound device, so it plays without sound.\n\nIf you play in Moono's sandbox, starting the game without it may bring the sound back. Please report this on Moono's GitHub page with your Player.log."
+msgstr "Игре не удалось открыть звуковое устройство, поэтому она работает без звука.\n\nЕсли вы играете в песочнице Moono, запуск игры без неё может вернуть звук. Сообщите об этом на странице Moono на GitHub и приложите Player.log."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
 msgid "Graphics"
 msgstr "Графика"

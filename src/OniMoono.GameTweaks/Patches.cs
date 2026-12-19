@@ -54,6 +54,7 @@ namespace OniMoono.GameTweaks
                 case SceneChangeGc.Name: SceneChangeGc.Install(harmony); return true;
                 case LoadPump.Name: LoadPump.Install(harmony); return true;
                 case FailedLoadDialog.Name: FailedLoadDialog.Install(harmony); return true;
+                case SoundFallback.Name: SoundFallback.Install(harmony); return true;
                 case LazyTableRefresh.Name: LazyTableRefresh.Install(harmony); return true;
                 case FastOverlayRemovals.Name: FastOverlayRemovals.Install(harmony); return true;
                 case FastCrowdingChecks.Name: FastCrowdingChecks.Install(harmony); return true;

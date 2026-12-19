@@ -94,6 +94,7 @@ namespace OniMoono.Host.GameTweaks
                 {
                     if (name == GameTweakNames.CompactReportEntries) ReportScans();
                     if (name == GameTweakNames.LoadPump) LoadPumpBridge();
+                    if (name == GameTweakNames.SoundFallback) SoundFallbackBridge();
                     if (!(bool)typedInstall.Invoke(null, [h, name])!) throw new InvalidOperationException($"OniMoono.GameTweaks has no tweak {name}");
                 }, true);
             }
@@ -148,6 +149,13 @@ namespace OniMoono.Host.GameTweaks
                 return true;
             }));
             type.GetField("Pump")!.SetValue(null, (Action)OniMoono.Engine.Platform.MainThreadPump.Maybe);
+        }
+
+        /// sound-fallback's Windows step (FmodDeviceNotices), for OniMoono.GameTweaks.SoundFallback.
+        static void SoundFallbackBridge()
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            TypedAssembly.GetType("OniMoono.GameTweaks.SoundFallback", throwOnError: true)!.GetField("DeviceNotices")!.SetValue(null, (Func<string?>)FmodDeviceNotices.Prepare);
         }
 
         /// background-save's colony summary, built against the game's types

@@ -44,6 +44,9 @@ namespace OniMoono.Host
         /// The sandbox's launcher in a test run: true leaves the run home's grant out (the
         /// sandbox checks' case of Moono's own folders, which the run home holds).
         public static Func<bool>? SandboxRunHomeLeftOut;
+        /// The Windows sandbox's launcher in a test run: the capabilities the game gets, from the
+        /// level's (#219's check: a sound device the sandbox can't open).
+        public static Func<string[], string[]>? SandboxCapabilities;
         /// The sandbox's launcher in a test run (ONI_MOONO_SANDBOX_NO_OPEN=1): a page or folder the
         /// game asked for, checked and not shown.
         public static Action<string>? SandboxNotShown;

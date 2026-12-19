@@ -501,6 +501,8 @@ namespace OniMoono.Host
                     ? Path.GetDirectoryName(Path.GetFullPath(playerLog)) ?? EngineConfig.PersistentDataPath : EngineConfig.PersistentDataPath));
             }
             else if (options.RunHome != null) RunHome.Install(options.RunHome);
+            // The sound output FMOD will open, logged from its own thread (#219).
+            SoundDevice.Start();
             TestHookSeam.GameStarting?.Invoke(options);
             // The patches of the game's and Harmony's own methods are made on another thread while
             // the player opens its window (no game code runs before they are all in: Player.Run

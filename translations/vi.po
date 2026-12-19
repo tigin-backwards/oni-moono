@@ -389,6 +389,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.LOAD_FAILED_MORE"
 msgid "and {0} more"
 msgstr "và {0} mục khác"
 
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SOUND_OFF_TITLE"
+msgid "NO SOUND"
+msgstr "KHÔNG CÓ ÂM THANH"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.SOUND_OFF_BODY"
+msgid "The game couldn't open your sound device, so it plays without sound.\n\nIf you play in Moono's sandbox, starting the game without it may bring the sound back. Please report this on Moono's GitHub page with your Player.log."
+msgstr "Trò chơi không mở được thiết bị âm thanh của bạn nên sẽ chạy không có âm thanh.\n\nNếu bạn chơi trong hộp cát của Moono, khởi động trò chơi không dùng hộp cát có thể lấy lại âm thanh. Hãy báo lỗi này trên trang GitHub của Moono kèm Player.log của bạn."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_GRAPHICS"
 msgid "Graphics"
 msgstr "Đồ họa"

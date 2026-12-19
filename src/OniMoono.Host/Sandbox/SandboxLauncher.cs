@@ -267,6 +267,7 @@ namespace OniMoono.Host.Sandbox
             catch (Win32Exception e) { throw new SetupFailed(e.Message); }
             var sidBytes = Sids.Parse(sid);
             var capabilities = SandboxPlan.CapabilitiesFor(level);
+            if (TestHookSeam.SandboxCapabilities is { } test) capabilities = test(capabilities);
             lines.Add($"sandbox: AppContainer {profileName}, {sid}, LPAC, capabilities {string.Join(", ", capabilities)}, no child processes, job UI limits 0x{SandboxPlan.UiLimits:x}");
 
             var ledgerPath = GrantLedger.PathIn(localAppData);

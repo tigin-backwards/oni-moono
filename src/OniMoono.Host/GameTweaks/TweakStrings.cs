@@ -130,6 +130,8 @@ namespace OniMoono.Host.GameTweaks
             ("LOAD_FAILED_MISSING", "It uses things from mods that aren't enabled:", "That dialog's text, above the list of what the save uses (one ID a line)"),
             ("LOAD_FAILED_UNNAMED", "It may use things from mods that aren't enabled.", "That dialog's text when the game logged no names"),
             ("LOAD_FAILED_MORE", "and {0} more", "That dialog's last line when the list is cut; {0}: how many more"),
+            ("SOUND_OFF_TITLE", "NO SOUND", "The title of the dialog on the main menu when the game couldn't open the sound device and plays without sound"),
+            ("SOUND_OFF_BODY", "The game couldn't open your sound device, so it plays without sound.\n\nIf you play in Moono's sandbox, starting the game without it may bring the sound back. Please report this on Moono's GitHub page with your Player.log.", "That dialog's text"),
         ];
 
         public static string GroupKey(TweakGroup group) => Prefix + "GROUPS." + group.Key;

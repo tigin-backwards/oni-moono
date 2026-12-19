@@ -38,6 +38,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [The window during a save's read](pump-during-loads.md) (`pump-during-loads`)
 - [Partitioner slots held until the next scan](partitioner-slot-quarantine.md) (`partitioner-slot-quarantine`)
 - [The sandbox](sandbox.md) (`sandbox`, Windows)
+- [The game without its sound device](sound-fallback.md) (`sound-fallback`)
 - [Incremental path probes](path-probe-repair.md) (`path-probe-repair`)
 - [Simulation not tied to FPS](sim-step-pace.md) (`sim-step-pace`)
 - [Colony images written in the background](wait-timelapse-writes.md) (`wait-timelapse-writes`)
