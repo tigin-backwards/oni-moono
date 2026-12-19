@@ -69,15 +69,21 @@ by default, in the Bug fixes group and left out of `exact`.
     (`--d3d11-debug`), no warning or error, none red in six.
   - Lighting: a paused frame of the colony's Duplicants (under 13 atlases), normal view and
     Light overlay: their pixels equal with the tweak off and on on both renderers.
+  - Metal (the macOS game tests' runner, an arm64 VM with a paravirtual Metal device; the same
+    Duplicant, `fix-duplicant-atlases-red-off` and `-red-on`): off, 1,979 to 12,235 in every
+    frame; on, none in six. The edited MSL compiles on the device as the probe decides; one
+    that did not would leave the shader as shipped and the game at 13.
   - The edit is made once, when the game makes its animation batch manager: 25 to 35 ms on
     Vulkan (SPIRV-Tools loaded, the stage disassembled, assembled and validated), 4 to 5 ms on
-    Direct3D 11. Nothing is compiled; with the tweak off nothing is edited.
+    Direct3D 11. Nothing is compiled but the MSL that Metal compiles from text anyway; with
+    the tweak off nothing is edited.
 - **Checks.** `tests/OniMoono.UnityEngine.Tests/HumanAtlasesTests.cs` checks the GLCore edit on a
   sample of the text, a text of another shape kept and logged once, and the shader left alone
   when the device does not draw it; `HumanAtlasSpirvTests.cs` the SPIR-V edit of the shipped
   stage (it validates; three images, no sampler more) and modules of another shape;
   `tests/OniMoono.Assets.Tests/HumanAtlasPatchTests.cs` the DXBC and MSL edits on samples and on
-  the shipped Windows and macOS programs. Metal's edit is checked on the MSL only; no Metal
-  device has drawn it yet.
+  the shipped Windows and macOS programs.
   [`tests/e2e/fix-duplicant-atlases.yaml`](../../tests/e2e/fix-duplicant-atlases.yaml) (ours
-  only) checks that the game's entry is 16 and that the shader took the change.
+  only) checks that the game's entry is 16 and that the shader took the change;
+  `fix-duplicant-atlases-red-off` and `-red-on` (by hand, also on the macOS runner with its
+  `only` input, which uploads the shots) show the Duplicant above with and without the tweak.
