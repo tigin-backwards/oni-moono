@@ -127,6 +127,9 @@ namespace OniMoono.Desktop.Metal
             Device = Mtl.MTLCreateSystemDefaultDevice();
             if (Device == 0) throw new InvalidOperationException("MTLCreateSystemDefaultDevice returned no device");
             MetalPrograms.Refusals = refusals;
+            // Before any program is built: the probe edits the Duplicants' fragment programs
+            // (MetalPrograms.HumanProbe).
+            Gl.HumanAtlases.Decide(true, null, MetalPrograms.HumanProbe);
             using (Pool())
             {
                 Name = ObjC.String(Send(Device, S.name)) ?? "Metal device";
@@ -231,6 +234,8 @@ namespace OniMoono.Desktop.Metal
 
         /// Unity's Metal programs cannot take CaptureTiles' changes (as Direct3D 11's).
         public override bool CaptureTileShaders => false;
+
+        public override int MaxHumanAtlases => Gl.HumanAtlases.Atlases(null);
 
         public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands) + refusals.Failures + (lost != null ? 1 : 0);
 

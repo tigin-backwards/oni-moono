@@ -49,21 +49,20 @@ namespace OniMoono.Tests
         [Fact]
         public void OnlyTheDuplicantsShaderAndOnlyWhereEnabled()
         {
-            bool enabled = HumanAtlases.Enabled;
+            var forced = HumanAtlases.Forced;
             try
             {
-                HumanAtlases.Enabled = false;
-                Assert.False(HumanAtlases.Applies(Human));
+                HumanAtlases.Forced = false;
                 Assert.Same(FragmentLike, HumanAtlases.Fragment(Human, VertexLike, FragmentLike));
-                HumanAtlases.Enabled = true;
-                Assert.True(HumanAtlases.Applies(Human + " "));
-                Assert.False(HumanAtlases.Applies("Klei/BatchedAnimation"));
+                HumanAtlases.Forced = true;
+                Assert.True(HumanAtlases.IsHuman(Human + " "));
+                Assert.False(HumanAtlases.IsHuman("Klei/BatchedAnimation"));
                 Assert.Same(FragmentLike, HumanAtlases.Fragment("Klei/BatchedAnimation", VertexLike, FragmentLike));
                 Assert.Equal(HumanAtlases.Rewrite(VertexLike, FragmentLike), HumanAtlases.Fragment(Human, VertexLike, FragmentLike));
             }
             finally
             {
-                HumanAtlases.Enabled = enabled;
+                HumanAtlases.Forced = forced;
             }
         }
 
@@ -73,17 +72,17 @@ namespace OniMoono.Tests
             var unknown = FragmentLike.Replace("} else {", "} else if(true){");
             var path = Path.Combine(Path.GetTempPath(), $"humanatlases-{Guid.NewGuid():N}", "Player.log");
             var stdout = Console.Out;
-            bool enabled = HumanAtlases.Enabled;
+            var forced = HumanAtlases.Forced;
             try
             {
-                HumanAtlases.Enabled = true;
+                HumanAtlases.Forced = true;
                 EngineLog.Open(path);
                 Assert.Same(unknown, HumanAtlases.Fragment(Human, VertexLike, unknown));
                 Assert.Same(unknown, HumanAtlases.Fragment(Human, VertexLike, unknown));
             }
             finally
             {
-                HumanAtlases.Enabled = enabled;
+                HumanAtlases.Forced = forced;
                 EngineLog.Close();
                 Console.SetOut(stdout);
             }

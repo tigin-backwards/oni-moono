@@ -164,6 +164,19 @@ namespace OniMoono.Assets.Shaders
             return result.ToArray();
         }
 
+        /// A copy with more textures (an edit of the shipped program, HumanAtlasPatch).
+        public ShaderParameters WithTextures(IEnumerable<ShaderTextureParameter> added)
+        {
+            var p = new ShaderParameters();
+            p.ConstantBuffers.AddRange(ConstantBuffers);
+            p.Textures.AddRange(Textures);
+            p.Textures.AddRange(added);
+            p.ConstantBufferBindings.AddRange(ConstantBufferBindings);
+            p.StructuredBuffers.AddRange(StructuredBuffers);
+            p.Samplers.AddRange(Samplers);
+            return p;
+        }
+
         /// The common parameters and a variant's blob together (common ones first). Buffers of the
         /// same name are merged, the blob's members after the common ones', with the blob's size:
         /// the common size is the pass's largest variant's (9 Metal programs of the game have a

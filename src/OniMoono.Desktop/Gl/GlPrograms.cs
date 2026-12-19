@@ -272,7 +272,7 @@ namespace OniMoono.Desktop.Gl
             bool direct3D = Direct3DClip.Applies(shader.ShaderName);
             var vertexSource = direct3D ? Direct3DClip.Vertex(variant.VertexSource) : variant.VertexSource;
             var fragmentSource = AnimationLight.Applies(shader.ShaderName) ? AnimationLight.Fragment(shader.ShaderName, variant.FragmentSource) : variant.FragmentSource;
-            fragmentSource = HumanAtlases.Fragment(shader.ShaderName, variant.VertexSource, fragmentSource);
+            fragmentSource = HumanAtlases.Fragment(shader, variant.VertexSource, fragmentSource);
             bool wholeCapture = CaptureTiles.Apply(shader.ShaderName, ref vertexSource, ref fragmentSource);
             vertexSource = Prepare(vertexSource);
             fragmentSource = Prepare(fragmentSource);
@@ -578,105 +578,6 @@ namespace OniMoono.Desktop.Gl
                 lock (logged)
                     if (logged.Add(shaderName.Trim())) OniMoono.Engine.EngineLog.Engine($"animation light: '{shaderName.Trim()}' reads the light buffer in a way this change does not know; it keeps GLCore's position");
             return result;
-        }
-    }
-
-    /// Duplicants drawn from 16 atlas textures, not 13 (game tweak `fix-duplicant-atlases`;
-    /// docs/tweaks/fix-duplicant-atlases.md). A Duplicant whose drawing needs more than 13 (a
-    /// hat, outfit pieces, a mod's face or hair parts and the atlas of the animation it plays)
-    /// shows solid red boxes on parts of its body, in the original game too: the game gives the
-    /// Duplicants' material 13 atlases (`KAnimBatchManager.MaxAtlasesByMaterialType`), leaves the
-    /// textures past them out of the draw ("Atlas overflow" in Player.log), and
-    /// `Klei/BatchedAnimationHuman` reads `atlas0` to `atlas12` only, drawing a symbol of any
-    /// other atlas red. Its fragment stage gets `atlas13` to `atlas15` (the names the game's
-    /// `KAnimBatchManager.AtlasNames` already sets) and their three branches before the red
-    /// one, so the tweak can give the game 16 (RenderDevice.MaxHumanAtlases).
-    ///
-    /// The OpenGL device builds that text where its driver has the texture units for it; the
-    /// Vulkan device draws the shader with it on its GLCore route (VkPrograms.AtlasRoute), as
-    /// Unity's Vulkan program has the 13 samplers compiled in. Direct3D 11 and Metal draw their
-    /// shipped programs, which cannot take the change, and keep 13.
-    internal static class HumanAtlases
-    {
-        public const string ShaderName = "Klei/BatchedAnimationHuman";
-
-        /// The atlases the changed program reads.
-        public const int Count = 16;
-
-        /// Texture units the changed program takes: U60's has 16 samplers in its fragment stage
-        /// and 4 in its vertex stage, and the change adds 3 to the fragment stage.
-        public const int FragmentSamplers = 19, ProgramSamplers = 23;
-
-        /// The tweak is on: the host sets it before the device opens.
-        public static bool Requested;
-
-        /// The device draws the changed program: Requested, and its limits leave room for the
-        /// samplers (Decide, as the OpenGL or Vulkan device opens; tests set it).
-        public static bool Enabled;
-
-        /// The last atlas the game's text reads: `UNITY_LOCATION(11) uniform  sampler2D atlas12;`.
-        static readonly System.Text.RegularExpressions.Regex lastDeclared = new(
-            @"^(UNITY_LOCATION\()\d+(\)[ \t]+uniform[ \t]+sampler2D[ \t]+)atlas12;[ \t]*\n",
-            System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Multiline);
-
-        /// Its read, then the else that draws red:
-        /// `u_xlat0 = texture(atlas12, vs_TEXCOORD0.xy);` and `} else {` on the next line.
-        static readonly System.Text.RegularExpressions.Regex lastRead = new(
-            @"^([ \t]*)(u_xlat\d+) = texture\(atlas12, (vs_TEXCOORD\d+)\.xy\);\n([ \t]*)\} else \{\n",
-            System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.Multiline);
-
-        static readonly System.Text.RegularExpressions.Regex location = new(@"UNITY_LOCATION\((\d+)\)", System.Text.RegularExpressions.RegexOptions.Compiled);
-
-        static readonly HashSet<string> logged = new(StringComparer.Ordinal);
-
-        public static bool Applies(string shaderName) => Enabled && shaderName.Trim() == ShaderName;
-
-        /// Sets Enabled as a device opens, before it builds a program: `room` says whether its
-        /// limits (`limits`, for the log) leave room for the changed program's samplers.
-        public static void Decide(bool room, string limits)
-        {
-            Enabled = Requested && room;
-            if (Requested && !room) OniMoono.Engine.EngineLog.Engine($"duplicant atlases: 13, as in the original ({limits})");
-        }
-
-        /// The fragment stage a program of `shaderName` is built from: with the three atlases
-        /// where Applies, as given otherwise. A text this change does not know is kept, logged
-        /// once: its atlases past the 13th draw red, as in the original.
-        public static string Fragment(string shaderName, string vertex, string fragment)
-        {
-            if (fragment == null || !Applies(shaderName)) return fragment;
-            var result = Rewrite(vertex, fragment);
-            if (result != null) return result;
-            lock (logged)
-                if (logged.Add(shaderName.Trim())) OniMoono.Engine.EngineLog.Engine($"duplicant atlases: '{shaderName.Trim()}' reads its atlases in a way this change does not know; past the 13th they draw red, as in the original");
-            return fragment;
-        }
-
-        /// The fragment stage with `atlas13` to `atlas15` declared after `atlas12` and read in
-        /// branches after its own, or null when the text is not the game's shape. Explicit uniform
-        /// locations are the program's, across its stages (ARB_explicit_uniform_location): the new
-        /// samplers take the three after the last either stage uses (20 to 22 in U60's text).
-        internal static string Rewrite(string vertex, string fragment)
-        {
-            if (fragment.Contains("atlas13", StringComparison.Ordinal)) return null;
-            var declared = lastDeclared.Matches(fragment);
-            var read = lastRead.Matches(fragment);
-            if (declared.Count != 1 || read.Count != 1 || declared[0].Index > read[0].Index) return null;
-            int next = 0;
-            foreach (System.Text.RegularExpressions.Match m in location.Matches((vertex ?? "") + "\n" + fragment))
-                next = Math.Max(next, int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) + 1);
-            var d = declared[0];
-            var r = read[0];
-            var declarations = new System.Text.StringBuilder();
-            var branches = new System.Text.StringBuilder();
-            for (int atlas = 13; atlas < Count; atlas++)
-            {
-                declarations.Append($"{d.Groups[1].Value}{next + atlas - 13}{d.Groups[2].Value}atlas{atlas};\n");
-                branches.Append($"{r.Groups[4].Value}}} else if({r.Groups[3].Value}.z<{atlas}.5){{\n{r.Groups[1].Value}{r.Groups[2].Value} = texture(atlas{atlas}, {r.Groups[3].Value}.xy);\n");
-            }
-            int readElse = r.Groups[4].Index;
-            int declaredEnd = d.Index + d.Length;
-            return fragment[..declaredEnd] + declarations + fragment[declaredEnd..readElse] + branches + fragment[readElse..];
         }
     }
 

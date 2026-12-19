@@ -282,7 +282,7 @@ namespace OniMoono.Host.GameTweaks
             new(OldColonyMemory, BugFixes, "Release the last colony on load", "Loading a save no longer keeps the colony before it in memory.",
                 OnByDefault: true),
             new(DuplicantAtlases, BugFixes, "Duplicants without red boxes", "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes.",
-                "Works with Vulkan and OpenGL. With Direct3D 11 or Metal (macOS), the boxes stay as in the original.", OnByDefault: true),
+                OnByDefault: true),
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).

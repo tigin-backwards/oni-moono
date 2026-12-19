@@ -38,6 +38,18 @@ namespace OniMoono.Assets.Shaders
 
         public bool IsVertex => GpuProgramType == GpuProgramTypes.MetalVertex;
 
+        /// This program with another source (an edit of the shipped program, HumanAtlasPatch).
+        public MetalProgram WithSource(string source) => new()
+        {
+            GpuProgramType = GpuProgramType,
+            Keywords = Keywords,
+            EntryPoint = EntryPoint,
+            Source = source,
+            ChannelMask = ChannelMask,
+            Inputs = Inputs,
+            PayloadHeader = PayloadHeader,
+        };
+
         public static MetalProgram Read(ReadOnlySpan<byte> entry)
         {
             int pos = 0;

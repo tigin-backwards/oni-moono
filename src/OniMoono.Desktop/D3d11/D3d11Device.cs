@@ -168,6 +168,9 @@ namespace OniMoono.Desktop.D3d11
             this.guard = guard;
             caps = new D3d11Caps(d3d);
             states = new D3d11States(d3d.Device);
+            // Before any program is built: the probe edits the Duplicants' pixel programs
+            // (D3d11Programs.HumanProbe).
+            Gl.HumanAtlases.Decide(true, null, D3d11Programs.HumanProbe);
             chain = D3d11SwapChain.Create(d3d, platform.Win32Handle, platform.WindowFramebufferWidth, platform.WindowFramebufferHeight);
             try
             {
@@ -226,6 +229,8 @@ namespace OniMoono.Desktop.D3d11
 
         /// Unity's Direct3D 11 programs cannot take CaptureTiles' changes (as Vulkan's).
         public override bool CaptureTileShaders => false;
+
+        public override int MaxHumanAtlases => Gl.HumanAtlases.Atlases(null);
 
         public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands) + (lost != null ? 1 : 0);
 

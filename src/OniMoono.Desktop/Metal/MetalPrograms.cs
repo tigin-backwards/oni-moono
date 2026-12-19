@@ -236,6 +236,17 @@ namespace OniMoono.Desktop.Metal
                 programs.Parameters(choice.Pass.Data, "progVertex", stages.VertexParameters),
                 programs.Parameters(choice.Pass.Data, "progFragment", stages.FragmentParameters),
             };
+            // The Duplicants' fragment program with three more atlases, and their textures in its
+            // parameters (HumanAtlases, HumanAtlasPatch.Msl).
+            if (HumanAtlases.Applies(shader))
+            {
+                if (HumanEdit(shader, entries[1], parameters[1]) is { } edit)
+                {
+                    entries[1] = edit.Program;
+                    parameters[1] = edit.Parameters;
+                }
+                else HumanAtlases.NotEdited(shader.ShaderName, "Metal program of another shape");
+            }
             var mtl = new MetalShaders { Name = shader.ShaderName, Coverage = CoverageOf(shader, choice.Pass, stages, entries) };
             var blockSizes = new List<int>();
             for (int s = 0; s < 2; s++)
@@ -323,6 +334,40 @@ namespace OniMoono.Desktop.Metal
             program.Id = (uint)System.Threading.Interlocked.Increment(ref nextId);
             program.Mtl = mtl;
             return program;
+        }
+
+        /// The Duplicants' fragment programs edited (HumanAtlasPatch.Msl), by shader and source;
+        /// null for one that does not take the edit. Made once, by the probe or the first build.
+        static readonly ConditionalWeakTable<ShaderNative, Dictionary<string, (MetalProgram Program, ShaderParameters Parameters)?>> humanEdits = new();
+
+        static (MetalProgram Program, ShaderParameters Parameters)? HumanEdit(ShaderNative shader, MetalProgram entry, ShaderParameters parameters)
+        {
+            var edits = humanEdits.GetOrCreateValue(shader);
+            lock (edits)
+            {
+                if (edits.TryGetValue(entry.Source, out var known)) return known;
+                (MetalProgram, ShaderParameters)? edit = null;
+                if (HumanAtlasPatch.Msl(entry.Source, parameters.Textures) is { } e) edit = (entry.WithSource(e.Source), parameters.WithTextures(e.Added));
+                edits[entry.Source] = edit;
+                return edit;
+            }
+        }
+
+        /// The Metal device's probe (HumanAtlases.Decide): every fragment program of the shader
+        /// takes the edit. The edit adds textures (31 a stage at the least) and no sampler.
+        public static bool HumanProbe(ShaderNative shader)
+        {
+            var programs = shader.ProgramsFor(ShaderNative.MetalPlatform);
+            if (programs == null) return false;
+            int count = 0;
+            foreach (var sub in shader.SubShaders)
+                foreach (var pass in sub.Passes)
+                    foreach (var f in pass.MetalFragmentVariants)
+                    {
+                        if (HumanEdit(shader, programs.Metal(f.BlobIndex), programs.Parameters(pass.Data, "progFragment", f.ParameterBlobIndex)) == null) return false;
+                        count++;
+                    }
+            return count > 0;
         }
 
         /// A constant at its MSL place: as VkPrograms.Uniform, with Metal's array strides (a float

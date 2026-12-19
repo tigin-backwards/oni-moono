@@ -53,6 +53,15 @@ namespace OniMoono.Assets.Shaders
             };
         }
 
+        /// These bindings with more textures (an edit of the shipped program, HumanAtlasPatch).
+        public D3d11Bindings WithTextures(D3d11TextureBinding[] added) => new()
+        {
+            Textures = [.. Textures, .. added],
+            ConstantBuffers = ConstantBuffers,
+            StructuredBuffers = StructuredBuffers,
+            Samplers = Samplers,
+        };
+
         /// The D3D10_SB_RESOURCE_DIMENSION a texture of this TextureDimension is declared with
         /// (D3D12TokenizedProgramFormat.hpp; TextureDimension as ShaderParameters reads it); 0
         /// for a dimension DxbcShader does not accept (cube arrays: none in the data).

@@ -1645,11 +1645,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr ""
 
-#. Tooltip: how it works (fix-duplicant-atlases)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.DETAIL"
-msgid "Works with Vulkan and OpenGL. With Direct3D 11 or Metal (macOS), the boxes stay as in the original."
-msgstr ""
-
 #. The loader mod's dialog in the original game: its title
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"

@@ -293,6 +293,17 @@ namespace OniMoono.Desktop.D3d11
                 if (entry.Legacy != (sub.LegacyParameters != null))
                     throw new System.IO.InvalidDataException($"a {(entry.Legacy ? "2020.3" : "U60")} program entry for a {(sub.LegacyParameters != null ? "2020.3" : "U60")} subprogram");
                 var bindings = D3d11Bindings.From(programs.Parameters(choice.Pass.Data, sub));
+                // The Duplicants' pixel program with three more atlases (HumanAtlases,
+                // HumanAtlasPatch.Dxbc), checked against its bindings as any program is.
+                if (s == 1 && HumanAtlases.Applies(shader))
+                {
+                    if (HumanEdit(shader, choice.Pass, sub) is { } edit)
+                    {
+                        entry = edit.Program;
+                        bindings = bindings.WithTextures(edit.Added);
+                    }
+                    else HumanAtlases.NotEdited(shader.ShaderName, "Direct3D 11 program of another shape");
+                }
                 var errors = bindings.Check(entry);
                 if (errors.Count > 0)
                 {
@@ -394,6 +405,46 @@ namespace OniMoono.Desktop.D3d11
             program.Id = (uint)System.Threading.Interlocked.Increment(ref nextId);
             program.D3d = d3d;
             return program;
+        }
+
+        /// The Duplicants' pixel programs edited (HumanAtlasPatch.Dxbc), by shader and blob; null
+        /// for one that does not take the edit. Made once, by the probe or the first build.
+        static readonly ConditionalWeakTable<ShaderNative, Dictionary<int, (D3d11Program Program, D3d11TextureBinding[] Added)?>> humanEdits = new();
+
+        static (D3d11Program Program, D3d11TextureBinding[] Added)? HumanEdit(ShaderNative shader, ShaderPass pass, PlayerSubprogram sub)
+        {
+            var edits = humanEdits.GetOrCreateValue(shader);
+            lock (edits)
+            {
+                if (edits.TryGetValue(sub.BlobIndex, out var known)) return known;
+                var programs = shader.ProgramsFor(ShaderNative.D3D11Platform);
+                (D3d11Program, D3d11TextureBinding[])? edit = null;
+                if (programs != null && sub.LegacyParameters == null)
+                {
+                    var entry = programs.D3d11(sub.BlobIndex);
+                    var bindings = D3d11Bindings.From(programs.Parameters(pass.Data, sub));
+                    // The shipped program must agree with its bindings, and the edited one too.
+                    if (bindings.Check(entry).Count == 0 && HumanAtlasPatch.Dxbc(entry, bindings) is { } e && bindings.WithTextures(e.Added).Check(e.Program).Count == 0) edit = e;
+                }
+                edits[sub.BlobIndex] = edit;
+                return edit;
+            }
+        }
+
+        /// The Direct3D 11 device's probe (HumanAtlases.Decide): every pixel program of the shader
+        /// takes the edit. The edit adds SRVs (128 a stage) and no sampler.
+        public static bool HumanProbe(ShaderNative shader)
+        {
+            if (PlatformOf(shader) != ShaderNative.D3D11Platform) return false;
+            int count = 0;
+            foreach (var sub in shader.SubShaders)
+                foreach (var pass in sub.Passes)
+                    foreach (var pixel in pass.D3d11.Fragment)
+                    {
+                        if (HumanEdit(shader, pass, pixel) == null) return false;
+                        count++;
+                    }
+            return count > 0;
         }
 
         /// "NAME sSUBpPASS vs#BLOB [keywords] ps#BLOB [keywords] gs#BLOB": the pass by its indexes,

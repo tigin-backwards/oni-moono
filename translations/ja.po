@@ -1258,10 +1258,6 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr "服や帽子、MODのパーツを多く身につけた複製人間が、赤い四角ではなく正しく描画されます。"
 
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.DETAIL"
-msgid "Works with Vulkan and OpenGL. With Direct3D 11 or Metal (macOS), the boxes stay as in the original."
-msgstr "VulkanとOpenGLで有効です。Direct3D 11やMetal（macOS）では、オリジナルと同じく赤い四角が残ります。"
-
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"
 msgstr "Moonoでプレイしますか？"

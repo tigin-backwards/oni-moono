@@ -105,17 +105,11 @@ namespace OniMoono.Desktop.Vulkan
 
         static readonly bool ForceGlCore = Environment.GetEnvironmentVariable("ONI_VULKAN_ROUTE") == "glcore";
 
-        /// The Duplicants' shader takes the GLCore route in place of Unity's Vulkan programs, which
-        /// have its 13 atlas samplers compiled in, to be drawn from 16 (HumanAtlases).
-        static bool AtlasRoute(ShaderNative shader)
-            => !ForceGlCore && HumanAtlases.Applies(shader.ShaderName) && shader.HasProgramsFor(ShaderNative.VulkanPlatform);
-
         static (uint Platform, string Why) Route(ShaderNative shader)
         {
             uint fallback = shader.HasOpenGLCorePrograms ? ShaderNative.OpenGLCorePlatform : 0;
             // Diagnostic: every shader takes the GLCore route.
             if (ForceGlCore && fallback != 0) return (fallback, "ONI_VULKAN_ROUTE=glcore");
-            if (AtlasRoute(shader) && fallback != 0) return (fallback, $"{HumanAtlases.Count} atlases, fix-duplicant-atlases");
             if (!shader.HasProgramsFor(ShaderNative.VulkanPlatform)) return (fallback, "no Vulkan programs");
             try
             {
@@ -294,8 +288,20 @@ namespace OniMoono.Desktop.Vulkan
                 NotDrawn(shader, variant.Keywords, "stages other than a vertex and a fragment stage");
                 return program;
             }
+            var fragmentSpirv = fragment.Spirv;
+            // The Duplicants' fragment stage with three more atlases, and their textures in the
+            // parameter table the bindings are read from (HumanAtlases, HumanAtlasSpirv).
+            if (HumanAtlases.Applies(shader))
+            {
+                if (HumanEdit(shader, blobIndex) is { } edit)
+                {
+                    fragmentSpirv = edit.Spirv;
+                    parameters = parameters.WithTextures(edit.Added);
+                }
+                else HumanAtlases.NotEdited(shader.ShaderName, "Vulkan program of another shape");
+            }
             var vi = SpirvReflection.Interface(vertex.Spirv);
-            var fi = SpirvReflection.Interface(fragment.Spirv);
+            var fi = SpirvReflection.Interface(fragmentSpirv);
             if (vi.DepthCompare || fi.DepthCompare)
             {
                 NotDrawn(shader, variant.Keywords, "shadow (depth-comparison) samplers");
@@ -392,7 +398,75 @@ namespace OniMoono.Desktop.Vulkan
                 Uniforms = uniforms.OrderBy(u => u.Binding).ToArray(),
                 Inputs = inputs.ToArray(),
             };
-            return Finish(program, vkProgram, vertex.Spirv, fragment.Spirv);
+            return Finish(program, vkProgram, vertex.Spirv, fragmentSpirv);
+        }
+
+        /// The Duplicants' programs edited (HumanAtlasSpirv), by shader and blob; null for one that
+        /// does not take the edit. Made once, by the probe or the first build.
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderNative, Dictionary<int, (byte[] Spirv, ShaderTextureParameter[] Added)?>> humanEdits = new();
+
+        static (byte[] Spirv, ShaderTextureParameter[] Added)? HumanEdit(ShaderNative shader, int blobIndex)
+        {
+            var edits = humanEdits.GetOrCreateValue(shader);
+            lock (edits)
+            {
+                if (edits.TryGetValue(blobIndex, out var known)) return known;
+                (byte[], ShaderTextureParameter[])? edit = null;
+                var programs = shader.ProgramsFor(ShaderNative.VulkanPlatform);
+                var (pass, variant) = Find(shader, blobIndex);
+                if (programs != null && pass != null)
+                {
+                    var vp = programs.Vulkan(blobIndex);
+                    var parameters = programs.Parameters(pass.Data, "progVertex", variant.ParameterBlobIndex);
+                    var vertex = vp.Stages.FirstOrDefault(s => s.Index == 0);
+                    var fragment = vp.Stages.FirstOrDefault(s => s.Index == 1);
+                    var last = parameters.Textures.Find(t => t.Name == HumanAtlasPatch.LastAtlas);
+                    if (vertex != null && fragment != null && last.Name != null)
+                    {
+                        // The bindings after the last either stage uses in atlas12's set.
+                        int set = (last.Index >> 16) & 0xFF, next = 0;
+                        foreach (var d in SpirvReflection.Interface(vertex.Spirv).Descriptors.Concat(SpirvReflection.Interface(fragment.Spirv).Descriptors))
+                            if (d.Set == set) next = Math.Max(next, d.Binding + 1);
+                        edit = HumanAtlasSpirv.Fragment(fragment.Spirv, parameters.Textures, next);
+                    }
+                }
+                edits[blobIndex] = edit;
+                return edit;
+            }
+        }
+
+        /// The Vulkan device's probe (HumanAtlases.Decide): every program of the shader the device
+        /// draws takes the edit (its GLCore text's on the GLCore route), and the edited programs
+        /// fit the device's per-stage limits (every binding is seen by both stages).
+        public static bool HumanProbe(ShaderNative shader, VkPhysicalDeviceLimits limits)
+        {
+            if (PlatformOf(shader) != ShaderNative.VulkanPlatform) return HumanAtlases.GlCoreProbe(shader);
+            if (!SpirvTools.Available)
+            {
+                EngineLog.Engine("duplicant atlases: SPIRV-Tools (SPIRV-Tools-shared) did not load; Unity's Vulkan programs are drawn as shipped");
+                return false;
+            }
+            int count = 0;
+            foreach (var sub in shader.SubShaders)
+                foreach (var pass in sub.Passes)
+                    foreach (var v in pass.VulkanVariants)
+                    {
+                        if (HumanEdit(shader, v.BlobIndex) is not { } edit) return false;
+                        var programs = shader.ProgramsFor(ShaderNative.VulkanPlatform);
+                        var vertex = programs.Vulkan(v.BlobIndex).Stages.First(s => s.Index == 0);
+                        var descriptors = new Dictionary<(int, int), SpirvReflection.DescriptorKind>();
+                        foreach (var d in SpirvReflection.Interface(vertex.Spirv).Descriptors.Concat(SpirvReflection.Interface(edit.Spirv).Descriptors)) descriptors[(d.Set, d.Binding)] = d.Kind;
+                        int images = descriptors.Values.Count(k => k is SpirvReflection.DescriptorKind.SampledImage or SpirvReflection.DescriptorKind.CombinedImageSampler);
+                        int samplers = descriptors.Values.Count(k => k is SpirvReflection.DescriptorKind.Sampler or SpirvReflection.DescriptorKind.CombinedImageSampler);
+                        if (images > limits.MaxPerStageDescriptorSampledImages || samplers > limits.MaxPerStageDescriptorSamplers)
+                        {
+                            EngineLog.Engine($"duplicant atlases: the edited Vulkan program takes {images} sampled images and {samplers} samplers a stage; "
+                                + $"the device has maxPerStageDescriptorSampledImages {limits.MaxPerStageDescriptorSampledImages}, maxPerStageDescriptorSamplers {limits.MaxPerStageDescriptorSamplers}");
+                            return false;
+                        }
+                        count++;
+                    }
+            return count > 0;
         }
 
         /// The program's ids and Vulkan objects; on failure nothing is kept (the caller logs).
@@ -430,11 +504,9 @@ namespace OniMoono.Desktop.Vulkan
                 NotDrawn(shader, variant.Keywords, "a geometry stage");
                 return program;
             }
-            var fragmentSource = HumanAtlases.Fragment(shader.ShaderName, variant.VertexSource, variant.FragmentSource);
-            // Lit as Unity's Vulkan program lit it (read from its SPIR-V): that one takes the light
-            // buffer at the pixel's own world row, `vs_TEXCOORD1.y * _WorldSizeInfo.w`, where the
-            // GLCore text turns it into `1 - y / height` (AnimationLight).
-            if (AtlasRoute(shader)) fragmentSource = AnimationLight.Fragment(shader.ShaderName, fragmentSource);
+            // The Duplicants' shader on this route (ONI_VULKAN_ROUTE=glcore): its GLCore text edited
+            // as OpenGL's is (HumanAtlases).
+            var fragmentSource = HumanAtlases.Fragment(shader, variant.VertexSource, variant.FragmentSource);
             compiler ??= new VkShaderCompiler();
             VkShaderCompiler.Compiled compiled;
             try

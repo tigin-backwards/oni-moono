@@ -1,3 +1,5 @@
+// Nullable on wherever it is compiled (OniMoono.UnityEngine.Tests has it off).
+#nullable enable
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -15,11 +15,13 @@ namespace OniMoono.GameTweaks
     /// in red.
     ///
     /// Where the renderer draws that shader from 16 atlases (the engine's
-    /// RenderDevice.MaxHumanAtlases: OpenGL and Vulkan, HumanAtlases), the tweak raises the
-    /// Duplicants' entry to 16 when the game makes its animation batch manager, before a batch or
-    /// a symbol override controller copies it (KAnimBatch's constructor and Reset,
-    /// SymbolOverrideController.OnPrefabInit). The game names 16 atlases already
-    /// (KAnimBatchManager.AtlasNames). Direct3D 11 and Metal draw 13, and the entry stays 13.
+    /// RenderDevice.MaxHumanAtlases: each renderer edits its shipped programs, HumanAtlases), the
+    /// tweak raises the Duplicants' entry to 16 when the game makes its animation batch manager,
+    /// before a batch or a symbol override controller copies it (KAnimBatch's constructor and
+    /// Reset, SymbolOverrideController.OnPrefabInit). The game names 16 atlases already
+    /// (KAnimBatchManager.AtlasNames). Where the device's programs are of another shape, or its
+    /// limits leave no room, it draws 13 and the entry stays 13. The device decides when first
+    /// asked, here at the manager's first making: the game's shaders are loaded by then.
     [GameMember(GameUse.Postfix, "System.Void KAnimBatchManager::CreateInstance()")]
     [GameMember(GameUse.Uses, "System.Int32[] KAnimBatchManager::MaxAtlasesByMaterialType")]
     [GameMember(GameUse.Uses, "System.Int32[] KAnimBatchManager::AtlasNames")]
@@ -30,13 +32,11 @@ namespace OniMoono.GameTweaks
         /// The Duplicants' entry of MaxAtlasesByMaterialType in the original.
         const int OriginalAtlases = 13;
 
-        /// The atlases the renderer's Duplicant program reads.
-        static int atlases;
+        /// The atlases the renderer's Duplicant program reads, -1 until the first manager is made.
+        static int atlases = -1;
 
         public static void Install(Harmony harmony)
         {
-            atlases = DeviceAtlases();
-            if (atlases <= OriginalAtlases) global::Debug.Log($"{Name}: Duplicants keep the game's {OriginalAtlases} atlases (the renderer draws no more)");
             harmony.Patch(AccessTools.Method(typeof(KAnimBatchManager), nameof(KAnimBatchManager.CreateInstance)), postfix: new HarmonyMethod(typeof(DuplicantAtlases), nameof(Created)));
         }
 
@@ -55,6 +55,11 @@ namespace OniMoono.GameTweaks
         /// to the device's count, never past the atlases the game names, never lowered.
         static void Created()
         {
+            if (atlases < 0)
+            {
+                atlases = DeviceAtlases();
+                if (atlases <= OriginalAtlases) global::Debug.Log($"{Name}: Duplicants keep the game's {OriginalAtlases} atlases (the renderer draws no more)");
+            }
             var max = KAnimBatchManager.MaxAtlasesByMaterialType;
             int human = (int)KAnimBatchGroup.MaterialType.Human;
             int raised = Math.Min(atlases, KAnimBatchManager.AtlasNames.Length);

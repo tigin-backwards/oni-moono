@@ -150,7 +150,7 @@ namespace OniMoono.Desktop.Gl
             // textures too: a texture whose handle is not resident is bound to its sampler's unit.
             int fragmentUnits = GlApi.GetInteger(MaxTextureImageUnits), programUnits = GlApi.GetInteger(MaxCombinedTextureImageUnits);
             HumanAtlases.Decide(fragmentUnits >= HumanAtlases.FragmentSamplers && programUnits >= HumanAtlases.ProgramSamplers,
-                $"GL_MAX_TEXTURE_IMAGE_UNITS {fragmentUnits}, GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS {programUnits}");
+                $"GL_MAX_TEXTURE_IMAGE_UNITS {fragmentUnits}, GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS {programUnits}", HumanAtlases.GlCoreProbe);
             if (DebugOutput) EnableDebugOutput();
             EngineLog.Engine($"OpenGL: {caps.VersionString} / {caps.Name} / {caps.Vendor}");
             EngineLog.Engine(ProgramSupport(GlApi.GetInteger(0x87FE), GlPrograms.Extensions.Contains("GL_KHR_parallel_shader_compile"),
@@ -258,7 +258,7 @@ namespace OniMoono.Desktop.Gl
 
         public override long FailedCommands => System.Threading.Interlocked.Read(ref failedCommands);
 
-        public override int MaxHumanAtlases => HumanAtlases.Enabled ? HumanAtlases.Count : base.MaxHumanAtlases;
+        public override int MaxHumanAtlases => HumanAtlases.Atlases(null);
 
         /// Video memory in MB (SystemInfo.graphicsMemorySize), 0 when the driver reports none:
         /// - the dedicated video memory of NVX_gpu_memory_info (NVIDIA's driver, and Mesa's

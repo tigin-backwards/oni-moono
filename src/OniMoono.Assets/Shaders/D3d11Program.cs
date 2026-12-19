@@ -141,6 +141,30 @@ namespace OniMoono.Assets.Shaders
             };
         }
 
+        /// This entry with another DXBC container (read and checked as Read checks it; throws
+        /// InvalidDataException) and its prefix's SRV count raised by `addedResources`: an edit of
+        /// the shipped program (HumanAtlasPatch).
+        internal D3d11Program WithDxbc(byte[] container, int addedResources)
+        {
+            var dxbc = DxbcContainer.Read(container);
+            var (stage, major) = StageOf(GpuProgramType);
+            if (dxbc.Shader.ProgramType != stage || dxbc.Shader.Major != major) throw new InvalidDataException("D3D11 program: an edit changed the program's type.");
+            var prefix = (byte[])Prefix.Clone();
+            prefix[1] = checked((byte)(prefix[1] + addedResources));
+            return new D3d11Program
+            {
+                GpuProgramType = GpuProgramType,
+                Statistics = Statistics,
+                Keywords = Keywords,
+                Prefix = prefix,
+                Dxbc = dxbc,
+                ChannelMask = ChannelMask,
+                Inputs = Inputs,
+                Legacy = Legacy,
+                LegacyTail = LegacyTail,
+            };
+        }
+
         /// The DXBC program type (D3D10_SB_TOKENIZED_PROGRAM_TYPE) and shader model a GPU program
         /// type names (AssetStudio's ShaderGpuProgramType names: DX11VertexSM40 … DX11GeometrySM40).
         public static (int ProgramType, int Major) StageOf(int gpuProgramType) => gpuProgramType switch
