@@ -269,8 +269,9 @@ namespace UnityEngine
             set => globalTextureMipmapLimit = value;
         }
 
-        /// Gamma or linear, from the project's player settings.
+        /// Gamma or linear, from the project's player settings; gamma, the game's, before they
+        /// are read (unit tests without the game's data).
         public static ColorSpace activeColorSpace
-            => OniMoono.Engine.Assets.ProjectSettings.PlayerSettings.Int("m_ActiveColorSpace") == 1 ? ColorSpace.Linear : ColorSpace.Gamma;
+            => OniMoono.Engine.Assets.ProjectSettings.PlayerSettings?.Int("m_ActiveColorSpace") == 1 ? ColorSpace.Linear : ColorSpace.Gamma;
     }
 }
