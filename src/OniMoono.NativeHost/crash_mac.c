@@ -79,6 +79,7 @@ extern char **environ;
 #define FRAMES_MOST 24
 #define HANG_RULE_MS 5000
 #define HANG_DUMPS_MOST CW_HANG_DUMPS_MOST   /* a session's, as on Windows */
+#define HANG_DUMPS_WRITTEN 1                 /* the ones a session writes, as on Windows (#222) */
 #define HANG_LATE_MS 10000                   /* an end this soon after an episode counts as during it */
 
 enum { SEEN_NONE, SEEN_SIGNAL };
@@ -1663,7 +1664,7 @@ static void hang_tick(void)
         if (crash_load_waits(&shared->crumbs, &crumb_seen, now - (hang.first - HANG_RULE_MS), now)) return;
         hang.decided = 1;
         if (!shared->dumps || shared->user_dumps) hang.no_dump = "--crash-dumps off";
-        else if (hang.dumps >= HANG_DUMPS_MOST) hang.no_dump = "3 already this session";
+        else if (hang.dumps >= HANG_DUMPS_WRITTEN) hang.no_dump = "one already this session";
         else
         {
             /* Normal even with --crash-dumps full: one with the heap is GBs in a colony, the game

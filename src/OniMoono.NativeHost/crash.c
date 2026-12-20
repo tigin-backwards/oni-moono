@@ -2415,6 +2415,10 @@ static void game_monitor(RECT *monitor)
  * episode ends after two ticks not hung in a row. */
 #define HANG_RULE_MS 5000
 #define HANG_DUMPS_MOST CRASH_HANG_DUMPS_MOST
+/* The hang dumps a session writes. The game stays suspended for each, and on a machine that
+ * had paged the game out (#222) one took 7 to 15 s: every 5 s stall became an 18 s one, and the
+ * player closed the game on the third. Later hangs are logged without a dump. */
+#define HANG_DUMPS_WRITTEN 1
 #define HANG_LATE_MS 10000   /* an end this soon after an episode counts as during it */
 /* During a colony load the dump waits while the load moves (crash_load_waits): the game's own
  * deserialization of a large save keeps the window from its messages for seconds (a late-game
@@ -2590,7 +2594,7 @@ static void hang_tick(void)
         hang.decided = 1;
         ULONGLONG still = now >= crumb_seen.moved_ms ? now - crumb_seen.moved_ms : 0;
         if (!shared->installed || !shared->dumps) hang.no_dump = "--crash-dumps off";
-        else if (hang.dumps >= HANG_DUMPS_MOST) hang.no_dump = "3 already this session";
+        else if (hang.dumps >= HANG_DUMPS_WRITTEN) hang.no_dump = "one already this session";
         else if (dumped) hang.no_dump = "the crash's dump came first";
         else
         {

@@ -1463,6 +1463,13 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         run hang-recover && { expect "windows hang-recover: logged" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
             refuse "windows hang-recover: no crash record" "$log" '\[engine\] native crash:'
             hang_dump_checks hang-recover; }
+        # #222: a session writes one hang dump. A hang that goes on gets it; the second, which
+        # ends the game, is logged without one, and the record names the first's.
+        run hang-twice && { expect "windows hang-twice: the first logged with its dump" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp'
+            expect "windows hang-twice: the second has no dump" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); no dump \(one already this session\)'
+            expect "windows hang-twice: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'
+            expect "windows hang-twice: the first's dump named" "$log" "native crash: earlier hang dumps this session: [^,]*${hdump##*/} \([0-9]+ KB\)[[:space:]]*\$"
+            [ "$(ls "$dir"/hang-*.dmp 2> /dev/null | wc -l)" = 1 ] && pass "windows hang-twice: one hang dump" || fail "windows hang-twice: $(ls "$dir"/hang-*.dmp 2> /dev/null | wc -l) hang dumps"; }
         # During a colony load (the breadcrumbs' load count, as SaveLoader.Load sets it): a hang
         # whose load moves writes no dump, and the game logs it as the load's; one whose load
         # stands still gets its dump 15 s after the load's last move, then the end.

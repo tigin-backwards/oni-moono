@@ -5244,9 +5244,11 @@ with the game.
   - **The dump.** On the first tick that sees the window hung, about 5-6 s after the last
     message, the watcher writes one triage dump, `hang-YYYYMMDD-hhmmss.dmp`, even with
     `--crash-dumps full`, as a full one would suspend a colony for a long time. Its comment
-    stream names the main thread, the frame and the breadcrumb (below). One per episode (an
-    episode ends after two ticks not hung), at most 3 a session, the two newest kept apart from
-    the crash dumps.
+    stream names the main thread, the frame and the breadcrumb (below). One a session: the
+    game stays suspended while it is written, and on a laptop that had paged the game out (#222)
+    each took 7 to 15 s, so every 5 s stall became an 18 s one and the player closed the game on
+    the third. Later episodes (an episode ends after two ticks not hung) are logged with "no dump
+    (one already this session)". The two newest are kept apart from the crash dumps.
   - **During a colony load** (from `SaveLoader.Load`'s start to the next frame,
     `Breadcrumbs.LoadBegin`) the dump waits while the load moves. A late-game colony's own
     deserialization kept the window from its messages for 6 s while it worked, and the dump
@@ -5319,8 +5321,7 @@ with the game.
     ```
   - **The session's hang dumps** go with any crash the window reports, not only one that ends
     during an episode or up to 10 s after it. So a colony that hung five times and was ended in
-    a sixth, with no dump left for it (3 a session), still reports the dumps of the first
-    three. The watcher keeps the paths of the hang dumps it wrote and names the ones that are
+    a sixth, with no dump left for it (one a session), still reports the first one's. The watcher keeps the paths of the hang dumps it wrote and names the ones that are
     not the crash's dump after the end's lines, newest first:
 
     ```
