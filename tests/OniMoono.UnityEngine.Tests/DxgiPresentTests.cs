@@ -12,6 +12,17 @@ namespace OniMoono.Tests
     /// "Presentation on Windows").
     public class DxgiPresentTests
     {
+        /// crashes#50: Wine leaves the buffer's old contents after a name's NUL.
+        [Fact]
+        public void ANameEndsAtItsFirstNul()
+        {
+            var field = new char[32];
+            "\\\\.\\DISPLAY1\0\u336B\u336B\u336B".CopyTo(field);
+            Assert.Equal("\\\\.\\DISPLAY1", Dxgi.Terminated(field));
+            Assert.Equal(new string('a', 32), Dxgi.Terminated(new string('a', 32).ToCharArray()));
+            Assert.Equal("", Dxgi.Terminated(new char[32]));
+        }
+
         static readonly (uint, string, bool)[] Adapters =
         [
             (0x10DE, "NVIDIA GeForce RTX 3090", false),

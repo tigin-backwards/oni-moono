@@ -185,7 +185,7 @@ namespace OniMoono.Desktop.Gl
             {
                 get
                 {
-                    fixed (char* p = Description) return new string(p, 0, 128).TrimEnd('\0');
+                    fixed (char* p = Description) return Terminated(new ReadOnlySpan<char>(p, 128));
                 }
             }
         }
@@ -202,9 +202,17 @@ namespace OniMoono.Desktop.Gl
             {
                 get
                 {
-                    fixed (char* p = DeviceName) return new string(p, 0, 32).TrimEnd('\0');
+                    fixed (char* p = DeviceName) return Terminated(new ReadOnlySpan<char>(p, 32));
                 }
             }
+        }
+
+        /// A fixed-size WCHAR field's string: up to its first NUL. Wine leaves what was in the
+        /// buffer after the terminator (crashes#50), so trimming trailing NULs is not enough.
+        internal static string Terminated(ReadOnlySpan<char> field)
+        {
+            int end = field.IndexOf('\0');
+            return new string(end < 0 ? field : field[..end]);
         }
 
         /// DISPLAYCONFIG_PATH_INFO (72 bytes): the source's adapter and id, the target's refresh rate.
