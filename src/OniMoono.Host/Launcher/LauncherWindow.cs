@@ -40,11 +40,14 @@ namespace OniMoono.Host.Launcher
         /// The launcher's string `name` in the player's language (LauncherText).
         static string L(string name, params object[] args) => LauncherText.T(name, args);
 
-        LauncherWindow(LauncherModel model, nint window, nint renderer)
+        LauncherWindow(LauncherModel model, nint window, nint renderer, Chrome chrome)
         {
             m = model;
             this.window = window;
             this.renderer = renderer;
+            this.chrome = chrome;
+            // The caption buttons' hover and press, as Windows tells them: drawn at once.
+            if (chrome == Chrome.Windows) WinTitleBar.Changed = Wake;
             g = new Gfx(window, renderer);
             ui = new Ui(g);
             LoadLogo();
@@ -106,6 +109,11 @@ namespace OniMoono.Host.Launcher
                 fixed (byte* title = Sdl.Utf8("Moono"))
                     window = Sdl.CreateWindow(title, 1120, 700, Sdl.WindowResizable | Sdl.WindowHighPixelDensity | Sdl.WindowHidden);
                 if (window == 0) throw new InvalidOperationException("no window: " + Sdl.Error());
+                // The title bar the launcher's (TitleStrip), on Windows and macOS. (Windows: the
+                // caption's height goes to the client area, and SDL's sizes below count it as
+                // before; macOS: the content grows under the title bar, which the sizes add.)
+                var chrome = TakeTitleBar(window);
+                int extra = chrome == Chrome.Mac ? (int)MacTitleBar.Height : 0;
                 // The size in logical units: on Windows window units are pixels, so times the
                 // display's scale there (elsewhere they are points already).
                 float grow = 1f;
@@ -117,16 +125,16 @@ namespace OniMoono.Host.Launcher
                     if (ds > 0.5f && ds < 8f) grow = Math.Max(1f, ds / dens);
                 }
                 if (grow > 1.01f) Sdl.SetWindowSize(window, (int)(1120 * grow), (int)(700 * grow));
-                Sdl.SetWindowMinimumSize(window, (int)(900 * grow), (int)(600 * grow));
+                Sdl.SetWindowMinimumSize(window, (int)(900 * grow), (int)(600 * grow) + extra);
                 // ONI_LAUNCHER_SIZE=WxH (captures at a size, the smallest one included).
                 if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_SIZE") is { } size && size.Split('x') is [var sw, var sh] && int.TryParse(sw, out var w0) && int.TryParse(sh, out var h0))
-                    Sdl.SetWindowSize(window, (int)(w0 * grow), (int)(h0 * grow));
+                    Sdl.SetWindowSize(window, (int)(w0 * grow), (int)(h0 * grow) + extra);
                 PlaceOnMonitor(window, model.C.Options.Monitor);
                 renderer = Sdl.CreateRenderer(window, null);
                 if (renderer == 0) throw new InvalidOperationException("no renderer: " + Sdl.Error());
                 Sdl.SetRenderVSync(renderer, 1);
                 model.C.Log($"launcher: window open ({Marshal.PtrToStringUTF8((nint)Sdl.GetRendererName(renderer))})");
-                using var launcher = new LauncherWindow(model, window, renderer);
+                using var launcher = new LauncherWindow(model, window, renderer, chrome);
                 return launcher.Loop();
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -137,6 +145,9 @@ namespace OniMoono.Host.Launcher
             finally
             {
                 if (renderer != 0) Sdl.DestroyRenderer(renderer);
+                // (After AccessKit's subclass went: LauncherWindow.Dispose.)
+                WinTitleBar.Remove();
+                WinTitleBar.Changed = null;
                 if (window != 0) Sdl.DestroyWindow(window);
                 Sdl.TtfQuit();
                 Sdl.Quit();
@@ -488,7 +499,8 @@ namespace OniMoono.Host.Launcher
                         ui.MouseX = ui.MouseY = -1;
                         break;
                     case Sdl.EventWindowFocusGained or Sdl.EventWindowFocusLost:
-                        access?.WindowFocus(e.Type == Sdl.EventWindowFocusGained);
+                        windowFocused = e.Type == Sdl.EventWindowFocusGained;
+                        access?.WindowFocus(windowFocused);
                         // Back from a browser or Steam: Workshop subscriptions made there show
                         // (docs/LAUNCHER.md, "Mods").
                         if (e.Type == Sdl.EventWindowFocusGained) mods?.FocusGained();
@@ -573,6 +585,8 @@ namespace OniMoono.Host.Launcher
                 ui.Ax?.Begin(width, height, display);
             }
             ui.BeginFrame();
+            ui.ReachTop = Top;
+            if (chrome == Chrome.Mac) MacTitleBar.Keep();
             g.Clear(g.T.Window);
             // The game data folder's check, move and delete taken in (LauncherDataFolder), with
             // or without its dialog.
@@ -615,6 +629,7 @@ namespace OniMoono.Host.Launcher
                 ui.EndGroup();
             }
             if (status != null && Environment.TickCount64 < statusUntil) Toast(status);
+            TitleStrip(display);
             if (ui.Editing != textInput)
             {
                 textInput = ui.Editing;
@@ -689,10 +704,15 @@ namespace OniMoono.Host.Launcher
             var side = new Box(0, 0, SidebarWidth, height);
             g.Fill(side, t.Sidebar);
             g.Fill(new Box(SidebarWidth - 1, 0, 1, height), t.Border.Over(t.Sidebar));
-            if (logo != 0) g.Picture(logo, new Box(18, 18, 40, 40));
-            var (_, th) = g.Measure("Moono", Face.SemiBold, 22);
-            ui.SelectableText("sel:sidebar-name", "Moono", 66, 18 + (40 - th) / 2, Face.SemiBold, 22, t.Text);
-            float y = 76;
+            // The icon and the name: the title bar's strip has them, when it is the launcher's.
+            float y = Top + 8;
+            if (Top == 0)
+            {
+                if (logo != 0) g.Picture(logo, new Box(18, 18, 40, 40));
+                var (_, th) = g.Measure("Moono", Face.SemiBold, 22);
+                ui.SelectableText("sel:sidebar-name", "Moono", 66, 18 + (40 - th) / 2, Face.SemiBold, 22, t.Text);
+                y = 76;
+            }
             // The pages as tabs for screen readers (the options' and the tweaks' sections).
             ui.Group("nav", AxRole.TabList, new Box(0, y, SidebarWidth, height - y - 60));
             y = Item(y, "play", L("PLAY"), null, 15, 36);
@@ -750,7 +770,7 @@ namespace OniMoono.Host.Launcher
         void PlayPage(Box main)
         {
             var t = g.T;
-            float x = main.X + 36, y = 32;
+            float x = main.X + 36, y = PageTop;
             Heading("sel:play-heading", x, y, "Oxygen Not Included");
             y += 60;
             // Play (the main menu) is always the page's primary action, first, as on the game's own
@@ -838,7 +858,7 @@ namespace OniMoono.Host.Launcher
             var t = g.T;
             var group = GameTweakNames.Groups.First(gr => gr.Key == key);
             var rows = m.RowsOf(group).ToArray();
-            float x = main.X + 36, y = 32, w = Math.Min(760, main.W - 72);
+            float x = main.X + 36, y = PageTop, w = Math.Min(760, main.W - 72);
             Heading("sel:tweaks-heading", x, y, GroupTitle(group));
             // Reset section while a row is off its default; Turn all off in a tweaks' section
             // with a row on.

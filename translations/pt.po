@@ -1518,6 +1518,18 @@ msgctxt "STRINGS.MOONO.LAUNCHER.CLOSE"
 msgid "Close"
 msgstr "Fechar"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.MINIMIZE"
+msgid "Minimize"
+msgstr "Minimizar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MAXIMIZE"
+msgid "Maximize"
+msgstr "Maximizar"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESTORE"
+msgid "Restore"
+msgstr "Restaurar"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.CANCEL"
 msgid "Cancel"
 msgstr "Cancelar"

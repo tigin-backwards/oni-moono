@@ -76,6 +76,7 @@ namespace OniMoono.Host.Launcher
             var (w, h) = G.Measure(text, face, size, wrap);
             var box = new Box(x, y, w, h);
             Boxes[id] = box;
+            Reaches(box);
             // A label (a heading when large: a page's or a dialog's title) that reads its text.
             if (Node(id, size >= 20 ? AxRole.Heading : AxRole.Label, box) is { } n)
             {
@@ -200,6 +201,21 @@ namespace OniMoono.Host.Launcher
         readonly Dictionary<string, float> scrolls = new();
         /// Where each widget was drawn this frame (by id): the test script's clicks aim there.
         public readonly Dictionary<string, Box> Boxes = new();
+        /// What takes the pointer above ReachTop (the title bar's strip: WinTitleBar leaves it out
+        /// of the strip that drags), clipped as drawn.
+        public float ReachTop;
+        public readonly List<Box> Reach = new();
+
+        void Reaches(Box b)
+        {
+            if (b.Y >= ReachTop) return;
+            if (G.Clip is { } c)
+            {
+                float x0 = Math.Max(b.X, c.X), y0 = Math.Max(b.Y, c.Y), x1 = Math.Min(b.Right, c.Right), y1 = Math.Min(b.Bottom, c.Bottom);
+                b = new Box(x0, y0, x1 - x0, y1 - y0);
+            }
+            if (b.W > 0 && b.H > 0 && b.Y < ReachTop) Reach.Add(b);
+        }
 
         public Ui(Gfx g) => G = g;
 
@@ -216,6 +232,7 @@ namespace OniMoono.Host.Launcher
             Hot = null;
             Popup = null;
             Boxes.Clear();
+            Reach.Clear();
             Animating = false;
             ring = null;
             scrolling = null;
@@ -366,6 +383,7 @@ namespace OniMoono.Host.Launcher
         public bool Hover(string id, Box b)
         {
             Boxes[id] = b;
+            Reaches(b);
             bool over = Over(b) && (Active == null || Active == id);
             if (over) Hot = id;
             return over;

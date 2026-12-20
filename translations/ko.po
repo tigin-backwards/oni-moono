@@ -1518,6 +1518,18 @@ msgctxt "STRINGS.MOONO.LAUNCHER.CLOSE"
 msgid "Close"
 msgstr "닫기"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.MINIMIZE"
+msgid "Minimize"
+msgstr "최소화"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MAXIMIZE"
+msgid "Maximize"
+msgstr "최대화"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESTORE"
+msgid "Restore"
+msgstr "이전 크기로 복원"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.CANCEL"
 msgid "Cancel"
 msgstr "취소"

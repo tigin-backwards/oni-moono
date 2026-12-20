@@ -737,6 +737,33 @@ never reaches the main menu can be switched from without the game.
 - **Screen readers.** Every page reaches screen readers through each system's accessibility API
   ([Screen readers](#screen-readers)).
 
+## Title bar
+
+On Windows and macOS the launcher draws its own title bar: a 32-unit strip (macOS: its 28-point
+title bar) with the app's icon and "Moono" above the sidebar, in the window's colors. The
+sidebar's large icon and name give way to it. Linux keeps the window manager's title bar.
+
+- **Windows.** The window keeps its native frame: the shadow, Windows 11's round corners and
+  the edges that resize it. A subclass of SDL's window procedure (`WinTitleBar`, installed
+  before AccessKit's) gives the caption's height to the client area and answers
+  `WM_NCHITTEST` (`TitleBar.HitTest`): the top edge resizes, the strip is the caption, and the
+  drawn minimize, maximize (restore) and close buttons are Windows' own caption buttons. So a
+  drag moves the window and snaps it, a double click maximizes or restores, a right click or
+  Alt+Space opens the system menu, Win+arrows work, and hovering maximize shows Windows 11's
+  snap layouts. The buttons are 46 units wide, in Windows 11's look: a faint tint under the
+  pointer, close red (#C42B1C) with a white glyph, the restore glyph while maximized. Their
+  hover and press come from Windows' non-client mouse messages; a click sends the system
+  menu's command. Maximized, the client area is the monitor's work area (a taskbar that hides
+  itself keeps 2 pixels to come back on). Screen readers see the three buttons as buttons
+  named Minimize, Maximize (Restore) and Close.
+- **macOS.** The title bar stays the system's, transparent over the content with its title
+  hidden. The traffic lights stay native and the strip leaves room for them. The title bar
+  drags the window and its double click does what the system's setting says.
+- **Inactive window.** The name and the button glyphs dim while the window doesn't have the
+  focus, unless the pointer is on a button.
+- **Scaling.** The strip and its buttons follow the display's scale, on another monitor's too,
+  and the glyphs' straight lines stay on whole pixels at 100, 150 and 200 %.
+
 ## Screen readers
 
 The launcher gives screen readers a tree of its window through AccessKit
@@ -887,7 +914,10 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   the API; with a sample Workshop mod, the update modes as a radio group and a row's pause button), and
   starts once without any bus. `scripts/check-launcher-windows.sh` (a windows job, after
   `scripts/build-windows.sh debug`) does the same through UI Automation
-  (`scripts/launcher-uia.ps1`), on the second monitor without the focus;
+  (`scripts/launcher-uia.ps1`), on the second monitor without the focus, after the title bar's
+  checks (`scripts/launcher-titlebar.ps1`: the frame, `WM_NCHITTEST` at the edges, the strip
+  and the buttons, the buttons through UI Automation; `-Maximize`, by hand only, also the
+  maximized client area, as maximizing asks Windows to activate the window);
   `.github/workflows/macos-launcher.yml` through Accessibility (`scripts/mac-launcher-a11y.py`).
 - `tests/e2e/launcher-play.yaml`: Play starts the game, which shows no launcher of its own.
 - `tests/e2e/launcher-data-folder.yaml` and `launcher-data-folder-back.yaml` (Windows,

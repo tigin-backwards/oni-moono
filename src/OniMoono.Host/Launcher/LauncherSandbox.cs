@@ -106,7 +106,7 @@ namespace OniMoono.Host.Launcher
         void SandboxPage(Box main)
         {
             var t = g.T;
-            float x = main.X + 36, y = 32, w = Math.Min(860, main.W - 72);
+            float x = main.X + 36, y = PageTop, w = Math.Min(860, main.W - 72);
             Heading("sel:sandbox-heading", x, y, L("SANDBOX"));
             y += 44;
             y += ui.SelectableText("sel:sandbox-intro", L("SANDBOX_INTRO"), x, y, Face.Regular, 14, t.Muted, w).H + 18;

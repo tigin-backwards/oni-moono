@@ -176,7 +176,7 @@ namespace OniMoono.Host.Launcher
             if (model.Loading || model.UpdatesRunning) ui.Animating = true;
             float panelW = Math.Min(360, main.W * 0.36f);
             // The list's column, with the page's left margin (32) between it and the panel too.
-            float x = main.X + 32, y = 28, w = main.W - panelW - 24 - 32 - 32;
+            float x = main.X + 32, y = 28 + Lift, w = main.W - panelW - 24 - 32 - 32;
             Heading("sel:mods-heading", x, y, L("MODS"));
             // Add mod and Check for updates, right of the heading. Check for updates: the
             // Workshop's (with Steam) and GitHub's (local mods with a source). Quiet, not
@@ -366,8 +366,8 @@ namespace OniMoono.Host.Launcher
                 ui.Animating = true;
             }
             // Add mod's panel takes the side panel's place.
-            if (addOpen) AddPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52));
-            else if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28, panelW, height - 52), selected);
+            if (addOpen) AddPanel(new Box(main.Right - panelW - 24, 28 + Lift, panelW, height - 52 - Lift));
+            else if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28 + Lift, panelW, height - 52 - Lift), selected);
         }
 
         bool sortOpen;

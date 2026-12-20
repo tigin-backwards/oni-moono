@@ -1985,9 +1985,24 @@ msgctxt "STRINGS.MOONO.LAUNCHER.AND_MORE"
 msgid "{0} and {1} more"
 msgstr ""
 
-#. A dialog's button (What's new, Load a colony)
+#. A dialog's button (What's new, Load a colony); also the window's close button, as screen readers name it
 msgctxt "STRINGS.MOONO.LAUNCHER.CLOSE"
 msgid "Close"
+msgstr ""
+
+#. The window's minimize button (Windows), as screen readers name it: the system's own word
+msgctxt "STRINGS.MOONO.LAUNCHER.MINIMIZE"
+msgid "Minimize"
+msgstr ""
+
+#. The window's maximize button (Windows), as screen readers name it: the system's own word
+msgctxt "STRINGS.MOONO.LAUNCHER.MAXIMIZE"
+msgid "Maximize"
+msgstr ""
+
+#. The maximized window's restore button (Windows), as screen readers name it: the system's own word
+msgctxt "STRINGS.MOONO.LAUNCHER.RESTORE"
+msgid "Restore"
 msgstr ""
 
 #. A dialog's button
