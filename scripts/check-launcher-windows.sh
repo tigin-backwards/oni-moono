@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # The Moono launcher's screen-reader support on Windows (docs/LAUNCHER.md, "Screen readers"): the
 # launcher started from out/win (scripts/build-windows.sh) on the second monitor without the
-# focus, in the job's run home with mods and saves made here, and read and driven through UI
-# Automation (scripts/launcher-uia.ps1): the Play page's buttons, the Mods rows and their check
-# boxes, the Sandbox site field's value and selection, a tweak's switch, the Load picker's tree.
+# focus, in the job's run home with mods and saves made here; its title bar checked
+# (scripts/launcher-titlebar.ps1), then read and driven through UI Automation
+# (scripts/launcher-uia.ps1): the Play page's buttons, the Mods rows and their check boxes, the
+# Sandbox site field's value and selection, a tweak's switch, the Load picker's tree.
 # No key, no pointer, no focus taken; the launcher is found and ended by its run home alone.
 #   scripts/check-launcher-windows.sh [OUT]     (OUT: the trees as read; default out/check-launcher-windows)
 # Queues itself through runq as kind windows.
@@ -57,9 +58,16 @@ end() {
 }
 trap end EXIT
 set +e
+# The title bar first (scripts/launcher-titlebar.ps1: hit tests, maximize and restore, its
+# caption buttons; the window's pictures in OUT/titlebar), then the screen readers' checks.
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$root/scripts/launcher-titlebar.ps1")" -RunHome "$run_home" \
+    -Shots "$(wslpath -w "$out")\\titlebar" 2>&1 | tr -d '\r' | tee "$out/titlebar.txt"
+title_rc=${PIPESTATUS[0]}
+echo "launcher-titlebar.ps1: exit $title_rc"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(wslpath -w "$root/scripts/launcher-uia.ps1")" -RunHome "$run_home" -Settings "$gs_win" \
     -Policy "$policy_win" -Dump "$(wslpath -w "$out")\\uia" 2>&1 | tr -d '\r'
 rc=${PIPESTATUS[0]}
+[ "$title_rc" = 0 ] || rc=1
 set -e
 sleep 3
 # (Beside settings.json, in the run home's persistent data folder.)
