@@ -124,5 +124,41 @@ namespace OniMoono.Tests
             Assert.True(t.FocusWidth >= 2);
         }
 
+        /// The taskbar's progress while mods download and install.
+        [Fact]
+        public void TaskbarProgressFollowsTheBatch()
+        {
+            var p = new TaskbarProgress();
+            Assert.Equal((TaskbarProgress.State.None, 0d), p.Next([], 0));
+            // Queued: not known yet.
+            Assert.Equal(TaskbarProgress.State.Indeterminate, p.Next([ProgressItem.Of("a", UpdatePhase.Queued, 0, 0)], 0).State);
+            // Half of one of two downloaded.
+            var (state, f) = p.Next([ProgressItem.Of("a", UpdatePhase.Downloading, 50, 100), ProgressItem.Of("b", UpdatePhase.Queued, 0, 0)], 10);
+            Assert.Equal(TaskbarProgress.State.Normal, state);
+            Assert.Equal(0.25, f, 3);
+            // One done, the other installing.
+            Assert.Equal((TaskbarProgress.State.Normal, 1d), p.Next([ProgressItem.Of("a", UpdatePhase.Updated, 100, 100), ProgressItem.Of("b", UpdatePhase.Installing, 0, 0)], 20));
+            // All ended well: the progress goes.
+            Assert.Equal(TaskbarProgress.State.None, p.Next([ProgressItem.Of("a", UpdatePhase.Updated, 100, 100), ProgressItem.Of("b", UpdatePhase.Updated, 0, 0)], 30).State);
+            // A later batch counts its own items, not the ended ones.
+            (state, f) = p.Next([ProgressItem.Of("a", UpdatePhase.Updated, 100, 100), ProgressItem.Of("c", UpdatePhase.Downloading, 10, 100)], 40);
+            Assert.Equal(0.1, f, 3);
+        }
+
+        [Fact]
+        public void TaskbarProgressShowsAFailureForAMoment()
+        {
+            var p = new TaskbarProgress();
+            p.Next([ProgressItem.Of("a", UpdatePhase.Downloading, 1, 2)], 0);
+            Assert.Equal(TaskbarProgress.State.Error, p.Next([ProgressItem.Of("a", UpdatePhase.Failed, 1, 2)], 100).State);
+            Assert.Equal(TaskbarProgress.State.Error, p.Next([ProgressItem.Of("a", UpdatePhase.Failed, 1, 2)], 100 + TaskbarProgress.ErrorMs - 1).State);
+            Assert.Equal(TaskbarProgress.State.None, p.Next([ProgressItem.Of("a", UpdatePhase.Failed, 1, 2)], 100 + TaskbarProgress.ErrorMs).State);
+            // An old failure isn't this batch's.
+            p.Next([ProgressItem.Of("a", UpdatePhase.Failed, 1, 2), ProgressItem.Of("b", UpdatePhase.Downloading, 1, 2)], 5000);
+            Assert.Equal(TaskbarProgress.State.None, p.Next([ProgressItem.Of("a", UpdatePhase.Failed, 1, 2), ProgressItem.Of("b", UpdatePhase.Updated, 2, 2)], 5100).State);
+            // Add mod: running, not known how far.
+            Assert.Equal(TaskbarProgress.State.Indeterminate, p.Next([new ProgressItem("add", true, false, null)], 6000).State);
+            Assert.Equal(TaskbarProgress.State.Error, p.Next([new ProgressItem("add", false, true, null)], 6100).State);
+        }
     }
 }

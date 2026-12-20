@@ -50,10 +50,16 @@ namespace OniMoono.Host.Launcher
             if (chrome == Chrome.Windows) WinTitleBar.Changed = Wake;
             g = new Gfx(window, renderer);
             ui = new Ui(g);
+            taskbarIcon = new TaskbarIcon(OperatingSystem.IsWindows() ? Sdl.WindowPointer(window, "SDL.window.win32.hwnd") : 0, chrome == Chrome.Windows, m.C.Log);
             LoadLogo();
             // Screen readers (AccessKit): set up while the window is hidden still.
             access = AccessKitAdapter.Create(window, "Moono", Wake, m.C.Log);
         }
+
+        /// The mods' downloads and installs on the taskbar button or the Dock icon.
+        readonly TaskbarProgress taskbarProgress = new();
+        readonly TaskbarIcon taskbarIcon;
+        static readonly string? progressTest = Environment.GetEnvironmentVariable("ONI_LAUNCHER_PROGRESS");
 
         /// The screen readers' view of the window (null without AccessKit), and the tree each
         /// frame builds for it while one is active.
@@ -252,6 +258,16 @@ namespace OniMoono.Host.Launcher
                 // (the script waits for the catalog before its steps).
                 // (Not while the game's data folder moves: the mods' model is held still.)
                 if (frames > 2 && !DataBusy) Mods.Tick();
+                // The mods' downloads and installs on the taskbar button (the Dock icon).
+                // (ONI_LAUNCHER_PROGRESS=0.4 or busy: a mod held at that point, for the tests.)
+                if (mods != null || progressTest != null)
+                {
+                    var items = mods?.ProgressItems() ?? [];
+                    if (progressTest != null) items.Add(new ProgressItem("test", true, false, progressTest == "busy" ? null
+                        : double.TryParse(progressTest, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : null));
+                    var (state, fraction) = taskbarProgress.Next(items, Environment.TickCount64);
+                    taskbarIcon.Show(state, fraction);
+                }
                 if (autoplay && frames == 3) PressPlay();
             }
             // A version download still running ends here (Versions).
@@ -1078,6 +1094,7 @@ namespace OniMoono.Host.Launcher
         {
             // (Before SDL's window goes: the adapter gives its window procedure back.)
             access?.Dispose();
+            taskbarIcon.Dispose();
             if (logo != 0) g.Destroy(logo);
             DisposeMods();
             foreach (var (tex, _, _, _) in savePictures.Values) if (tex != 0) g.Destroy(tex);

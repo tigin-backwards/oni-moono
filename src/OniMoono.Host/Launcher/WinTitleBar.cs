@@ -39,6 +39,11 @@ namespace OniMoono.Host.Launcher
         /// Called when Hover or Pressed change, or the system's colors or settings (a contrast
         /// theme): wakes the launcher's loop to draw them.
         public static Action? Changed;
+        /// Explorer made the window's taskbar button (again, after Explorer restarted): the
+        /// taskbar's progress can be set (TaskbarProgress).
+        public static bool TaskbarButton { get; private set; }
+        public static Action? TaskbarButtonCreated;
+        static uint taskbarButtonCreated;
         static bool tracking;
 
         /// Subclasses SDL's window (before it shows, before AccessKit's subclass). False when the
@@ -46,6 +51,7 @@ namespace OniMoono.Host.Launcher
         public static bool Install(nint hwnd)
         {
             if (hwnd == 0 || !OperatingSystem.IsWindows()) return false;
+            fixed (char* name = "TaskbarButtonCreated") taskbarButtonCreated = RegisterWindowMessageW(name);
             if (SetWindowSubclass(hwnd, &Proc, SubclassId, 0) == 0) return false;
             Hwnd = hwnd;
             Scale = GetDpiForWindow(hwnd) / 96f;
@@ -171,6 +177,10 @@ namespace OniMoono.Host.Launcher
                     case WM_ACTIVATE or WM_SETTINGCHANGE or WM_SYSCOLORCHANGE:
                         Changed?.Invoke();
                         break;
+                    case var created when created == taskbarButtonCreated && created != 0:
+                        TaskbarButton = true;
+                        TaskbarButtonCreated?.Invoke();
+                        break;
                     case WM_DPICHANGED:
                     {
                         // SDL keeps the client area's size across a monitor of another DPI, but
@@ -231,6 +241,8 @@ namespace OniMoono.Host.Launcher
         static extern int RemoveWindowSubclass(nint hwnd, delegate* unmanaged<nint, uint, nint, nint, nuint, nuint, nint> proc, nuint id);
         [DllImport("comctl32.dll", ExactSpelling = true)]
         static extern nint DefSubclassProc(nint hwnd, uint msg, nint wp, nint lp);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern uint RegisterWindowMessageW(char* name);
         [DllImport("user32.dll", ExactSpelling = true)]
         static extern nint DefWindowProcW(nint hwnd, uint msg, nint wp, nint lp);
         [DllImport("user32.dll", ExactSpelling = true)]

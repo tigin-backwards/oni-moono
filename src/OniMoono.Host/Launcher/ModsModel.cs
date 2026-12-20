@@ -952,6 +952,22 @@ namespace OniMoono.Host.Launcher
         public GitHubMods GitHub => github ??= new GitHubMods(m.C.PersistentDataPath, GameSettings, () => m.Settings.GitHubMirror, () => m.GameBuild, http, m.C.Log);
         public AddMods Add => add ??= new AddMods(GitHub, m.C.PersistentDataPath, GameSettings, m.C.Log);
 
+        /// The mods' downloads and installs for the taskbar's progress (TaskbarProgress): the
+        /// Workshop's updates and adds, GitHub's updates and roll backs, and Add mod's download
+        /// and install (not known how far along).
+        public List<ProgressItem> ProgressItems()
+        {
+            var items = new List<ProgressItem>();
+            foreach (var u in Updates?.All ?? [])
+                items.Add(ProgressItem.Of("workshop:" + u.Id, u.Phase, (long)Math.Min(u.Bytes, long.MaxValue), (long)Math.Min(u.Total, long.MaxValue)));
+            if (github != null)
+                foreach (var (key, c) in github.Changes)
+                    items.Add(ProgressItem.Of("github:" + key, c.Phase, c.Bytes, c.Total));
+            if (add != null)
+                items.Add(new ProgressItem("add", add.Opening != null || add.Installing != null, add.Problem != null, null));
+            return items;
+        }
+
         static HttpClient MakeHttp()
         {
             var h = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };

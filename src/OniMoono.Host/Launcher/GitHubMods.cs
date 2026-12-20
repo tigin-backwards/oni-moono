@@ -112,6 +112,8 @@ namespace OniMoono.Host.Launcher
 
         public RemoteState? StateOf(ModRow row) => row.Source != null && remote.TryGetValue(row.Source.Key, out var s) ? s : null;
         public LocalChange? ChangeOf(ModRow row) => changes.GetValueOrDefault(InstalledMod.KeyOf(row.Entry));
+        /// Every update and roll back, by the mod's key (ended ones too).
+        public IReadOnlyDictionary<string, LocalChange> Changes => changes;
         public bool Busy => running.Any(t => !t.IsCompleted);
 
         // ----- Check for updates -----

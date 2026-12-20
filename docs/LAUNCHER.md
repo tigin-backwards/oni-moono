@@ -750,6 +750,19 @@ never reaches the main menu can be switched from without the game.
 - **Screen readers.** Every page reaches screen readers through each system's accessibility API
   ([Screen readers](#screen-readers)).
 
+## Progress on the taskbar
+
+While the launcher downloads or installs mods (Update before Play, an update from the Mods
+page, a new subscription's add, a GitHub update or roll back, Add mod) the taskbar button on Windows and the Dock icon on macOS show its progress (`TaskbarProgress`,
+`TaskbarIcon`): the mean of the mods that ran since it showed, a download by its bytes and an
+ended one as done, or a busy bar while nothing is known yet (queued mods, Add mod). When the
+last one ends the progress goes; on Windows a failed one shows the red bar for 3 seconds
+first. Windows sets it through `ITaskbarList3` once Explorer made the window's button (again
+after Explorer restarts); macOS draws a progress bar over the app's icon in the Dock. Without
+either it logs one line and goes on. Linux shows none: its docks read a D-Bus signal
+(`com.canonical.Unity.LauncherEntry`) that the launcher has no light way to send, and the
+launcher's window doesn't belong to the menu entry `setup.sh` writes.
+
 ## Title bar
 
 On Windows and macOS the launcher draws its own title bar: a 32-unit strip (macOS: its 28-point
@@ -961,7 +974,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
   the theme; `ONI_LAUNCHER_CONTRAST=aquatic|desert|dusk|night-sky` draws as in that Windows 11
   contrast theme, `increase` as with Increase contrast, `off` as without (the system's setting
-  is never changed for a capture); `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
+  is never changed for a capture); `ONI_LAUNCHER_PROGRESS=0.4|busy` holds the taskbar's
+  progress there; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
   previews or notes and never asks GitHub; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
 - `ONI_LAUNCHER_TRACE=1` logs a line per frame: what woke it (an event or the wait's timeout)

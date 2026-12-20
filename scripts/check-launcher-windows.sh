@@ -4,7 +4,8 @@
 # focus, in the job's run home with mods and saves made here; its title bar checked
 # (scripts/launcher-titlebar.ps1), then read and driven through UI Automation
 # (scripts/launcher-uia.ps1): the Play page's buttons, the Mods rows and their check boxes, the
-# Sandbox site field's value and selection, a tweak's switch, the Load picker's tree.
+# Sandbox site field's value and selection, a tweak's switch, the Load picker's tree; and the
+# taskbar button's progress set (held at 40 %).
 # No key, no pointer, no focus taken; the launcher is found and ended by its run home alone.
 #   scripts/check-launcher-windows.sh [OUT]     (OUT: the trees as read; default out/check-launcher-windows)
 # Queues itself through runq as kind windows.
@@ -45,8 +46,8 @@ for n, (name, files) in enumerate([('Alpha Base', ['Alpha Base.sav', 'auto_save/
         os.utime(path, (t, t))
 PY
 export ONI_RUN_HOME="$run_home" ONI_HOST_NO_DIALOG=1 ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none \
-    ONI_MOONO_ALLOW_MULTIPLE=1 ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_TRACE="${ONI_LAUNCHER_TRACE:-}"
-export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_LAUNCHER_STEAM:ONI_ONIMAXXING:ONI_LAUNCHER_OFFLINE:ONI_UPDATE_RELEASES_URL:ONI_MOONO_ALLOW_MULTIPLE:ONI_LAUNCHER_NO_GAME:ONI_LAUNCHER_TRACE"
+    ONI_MOONO_ALLOW_MULTIPLE=1 ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_TRACE="${ONI_LAUNCHER_TRACE:-}" ONI_LAUNCHER_PROGRESS=0.4
+export WSLENV="${WSLENV:+$WSLENV:}ONI_HOST_NO_DIALOG:ONI_LAUNCHER_STEAM:ONI_ONIMAXXING:ONI_LAUNCHER_OFFLINE:ONI_UPDATE_RELEASES_URL:ONI_MOONO_ALLOW_MULTIPLE:ONI_LAUNCHER_NO_GAME:ONI_LAUNCHER_TRACE:ONI_LAUNCHER_PROGRESS"
 "$root/scripts/run-windows.sh" --launcher on > "$out/stdout.txt" 2>&1 &
 launcher=$!
 # The launcher's processes ended by their run home (in their command lines), never by name.
@@ -73,6 +74,9 @@ sleep 3
 # (Beside settings.json, in the run home's persistent data folder.)
 log="$(find "$home" -name launcher.log -print -quit)"
 [ -n "$log" ] && grep -E "launcher: (a screen reader|the screen reader|no screen-reader|screen-reader tree)" "$log" || true
+# The taskbar button's progress (ONI_LAUNCHER_PROGRESS holds it at 40 %) set through ITaskbarList3.
+if [ -n "$log" ] && grep -q "launcher: progress on the taskbar (Normal)" "$log" && ! grep -q "launcher: no progress on the taskbar" "$log"; then echo "ok   the taskbar's progress"
+else echo "FAIL the taskbar's progress"; [ -n "$log" ] && grep "progress on the taskbar" "$log"; rc=1; fi
 if [ -n "$log" ] && grep -qE "the game starts into .*Alpha Base Cycle 5.sav" "$log"; then echo "ok   a save loaded through UI Automation"; else echo "FAIL a save loaded through UI Automation"; rc=1; fi
 cp "$log" "$out/launcher.log" 2> /dev/null || true
 end
