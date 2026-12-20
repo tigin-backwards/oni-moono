@@ -697,7 +697,8 @@ never reaches the main menu can be switched from without the game.
   level cards and a setting's choices. Enter or Space presses the focused control; on a mod's
   row Enter selects it and Space turns it on or off. Escape closes the What's new and lower-level dialogs and
   clears a field. Enter on the Play page plays when nothing else has the focus. The focus ring
-  (the text color, 2 units outside the control, as the crash window draws it) shows only while
+  (the text color, 2 units outside the control, as the crash window draws it; 3 units wide with
+  a contrast setting) shows only while
   the keyboard is used: a press of the pointer hides it, as the crash window's
   `keyboard_used`. A control the keyboard reaches in a scrolled list is scrolled into view.
 - **Pointer.** A hand over everything that clicks, a text beam over fields, the arrow
@@ -730,7 +731,19 @@ never reaches the main menu can be switched from without the game.
   context menu.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
-  outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette).
+  outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette, the contrast
+  variants below included).
+- **Contrast themes.** With a Windows contrast theme on (Settings, Accessibility, Contrast
+  themes) the launcher draws in its colors (`SystemContrast`, `Theme.FromSystem`): the window
+  and its text, the disabled text for muted text and dividers, the button text for the
+  controls' outlines, the link color for links, the selection's colors for the primary button
+  and the title bar's caption buttons under the pointer (close included, not red), and the
+  window's text for the focus ring. A hovered or selected row is the window tinted as far as
+  every text color keeps 4.5:1 on it. A system color that falls short of the contrast its use
+  needs gives way to the window's text. A change of theme shows at once. macOS' Increase
+  contrast (and GNOME's high contrast, read when the launcher opens) keeps the launcher's
+  colors with the text at full contrast, stronger dividers and outlines, and a wider focus
+  ring.
 - **Scaling.** The window follows the display's scale (Windows' 125 % or 150 %, a Retina
   screen's 2): its logical size is its pixels over the scale, so text and controls keep their
   size; the smallest window is 900 × 600 units.
@@ -946,7 +959,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   `capture:`, `play`, `quit`, `close` (the window's close button). `ONI_LAUNCHER=on` shows the launcher as `--launcher on` does.
 - `ONI_LAUNCHER_CAPTURE=DIR` draws each page and writes it to `DIR/NAME.png`, then closes
   (`ONI_LAUNCHER_AUTOPLAY=1`: as if Play was pressed). `ONI_LAUNCHER_THEME=light|dark` picks
-  the theme; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
+  the theme; `ONI_LAUNCHER_CONTRAST=aquatic|desert|dusk|night-sky` draws as in that Windows 11
+  contrast theme, `increase` as with Increase contrast, `off` as without (the system's setting
+  is never changed for a capture); `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
   previews or notes and never asks GitHub; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
 - `ONI_LAUNCHER_TRACE=1` logs a line per frame: what woke it (an event or the wait's timeout)

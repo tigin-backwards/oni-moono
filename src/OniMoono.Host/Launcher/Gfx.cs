@@ -188,8 +188,8 @@ namespace OniMoono.Host.Launcher
         }
 
         /// The keyboard's focus ring: a 2-unit line 2 units outside `b` (the crash window's
-        /// cw_focus_ring), its corners following `radius`.
-        public void Ring(Box b, Rgba c, float radius) => Outline(b.Inset(-4), c, radius + 4, 2);
+        /// cw_focus_ring), its corners following `radius`; a wider one grows outward.
+        public void Ring(Box b, Rgba c, float radius, float width = 2) => Outline(b.Inset(-2 - width), c, radius + 2 + width, width);
 
         /// A rounded outline `width` units wide inside `b`, nothing filled (a circle when the
         /// radius is half the size).

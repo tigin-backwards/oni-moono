@@ -343,7 +343,7 @@ namespace OniMoono.Host.Launcher
             if (ring is { } r)
             {
                 if (r.Clip is { } c) G.PushClip(c);
-                G.Ring(r.B, T.Text, r.Radius);
+                G.Ring(r.B, T.Focus, r.Radius, T.FocusWidth);
                 if (r.Clip != null) G.PopClip();
             }
             lastOrder.Clear();
@@ -611,8 +611,8 @@ namespace OniMoono.Host.Launcher
             bool clicked = Clicked(id, UiRules.Target(b), radius: 4);
             if (Ax?.Find(id) is { } n) (n.Role, n.Label) = (AxRole.Link, text);
             var look = UiRules.LookFor(true, Hot == id, Held(id));
-            var c = color ?? T.Text2;
-            if (look != UiRules.Look.Normal) c = T.Text;
+            var c = color ?? T.Link;
+            if (look != UiRules.Look.Normal && !T.HighContrast) c = T.Text;
             Quiet(true);
             G.Text(text, x, y, face, size, c);
             Quiet(false);

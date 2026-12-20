@@ -60,20 +60,69 @@ namespace OniMoono.Tests
         }
 
         [Theory]
-        [InlineData(true)]
-        [InlineData(false)]
-        public void SmallTextIs45AndControlsAre3ToOneOnEverySurface(bool dark)
+        [InlineData(true, false)]
+        [InlineData(false, false)]
+        [InlineData(true, true)]
+        [InlineData(false, true)]
+        public void SmallTextIs45AndControlsAre3ToOneOnEverySurface(bool dark, bool contrast) => Readable(Theme.For(dark, contrast));
+
+        /// Windows 11's contrast themes as the launcher's palette.
+        [Theory]
+        [InlineData("aquatic")]
+        [InlineData("desert")]
+        [InlineData("dusk")]
+        [InlineData("night-sky")]
+        public void ContrastThemesKeepTheContrast(string name)
         {
-            var t = Theme.For(dark);
+            var c = SystemColors.Named(name)!.Value;
+            var t = Theme.FromSystem(c);
+            Readable(t);
+            Assert.True(t.HighContrast);
+            Assert.Equal(c.Window, t.Window);
+            Assert.Equal(c.WindowText, t.Text);
+            Assert.Equal(c.GrayText, t.Muted);
+            Assert.Equal(c.Highlight, t.Primary);
+            Assert.Equal(c.HighlightText, t.PrimaryText);
+            Assert.Equal(c.ButtonText, t.Control);
+            Assert.Equal(c.HotLight, t.Link);
+            Assert.Equal(c.WindowText, t.Focus);
+            Assert.Equal(Luminance(c.Window) < Luminance(c.WindowText), t.Dark);
+            // A hovered and a selected row show (tinted toward the text), the selected one more.
+            Assert.NotEqual(t.Window, t.Hover);
+            Assert.True(Contrast(t.Selected, t.Window) > Contrast(t.Hover, t.Window));
+        }
+
+        /// A contrast theme of the player's own whose colors fall short: the window's text
+        /// takes their place.
+        [Fact]
+        public void ContrastThemeColorsThatFallShortGiveWayToTheText()
+        {
+            var gray = Rgba.Hex(0x808080);
+            var c = new SystemColors(Rgba.Hex(0x000000), Rgba.Hex(0xFFFFFF), Rgba.Hex(0x101010), gray, gray, Rgba.Hex(0x000000), Rgba.Hex(0x050505), Rgba.Hex(0x0000FF));
+            var t = Theme.FromSystem(c);
+            Readable(t);
+            Assert.Equal(c.WindowText, t.Muted);
+            Assert.Equal(c.WindowText, t.Control);
+            Assert.Equal(c.WindowText, t.Link);
+            Assert.Equal(c.WindowText, t.Primary);
+            Assert.Equal(c.Window, t.PrimaryText);
+        }
+
+        [Fact]
+        public void ColorRefsAreBlueGreenRed() => Assert.Equal(Rgba.Hex(0x112233), SystemColors.FromColorRef(0x332211));
+
+        static void Readable(Theme t)
+        {
             foreach (var surface in new[] { t.Window, t.Sidebar, t.Panel, t.Hover, t.Selected, t.Field })
             {
-                foreach (var text in new[] { t.Text, t.Text2, t.Muted, t.Amber, t.Green })
+                foreach (var text in new[] { t.Text, t.Text2, t.Muted, t.Amber, t.Green, t.Link })
                     Assert.True(Contrast(text, surface) >= 4.5, $"{text} on {surface}: {Contrast(text, surface):0.00}");
                 Assert.True(Contrast(t.Control, surface) >= 3, $"control {t.Control} on {surface}: {Contrast(t.Control, surface):0.00}");
-                // The focus ring.
-                Assert.True(Contrast(t.Text, surface) >= 3);
+                Assert.True(Contrast(t.Focus, surface) >= 3, $"focus ring {t.Focus} on {surface}: {Contrast(t.Focus, surface):0.00}");
             }
             Assert.True(Contrast(t.PrimaryText, t.Primary) >= 4.5);
+            Assert.True(t.FocusWidth >= 2);
         }
+
     }
 }

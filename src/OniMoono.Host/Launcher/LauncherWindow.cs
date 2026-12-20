@@ -545,6 +545,8 @@ namespace OniMoono.Host.Launcher
         int scriptWait;
         /// Drawing the pages for ONI_LAUNCHER_CAPTURE: the pointer is left out.
         bool capturing;
+        /// What the palette was made for: dark, and the system's contrast setting.
+        (bool Dark, SystemContrast.Setting Contrast) themeOf = (true, default);
 
         void Frame(bool present = true)
         {
@@ -566,7 +568,14 @@ namespace OniMoono.Host.Launcher
             height = ph / display;
             var theme = Environment.GetEnvironmentVariable("ONI_LAUNCHER_THEME");
             bool dark = theme == "light" ? false : theme == "dark" || Sdl.GetSystemTheme() != Sdl.ThemeLight;
-            if (g.T.Dark != dark) g.T = Theme.For(dark);
+            // Windows' contrast theme or the system's Increase contrast (SystemContrast).
+            var contrast = SystemContrast.Read();
+            if ((dark, contrast) != themeOf)
+            {
+                themeOf = (dark, contrast);
+                g.T = contrast.Colors is { } colors ? Theme.FromSystem(colors) : Theme.For(dark, contrast.Increase);
+                if (contrast != default) m.C.Log(contrast.Colors != null ? "launcher: Windows' contrast theme is on (the system's colors)" : "launcher: the system's increased contrast is on");
+            }
             // A screen reader's actions on the last tree, then this frame's tree while one is
             // active (nothing is built otherwise).
             if (access != null)

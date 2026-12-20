@@ -67,8 +67,9 @@ namespace OniMoono.Host.Launcher
         }
 
         /// Windows 11's caption buttons: hover and press as the system draws its own (WinUI's
-        /// title bar colors), Close red under the pointer, the glyphs dimmed in a window without
-        /// the focus unless the pointer is on them. The pointer's hover and press come from
+        /// title bar colors), Close red under the pointer (in a contrast theme each button takes
+        /// the selection's colors), the glyphs dimmed in a window without the focus unless the
+        /// pointer is on them. The pointer's hover and press come from
         /// Windows (WinTitleBar), a script's and a screen reader's from Ui.
         void CaptionButtons(float display)
         {
@@ -91,7 +92,13 @@ namespace OniMoono.Host.Launcher
                 bool close = part == TitleBar.Part.Close;
                 var red = Rgba.Hex(0xC42B1C);
                 Rgba glyph = windowFocused || hover ? t.Text : t.Muted;
-                if (close && (hover || pressed))
+                if (t.HighContrast && (hover || pressed))
+                {
+                    // A contrast theme: the selection's colors, Close's red included.
+                    g.Fill(b, t.Primary);
+                    glyph = t.PrimaryText;
+                }
+                else if (close && (hover || pressed))
                 {
                     g.Fill(b, pressed ? red.With(0.9f) : red);
                     glyph = Rgba.Hex(0xFFFFFF, pressed ? 0.7f : 1f);

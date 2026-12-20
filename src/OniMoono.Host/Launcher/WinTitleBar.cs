@@ -19,7 +19,8 @@ namespace OniMoono.Host.Launcher
     {
         const uint WM_NCCALCSIZE = 0x83, WM_NCHITTEST = 0x84, WM_NCMOUSEMOVE = 0xA0, WM_NCLBUTTONDOWN = 0xA1, WM_NCLBUTTONUP = 0xA2,
             WM_NCLBUTTONDBLCLK = 0xA3, WM_NCRBUTTONDOWN = 0xA4, WM_NCRBUTTONUP = 0xA5, WM_NCMOUSELEAVE = 0x2A2, WM_MOUSEMOVE = 0x200,
-            WM_SYSCOMMAND = 0x112, WM_DPICHANGED = 0x2E0, WM_NCDESTROY = 0x82, WM_ACTIVATE = 0x6;
+            WM_SYSCOMMAND = 0x112, WM_DPICHANGED = 0x2E0, WM_NCDESTROY = 0x82, WM_ACTIVATE = 0x6,
+            WM_SETTINGCHANGE = 0x1A, WM_SYSCOLORCHANGE = 0x15;
         const int SC_MINIMIZE = 0xF020, SC_MAXIMIZE = 0xF030, SC_CLOSE = 0xF060, SC_RESTORE = 0xF120, SC_KEYMENU = 0xF100;
         const int HTCLIENT = 1, SM_CYFRAME = 33, SM_CXPADDEDBORDER = 92;
         const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
@@ -35,7 +36,8 @@ namespace OniMoono.Host.Launcher
         /// The caption button under the pointer, and the one pressed on it (Client: none).
         public static TitleBar.Part Hover { get; private set; }
         public static TitleBar.Part Pressed { get; private set; }
-        /// Called when Hover or Pressed change (wakes the launcher's loop to draw them).
+        /// Called when Hover or Pressed change, or the system's colors or settings (a contrast
+        /// theme): wakes the launcher's loop to draw them.
         public static Action? Changed;
         static bool tracking;
 
@@ -166,7 +168,7 @@ namespace OniMoono.Host.Launcher
                     case WM_SYSCOMMAND when ((int)wp & 0xFFF0) == SC_KEYMENU && lp == ' ':
                         // Alt+Space: the system menu (SDL drops SC_KEYMENU, for Alt's menu bar).
                         return DefWindowProcW(hwnd, msg, wp, lp);
-                    case WM_ACTIVATE:
+                    case WM_ACTIVATE or WM_SETTINGCHANGE or WM_SYSCOLORCHANGE:
                         Changed?.Invoke();
                         break;
                     case WM_DPICHANGED:
