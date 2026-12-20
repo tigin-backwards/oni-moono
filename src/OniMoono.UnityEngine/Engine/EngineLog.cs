@@ -38,6 +38,9 @@ namespace OniMoono.Engine
         /// The log file this session writes (null before Open).
         public static string FilePath { get; private set; }
 
+        /// The last session's log as Open kept it (Player-prev.log), or null when it kept none.
+        public static string PreviousFilePath { get; private set; }
+
         public static void Open(string path, bool keepPrevious = false, LogScrubber scrubber = null)
         {
             FilePath = path;
@@ -47,7 +50,11 @@ namespace OniMoono.Engine
                 var previous = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "-prev" + Path.GetExtension(path));
                 // Another running player may hold it open; the session's log is then written
                 // over it, as before.
-                try { File.Move(path, previous, overwrite: true); }
+                try
+                {
+                    File.Move(path, previous, overwrite: true);
+                    PreviousFilePath = previous;
+                }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }
             var held = EnterConsole();

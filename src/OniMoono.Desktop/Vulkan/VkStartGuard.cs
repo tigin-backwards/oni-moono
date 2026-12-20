@@ -30,20 +30,71 @@ namespace OniMoono.Desktop.Vulkan
     /// Renderer row to Vulkan, or start with `--renderer vulkan`: a clean start clears the record.
     /// Lines written by v2026.11.30.01 (`instance loader VERSION build BUILD`) count for that
     /// loader version whatever the build (InstanceKeyOfLine).
+    /// A start that did not finish leaves the last lines of its run's log (Player-prev.log at the
+    /// next launch, when it holds that start's `start-up guard: starting KEY` line) in
+    /// `NAME-last-run.txt` beside the guard's file, and every run the record turns away writes
+    /// them into Player.log, so a later crash report tells why the renderer was skipped
+    /// (crashes#49). The key's clean start deletes it.
     internal sealed class VkStartGuard
     {
         public const int FramesToClear = 60;
         const string Starting = "starting\t", Crashed = "crashed\t", OutOfMemory = "out of memory\t";
 
-        readonly string path;
+        /// The last-run file's limits: lines kept from the end of the log, and characters a line.
+        public const int LastRunLines = 40, LastRunLineLength = 400;
+
+        readonly string path, previousLog;
         readonly GuardNames names;
         public readonly string Key;
 
-        public VkStartGuard(string path, string key, GuardNames names = null)
+        /// `previousLog`: the last session's log (EngineLog.PreviousFilePath when not given).
+        public VkStartGuard(string path, string key, GuardNames names = null, string previousLog = null)
         {
             this.path = path;
             Key = key;
             this.names = names ?? GuardNames.Vulkan;
+            this.previousLog = previousLog ?? EngineLog.PreviousFilePath;
+        }
+
+        /// The file beside the guard's that keeps the last lines of a run whose start did not finish.
+        public string LastRunPath => Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + "-last-run.txt");
+
+        /// The log line a start writes when its `starting` line is recorded.
+        public static string StartingLine(GuardNames names, string key) => $"{names.LogPrefix}: start-up guard: starting {key}";
+
+        /// The last-run file's text for `keys`, the starts `log` (a previous run's lines) recorded
+        /// and never finished, or null when the log recorded none of them: a `key` line each, a
+        /// `log` line naming it, then its last LastRunLines lines, each cut to LastRunLineLength.
+        public static string LastRunText(IEnumerable<string> log, IReadOnlyList<string> keys, GuardNames names, string logName)
+        {
+            var wanted = keys.ToDictionary(k => StartingLine(names, k), k => k);
+            var found = new List<string>();
+            var tail = new Queue<string>();
+            foreach (var line in log)
+            {
+                foreach (var (text, key) in wanted)
+                    if (!found.Contains(key) && line.Contains(text, StringComparison.Ordinal)) found.Add(key);
+                if (tail.Count == LastRunLines) tail.Dequeue();
+                tail.Enqueue(line.Length > LastRunLineLength ? line[..LastRunLineLength] + "…" : line);
+            }
+            if (found.Count == 0) return null;
+            return string.Join("\n", found.Select(k => "key\t" + k).Append("log\t" + logName).Append("").Concat(tail)) + "\n";
+        }
+
+        /// The lines a refused start with `key` logs from the last-run file's `text`, or none when
+        /// the file is another key's.
+        public static List<string> LastRunReport(string text, string key, GuardNames names)
+        {
+            var result = new List<string>();
+            if (text == null) return result;
+            var lines = text.Split('\n');
+            int blank = Array.IndexOf(lines, "");
+            if (blank < 0 || !lines.Take(blank).Contains("key\t" + key)) return result;
+            string log = lines.Take(blank).FirstOrDefault(l => l.StartsWith("log\t", StringComparison.Ordinal))?["log\t".Length..] ?? "the log";
+            var body = lines.Skip(blank + 1).Where(l => l.Length > 0).ToList();
+            result.Add($"{names.LogPrefix}: the run whose start did not finish ended with these {body.Count} lines ({log}):");
+            result.AddRange(body.Select(l => $"{names.LogPrefix}:   | {l}"));
+            return result;
         }
 
         public static string FileIn(string cacheDirectory, GuardNames names = null) => Path.Combine(cacheDirectory, (names ?? GuardNames.Vulkan).File);
@@ -104,12 +155,43 @@ namespace OniMoono.Desktop.Vulkan
             return result;
         }
 
-        /// Enter, on the file: the refusal, or null with this start recorded.
+        /// Enter, on the file: the refusal, or null with this start recorded. Starts the file
+        /// left unfinished keep their run's last lines first (KeepLastRun); a refusal logs the
+        /// key's (LastRunReport), a start its StartingLine.
         public string Enter(bool honour)
         {
-            var (refusal, lines) = Enter(Read(), Key, honour, names);
+            var read = Read();
+            var unfinished = read.Where(l => l.StartsWith(Starting, StringComparison.Ordinal)).Select(l => InstanceKeyOfLine(l[Starting.Length..])).Distinct().ToList();
+            if (unfinished.Count > 0) KeepLastRun(unfinished);
+            var (refusal, lines) = Enter(read, Key, honour, names);
             Write(lines);
+            if (refusal == null) EngineLog.Engine(StartingLine(names, Key));
+            else
+            {
+                string text = null;
+                try { text = File.Exists(LastRunPath) ? File.ReadAllText(LastRunPath) : null; }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { EngineLog.Engine($"{names.LogPrefix}: start guard {LastRunPath}: {e.Message}"); }
+                foreach (var line in LastRunReport(text, Key, names)) EngineLog.Engine(line);
+            }
             return refusal;
+        }
+
+        /// The previous run's last lines, when its log recorded one of `keys` starting.
+        void KeepLastRun(IReadOnlyList<string> keys)
+        {
+            if (previousLog == null) return;
+            try
+            {
+                if (!File.Exists(previousLog)) return;
+                string name = $"{Path.GetFileName(previousLog)}, last written {File.GetLastWriteTimeUtc(previousLog):yyyy-MM-dd HH:mm:ss} UTC";
+                string text = LastRunText(File.ReadLines(previousLog), keys, names, name);
+                if (text == null) return;
+                File.WriteAllText(LastRunPath, text);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                EngineLog.Engine($"{names.LogPrefix}: start guard {LastRunPath}: {e.Message}");
+            }
         }
 
         /// The start ended before the device existed, cleanly (Vulkan unavailable, OpenGL used):
@@ -122,6 +204,14 @@ namespace OniMoono.Desktop.Vulkan
             if (cleared) return;
             cleared = true;
             Write(Cleared(Read(), Key, ranOutOfMemory));
+            try
+            {
+                if (File.Exists(LastRunPath) && LastRunReport(File.ReadAllText(LastRunPath), Key, names).Count > 0) File.Delete(LastRunPath);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                EngineLog.Engine($"{names.LogPrefix}: start guard {LastRunPath}: {e.Message}");
+            }
         }
 
         /// The device ran out of video memory (device thread, once a run): under auto the next

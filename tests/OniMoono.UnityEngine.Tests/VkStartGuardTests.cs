@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
@@ -143,6 +144,60 @@ namespace OniMoono.Tests
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
+        }
+
+        /// crashes#49: a start that did not finish keeps its run's last lines, and the runs the
+        /// record turns away report them, so a crash report says why the renderer was skipped.
+        [Fact]
+        public void AStartThatDidNotFinishKeepsItsRunsLastLines()
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "oni-guard-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(dir);
+                var path = VkStartGuard.FileIn(dir, GuardNames.D3d11);
+                string key = "gpu 10de:21c4 driver 30.0.14.7212 build b1", previous = Path.Combine(dir, "Player-prev.log");
+                // The run that hung: its start recorded, its log ending in the device's start.
+                Assert.Null(new VkStartGuard(path, key, GuardNames.D3d11, previous).Enter(honour: true));
+                var log = new List<string> { "[engine] Moono starting", VkStartGuard.StartingLine(GuardNames.D3d11, key) };
+                for (int i = 0; i < 50; i++) log.Add($"line {i}");
+                log.Add("d3d11: " + new string('x', 1000));
+                File.WriteAllLines(previous, log);
+                // The next launch keeps the lines and is turned away.
+                var next = new VkStartGuard(path, key, GuardNames.D3d11, previous);
+                Assert.StartsWith("Direct3D 11 did not finish starting", next.Enter(honour: true));
+                Assert.Equal(Path.Combine(dir, "d3d11-start-guard-last-run.txt"), next.LastRunPath);
+                var report = VkStartGuard.LastRunReport(File.ReadAllText(next.LastRunPath), key, GuardNames.D3d11);
+                Assert.Equal(1 + VkStartGuard.LastRunLines, report.Count);
+                Assert.StartsWith("d3d11: the run whose start did not finish ended with these 40 lines (Player-prev.log, last written ", report[0]);
+                Assert.Equal("d3d11:   | line 11", report[1]);
+                Assert.EndsWith("x…", report[^1]);
+                Assert.Empty(VkStartGuard.LastRunReport(File.ReadAllText(next.LastRunPath), "gpu 10de:21c4 driver 30.0.14.7212 build b2", GuardNames.D3d11));
+                // A later launch (its previous log another run's) keeps them.
+                File.WriteAllLines(previous, ["[engine] Moono starting", "renderer: OpenGL"]);
+                Assert.NotNull(new VkStartGuard(path, key, GuardNames.D3d11, previous).Enter(honour: true));
+                Assert.Contains("line 49", File.ReadAllText(next.LastRunPath));
+                // --renderer d3d11 starts cleanly: the record and the lines go.
+                var tried = new VkStartGuard(path, key, GuardNames.D3d11, previous);
+                Assert.Null(tried.Enter(honour: false));
+                tried.Clear();
+                Assert.False(File.Exists(path));
+                Assert.False(File.Exists(tried.LastRunPath));
+            }
+            finally
+            {
+                if (Directory.Exists(dir)) Directory.Delete(dir, true);
+            }
+        }
+
+        [Fact]
+        public void ALogWithoutTheStartKeepsNoLines()
+        {
+            string key = "gpu 10de:21c4 driver 1 build b1";
+            Assert.Null(VkStartGuard.LastRunText(["[engine] Moono starting", "renderer: Vulkan"], [key], GuardNames.D3d11, "Player-prev.log"));
+            var text = VkStartGuard.LastRunText([VkStartGuard.StartingLine(GuardNames.D3d11, key), ""], [key, "other"], GuardNames.D3d11, "Player-prev.log");
+            Assert.StartsWith("key\t" + key + "\nlog\tPlayer-prev.log\n\n", text);
+            Assert.DoesNotContain("key\tother", text);
         }
 
         /// #139: a start that ended while the loader made the instance (a fast fail with no GPU

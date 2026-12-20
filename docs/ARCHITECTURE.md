@@ -2577,6 +2577,12 @@ DriverDenyList).
   next renderer (Direct3D 11 on Windows, else OpenGL) with the reason in the log, for as long as
   the GPU, driver and build stay the same.
   Another one tries Vulkan again.
+- **What the bad start logged** (crashes#49). Each start logs `start-up guard: starting KEY`.
+  When the next launch finds the unfinished line and Player-prev.log holds that log line, the
+  log's last 40 lines go into `NAME-last-run.txt` beside the guard's file. Every start the record
+  turns away writes them into Player.log, so a crash report on the next renderer still says why
+  the first one was skipped. A clean start with the key deletes the file. The same applies to
+  each guard file (Vulkan's instance and device, Direct3D 11's).
 - **The instance's guard** (#139). A start can also end before any GPU is known: in the loader
   while it makes the instance or lists the GPUs, where it runs the implicit layers (overlays)
   and every installed driver. So from before the loader is touched until the GPUs are listed, a
