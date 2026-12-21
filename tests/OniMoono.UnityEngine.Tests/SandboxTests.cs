@@ -180,6 +180,23 @@ namespace OniMoono.Tests
             Assert.Contains("x.exe", plan.Refused[0]);
         }
 
+        /// A policy folder that is one the plan shares already becomes one grant with the rights
+        /// of both: a second grant would replace the first's entry (#224: the game's Documents
+        /// folder in the policy to read took its write away).
+        [Fact]
+        public void APolicyFolderTheGameSharesAlreadyKeepsItsWrite()
+        {
+            const string documents = @"C:\Users\p\Documents\Klei\OxygenNotIncluded";
+            var plan = SandboxPlan.Make(Inputs(folders: [new(documents.ToLowerInvariant() + @"\", false), new(@"D:\Read", false), new(@"d:\read", true)]));
+            var grant = Assert.Single(plan.Grants, g => g.Target.StartsWith(@"C:\Users\p\Documents", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(documents, grant.Target);
+            Assert.Equal(SandboxPlan.Modify, grant.Access);
+            Assert.Contains("the policy's folder (read)", grant.Why);
+            var read = Assert.Single(plan.Grants, g => g.Target.Equals(@"D:\Read", StringComparison.OrdinalIgnoreCase));
+            Assert.Equal(SandboxPlan.Modify, read.Access);
+            Assert.Equal(plan.Grants.Count, plan.Grants.DistinctBy(g => (g.Kind, g.Target.TrimEnd('\\').ToLowerInvariant())).Count());
+        }
+
         /// Moono's own folders (its data folder, its player's) are never shared for writing,
         /// whatever the policy says: a folder holding one, in one or the same is shared to read.
         [Fact]

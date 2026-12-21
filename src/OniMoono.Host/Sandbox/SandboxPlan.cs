@@ -146,10 +146,38 @@ namespace OniMoono.Host.Sandbox
                 plan.Grants.Add(new Grant(GrantKind.Folder, folder.Path, folder.Write ? Modify : ReadExecute, true, $"the policy's folder ({(folder.Write ? "read, write" : "read")})"));
             }
             plan.Grants.AddRange(i.Preferences ?? []);
+            plan.MergeSameFolders();
             // Opening anything under HKEY_CURRENT_USER opens its root first.
             plan.Grants.Add(new Grant(GrantKind.Key, "", ReadControl, false, "HKEY_CURRENT_USER itself (open)"));
             plan.Grants.Add(new Grant(GrantKind.Key, i.PrefsKey, KeyAll, false, "the game's PlayerPrefs (read, write)"));
             return plan;
+        }
+
+        /// One grant a folder or file: a second grant on the same one (the policy's folder that is
+        /// the game's Documents folder, say) would replace the first's entry (Acl.Grant), so the
+        /// two become one with the rights of both and both reasons (#224: a policy folder to read
+        /// took the game's saves folder's write away).
+        void MergeSameFolders()
+        {
+            static string Key(string path) => path.Length > 3 ? path.TrimEnd('\\', '/') : path;
+            for (int a = 0; a < Grants.Count; a++)
+            {
+                if (Grants[a].Kind is not (GrantKind.Folder or GrantKind.File)) continue;
+                for (int b = a + 1; b < Grants.Count;)
+                {
+                    var first = Grants[a];
+                    var other = Grants[b];
+                    if (other.Kind != first.Kind || !string.Equals(Key(first.Target), Key(other.Target), StringComparison.OrdinalIgnoreCase)) { b++; continue; }
+                    Grants[a] = first with
+                    {
+                        Access = first.Access | other.Access,
+                        Inherit = first.Inherit || other.Inherit,
+                        Why = first.Why + "; " + other.Why,
+                        Optional = first.Optional && other.Optional,
+                    };
+                    Grants.RemoveAt(b);
+                }
+            }
         }
 
         /// GetVolumeInformation's FILE_PERSISTENT_ACLS: the volume keeps access lists (NTFS,
