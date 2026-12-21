@@ -17,8 +17,8 @@ namespace OniMoono.Host
     /// instead, which convert as Mono does (OniMoono.Engine.MonoConvert). An assembly that cannot
     /// be rewritten loads unchanged. The same pass sends the assembly's directory listings to
     /// MonoDirectoryListing (D30), its calls of Thread.Abort to MonoThreadAbort (D47) and its
-    /// delegates for native code through MonoMarshalledDelegates (D64), and the
-    /// game's rewritten images are cached with them.
+    /// delegates for native code through MonoMarshalledDelegates (D64), a mod's string hashes
+    /// through MonoStringHashes (D76), and the game's rewritten images are cached with them.
     public static class MonoConversions
     {
         [MethodImpl(MethodImplOptions.AggressiveInlining)] public static sbyte ToSByte(double x) => MonoConvert.ToSByte(x);
@@ -46,7 +46,7 @@ namespace OniMoono.Host
         internal static byte[]? Adjust(byte[] image, ref byte[]? symbols, string path)
         {
             if (!MayConvertFloats(image) && !MonoDirectoryListing.MayList(image) && !MonoModHelperDrop.MayDrop(image) && !MonoModSpanPointers.MayHaveSpans(image) && !MonoThreadAbort.MayAbort(image)
-                && !MonoMarshalledDelegates.MayMarshal(image)
+                && !MonoMarshalledDelegates.MayMarshal(image) && !MonoStringHashes.MayHash(image)
                 && !(NavGridLinksRewrite.Enabled && NavGridLinksRewrite.MayTouch(image))
                 && !(PathGridPagesRewrite.Enabled && PathGridPagesRewrite.MayTouch(image))) return null;
             try
@@ -188,7 +188,9 @@ namespace OniMoono.Host
             int aborts = MonoThreadAbort.RewriteModule(module, out int catchEnds);
             // And its delegates for native code stay alive as Mono keeps them (D64).
             int marshalled = MonoMarshalledDelegates.RewriteModule(module);
-            if (converted == 0 && listings == 0 && drops == 0 && moduleLists == 0 && spans == 0 && aborts == 0 && marshalled == 0 && links == 0 && pages == 0 && widened == 0) return null;
+            // And a mod's string hashes are Mono's (D76); the game's stay the runtime's (D3).
+            int hashes = what == "mod conversions" ? MonoStringHashes.RewriteModule(module) : 0;
+            if (converted == 0 && listings == 0 && drops == 0 && moduleLists == 0 && spans == 0 && aborts == 0 && marshalled == 0 && hashes == 0 && links == 0 && pages == 0 && widened == 0) return null;
             using var output = new MemoryStream();
             using var symbolOutput = new MemoryStream();
             module.Write(output, new Cecil.WriterParameters { WriteSymbols = withSymbols, SymbolStream = withSymbols ? symbolOutput : null, SymbolWriterProvider = withSymbols ? new Cil.PortablePdbWriterProvider() : null });
@@ -208,6 +210,8 @@ namespace OniMoono.Host
             if (aborts > 0)
                 EngineLog.Engine($"{what.Replace("conversions", "aborts")}: {Path.GetFileName(path)}: {aborts} call(s) of Thread.Abort or ResetAbort abort as on Mono"
                                  + (catchEnds > 0 ? $"; {catchEnds} catch exit(s) raise the abort again" : ""));
+            if (hashes > 0)
+                EngineLog.Engine($"mod string hashes: {Path.GetFileName(path)}: {hashes} call(s) of GetHashCode hash strings as on Mono");
             if (marshalled > 0)
                 EngineLog.Engine($"{what.Replace("conversions", "marshalled delegates")}: {Path.GetFileName(path)}: {marshalled} call(s) pass delegates to native code, those to static methods kept alive as on Mono");
             return output.ToArray();

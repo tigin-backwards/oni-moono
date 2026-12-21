@@ -382,7 +382,7 @@ and .NET 10 ships out-of-band. The host restores them the way .NET documents for
 - **The game's Harmony is adjusted** where patches would run differently on CoreCLR (D12–D14,
   D17–D21, D33, D34, D43, D65).
 - **Mods' assemblies are rewritten as they load** where their IL relies on Mono (D11, D22, D23,
-  D27–D32, D40, D42, D47, D50, D51, D57).
+  D27–D32, D40, D42, D47, D50, D51, D57, D76).
 
 No other game IL is touched.
 
@@ -440,7 +440,8 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   that one call with Mono's algorithm (`OniMoono.Engine.MonoStringHash`, the .NET Framework
   64-bit hash, checked against the original player with tools/UnityProbe). Stamps are then
   stable and equal to the original player's, so `mods.json` works in both players. Game code's
-  other `GetHashCode` calls stay randomized, and none of them is persisted. A `mods.json`
+  other `GetHashCode` calls stay randomized, and none of them is persisted. Mods' string hashes
+  are Mono's (D76). A `mods.json`
   written before the patch carries random stamps: each local mod asks for a restart once and has
   to be re-enabled once.
 - **D4 `Thread.Abort`** throws on CoreCLR. It is reached during play too, not only at shutdown
@@ -1173,6 +1174,20 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   A native crash can lose the count of the last second's repeats: the watcher writes its
   record without the game. The log callbacks and `ONI_LOG_ERRORS` still get every message.
   `ONI_LOG_FULL=1` turns folding off.
+- **D76 A mod's string hashes.** Mono's `string.GetHashCode` gives a string the same hash in
+  every process; CoreCLR's is randomized per process (D3). ONI Together (3630759126) sends
+  string hashes between players as identities: a sync component's id is the hash of its type's
+  full name, its fields' and RPCs' ids the hashes of their names, and some network ids the hash
+  of a fixed name. Each Moono player had its own values, so a client dropped every position
+  update from the host and its Duplicants stood still, whether the other player was Moono or the
+  original. **Resolved by a rewrite:** a mod's calls of GetHashCode that may hash a string
+  (`callvirt Object::GetHashCode` without `constrained.`, as C# compiles `s.GetHashCode()`, and
+  `String::GetHashCode`) call `MonoStringHashes` as the mod loads, in MonoConversions' pass. A
+  string gets Mono's hash (`MonoStringHash`); any other object its own `GetHashCode`, and a null
+  receiver still throws. A base call (`call Object::GetHashCode`) and a `constrained.` call keep
+  the runtime's. Hashes through `EqualityComparer<string>`, `StringComparer` or a dictionary
+  stay .NET's: they stay in the process. The game's assemblies are not rewritten (D3).
+  `--check-types` checks a string's hash against the original player's.
 - **D37 Exception strings with inner exceptions.** Mono's `Exception.ToString` continues the
   outer message on its line: `Outer: message ---> Inner: message`, then the inner frames.
   .NET's starts ` ---> Inner: message` on a line of its own. A mod that logs

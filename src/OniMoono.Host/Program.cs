@@ -3493,6 +3493,57 @@ namespace OniMoono.Host
                     try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             });
+            Check("A mod's string hashes (MonoStringHashes)", () =>
+            {
+                ModAccess.Install();
+                var dir = Directory.CreateTempSubdirectory("oni-moono-check-").FullName;
+                try
+                {
+                    // ONI Together's ids: a string's hash through Object::GetHashCode, as C#
+                    // compiles "_netPosition".GetHashCode(); a boxed value's and a string typed as
+                    // object keep theirs and Mono's.
+                    var mod = new System.Reflection.Emit.PersistedAssemblyBuilder(new AssemblyName("OniMoonoCheckHashes"), typeof(object).Assembly);
+                    var type = mod.DefineDynamicModule("OniMoonoCheckHashes").DefineType("Hashes", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+                    var objectHash = typeof(object).GetMethod(nameof(GetHashCode))!;
+                    var literal = type.DefineMethod("Literal", MethodAttributes.Public | MethodAttributes.Static, typeof(int), Type.EmptyTypes).GetILGenerator();
+                    literal.Emit(System.Reflection.Emit.OpCodes.Ldstr, "SemanticsProbe");
+                    literal.Emit(System.Reflection.Emit.OpCodes.Callvirt, objectHash);
+                    literal.Emit(System.Reflection.Emit.OpCodes.Ret);
+                    var boxed = type.DefineMethod("Boxed", MethodAttributes.Public | MethodAttributes.Static, typeof(int), [typeof(object)]).GetILGenerator();
+                    boxed.Emit(System.Reflection.Emit.OpCodes.Ldarg_0);
+                    boxed.Emit(System.Reflection.Emit.OpCodes.Callvirt, objectHash);
+                    boxed.Emit(System.Reflection.Emit.OpCodes.Ret);
+                    type.CreateType();
+                    var modPath = Path.Combine(dir, "OniMoonoCheckHashes.dll");
+                    mod.Save(modPath);
+                    using (var module = Mono.Cecil.ModuleDefinition.ReadModule(modPath))
+                    {
+                        int found = MonoStringHashes.RewriteModule(module);
+                        if (found != 2) throw new InvalidOperationException($"{found} calls of GetHashCode found, not 2");
+                    }
+                    var hashes = ModAccess.LoadFrom(modPath).GetType("Hashes")!;
+                    // The original player's (tools/UnityProbe, VAL strhash).
+                    if (hashes.GetMethod("Literal")!.Invoke(null, null) is not 692750779 and var literalHash)
+                        throw new InvalidOperationException($"\"SemanticsProbe\".GetHashCode() gave {literalHash}; Mono gives 692750779");
+                    if (hashes.GetMethod("Boxed")!.Invoke(null, ["onimaxxing-sim"]) is not 470071606 and var objectString)
+                        throw new InvalidOperationException($"a string as object hashed {objectString}; Mono gives 470071606");
+                    if (hashes.GetMethod("Boxed")!.Invoke(null, [12345L]) is not int boxedHash || boxedHash != 12345L.GetHashCode())
+                        throw new InvalidOperationException("a boxed long's hash changed");
+                    try
+                    {
+                        hashes.GetMethod("Boxed")!.Invoke(null, [null]);
+                        throw new InvalidOperationException("a null receiver did not throw");
+                    }
+                    catch (TargetInvocationException e) when (e.InnerException is NullReferenceException)
+                    {
+                    }
+                    return "a string's hash is Mono's; a boxed value's is its own; null throws";
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            });
             Check("Bubble archetype ids of two elements (MonoValueTypeHashes)", () =>
             {
                 MonoValueTypeHashes.Install();
