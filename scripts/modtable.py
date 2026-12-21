@@ -20,10 +20,8 @@ among its rows; a mod flagged brokenByUpdate has that flag, ahead of its others.
 What our runs recorded:
 - the load sweeps of scripts/mod-sweep.py, tests/e2e/sweeps/*.tsv (or ONI_SWEEP_RESULTS): per mod
   whether it fails in the original, and if not whether it fails in ours, at the main menu or in
-  the colony; a later file (by name) overrides an earlier one, and these override the older
-  sweeps below; one whose name starts with u60 (u60-2000.tsv) swept on U60;
-- the older sweeps' sweep-*.txt ID lists and modtable-*.tsv results in out/ (or ONI_SWEEP_DIR; in
-  a worktree whose out/ has none, the main checkout's out/);
+  the colony; a later file (by name) overrides an earlier one; one whose name starts with u60
+  (u60-2000.tsv) swept on U60;
 - the spec results in tests/e2e/results/*.json (or ONI_RESULTS_DIR), written by
   `scripts/e2e.py --record`: a record's verdict and note decide the Played column, ahead of the
   hand-written status sets below, which stay for mods no spec has played yet;
@@ -36,28 +34,17 @@ What our runs recorded:
   note says where it played. A sweep's mod that fails only in the sandbox has ours ok and a note
   that starts "In the sandbox (LEVEL):".
 
+Every verdict lives in a tracked file. Before it prints, the table is compared with the committed
+docs/MOD_COMPATIBILITY.md (git HEAD; not for a catalog given as an argument): a mod whose row had a verdict there and has none now stops it
+with the mods named, since that means a source is missing, not that the mod changed;
+ONI_MODTABLE_ALLOW_DROP=1 prints it anyway.
+
 On a branch that builds against U60 (ci/game-refs.json's default build), the mods of `broken_u60`
 (broken by members U60 removed; their records are U59's) get that note in place of their U59 one."""
 
-import glob, json, os, subprocess, sys
+import glob, json, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-
-def main_checkout_out():
-    """The main checkout's out/ when this is a worktree (git's common dir is the main .git)."""
-    common = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True).stdout.strip()
-    return os.path.join(os.path.dirname(common), 'out') if common else None
-
-
-def sweep_dir():
-    if os.environ.get('ONI_SWEEP_DIR'):
-        return os.environ['ONI_SWEEP_DIR']
-    own = os.path.join(ROOT, 'out')
-    if glob.glob(os.path.join(own, 'sweep-*.txt')):
-        return own
-    main = main_checkout_out()
-    return main if main and glob.glob(os.path.join(main, 'sweep-*.txt')) else own
 
 
 def read_results(folder):
@@ -147,7 +134,6 @@ def record_status(record, findings):
     return '⬜', f'{on}spec fails in ours: {note}' + (f' ({record["why"]})' if record.get('why') else '')
 
 
-SWEEPS = sweep_dir()
 RESULTS = os.environ.get('ONI_RESULTS_DIR') or os.path.join(ROOT, 'tests', 'e2e', 'results')
 RESULTS_U60 = os.environ.get('ONI_RESULTS_U60_DIR') or os.path.join(ROOT, 'tests', 'e2e', 'results-u60')
 SWEPT = read_sweeps(os.environ.get('ONI_SWEEP_RESULTS') or os.path.join(ROOT, 'tests', 'e2e', 'sweeps'))
@@ -217,19 +203,6 @@ def sandbox_note(mid):
         return ''
     return f'. In the sandbox ({lane.get("level") or "standard"}): {SANDBOX_NOTES.get(mid, "fails")}'
 
-
-def ids(pattern):
-    s = set()
-    for f in glob.glob(os.path.join(SWEEPS, pattern)):
-        s.update(open(f).read().split())
-    return s
-
-
-swept = ids('sweep-b*.txt') | ids('sweep-d*.txt') | ids('sweep-e*.txt') | ids('sweep-f*.txt')
-third = ids('sweep-g*.txt')
-# Ranks 501-750: their colony runs used 2minnow, a mid-game colony (sweep-o*.txt, rerun without the mods below).
-fifth = ids('sweep-o[0-9].txt')
-fifth_failing = set(ids('sweep-o-excluded.txt'))
 
 played = {
     '2837919908': 'clicks select what is under the cursor (its flat-scaled world selector); played on a late-game colony and the save it was reported with',
@@ -755,12 +728,6 @@ unranked = {}
 # errors while the game loads them, which open the error dialog at the main menu in ours, and
 # loading a colony then quits.
 worldgen = {'3743010929': ('✅', '✅'), '3382061617': ('✅', '✅'), '2919833683': ('❌', '❌')}
-# Third hundred: filled in from that sweep's results (id -> (loads, colony, note)).
-third_results = {}
-for extra in glob.glob(os.path.join(SWEEPS, 'modtable-*.tsv')):
-    for line in open(extra, encoding='utf-8'):
-        i, loads, colony, note = (line.rstrip('\n').split('\t') + [''] * 4)[:4]
-        third_results[i] = (loads, colony, note)
 
 Y, N, X, W = '✅', '⬜', '❌', '⚠️'
 # A mod onimaxxing's analysis finds broken in the game itself is not run here (no sweep, no
@@ -826,13 +793,6 @@ def status(mid, flags):
         return N, N, N, f'flagged by onimaxxing ({flags}); not tested'
     if mid in worldgen:
         return (*worldgen[mid], N, 'worldgen mod: spec pending (functional expectations)')
-    if mid in fifth_failing:
-        return X, X, N, 'fails to load in the original as well, in its sweep batch'
-    if mid in third_results:
-        loads, colony, note = third_results[mid]
-        return loads, colony, N, note
-    if mid in fifth or mid in swept:
-        return Y, Y, N, 'swept, not played'
     return N, N, N, ''
 
 
@@ -882,7 +842,7 @@ FAST_TRACK_TWEAKS = (
 - **Fast Track** (GitHub): with *Cap critter and Duplicant brain updates*
   on, Fast Track's own brain updates don't run. Leave the tweak off (the default).'''
 )
-print(
+TABLE = (
     f'''# Mod compatibility
 
 Workshop mods tried in this player, ranked by subscribers in
@@ -974,3 +934,33 @@ conflict is known: most tweaks turn themselves off when a mod patches the same c
   of step. Leave both off (the default).'''
     + FAST_TRACK_TWEAKS
 )
+
+
+def unset_rows(text):
+    """{mod id: line} of the rows with no verdict (⬜ in Loads, Colony and Played, no note)."""
+    out = {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.split('|')]
+        m = re.search(r'filedetails/\?id=(\d+)\)', line)
+        if m and len(cells) >= 8 and cells[3:6] == [N, N, N] and not cells[6]:
+            out[m.group(1)] = line
+    return out
+
+
+def dropped(table):
+    """Mods with a verdict in the committed table and none in TABLE."""
+    committed = subprocess.run(['git', '-C', ROOT, 'show', 'HEAD:docs/MOD_COMPATIBILITY.md'], capture_output=True, text=True)
+    if committed.returncode != 0:
+        return []
+    before = set(re.findall(r'filedetails/\?id=(\d+)\)', committed.stdout)) - set(unset_rows(committed.stdout))
+    return sorted(before & set(unset_rows(table)))
+
+
+# Only for the table of the default catalog: another catalog makes another table.
+lost = dropped(TABLE) if len(sys.argv) == 1 else []
+if lost and os.environ.get('ONI_MODTABLE_ALLOW_DROP') != '1':
+    sys.exit(
+        f'modtable: {len(lost)} mod(s) had a verdict in the committed table and have none now '
+        f'(a missing source?): {", ".join(lost)}. ONI_MODTABLE_ALLOW_DROP=1 prints the table anyway.'
+    )
+print(TABLE)

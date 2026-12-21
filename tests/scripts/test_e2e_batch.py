@@ -571,16 +571,15 @@ class ModTable(unittest.TestCase):
             for name, record in (u60_records or {}).items():
                 with open(os.path.join(results_u60, name + '.json'), 'w') as f:
                     json.dump(record, f)
-            sweeps = os.path.join(temp, 'sweeps')
-            os.makedirs(sweeps)
-            with open(os.path.join(sweeps, 'sweep-b0.txt'), 'w') as f:
-                f.write('9990003\n9990004\n')
+            # An earlier sweep that passed both (a later file, s.tsv, overrides it).
+            with open(os.path.join(load_sweeps, 'a.tsv'), 'w') as f:
+                f.write('# scripts/mod-sweep.py a\nid\trank\toriginal\tours\tnote\n9990003\t4\tok\tok\t\n9990004\t5\tok\tok\t\n')
             out = subprocess.run(
                 [sys.executable, MODTABLE, catalog],
                 capture_output=True,
                 text=True,
                 check=True,
-                env=dict(os.environ, ONI_RESULTS_DIR=results, ONI_RESULTS_U60_DIR=results_u60, ONI_SWEEP_DIR=sweeps, ONI_SWEEP_RESULTS=load_sweeps),
+                env=dict(os.environ, ONI_RESULTS_DIR=results, ONI_RESULTS_U60_DIR=results_u60, ONI_SWEEP_RESULTS=load_sweeps),
             ).stdout
         return {line.split(' | ')[1].split(']')[0].lstrip('['): line for line in out.splitlines() if line.startswith('| ') and '](https://steam' in line}
 
@@ -647,7 +646,7 @@ class ModTable(unittest.TestCase):
         self.assertTrue(
             rows['Failing Mod'].endswith('| ✅ | ✅ | ⬜ | spec fails in ours: tests/e2e/mods/9990003-x.yaml: the button does nothing (a run of ours failed) |')
         )
-        self.assertTrue(rows['Pending Mod'].endswith('| ✅ | ✅ | ⬜ | swept, not played |'))  # no record yet
+        self.assertTrue(rows['Pending Mod'].endswith('| ✅ | ✅ | ⬜ | swept on U59, not played |'))  # no record yet
         # The hand-written entries still work where no record is.
         self.assertIn('| ✅ | ✅ | ✅ | spec tests/e2e/mods/1717463209-bigger-camera-zoom-out.yaml', rows['Bigger Camera Zoom Out'])
         self.assertIn('| ❌ | ❌ | ⬜ | broken upstream', rows['Upstream Mod'])
