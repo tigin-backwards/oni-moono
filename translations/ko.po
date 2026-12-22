@@ -682,6 +682,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
 msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
 msgstr "끄면: 새 맵에서 생물군계 사이의 경계가 조금 다르게 나올 수 있습니다. 기존 저장 파일에는 영향이 없습니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.TITLE"
+msgid "Keep mods on when the game crashes"
+msgstr "게임이 충돌해도 모드 유지"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.EFFECT"
+msgid "The game doesn't turn mods off by itself after a crash."
+msgstr "충돌 후 게임이 모드를 스스로 끄지 않습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.DETAIL"
+msgid "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too."
+msgstr "충돌 창은 여전히 원인인 모드를 표시하며, 그곳에서 끌 수 있습니다. 불러오기에 실패한 모드도 켜진 채로 남습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.TITLE"
+msgid "Always load mods"
+msgstr "항상 모드 불러오기"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.EFFECT"
+msgid "A start after a crash while loading mods still loads them."
+msgstr "모드를 불러오다 충돌한 뒤의 시작에서도 모드를 불러옵니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.DETAIL"
+msgid "In the original, that start enters mod safe mode and loads no mods but translations."
+msgstr "원본에서는 그 시작이 모드 안전 모드로 들어가 번역 외의 모드를 불러오지 않습니다."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SAVING"
 msgid "Saving"
 msgstr "저장"
@@ -1257,6 +1281,18 @@ msgstr "빨간 상자 없는 복제체"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr "의상, 모자, 모드 부품을 많이 착용한 복제체가 빨간 상자 없이 온전하게 그려집니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.TITLE"
+msgid "Blame the mods that caused a crash"
+msgstr "충돌을 일으킨 모드만 지목"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.EFFECT"
+msgid "After a crash, the game turns off only the mods that caused it."
+msgstr "충돌 후 게임이 원인이 된 모드만 끕니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.DETAIL"
+msgid "Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off."
+msgstr "원인일 수 있는 모드는 주황색으로 표시되고 켜진 채로 남습니다. 원본에서는 충돌과 관계없는 모드도 자주 꺼졌습니다."
 
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"

@@ -682,6 +682,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
 msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
 msgstr "Désactivée : les frontières des biomes peuvent légèrement différer sur les nouvelles cartes. Les sauvegardes existantes ne sont pas concernées."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.TITLE"
+msgid "Keep mods on when the game crashes"
+msgstr "Garder les mods activés lors d'un plantage"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.EFFECT"
+msgid "The game doesn't turn mods off by itself after a crash."
+msgstr "Le jeu ne désactive plus de mods de lui-même après un plantage."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.DETAIL"
+msgid "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too."
+msgstr "La fenêtre de plantage marque toujours les mods en cause, et vous pouvez les y désactiver. Un mod qui échoue au chargement reste aussi activé."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.TITLE"
+msgid "Always load mods"
+msgstr "Toujours charger les mods"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.EFFECT"
+msgid "A start after a crash while loading mods still loads them."
+msgstr "Un démarrage après un plantage pendant le chargement des mods les charge quand même."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.DETAIL"
+msgid "In the original, that start enters mod safe mode and loads no mods but translations."
+msgstr "Dans l'original, ce démarrage passe en mode sans échec des mods et ne charge que les traductions."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SAVING"
 msgid "Saving"
 msgstr "Sauvegarde"
@@ -1257,6 +1281,18 @@ msgstr "Duplicants sans rectangles rouges"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr "Les Duplicants qui portent beaucoup de pièces de tenue, de chapeau ou de mods sont dessinés en entier, sans rectangles rouges."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.TITLE"
+msgid "Blame the mods that caused a crash"
+msgstr "Accuser les mods à l'origine d'un plantage"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.EFFECT"
+msgid "After a crash, the game turns off only the mods that caused it."
+msgstr "Après un plantage, le jeu ne désactive que les mods qui l'ont causé."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.DETAIL"
+msgid "Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off."
+msgstr "Les mods qui ont pu le causer sont marqués en orange et restent activés. Dans l'original, des mods sans rapport avec le plantage étaient souvent désactivés."
 
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"

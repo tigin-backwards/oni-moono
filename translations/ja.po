@@ -682,6 +682,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
 msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
 msgstr "オフ：新しいマップでバイオームの境界がわずかに変わることがあります。既存のセーブには影響しません。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.TITLE"
+msgid "Keep mods on when the game crashes"
+msgstr "クラッシュ時もModを有効のままにする"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.EFFECT"
+msgid "The game doesn't turn mods off by itself after a crash."
+msgstr "クラッシュ後にゲームがModを勝手に無効にしません。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.DETAIL"
+msgid "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too."
+msgstr "クラッシュ画面は原因のModを引き続き示し、そこで無効にできます。読み込みに失敗したModも有効のままです。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.TITLE"
+msgid "Always load mods"
+msgstr "常にModを読み込む"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.EFFECT"
+msgid "A start after a crash while loading mods still loads them."
+msgstr "Modの読み込み中にクラッシュした後の起動でもModを読み込みます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.DETAIL"
+msgid "In the original, that start enters mod safe mode and loads no mods but translations."
+msgstr "オリジナルでは、その起動はModセーフモードになり、翻訳以外のModを読み込みません。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SAVING"
 msgid "Saving"
 msgstr "セーブ"
@@ -1257,6 +1281,18 @@ msgstr "赤い四角のない複製人間"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr "服や帽子、MODのパーツを多く身につけた複製人間が、赤い四角ではなく正しく描画されます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.TITLE"
+msgid "Blame the mods that caused a crash"
+msgstr "クラッシュの原因のModだけを特定"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.EFFECT"
+msgid "After a crash, the game turns off only the mods that caused it."
+msgstr "クラッシュ後、原因となったModだけが無効になります。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.DETAIL"
+msgid "Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off."
+msgstr "原因の可能性があるModはオレンジ色で示され、有効のままです。オリジナルでは、クラッシュと無関係なModもよく無効にされていました。"
 
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"

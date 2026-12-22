@@ -29,7 +29,7 @@ namespace OniMoono.Host.GameTweaks
     /// that change gameplay (Changes gameplay, Bug fixes) that still changes what the game does a little (off by default, left out
     /// of `exact`). `OnByDefault`: a tweak that changes what the game does (left out of `exact`)
     /// but is on by default all the same (the player's choice: path-probe-repair,
-    /// fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll,
+    /// fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll, fix-crash-blame,
     /// partitioner-slot-quarantine).
     /// `WindowsOnly`: a player's option the screen shows on Windows only (Auto HDR); its strings
     /// are in the catalog on every OS. `OnlyOn`: the systems ("windows", "macos", "linux") whose
@@ -87,7 +87,7 @@ namespace OniMoono.Host.GameTweaks
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", OldColonyMemory = "fix-old-colony-memory", DuplicantAtlases = "fix-duplicant-atlases", LazyTableRefresh = "lazy-table-refresh",
             ExactWorldgen = "exact-worldgen", FastPipeRebuilds = "fast-pipe-rebuilds", SharedDuplicates = "shared-duplicates", CompactReports = "compact-report-history", CompactReportEntries = "compact-report-entries",
             SimStepPace = "sim-step-pace", LowFpsTiming = "low-fps-timing", FmodStealFix = "fmod-steal-fix",
-            LoadingAnimation = "loading-animation";
+            LoadingAnimation = "loading-animation", CrashBlame = "fix-crash-blame", KeepModsAfterCrash = "keep-mods-after-crash", NoModSafeMode = "no-mod-safe-mode";
 
         // The gains shown in the screen's tooltips. Measured on Linux under WSL2, where the game's
         // code ran about half as fast as on Windows (docs/PERFORMANCE.md, "How it's measured"); a
@@ -201,6 +201,10 @@ namespace OniMoono.Host.GameTweaks
             new(FmodStealFix, General, "Sound crash guard", "Fixes a sound bug that can crash the game when many sounds play at once.", "Sound is unchanged."),
             new(ExactWorldgen, General, "Worldgen as in the original", "A seed makes the same map as in the original game.",
                 "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."),
+            new(KeepModsAfterCrash, General, "Keep mods on when the game crashes", "The game doesn't turn mods off by itself after a crash.",
+                "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too.", ChangesBehaviour: true),
+            new(NoModSafeMode, General, "Always load mods", "A start after a crash while loading mods still loads them.",
+                "In the original, that start enters mod safe mode and loads no mods but translations.", ChangesBehaviour: true),
 
             new(FastSerialization, Saving, "Faster save writing", "Autosaves take less time."),
             new("fast-save-type-checks", Saving, "Faster save checks", "Autosaves take less time."),
@@ -283,10 +287,13 @@ namespace OniMoono.Host.GameTweaks
                 OnByDefault: true),
             new(DuplicantAtlases, BugFixes, "Duplicants without red boxes", "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes.",
                 OnByDefault: true),
+            new(CrashBlame, BugFixes, "Blame the mods that caused a crash", "After a crash, the game turns off only the mods that caused it.",
+                "Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off.",
+                OnByDefault: true),
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, DuplicantAtlases, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches"];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, DuplicantAtlases, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches", CrashBlame, KeepModsAfterCrash, NoModSafeMode];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),

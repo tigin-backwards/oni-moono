@@ -1078,6 +1078,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
 msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
 msgstr "关闭时：新地图的生态区边界可能略有不同。已有的存档不受影响。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.TITLE"
+msgid "Keep mods on when the game crashes"
+msgstr "游戏崩溃时保持模组启用"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.EFFECT"
+msgid "The game doesn't turn mods off by itself after a crash."
+msgstr "崩溃后游戏不会自行停用模组。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.DETAIL"
+msgid "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too."
+msgstr "崩溃窗口仍会标出应负责的模组，你可以在那里停用它们。加载失败的模组也保持启用。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.TITLE"
+msgid "Always load mods"
+msgstr "始终加载模组"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.EFFECT"
+msgid "A start after a crash while loading mods still loads them."
+msgstr "加载模组时崩溃后的下一次启动仍会加载模组。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.DETAIL"
+msgid "In the original, that start enters mod safe mode and loads no mods but translations."
+msgstr "原版中，那次启动会进入模组安全模式，只加载翻译模组。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GAINS.LOAD_SCREEN"
 msgid "Load screen with 4,637 saves opens in ~0.6 s (was ~1.4 s)"
 msgstr "4,637 个存档时加载游戏界面约 0.6 秒打开（原本约 1.4 秒）"
@@ -1189,6 +1213,18 @@ msgstr "复制人身上不再有红框"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr "穿戴大量服装、帽子或模组部件的复制人会完整显示，而不是出现红框。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.TITLE"
+msgid "Blame the mods that caused a crash"
+msgstr "只归咎于导致崩溃的模组"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.EFFECT"
+msgid "After a crash, the game turns off only the mods that caused it."
+msgstr "崩溃后，游戏只停用导致崩溃的模组。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.DETAIL"
+msgid "Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off."
+msgstr "可能导致崩溃的模组会以橙色标出并保持启用。原版中，与崩溃无关的模组也常被停用。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SHARED_DUPLICATES.TITLE"
 msgid "Share identical data"

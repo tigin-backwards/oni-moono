@@ -1,0 +1,30 @@
+# fix-crash-blame and keep-mods-after-crash (docs/tweaks/fix-crash-blame.md). Our test mod
+# (tools/CrashBlameTestMod) spawns 300 tickers once the colony runs: the game's
+# SimAndRenderScheduler calls each one's small Sim33ms about 30 times a second, and after 25 s
+# of running they throw a NullReferenceException in that method's own body. The crash dialog
+# opens; the tweak finds the throw site in the mod's assembly and blames it, and with
+# keep-mods-after-crash the dialog leaves it on.
+#
+# The throw site comes after a few hundred thousand calls through the game's interface call,
+# which the mod's type dominates: the JIT has tiered both up with profile data by then, so this
+# also shows whether the small override's frame survives that (the first blame line names
+# Ticker.Sim33ms only if it does).
+#
+# Ours only: scripts/e2e.py --player ours tests/e2e/crash-blame.yaml.
+from: early-base
+test_mods: [CrashBlameTestMod]
+game_tweaks: [fix-crash-blame, keep-mods-after-crash]
+allowed_signatures: ['.*']
+expect_log:
+  - 'CrashBlameTest: armed after \d+ calls'
+  - '\[engine\] fix-crash-blame: analyzing the reported System\.NullReferenceException'
+  - '\[engine\] fix-crash-blame: Crash Blame Test: definite \(throw site in its code\): CrashBlameTestMod\.Ticker\.Sim33ms'
+  - '\[engine\] keep-mods-after-crash: Crash Blame Test: left on after the crash'
+steps:
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - call: {tool: game_control, args: {domain: speed, action: resume, confirm: true}}
+  - wait_state: {state: {"type:CrashBlameTestMod.Probe::Armed": true}, seconds: 240}
+  - ui_wait: {path: "**/ErrorCanvas", cond: stable, frames: 3000}
+  - wait_state: {state: {"type:CrashBlameTestMod.Probe::Blamed": true}, seconds: 60}
+  - expect_state:
+      "type:CrashBlameTestMod.Probe::Enabled": true

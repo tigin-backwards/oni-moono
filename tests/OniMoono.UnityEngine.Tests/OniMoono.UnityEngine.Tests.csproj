@@ -216,6 +216,9 @@
     <Compile Include="../../src/OniMoono.GameTweaks/ReachabilityIndex.cs" Link="GameTweaks/ReachabilityIndex.cs" />
     <!-- The mod overlaps with the tweaks: grading, the log and the tooltips (ModOverlapsTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/ModOverlapsCore.cs" Link="GameTweaks/ModOverlapsCore.cs" />
+    <!-- The fix-crash-blame game tweak's rules and the host's reader of mods' references (CrashBlameTests). -->
+    <Compile Include="../../src/OniMoono.GameTweaks/CrashBlameCore.cs" Link="GameTweaks/CrashBlameCore.cs" />
+    <Compile Include="../../src/OniMoono.Host/CrashBlameRefs.cs" Link="Host/CrashBlameRefs.cs" />
     <!-- The tweaks' stand-down check for mods' patches (ForeignPatchesTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/ForeignPatches.cs" Link="GameTweaks/ForeignPatches.cs" />
     <!-- The fast-save-roots game tweak's search (SaveRootsTests). -->

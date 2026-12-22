@@ -681,6 +681,30 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.EXACT_WORLDGEN.DETAIL"
 msgid "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."
 msgstr "Khi tắt: ranh giới giữa các biome trên map mới tạo có thể hơi khác một chút. Save cũ không bị ảnh hưởng."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.TITLE"
+msgid "Keep mods on when the game crashes"
+msgstr "Giữ mod bật khi trò chơi bị lỗi"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.EFFECT"
+msgid "The game doesn't turn mods off by itself after a crash."
+msgstr "Trò chơi không tự tắt mod sau khi bị lỗi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.DETAIL"
+msgid "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too."
+msgstr "Cửa sổ lỗi vẫn đánh dấu các mod gây lỗi, và bạn có thể tắt chúng ở đó. Mod không tải được cũng vẫn bật."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.TITLE"
+msgid "Always load mods"
+msgstr "Luôn tải mod"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.EFFECT"
+msgid "A start after a crash while loading mods still loads them."
+msgstr "Lần khởi động sau khi bị lỗi lúc tải mod vẫn tải chúng."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.DETAIL"
+msgid "In the original, that start enters mod safe mode and loads no mods but translations."
+msgstr "Trong bản gốc, lần khởi động đó vào chế độ an toàn cho mod và chỉ tải các bản dịch."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.SAVING"
 msgid "Saving"
 msgstr "Lưu game"
@@ -1256,6 +1280,18 @@ msgstr "Duplicant không còn ô đỏ"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.EFFECT"
 msgid "Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes."
 msgstr "Duplicant mặc nhiều đồ, mũ hoặc phụ kiện từ mod được vẽ đầy đủ, không còn ô đỏ."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.TITLE"
+msgid "Blame the mods that caused a crash"
+msgstr "Chỉ đổ lỗi cho mod gây lỗi"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.EFFECT"
+msgid "After a crash, the game turns off only the mods that caused it."
+msgstr "Sau khi bị lỗi, trò chơi chỉ tắt các mod đã gây ra lỗi."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_CRASH_BLAME.DETAIL"
+msgid "Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off."
+msgstr "Các mod có thể đã gây ra lỗi được đánh dấu màu cam và vẫn bật. Trong bản gốc, các mod không liên quan đến lỗi thường cũng bị tắt."
 
 msgctxt "STRINGS.MOONO.LOADER.TITLE"
 msgid "Play with Moono?"

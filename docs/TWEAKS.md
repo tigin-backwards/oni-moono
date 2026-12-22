@@ -480,6 +480,8 @@ notes. The gains in the screen's tooltips are those below, and the rest are in
 - **[Moving loading screen](tweaks/loading-animation.md)** (`loading-animation`): The loading screen keeps moving while a colony loads. Also plays animated loading art from mods such as Loading Pip. Loading takes as long as before.
 - **[Sound crash guard](tweaks/fmod-steal-fix.md)** (`fmod-steal-fix`): Fixes a sound bug that can crash the game when many sounds play at once. Sound is unchanged.
 - **Worldgen as in the original** (`exact-worldgen`): A seed makes the same map as in the original game. Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected.
+- **[Keep mods on when the game crashes](tweaks/keep-mods-after-crash.md)** (`keep-mods-after-crash`): The game doesn't turn mods off by itself after a crash. The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too. *Off by default.*
+- **[Always load mods](tweaks/no-mod-safe-mode.md)** (`no-mod-safe-mode`): A start after a crash while loading mods still loads them. In the original, that start enters mod safe mode and loads no mods but translations. *Off by default.*
 
 ### Saving (on by default)
 
@@ -551,4 +553,5 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **[No mixed-up errands when debris drops](tweaks/partitioner-slot-quarantine.md)** (`partitioner-slot-quarantine`): Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game. *On by default.*
 - **[Release the last colony on load](tweaks/fix-old-colony-memory.md)** (`fix-old-colony-memory`): Loading a save no longer keeps the colony before it in memory. *On by default.*
 - **[Duplicants without red boxes](tweaks/fix-duplicant-atlases.md)** (`fix-duplicant-atlases`): Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes. *On by default.*
+- **[Blame the mods that caused a crash](tweaks/fix-crash-blame.md)** (`fix-crash-blame`): After a crash, the game turns off only the mods that caused it. Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off. *On by default.*
 <!-- tweaks:end -->

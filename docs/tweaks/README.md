@@ -46,6 +46,9 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Forced mod downloads with the launcher's updates](verified-mod-updates.md) (`verified-mod-updates`)
 - [Loading the launcher's save at start](load-save-at-start.md) (`load-save-at-start`)
 - [The launcher's game data folder](game-data-folder.md) (`game-data-folder`)
+- [Crash blame](fix-crash-blame.md) (`fix-crash-blame`)
+- [Mods kept on after a crash](keep-mods-after-crash.md) (`keep-mods-after-crash`)
+- [No mod safe mode](no-mod-safe-mode.md) (`no-mod-safe-mode`)
 
 ## How "exactly the same" is checked
 
