@@ -360,6 +360,14 @@ namespace OniMoono.Engine
         /// This thread is inside the log callbacks.
         [ThreadStatic] static bool inCallback;
 
+        /// The exception whose message the log callbacks on this thread are given, while they run
+        /// (DefaultLogHandler.LogException); null for every other message. The callbacks get its
+        /// text only, as in Unity; Moono's crash blame (OniMoono.GameTweaks.CrashBlame) reads the
+        /// exception itself here, by reflection.
+        [ThreadStatic] internal static Exception callbackException;
+
+        public static Exception CallbackException() => callbackException;
+
         /// The managed stack of the caller in Unity's format ("Type:Method(ArgTypes)" per line), the
         /// engine's frames included, with their source lines. For engine diagnostics.
         public static string CaptureStackTrace() => LogTraces.Calls(new StackTrace(1, true));
@@ -466,7 +474,10 @@ namespace OniMoono.Engine.Logging
         {
             if (exception == null) throw new ArgumentNullException(nameof(exception));
             var report = LogTraces.Exception(exception, new StackTrace(1, true));
-            EngineLog.Message(LogType.Exception, report.Condition, report.LogTrace, report.CallbackTrace);
+            var outer = EngineLog.callbackException;
+            EngineLog.callbackException = exception;
+            try { EngineLog.Message(LogType.Exception, report.Condition, report.LogTrace, report.CallbackTrace); }
+            finally { EngineLog.callbackException = outer; }
             foreach (var line in LogTraces.EngineDetails(exception)) EngineLog.Engine(line);
         }
     }
