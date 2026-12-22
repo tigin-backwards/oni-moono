@@ -17,7 +17,7 @@ The Windows backend lists game processes (read-only), and kills or boosts only a
 those whose command line contains its run home, and those recorded for it, by pid and start time.
 It never acts by process name, never focuses a window and never moves the pointer. FakeWindows stands in for it in tests."""
 
-import json, os, re, subprocess
+import json, os, re, subprocess, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PS1 = os.path.join(HERE, 'win-games.ps1')
@@ -319,9 +319,28 @@ def user_game(g, attributed=()):
     return ('\\steamapps\\' in exe or '\\appdata\\local\\oni-moono\\' in exe) and g.get('pid') not in attributed
 
 
-def user_playing(games, attributed=()):
-    """The user is in ONI: a game of theirs runs (user_game)."""
-    return any(user_game(g, attributed) for g in games)
+# How long a player without the game's libraries is taken for a game that is starting.
+LAUNCHER_AGE = 60
+
+
+def in_launcher(g, games, now):
+    """A process of our player with no game in it: the Moono launcher's window, or the install's
+    entry point waiting for it. One with players under it is what they are (Play starts the game
+    as a child); the last one is the launcher when the game's sound and simulation libraries
+    aren't loaded a minute after its start. Anything win-games.ps1 couldn't read counts as a game."""
+    if g.get('unread') != 0:
+        return False
+    children = [c for c in games if c.get('parent') == g.get('pid') and c is not g and '--crash-watch' not in c.get('cmdline', '')]
+    if children:
+        return all(in_launcher(c, games, now) for c in children)
+    return g.get('loaded') is False and bool(g.get('created')) and now - g['created'] >= LAUNCHER_AGE
+
+
+def user_playing(games, attributed=(), now=None):
+    """The user is in ONI: a game of theirs runs (user_game), not just Moono's launcher or a
+    crash watcher."""
+    now = time.time() if now is None else now
+    return any(user_game(g, attributed) and '--crash-watch' not in g.get('cmdline', '') and not in_launcher(g, games, now) for g in games)
 
 
 STEAM_LOG = '/mnt/c/Program Files (x86)/Steam/logs/gameprocess_log.txt'

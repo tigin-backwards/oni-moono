@@ -209,6 +209,28 @@ class Rules(unittest.TestCase):
         # A game the daemon tied to a job is not the user's.
         self.assertFalse(winenv.user_playing([user], attributed={5}))
 
+    def test_moonos_launcher_alone_is_not_the_user_playing(self):
+        exe = '"C:\\Users\\u\\AppData\\Local\\oni-moono\\versioned\\OniMoono.exe"'
+
+        def player(pid, parent, loaded=False, args='', created=1000, unread=0):
+            return {'pid': pid, 'parent': parent, 'cmdline': exe + args, 'created': created, 'loaded': loaded, 'unread': unread}
+
+        entry, watch = player(10, 1, loaded=None), player(11, 10, loaded=None, args=' --crash-watch 240 24c')
+        launcher = player(12, 10)
+        idle = [entry, watch, launcher, player(13, 12, loaded=None, args=' --crash-watch 224 230')]
+        self.assertFalse(winenv.user_playing(idle, now=5000))
+        # Play: the game runs under the launcher, from its first second.
+        self.assertTrue(winenv.user_playing([*idle, player(14, 12, loaded=True)], now=5000))
+        self.assertTrue(winenv.user_playing([*idle, player(14, 12, created=4990)], now=5000))
+        # Without the launcher the game is the entry point's child itself.
+        self.assertTrue(winenv.user_playing([entry, player(12, 10, loaded=True)], now=5000))
+        self.assertTrue(winenv.user_playing([entry, launcher], now=1030))
+        # What can't be read (the sandboxed game) counts as a game.
+        self.assertTrue(winenv.user_playing([entry, player(12, 10, loaded=None)], now=5000))
+        self.assertTrue(winenv.user_playing([entry, player(12, 10, unread=1)], now=5000))
+        # The launcher is still the user's, never a test game to end.
+        self.assertFalse(winenv.legacy_test_game(launcher['cmdline']))
+
     def test_background_games_are_neither_tests_to_kill_nor_the_users(self):
         paths = CFG['background_game_paths']
         g = {'pid': 9, 'created': 100, 'cmdline': '"E:\\Development\\u59bake\\TestingNotIncluded\\TestingNotIncluded.exe" -popupwindow'}
