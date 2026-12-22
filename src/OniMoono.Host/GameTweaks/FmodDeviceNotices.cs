@@ -13,18 +13,20 @@ namespace OniMoono.Host.GameTweaks
     /// (fmodstudio.dll 2.03.12, +0x1C7410): it creates an MMDeviceEnumerator and registers a
     /// notification client on it (RegisterEndpointNotificationCallback), to follow the default
     /// device. A refusal of either is ERR_OUTPUT_INIT from create, whatever the output type,
-    /// so FMODUnity's retry with no sound output fails the same way; only a register that
-    /// answers ERROR_SERVICE_DOES_NOT_EXIST (0x80070424, no audio service) lets FMOD go on
-    /// without the notices. The set-up runs again at each create until one succeeds, but it keeps
-    /// the enumerator it made and registers on that one again, so the decision is made before FMOD's first create (Prepare, from SoundFallback's prefix
-    /// on RuntimeManager.Initialize): only when Windows refuses this process the notices
-    /// (SoundDevice.NoticesRefusal, the start's check), Install points fmodstudio.dll's import of
-    /// CoCreateInstance (its import table entry, nothing else in the process) at Create: an
-    /// MMDeviceEnumerator FMOD makes comes wrapped. The wrapper passes every call on, except
-    /// that a refused register answers 0x80070424, logged once with Windows' answer; when the
-    /// enumerator itself is refused, FMOD gets one that has no devices (FMOD's output then
-    /// starts with none, as it did in the sandbox without lpacMedia). Other classes and
-    /// interfaces go through untouched.
+    /// so FMODUnity's retry with no sound output fails the same way. The set-up runs again at
+    /// each create until one succeeds, but it keeps the enumerator it made and registers on that
+    /// one again, so the decision is made before FMOD's first create (Prepare, from
+    /// SoundFallback's prefix on RuntimeManager.Initialize): only when Windows refuses this
+    /// process the notices (SoundDevice.NoticesRefusal, the start's check), Install points
+    /// fmodstudio.dll's import of CoCreateInstance (its import table entry, nothing else in the
+    /// process) at Create: an MMDeviceEnumerator FMOD makes comes wrapped. The wrapper passes
+    /// every call on, except that a refused register answers S_OK, logged once with Windows'
+    /// answer, and that client's unregister answers S_OK too: FMOD opens its WASAPI output as
+    /// usual and is never told of a device change. (#219's first wrapper answered "no audio
+    /// service", 0x80070424, which FMOD starts with too, but on its NOSOUND output: silent, #227.)
+    /// When the enumerator itself is refused, FMOD gets one that has no devices, whose register
+    /// answers 0x80070424 (FMOD's output then starts with none, as it did in the sandbox without
+    /// lpacMedia). Other classes and interfaces go through untouched.
     internal static unsafe class FmodDeviceNotices
     {
         static readonly Guid Clsid = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
@@ -175,19 +177,32 @@ namespace OniMoono.Host.GameTweaks
             return NotFound;
         }
 
+        /// A refused register answers S_OK: FMOD then opens its output as usual and is never told
+        /// of a device change (#227). Answering "no audio service" (0x80070424) instead, as at
+        /// first (#219), let FMOD start but on its NOSOUND output, silent with no error. Without
+        /// an enumerator (Windows refused it) there are no devices anyway, and FMOD gets that answer.
         [UnmanagedCallersOnly]
         static int Register(Wrapper* w, nint client)
         {
-            int hr = TestHookSeam.SoundNoticesRefused ? unchecked((int)0x80004005) : w->Inner != 0 ? ((delegate* unmanaged<nint, nint, int>)VT(w->Inner)[6])(w->Inner, client) : NotFound;
+            if (w->Inner == 0) return ServiceMissing;
+            int hr = TestHookSeam.SoundNoticesRefused ? unchecked((int)0x80004005) : ((delegate* unmanaged<nint, nint, int>)VT(w->Inner)[6])(w->Inner, client);
             if (hr >= 0) return hr;
             if (Interlocked.Exchange(ref registerLogged, 1) == 0)
-                EngineLog.Engine($"sound: Windows refused FMOD's device-change notices (0x{hr:X8}); FMOD goes on without them, as without Windows' audio service (a new default device is not followed)");
-            return ServiceMissing;
+                EngineLog.Engine($"sound: Windows refused FMOD's device-change notices (0x{hr:X8}); FMOD goes on without them (a new default device is not followed)");
+            lock (unregistered) unregistered.Add(client);
+            return 0;
         }
 
+        /// The clients whose register was answered S_OK without Windows: their unregister is too.
+        static readonly System.Collections.Generic.HashSet<nint> unregistered = new();
+
         [UnmanagedCallersOnly]
-        static int Unregister(Wrapper* w, nint client) =>
-            w->Inner != 0 ? ((delegate* unmanaged<nint, nint, int>)VT(w->Inner)[7])(w->Inner, client) : NotFound;
+        static int Unregister(Wrapper* w, nint client)
+        {
+            lock (unregistered)
+                if (unregistered.Remove(client)) return 0;
+            return w->Inner != 0 ? ((delegate* unmanaged<nint, nint, int>)VT(w->Inner)[7])(w->Inner, client) : NotFound;
+        }
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern nint GetModuleHandleW(string name);
         [DllImport("kernel32.dll", SetLastError = true)] static extern bool VirtualProtect(void* address, nuint size, uint protect, out uint old);
