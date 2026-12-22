@@ -202,6 +202,7 @@ namespace OniMoono.Host
             vtable[7] = (delegate* unmanaged<nint, nint, PropertyKey, int>)&ClientNotice;
             var client = (void**)NativeMemory.Alloc((nuint)sizeof(void*));
             client[0] = vtable;
+            if (TestHookSeam.SoundNoticesRefused) return unchecked((int)0x80004005);
             int hr = ((delegate* unmanaged[Stdcall]<nint, nint, int>)VT(enumerator)[6])(enumerator, (nint)client);
             if (hr >= 0) ((delegate* unmanaged[Stdcall]<nint, nint, int>)VT(enumerator)[7])(enumerator, (nint)client);
             return hr < 0 ? hr : 0;

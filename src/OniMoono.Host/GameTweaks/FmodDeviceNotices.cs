@@ -178,7 +178,7 @@ namespace OniMoono.Host.GameTweaks
         [UnmanagedCallersOnly]
         static int Register(Wrapper* w, nint client)
         {
-            int hr = w->Inner != 0 ? ((delegate* unmanaged<nint, nint, int>)VT(w->Inner)[6])(w->Inner, client) : NotFound;
+            int hr = TestHookSeam.SoundNoticesRefused ? unchecked((int)0x80004005) : w->Inner != 0 ? ((delegate* unmanaged<nint, nint, int>)VT(w->Inner)[6])(w->Inner, client) : NotFound;
             if (hr >= 0) return hr;
             if (Interlocked.Exchange(ref registerLogged, 1) == 0)
                 EngineLog.Engine($"sound: Windows refused FMOD's device-change notices (0x{hr:X8}); FMOD goes on without them, as without Windows' audio service (a new default device is not followed)");

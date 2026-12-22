@@ -49,6 +49,9 @@ namespace OniMoono.TestHooks
                 var names = drop.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                 TestHookSeam.SandboxCapabilities = caps => caps.Where(c => !names.Contains(c)).ToArray();
             }
+            // ONI_TEST_SOUND_NOTICES_REFUSED=1: Windows' device-change notices taken as refused
+            // for FMOD, with the sound device itself given (#227).
+            TestHookSeam.SoundNoticesRefused = env("ONI_TEST_SOUND_NOTICES_REFUSED") == "1";
             // ONI_TEST_SANDBOX_OPENED=FILE: the pages and folders the sandbox's launcher checked and
             // didn't show, a line each (e2e's opened-urls.txt, as its stand-in xdg-open writes it).
             if (env("ONI_TEST_SANDBOX_OPENED") is { Length: > 0 } opened)

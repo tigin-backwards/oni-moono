@@ -83,6 +83,10 @@ namespace OniMoono.Host
         /// The sandbox's launcher, before it takes each key, button, wheel and pointer event of its
         /// window: input handled late (ONI_TEST_CAMERA_INPUT_DELAY, TestCameraLoad).
         public static Action? SandboxInputTaking;
+        /// On Windows, the game's process: true has Windows' device-change notices taken as
+        /// refused for FMOD (ONI_TEST_SOUND_NOTICES_REFUSED=1, #227's case outside the sandbox),
+        /// as the sound device check and FMOD's wrapped enumerator see them.
+        public static bool SoundNoticesRefused;
 #pragma warning restore CS0649
 
         /// Loads the hooks when their assembly is beside the player, and lets them register.

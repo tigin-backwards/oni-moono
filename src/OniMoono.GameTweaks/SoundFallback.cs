@@ -69,9 +69,10 @@ namespace OniMoono.GameTweaks
                 finalizer: new HarmonyMethod(typeof(SoundFallback), nameof(Initialized)));
             harmony.Patch(outputType, postfix: new HarmonyMethod(typeof(SoundFallback), nameof(OutputType)));
             // FMODUnity's own log of a failed initialize is off in the game's settings (LoggingLevel NONE).
-            var log = new HarmonyMethod(typeof(SoundFallback), nameof(Returned));
-            harmony.Patch(AccessTools.DeclaredMethod(typeof(FMOD.Studio.System), nameof(FMOD.Studio.System.create), new[] { typeof(FMOD.Studio.System).MakeByRefType() }), postfix: log);
-            harmony.Patch(AccessTools.DeclaredMethod(typeof(FMOD.Studio.System), nameof(FMOD.Studio.System.initialize)), postfix: log);
+            harmony.Patch(AccessTools.DeclaredMethod(typeof(FMOD.Studio.System), nameof(FMOD.Studio.System.create), new[] { typeof(FMOD.Studio.System).MakeByRefType() }),
+                postfix: new HarmonyMethod(typeof(SoundFallback), nameof(Created)));
+            harmony.Patch(AccessTools.DeclaredMethod(typeof(FMOD.Studio.System), nameof(FMOD.Studio.System.initialize)),
+                postfix: new HarmonyMethod(typeof(SoundFallback), nameof(StudioInitialized)));
             harmony.Patch(AccessTools.Method(typeof(MainMenu), "OnSpawn"),
                 postfix: new HarmonyMethod(typeof(SoundFallback), nameof(MenuSpawned)));
         }
@@ -79,10 +80,44 @@ namespace OniMoono.GameTweaks
         static bool OutputError(FMOD.RESULT result) => result == FMOD.RESULT.ERR_OUTPUT_INIT || result == FMOD.RESULT.ERR_OUTPUT_ALLOCATED
             || result == FMOD.RESULT.ERR_OUTPUT_CREATEBUFFER || result == FMOD.RESULT.ERR_OUTPUT_DRIVERCALL || result == FMOD.RESULT.ERR_OUTPUT_FORMAT;
 
-        /// Studio::System::create and initialize: a failure, logged.
-        static void Returned(FMOD.RESULT __result, MethodBase __originalMethod)
+        /// The Studio system the last create made, for the output line once it initializes.
+        static FMOD.Studio.System studio;
+
+        /// Studio::System::create: a failure, logged; the system kept.
+        static void Created(FMOD.RESULT __result, FMOD.Studio.System __0)
         {
-            if (__result != FMOD.RESULT.OK) global::Debug.Log($"[Moono] sound: FMOD Studio::System::{__originalMethod.Name} returned {__result}");
+            if (__result != FMOD.RESULT.OK) global::Debug.Log($"[Moono] sound: FMOD Studio::System::create returned {__result}");
+            else studio = __0;
+        }
+
+        /// Studio::System::initialize: a failure, logged; else what FMOD plays through (#227: a
+        /// start with no output device is silent without an error), from FMOD's own answers.
+        static void StudioInitialized(FMOD.RESULT __result)
+        {
+            if (__result != FMOD.RESULT.OK)
+            {
+                global::Debug.Log($"[Moono] sound: FMOD Studio::System::initialize returned {__result}");
+                return;
+            }
+            try { global::Debug.Log("[Moono] sound: FMOD plays through " + Output()); }
+            catch (Exception e) { global::Debug.Log($"[Moono] sound: FMOD's output unknown: {e.GetType().Name}: {e.Message}"); }
+        }
+
+        /// "WASAPI, driver 0 of 4: 'Speakers (Realtek(R) Audio)', 48000 Hz, 2 channel(s)".
+        static string Output()
+        {
+            var r = studio.getCoreSystem(out FMOD.System core);
+            if (r != FMOD.RESULT.OK) return $"(its core system unknown: {r})";
+            string output = core.getOutput(out FMOD.OUTPUTTYPE type) == FMOD.RESULT.OK ? type.ToString() : "an unknown output";
+            r = core.getNumDrivers(out int count);
+            if (r != FMOD.RESULT.OK) return $"{output}, its drivers unknown ({r})";
+            if (count == 0) return $"{output}, with no driver (silent)";
+            r = core.getDriver(out int driver);
+            if (r != FMOD.RESULT.OK) return $"{output}, {count} driver(s), the one in use unknown ({r})";
+            r = core.getDriverInfo(driver, out string name, 256, out _, out int rate, out _, out int channels);
+            return r != FMOD.RESULT.OK
+                ? $"{output}, driver {driver} of {count} ({r} for its details)"
+                : $"{output}, driver {driver} of {count}: '{name}', {rate} Hz, {channels} channel(s)";
         }
 
         static void OutputType(ref FMOD.OUTPUTTYPE __result)
