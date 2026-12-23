@@ -352,7 +352,9 @@ def opengl_calls(dump):
     - a fence is named by the thread that made it and its number there (freed ones' addresses come
       again), a GLX display, configuration or context by its first use on the thread, any other
       address by nothing;
-    - the time a query gives, and whether a fence waited for was done before or meanwhile;
+    - whether a fence waited for was done before or meanwhile;
+    - when a query is ready and what time it gives: its reads are the thread's last lines, each
+      once, and asking before it was ready is left out;
     - the lookups, each name once with whether it was found: how often and when a name is looked
       up is the binding's affair."""
     calls = []  # [thread, call], in the trace's order
@@ -361,7 +363,7 @@ def opengl_calls(dump):
             calls.append([m.group(1), m.group(2)])
         elif calls and line:
             calls[-1][1] += '\n' + line  # (a shader's source)
-    found, fences, made, glx, threads = {}, {}, {}, {}, {}
+    found, fences, made, glx, threads, reads = {}, {}, {}, {}, {}, {}
     address = re.compile(r'0x[0-9a-fA-F]{6,16}\b')
     for thread, call in calls:
         if m := re.match(r'glXGetProcAddress(?:ARB)?\(procName = "(\w+)"\) = (.*)$', call):
@@ -374,10 +376,15 @@ def opengl_calls(dump):
             if m := re.match(r'glFenceSync\(.* = (0x[0-9a-fA-F]+)$', call):
                 made[thread] = made.get(thread, 0) + 1
                 fences[m.group(1)] = f'fence {thread}.{made[thread]}'
-            call = re.sub(r'^(glGetQueryObjectui64v\(.*params = )&\d+', r'\1(a time)', call)
+            if call.startswith('glGetQueryObject'):
+                if not call.endswith('GL_QUERY_RESULT_AVAILABLE, params = &0)'):
+                    reads.setdefault(thread, set()).add(re.sub(r'(GL_QUERY_RESULT, params = )&\d+', r'\1(a time)', call))
+                continue
             call = re.sub(r'^(glClientWaitSync\(.*\) = )GL_(?:ALREADY_SIGNALED|CONDITION_SATISFIED)$', r'\1(done)', call)
             call = address.sub(lambda m: fences.get(m.group(0), '#'), call)
         threads.setdefault(thread, []).append(call)
+    for thread, lines in reads.items():
+        threads.setdefault(thread, []).extend(sorted(lines))
     return [f'{name} {found[name]}' for name in sorted(found)], list(threads.values())
 
 
