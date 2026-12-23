@@ -29,9 +29,11 @@ namespace OniMoono.Desktop.Gl
 
             var state = new ResolvedState
             {
-                Src = 1, SrcA = 1, Mask = 15, ZTest = 4, ZWrite = 1, Cull = 2, ReadMask = 0x7F, WriteMask = 0x3F, StencilRef = 5,
+                Src = 1, SrcA = 1, Mask = 12, ZTest = 4, ZWrite = 1, Cull = 2, ReadMask = 0x7F, WriteMask = 0x3F, StencilRef = 5,
                 FComp = 3, FPass = 1, FFail = 2, FZFail = 3, BComp = 8, BPass = 4, BFail = 5, BZFail = 6, OffsetFactor = -1.5f, OffsetUnits = 3f,
             };
+            GlStateCache.Apply(state);
+            (state.BComp, state.BPass, state.BFail, state.BZFail) = (state.FComp, state.FPass, state.FFail, state.FZFail);
             GlStateCache.Apply(state);
             state.BComp = state.FComp = 0;
             GlStateCache.Apply(state);

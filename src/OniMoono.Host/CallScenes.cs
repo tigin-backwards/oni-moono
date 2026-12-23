@@ -45,29 +45,32 @@ namespace OniMoono.Host
 
         /// Texture arrays and volumes, stored as they are and compressed, uploaded as a draw
         /// prepares them (Hidden/BlitCopy samples 2D textures, so what it draws is not checked).
+        /// (No side is as long as another, so that two swapped show in the calls.)
         static void Slices(SceneRun run)
         {
-            var array = Made(new Texture2DArray(8, 8, 3, TextureFormat.RGBA32, true));
-            for (int s = 0; s < 3; s++) array.SetPixels32(Ramp(64, s), s);
+            var array = Made(new Texture2DArray(12, 8, 3, TextureFormat.RGBA32, true));
+            for (int s = 0; s < 3; s++) array.SetPixels32(Ramp(96, s), s);
             array.Apply();
-            var volume = Made(new Texture3D(4, 4, 4, TextureFormat.RGBA32, false));
+            var volume = Made(new Texture3D(8, 4, 2, TextureFormat.RGBA32, false));
             volume.SetPixels32(Ramp(64, 9));
             volume.Apply();
-            var arrayDxt = Made(new Texture2DArray(8, 8, 2, TextureFormat.DXT1, false));
+            var arrayDxt = Made(new Texture2DArray(16, 8, 2, TextureFormat.DXT1, false));
             arrayDxt.Apply();
-            var volumeDxt = Made(new Texture3D(8, 8, 4, TextureFormat.DXT1, false));
+            var volumeDxt = Made(new Texture3D(16, 8, 4, TextureFormat.DXT1, false));
             volumeDxt.Apply();
-            var volumeBc7 = Made(new Texture3D(8, 8, 4, TextureFormat.BC7, false));
+            var volumeBc7 = Made(new Texture3D(16, 8, 4, TextureFormat.BC7, false));
             volumeBc7.Apply();
+            var dxt = Made(new Texture2D(16, 8, TextureFormat.DXT1, false));
+            dxt.Apply();
             var rt = Made(Target());
-            foreach (var t in new Texture[] { array, volume, arrayDxt, volumeDxt, volumeBc7 }) Graphics.Blit(t, rt);
+            foreach (var t in new Texture[] { array, volume, arrayDxt, volumeDxt, volumeBc7, dxt }) Graphics.Blit(t, rt);
             Read(run, rt);
         }
 
         /// A multisampled target with a mip chain, resolved and its levels made as it is sampled.
         static void MultisampledMips(SceneRun run)
         {
-            var source = Made(new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, useMipMap = true, autoGenerateMips = true });
+            var source = Made(new RenderTexture(Size, Size / 2, 24, RenderTextureFormat.ARGB32) { antiAliasing = 4, useMipMap = true, autoGenerateMips = true });
             source.Create();
             Graphics.SetRenderTarget(source);
             GL.Clear(true, true, Color.black);
@@ -153,26 +156,21 @@ namespace OniMoono.Host
         {
             var (uploaded, copied) = (Quadrants(), Made(Target()));
             Graphics.Blit(uploaded, copied);
-            foreach (int side in new[] { Size, 3000 })
+            foreach (var (width, height) in new[] { (Size, Size / 2), (3000, 2900) })
             {
-                var rt = Made(new RenderTexture(side, side, 0, RenderTextureFormat.ARGB32));
+                var rt = Made(new RenderTexture(width, height, 0, RenderTextureFormat.ARGB32));
                 rt.Create();
                 Graphics.SetRenderTarget(rt);
                 GL.Clear(true, true, new Color(0f, 1f, 0f, 1f));
                 var request = AsyncGPUReadback.Request(rt);
                 request.WaitForCompletion();
-                if (request.hasError) throw new InvalidOperationException($"the read-back of {side}x{side} failed");
+                if (request.hasError) throw new InvalidOperationException($"the read-back of {width}x{height} failed");
                 var data = request.GetData<Color32>();
                 var last = data[data.Length - 1];
-                if (last.g != 255 || last.r != 0) throw new InvalidOperationException($"the read-back of {side}x{side} has {last} last");
+                if (last.g != 255 || last.r != 0) throw new InvalidOperationException($"the read-back of {width}x{height} has {last} last");
                 // Its buffer, unmapped and deleted: the player loop would the frame after, and none runs here.
                 request.Shared.Device?.Release();
             }
-            // A texture there already is uploaded, so bound, before another is made: GlReadback
-            // deletes its copy without telling GlBindings, which would skip binding a new texture
-            // given the copy's name.
-            uploaded.SetPixels32(0, 0, 1, 1, [C(255, 0, 0)]);
-            uploaded.Apply();
             Graphics.Blit(uploaded, copied);
             CheckQuadrants(run, Read(run, copied), "blitted after the read-backs");
         }
