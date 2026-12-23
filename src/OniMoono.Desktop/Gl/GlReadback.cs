@@ -130,7 +130,7 @@ namespace OniMoono.Desktop.Gl
         {
             if (copy == 0) return;
             GlApi.DeleteFramebuffer(copyFramebuffer);
-            GlApi.DeleteTexture(copy);
+            GlBindings.DeleteTexture(copy);
             copy = copyFramebuffer = 0;
             VideoMemoryLedger.Add("readback buffers", -bufferBytes, -1);
         }
