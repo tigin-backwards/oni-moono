@@ -238,6 +238,20 @@ namespace OniMoono.Host.Launcher
             return null;
         }
 
+        /// KEY's kept copy deleted: its zip, then its entry (kept when the zip can't be deleted).
+        /// Null, or why not.
+        public string? DeleteKept(string key, string sha256)
+        {
+            try
+            {
+                var zip = ZipOf(key, sha256);
+                if (File.Exists(zip)) File.Delete(zip);
+                ModHistory.Update(records, key, m => m.Kept.RemoveAll(k => k.Sha256 == sha256));
+                return null;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
+        }
+
         /// A folder's files as a zip, but its logs.
         static void Pack(string folder, string to)
         {

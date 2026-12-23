@@ -615,7 +615,9 @@ Each install is recorded in
 `oni-moono/mods-installed.json` (its `installed` object, beside the Workshop records): version,
 date, the build it needs, where it came from (Workshop, GitHub, a file) and the kept copies.
 
-The panel's Versions lists the installed copy, then the kept ones, each with Roll back. Roll back
+The panel's Versions lists the installed copy, then the kept ones, each with Roll back. A trash
+icon beside it, drawn while the pointer is in the row or the keyboard is on one of its buttons,
+deletes that copy after a question ("Delete 1.5.2?"). Roll back
 asks "Roll back to 1.5.2?" (Cancel, Roll back), keeps the current copy, swaps the kept one in as
 an update is, and carries over the current folder's own files. The row then offers the newer
 version again: nothing is pinned.

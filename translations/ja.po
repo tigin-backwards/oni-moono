@@ -2338,6 +2338,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.NONE_YET"
 msgid "None yet."
 msgstr "まだありません。"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_COPY_Q"
+msgid "Delete {0}?"
+msgstr "{0} を削除しますか？"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.REMOVE"
 msgid "Remove"
 msgstr "削除"

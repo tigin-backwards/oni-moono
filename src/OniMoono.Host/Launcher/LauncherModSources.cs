@@ -21,6 +21,7 @@ namespace OniMoono.Host.Launcher
         volatile string? pickedPath;
         /// Roll back's question: the mod and the kept copy.
         (ModRow Row, KeptVersion Kept)? rollBack;
+        (ModRow Row, KeptVersion Kept)? deleteKept;
 
         /// A GitHub update the player can install (the check found a newer version).
         bool GitHubOffered(ModRow row) => row.Source != null && Mods.GitHub.StateOf(row) is { Offered: true } s && s.Version != row.Version;
@@ -50,6 +51,17 @@ namespace OniMoono.Host.Launcher
             Span<(float, float)> down = [(x, y - 6), (x, y + 6)];
             g.Stroke(across, 1.6f, c);
             g.Stroke(down, 1.6f, c);
+        }
+
+        /// A trash can centered at (x, y), drawn as PlusIcon is.
+        void TrashIcon(float x, float y, Rgba c)
+        {
+            Span<(float, float)> lid = [(x - 6, y - 4), (x + 6, y - 4)];
+            Span<(float, float)> handle = [(x - 2, y - 4), (x - 2, y - 6.5f), (x + 2, y - 6.5f), (x + 2, y - 4)];
+            Span<(float, float)> can = [(x - 4.5f, y - 4), (x - 3.8f, y + 6.5f), (x + 3.8f, y + 6.5f), (x + 4.5f, y - 4)];
+            g.Stroke(lid, 1.4f, c);
+            g.Stroke(handle, 1.4f, c);
+            g.Stroke(can, 1.4f, c);
         }
 
         /// A mod's zip or folder dropped on the window: Add mod's panel opens it.
@@ -187,9 +199,22 @@ namespace OniMoono.Host.Launcher
                 var label = L("ROLL_BACK");
                 float bw = ui.Width(label, 0, 13);
                 string version = kept.Version.Length > 0 ? kept.Version : kept.Sha256[..8];
-                ui.SelectableText("sel:mods-versions-kept:" + i, g.Fit(version, Face.Medium, 14, w - bw - 12), x, y + 5, Face.Medium, 14, t.Text);
+                ui.SelectableText("sel:mods-versions-kept:" + i, g.Fit(version, Face.Medium, 14, w - bw - 12 - 38), x, y + 5, Face.Medium, 14, t.Text);
                 ui.SelectableText("sel:mods-versions-kept-when:" + i, When(kept.Installed) is { } kd ? L("INSTALLED_ON", kd) : "", x, y + 24, Face.Regular, 12, t.Muted);
-                var id = "roll-back:" + i;
+                string id = "roll-back:" + i, delete = "delete-kept:" + i;
+                // Delete: an icon drawn while the pointer is in the row or the keyboard's focus is
+                // on one of its buttons (always there for Tab and screen readers).
+                var bin = new Box(x + w - bw - 38, y + 6, 32, 32);
+                bool shown = !busy && (ui.Over(new Box(x - 8, y, w + 16, 44)) || ui.Focused(delete) || ui.Focused(id));
+                if (!busy && ui.Clicked(delete, bin)) deleteKept = (row, kept);
+                if (shown)
+                {
+                    bool hot = ui.Hot == delete;
+                    if (hot) g.Fill(bin, ui.Held(delete) ? t.Selected : t.Hover, 6);
+                    TrashIcon(bin.X + 16, bin.Y + 16, hot || ui.Focused(delete) ? t.Text : t.Text2);
+                    if (hot) Tip(delete, L("DELETE_NAMED", version));
+                }
+                ui.Mark(delete, label: L("DELETE_NAMED", version));
                 if (ui.Button(id, new Box(x + w - bw, y + 6, bw, 32), label, Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) rollBack = (row, kept);
                 ui.Mark(id, label: L("ROLL_BACK_TO", version));
                 y += 48;
@@ -219,6 +244,16 @@ namespace OniMoono.Host.Launcher
                     rollBack = null;
                     break;
             }
+        }
+
+        /// Delete's question for a kept copy ("Delete 1.5.2?"), as roll back's.
+        void DeleteKeptDialog()
+        {
+            if (deleteKept is not { } d) return;
+            var version = d.Kept.Version.Length > 0 ? d.Kept.Version : d.Kept.Sha256[..8];
+            if (Question("delete-kept", L("DELETE_KEPT_COPY_Q", version), "", L("DELETE")) is not { } yes) return;
+            deleteKept = null;
+            if (yes && Mods.GitHub.DeleteKept(d.Row, d.Kept) is { } problem) Say(problem);
         }
 
         /// A GitHub mod's security analysis: not reviewed (onimaxxing reviews Workshop uploads);

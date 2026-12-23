@@ -371,7 +371,7 @@ namespace OniMoono.Host.Launcher
 
         string? composingIn;
 
-        bool Over(Box b) => b.Contains(MouseX, MouseY) && (G.Clip is not { } c || c.Contains(MouseX, MouseY))
+        public bool Over(Box b) => b.Contains(MouseX, MouseY) && (G.Clip is not { } c || c.Contains(MouseX, MouseY))
             && (InPopup || Popup is not { } p || !p.Contains(MouseX, MouseY));
 
         /// A menu open over the page, drawn after it (set before the page's widgets, each frame):

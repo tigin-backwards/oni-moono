@@ -372,6 +372,22 @@ namespace OniMoono.Host.Launcher
             }));
         }
 
+        /// A kept copy deleted: its zip and its entry in the history. Null, or why not.
+        public string? DeleteKept(ModRow row, KeptVersion kept)
+        {
+            var key = InstalledMod.KeyOf(row.Entry);
+            if (ChangeOf(row) is { Active: true }) return null;
+            if (Versions.DeleteKept(key, kept.Sha256) is { } problem)
+            {
+                log($"launcher: {row.Name}'s kept copy {kept.Version} ({kept.Sha256[..12]}) couldn't be deleted: {problem}");
+                return problem;
+            }
+            log($"launcher: deleted {row.Name}'s kept copy {kept.Version} ({kept.Sha256[..12]})");
+            // (Tick reads the list again once a task has ended.)
+            running.Add(Task.CompletedTask);
+            return null;
+        }
+
         static void TryDelete(string path)
         {
             try { File.Delete(path); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

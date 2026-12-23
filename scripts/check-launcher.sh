@@ -331,12 +331,14 @@ modzip "$out/AddedMod_1.0.3.zip" 1.0.3
 : > "$log"
 run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:add-mod;wait:5;has:add-choose;has:add-find;drop:$out/AddedMod_1.0.2.zip;wait:60;has:add-install;capture:$out/add.png;\
 click:add-install;wait:60;drop:$out/AddedMod_1.0.3.zip;wait:60;click:add-install;wait:60;click:mod:0:me.added;wait:10;has:roll-back:0;capture:$out/versions.png;\
+hover:delete-kept:0;wait:20;capture:$out/delete-tip.png;click:delete-kept:0;wait:5;has:delete-kept-yes;capture:$out/delete-kept.png;click:delete-kept-no;wait:5;\
 click:roll-back:0;wait:5;has:roll-back-yes;capture:$out/roll-back.png;click:roll-back-yes;wait:60;quit"
 check "Add mod's panel" grep -q "has add-choose: yes" "$log"
 check "a dropped zip opens in it" grep -q "has add-install: yes" "$log"
 check "Install puts it in mods/Local" test -f "$gs/mods/Local/me.added/mod.yaml"
 check "an added mod is in mods.json, off" python3 -c 'import json, sys; m = [e for e in json.load(open(sys.argv[1]))["mods"] if e["label"]["id"] == "me.added"]; sys.exit(0 if len(m) == 1 and not m[0]["enabled"] and m[0]["staticID"] == "me.added" else 1)' "$gs/mods/mods.json"
 check "a replaced copy is kept" grep -q "has roll-back:0: yes" "$log"
+check "Delete asks before a kept copy goes" grep -q "has delete-kept-yes: yes" "$log"
 check "Roll back asks first" grep -q "has roll-back-yes: yes" "$log"
 check "Roll back puts the kept copy back" grep -q "version: 1.0.2" "$gs/mods/Local/me.added/mod_info.yaml"
 # Rich text (docs/LAUNCHER.md, "Mods"): a title's tags drawn, not shown; the search, a copy and

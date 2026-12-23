@@ -3365,6 +3365,11 @@ msgctxt "STRINGS.MOONO.LAUNCHER.NONE_YET"
 msgid "None yet."
 msgstr ""
 
+#. The question before deleting a mod's kept older copy; {0}: its version
+msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_KEPT_COPY_Q"
+msgid "Delete {0}?"
+msgstr ""
+
 #. An allowed website's or folder's button
 msgctxt "STRINGS.MOONO.LAUNCHER.REMOVE"
 msgid "Remove"
@@ -3575,7 +3580,7 @@ msgctxt "STRINGS.MOONO.LAUNCHER.DELETE"
 msgid "Delete"
 msgstr ""
 
-#. What a screen reader says for that button; {0}: the folder's path
+#. What a screen reader says for that button, and the tip of a mod's kept copy's delete icon; {0}: the folder's path or the copy's version
 msgctxt "STRINGS.MOONO.LAUNCHER.DELETE_NAMED"
 msgid "Delete {0}"
 msgstr ""

@@ -403,6 +403,28 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void AKeptCopyIsDeletedWithItsEntry()
+        {
+            var versions = new ModVersions(dir);
+            var mod = new InstalledMod { Key = "Local/M", Version = "1.4" };
+            for (int v = 1; v <= 3; v++)
+            {
+                mod.Version = "1." + v;
+                versions.KeepCurrent(mod, ModFolderWith("M", ("M.dll", "code " + v)));
+            }
+            ModHistory.Put(versions.RecordsPath, mod);
+            var gone = mod.Kept[1].Sha256;
+            Assert.Null(versions.DeleteKept("Local/M", gone));
+            Assert.False(File.Exists(versions.ZipOf("Local/M", gone)));
+            Assert.Equal(["1.3", "1.1"], ModHistory.Read(versions.RecordsPath)["Local/M"].Kept.Select(k => k.Version));
+            // A zip deleted by hand: its entry goes too.
+            var byHand = mod.Kept[2].Sha256;
+            File.Delete(versions.ZipOf("Local/M", byHand));
+            Assert.Null(versions.DeleteKept("Local/M", byHand));
+            Assert.Equal(["1.3"], ModHistory.Read(versions.RecordsPath)["Local/M"].Kept.Select(k => k.Version));
+        }
+
+        [Fact]
         public void AModsLogsDontMakeAnotherKeptCopy()
         {
             var versions = new ModVersions(dir);
