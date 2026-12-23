@@ -73,6 +73,24 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void OpenGL_without_a_context_is_one_error()
+        {
+            // Each lookup without a context is an error of GLFW's, and a warning in the log.
+            var errors = new List<int>();
+            GlfwErrorCallback handler = (code, _) => errors.Add((int)code);
+            Glfw.ErrorCallback += handler;
+            try
+            {
+                Assert.False(OniMoono.Desktop.Gl.GlNative.Load(Glfw.GetProcAddress));
+            }
+            finally
+            {
+                Glfw.ErrorCallback -= handler;
+            }
+            Assert.Equal([0x00010002], errors); // GLFW_NO_CURRENT_CONTEXT
+        }
+
+        [Fact]
         public void A_window_that_cannot_be_made_throws()
         {
             GlfwErrorCallback ignore = (_, _) => { };

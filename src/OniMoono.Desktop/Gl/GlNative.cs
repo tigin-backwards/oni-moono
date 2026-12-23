@@ -159,10 +159,13 @@ namespace OniMoono.Desktop.Gl
         /// An address by the function's name (which a NUL follows), or 0.
         public delegate nint Lookup(ReadOnlySpan<byte> name);
 
-        /// Looks every function up. False without a current context: a driver gives its functions'
-        /// addresses then too, and glGetString says NULL.
+        /// Looks every function up. False without a current context: a driver may give its functions'
+        /// addresses then too, and glGetString says NULL. It is asked first, as each lookup without
+        /// a context is an error GLFW reports.
         public static bool Load(Lookup lookup)
         {
+            glGetString = (delegate* unmanaged[Cdecl]<uint, byte*>)lookup("glGetString"u8);
+            if (glGetString == null || glGetString(GlConst.Version) == null) return false;
             glActiveTexture = (delegate* unmanaged[Cdecl]<uint, void>)lookup("glActiveTexture"u8);
             glAttachShader = (delegate* unmanaged[Cdecl]<uint, uint, void>)lookup("glAttachShader"u8);
             glBeginQuery = (delegate* unmanaged[Cdecl]<uint, uint, void>)lookup("glBeginQuery"u8);
@@ -247,7 +250,6 @@ namespace OniMoono.Desktop.Gl
             glGetQueryObjectuiv = (delegate* unmanaged[Cdecl]<uint, uint, uint*, void>)lookup("glGetQueryObjectuiv"u8);
             glGetShaderInfoLog = (delegate* unmanaged[Cdecl]<uint, int, int*, byte*, void>)lookup("glGetShaderInfoLog"u8);
             glGetShaderiv = (delegate* unmanaged[Cdecl]<uint, uint, int*, void>)lookup("glGetShaderiv"u8);
-            glGetString = (delegate* unmanaged[Cdecl]<uint, byte*>)lookup("glGetString"u8);
             glGetStringi = (delegate* unmanaged[Cdecl]<uint, uint, byte*>)lookup("glGetStringi"u8);
             glGetTexImage = (delegate* unmanaged[Cdecl]<uint, int, uint, uint, void*, void>)lookup("glGetTexImage"u8);
             glGetUniformLocation = (delegate* unmanaged[Cdecl]<uint, byte*, int>)lookup("glGetUniformLocation"u8);
@@ -305,7 +307,7 @@ namespace OniMoono.Desktop.Gl
             glVertexAttribPointer = (delegate* unmanaged[Cdecl]<uint, int, uint, byte, int, void*, void>)lookup("glVertexAttribPointer"u8);
             glViewport = (delegate* unmanaged[Cdecl]<int, int, int, int, void>)lookup("glViewport"u8);
             glWaitSync = (delegate* unmanaged[Cdecl]<nint, uint, ulong, void>)lookup("glWaitSync"u8);
-            return glGetString != null && glGetString(GlConst.Version) != null;
+            return true;
         }
     }
 }
