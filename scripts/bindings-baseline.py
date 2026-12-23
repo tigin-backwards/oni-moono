@@ -7,14 +7,17 @@ software renderers, on an Xvfb of its own.
         The call recorders, pinned, into out/local-tools/call-recorders (nothing is installed):
         apitrace for OpenGL; for Vulkan LunarG's api_dump layer, out of the SDK archive
         scripts/get-vulkan-validation.sh keeps.
-    scripts/bindings-baseline.py run OUT [--renderer opengl|vulkan] [--only scenes|game] [--player EXE] [--game DIR] [--steam LIB]
+    scripts/bindings-baseline.py run OUT [--renderer opengl|vulkan] [--only scenes|game] [--player EXE] [--env NAME=VALUE]... [--game DIR] [--steam LIB]
         One recording of the release build (E2E's game and Steam double from out/local-tools/qa.env):
         - scenes: the host's --device-scenes (src/OniMoono.Host/DeviceScenes.cs) with every call
           recorded: OUT/scenes/*.png and OUT/calls/THREAD.txt, addresses and handles numbered
-          in the order each thread first names them;
+          in the order each thread first names them; and every call of stb, shaderc and VMA
+          (tools/LibraryCallTrace), OUT/library-calls/LIBRARY-THREAD.txt;
         - game: the main menu at a fixed frame (OUT/menu.png; the game's clocks advance 1/60 s a
           frame), then keys, text, buttons, wheel and pointer from XTEST and the window moved and
           resized by the X server: OUT/input.txt and OUT/window.txt, what the window's handlers got.
+        --env sets a variable of the player's for the scenes (ONI_VULKAN_ROUTE=glcore: every
+        program compiled by shaderc).
     scripts/bindings-baseline.py perf OUT [--label A] [--save SAVE] [--game DIR] [--steam LIB]
         One launch of scripts/perf-spread.py on a small save: 3 windows of 300 frames paused, 3
         running (OUT/run; `perf-spread.py summary OUT A/run B/run` compares two).
@@ -264,12 +267,12 @@ def environment(display, home, **more):
     return env
 
 
-def start(args, home, log, extra, env):
+def start(args, home, log, extra, env, player=None):
     for folder in ('config', 'cache'):
         os.makedirs(os.path.join(home, folder), exist_ok=True)
     command = [
         os.path.join(ROOT, 'scripts', 'contain.sh'),
-        args.player,
+        player or args.player,
         '--game',
         args.game,
         '--renderer',
@@ -280,6 +283,31 @@ def start(args, home, log, extra, env):
     command += ['--game-tweak', 'none', '--splash', 'none', '--log-paths', 'full', '--native-override', 'steam_api=' + args.steam, *extra]
     with open(log + '.stdout', 'w') as sink:
         return subprocess.Popen(command, env=env, stdout=sink, stderr=subprocess.STDOUT)
+
+
+def traced(args):
+    """A copy of the player (hard links) whose stb, shaderc and VMA are the stand-ins that write
+    each call down, the libraries themselves beside them; and the folder they write to."""
+    sources = [
+        'tools/LibraryCallTrace/trace.cpp',
+        'tools/CHeaderCheckGen/headers.sh',
+        'src/OniMoono.NativeLibs/sources.sh',
+        'scripts/build-library-call-trace.sh',
+    ]
+    key = hashlib.sha256(''.join(sha256(os.path.join(ROOT, s)) for s in sources).encode()).hexdigest()[:16]
+    stand_ins = os.path.join(TOOLS, 'library-call-trace-' + key)
+    if not os.path.isdir(stand_ins):
+        subprocess.run([os.path.join(ROOT, 'scripts', 'build-library-call-trace.sh'), stand_ins], check=True)
+    copy = os.path.join(args.out, 'player')
+    folder = os.path.dirname(os.path.realpath(args.player))
+    subprocess.run(['cp', '-al', folder, copy], check=True)
+    natives = os.path.join(copy, 'runtimes', 'linux-x64', 'native')
+    for library in ('libstb', 'libshaderc_shared', 'libvma'):
+        os.rename(os.path.join(natives, library + '.so'), os.path.join(natives, library + '.real.so'))
+        shutil.copy(os.path.join(stand_ins, library + '.so'), natives)
+    calls = os.path.join(args.out, 'library-calls')
+    os.makedirs(calls)
+    return os.path.join(copy, os.path.basename(args.player)), calls
 
 
 def scenes(args, display):
@@ -310,7 +338,9 @@ def scenes(args, display):
     recorder.update(ONI_VERIFY_PARTIAL_UPLOADS='1', ONI_VERIFY_BINDLESS='1')
     # Work made ahead runs whenever the device's thread is idle: no two runs' order.
     recorder['ONI_AHEAD_OF_USE'] = '0'
-    code = start(args, home, log, ['--device-scenes', pictures, '--call-scenes', '--gl-debug'], environment(display, home, **recorder)).wait(600)
+    recorder.update(args.env)
+    player, recorder['LIBRARY_CALL_TRACE'] = traced(args)
+    code = start(args, home, log, ['--device-scenes', pictures, '--call-scenes', '--gl-debug'], environment(display, home, **recorder), player).wait(600)
     with open(log + '.stdout', encoding='utf-8', errors='replace') as f:
         print(''.join(line for line in f if line.startswith(('device scenes', '  FAIL'))), end='')
     if not os.path.exists(raw) or code:
@@ -338,6 +368,7 @@ def scenes(args, display):
     else:
         with open(raw, encoding='utf-8', errors='replace') as f:
             threads = vulkan_calls(f)
+    shutil.rmtree(os.path.join(args.out, 'player'))
     folder = os.path.join(args.out, 'calls')
     os.makedirs(folder)
     for n, calls in enumerate(threads):
@@ -511,7 +542,9 @@ def build(player, logs):
         changes = subprocess.run(['git', '-C', ROOT, 'diff', 'HEAD', '--', ':/src'], capture_output=True, text=True, check=True).stdout
         if changes:
             commit += '+' + hashlib.sha256(changes.encode()).hexdigest()[:12]
+    natives = os.path.join('runtimes', 'linux-x64', 'native')
     names = [f for f in sorted(os.listdir(folder)) if f == os.path.basename(player) or f.endswith(('.dll', '.so')) or '.so.' in f]
+    names += [os.path.join(natives, f) for f in sorted(os.listdir(os.path.join(folder, natives)))]
     return {'commit': commit, 'files': {f: sha256(os.path.join(folder, f)) for f in names}}
 
 
@@ -525,7 +558,7 @@ def recording(folder):
 
 def describe(r):
     whole = hashlib.sha256(json.dumps(r['files'], sort_keys=True).encode()).hexdigest()
-    return f"commit {r['commit']}, {len(r['files'])} files with SHA-256 {whole[:16]}, {r['renderer']}, {' and '.join(r['parts'])}"
+    return f"commit {r['commit']}, {len(r['files'])} files with SHA-256 {whole[:16]}, {r['renderer']}{''.join(f' {k}={v}' for k, v in r['env'].items())}, {' and '.join(r['parts'])}"
 
 
 def incomplete(folder):
@@ -533,7 +566,7 @@ def incomplete(folder):
     r = recording(folder)
     wanted = []
     if 'scenes' in r['parts']:
-        wanted += ['calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else [])
+        wanted += ['calls/*.txt', 'library-calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else [])
     if 'game' in r['parts']:
         wanted += ['menu.png', 'input.txt', 'window.txt']
     missing = [] if wanted else ['no parts']
@@ -558,7 +591,7 @@ def run(args):
         server.stop()
     built = build(args.player, [os.path.join(args.out, p + '.log') for p in parts])
     with open(os.path.join(args.out, 'recording.json'), 'w', encoding='utf-8') as f:
-        json.dump({'parts': parts, 'renderer': args.renderer, **built}, f, indent=1)
+        json.dump({'parts': parts, 'renderer': args.renderer, 'env': args.env, **built}, f, indent=1)
     if missing := incomplete(args.out):
         sys.exit(f'bindings-baseline: the recording is not whole: {", ".join(missing)}')
     print('recorded: ' + describe(recording(args.out)))
@@ -645,14 +678,14 @@ def compare(a, b, expect):
 
     def files(folder):
         found = []
-        for sub in ('calls', 'scenes', '.'):
+        for sub in ('calls', 'library-calls', 'scenes', '.'):
             path = os.path.join(folder, sub)
             if os.path.isdir(path):
                 found += [os.path.normpath(os.path.join(sub, f)) for f in sorted(os.listdir(path)) if f.endswith(('.txt', '.png')) and f != 'menu.png']
         return found
 
     parts, others = files(a), files(b)
-    if parts != others or (one['parts'], one['renderer']) != (two['parts'], two['renderer']):
+    if parts != others or any(one[k] != two[k] for k in ('parts', 'renderer', 'env')):
         print(f'DIFFERENT parts: only in {a}: {sorted(set(parts) - set(others))}; only in {b}: {sorted(set(others) - set(parts))}')
         same = False
     for name in parts:
@@ -672,6 +705,7 @@ def main():
     r.add_argument('--renderer', choices=['opengl', 'vulkan'], default='opengl')
     r.add_argument('--only', choices=['scenes', 'game'])
     r.add_argument('--player', default=os.path.join(ROOT, 'out', 'bin', 'OniMoono.Host', 'release', 'OniMoono'))
+    r.add_argument('--env', action='append', default=[], metavar='NAME=VALUE')
     p = commands.add_parser('perf')
     p.add_argument('out')
     p.add_argument('--label', default='A')
@@ -703,6 +737,8 @@ def main():
             os.execv(runq[0], [*runq, '--', sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
         args.game = args.game or setting('QA_U57_GAME')
         args.steam = args.steam or setting('QA_U57_STEAM')
+        if args.command == 'run':
+            args.env = dict(e.split('=', 1) for e in args.env)
         (perf if args.command == 'perf' else run)(args)
 
 

@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
 
@@ -105,7 +106,8 @@ namespace OniMoono.Tests
         }
 
         /// Every variant of a `--dump-shader '*:DIR'` dump compiles (ONI_GLSL_DUMP=DIR; skipped
-        /// without one).
+        /// without one). ONI_GLSL_DUMP_HASHES=FILE: the SHA-256 of each program's SPIR-V goes
+        /// there, to compare two builds.
         [Fact]
         public void Dumped_programs_compile()
         {
@@ -114,6 +116,7 @@ namespace OniMoono.Tests
             using var compiler = new VkShaderCompiler();
             int compiled = 0, unsupported = 0;
             var failures = new System.Collections.Generic.List<string>();
+            var hashes = new System.Collections.Generic.List<string>();
             foreach (var vertexFile in Directory.EnumerateFiles(dir, "*.vert", SearchOption.AllDirectories).Order())
             {
                 var fragmentFile = Path.ChangeExtension(vertexFile, ".frag");
@@ -124,10 +127,12 @@ namespace OniMoono.Tests
                     SpirvReflection.UniformBlocks(c.Vertex);
                     SpirvReflection.UniformBlocks(c.Fragment);
                     compiled++;
+                    hashes.Add($"{Path.GetRelativePath(dir, vertexFile)} {Convert.ToHexString(SHA256.HashData(c.Vertex))} {Convert.ToHexString(SHA256.HashData(c.Fragment))}");
                 }
                 catch (NotSupportedException) { unsupported++; }
                 catch (Exception e) { failures.Add($"{vertexFile}: {e.Message.Split('\n')[0]}"); }
             }
+            if (Environment.GetEnvironmentVariable("ONI_GLSL_DUMP_HASHES") is { Length: > 0 } file) File.WriteAllLines(file, hashes);
             Console.WriteLine($"{compiled} compiled, {unsupported} unsupported, {failures.Count} failed");
             Assert.True(failures.Count == 0, string.Join("\n", failures.Take(30)));
         }

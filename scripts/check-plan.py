@@ -121,7 +121,7 @@ RULES = [
     (['scripts/check-windows-host.py'], SCRIPT | {'check-windows-host'}),
     (['scripts/build-native-host.sh'], SCRIPT | {'stub-lock', 'check-windows-host', 'com-check'}),
     (['scripts/com-check.sh'], SCRIPT | {'com-check'}),
-    (['scripts/c-header-check.sh'], SCRIPT | {'c-header-check'}),
+    (['scripts/c-header-check.sh', 'scripts/build-library-call-trace.sh'], SCRIPT | {'c-header-check'}),
     (['scripts/build-native-host-linux.sh', 'scripts/check-linux-host.py'], SCRIPT | {'build-native-host-linux', 'c-header-check', 'check-native-crash'}),
     (['scripts/build-accesskit.sh'], SCRIPT | {'build-native-host-linux'}),
     (['scripts/check-native-crash.sh', 'scripts/windows-run-home.sh'], SCRIPT | {'check-native-crash'}),
@@ -132,6 +132,7 @@ RULES = [
     (['tools/FacadeGen/*'], {'dotnet-build', 'lint', 'build-engine', 'apicheck', 'build-packages', 'publish-osx'}),
     (['tools/ComCheckGen/*'], {'dotnet-build', 'lint', 'com-check', 'scripts-tests'}),
     (['tools/CHeaderCheckGen/*'], {'dotnet-build', 'lint', 'c-header-check', 'scripts-tests'}),
+    (['tools/LibraryCallTrace/*'], {'lint', 'c-header-check'}),
     (['tools/SteamBroker/*'], {'dotnet-build', 'lint', 'check-steam', 'scripts-tests'}),
     (
         [

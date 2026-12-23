@@ -240,6 +240,43 @@ namespace OniMoono.Tests
             }
         }
 
+        /// The heap's limit goes in and its budget and use come out (VkContext's heap-limit fault,
+        /// its budget and room checks): without the driver's figures VMA counts its own, and lets
+        /// 80 % of a heap be used.
+        [Fact]
+        public void The_allocators_heap_limits_and_budgets_are_the_heaps()
+        {
+            var memory = physical.GetMemoryProperties();
+            var limits = stackalloc Brutal.ByteSize[memory.MemoryHeapCount];
+            for (int i = 0; i < memory.MemoryHeapCount; i++) limits[i] = (Brutal.ByteSize)(100_000_000ul * (ulong)(i + 1));
+            var allocator = device.CreateVmaAllocator(new VmaAllocatorCreateInfo
+            {
+                PhysicalDevice = physical, Device = device, VulkanApiVersion = (uint)VkContext.RequiredApi, PHeapSizeLimit = limits,
+            });
+            try
+            {
+                var use = new VmaAllocationCreateInfo { Usage = VmaMemoryUsage.Auto, Flags = VmaAllocationCreateFlags.DedicatedMemoryBit };
+                var info = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)1_000_000, Usage = VkBufferUsageFlags.TransferDstBit };
+                Assert.Equal(VkResult.Success, allocator.CreateBuffer(info, use, out var buffer, out var allocation, out var got));
+                int heap = memory.MemoryTypes[(int)got.MemoryType].HeapIndex;
+                var budgets = new VmaBudget[memory.MemoryHeapCount];
+                allocator.GetHeapBudgets(budgets);
+                for (int i = 0; i < budgets.Length; i++)
+                {
+                    ulong size = i == heap ? (ulong)got.Size.Value : 0;
+                    Assert.Equal(80_000_000ul * (ulong)(i + 1), (ulong)budgets[i].Budget.Value);
+                    Assert.Equal(size, (ulong)budgets[i].Usage.Value);
+                    Assert.Equal((i == heap ? 1u : 0u, i == heap ? 1u : 0u, size, size), (budgets[i].Statistics.BlockCount, budgets[i].Statistics.AllocationCount,
+                        (ulong)budgets[i].Statistics.BlockBytes.Value, (ulong)budgets[i].Statistics.AllocationBytes.Value));
+                }
+                allocator.DestroyBuffer(buffer, allocation);
+            }
+            finally
+            {
+                device.DestroyVmaAllocator(allocator);
+            }
+        }
+
         // ----- Structs -----
 
         static uint SType<T>(T value) where T : unmanaged => *(uint*)&value;

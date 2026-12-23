@@ -1,15 +1,20 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using Brutal.StbApi;
 using OniMoono.Desktop.Vulkan;
 using Brutal.ShaderCApi;
+using UnityEngine;
 using Xunit;
 
 namespace OniMoono.Tests
 {
     /// What our code relies on in the stb and shaderc bindings beyond the calls they forward
     /// (docs/research/own-bindings-behavior.md).
-    public class BindingToolLibraryTests
+    public class BindingToolLibraryTests : EngineTest
     {
         // 2x1 RGB: red, blue (an uncompressed 24-bit BMP, bottom row first, rows padded to 4).
         static readonly byte[] Bmp =
@@ -36,6 +41,40 @@ namespace OniMoono.Tests
             Assert.True(image.IsNull());
             Assert.Equal((0, 0), (image.Width, image.Height));
             Assert.True(image.AsSpan().IsEmpty);
+        }
+
+        /// Every image under ONI_IMAGE_CORPUS=DIR, whole and cut short, decoded as the engine does
+        /// (ImageConversion.LoadWithStb), the launcher and the window's icon (4 channels), its size
+        /// and its texels' SHA-256 into ONI_IMAGE_CORPUS_HASHES=FILE, to compare two builds.
+        /// Skipped without them.
+        [Fact]
+        public void An_image_corpus_decodes()
+        {
+            var (dir, file) = (Environment.GetEnvironmentVariable("ONI_IMAGE_CORPUS"), Environment.GetEnvironmentVariable("ONI_IMAGE_CORPUS_HASHES"));
+            if (string.IsNullOrEmpty(dir) || string.IsNullOrEmpty(file)) return;
+            var lines = new List<string>();
+            int decoded = 0;
+            foreach (var path in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+            {
+                var whole = File.ReadAllBytes(path);
+                foreach (var (what, data) in new[] { ("whole", whole), ("half", whole[..(whole.Length / 2)]), ("16 bytes", whole[..Math.Min(16, whole.Length)]), ("empty", []) })
+                {
+                    string line = $"{Path.GetRelativePath(dir, path)} {what}:";
+                    foreach (bool png in new[] { true, false })
+                    {
+                        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                        bool ok = ImageConversion.LoadWithStb(texture, data, png, markNonReadable: false);
+                        line += ok ? $" {texture.width}x{texture.height} {texture.format} {Convert.ToHexString(SHA256.HashData(texture.GetRawTextureData()))}" : " failed";
+                        if (ok) decoded++;
+                    }
+                    using (var image = Stb.LoadFromMemory(data, 4))
+                        line += $" {image.Width}x{image.Height} {(image.IsNull() ? "null" : Convert.ToHexString(SHA256.HashData(image.AsSpan())))}"; // (a failed decode can leave a size)
+                    lines.Add(line);
+                }
+            }
+            File.WriteAllLines(file, lines);
+            Console.WriteLine($"{lines.Count} inputs, {decoded} decoded");
+            Assert.NotEqual(0, decoded);
         }
 
         [Fact]
