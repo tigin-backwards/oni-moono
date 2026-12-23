@@ -364,7 +364,7 @@ def opengl_calls(dump):
         elif calls and line:
             calls[-1][1] += '\n' + line  # (a shader's source)
     found, fences, made, glx, threads, reads = {}, {}, {}, {}, {}, {}
-    address = re.compile(r'0x[0-9a-fA-F]{6,16}\b')
+    address = re.compile(r'0x[0-9a-fA-F]{9,16}\b')  # (a shorter one is an offset in a buffer)
     for thread, call in calls:
         if m := re.match(r'glXGetProcAddress(?:ARB)?\(procName = "(\w+)"\) = (.*)$', call):
             found[m.group(1)] = 'not found' if m.group(2) == 'NULL' else 'found'
@@ -561,13 +561,15 @@ def run(args):
 
 
 # What a change to the bindings is meant to change, by the name given to `compare --expect`: the
-# part, the sign (- for a line only A has, + for one only B has), what the line is, how many, and
-# why. Each must be there exactly as often as it says; any other difference fails.
+# part, the sign (- for a line only A has, + for one only B has), what the line is, how many (a
+# name: that file beside this one lists the names, one a line, that the {} of the line stands for),
+# and why. Each must be there exactly as often as it says; any other difference fails.
 EXPECTED = {
     # Stage 1 of docs/research/own-bindings.md. glad loads twice, natively and from C#: 699 names
-    # each time. Our loader asks for the 144 functions we call, once.
+    # each time. Our loader asks for the 142 functions we call, once.
+    # (glFinish isn't listed: our GlDevice looks it up itself.)
     'glad-gone': [
-        ('lookups.txt', '-', r'gl(?!X)\w+ (?:not )?found', 554, 'functions nothing of ours calls'),
+        ('lookups.txt', '-', r'{} found', 'bindings-baseline.glad-gone.txt', 'functions nothing of ours calls'),
         ('calls/0.txt', '-', r'glGetString\(name = GL_VERSION\) = ".*"', 1, 'asked twice by glad; ours asks once, for a context'),
         ('calls/0.txt', '-', r'glGetIntegerv\(pname = GL_NUM_EXTENSIONS, params = &\d+\)', 1, "glad's list of extensions, which nothing of ours reads"),
         ('calls/0.txt', '-', r'glGetStringi\(name = GL_EXTENSIONS, index = \d+\) = ".*"', 236, 'the same'),
@@ -584,11 +586,20 @@ def compare_text(name, a, b, expected=(), most=12):
     for part, sign, line, count, why in expected:
         if part != name:
             continue
-        meant = [c for c in changes if c[0] == sign and re.fullmatch(line, c[1:])]
+        missing = []
+        if isinstance(count, str):
+            with open(os.path.join(ROOT, 'scripts', count), encoding='utf-8') as f:
+                wanted = {sign + line.replace('{}', n) for n in f.read().split()}
+            meant, count = [c for c in changes if c in wanted], len(wanted)
+            missing = sorted(wanted - set(meant))
+        else:
+            meant = [c for c in changes if c[0] == sign and re.fullmatch(line, c[1:])]
         changes = [c for c in changes if c not in meant]
         if len(meant) != count:
             same = False
         print(f'{name}: {len(meant)} of the {count} expected {sign}{line} ({why})')
+        for m in missing[:most]:
+            print(f'    not there: {m}')
     if not changes:
         print(f'{name}: {"the same" if one == two else "else the same"} ({len(one)} lines)')
         return same
