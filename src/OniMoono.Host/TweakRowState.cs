@@ -27,6 +27,7 @@ namespace OniMoono.Host
                 GameTweakNames.StallRepeatsRow => (Flag(effective.StallRepeats), effective.StallRepeatsSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultStallRepeats)),
                 GameTweakNames.UpdateCheckRow => (Flag(effective.UpdateCheck), false, Flag(EffectiveOptions.DefaultUpdateCheck)),
                 GameTweakNames.GcRow => Choice(row, effective.Gc, effective.GcSource == OptionSource.CommandLine, file.Gc, EffectiveOptions.DefaultGc),
+                GameTweakNames.LargePagesRow => (Flag(effective.LargePages), effective.LargePagesSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultLargePages)),
                 GameTweakNames.GcPinningRow => Choice(row, effective.GcPinning, effective.GcPinningSource == OptionSource.CommandLine, file.GcPinning, EffectiveOptions.DefaultGcPinning),
                 // Chosen in the launcher only: the game shows the level it runs at.
                 GameTweakNames.SandboxRow => (Math.Max(0, Array.IndexOf(row.Choices!, effective.Sandbox)), true, Array.IndexOf(row.Choices!, EffectiveOptions.DefaultSandbox)),

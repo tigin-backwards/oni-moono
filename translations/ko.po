@@ -618,6 +618,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.OFF"
 msgid "off"
 msgstr "꺼짐"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.TITLE"
+msgid "Large memory pages"
+msgstr "큰 메모리 페이지"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.EFFECT"
+msgid "May raise the frame rate on large colonies. Needs a restart."
+msgstr "큰 콜로니에서 프레임 속도가 높아질 수 있습니다. 재시작이 필요합니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.DETAIL"
+msgid "Experimental. After a colony loads, its memory is moved to 2 MB pages in the background. Small hitches are possible while that runs. Needs Linux 6.1 or newer."
+msgstr "실험적 기능입니다. 콜로니를 불러온 뒤 메모리를 백그라운드에서 2 MB 페이지로 옮깁니다. 그동안 약간 끊길 수 있습니다. Linux 6.1 이상이 필요합니다."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
 msgid "System"
 msgstr "시스템"

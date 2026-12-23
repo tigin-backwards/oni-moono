@@ -66,6 +66,7 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.StallRepeatsRow => "--stall-repeats on|off",
             GameTweakNames.GcRow => "--gc " + string.Join("|", Choices!),
             GameTweakNames.GcPinningRow => "--gc-pinning " + string.Join("|", Choices!),
+            GameTweakNames.LargePagesRow => "--large-pages on|off",
             GameTweakNames.AutoHdrRow => "--auto-hdr " + string.Join("|", Choices!),
             GameTweakNames.SandboxRow => "--sandbox " + string.Join("|", Choices!),
             GameTweakNames.LauncherRow => "--launcher on|off",
@@ -81,7 +82,7 @@ namespace OniMoono.Host.GameTweaks
     internal static class GameTweakNames
     {
         public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
-            UpdateCheckRow = "update-check", GcRow = "gc", GcPinningRow = "gc-pinning", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
+            UpdateCheckRow = "update-check", GcRow = "gc", GcPinningRow = "gc-pinning", LargePagesRow = "large-pages", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", OldColonyMemory = "fix-old-colony-memory", DuplicantAtlases = "fix-duplicant-atlases", LazyTableRefresh = "lazy-table-refresh",
@@ -194,6 +195,9 @@ namespace OniMoono.Host.GameTweaks
                 "Auto (default) pins them, except on CPUs with performance and efficiency cores. Pinned is a little faster, but the game can freeze while another program keeps a processor busy. Only with Fast garbage collection.",
                 IsTweak: false, Choices: [OniMoono.Host.GcMode.PinAuto, OniMoono.Host.GcMode.PinOn, OniMoono.Host.GcMode.PinOff], OnlyOn: ["linux", "windows"],
                 Requires: GcRow, RequiresChoice: OniMoono.Host.GcMode.Fast),
+            new(LargePagesRow, OptionsSystem, "Large memory pages", "May raise the frame rate on large colonies. Needs a restart.",
+                "Experimental. After a colony loads, its memory is moved to 2 MB pages in the background. Small hitches are possible while that runs. Needs Linux 6.1 or newer.",
+                IsTweak: false, OnlyOn: ["linux"]),
 
             new("fast-load-screen", General, "Faster Load screen", "The Load screen opens faster with many saves.", "", LoadScreenGain),
             new(LoadingAnimation, General, "Moving loading screen", "The loading screen keeps moving while a colony loads.",

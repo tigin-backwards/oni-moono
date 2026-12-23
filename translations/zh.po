@@ -1018,6 +1018,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.OFF"
 msgid "off"
 msgstr "关"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.TITLE"
+msgid "Large memory pages"
+msgstr "大内存页"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.EFFECT"
+msgid "May raise the frame rate on large colonies. Needs a restart."
+msgstr "可能提高大型殖民地的帧率。需要重启。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.DETAIL"
+msgid "Experimental. After a colony loads, its memory is moved to 2 MB pages in the background. Small hitches are possible while that runs. Needs Linux 6.1 or newer."
+msgstr "实验性功能。殖民地加载后，会在后台将其内存移到 2 MB 的页上。期间可能有轻微卡顿。需要 Linux 6.1 或更新版本。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
 msgid "System"
 msgstr "系统"

@@ -264,6 +264,9 @@ namespace OniMoono.Tests
             }
         }
 
+        /// The large-pages line, which only Linux has.
+        static readonly string[] LargePagesOff = OperatingSystem.IsLinux() ? ["large pages off (default)"] : [];
+
         [Fact]
         public void TheLogSaysWhereEachOptionCameFrom()
         {
@@ -271,12 +274,12 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "gc pinning auto (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
+                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
                            "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)",
-                           "update check off (the settings file)", "gc fast (default)", "gc pinning auto (default)", "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
+                           "update check off (the settings file)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
         }
 
@@ -353,6 +356,21 @@ namespace OniMoono.Tests
         }
 
         // ----- Windows, DXGI: repeats while no frame comes -----
+
+        [Fact]
+        public void LargePagesAreOffUnlessChosenAndTheFileRecordsThemOnlyWhenOn()
+        {
+            EffectiveOptions With(PlayerSettings file, bool? commandLine = null) => EffectiveOptions.Resolve(All, Changing, [], null, false, file, commandLineLargePages: commandLine);
+            var none = new Dictionary<string, bool>();
+            Assert.Equal((false, OptionSource.Default), (With(new PlayerSettings()).LargePages, With(new PlayerSettings()).LargePagesSource));
+            var saved = EffectiveOptions.Apply(new PlayerSettings(), Changing, none, null, null, largePages: true);
+            saved = PlayerSettings.Parse(saved.ToJson());
+            Assert.True(saved.LargePages);
+            Assert.Equal((true, OptionSource.SettingsFile), (With(saved).LargePages, With(saved).LargePagesSource));
+            Assert.Equal((false, OptionSource.CommandLine), (With(saved, false).LargePages, With(saved, false).LargePagesSource));
+            Assert.True(EffectiveOptions.Apply(saved, Changing, none, true, null).LargePages);
+            Assert.Null(EffectiveOptions.Apply(saved, Changing, none, null, null, largePages: false).LargePages);
+        }
 
         static EffectiveOptions WithStallRepeats(PlayerSettings file, bool? stallRepeats = null)
             => EffectiveOptions.Resolve(All, Changing, [], null, false, file, commandLineStallRepeats: stallRepeats);

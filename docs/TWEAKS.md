@@ -36,6 +36,7 @@ The player's options come first, in two sections:
   - [Garbage collection](#garbage-collection) (fast by default).
   - On Windows and Linux, [pinning garbage collection threads](#pinned-garbage-collection-threads)
     (auto by default).
+  - On Linux, [large memory pages](#large-memory-pages) (off by default).
 
 Then the tweaks' sections, under TWEAKS: those [below](#the-tweaks).
 
@@ -277,6 +278,21 @@ setting that made it, for example `GC threads pinned to processors (the gc-pinni
 yourself wins. Measurements are in
 [research/gc-modes.md](research/gc-modes.md#pinned-gc-threads-2026-12-06).
 
+## Large memory pages
+
+**Large memory pages** (Linux only, off by default, experimental) moves a colony's memory from
+4 KB pages to 2 MB pages after it loads. The processor then looks up fewer addresses, which can
+raise the frame rate on large colonies. It applies from the next start.
+
+- The move runs in the background, a little at a time, after every load: about half a
+  minute for a very large colony.
+- It needs Linux 6.1 or newer. On an older kernel Moono asks for large pages and leaves the rest
+  to the kernel, which takes much longer.
+- `Player.log` has a `large pages:` line saying how much memory moved and how long it took.
+
+Nothing about the game or its saves changes. Measurements are in
+[research/large-pages.md](research/large-pages.md).
+
 ## Auto HDR
 
 **Auto HDR** (Windows only) lets Windows' Auto HDR brighten the game on an HDR display. Windows
@@ -438,6 +454,7 @@ launch options:
   ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Repeats while no frame comes").
 - `--gc fast|low-memory`: the [garbage collection](#garbage-collection).
 - `--gc-pinning auto|on|off`: Windows and Linux, [pinning garbage collection threads](#pinned-garbage-collection-threads).
+- `--large-pages on|off`: Linux, [large memory pages](#large-memory-pages).
 - `--auto-hdr follow|on|off`: Windows, [Auto HDR](#auto-hdr) for OniMoono.exe.
 - `--sandbox off|relaxed|standard|strict`: Windows, macOS and Linux, [the sandbox](#the-sandbox)'s level for this start, whatever the policy file says.
 - `--sandbox-present-game`: in the sandbox the game presents its pictures itself instead of the launcher, for diagnosis; Steam's overlay is then not available ([SANDBOX.md](SANDBOX.md#how-the-game-is-shown)).

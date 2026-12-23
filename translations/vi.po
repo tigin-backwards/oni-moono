@@ -617,6 +617,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GC_PINNING.OFF"
 msgid "off"
 msgstr "tắt"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.TITLE"
+msgid "Large memory pages"
+msgstr "Trang bộ nhớ lớn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.EFFECT"
+msgid "May raise the frame rate on large colonies. Needs a restart."
+msgstr "Có thể tăng tốc độ khung hình ở colony lớn. Cần khởi động lại."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.LARGE_PAGES.DETAIL"
+msgid "Experimental. After a colony loads, its memory is moved to 2 MB pages in the background. Small hitches are possible while that runs. Needs Linux 6.1 or newer."
+msgstr "Thử nghiệm. Sau khi tải colony, bộ nhớ của nó được chuyển sang các trang 2 MB trong nền. Có thể hơi giật trong lúc đó. Cần Linux 6.1 trở lên."
+
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
 msgid "System"
 msgstr "Hệ thống"

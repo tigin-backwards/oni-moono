@@ -262,7 +262,7 @@ namespace OniMoono.Host
                 return Install.PlainPlayer.AfterLauncher(linuxSandboxExit, args);
             var effective = EffectiveOptions.Resolve(GameTweaks.GameTweakNames.All, GameTweaks.GameTweakNames.ChangingBehaviour,
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
-                GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineGcPinning: options.GcPinning, commandLineStallRepeats: options.StallRepeats,
+                GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineGcPinning: options.GcPinning, commandLineLargePages: options.LargePages, commandLineStallRepeats: options.StallRepeats,
                 commandLineAutoHdr: options.AutoHdr, commandLineSandbox: options.Sandbox, commandLineAsyncCamera: options.AsyncCamera,
                 commandLineSmoothCameraMargin: options.SmoothCameraMargin);
             // In the sandbox, the screen shows the level it runs at (a request in the settings
@@ -348,6 +348,7 @@ namespace OniMoono.Host
             System.Threading.ThreadPool.GetMinThreads(out int poolWorkers, out _);
             EngineLog.Engine(GcMode.ProcessorsLine(Environment.ProcessorCount, poolWorkers, global::OniMoono.GameTweaks.WorkerLoop.MaxHelpers, OniMoono.Desktop.Gl.ForkJoin.DefaultHelpers));
             GcMode.ForgetRelaunch();
+            if (effective.LargePages) LargePages.Start();
             foreach (var note in options.ArgumentNotes) EngineLog.Engine("arguments: " + note);
             EngineLog.Engine(gameCommandLineSet
                 ? $"game arguments: {(options.GameArguments.Count == 0 ? "none" : string.Join(" ", options.GameArguments.Select(a => a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)))}"
