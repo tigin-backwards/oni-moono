@@ -18,7 +18,7 @@ software renderers, on an Xvfb of its own.
           resized by the X server: OUT/input.txt and OUT/window.txt, what the window's handlers got.
         --env sets a variable of the player's for the scenes (ONI_VULKAN_ROUTE=glcore: every
         program compiled by shaderc).
-    scripts/bindings-baseline.py perf OUT [--label A] [--save SAVE] [--game DIR] [--steam LIB]
+    scripts/bindings-baseline.py perf OUT [--label A] [--renderer opengl|vulkan] [--save SAVE] [--game DIR] [--steam LIB]
         One launch of scripts/perf-spread.py on a small save: 3 windows of 300 frames paused, 3
         running (OUT/run; `perf-spread.py summary OUT A/run B/run` compares two).
     scripts/bindings-baseline.py compare A B [--expect NAME]
@@ -508,7 +508,7 @@ def perf(args):
     env.update(SPREAD_GAME=args.game, SPREAD_STEAM=args.steam, SPREAD_PROBE=os.path.join(main_checkout(), 'out', 'bin', 'PerfProbe', 'release'))
     save = args.save or os.path.join(main_checkout(), 'tests', 'e2e', 'fixtures', 'early-base.sav')
     command = [sys.executable, os.path.join(ROOT, 'scripts', 'perf-spread.py'), 'run', ROOT, launch, '--label', args.label]
-    command += ['--save', save, '--window', '300', '--pause-windows', '3', '--run-windows', '3', '--timeout', '780']
+    command += ['--save', save, '--window', '300', '--pause-windows', '3', '--run-windows', '3', '--timeout', '780', '--host-args=--renderer ' + args.renderer]
     try:
         subprocess.run(command, env=env)
     finally:
@@ -709,6 +709,7 @@ def main():
     p = commands.add_parser('perf')
     p.add_argument('out')
     p.add_argument('--label', default='A')
+    p.add_argument('--renderer', choices=['opengl', 'vulkan'], default='opengl')
     p.add_argument('--save')
     for c in (r, p):
         c.add_argument('--game')

@@ -46,7 +46,8 @@ namespace OniMoono.Tests
         /// Every image under ONI_IMAGE_CORPUS=DIR, whole and cut short, decoded as the engine does
         /// (ImageConversion.LoadWithStb), the launcher and the window's icon (4 channels), its size
         /// and the SHA-256 of its texels and of JPEGs encoded from them (3 channels, and 1 of a
-        /// gray texture) into ONI_IMAGE_CORPUS_HASHES=FILE, to compare two builds.
+        /// gray texture) into ONI_IMAGE_CORPUS_HASHES=FILE, to compare two builds (cut files need the
+        /// GLIBC_TUNABLES that docs/research/own-bindings.md gives).
         /// Skipped without them.
         [Fact]
         public void An_image_corpus_decodes()
