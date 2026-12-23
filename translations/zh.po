@@ -2066,6 +2066,70 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
 msgid "Open folder"
 msgstr "打开文件夹"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS"
+msgid "Settings"
+msgstr "设置"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS_TITLE"
+msgid "{0} settings"
+msgstr "{0} 设置"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SETTINGS"
+msgid "Search settings"
+msgstr "搜索设置"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_NO_MATCH"
+msgid "No settings match."
+msgstr "没有匹配的设置。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_MORE_IN_GAME"
+msgid "This mod has more settings in the game."
+msgstr "此模组在游戏内还有更多设置。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_SAVED"
+msgid "Settings saved"
+msgstr "设置已保存"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_UNREADABLE"
+msgid "Couldn't read the settings: {0}"
+msgstr "无法读取设置：{0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_GAME_RUNNING"
+msgid "The game is running. Close it to change mod settings here."
+msgstr "游戏正在运行。请先关闭游戏，再在此更改模组设置。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_TO_DEFAULTS"
+msgid "Reset to defaults"
+msgstr "恢复默认值"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE"
+msgid "Save"
+msgstr "保存"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SET_BY_MOD"
+msgid "Mod default"
+msgstr "模组默认值"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON"
+msgid "On"
+msgstr "开"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OFF"
+msgid "Off"
+msgstr "关"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NUMBER_RANGE"
+msgid "{0} to {1}"
+msgstr "{0} 到 {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_NUMBER"
+msgid "Not a number"
+msgstr "不是数字"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_WHOLE_NUMBER"
+msgid "Not a whole number"
+msgstr "不是整数"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
 msgid "Workshop page"
 msgstr "创意工坊页面"

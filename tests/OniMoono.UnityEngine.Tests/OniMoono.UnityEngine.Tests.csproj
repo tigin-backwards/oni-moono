@@ -144,6 +144,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/WorkshopFiles.cs" Link="Host/Launcher/WorkshopFiles.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModRecords.cs" Link="Host/Launcher/ModRecords.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModSources.cs" Link="Host/Launcher/ModSources.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/ModSettings.cs" Link="Host/Launcher/ModSettings.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModArchive.cs" Link="Host/Launcher/ModArchive.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModHistory.cs" Link="Host/Launcher/ModHistory.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/GitHubApi.cs" Link="Host/Launcher/GitHubApi.cs" />

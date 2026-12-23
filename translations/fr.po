@@ -2066,6 +2066,70 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
 msgid "Open folder"
 msgstr "Ouvrir le dossier"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS"
+msgid "Settings"
+msgstr "Paramètres"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS_TITLE"
+msgid "{0} settings"
+msgstr "Paramètres de {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SETTINGS"
+msgid "Search settings"
+msgstr "Rechercher un paramètre"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_NO_MATCH"
+msgid "No settings match."
+msgstr "Aucun paramètre ne correspond."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_MORE_IN_GAME"
+msgid "This mod has more settings in the game."
+msgstr "Ce mod a d’autres paramètres dans le jeu."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_SAVED"
+msgid "Settings saved"
+msgstr "Paramètres enregistrés"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_UNREADABLE"
+msgid "Couldn't read the settings: {0}"
+msgstr "Impossible de lire les paramètres : {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_GAME_RUNNING"
+msgid "The game is running. Close it to change mod settings here."
+msgstr "Le jeu est ouvert. Fermez-le pour modifier ici les paramètres des mods."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_TO_DEFAULTS"
+msgid "Reset to defaults"
+msgstr "Rétablir les valeurs par défaut"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE"
+msgid "Save"
+msgstr "Enregistrer"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SET_BY_MOD"
+msgid "Mod default"
+msgstr "Valeur du mod"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON"
+msgid "On"
+msgstr "Oui"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OFF"
+msgid "Off"
+msgstr "Non"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NUMBER_RANGE"
+msgid "{0} to {1}"
+msgstr "De {0} à {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_NUMBER"
+msgid "Not a number"
+msgstr "Ce n’est pas un nombre"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_WHOLE_NUMBER"
+msgid "Not a whole number"
+msgstr "Ce n’est pas un nombre entier"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
 msgid "Workshop page"
 msgstr "Page du Workshop"

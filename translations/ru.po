@@ -2066,6 +2066,70 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
 msgid "Open folder"
 msgstr "Открыть папку"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS"
+msgid "Settings"
+msgstr "Настройки"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS_TITLE"
+msgid "{0} settings"
+msgstr "Настройки: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SETTINGS"
+msgid "Search settings"
+msgstr "Поиск настроек"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_NO_MATCH"
+msgid "No settings match."
+msgstr "Подходящих настроек нет."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_MORE_IN_GAME"
+msgid "This mod has more settings in the game."
+msgstr "Другие настройки этого мода доступны в игре."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_SAVED"
+msgid "Settings saved"
+msgstr "Настройки сохранены"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_UNREADABLE"
+msgid "Couldn't read the settings: {0}"
+msgstr "Не удалось прочитать настройки: {0}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_GAME_RUNNING"
+msgid "The game is running. Close it to change mod settings here."
+msgstr "Игра запущена. Закройте её, чтобы менять настройки модов здесь."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_TO_DEFAULTS"
+msgid "Reset to defaults"
+msgstr "Сбросить настройки"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE"
+msgid "Save"
+msgstr "Сохранить"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SET_BY_MOD"
+msgid "Mod default"
+msgstr "По умолчанию"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.ON"
+msgid "On"
+msgstr "Вкл."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.OFF"
+msgid "Off"
+msgstr "Выкл."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NUMBER_RANGE"
+msgid "{0} to {1}"
+msgstr "От {0} до {1}"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_NUMBER"
+msgid "Not a number"
+msgstr "Это не число"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_WHOLE_NUMBER"
+msgid "Not a whole number"
+msgstr "Это не целое число"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
 msgid "Workshop page"
 msgstr "Страница в Мастерской"

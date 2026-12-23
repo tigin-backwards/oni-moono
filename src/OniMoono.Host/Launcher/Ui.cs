@@ -698,6 +698,33 @@ namespace OniMoono.Host.Launcher
             return clicked;
         }
 
+        /// A slider for the pointer; true when it moved `at` (0 to 1). The number's field beside it
+        /// is the keyboard's and the screen reader's.
+        public bool Slider(string id, Box b, ref double at)
+        {
+            bool over = Hover(id, b), moved = false;
+            if (over) Cursor = UiRules.CursorFor(UiRules.Element.Clickable);
+            if (over && Pressed)
+            {
+                Active = id;
+                Focus = null;
+            }
+            var track = new Box(b.X + 7, b.Y + b.H / 2 - 2, b.W - 14, 4);
+            if (Active == id && Down)
+            {
+                double to = Math.Clamp((MouseX - track.X) / track.W, 0, 1);
+                moved = to != at;
+                at = to;
+            }
+            float knob = track.X + track.W * (float)at;
+            G.Fill(track, T.Control, 2);
+            G.Fill(track with { W = knob - track.X }, T.Primary, 2);
+            var circle = new Box(knob - 7, b.Y + b.H / 2 - 7, 14, 14);
+            if (over || Active == id) G.Fill(circle.Inset(-4), Active == id ? T.Selected : T.Hover, 11);
+            G.Fill(circle, T.Primary, 7);
+            return moved;
+        }
+
         /// Segmented choices; true when the choice changed `index`.
         public bool Segments(string id, Box b, string[] labels, ref int index, bool enabled = true)
         {

@@ -341,6 +341,24 @@ check "a replaced copy is kept" grep -q "has roll-back:0: yes" "$log"
 check "Delete asks before a kept copy goes" grep -q "has delete-kept-yes: yes" "$log"
 check "Roll back asks first" grep -q "has roll-back-yes: yes" "$log"
 check "Roll back puts the kept copy back" grep -q "version: 1.0.2" "$gs/mods/Local/me.added/mod_info.yaml"
+# Mod settings (docs/LAUNCHER.md, "Mod settings"): the sample PLib settings in the unit tests' DLL,
+# changed by keyboard, saved with the file's other content kept, and Cancel writing nothing.
+sample="$root/out/bin/OniMoono.UnityEngine.Tests/debug/OniMoono.UnityEngine.Tests.dll"
+if [ -f "$sample" ]; then
+    cp "$sample" "$gs/mods/Local/RichMod/Sample.dll"
+    printf '{"Other":"kept","Count":3}' > "$gs/mods/Local/RichMod/Sample.json"
+    : > "$log"
+    run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:0:MyLocalMod;wait:30;has:mod-settings;click:mod:0:RichMod;wait:90;click:mod-settings;wait:5;capture:$out/mod-settings.png;\
+click:ms:On;wait:3;click:ms:cancel;wait:3;click:mod-settings;wait:5;tabto:ms:Count;key:ctrl+a;type:50;wait:3;capture:$out/mod-settings-range.png;click:ms:save;wait:3;has:ms:save;\
+click:ms:Count;key:ctrl+a;type:6;wait:3;tabto:ms:save;key:enter;wait:5;has:ms:save;quit"
+    check "a mod without PLib settings has no Settings button" grep -q "has mod-settings: no" "$log"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "a number out of range can't be saved, one in range can" bash -c '[ "$(grep -o "has ms:save: [a-z]*" "$1" | tr "\n" ,)" = "has ms:save: yes,has ms:save: no," ]' _ "$log"
+    check "Save puts in only what changed" python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])) == {"Other": "kept", "Count": 6} else 1)' "$gs/mods/Local/RichMod/Sample.json"
+    rm "$gs/mods/Local/RichMod/Sample.dll" "$gs/mods/Local/RichMod/Sample.json"
+else
+    echo "skip mod settings: the unit tests aren't built ($sample)"
+fi
 # Rich text (docs/LAUNCHER.md, "Mods"): a title's tags drawn, not shown; the search, a copy and
 # the log see its visible text.
 : > "$log"

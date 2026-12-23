@@ -2695,6 +2695,86 @@ msgctxt "STRINGS.MOONO.LAUNCHER.OPEN_FOLDER"
 msgid "Open folder"
 msgstr ""
 
+#. The mod panel's button, for a mod with settings: opens them (keep it short)
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS"
+msgid "Settings"
+msgstr ""
+
+#. The settings dialog's title; {0}: the mod's name
+msgctxt "STRINGS.MOONO.LAUNCHER.MOD_SETTINGS_TITLE"
+msgid "{0} settings"
+msgstr ""
+
+#. The settings dialog's search field's placeholder
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SETTINGS"
+msgid "Search settings"
+msgstr ""
+
+#. In the settings dialog when the search matches none
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_NO_MATCH"
+msgid "No settings match."
+msgstr ""
+
+#. Under a mod's settings: some can't be shown in the launcher
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_MORE_IN_GAME"
+msgid "This mod has more settings in the game."
+msgstr ""
+
+#. A short message at the window's bottom after Save
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_SAVED"
+msgid "Settings saved"
+msgstr ""
+
+#. A short message at the window's bottom; {0}: the error, in English
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_UNREADABLE"
+msgid "Couldn't read the settings: {0}"
+msgstr ""
+
+#. Why a mod's settings couldn't be saved
+msgctxt "STRINGS.MOONO.LAUNCHER.SETTINGS_GAME_RUNNING"
+msgid "The game is running. Close it to change mod settings here."
+msgstr ""
+
+#. The settings dialog's button: every setting back to the mod's own default
+msgctxt "STRINGS.MOONO.LAUNCHER.RESET_TO_DEFAULTS"
+msgid "Reset to defaults"
+msgstr ""
+
+#. The settings dialog's button: writes the changes
+msgctxt "STRINGS.MOONO.LAUNCHER.SAVE"
+msgid "Save"
+msgstr ""
+
+#. In a setting's empty control: no value is chosen, so the mod uses its own (keep it short)
+msgctxt "STRINGS.MOONO.LAUNCHER.SET_BY_MOD"
+msgid "Mod default"
+msgstr ""
+
+#. One of two buttons for a setting that is on or off
+msgctxt "STRINGS.MOONO.LAUNCHER.ON"
+msgid "On"
+msgstr ""
+
+#. One of two buttons for a setting that is on or off
+msgctxt "STRINGS.MOONO.LAUNCHER.OFF"
+msgid "Off"
+msgstr ""
+
+#. Under a number that is out of its range; {0}: the lowest it can be, {1}: the highest
+msgctxt "STRINGS.MOONO.LAUNCHER.NUMBER_RANGE"
+msgid "{0} to {1}"
+msgstr ""
+
+#. Under a number field with something else typed in it
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_A_NUMBER"
+msgid "Not a number"
+msgstr ""
+
+#. Under a field that takes whole numbers, with something else typed in it
+msgctxt "STRINGS.MOONO.LAUNCHER.NOT_WHOLE_NUMBER"
+msgid "Not a whole number"
+msgstr ""
+
 #. The mod panel's button: opens its Steam Workshop page
 msgctxt "STRINGS.MOONO.LAUNCHER.WORKSHOP_PAGE"
 msgid "Workshop page"

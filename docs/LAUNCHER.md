@@ -323,6 +323,28 @@ recorded of it (its record and history in `mods-installed.json`, its kept copies
   onimaxxing.com, one click away: the launcher doesn't fetch it, as that request would name the
   mod.
 
+## Mod settings
+
+A mod with PLib settings has a Settings button in its panel. It opens the mod's options in the
+launcher: switches, numbers (a slider beside those with a range), text and lists, under the mod's
+own headings, with a search above 12 options, Reset to defaults, Cancel and Save.
+
+- **No mod code runs.** `ModSettingsReader` reads the DLL's metadata and instructions with
+  Mono.Cecil: the class given to `RegisterOptions`, its `[Option]`, `[Limit]` and `[ConfigFile]`
+  attributes, and the defaults its constructor sets. A default the constructor works out (or sets
+  after a branch) isn't known and shows as "Mod default".
+- **Texts** come from the mod's `LocString` fields, the strings it registers by key and its `.po`
+  files, in the launcher's language when the mod has it. A name in braces (`{SOLIDTRANSFERARM}`)
+  is filled in with what the mod's code pairs it with, else the game's name for that id; one only
+  the running game knows (`{Hotkey}`) stays. An option without a text shows its property's name.
+- **What stays in the game:** colors, buttons, custom controls and options built in code. The
+  dialog says so when a mod has some; a mod with nothing else has no Settings button.
+- **Saving** (`ModSettingsFile`) reads the settings file again, puts in only the options changed
+  and moves the new file over the old one. Unknown content stays, an enum keeps its form (name or
+  number). Nothing is written while the game runs, to a file that can't be read, outside the
+  `mods` folder or through a link in it: a sandboxed mod chooses the file's name, and the launcher
+  runs outside the sandbox.
+
 ## Continue and Load
 
 Continue and Load start the game straight into a colony, past the main menu.

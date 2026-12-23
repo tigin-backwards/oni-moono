@@ -636,11 +636,19 @@ namespace OniMoono.Host.Launcher
             }
             y += ui.SelectableText("sel:meta", Meta(row) + (row.WorkshopId != 0 ? $" · {row.WorkshopId}" : ""), x, y, Face.Regular, 13, t.Muted, w).H + 12;
             float bx = x, fw = ui.Width(L("OPEN_FOLDER"), 112, 13), ww = Math.Min(w, ui.Width(L("WORKSHOP_PAGE"), 128, 13));
+            // Settings, for a mod whose settings the launcher can show (LauncherModSettings).
+            if (FormsOf(row) is { Count: > 0 } forms)
+            {
+                float mw = ui.Width(L("MOD_SETTINGS"), 88, 13);
+                if (ui.Button("mod-settings", new Box(bx, y, mw, 32), L("MOD_SETTINGS"), Ui.ButtonKind.Tonal, size: 13)) OpenModSettings(row, forms);
+                bx += mw + 8;
+                if (row.Folder != null && bx + fw > x + w) { bx = x; y += 40; }
+            }
             if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, fw, 32), L("OPEN_FOLDER"), Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
             if (row.Folder != null) bx += fw + 8;
             // (Under Open folder in a narrow panel.)
-            if (bx + ww > x + w && bx > x) { bx = x; y += 40; }
+            if (row.WorkshopId != 0 && Mods.Workshop && bx + ww > x + w && bx > x) { bx = x; y += 40; }
             if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, ww, 32), L("WORKSHOP_PAGE"), Ui.ButtonKind.Tonal, size: 13))
                 Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
             y += 46;
