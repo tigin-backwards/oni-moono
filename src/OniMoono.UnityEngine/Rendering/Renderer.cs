@@ -288,6 +288,13 @@ namespace UnityEngine
             set => Data.DrawMode = (SpriteDrawKind)value;
         }
 
+        /// Whether the sprite draws inside or outside sprite masks (ResolvedState.Masked).
+        public SpriteMaskInteraction maskInteraction
+        {
+            get => (SpriteMaskInteraction)Data.MaskInteraction;
+            set => Data.MaskInteraction = (int)value;
+        }
+
 
 
         public Color color

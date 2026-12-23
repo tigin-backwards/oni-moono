@@ -227,6 +227,20 @@ namespace OniMoono.Desktop.Gl
             return m;
         }
 
+        /// The state with SpriteRenderer.maskInteraction's stencil test in place of the pass's:
+        /// inside a mask, where the stencil is 1 or more; outside, where it is 0. Any stencil
+        /// value counts, a SpriteMask's or a material's: U60's vistas mark their shape with one
+        /// and draw the outline outside it (measured: UnityProbe apigaps, part spritemask).
+        public readonly ResolvedState Masked(int interaction)
+        {
+            const int lessEqual = 4, greater = 5;
+            var m = this;
+            m.StencilRef = 1;
+            m.ReadMask = 255;
+            m.FComp = m.BComp = interaction == 1 ? lessEqual : greater;
+            return m;
+        }
+
         /// Equal in every field, the floats by their bits.
         public bool SameBits(in ResolvedState o) => Equals(o) && BitConverter.SingleToInt32Bits(OffsetFactor) == BitConverter.SingleToInt32Bits(o.OffsetFactor)
             && BitConverter.SingleToInt32Bits(OffsetUnits) == BitConverter.SingleToInt32Bits(o.OffsetUnits);

@@ -187,7 +187,7 @@ namespace OniMoono.Engine.Rendering
         /// a device may record them in parallel, with the same result.
         public virtual void DrawQueue(List<DrawItem> items)
         {
-            foreach (var d in items) Draw(new DrawRequest(d.Mesh, d.SubMesh, d.ObjectToWorld, d.Material, d.Pass, d.Properties, d.Keywords, Mirrored: d.Mirrored));
+            foreach (var d in items) Draw(new DrawRequest(d.Mesh, d.SubMesh, d.ObjectToWorld, d.Material, d.Pass, d.Properties, d.Keywords, Mirrored: d.Mirrored, MaskInteraction: d.MaskInteraction));
         }
 
         /// Diagnostics (ONI_RENDER_TIMING): how the device recorded its draw queues since the
@@ -334,8 +334,9 @@ namespace OniMoono.Engine.Rendering
     /// Keywords: enabled in addition to the material's and the global ones (UI rect clipping).
     /// Pass -1 draws the forward-rendering passes of the active subshader, or every pass when
     /// AllPasses is set (Graphics.Blit). Mirrored: a MeshRenderer whose transform mirrors
-    /// (DrawItem.Mirrored), drawn with its triangle winding turned over.
-    internal readonly record struct DrawRequest(MeshNative Mesh, int SubMesh, Matrix4x4 ObjectToWorld, Material Material, int Pass, PropertySheet Properties, string[] Keywords = null, bool AllPasses = false, bool Mirrored = false);
+    /// (DrawItem.Mirrored), drawn with its triangle winding turned over. MaskInteraction: a
+    /// SpriteRenderer's (DrawItem.MaskInteraction).
+    internal readonly record struct DrawRequest(MeshNative Mesh, int SubMesh, Matrix4x4 ObjectToWorld, Material Material, int Pass, PropertySheet Properties, string[] Keywords = null, bool AllPasses = false, bool Mirrored = false, int MaskInteraction = 0);
 
     /// GL.Begin modes (GL.TRIANGLES = 4, TRIANGLE_STRIP = 5, QUADS = 7, LINES = 1, LINE_STRIP = 2).
     internal enum ImmediatePrimitive

@@ -232,8 +232,9 @@ namespace OniMoono.Desktop.Gl
 
         readonly Func<ProgramInputs> newInputs;
 
-        /// Records a draw's program inputs into `arena`; `mirrored` as DrawRequest.Mirrored.
-        public ProgramInputs Record(DeviceProgram program, PassState state, DrawInputs inputs, FrameArena arena, bool mirrored = false)
+        /// Records a draw's program inputs into `arena`; `mirrored` and
+        /// `maskInteraction` as DrawRequest's.
+        public ProgramInputs Record(DeviceProgram program, PassState state, DrawInputs inputs, FrameArena arena, bool mirrored = false, int maskInteraction = 0)
         {
             var r = arena.Next(newInputs);
             r.Label = null;
@@ -243,6 +244,7 @@ namespace OniMoono.Desktop.Gl
             var materialValues = GlUniforms.Record(program, inputs, r.Values.AsSpan(r.ValuesOffset, program.LooseLength), r.Blocks.AsSpan(r.BlocksOffset, program.BlocksLength));
             r.State = ResolvedState.Of(state, inputs, materialValues);
             if (mirrored) r.State = r.State.Mirrored();
+            if (maskInteraction != 0) r.State = r.State.Masked(maskInteraction);
             r.TextureCount = program.Samplers.Count;
             if (r.Textures.Length < r.TextureCount) r.Textures = new SamplerTexture[r.TextureCount];
             for (int i = 0; i < r.TextureCount; i++)
@@ -360,7 +362,7 @@ namespace OniMoono.Desktop.Gl
                 var program = Program(passShader, blob);
                 if (program.Id == 0) continue;
                 inputs.Shader = passShader;
-                var recorded = Record(program, StateOf(pass), inputs, arena ?? worker.Arena, draw.Mirrored);
+                var recorded = Record(program, StateOf(pass), inputs, arena ?? worker.Arena, draw.Mirrored, draw.MaskInteraction);
                 if (GlGpuProfile.Enabled) recorded.Label = Label(passShader, pass);
                 recorded.Mesh = mesh;
                 recorded.Layout = layout;
@@ -453,7 +455,7 @@ namespace OniMoono.Desktop.Gl
         readonly FrameArena verifyArena = new();
         readonly List<ProgramInputs> verifyRecorded = new();
 
-        static DrawRequest RequestOf(DrawItem d) => new(d.Mesh, d.SubMesh, d.ObjectToWorld, d.Material, d.Pass, d.Properties, d.Keywords, Mirrored: d.Mirrored);
+        static DrawRequest RequestOf(DrawItem d) => new(d.Mesh, d.SubMesh, d.ObjectToWorld, d.Material, d.Pass, d.Properties, d.Keywords, Mirrored: d.Mirrored, MaskInteraction: d.MaskInteraction);
 
         /// Records a queue's draws in its order: the same commands as Draw for each in turn.
         public void DrawQueue(List<DrawItem> items)
@@ -631,7 +633,7 @@ namespace OniMoono.Desktop.Gl
                 if (program.Id == 0) continue;
                 if (!passStates.TryGetValue(pass, out var state)) return Left(Reason.PassState);
                 inputs.Shader = passShader;
-                var recorded = RecordAhead(program, state, inputs, c.Arena, draw.Mirrored);
+                var recorded = RecordAhead(program, state, inputs, c.Arena, draw.Mirrored, draw.MaskInteraction);
                 if (recorded == null) return Left(Reason.MaterialValues);
                 if (GlGpuProfile.Enabled) recorded.Label = Label(passShader, pass);
                 if (mesh != null)
@@ -649,7 +651,7 @@ namespace OniMoono.Desktop.Gl
         /// Record on a worker thread: the material's values resolved again if out of date (once,
         /// by whichever thread comes first), textures that changed left pending; null when the
         /// material has no values entry for the program yet.
-        ProgramInputs RecordAhead(DeviceProgram program, PassState state, DrawInputs inputs, FrameArena arena, bool mirrored)
+        ProgramInputs RecordAhead(DeviceProgram program, PassState state, DrawInputs inputs, FrameArena arena, bool mirrored, int maskInteraction)
         {
             var materialValues = GlUniforms.SharedValuesOf(program, inputs);
             if (materialValues == null) return null;
@@ -662,6 +664,7 @@ namespace OniMoono.Desktop.Gl
             GlUniforms.RecordFrom(materialValues, program, inputs, r.Values.AsSpan(r.ValuesOffset, program.LooseLength), r.Blocks.AsSpan(r.BlocksOffset, program.BlocksLength));
             r.State = ResolvedState.Of(state, inputs, materialValues);
             if (mirrored) r.State = r.State.Mirrored();
+            if (maskInteraction != 0) r.State = r.State.Masked(maskInteraction);
             int samplers = program.Samplers.Count;
             r.TextureCount = samplers;
             if (r.Textures.Length < samplers) r.Textures = new SamplerTexture[samplers];
