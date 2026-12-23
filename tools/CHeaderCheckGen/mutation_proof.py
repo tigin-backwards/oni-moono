@@ -17,6 +17,28 @@ sdl = 'src/OniMoono.Host/Launcher/Sdl.cs'
 MUTATIONS = [
     ('constant: wrong value', [(gl, 'DepthAttachment = 0x8D00', 'DepthAttachment = 0x8D20')], 'GlConst.DepthAttachment = 36128'),
     ('constant: two values swapped', [(gl, 'IncrWrap = 0x8507, DecrWrap = 0x8508', 'IncrWrap = 0x8508, DecrWrap = 0x8507')], 'GlConst.IncrWrap'),
+    (
+        'nested enum: wrong value',
+        [
+            (
+                gl,
+                'public const uint Texture0 = 0x84C0;',
+                'public const uint Texture0 = 0x84C0; public enum Planted : uint { TextureMinFilter = 0x2801, TextureMagFilter = 0x2801 }',
+            )
+        ],
+        'GlConst+Planted.TextureMagFilter',
+    ),
+    (
+        'nested class: not read',
+        [
+            (
+                gl,
+                'public const uint Texture0 = 0x84C0;',
+                'public const uint Texture0 = 0x84C0; public static class Planted { public const uint TextureMagFilter = 0x2801; }',
+            )
+        ],
+        'a nested class, which the check does not read',
+    ),
     ('enumerator: wrong value', [(ft, 'PIXEL_MODE_BGRA = 7', 'PIXEL_MODE_BGRA = 6')], 'FT.PIXEL_MODE_BGRA'),
     (
         'field: wrong offset (a field left out)',

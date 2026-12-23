@@ -76,7 +76,13 @@ sealed class Generator
             if (m.GetCustomAttribute<DllImportAttribute>() is { } import)
                 Function(import.EntryPoint ?? m.Name, Where(m), m.ReturnType, [.. m.GetParameters().Select(p => p.ParameterType)]);
         foreach (var t in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
-            if (t.IsValueType && !t.IsEnum && !t.IsDefined(typeof(CompilerGeneratedAttribute))) Struct(t);
+        {
+            if (t.IsDefined(typeof(CompilerGeneratedAttribute))) continue;
+            if (t.IsEnum) Enumerators(t);
+            else if (t.IsValueType) Struct(t);
+            // (A class would hold declarations nothing here reads.)
+            else if (!In(s.Skip, t.Name)) throw new DeclarationException($"{t.FullName}: a nested class, which the check does not read");
+        }
         // An import of the same library elsewhere would go unchecked.
         if (s.Library != null)
             foreach (var t in assembly.GetTypes().Where(t => t != type))
@@ -114,7 +120,20 @@ sealed class Generator
     void Constant(FieldInfo f)
     {
         if (f.FieldType == typeof(string) || In(surface.Skip, f.Name)) return;
-        string c = CName(f.Name, Kind.Constant);
+        Value(f, CName(f.Name, Kind.Constant));
+    }
+
+    /// An enum's members are constants; the C names of one that the rule does not give are in the
+    /// table as "Enum.Member".
+    void Enumerators(Type t)
+    {
+        if (In(surface.Skip, t.Name)) return;
+        foreach (var f in t.GetFields(BindingFlags.Static | BindingFlags.Public))
+            if (!In(surface.Skip, $"{t.Name}.{f.Name}")) Value(f, CName($"{t.Name}.{f.Name}", Kind.Constant));
+    }
+
+    void Value(FieldInfo f, string c)
+    {
         string value = Convert.ToString(f.GetRawConstantValue(), System.Globalization.CultureInfo.InvariantCulture)!;
         // The value goes in as it is, so that a header's value of another sign or width that
         // truncates to ours does not pass.
