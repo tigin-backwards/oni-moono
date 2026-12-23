@@ -196,18 +196,21 @@ namespace OniMoono.Host.Launcher
 
         /// `folder` (the copy about to be replaced) kept as a zip, with what the history knows of
         /// it (else its mod_info.yaml), and the oldest copies past Keep dropped. The history is
-        /// updated in `mod`; the caller writes it.
-        public void KeepCurrent(InstalledMod mod, string folder)
+        /// updated in `mod`; the caller writes it. Logs the mod wrote into its folder are left
+        /// out, so they don't make one version several copies that push older versions out
+        /// (a roll back carries the current ones over). `spare`: a kept copy's SHA-256 whose zip
+        /// stays when it is dropped (the one being rolled back to).
+        public void KeepCurrent(InstalledMod mod, string folder, string? spare = null)
         {
             if (!Directory.Exists(folder)) return;
-            var sha = OniMoono.Mods.ModRecords.ContentHash(folder);
+            var sha = OniMoono.Mods.ModRecords.ContentHash(folder, IsLog);
             var zip = ZipOf(mod.Key, sha);
             if (!File.Exists(zip))
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(zip)!);
                 var temporary = zip + ".tmp";
                 File.Delete(temporary);
-                ZipFile.CreateFromDirectory(folder, temporary, CompressionLevel.Fastest, includeBaseDirectory: false);
+                Pack(folder, temporary);
                 File.Move(temporary, zip, overwrite: true);
             }
             bool known = mod.Version.Length > 0 || mod.Installed.Length > 0;
@@ -219,17 +222,50 @@ namespace OniMoono.Host.Launcher
                 Source = mod.Source,
                 MinBuild = known ? mod.MinBuild : long.TryParse(ModArchive.Field(ReadSmall(Path.Combine(folder, "mod_info.yaml")), "minimumSupportedBuild"), NumberStyles.None, CultureInfo.InvariantCulture, out var b) ? b : 0,
             };
-            Rotate(mod, kept);
+            Rotate(mod, kept, spare);
         }
 
-        /// A kept copy put first (once), the ones past Keep dropped with their zips.
-        public void Rotate(InstalledMod mod, KeptVersion kept)
+        /// `kept` swapped in for `folder`'s copy, which is kept first (files only it has are
+        /// carried over); the kept one leaves the list with its zip. Null on success, else why not.
+        public string? SwapKept(InstalledMod mod, string folder, KeptVersion kept)
+        {
+            var zip = ZipOf(mod.Key, kept.Sha256);
+            KeepCurrent(mod, folder, spare: kept.Sha256);
+            if (Swap(folder, zip, "", carryOver: true) is { } why) return why;
+            mod.Kept.RemoveAll(k => k.Sha256 == kept.Sha256);
+            try { File.Delete(zip); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return null;
+        }
+
+        /// A folder's files as a zip, but its logs.
+        static void Pack(string folder, string to)
+        {
+            using var zip = ZipFile.Open(to, ZipArchiveMode.Create);
+            foreach (var file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(folder, file).Replace('\\', '/');
+                if (!IsLog(rel)) zip.CreateEntryFromFile(file, rel, CompressionLevel.Fastest);
+            }
+        }
+
+        /// A log a mod writes into its folder: *.log, log.txt or a file under logs/, never what the
+        /// game loads as the mod's content.
+        internal static bool IsLog(string rel)
+        {
+            var parts = rel.ToLowerInvariant().Split('/');
+            return CarriesOver(rel) && (parts[^1].EndsWith(".log", StringComparison.Ordinal) || parts[^1] == "log.txt" || parts.SkipLast(1).Contains("logs"));
+        }
+
+        /// A kept copy put first (once), the ones past Keep dropped with their zips (but `spare`'s zip).
+        public void Rotate(InstalledMod mod, KeptVersion kept, string? spare = null)
         {
             mod.Kept.RemoveAll(k => k.Sha256 == kept.Sha256);
             mod.Kept.Insert(0, kept);
             foreach (var old in mod.Kept.Skip(ModHistory.Keep).ToList())
             {
                 mod.Kept.Remove(old);
+                if (old.Sha256 == spare) continue;
                 try { File.Delete(ZipOf(mod.Key, old.Sha256)); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             }

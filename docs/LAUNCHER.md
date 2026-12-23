@@ -609,7 +609,9 @@ onimaxxing.
 When the launcher replaces a mod (a GitHub update, a Workshop update it installs, a roll back),
 it first keeps the replaced copy as a zip in `oni-moono/mod-versions/<Local|Steam>/<mod>/<content
 hash>.zip`, beside `settings.json` and outside `mods/`, so the game never loads it. The last three
-per mod are kept; older ones are deleted. Each install is recorded in
+per mod are kept; older ones are deleted. Logs the mod wrote into its folder (`*.log`, `log.txt`,
+a `logs` folder) are left out, so a changed log doesn't make a second copy of the same version.
+Each install is recorded in
 `oni-moono/mods-installed.json` (its `installed` object, beside the Workshop records): version,
 date, the build it needs, where it came from (Workshop, GitHub, a file) and the kept copies.
 

@@ -353,12 +353,7 @@ namespace OniMoono.Host.Launcher
                     var path = Versions.RecordsPath;
                     var all = ModHistory.Read(path);
                     if (!all.TryGetValue(key, out var history)) all[key] = history = new InstalledMod { Key = key };
-                    Versions.KeepCurrent(history, folder);
-                    // (KeepCurrent may have dropped nothing of the one rolled back to: it is the
-                    // second newest at most, inside Keep.)
-                    if (ModVersions.Swap(folder, zip, "", carryOver: true) is { } why) throw new IOException(why);
-                    history.Kept.RemoveAll(k => k.Sha256 == kept.Sha256);
-                    TryDelete(zip);
+                    if (Versions.SwapKept(history, folder, kept) is { } why) throw new IOException(why);
                     (history.Version, history.MinBuild, history.Installed, history.Sha256) = (kept.Version, kept.MinBuild, ModHistory.Now(), kept.Sha256);
                     if (kept.Source.Length > 0) history.Source = kept.Source;
                     history.RolledBack = workshop;
