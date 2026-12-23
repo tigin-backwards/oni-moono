@@ -1,4 +1,5 @@
 using System;
+using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -9,6 +10,7 @@ namespace OniMoono.Desktop.Gl
     ///
     /// One set for the process, whichever context is current: the addresses are the driver's, and
     /// contexts of one driver share them.
+    [NotNative("OpenGL functions; glcorearb.h is not in the Windows SDK, and scripts/c-header-check.sh checks each against it")]
     internal static unsafe class GlNative
     {
         public static delegate* unmanaged[Cdecl]<uint, void> glActiveTexture;

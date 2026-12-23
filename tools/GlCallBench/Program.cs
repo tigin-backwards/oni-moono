@@ -108,3 +108,12 @@ static unsafe class Program
     [MethodImpl(Hot)] static void OldFence(int n) { for (int i = 0; i < n; i += 2) Old.glDeleteSync(Old.glFenceSync(0x9117u, default)); }
     [MethodImpl(Hot)] static void NewFence(int n) { for (int i = 0; i < n; i += 2) New.glDeleteSync(New.glFenceSync(0x9117u, default)); }
 }
+
+namespace OniMoono.Desktop.D3d11
+{
+    /// GlNative's mark for tools/ComCheckGen.
+    sealed class NotNativeAttribute(string why) : Attribute
+    {
+        public string Why { get; } = why;
+    }
+}
