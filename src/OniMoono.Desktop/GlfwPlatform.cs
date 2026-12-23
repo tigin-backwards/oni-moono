@@ -671,10 +671,18 @@ namespace OniMoono.Desktop
         {
             var info = new GlfwWindow.CreateInfo { Title = title, Size = new int2(1, 1), Monitor = GlfwMonitor.Null, Share = share };
             Glfw.WindowHint(GlfwWindowHint.Doublebuffer, GLFW_FALSE);
-            var made = Glfw.CreateWindow(info);
-            Glfw.WindowHint(GlfwWindowHint.Doublebuffer, GLFW_TRUE);
-            if (made is not null && !made.IsNull()) return made;
-            OniMoono.Engine.EngineLog.Engine("window: no single-buffered OpenGL context for a hidden window; a double-buffered one instead");
+            try
+            {
+                return Glfw.CreateWindow(info);
+            }
+            catch (InvalidOperationException e) // a window that can't be made throws, never null
+            {
+                OniMoono.Engine.EngineLog.Engine($"window: no single-buffered OpenGL context for a hidden window; a double-buffered one instead ({e.Message})");
+            }
+            finally
+            {
+                Glfw.WindowHint(GlfwWindowHint.Doublebuffer, GLFW_TRUE);
+            }
             return Glfw.CreateWindow(info);
         }
 
