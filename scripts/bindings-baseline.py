@@ -18,8 +18,9 @@ software renderers, on an Xvfb of its own.
     scripts/bindings-baseline.py perf OUT [--label A] [--save SAVE] [--game DIR] [--steam LIB]
         One launch of scripts/perf-spread.py on a small save: 3 windows of 300 frames paused, 3
         running (OUT/run; `perf-spread.py summary OUT A/run B/run` compares two).
-    scripts/bindings-baseline.py compare A B
-        Every part of two recordings; exit 1 when any differs. The menu's pictures are for looking
+    scripts/bindings-baseline.py compare A B [--expect NAME]
+        The builds recorded, and every part of two recordings; exit 1 when any differs by more than
+        EXPECTED[NAME] lists, or a recording is not whole. The menu's pictures are for looking
         at: its animations start after a load that takes another number of frames each time.
 
 `run` and `perf` queue themselves through runq (docs/RUNQ.md)."""
@@ -27,6 +28,7 @@ software renderers, on an Xvfb of its own.
 import argparse
 import ctypes
 import difflib
+import glob
 import hashlib
 import io
 import json
@@ -265,13 +267,8 @@ def environment(display, home, **more):
 def start(args, home, log, extra, env):
     for folder in ('config', 'cache'):
         os.makedirs(os.path.join(home, folder), exist_ok=True)
-    # A runtime folder without the desktop's Wayland socket, which GLFW takes when X11 fails.
-    runtime = os.path.join(home, 'runtime')
-    os.makedirs(runtime, mode=0o700, exist_ok=True)
     command = [
         os.path.join(ROOT, 'scripts', 'contain.sh'),
-        'env',
-        'XDG_RUNTIME_DIR=' + runtime,
         args.player,
         '--game',
         args.game,
@@ -309,10 +306,14 @@ def scenes(args, display):
     home = os.path.join(args.out, 'scenes-home')
     pictures = os.path.join(args.out, 'scenes')
     log = os.path.join(args.out, 'scenes.log')
-    code = start(args, home, log, ['--device-scenes', pictures], environment(display, home, **recorder)).wait(600)
+    # Validation of the GL code's, for the calls it makes.
+    recorder.update(ONI_VERIFY_PARTIAL_UPLOADS='1', ONI_VERIFY_BINDLESS='1')
+    # Work made ahead runs whenever the device's thread is idle: no two runs' order.
+    recorder['ONI_AHEAD_OF_USE'] = '0'
+    code = start(args, home, log, ['--device-scenes', pictures, '--call-scenes', '--gl-debug'], environment(display, home, **recorder)).wait(600)
     with open(log + '.stdout', encoding='utf-8', errors='replace') as f:
         print(''.join(line for line in f if line.startswith(('device scenes', '  FAIL'))), end='')
-    if code or not os.path.exists(raw):
+    if not os.path.exists(raw) or code:
         sys.exit(f'bindings-baseline: the device scenes ended with {code}{"" if os.path.exists(raw) else ", nothing recorded"} ({log}.stdout)')
     if args.renderer == 'opengl':
         dump = subprocess.run(
@@ -331,7 +332,9 @@ def scenes(args, display):
             errors='replace',
             check=True,
         ).stdout
-        threads = [numbered(calls) for calls in opengl_calls(dump)]
+        names, threads = opengl_calls(dump)
+        with open(os.path.join(args.out, 'lookups.txt'), 'w', encoding='utf-8') as f:
+            f.write(''.join(n + '\n' for n in names))
     else:
         with open(raw, encoding='utf-8', errors='replace') as f:
             threads = vulkan_calls(f)
@@ -344,16 +347,38 @@ def scenes(args, display):
 
 
 def opengl_calls(dump):
-    """apitrace's dump by thread, in the order the threads first call: a line a call."""
-    threads = {}
-    last = None
+    """apitrace's dump as the lookups by name (lookups.txt) and the calls by thread, in the order
+    the threads first call, a line a call. What differs between any two runs is out:
+    - a fence is named by the thread that made it and its number there (freed ones' addresses come
+      again), a GLX display, configuration or context by its first use on the thread, any other
+      address by nothing;
+    - the time a query gives, and whether a fence waited for was done before or meanwhile;
+    - the lookups, each name once with whether it was found: how often and when a name is looked
+      up is the binding's affair."""
+    calls = []  # [thread, call], in the trace's order
     for line in dump.splitlines():
         if m := re.match(r'(?:\d+ )?@(\d+) (.*)', line):
-            last = threads.setdefault(m.group(1), [])
-            last.append(m.group(2))
-        elif last and line:
-            last[-1] += '\n' + line  # (a shader's source)
-    return list(threads.values())
+            calls.append([m.group(1), m.group(2)])
+        elif calls and line:
+            calls[-1][1] += '\n' + line  # (a shader's source)
+    found, fences, made, glx, threads = {}, {}, {}, {}, {}
+    address = re.compile(r'0x[0-9a-fA-F]{6,16}\b')
+    for thread, call in calls:
+        if m := re.match(r'glXGetProcAddress(?:ARB)?\(procName = "(\w+)"\) = (.*)$', call):
+            found[m.group(1)] = 'not found' if m.group(2) == 'NULL' else 'found'
+            continue
+        if call.startswith('glX'):
+            names = glx.setdefault(thread, {})
+            call = address.sub(lambda m, names=names: names.setdefault(m.group(0), f'#{len(names) + 1}'), call)
+        else:
+            if m := re.match(r'glFenceSync\(.* = (0x[0-9a-fA-F]+)$', call):
+                made[thread] = made.get(thread, 0) + 1
+                fences[m.group(1)] = f'fence {thread}.{made[thread]}'
+            call = re.sub(r'^(glGetQueryObjectui64v\(.*params = )&\d+', r'\1(a time)', call)
+            call = re.sub(r'^(glClientWaitSync\(.*\) = )GL_(?:ALREADY_SIGNALED|CONDITION_SATISFIED)$', r'\1(done)', call)
+            call = address.sub(lambda m: fences.get(m.group(0), '#'), call)
+        threads.setdefault(thread, []).append(call)
+    return [f'{name} {found[name]}' for name in sorted(found)], list(threads.values())
 
 
 def vulkan_calls(lines):
@@ -387,27 +412,6 @@ def vulkan_calls(lines):
             call[i] = indent + field + kind + equals + names[value]
         threads.setdefault(thread, []).append('\n'.join(call))
     return list(threads.values())
-
-
-def numbered(calls):
-    """What differs between any two runs, out: addresses and handles are #1, #2, ... by first use
-    (a new fence's by its creation: the driver gives freed addresses again)."""
-    names = {}
-    given = 0
-
-    def name(m):
-        nonlocal given
-        if m.group(0) not in names:
-            given += 1
-            names[m.group(0)] = f'#{given}'
-        return names[m.group(0)]
-
-    lines = []
-    for call in calls:
-        if m := re.match(r'glFenceSync\(.* = (0x[0-9a-fA-F]+)$', call):
-            names.pop(m.group(1), None)
-        lines.append(re.sub(r'0x[0-9a-fA-F]{6,16}\b', name, call))
-    return lines
 
 
 def game(args, display):
@@ -457,49 +461,130 @@ def game(args, display):
 def perf(args):
     args.out = os.path.abspath(args.out)
     os.makedirs(args.out, exist_ok=True)
+    # Nothing of an earlier launch to take for this one's.
+    launch = os.path.join(args.out, 'run')
+    shutil.rmtree(launch, ignore_errors=True)
     server = Xvfb(args.out)
     env = environment(server.name, os.path.join(args.out, 'unused'))
     del env['ONI_FIXED_FRAME_SECONDS']
     env.update(SPREAD_GAME=args.game, SPREAD_STEAM=args.steam, SPREAD_PROBE=os.path.join(main_checkout(), 'out', 'bin', 'PerfProbe', 'release'))
     save = args.save or os.path.join(main_checkout(), 'tests', 'e2e', 'fixtures', 'early-base.sav')
-    command = [sys.executable, os.path.join(ROOT, 'scripts', 'perf-spread.py'), 'run', ROOT, os.path.join(args.out, 'run'), '--label', args.label]
+    command = [sys.executable, os.path.join(ROOT, 'scripts', 'perf-spread.py'), 'run', ROOT, launch, '--label', args.label]
     command += ['--save', save, '--window', '300', '--pause-windows', '3', '--run-windows', '3', '--timeout', '780']
     try:
         subprocess.run(command, env=env)
     finally:
         server.stop()
     # Its exit code asks for the first window too, which it never counts.
-    with open(os.path.join(args.out, 'run', 'result.json'), encoding='utf-8') as f:
-        result = json.load(f)
+    try:
+        with open(os.path.join(launch, 'result.json'), encoding='utf-8') as f:
+            result = json.load(f)
+    except FileNotFoundError:
+        sys.exit('bindings-baseline: the launch left no result')
     if result['status'] != 'ok' or len(result['windows']) < 5:
         sys.exit(f"bindings-baseline: the launch {result['status']}, {len(result['windows'])} windows")
+
+
+def build(player):
+    """The build recorded: its checkout's commit (with "+" and a hash of src's changes when there
+    are some), which may be newer than the build, and the SHA-256 of each of the player's
+    libraries."""
+
+    def git(*command):
+        return subprocess.run(['git', '-C', folder, *command], capture_output=True, text=True, check=True).stdout
+
+    folder = os.path.dirname(os.path.realpath(player))
+    commit = git('rev-parse', 'HEAD').strip()
+    changes = git('diff', 'HEAD', '--', ':/src')
+    if changes:
+        commit += '+' + hashlib.sha256(changes.encode()).hexdigest()[:12]
+    names = [f for f in sorted(os.listdir(folder)) if f == os.path.basename(player) or f.endswith(('.dll', '.so')) or '.so.' in f]
+    return {'commit': commit, 'files': {f: sha256(os.path.join(folder, f)) for f in names}}
+
+
+def recording(folder):
+    try:
+        with open(os.path.join(folder, 'recording.json'), encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        sys.exit(f'bindings-baseline: {folder} has no recording.json: record it again')
+
+
+def describe(r):
+    whole = hashlib.sha256(json.dumps(r['files'], sort_keys=True).encode()).hexdigest()
+    return f"commit {r['commit']}, {len(r['files'])} files with SHA-256 {whole[:16]}, {r['renderer']}, {' and '.join(r['parts'])}"
+
+
+def incomplete(folder):
+    """What a recording lacks of its parts: a file missing or empty."""
+    r = recording(folder)
+    wanted = []
+    if 'scenes' in r['parts']:
+        wanted += ['calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else [])
+    if 'game' in r['parts']:
+        wanted += ['menu.png', 'input.txt', 'window.txt']
+    missing = [] if wanted else ['no parts']
+    for pattern in wanted:
+        paths = glob.glob(os.path.join(glob.escape(folder), pattern))
+        if not paths:
+            missing.append('no ' + pattern)
+        missing += [os.path.relpath(p, folder) + ' is empty' for p in paths if not os.path.getsize(p)]
+    return missing
 
 
 def run(args):
     args.out = os.path.abspath(args.out)
     shutil.rmtree(args.out, ignore_errors=True)
     os.makedirs(args.out)
+    parts = [p for p in ('scenes', 'game') if args.only in (None, p)]
+    with open(os.path.join(args.out, 'recording.json'), 'w', encoding='utf-8') as f:
+        json.dump({'parts': parts, 'renderer': args.renderer, **build(args.player)}, f, indent=1)
     server = Xvfb(args.out)
     try:
-        if args.only != 'game':
-            scenes(args, server.name)
-        if args.only != 'scenes':
-            game(args, server.name)
+        for part in parts:
+            (scenes if part == 'scenes' else game)(args, server.name)
     finally:
         server.stop()
+    if missing := incomplete(args.out):
+        sys.exit(f'bindings-baseline: the recording is not whole: {", ".join(missing)}')
+    print('recorded: ' + describe(recording(args.out)))
 
 
 # ---- compare ----
 
 
-def compare_text(name, a, b, most=12):
-    """Two files' lines: equal, or how many differ, and the first ones."""
+# What a change to the bindings is meant to change, by the name given to `compare --expect`: the
+# part, the sign (- for a line only A has, + for one only B has), what the line is, how many, and
+# why. Each must be there exactly as often as it says; any other difference fails.
+EXPECTED = {
+    # Stage 1 of docs/research/own-bindings.md. glad loads twice, natively and from C#: 699 names
+    # each time. Our loader asks for the 144 functions we call, once.
+    'glad-gone': [
+        ('lookups.txt', '-', r'gl(?!X)\w+ (?:not )?found', 554, 'functions nothing of ours calls'),
+        ('calls/0.txt', '-', r'glGetString\(name = GL_VERSION\) = ".*"', 1, 'asked twice by glad; ours asks once, for a context'),
+        ('calls/0.txt', '-', r'glGetIntegerv\(pname = GL_NUM_EXTENSIONS, params = &\d+\)', 1, "glad's list of extensions, which nothing of ours reads"),
+        ('calls/0.txt', '-', r'glGetStringi\(name = GL_EXTENSIONS, index = \d+\) = ".*"', 236, 'the same'),
+    ],
+}
+
+
+def compare_text(name, a, b, expected=(), most=12):
+    """Two files' lines: equal but for what is expected, or how many differ, and the first ones."""
     with open(a, encoding='utf-8') as f, open(b, encoding='utf-8') as g:
         one, two = f.read().splitlines(), g.read().splitlines()
-    if one == two:
-        print(f'{name}: the same ({len(one)} lines)')
-        return True
     changes = [d for d in difflib.unified_diff(one, two, lineterm='', n=0) if d[:1] in '+-' and d[:3] not in ('+++', '---')]
+    same = True
+    for part, sign, line, count, why in expected:
+        if part != name:
+            continue
+        meant = [c for c in changes if c[0] == sign and re.fullmatch(line, c[1:])]
+        changes = [c for c in changes if c not in meant]
+        if len(meant) != count:
+            same = False
+        print(f'{name}: {len(meant)} of the {count} expected {sign}{line} ({why})')
+    if not changes:
+        print(f'{name}: {"the same" if one == two else "else the same"} ({len(one)} lines)')
+        return same
     print(f'{name}: DIFFERENT ({len(changes)} of {len(one)} and {len(two)} lines)')
     for change in changes[:most]:
         print('    ' + change[:200])
@@ -522,7 +607,17 @@ def compare_pictures(name, a, b):
     return False
 
 
-def compare(a, b):
+def compare(a, b, expect):
+    same = True
+    for name, folder in (('A', a), ('B', b)):
+        print(f'{name}: {describe(recording(folder))}')
+        if missing := incomplete(folder):
+            print(f'{name} is not a whole recording: {", ".join(missing)}')
+            same = False
+    one, two = recording(a), recording(b)
+    changed = sorted(f for f in one['files'].keys() | two['files'].keys() if one['files'].get(f) != two['files'].get(f))
+    print(f'the builds differ in {", ".join(changed)}' if changed else 'one build, recorded twice')
+
     def files(folder):
         found = []
         for sub in ('calls', 'scenes', '.'):
@@ -531,14 +626,14 @@ def compare(a, b):
                 found += [os.path.normpath(os.path.join(sub, f)) for f in sorted(os.listdir(path)) if f.endswith(('.txt', '.png')) and f != 'menu.png']
         return found
 
-    one, two = files(a), files(b)
-    same = one == two and bool(one)
-    if one != two:
-        print(f'DIFFERENT parts: only in {a}: {sorted(set(one) - set(two))}; only in {b}: {sorted(set(two) - set(one))}')
-    for name in one:
-        if name in two:
-            check = compare_pictures if name.endswith('.png') else compare_text
-            same &= check(name, os.path.join(a, name), os.path.join(b, name))
+    parts, others = files(a), files(b)
+    if parts != others or (one['parts'], one['renderer']) != (two['parts'], two['renderer']):
+        print(f'DIFFERENT parts: only in {a}: {sorted(set(parts) - set(others))}; only in {b}: {sorted(set(others) - set(parts))}')
+        same = False
+    for name in parts:
+        if name in others:
+            one, two = os.path.join(a, name), os.path.join(b, name)
+            same &= compare_pictures(name, one, two) if name.endswith('.png') else compare_text(name, one, two, EXPECTED[expect] if expect else ())
     print('the same' if same else 'DIFFERENT')
     return 0 if same else 1
 
@@ -562,11 +657,12 @@ def main():
     c = commands.add_parser('compare')
     c.add_argument('a')
     c.add_argument('b')
+    c.add_argument('--expect', choices=sorted(EXPECTED), help='the differences meant (EXPECTED)')
     args = parser.parse_args()
     if args.command == 'fetch':
         fetch()
     elif args.command == 'compare':
-        sys.exit(compare(args.a, args.b))
+        sys.exit(compare(args.a, args.b, args.expect))
     else:
         if not os.environ.get('RUNQ_JOB') and os.environ.get('RUNQ') != 'off':
             runq = [
