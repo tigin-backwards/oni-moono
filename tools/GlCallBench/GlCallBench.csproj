@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- What a call through our OpenGL binding costs next to BRUTAL's, and that both pass the
+         same argument sizes (docs/research/own-bindings.md, stage 1). Not in the solution: it
+         goes with the BRUTAL packages. -->
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/OniMoono.Desktop/Gl/GlNative.cs;../../src/OniMoono.Desktop/Gl/Gl.cs" />
+    <PackageReference Include="Ahwoo.BRUTAL.OpenGl" />
+  </ItemGroup>
+</Project>
