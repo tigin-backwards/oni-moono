@@ -340,7 +340,7 @@ own headings, with a search above 12 options, Reset to defaults, Cancel and Save
 - **What stays in the game:** colors, buttons, custom controls and options built in code. The
   dialog says so when a mod has some; a mod with nothing else has no Settings button.
 - **Saving** (`ModSettingsFile`) reads the settings file again, puts in only the options changed
-  and moves the new file over the old one. Unknown content stays, an enum keeps its form (name or
+  and moves the new file over the old one. Unknown content stays (but comments, which PLib drops too), an enum keeps its form (name or
   number). Nothing is written while the game runs, to a file that can't be read, outside the
   `mods` folder or through a link in it: a sandboxed mod chooses the file's name, and the launcher
   runs outside the sandbox.

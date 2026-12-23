@@ -383,8 +383,11 @@ namespace OniMoono.Tests
             Assert.DoesNotContain(Path.Combine(dir, "mods"), versions.Root);
         }
 
-        [Fact]
-        public void TheOldestKeptCopyCanBeRolledBackTo()
+        [Theory]
+        [InlineData(0, "1.4,1.2,1.1")]
+        [InlineData(1, "1.4,1.3,1.1")]
+        [InlineData(2, "1.4,1.3,1.2")]
+        public void ARollBackDropsNoOtherKeptCopy(int to, string left)
         {
             var versions = new ModVersions(dir);
             var mod = new InstalledMod { Key = "Local/M" };
@@ -395,9 +398,20 @@ namespace OniMoono.Tests
             }
             for (int v = 1; v <= 3; v++) versions.KeepCurrent(mod, At(v));
             var folder = At(4);
-            Assert.Null(versions.SwapKept(mod, folder, mod.Kept[2]));
-            Assert.Equal("code 1", File.ReadAllText(Path.Combine(folder, "M.dll")));
-            Assert.Equal(["1.4", "1.3", "1.2"], mod.Kept.Select(k => k.Version));
+            // One that fails (a zip that can't be read) leaves every zip.
+            var zip = versions.ZipOf("Local/M", mod.Kept[to].Sha256);
+            var bytes = File.ReadAllBytes(zip);
+            File.WriteAllText(zip, "no zip");
+            var before = mod.Kept.ToList();
+            Assert.NotNull(versions.SwapKept(mod, folder, mod.Kept[to]));
+            Assert.All(before, k => Assert.True(File.Exists(versions.ZipOf("Local/M", k.Sha256))));
+            File.WriteAllBytes(zip, bytes);
+            mod.Kept.Clear();
+            mod.Kept.AddRange(before);
+
+            Assert.Null(versions.SwapKept(mod, folder, mod.Kept[to]));
+            Assert.Equal("code " + (3 - to), File.ReadAllText(Path.Combine(folder, "M.dll")));
+            Assert.Equal(left.Split(','), mod.Kept.Select(k => k.Version));
             Assert.All(mod.Kept, k => Assert.True(File.Exists(versions.ZipOf("Local/M", k.Sha256))));
             Assert.Equal(3, Directory.GetFiles(versions.FolderOf("Local/M"), "*.zip").Length);
         }

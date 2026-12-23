@@ -60,6 +60,9 @@ namespace OniMoono.Host.Launcher
         const long MaxDll = 64 << 20;
         /// How deep options inside options go (PLib: 16).
         const int MaxDepth = 6;
+        /// The most options and objects of options read for one class (real mods: 423).
+        const int MaxOptions = 2000;
+        int read;
 
         readonly string managed, code;
         readonly Func<string, bool> hasDlc;
@@ -83,7 +86,7 @@ namespace OniMoono.Host.Launcher
             {
                 if (new FileInfo(dll).Length > MaxDll) continue;
                 ModuleDefinition module;
-                try { module = ModuleDefinition.ReadModule(dll, new ReaderParameters { AssemblyResolver = resolver }); }
+                try { module = ModuleDefinition.ReadModule(dll, new ReaderParameters { AssemblyResolver = resolver, InMemory = true }); }
                 catch (BadImageFormatException) { continue; }
                 using (module)
                 {
@@ -109,7 +112,7 @@ namespace OniMoono.Host.Launcher
                     if (name.Name.AsSpan().IndexOfAny('/', '\\') < 0)
                         foreach (var folder in folders)
                             if (found == null && Path.Combine(folder, name.Name + ".dll") is var path && File.Exists(path))
-                                found = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { AssemblyResolver = this });
+                                found = AssemblyDefinition.ReadAssembly(path, new ReaderParameters { AssemblyResolver = this, InMemory = true });
                     known[name.Name] = found;
                 }
                 return found ?? throw new AssemblyResolutionException(name);
@@ -126,19 +129,30 @@ namespace OniMoono.Host.Launcher
             var types = Registered(module);
             if (types.Count == 0) return;
             ReadTexts(module, folder);
+            int earlier = forms.Count;
             foreach (var type in types)
             {
-                var attribute = Attribute(type, "ConfigFileAttribute");
+                // (Inherited, unlike the others.)
+                CustomAttribute? attribute = null;
+                int bases = 0;
+                for (var t = type; t != null && attribute == null && bases++ < 32; t = t.BaseType == null ? null : Resolve(t.BaseType)) attribute = Attribute(t, "ConfigFileAttribute");
                 var file = Argument(attribute, 0) as string ?? "config.json";
                 bool shared = Argument(attribute, 2) is true;
                 var at = shared ? Path.Combine(mods, "config", module.Assembly.Name.Name) : folder;
                 // (Newtonsoft's class-level name changes aren't read: those settings stay the game's.)
                 if (Attribute(type, "JsonObjectAttribute") is { } json && json.Properties.Any(p => p.Name.StartsWith("NamingStrategy", StringComparison.Ordinal))) continue;
                 var form = new ModForm { File = Path.GetFullPath(Path.Combine(at, file)), Indented = Argument(attribute, 1) is true, MoreInGame = BuildsInCode(type) };
-                AddOptions(form, type, [], null, Defaults(type, 0), 0);
+                read = 0;
+                AddOptions(form, type, [], null, Defaults(type, 0), []);
                 // As PLib orders them: by category (none first), then as the class has them.
                 form.Options = [.. form.Options.OrderBy(o => o.CategoryKey, StringComparer.CurrentCultureIgnoreCase)];
-                if (form.Options.Count > 0) forms.Add(form);
+                if (form.Options.Count == 0) continue;
+                // One form a file. Of several DLLs' the first, as PLib keeps the first a mod
+                // registers; of two classes in a DLL, registered by the language, the last
+                // (the `else`).
+                int same = forms.FindIndex(f => f.File == form.File);
+                if (same < 0) forms.Add(form);
+                else if (same >= earlier) forms[same] = form;
             }
         }
 
@@ -182,7 +196,7 @@ namespace OniMoono.Host.Launcher
                 || i.OpCode == OpCodes.Ldfld || i.OpCode == OpCodes.Ldsfld);
         }
 
-        void AddOptions(ModForm form, TypeDefinition type, string[] path, (string Key, string Text)? category, Dictionary<string, (bool Known, object? Value)>? defaults, int depth)
+        void AddOptions(ModForm form, TypeDefinition type, string[] path, (string Key, string Text)? category, Dictionary<string, (bool Known, object? Value)>? defaults, string[] holders)
         {
             // How Newtonsoft saves the class: every public property, or those it marks.
             var json = Attribute(type, "JsonObjectAttribute");
@@ -197,6 +211,7 @@ namespace OniMoono.Host.Launcher
                     continue;
                 }
                 if (!Shown(p)) continue;
+                if (++read > MaxOptions) return;
                 if (p.PropertyType.Name == "LocText") continue; // (a line of text, no setting)
                 var name = Attribute(p, "JsonPropertyAttribute") ?? Attribute(p, "DataMemberAttribute");
                 bool saved = mode != 2 && Attribute(p, "JsonIgnoreAttribute") == null && (!optIn || name != null) && p.GetMethod != null && p.SetMethod != null && (p.SetMethod.IsPublic || name != null);
@@ -219,11 +234,11 @@ namespace OniMoono.Host.Launcher
                 if (kind is not { } control)
                 {
                     // An object with options of its own: PLib shows them in its place.
-                    if (resolved is { IsValueType: false } && p.PropertyType.FullName != p.DeclaringType.FullName && resolved.Namespace?.StartsWith("System", StringComparison.Ordinal) != true && depth < MaxDepth)
+                    if (resolved is { IsValueType: false } && !holders.Append(type.FullName).Contains(resolved.FullName) && resolved.Namespace?.StartsWith("System", StringComparison.Ordinal) != true && holders.Length < MaxDepth)
                     {
                         // (Its defaults: its constructor's, when the class that holds it makes it so.)
                         int before = form.Options.Count + form.InGameOnly;
-                        AddOptions(form, resolved, at, section, Defaults(resolved, given), depth + 1);
+                        AddOptions(form, resolved, at, section, Defaults(resolved, given), [.. holders, type.FullName]);
                         if (form.Options.Count + form.InGameOnly > before) continue;
                     }
                     form.InGameOnly++;
@@ -241,7 +256,7 @@ namespace OniMoono.Host.Launcher
                     CategoryKey = section.Item1,
                     Category = section.Item2,
                 };
-                if (control is ModOptionKind.Integer or ModOptionKind.Number && Number(Argument(limit, 0)) is { } min && Number(Argument(limit, 1)) is { } max && min < max) (o.Min, o.Max) = (min, max);
+                if (control is ModOptionKind.Integer or ModOptionKind.Number && Limit(limit, 0) is { } min && Limit(limit, 1) is { } max && min < max) (o.Min, o.Max) = (min, max);
                 if (control == ModOptionKind.Choice)
                     foreach (var f in resolved!.Fields.Where(f => f.IsStatic && f.HasConstant))
                     {
@@ -261,6 +276,9 @@ namespace OniMoono.Host.Launcher
                 if (a.AttributeType.Name == "RequireDLCAttribute" && Argument(a, 0) is string { Length: > 0 } dlc && hasDlc(dlc) != (Argument(a, 1) as bool? ?? true)) return false;
             return true;
         }
+
+        /// (A limit written 0.1f is stored as 0.10000000149: 0.1, as the option's own values are.)
+        static double? Limit(CustomAttribute? limit, int index) => Number(Argument(limit, index)) is { } n ? Number((float)n) : null;
 
         static bool TryDefault(ModOption o, object? constant, out object? value)
         {
@@ -607,7 +625,7 @@ namespace OniMoono.Host.Launcher
     }
 
     /// A mod's settings file (PLib's JSON, written by Newtonsoft): its values read, and changes put
-    /// into it with everything else in it kept.
+    /// into it with everything else in it kept (but comments, which PLib drops too).
     internal sealed class ModSettingsFile
     {
         const long MaxSize = 8 << 20;
@@ -629,14 +647,25 @@ namespace OniMoono.Host.Launcher
                 var text = File.ReadAllText(path);
                 if (text.Trim().Length == 0) return new ModSettingsFile([]);
                 var root = JsonNode.Parse(text, documentOptions: lenient) as JsonObject ?? throw new FormatException("not a JSON object");
-                _ = root.Count; // (A repeated name throws here, not at the first edit.)
+                Check(root);
                 return new ModSettingsFile(root);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or ArgumentException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or ArgumentException or InvalidOperationException)
             {
                 problem = e.Message;
                 return null;
             }
+        }
+
+        /// Every name and text read once: a repeated name or half a character throws here, not
+        /// when a value is asked for or put in.
+        static void Check(JsonNode? node)
+        {
+            if (node is JsonObject o)
+                foreach (var (_, value) in o) Check(value);
+            else if (node is JsonArray a)
+                foreach (var value in a) Check(value);
+            else if (node?.GetValueKind() == JsonValueKind.String) node.GetValue<string>();
         }
 
         /// Why the launcher leaves a settings file alone: it is outside the mods folder, or reached
@@ -679,6 +708,7 @@ namespace OniMoono.Host.Launcher
             {
                 case ModOptionKind.Text: return (true, text);
                 case ModOptionKind.Switch when bool.TryParse(text, out var on): return (true, on);
+                case ModOptionKind.Switch when long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n): return (true, n != 0);
                 case ModOptionKind.Integer or ModOptionKind.Number when double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n): return (true, n);
                 case ModOptionKind.Choice when long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number): return (true, number);
                 case ModOptionKind.Choice when o.Choices.FirstOrDefault(c => c.Name.Equals(text, StringComparison.OrdinalIgnoreCase)) is { Name: not null } choice: return (true, choice.Value);

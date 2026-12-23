@@ -146,7 +146,8 @@ namespace OniMoono.Host.Launcher
             {
                 foreach (var o in form.Options)
                 {
-                    if (find.Length > 0 && !RichText.Strip(o.Title).Contains(find, StringComparison.CurrentCultureIgnoreCase) && !o.Tooltip.Contains(find, StringComparison.CurrentCultureIgnoreCase)
+                    // (A number that can't be saved stays in sight.)
+                    if (find.Length > 0 && !(s.Typed.TryGetValue(o, out var typed) && Parsed(o, typed, out _) != null) && !RichText.Strip(o.Title).Contains(find, StringComparison.CurrentCultureIgnoreCase) && !o.Tooltip.Contains(find, StringComparison.CurrentCultureIgnoreCase)
                         && !RichText.Strip(o.Category).Contains(find, StringComparison.CurrentCultureIgnoreCase)) continue;
                     if (o.Category != section)
                     {

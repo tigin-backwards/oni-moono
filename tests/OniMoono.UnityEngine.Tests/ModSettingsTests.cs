@@ -41,7 +41,7 @@ namespace OniMoono.Tests
             var form = Form();
             Assert.Equal(Path.Combine(folder, "Sample.json"), form.File);
             Assert.True(form.Indented);
-            Assert.Equal(["On", "Count", "Color", "Inner/Deep", "Computed"], form.Options.Select(o => o.Id));
+            Assert.Equal(["On", "Count", "Color", "Inner/Deep", "Computed", "Loop/X"], form.Options.Select(o => o.Id));
             var count = Option(form, "Count");
             Assert.Equal((ModOptionKind.Integer, 1d, 9d), (count.Kind, count.Min!.Value, count.Max!.Value));
             Assert.Equal(["Red", "Deep blue"], Option(form, "Color").Choices.Select(c => c.Text));
@@ -67,6 +67,26 @@ namespace OniMoono.Tests
             Assert.Equal(4d, Convert.ToDouble(Option(form, "Count").Default));
             Assert.Equal(2.5, Convert.ToDouble(Option(form, "Inner/Deep").Default));
             Assert.False(Option(form, "Computed").DefaultKnown);
+        }
+
+        [Fact]
+        public void ALimitIsTheNumberAsItIsWritten()
+        {
+            var deep = Option(Form(), "Inner/Deep");
+            Assert.Equal((0.1, 10d), (deep.Min!.Value, deep.Max!.Value));
+        }
+
+        [Theory]
+        [InlineData("""{"Inner":{"Deep":1,"Deep":2}}""")]
+        [InlineData("""{"On":"\ud800"}""")]
+        [InlineData("""{"\ud800":1}""")]
+        [InlineData("""{"Other":[{"A":1,"A":2}]}""")]
+        public void AFileWithABrokenOrRepeatedNameIsUnreadable(string json)
+        {
+            var form = Form();
+            Write(form, json);
+            Assert.Null(ModSettingsFile.Read(form.File, mods, out var problem));
+            Assert.NotNull(problem);
         }
 
         [Fact]
@@ -191,17 +211,40 @@ namespace ModSettingsSample
 
     public sealed class Inner
     {
-        [Option(" ")] public float Deep { get; set; } = 2.5f;
+        [Option(" "), Limit(0.1f, 10)] public float Deep { get; set; } = 2.5f;
+    }
+
+    /// Two classes that hold each other: read once.
+    public sealed class Loop
+    {
+        [Option("X")] public bool X { get; set; }
+        [Option("Back")] public LoopBack Back { get; set; } = new();
+    }
+
+    public sealed class LoopBack
+    {
+        [Option("Loop")] public Loop? Loop { get; set; }
     }
 
     [ConfigFile("Sample.json", true)]
-    public sealed class Settings
+    public class SettingsBase
+    {
+    }
+
+    /// The same settings for another language, registered in place of Settings.
+    public sealed class OtherSettings : SettingsBase
+    {
+        [Option("Other")] public bool On { get; set; }
+    }
+
+    public sealed class Settings : SettingsBase
     {
         [Option("ModSettingsSample.STRINGS.ON", "ModSettingsSample.STRINGS.ON_TIP")] public bool On { get; set; } = true;
         [Option("Sample.Texts.Count_Title"), Limit(1, 9)] public int Count { get; set; } = 4;
         [Option("Color")] public Colors Color { get; set; }
         [Option("Inner")] public Inner Inner { get; set; } = new();
         [Option("Sample.Texts.Nowhere")] public int Computed { get; set; } = Environment.ProcessorCount;
+        [Option("Loop")] public Loop Loop { get; set; } = new();
     }
 
     public static class Load
@@ -210,7 +253,8 @@ namespace ModSettingsSample
 
         public static void OnLoad(Dictionary<string, LocString> names)
         {
-            new POptions().RegisterOptions(names, typeof(Settings));
+            if (names.Count > 5) new POptions().RegisterOptions(names, typeof(OtherSettings));
+            else new POptions().RegisterOptions(names, typeof(Settings));
             Add("Sample.Texts.Count_Title", "How many");
             names.Add("{ARM}", STRINGS.ARM);
         }
