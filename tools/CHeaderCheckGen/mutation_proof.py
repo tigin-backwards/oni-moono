@@ -10,6 +10,7 @@ import sys
 
 root = pathlib.Path(sys.argv[1])
 gl = 'src/OniMoono.Desktop/Gl/Gl.cs'
+native = 'src/OniMoono.Desktop/Gl/GlNative.cs'
 bindless = 'src/OniMoono.Desktop/Gl/GlBindless.cs'
 ft = 'src/OniMoono.UnityEngine/TextCore/Engine/FreeType.cs'
 sdl = 'src/OniMoono.Host/Launcher/Sdl.cs'
@@ -71,6 +72,22 @@ MUTATIONS = [
             (bindless, '<uint, int, ulong, void>)Glfw', '<uint, int, double, void>)Glfw'),
         ],
         'signature of glProgramUniformHandleui64ARB',
+    ),
+    (
+        'OpenGL function: double for a float',
+        [
+            (native, '<uint, uint, float, void> glSamplerParameterf;', '<uint, uint, double, void> glSamplerParameterf;'),
+            (native, '<uint, uint, float, void>)lookup("glSamplerParameterf"', '<uint, uint, double, void>)lookup("glSamplerParameterf"'),
+        ],
+        'signature of glSamplerParameterf',
+    ),
+    (
+        'OpenGL function: a result of another width',
+        [
+            (native, '<uint, byte> glUnmapBuffer;', '<uint, int> glUnmapBuffer;'),
+            (native, '<uint, byte>)lookup("glUnmapBuffer"', '<uint, int>)lookup("glUnmapBuffer"'),
+        ],
+        'signature of glUnmapBuffer',
     ),
 ]
 

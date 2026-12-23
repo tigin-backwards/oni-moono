@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Brutal.GlfwApi;
-using Brutal.OpenGlApi;
 using OniMoono.Engine;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 
 namespace OniMoono.Desktop.Gl
@@ -68,9 +67,9 @@ namespace OniMoono.Desktop.Gl
             EngineLog.Engine($"bindless stress: up to {count} textures of {size}x{size} RGBA8, at most {budget >> 20} MiB; {GlApi.GetString(RendererName)}, {GlApi.GetString(GlConst.Version)}");
 
             const uint DebugOutputState = 0x92E0, DebugOutputSync = 0x8242;
-            N.glEnable((GlCapability)DebugOutputState);
-            N.glEnable((GlCapability)DebugOutputSync);
-            N.glDebugMessageCallback((nint*)(delegate* unmanaged[Cdecl]<uint, uint, uint, uint, int, byte*, void*, void>)&OnMessage, null);
+            N.glEnable(DebugOutputState);
+            N.glEnable(DebugOutputSync);
+            N.glDebugMessageCallback(&OnMessage, null);
             while (getError() != 0) { }
 
             uint sampler = GlSamplers.Default;
@@ -105,10 +104,10 @@ namespace OniMoono.Desktop.Gl
                 bindBase(ShaderStorage, 0, ssbo);
                 GlApi.BindFramebuffer(Framebuffer, fbo);
                 N.glViewport(0, 0, 1, 1);
-                N.glDisable((GlCapability)Blend);
-                N.glDisable((GlCapability)DepthTest);
-                N.glDisable((GlCapability)ScissorTest);
-                N.glUseProgram(new GlProgram(program));
+                N.glDisable(Blend);
+                N.glDisable(DepthTest);
+                N.glDisable(ScissorTest);
+                N.glUseProgram(program);
                 uniform1i(program, countLocation, data.Length);
                 N.glDrawArrays(Triangles, 0, 3);
                 float bad = -1;
@@ -165,15 +164,15 @@ namespace OniMoono.Desktop.Gl
             GlApi.DeleteTexture(target);
             GlApi.DeleteFramebuffer(fbo);
             GlApi.DeleteBuffer(ssbo);
-            if (program != 0) N.glDeleteProgram(new GlProgram(program));
-            if (vs != 0) N.glDeleteShader(new GlShader(vs));
-            if (fs != 0) N.glDeleteShader(new GlShader(fs));
+            if (program != 0) N.glDeleteProgram(program);
+            if (vs != 0) N.glDeleteShader(vs);
+            if (fs != 0) N.glDeleteShader(fs);
             GlApi.BindFramebuffer(Framebuffer, 0);
             finish();
             uint last = getError();
             EngineLog.Engine($"bindless stress: cleaned up (error 0x{last:X}, {messageCount} debug messages); {VideoMemory()}");
-            N.glDisable((GlCapability)DebugOutputSync);
-            N.glDisable((GlCapability)DebugOutputState);
+            N.glDisable(DebugOutputSync);
+            N.glDisable(DebugOutputState);
             N.glDebugMessageCallback(null, null);
         }
 

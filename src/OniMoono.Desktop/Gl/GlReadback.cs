@@ -1,10 +1,9 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using Brutal.OpenGlApi;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 
 namespace OniMoono.Desktop.Gl
@@ -29,7 +28,7 @@ namespace OniMoono.Desktop.Gl
         readonly long bufferBytes;
         // GL thread: the pixel buffer, its fence, its mapping.
         uint buffer;
-        GlSync fence;
+        nint fence;
         bool fenced;
         byte* mapped;
         // Main thread: a Check is queued.
@@ -75,7 +74,7 @@ namespace OniMoono.Desktop.Gl
             {
                 GlTextures.PrepareForSampling(device, autoMips);
                 buffer = GlApi.GenBuffer();
-                N.glBindBuffer(PixelPackBuffer, new GlBuffer(buffer));
+                N.glBindBuffer(PixelPackBuffer, buffer);
                 N.glBufferData(PixelPackBuffer, (nint)bufferBytes, null, StreamRead);
                 N.glBindBuffer(PixelPackBuffer, default);
                 VideoMemoryLedger.Add("readback buffers", bufferBytes, 1);
@@ -105,7 +104,7 @@ namespace OniMoono.Desktop.Gl
         /// fence once every row is read.
         void Read(int y, int rows)
         {
-            N.glBindBuffer(PixelPackBuffer, new GlBuffer(buffer));
+            N.glBindBuffer(PixelPackBuffer, buffer);
             N.glPixelStorei(PackAlignment, 4);
             N.glReadPixels(0, y, width, rows, Rgba, bytes ? UnsignedByte : Float, (void*)((long)y * width * (bytes ? 4 : 16)));
             N.glBindBuffer(PixelPackBuffer, default);
@@ -180,7 +179,7 @@ namespace OniMoono.Desktop.Gl
                 Fail();
                 return;
             }
-            N.glBindBuffer(PixelPackBuffer, new GlBuffer(buffer));
+            N.glBindBuffer(PixelPackBuffer, buffer);
             mapped = (byte*)N.glMapBufferRange(PixelPackBuffer, 0, (nint)bufferBytes, MapRead);
             N.glBindBuffer(PixelPackBuffer, default);
             if (mapped == null)
@@ -256,7 +255,7 @@ namespace OniMoono.Desktop.Gl
                 fenced = false;
                 if (mapped != null)
                 {
-                    N.glBindBuffer(PixelPackBuffer, new GlBuffer(buffer));
+                    N.glBindBuffer(PixelPackBuffer, buffer);
                     N.glUnmapBuffer(PixelPackBuffer);
                     N.glBindBuffer(PixelPackBuffer, default);
                 }

@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
 using Brutal.GlfwApi;
-using Brutal.OpenGlApi;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 using OniMoono.Desktop.D3d11;
 
@@ -195,10 +194,10 @@ namespace OniMoono.Desktop.Gl
         }
 
         // glGetError is OpenGL 1.1, which wglGetProcAddress does not give: the loader's.
-        static uint getError() => (uint)N.glGetError();
+        static uint getError() => N.glGetError();
 
         const uint SyncGpuCommandsComplete = 0x9117, TimeoutExpired = 0x911B;
-        static readonly Dictionary<long, GlSync> fences = new();
+        static readonly Dictionary<long, nint> fences = new();
         static long lastFence;
 
         public static void SetSampler(uint program, int location, ulong handle) => programUniformHandle(program, location, handle);
@@ -565,7 +564,7 @@ namespace OniMoono.Desktop.Gl
         public static void MipsGenerated(DeviceTexture g)
         {
             if (!Enabled || !GlBindless.HasHandles(g)) return;
-            uint error = (uint)N.glGetError();
+            uint error = N.glGetError();
             if (error == 0) return;
             wrong++;
             Log($"glGenerateMipmap on texture {g.Id} ({g.Width}x{g.Height}), which has handles: GL error 0x{error:X}");
@@ -626,12 +625,12 @@ namespace OniMoono.Desktop.Gl
 
         static unsafe uint Create()
         {
-            GlSampler id = default;
+            uint id = 0;
             N.glCreateSamplers(1, &id);
-            return id.Id;
+            return id;
         }
 
-        static unsafe void Set(uint sampler, uint name, int value) => N.glSamplerParameteri(new GlSampler(sampler), name, value);
-        static unsafe void SetF(uint sampler, uint name, float value) => N.glSamplerParameterf(new GlSampler(sampler), name, value);
+        static unsafe void Set(uint sampler, uint name, int value) => N.glSamplerParameteri(sampler, name, value);
+        static unsafe void SetF(uint sampler, uint name, float value) => N.glSamplerParameterf(sampler, name, value);
     }
 }

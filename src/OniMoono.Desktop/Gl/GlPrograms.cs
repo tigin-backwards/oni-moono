@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.OpenGlApi;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 
 namespace OniMoono.Desktop.Gl
@@ -145,7 +144,7 @@ namespace OniMoono.Desktop.Gl
                 if (p.Id != 0)
                 {
                     GlBindings.ForgetProgram(p.Id);
-                    N.glDeleteProgram(new GlProgram(p.Id));
+                    N.glDeleteProgram(p.Id);
                 }
             Programs.Clear();
         }
@@ -209,7 +208,7 @@ namespace OniMoono.Desktop.Gl
         {
             if (p.Id == 0) return;
             GlBindings.ForgetProgram(p.Id);
-            N.glDeleteProgram(new GlProgram(p.Id));
+            N.glDeleteProgram(p.Id);
             p.Id = 0;
         }
 
@@ -299,7 +298,7 @@ namespace OniMoono.Desktop.Gl
             {
                 Debug.LogError($"Shader '{shader.ShaderName}' variant {variant.BlobIndex} [{string.Join(" ", variant.Keywords)}] failed to compile:\n{vlog}\n{flog}\n{glog}");
                 foreach (var id in new[] { vs, fs, gs })
-                    if (id != 0) N.glDeleteShader(new GlShader(id));
+                    if (id != 0) N.glDeleteShader(id);
                 return program;
             }
             program.Id = GlApi.LinkProgram(vs, fs, gs, out var llog);
@@ -307,7 +306,7 @@ namespace OniMoono.Desktop.Gl
             LastBuild.LinkStatus = GlApi.LinkStatusTicks;
             LastBuild.Link = t4 - t3 - GlApi.LinkStatusTicks;
             foreach (var id in new[] { vs, fs, gs })
-                if (id != 0) N.glDeleteShader(new GlShader(id));
+                if (id != 0) N.glDeleteShader(id);
             if (program.Id == 0)
             {
                 Debug.LogError($"Shader '{shader.ShaderName}' variant {variant.BlobIndex} failed to link:\n{llog}");
@@ -340,7 +339,7 @@ namespace OniMoono.Desktop.Gl
             for (uint b = 0; b < blocks; b++)
             {
                 p.BlockSizes[b] = GlApi.UniformBlockParameter(p.Id, b, UniformBlockDataSize);
-                N.glUniformBlockBinding(new GlProgram(p.Id), b, b);
+                N.glUniformBlockBinding(p.Id, b, b);
             }
             int count = GlApi.GetProgram(p.Id, ActiveUniforms);
             int unit = 0;

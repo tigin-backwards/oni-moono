@@ -1,5 +1,4 @@
-using N = Brutal.OpenGlApi.OpenGl.Native;
-using Brutal.OpenGlApi;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -42,7 +41,7 @@ namespace OniMoono.Desktop.Gl
             if (program == id) { Skipped++; return; }
             program = id;
             ProgramBinds++;
-            N.glUseProgram(new GlProgram(id));
+            N.glUseProgram(id);
         }
 
         public static void ActiveUnit(int unit)
@@ -92,7 +91,7 @@ namespace OniMoono.Desktop.Gl
                 elementBuffer = id;
             }
             BufferBinds++;
-            N.glBindBuffer(target, new GlBuffer(id));
+            N.glBindBuffer(target, id);
         }
 
         /// The element buffer binding belongs to the vertex array, so it is unknown after a switch.
@@ -102,7 +101,7 @@ namespace OniMoono.Desktop.Gl
             vertexArray = id;
             elementBuffer = uint.MaxValue;
             VertexArrayBinds++;
-            N.glBindVertexArray(new GlVertexArray(id));
+            N.glBindVertexArray(id);
         }
 
         public static void DeleteVertexArray(uint id)
@@ -112,8 +111,7 @@ namespace OniMoono.Desktop.Gl
                 vertexArray = uint.MaxValue;
                 elementBuffer = uint.MaxValue;
             }
-            var a = new GlVertexArray(id);
-            N.glDeleteVertexArrays(1, &a);
+            N.glDeleteVertexArrays(1, &id);
         }
 
         public static void DeleteTexture(uint id)

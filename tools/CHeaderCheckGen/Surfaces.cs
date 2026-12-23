@@ -139,6 +139,15 @@ static class Surfaces
         },
     };
 
+    static readonly Surface glNative = new()
+    {
+        Assembly = "OniMoono.Desktop",
+        Type = "OniMoono.Desktop.Gl.GlNative",
+        Headers = ["GL/glcorearb.h"],
+        Rule = (_, name) => name,
+        Skip = ["Lookup"],
+    };
+
     static readonly Surface glBindless = new()
     {
         Assembly = "OniMoono.Desktop",
@@ -220,5 +229,5 @@ static class Surfaces
         return "SDL_" + Upper(name);
     }
 
-    public static readonly Surface[] All = [glConst, glBindless, freeType, sdl];
+    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, sdl];
 }

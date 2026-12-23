@@ -1,8 +1,7 @@
 #nullable disable
 using System;
-using Brutal.OpenGlApi;
 using static OniMoono.Desktop.Gl.GlConst;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -40,8 +39,8 @@ namespace OniMoono.Desktop.Gl
 
             GlSamplers.Get(new GlTextures.SamplerSettings(UnityEngine.FilterMode.Trilinear, UnityEngine.TextureWrapMode.Repeat, UnityEngine.TextureWrapMode.Clamp, UnityEngine.TextureWrapMode.Mirror, 0.5f, 4), true, TexTarget2D);
 
-            N.glDeleteShader(new GlShader(vertex));
-            N.glDeleteShader(new GlShader(mismatched));
+            N.glDeleteShader(vertex);
+            N.glDeleteShader(mismatched);
         }
 
         static uint Shader(uint type, string source)
@@ -54,12 +53,12 @@ namespace OniMoono.Desktop.Gl
             uint fragment = Shader(FragmentShader, "#version 330 core\nuniform float f1; uniform vec2 f2; uniform vec4 f4;\nout vec4 c;\nvoid main() { c = f4 + vec4(f2, f1, f1); }\n");
             uint id = GlApi.LinkProgram(vertex, fragment, 0, out var log);
             if (id == 0) throw new InvalidOperationException(log);
-            N.glDeleteShader(new GlShader(fragment));
+            N.glDeleteShader(fragment);
             GlBindings.UseProgram(id);
             N.glUniform1f(GlApi.UniformLocation(id, "f1"), 0.5f);
             N.glUniform2f(GlApi.UniformLocation(id, "f2"), 1.5f, 2.5f);
             N.glUniform4f(GlApi.UniformLocation(id, "f4"), 3.5f, 4.5f, 5.5f, 6.5f);
-            if ((uint)N.glGetError() is not 0 and var error) throw new InvalidOperationException($"the float uniforms gave GL error 0x{error:X}");
+            if (N.glGetError() is not 0 and var error) throw new InvalidOperationException($"the float uniforms gave GL error 0x{error:X}");
             GlPrograms.Delete(new DeviceProgram { Id = id });
         }
 
@@ -71,7 +70,7 @@ namespace OniMoono.Desktop.Gl
                 + "out vec4 c;\nvoid main() { c = vec4(i4) + vec4(i3[0], i1) + vec4(i3[1], u1) + vec4(i2, u2) + vec4(u3, 0u) + vec4(u4); }\n");
             uint id = GlApi.LinkProgram(vertex, fragment, 0, out var log);
             if (id == 0) throw new InvalidOperationException(log);
-            N.glDeleteShader(new GlShader(fragment));
+            N.glDeleteShader(fragment);
             GlBindings.UseProgram(id);
             var program = new DeviceProgram { Id = id };
             var values = new System.Collections.Generic.List<float>();
@@ -84,7 +83,7 @@ namespace OniMoono.Desktop.Gl
                 for (int v = 0; v < length; v++) values.Add(values.Count + 1);
             }
             GlUniforms.Send(program, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(values));
-            if ((uint)N.glGetError() is not 0 and var error) throw new InvalidOperationException($"the integer uniforms gave GL error 0x{error:X}");
+            if (N.glGetError() is not 0 and var error) throw new InvalidOperationException($"the integer uniforms gave GL error 0x{error:X}");
             GlPrograms.Delete(program);
         }
     }

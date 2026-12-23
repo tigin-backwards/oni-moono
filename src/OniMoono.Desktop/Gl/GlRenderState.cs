@@ -2,7 +2,7 @@ using System;
 using OniMoono.Assets.TypeTrees;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 
 namespace OniMoono.Desktop.Gl
@@ -290,7 +290,7 @@ namespace OniMoono.Desktop.Gl
             {
                 if ((change & (1u << i)) == 0) continue;
                 int m = (off & (1u << i)) != 0 ? 0 : current.Mask;
-                N.glColorMaski((uint)i, (m & 8) != 0, (m & 4) != 0, (m & 2) != 0, (m & 1) != 0);
+                N.glColorMaski((uint)i, GlApi.Bool((m & 8) != 0), GlApi.Bool((m & 4) != 0), GlApi.Bool((m & 2) != 0), GlApi.Bool((m & 1) != 0));
             }
             maskedOff = off;
         }
@@ -309,17 +309,17 @@ namespace OniMoono.Desktop.Gl
                 N.glBlendFuncSeparate(Factor(r.Src), Factor(r.Dst), Factor(r.SrcA), Factor(r.DstA));
                 N.glBlendEquationSeparate(Equation(r.Op), Equation(r.OpA));
             }
-            N.glColorMask((r.Mask & 8) != 0, (r.Mask & 4) != 0, (r.Mask & 2) != 0, (r.Mask & 1) != 0);
+            N.glColorMask(GlApi.Bool((r.Mask & 8) != 0), GlApi.Bool((r.Mask & 4) != 0), GlApi.Bool((r.Mask & 2) != 0), GlApi.Bool((r.Mask & 1) != 0));
             maskedOff = 0;
 
             // CompareFunction.Disabled turns the depth test off.
             GlApi.Enable(DepthTest, r.ZTest != 0);
-            if (r.ZTest != 0) N.glDepthFunc((Brutal.OpenGlApi.GlFunc)Compare(r.ZTest));
-            N.glDepthMask(r.ZWrite != 0);
+            if (r.ZTest != 0) N.glDepthFunc(Compare(r.ZTest));
+            N.glDepthMask(GlApi.Bool(r.ZWrite != 0));
 
             // Unity's front faces wind clockwise on screen (glFrontFace(GL_CW) at device start).
             GlApi.Enable(CullFace, r.Cull != 0);
-            if (r.Cull != 0) N.glCullFace(r.Cull == 1 ? Brutal.OpenGlApi.GlFace.Front : Brutal.OpenGlApi.GlFace.Back);
+            if (r.Cull != 0) N.glCullFace(r.Cull == 1 ? FrontFace : BackFace);
 
             bool offset = r.OffsetFactor != 0f || r.OffsetUnits != 0f;
             GlApi.Enable(PolygonOffsetFill, offset);
@@ -336,15 +336,15 @@ namespace OniMoono.Desktop.Gl
                 // should pass (masked UI portraits disappear).
                 if (r.FComp == r.BComp && r.FFail == r.BFail && r.FZFail == r.BZFail && r.FPass == r.BPass)
                 {
-                    N.glStencilFunc((Brutal.OpenGlApi.GlFunc)Compare(r.FComp == 0 ? 8 : r.FComp), r.StencilRef, (uint)r.ReadMask);
-                    N.glStencilOp((Brutal.OpenGlApi.GlStencilOp)StencilOp(r.FFail), (Brutal.OpenGlApi.GlStencilOp)StencilOp(r.FZFail), (Brutal.OpenGlApi.GlStencilOp)StencilOp(r.FPass));
+                    N.glStencilFunc(Compare(r.FComp == 0 ? 8 : r.FComp), r.StencilRef, (uint)r.ReadMask);
+                    N.glStencilOp(StencilOp(r.FFail), StencilOp(r.FZFail), StencilOp(r.FPass));
                 }
                 else
                 {
-                    N.glStencilFuncSeparate(Brutal.OpenGlApi.GlFace.Front, (Brutal.OpenGlApi.GlFunc)Compare(r.FComp == 0 ? 8 : r.FComp), r.StencilRef, (uint)r.ReadMask);
-                    N.glStencilFuncSeparate(Brutal.OpenGlApi.GlFace.Back, (Brutal.OpenGlApi.GlFunc)Compare(r.BComp == 0 ? 8 : r.BComp), r.StencilRef, (uint)r.ReadMask);
-                    N.glStencilOpSeparate(Brutal.OpenGlApi.GlFace.Front, StencilOp(r.FFail), StencilOp(r.FZFail), StencilOp(r.FPass));
-                    N.glStencilOpSeparate(Brutal.OpenGlApi.GlFace.Back, StencilOp(r.BFail), StencilOp(r.BZFail), StencilOp(r.BPass));
+                    N.glStencilFuncSeparate(FrontFace, Compare(r.FComp == 0 ? 8 : r.FComp), r.StencilRef, (uint)r.ReadMask);
+                    N.glStencilFuncSeparate(BackFace, Compare(r.BComp == 0 ? 8 : r.BComp), r.StencilRef, (uint)r.ReadMask);
+                    N.glStencilOpSeparate(FrontFace, StencilOp(r.FFail), StencilOp(r.FZFail), StencilOp(r.FPass));
+                    N.glStencilOpSeparate(BackFace, StencilOp(r.BFail), StencilOp(r.BZFail), StencilOp(r.BPass));
                 }
                 N.glStencilMask((uint)r.WriteMask);
             }

@@ -2,10 +2,9 @@ using System;
 using System.Threading;
 using Brutal.GlfwApi;
 using Brutal.GlfwApi.Win32;
-using Brutal.OpenGlApi;
 using OniMoono.Engine;
 using static OniMoono.Desktop.Gl.GlConst;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -43,7 +42,7 @@ namespace OniMoono.Desktop.Gl
             public int PresentGeneration = -1;
             /// Signaled when the presenter's copy has read the buffer: the GL thread waits for it
             /// (on the GPU) before drawing into the buffer again.
-            public GlSync CopyDone;
+            public nint CopyDone;
             public bool HasCopyDone;
             // What the GL thread drew into it (GL thread): anything this frame, and whether the
             // last thing drawn was a clear; since its storage was (re)allocated, anything at all.
@@ -69,7 +68,7 @@ namespace OniMoono.Desktop.Gl
         readonly object gate = new();
         // Handed to the presenter under the gate; a frame counts as queued until it has been
         // presented.
-        readonly System.Collections.Generic.Queue<(Buffer Buffer, GlSync Fence, int Interval, int Width, int Height, long Started, int Frame, long Need)> queue = new();
+        readonly System.Collections.Generic.Queue<(Buffer Buffer, nint Fence, int Interval, int Width, int Height, long Started, int Frame, long Need)> queue = new();
         /// The frames through this presenter, which the main thread waits on with vsync.
         public readonly QueuedFrames Presented = new();
         int queued;
@@ -171,11 +170,11 @@ namespace OniMoono.Desktop.Gl
             N.glTexParameteri(TexTarget2D, TextureMinFilter, (int)Nearest);
             N.glTexParameteri(TexTarget2D, TextureMagFilter, (int)Nearest);
             N.glTexParameteri(TexTarget2D, TextureMaxLevel, 0);
-            N.glBindRenderbuffer(Renderbuffer, new GlRenderbuffer(b.Depth));
+            N.glBindRenderbuffer(Renderbuffer, b.Depth);
             N.glRenderbufferStorage(Renderbuffer, Depth24Stencil8, width, height);
             GlApi.BindFramebuffer(Framebuffer, b.Framebuffer);
             N.glFramebufferTexture2D(Framebuffer, ColorAttachment0, TexTarget2D, b.Color, 0);
-            N.glFramebufferRenderbuffer(Framebuffer, DepthStencilAttachment, Renderbuffer, new GlRenderbuffer(b.Depth));
+            N.glFramebufferRenderbuffer(Framebuffer, DepthStencilAttachment, Renderbuffer, b.Depth);
             b.Width = width;
             b.Height = height;
             b.Generation++;
@@ -291,7 +290,7 @@ namespace OniMoono.Desktop.Gl
         }
 
         /// The loading screen's kanim frames, rendered by the commands before this (GL thread).
-        public void HandOverLoading(LoadingScreen.KanimFrames frames, uint texture, GlSync after)
+        public void HandOverLoading(LoadingScreen.KanimFrames frames, uint texture, nint after)
         {
             lock (gate)
             {
@@ -330,7 +329,7 @@ namespace OniMoono.Desktop.Gl
                 target = StartTarget();
                 while (true)
                 {
-                    (Buffer Buffer, GlSync Fence, int Interval, int Width, int Height, long Started, int Frame, long Need) frame = default;
+                    (Buffer Buffer, nint Fence, int Interval, int Width, int Height, long Started, int Frame, long Need) frame = default;
                     bool redraw = false, repeat = false;
                     lock (gate)
                     {
@@ -594,7 +593,7 @@ namespace OniMoono.Desktop.Gl
             Redraw();
         }
 
-        void PresentBuffer(Buffer b, GlSync fence, int interval, int width, int height)
+        void PresentBuffer(Buffer b, nint fence, int interval, int width, int height)
         {
             // The frame's commands complete before the copy reads them. The wait is on this
             // thread rather than on the window context's GPU queue, so neither context's queue
@@ -605,10 +604,10 @@ namespace OniMoono.Desktop.Gl
                 while (true)
                 {
                     System.Threading.Thread.Sleep(100);
-                    wait.Slice("presenter: the frame's fence", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<GlSync, nint>(ref fence):x}, frame {b.DrawnFrame}, stalled by the test hooks");
+                    wait.Slice("presenter: the frame's fence", $"sync 0x{fence:x}, frame {b.DrawnFrame}, stalled by the test hooks");
                 }
             while (N.glClientWaitSync(fence, default, WaitSliceNanoseconds) == TimeoutExpired)
-                wait.Slice("presenter: the frame's fence", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<GlSync, nint>(ref fence):x}, frame {b.DrawnFrame}");
+                wait.Slice("presenter: the frame's fence", $"sync 0x{fence:x}, frame {b.DrawnFrame}");
             wait.End();
             N.glDeleteSync(fence);
             PresenterTimings.Add(ref PresenterTimings.FrameWait, GlTimings.Now - t);

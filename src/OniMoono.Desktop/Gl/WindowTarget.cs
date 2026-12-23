@@ -1,6 +1,6 @@
 using System;
 using Brutal.GlfwApi;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -107,7 +107,7 @@ namespace OniMoono.Desktop.Gl
                 N.glFlush();
                 var wait = new OniMoono.Engine.LongWait();
                 while (N.glClientWaitSync(swapped, default, WaitSliceNanoseconds) == TimeoutExpired)
-                    wait.Slice("window: the fence after the swap", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<Brutal.OpenGlApi.GlSync, nint>(ref swapped):x}, interval {interval}");
+                    wait.Slice("window: the fence after the swap", $"sync 0x{swapped:x}, interval {interval}");
                 wait.End();
                 N.glDeleteSync(swapped);
                 LastWait = GlTimings.Now - t;

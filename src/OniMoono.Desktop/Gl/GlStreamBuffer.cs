@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Brutal.OpenGlApi;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -27,14 +26,14 @@ namespace OniMoono.Desktop.Gl
         long head;
         long frameStart;
         /// Fenced ranges [Start, End) of positions the GPU may still be reading, oldest first.
-        readonly Queue<(GlSync Fence, long Start, long End)> pending = new();
+        readonly Queue<(nint Fence, long Start, long End)> pending = new();
 
         public GlStreamBuffer(uint target, int size, int alignment)
         {
             this.size = size;
             this.alignment = Math.Max(1, alignment);
             Id = GlApi.GenBuffer();
-            N.glBindBuffer(target, new GlBuffer(Id));
+            N.glBindBuffer(target, Id);
             N.glBufferStorage(target, size, null, MapWrite | MapPersistent | MapCoherent);
             mapping = (byte*)N.glMapBufferRange(target, 0, size, MapWrite | MapPersistent | MapCoherent);
             N.glBindBuffer(target, default);
@@ -69,7 +68,7 @@ namespace OniMoono.Desktop.Gl
                 var (fence, _, _) = pending.Dequeue();
                 var wait = new OniMoono.Engine.LongWait();
                 while (N.glClientWaitSync(fence, SyncFlushCommands, WaitSliceNanoseconds) == TimeoutExpired)
-                    wait.Slice("stream buffer: a ring region's fence", $"sync 0x{System.Runtime.CompilerServices.Unsafe.As<GlSync, nint>(ref fence):x}, buffer {Id}, bytes to {reused}");
+                    wait.Slice("stream buffer: a ring region's fence", $"sync 0x{fence:x}, buffer {Id}, bytes to {reused}");
                 wait.End();
                 N.glDeleteSync(fence);
             }

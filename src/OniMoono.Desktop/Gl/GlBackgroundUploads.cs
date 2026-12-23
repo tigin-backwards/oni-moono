@@ -5,9 +5,8 @@ using System.Threading;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
-using Brutal.OpenGlApi;
 using static OniMoono.Desktop.Gl.GlConst;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -356,7 +355,7 @@ namespace OniMoono.Desktop.Gl
         // seconds (the GL thread with it, and the frame waiting behind).
         const long InFlightBytes = 32L << 20;
         long sinceFence;
-        GlSync fence;
+        nint fence;
         bool fenced;
         const uint SyncGpuCommandsComplete = 0x9117, TimeoutExpired = 0x911B;
 

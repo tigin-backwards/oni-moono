@@ -1,9 +1,8 @@
 using System;
 using System.Diagnostics;
-using Brutal.OpenGlApi;
 using OniMoono.Engine;
 using static OniMoono.Desktop.Gl.GlConst;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -95,12 +94,12 @@ namespace OniMoono.Desktop.Gl
 
         LoadingScreen.KanimFrames frames, pending;
         uint pendingTexture, stripTexture, readFramebuffer;
-        GlSync fence;
+        nint fence;
         bool hasFence, fenceDone;
 
         /// The GL thread has recorded the frames' rendering; `fence` follows it (GL thread,
         /// under the presenter's gate).
-        public void HandOver(LoadingScreen.KanimFrames handed, uint texture, GlSync after)
+        public void HandOver(LoadingScreen.KanimFrames handed, uint texture, nint after)
         {
             if (pending != null) pending.Done = true;
             pending = handed;
@@ -108,7 +107,7 @@ namespace OniMoono.Desktop.Gl
             pendingFence = after;
         }
 
-        GlSync pendingFence;
+        nint pendingFence;
 
         void TakePending(int armed)
         {
@@ -156,8 +155,8 @@ namespace OniMoono.Desktop.Gl
             const string fs = "#version 330 core\nuniform vec4 rect;\nuniform vec4 color;\nout vec4 o;\nvoid main() { vec2 p = gl_FragCoord.xy; vec2 a = clamp(min(p + 0.5, rect.zw) - max(p - 0.5, rect.xy), 0.0, 1.0); o = vec4(color.rgb, 1.0) * color.a * a.x * a.y; }\n";
             uint v = GlApi.CompileShader(VertexShader, vs, out var vlog), f = GlApi.CompileShader(FragmentShader, fs, out var flog);
             program = v != 0 && f != 0 ? GlApi.LinkProgram(v, f, 0, out _) : 0;
-            if (v != 0) N.glDeleteShader(new GlShader(v));
-            if (f != 0) N.glDeleteShader(new GlShader(f));
+            if (v != 0) N.glDeleteShader(v);
+            if (f != 0) N.glDeleteShader(f);
             if (program == 0)
             {
                 failed = true;
@@ -173,9 +172,9 @@ namespace OniMoono.Desktop.Gl
 
         void MakeVertexArray()
         {
-            GlVertexArray vao = default;
+            uint vao = 0;
             N.glGenVertexArrays(1, &vao);
-            vertexArray = vao.Id;
+            vertexArray = vao;
         }
 
         /// The presenter now draws with another context (Windows): the objects contexts do not
@@ -396,9 +395,9 @@ namespace OniMoono.Desktop.Gl
             GlApi.Enable(ScissorTest, false);
             GlApi.Enable(StencilTest, false);
             N.glBlendFuncSeparate(One, OneMinusSrcAlpha, One, OneMinusSrcAlpha);
-            N.glUseProgram(new GlProgram(program));
+            N.glUseProgram(program);
             N.glUniform2f(sizeLocation, width, height);
-            N.glBindVertexArray(new GlVertexArray(vertexArray));
+            N.glBindVertexArray(vertexArray);
             void Rect(float rx0, float ry0, float rx1, float ry1, (float R, float G, float B) c, float a)
             {
                 if (rx1 <= rx0 || ry1 <= ry0) return;

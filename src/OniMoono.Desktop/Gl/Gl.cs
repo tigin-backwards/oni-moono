@@ -1,8 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
-using Brutal.OpenGlApi;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -69,9 +68,12 @@ namespace OniMoono.Desktop.Gl
     {
         public static void Enable(uint cap, bool on)
         {
-            if (on) N.glEnable((GlCapability)cap);
-            else N.glDisable((GlCapability)cap);
+            if (on) N.glEnable(cap);
+            else N.glDisable(cap);
         }
+
+        /// A GLboolean.
+        public static byte Bool(bool value) => value ? (byte)1 : (byte)0;
 
         public static string GetString(uint name)
         {
@@ -94,66 +96,62 @@ namespace OniMoono.Desktop.Gl
 
         public static uint GenTexture()
         {
-            Brutal.OpenGlApi.GlTexture t = default;
+            uint t = 0;
             N.glGenTextures(1, &t);
-            return t.Id;
+            return t;
         }
 
         public static void DeleteTexture(uint id)
         {
-            var t = new Brutal.OpenGlApi.GlTexture(id);
-            N.glDeleteTextures(1, &t);
+            N.glDeleteTextures(1, &id);
         }
 
         public static uint GenBuffer()
         {
-            GlBuffer b = default;
+            uint b = 0;
             N.glGenBuffers(1, &b);
-            return b.Id;
+            return b;
         }
 
         /// A buffer object usable with the direct-state-access calls right away.
         public static uint CreateBuffer()
         {
-            GlBuffer b = default;
+            uint b = 0;
             N.glCreateBuffers(1, &b);
-            return b.Id;
+            return b;
         }
 
         public static void DeleteBuffer(uint id)
         {
-            var b = new GlBuffer(id);
-            N.glDeleteBuffers(1, &b);
+            N.glDeleteBuffers(1, &id);
         }
 
         public static uint GenFramebuffer()
         {
-            GlFramebuffer f = default;
+            uint f = 0;
             N.glGenFramebuffers(1, &f);
-            return f.Id;
+            return f;
         }
 
         public static void DeleteFramebuffer(uint id)
         {
-            var f = new GlFramebuffer(id);
-            N.glDeleteFramebuffers(1, &f);
+            N.glDeleteFramebuffers(1, &id);
         }
 
         public static uint GenRenderbuffer()
         {
-            GlRenderbuffer r = default;
+            uint r = 0;
             N.glGenRenderbuffers(1, &r);
-            return r.Id;
+            return r;
         }
 
         public static void DeleteRenderbuffer(uint id)
         {
-            var r = new GlRenderbuffer(id);
-            N.glDeleteRenderbuffers(1, &r);
+            N.glDeleteRenderbuffers(1, &id);
         }
 
-        public static void BindFramebuffer(uint target, uint id) => N.glBindFramebuffer(target, new GlFramebuffer(id));
-        public static void BindBuffer(uint target, uint id) => N.glBindBuffer(target, new GlBuffer(id));
+        public static void BindFramebuffer(uint target, uint id) => N.glBindFramebuffer(target, id);
+        public static void BindBuffer(uint target, uint id) => N.glBindBuffer(target, id);
         public static void BindTexture(uint target, uint id) => N.glBindTexture(target, id);
 
         public static void BufferData<T>(uint target, ReadOnlySpan<T> data, uint usage) where T : unmanaged
@@ -161,14 +159,9 @@ namespace OniMoono.Desktop.Gl
             fixed (T* p = data) N.glBufferData(target, (nint)(data.Length * sizeof(T)), p, usage);
         }
 
-        public static void BufferSubData<T>(uint target, nint offset, ReadOnlySpan<T> data) where T : unmanaged
-        {
-            fixed (T* p = data) N.glBufferSubData(target, offset, (nint)(data.Length * sizeof(T)), p);
-        }
-
         public static uint CompileShader(uint type, string source, out string log)
         {
-            var shader = N.glCreateShader((GlShaderType)type);
+            var shader = N.glCreateShader(type);
             var bytes = Encoding.UTF8.GetBytes(source);
             fixed (byte* p = bytes)
             {
@@ -192,7 +185,7 @@ namespace OniMoono.Desktop.Gl
                 N.glDeleteShader(shader);
                 return 0;
             }
-            return shader.Id;
+            return shader;
         }
 
         /// The last LinkProgram's read of the link status (GL thread): a driver that links
@@ -202,13 +195,13 @@ namespace OniMoono.Desktop.Gl
         public static uint LinkProgram(uint vertex, uint fragment, uint geometry, out string log)
         {
             var program = N.glCreateProgram();
-            N.glAttachShader(program, new GlShader(vertex));
-            N.glAttachShader(program, new GlShader(fragment));
-            if (geometry != 0) N.glAttachShader(program, new GlShader(geometry));
+            N.glAttachShader(program, vertex);
+            N.glAttachShader(program, fragment);
+            if (geometry != 0) N.glAttachShader(program, geometry);
             N.glLinkProgram(program);
-            N.glDetachShader(program, new GlShader(vertex));
-            N.glDetachShader(program, new GlShader(fragment));
-            if (geometry != 0) N.glDetachShader(program, new GlShader(geometry));
+            N.glDetachShader(program, vertex);
+            N.glDetachShader(program, fragment);
+            if (geometry != 0) N.glDetachShader(program, geometry);
             int ok = 0, logLength = 0;
             long statusStart = System.Diagnostics.Stopwatch.GetTimestamp();
             N.glGetProgramiv(program, GlConst.LinkStatus, &ok);
@@ -226,26 +219,26 @@ namespace OniMoono.Desktop.Gl
                 N.glDeleteProgram(program);
                 return 0;
             }
-            return program.Id;
+            return program;
         }
 
         public static int GetProgram(uint program, uint name)
         {
             int v = 0;
-            N.glGetProgramiv(new GlProgram(program), name, &v);
+            N.glGetProgramiv(program, name, &v);
             return v;
         }
 
         public static int AttribLocation(uint program, string name)
         {
             var bytes = Encoding.UTF8.GetBytes(name + "\0");
-            fixed (byte* p = bytes) return N.glGetAttribLocation(new GlProgram(program), p);
+            fixed (byte* p = bytes) return N.glGetAttribLocation(program, p);
         }
 
         public static int UniformLocation(uint program, string name)
         {
             var bytes = Encoding.UTF8.GetBytes(name + "\0");
-            fixed (byte* p = bytes) return N.glGetUniformLocation(new GlProgram(program), p);
+            fixed (byte* p = bytes) return N.glGetUniformLocation(program, p);
         }
 
         /// Name, GL type and array size of active uniform i.
@@ -253,30 +246,22 @@ namespace OniMoono.Desktop.Gl
         {
             var buffer = stackalloc byte[512];
             int length = 0, size = 0;
-            GlEnum type = default;
-            N.glGetActiveUniform(new GlProgram(program), index, 512, &length, &size, &type, buffer);
-            return (Encoding.UTF8.GetString(buffer, length), type.Id, size);
+            uint type = 0;
+            N.glGetActiveUniform(program, index, 512, &length, &size, &type, buffer);
+            return (Encoding.UTF8.GetString(buffer, length), type, size);
         }
 
         public static int ActiveUniformParameter(uint program, uint index, uint pname)
         {
             int v = 0;
-            N.glGetActiveUniformsiv(new GlProgram(program), 1, &index, pname, &v);
+            N.glGetActiveUniformsiv(program, 1, &index, pname, &v);
             return v;
-        }
-
-        public static string UniformBlockName(uint program, uint block)
-        {
-            var buffer = stackalloc byte[512];
-            int length = 0;
-            N.glGetActiveUniformBlockName(new GlProgram(program), block, 512, &length, buffer);
-            return Encoding.UTF8.GetString(buffer, length);
         }
 
         public static int UniformBlockParameter(uint program, uint block, uint pname)
         {
             int v = 0;
-            N.glGetActiveUniformBlockiv(new GlProgram(program), block, pname, &v);
+            N.glGetActiveUniformBlockiv(program, block, pname, &v);
             return v;
         }
     }

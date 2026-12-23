@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
 using OniMoono.Engine;
 using static OniMoono.Desktop.Gl.GlConst;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop.Gl
@@ -132,7 +132,7 @@ namespace OniMoono.Desktop.Gl
             if (!Lock()) return Failure;
             GlApi.BindFramebuffer(DrawFramebuffer, framebuffer);
             Attach();
-            uint status = N.glCheckFramebufferStatus(DrawFramebuffer).Id;
+            uint status = N.glCheckFramebufferStatus(DrawFramebuffer);
             N.glClearColor(0f, 0f, 0f, 1f);
             N.glClear(ColorBufferBit);
             if (!Unlock()) return Failure;

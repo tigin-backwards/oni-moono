@@ -13,7 +13,6 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Ahwoo.BRUTAL.Glfw" />
-    <PackageReference Include="Ahwoo.BRUTAL.OpenGl" />
     <PackageReference Include="Ahwoo.BRUTAL.Vulkan" />
     <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Abstractions" />
     <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Vma" />

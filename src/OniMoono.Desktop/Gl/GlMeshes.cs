@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using OniMoono.Engine.Rendering;
-using Brutal.OpenGlApi;
 using UnityEngine;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 
 namespace OniMoono.Desktop.Gl
@@ -370,9 +369,9 @@ namespace OniMoono.Desktop.Gl
             uint vao = entry.VertexArray;
             if (vao == 0)
             {
-                GlVertexArray created = default;
+                uint created = 0;
                 N.glCreateVertexArrays(1, &created);
-                vao = created.Id;
+                vao = created;
             }
             for (int c = 0; c < (int)Channel.Count; c++)
             {
@@ -388,18 +387,18 @@ namespace OniMoono.Desktop.Gl
                 N.glEnableVertexArrayAttrib(vao, loc);
                 if (c == (int)Channel.Color && layout.ByteColors)
                 {
-                    N.glVertexArrayVertexBuffer(vao, loc, new GlBuffer(d.Buffers[c]), 0, 4);
-                    N.glVertexArrayAttribFormat(vao, loc, 4, UnsignedByte, true, 0);
+                    N.glVertexArrayVertexBuffer(vao, loc, d.Buffers[c], 0, 4);
+                    N.glVertexArrayAttribFormat(vao, loc, 4, UnsignedByte, 1, 0);
                 }
                 else
                 {
                     int size = Math.Abs(components);
-                    N.glVertexArrayVertexBuffer(vao, loc, new GlBuffer(d.Buffers[c]), 0, components < 0 ? 16 : size * 4);
-                    N.glVertexArrayAttribFormat(vao, loc, size, Float, false, 0);
+                    N.glVertexArrayVertexBuffer(vao, loc, d.Buffers[c], 0, components < 0 ? 16 : size * 4);
+                    N.glVertexArrayAttribFormat(vao, loc, size, Float, 0, 0);
                 }
                 N.glVertexArrayAttribBinding(vao, loc, loc);
             }
-            N.glVertexArrayElementBuffer(vao, new GlBuffer(d.IndexBuffer));
+            N.glVertexArrayElementBuffer(vao, d.IndexBuffer);
             d.VertexArrays[p.LayoutId] = (vao, layout);
             return vao;
         }
@@ -480,11 +479,11 @@ namespace OniMoono.Desktop.Gl
                 long t0 = GlBatchProfile.Enabled ? GlTimings.Now : 0;
                 if (bytes > 0 && bytes <= capacity)
                 {
-                    N.glNamedBufferSubData(new GlBuffer(buffer), 0, (nint)bytes, p);
+                    N.glNamedBufferSubData(buffer, 0, (nint)bytes, p);
                     if (GlBatchProfile.Enabled) GlBatchProfile.Add("  glNamedBufferSubData", GlTimings.Now - t0, bytes);
                     return capacity;
                 }
-                N.glNamedBufferData(new GlBuffer(buffer), (nint)bytes, p, bytes <= SmallBufferBytes ? DynamicDraw : usage);
+                N.glNamedBufferData(buffer, (nint)bytes, p, bytes <= SmallBufferBytes ? DynamicDraw : usage);
                 if (GlBatchProfile.Enabled) GlBatchProfile.Add($"  glNamedBufferData {(bytes < 4096 ? "under" : "over")} 4 KB", GlTimings.Now - t0, bytes);
             }
             return bytes;

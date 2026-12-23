@@ -3,12 +3,11 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
-using Brutal.OpenGlApi;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
 using UnityEngine.Rendering;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 using OniMoono.Desktop.D3d11;
 
@@ -95,9 +94,9 @@ namespace OniMoono.Desktop.Gl
         static void EnableDebugOutput()
         {
             const uint DebugOutputSynchronous = 0x8242, DebugOutputState = 0x92E0;
-            N.glEnable((GlCapability)DebugOutputState);
-            N.glEnable((GlCapability)DebugOutputSynchronous);
-            N.glDebugMessageCallback((nint*)(delegate* unmanaged[Cdecl]<uint, uint, uint, uint, int, byte*, void*, void>)&OnDebugMessage, null);
+            N.glEnable(DebugOutputState);
+            N.glEnable(DebugOutputSynchronous);
+            N.glDebugMessageCallback(&OnDebugMessage, null);
             EngineLog.Engine("GL debug output enabled");
         }
 
@@ -108,13 +107,12 @@ namespace OniMoono.Desktop.Gl
         CameraConstants camera;
         Material passMaterial;
         int passIndex;
-        static readonly GlGetProcAddressFunc loader = name => Glfw.GetProcAddress(new ReadOnlySpan<byte>(name, int.MaxValue)[..new ReadOnlySpan<byte>(name, int.MaxValue).IndexOf((byte)0)]);
 
         public GlDevice(GlfwPlatform platform)
         {
             this.platform = platform;
             platform.RenderWindow.MakeContextCurrent();
-            if (!Glad.Initialize(loader)) throw new InvalidOperationException("OpenGL entry points could not be loaded.");
+            if (!GlNative.Load(Glfw.GetProcAddress)) throw new InvalidOperationException("OpenGL entry points could not be loaded.");
             caps.Name = GlApi.GetString(RendererName);
             caps.Vendor = GlApi.GetString(Vendor);
             caps.VersionString = GlApi.GetString(GlConst.Version);
@@ -156,17 +154,17 @@ namespace OniMoono.Desktop.Gl
             EngineLog.Engine(ProgramSupport(GlApi.GetInteger(0x87FE), GlPrograms.Extensions.Contains("GL_KHR_parallel_shader_compile"),
                 GlPrograms.Extensions.Contains("GL_ARB_parallel_shader_compile"), GlApi.GetInteger));
 
-            GlVertexArray vao = default;
+            uint vao = 0;
             N.glGenVertexArrays(1, &vao);
             N.glBindVertexArray(vao);
-            immediateVertexArray = vao.Id;
+            immediateVertexArray = vao;
             if (Environment.GetEnvironmentVariable("ONI_BINDLESS_STRESS") != null)
             {
                 GlBindlessStress.RunIfAsked();
                 if (DebugOutput) EnableDebugOutput();
                 N.glBindVertexArray(vao);
             }
-            N.glFrontFace((GlFrontFace)Cw);
+            N.glFrontFace(Cw);
             immediateBuffer = GlApi.GenBuffer();
             immediateIndices = GlApi.GenBuffer();
             GlBindings.Invalidate();
@@ -616,7 +614,7 @@ namespace OniMoono.Desktop.Gl
                 mrt.Ids[t.Colors.Length] = t.Depth?.DepthRenderbuffer ?? 0;
                 uint fb = mrt.Name;
                 GlApi.BindFramebuffer(Framebuffer, fb);
-                var buffers = stackalloc GlEnum[t.Colors.Length];
+                var buffers = stackalloc uint[t.Colors.Length];
                 for (int i = 0; i < t.Colors.Length; i++)
                 {
                     if (t.Colors[i] == null)
@@ -630,7 +628,7 @@ namespace OniMoono.Desktop.Gl
                 }
                 N.glDrawBuffers(t.Colors.Length, buffers);
                 if (t.Depth is { DepthRenderbuffer: not 0 })
-                    N.glFramebufferRenderbuffer(Framebuffer, DepthStencilAttachment, Renderbuffer, new GlRenderbuffer(t.Depth.DepthRenderbuffer));
+                    N.glFramebufferRenderbuffer(Framebuffer, DepthStencilAttachment, Renderbuffer, t.Depth.DepthRenderbuffer);
                 if (t.Depth != null && !mrt.Attached.Contains(t.Depth)) mrt.Attached.Add(t.Depth);
                 foreach (var a in mrt.Attached) (a.MrtFramebuffers ??= new()).Add(mrt);
                 mrtFramebuffers[mrt.Key] = mrt;
@@ -679,13 +677,13 @@ namespace OniMoono.Desktop.Gl
             uint mask = 0;
             if (color)
             {
-                N.glColorMask(true, true, true, true);
+                N.glColorMask(1, 1, 1, 1);
                 N.glClearColor(backgroundColor.r, backgroundColor.g, backgroundColor.b, backgroundColor.a);
                 mask |= ColorBufferBit;
             }
             if (depth)
             {
-                N.glDepthMask(true);
+                N.glDepthMask(1);
                 N.glStencilMask(0xFF);
                 N.glClearDepth(depthValue);
                 N.glClearStencil(0);
@@ -743,7 +741,7 @@ namespace OniMoono.Desktop.Gl
         {
             uniformStream ??= new GlStreamBuffer(UniformBuffer, UniformStreamSize, GlApi.GetInteger(UniformBufferOffsetAlignment));
             int offset = uniformStream.Write(data);
-            N.glBindBufferRange(UniformBuffer, index, new GlBuffer(uniformStream.Id), offset, data.Length);
+            N.glBindBufferRange(UniformBuffer, index, uniformStream.Id, offset, data.Length);
         }
 
         /// Draws skipped for a mesh with no index buffer (GL thread).
@@ -1037,7 +1035,7 @@ namespace OniMoono.Desktop.Gl
                 SetAttribute(location, true);
                 int offset = c == (int)Channel.Position ? 0 : c == (int)Channel.Color ? 12 : 28 + (c - (int)Channel.Uv0) * 16;
                 int size = c == (int)Channel.Position ? 3 : 4;
-                N.glVertexAttribPointer((uint)location, size, Float, false, stride, (void*)offset);
+                N.glVertexAttribPointer((uint)location, size, Float, 0, stride, (void*)offset);
             }
             if (primitive == ImmediatePrimitive.Quads)
             {
@@ -1434,7 +1432,7 @@ namespace OniMoono.Desktop.Gl
             if (!gpuTiming)
             {
                 gpuTiming = true;
-                fixed (uint* q = timingQueries) N.glGenQueries(TimingSlots, (GlQuery*)q);
+                fixed (uint* q = timingQueries) N.glGenQueries(TimingSlots, q);
                 BeginGpuTiming();
                 return -1;
             }
@@ -1448,7 +1446,7 @@ namespace OniMoono.Desktop.Gl
         {
             timingSlot = (timingSlot + 1) % TimingSlots;
             if (timingPending[timingSlot]) CollectGpuTiming(timingSlot);
-            N.glBeginQuery(TimeElapsed, new GlQuery(timingQueries[timingSlot]));
+            N.glBeginQuery(TimeElapsed, timingQueries[timingSlot]);
         }
 
         void EndGpuTiming()

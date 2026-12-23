@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
-using Brutal.OpenGlApi;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -27,7 +26,7 @@ namespace OniMoono.Desktop.Gl
         {
             if (free.Count > 0) return free.Pop();
             uint q;
-            N.glGenQueries(1, (GlQuery*)&q);
+            N.glGenQueries(1, &q);
             return q;
         }
 

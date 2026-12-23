@@ -1,10 +1,9 @@
 using System.Collections.Generic;
 using System;
-using Brutal.OpenGlApi;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
-using N = Brutal.OpenGlApi.OpenGl.Native;
+using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 
 namespace OniMoono.Desktop.Gl
@@ -971,9 +970,9 @@ namespace OniMoono.Desktop.Gl
                 g.MultisampleFramebuffer = GlApi.GenFramebuffer();
                 GlApi.BindFramebuffer(Framebuffer, g.MultisampleFramebuffer);
                 g.MultisampleColor = GlApi.GenRenderbuffer();
-                N.glBindRenderbuffer(Renderbuffer, new GlRenderbuffer(g.MultisampleColor));
+                N.glBindRenderbuffer(Renderbuffer, g.MultisampleColor);
                 N.glRenderbufferStorageMultisample(Renderbuffer, samples, internalFormat, rt.Width, rt.Height);
-                N.glFramebufferRenderbuffer(Framebuffer, ColorAttachment0, Renderbuffer, new GlRenderbuffer(g.MultisampleColor));
+                N.glFramebufferRenderbuffer(Framebuffer, ColorAttachment0, Renderbuffer, g.MultisampleColor);
                 if (rt.DepthBits > 0) AttachDepth(g, depthFormat, samples, rt);
                 CheckFramebuffer(rt, name);
                 ClearNewSurfaces(false, rt.DepthBits > 0);
@@ -1006,9 +1005,9 @@ namespace OniMoono.Desktop.Gl
         static void AttachDepth(DeviceTexture g, uint format, int samples, RenderShape rt)
         {
             g.DepthRenderbuffer = GlApi.GenRenderbuffer();
-            N.glBindRenderbuffer(Renderbuffer, new GlRenderbuffer(g.DepthRenderbuffer));
+            N.glBindRenderbuffer(Renderbuffer, g.DepthRenderbuffer);
             N.glRenderbufferStorageMultisample(Renderbuffer, samples, format, rt.Width, rt.Height);
-            N.glFramebufferRenderbuffer(Framebuffer, format == DepthComponent16 ? DepthAttachment : DepthStencilAttachment, Renderbuffer, new GlRenderbuffer(g.DepthRenderbuffer));
+            N.glFramebufferRenderbuffer(Framebuffer, format == DepthComponent16 ? DepthAttachment : DepthStencilAttachment, Renderbuffer, g.DepthRenderbuffer);
         }
 
         /// The largest sample count up to `requested` that both formats support (depthFormat 0:
@@ -1046,13 +1045,13 @@ namespace OniMoono.Desktop.Gl
             uint mask = 0;
             if (!depthOnly)
             {
-                N.glColorMask(true, true, true, true);
+                N.glColorMask(1, 1, 1, 1);
                 N.glClearColor(0f, 0f, 0f, 0f);
                 mask |= ColorBufferBit;
             }
             if (depthOnly || hasDepth)
             {
-                N.glDepthMask(true);
+                N.glDepthMask(1);
                 N.glStencilMask(0xFF);
                 N.glClearDepth(1.0);
                 N.glClearStencil(0);
@@ -1066,7 +1065,7 @@ namespace OniMoono.Desktop.Gl
 
         static void CheckFramebuffer(RenderShape rt, string name)
         {
-            var status = N.glCheckFramebufferStatus(Framebuffer).Id;
+            var status = N.glCheckFramebufferStatus(Framebuffer);
             if (status != FramebufferComplete)
                 throw new InvalidOperationException($"Render texture '{name}' ({rt.Width}x{rt.Height} {rt.ColorFormat}, depth {rt.DepthBits}): framebuffer incomplete (0x{status:X}).");
         }
