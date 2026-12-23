@@ -44,17 +44,17 @@ namespace OniMoono.Host.GameTweaks
         string[]? OnlyOn = null, string? Requires = null, string? RequiresChoice = null)
     {
         /// The game's files can take the row away (TweakChecks): a tweak, or the smooth camera,
-        /// an option whose patches are checked as a tweak's are. Unavailable, it shows grayed out.
-        public bool CheckedOnGame => IsTweak || Id == GameTweakNames.AsyncCameraRow;
+        /// and Mod Safe Mode, options whose patches are checked as a tweak's are. Unavailable, it shows grayed out.
+        public bool CheckedOnGame => IsTweak || Id is GameTweakNames.AsyncCameraRow or GameTweakNames.ModSafeModeRow;
 
         /// The screen shows the row on this system (and the row it requires).
         public bool ShownHere => (OnlyOn != null ? OnlyOn.Any(OperatingSystem.IsOSPlatform) : !WindowsOnly || OperatingSystem.IsWindows())
             && (Requires == null || GameTweakNames.Rows.First(r => r.Id == Requires).ShownHere);
 
-        /// The launch option that sets this row (shown in its tooltip); "" for none (update checks).
+        /// The launch option that sets this row (shown in its tooltip); "" for none (update checks, Mod Safe Mode).
         public string LaunchOption => Id switch
         {
-            GameTweakNames.UpdateCheckRow => "",
+            GameTweakNames.UpdateCheckRow or GameTweakNames.ModSafeModeRow => "",
             GameTweakNames.SplashRow => "--splash moo",
             GameTweakNames.FrameStatsRow => "--frame-stats",
             GameTweakNames.LogPathsRow => "--log-paths hidden",
@@ -82,13 +82,13 @@ namespace OniMoono.Host.GameTweaks
     internal static class GameTweakNames
     {
         public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
-            UpdateCheckRow = "update-check", GcRow = "gc", GcPinningRow = "gc-pinning", LargePagesRow = "large-pages", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
+            UpdateCheckRow = "update-check", ModSafeModeRow = "mod-safe-mode", GcRow = "gc", GcPinningRow = "gc-pinning", LargePagesRow = "large-pages", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", OldColonyMemory = "fix-old-colony-memory", DuplicantAtlases = "fix-duplicant-atlases", LazyTableRefresh = "lazy-table-refresh",
             ExactWorldgen = "exact-worldgen", FastPipeRebuilds = "fast-pipe-rebuilds", SharedDuplicates = "shared-duplicates", CompactReports = "compact-report-history", CompactReportEntries = "compact-report-entries",
             SimStepPace = "sim-step-pace", LowFpsTiming = "low-fps-timing", FmodStealFix = "fmod-steal-fix",
-            LoadingAnimation = "loading-animation", CrashBlame = "fix-crash-blame", KeepModsAfterCrash = "keep-mods-after-crash", NoModSafeMode = "no-mod-safe-mode";
+            LoadingAnimation = "loading-animation", CrashBlame = "fix-crash-blame", KeepModsAfterCrash = "keep-mods-after-crash";
 
         // The gains shown in the screen's tooltips. Measured on Linux under WSL2, where the game's
         // code ran about half as fast as on Windows (docs/PERFORMANCE.md, "How it's measured"); a
@@ -183,6 +183,8 @@ namespace OniMoono.Host.GameTweaks
             // (Not "Check for updates": the title font draws a lowercase f as a capital.)
             new(UpdateCheckRow, OptionsSystem, "Update check", "The main menu says when a newer Moono is out.",
                 "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam.", IsTweak: false),
+            new(ModSafeModeRow, OptionsSystem, "Mod Safe Mode", "After a crash while loading mods, the next start loads none but translations.",
+                "Off: your mods always load, even after such a crash.", IsTweak: false),
             new(FrameStatsRow, OptionsSystem, "Frame stats in the log", "Writes frame timings to Player.log, for reporting slowness. Adds performance overhead.",
                 IsTweak: false),
             new(LogPathsRow, OptionsSystem, "Hide personal paths in the log", "Player.log hides your user name, folders and account IDs.",
@@ -207,8 +209,6 @@ namespace OniMoono.Host.GameTweaks
                 "Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected."),
             new(KeepModsAfterCrash, General, "Keep mods on when the game crashes", "The game doesn't turn mods off by itself after a crash.",
                 "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too.", ChangesBehaviour: true),
-            new(NoModSafeMode, General, "Always load mods", "A start after a crash while loading mods still loads them.",
-                "In the original, that start enters mod safe mode and loads no mods but translations.", ChangesBehaviour: true),
 
             new(FastSerialization, Saving, "Faster save writing", "Autosaves take less time."),
             new("fast-save-type-checks", Saving, "Faster save checks", "Autosaves take less time."),
@@ -297,7 +297,7 @@ namespace OniMoono.Host.GameTweaks
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, DuplicantAtlases, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches", CrashBlame, KeepModsAfterCrash, NoModSafeMode];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, DuplicantAtlases, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches", CrashBlame, KeepModsAfterCrash];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),
@@ -326,7 +326,8 @@ namespace OniMoono.Host.GameTweaks
         /// game-data-folder (OniMoono.GameTweaks.GameDataFolder): while the launcher's Game data
         /// folder isn't the game's default (Launch.DataFolder).
         public const string GameDataFolder = "game-data-folder";
-        public static readonly string[] Gated = [VerifiedModUpdates, LoadSaveAtStart, GameDataFolder];
+        /// mod-safe-mode (OniMoono.GameTweaks.NoModSafeMode): while the row of that name is off.
+        public static readonly string[] Gated = [VerifiedModUpdates, LoadSaveAtStart, GameDataFolder, ModSafeModeRow];
 
         /// verified-mod-updates' gate: the launcher on (it checks and updates the Workshop mods
         /// before each start) and its Updates set to Before Play (ModHolds).
@@ -368,7 +369,8 @@ namespace OniMoono.Host.GameTweaks
         /// about 90 MB on a large colony. fix-dig-marker-memory (the copy a dig marker's material
         /// left at each recheck destroyed) left with U60 766861, whose Diggable.SetDisplayMaterial
         /// sets the shared material only when it changes and destroys the copy it replaces.
-        public static readonly (string Old, string? New)[] Retired = [("fix-endless-sounds", null), ("fix-disease-overlay-crash", null), ("slow-reachability", InstantReachability), ("fmod-stale-handles", null), ("fix-released-sounds", null), ("fmod-quarantine", null), ("fix-dig-marker-memory", null)];
+        /// no-mod-safe-mode is the Mod Safe Mode row turned off (PlayerSettings reads its entry so).
+        public static readonly (string Old, string? New)[] Retired = [("fix-endless-sounds", null), ("fix-disease-overlay-crash", null), ("slow-reachability", InstantReachability), ("fmod-stale-handles", null), ("fix-released-sounds", null), ("fmod-quarantine", null), ("fix-dig-marker-memory", null), ("no-mod-safe-mode", null)];
 
         /// Whether a `--game-tweak` value names a retired tweak, with the value naming its
         /// replacement (with its `-` when the name has one), or null when none took its place.

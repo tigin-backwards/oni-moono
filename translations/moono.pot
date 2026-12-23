@@ -765,6 +765,21 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.UPDATE_CHECK.DETAIL"
 msgid "For installs from GitHub. Checks GitHub at most every 6 hours for updates. Steam Workshop installs are updated by Steam."
 msgstr ""
 
+#. Row title (mod-safe-mode)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MOD_SAFE_MODE.TITLE"
+msgid "Mod Safe Mode"
+msgstr ""
+
+#. The line under the title (mod-safe-mode)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MOD_SAFE_MODE.EFFECT"
+msgid "After a crash while loading mods, the next start loads none but translations."
+msgstr ""
+
+#. Tooltip: how it works (mod-safe-mode)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MOD_SAFE_MODE.DETAIL"
+msgid "Off: your mods always load, even after such a crash."
+msgstr ""
+
 #. Row title (frame-stats)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FRAME_STATS.TITLE"
 msgid "Frame stats in the log"
@@ -953,21 +968,6 @@ msgstr ""
 #. Tooltip: how it works (keep-mods-after-crash)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.KEEP_MODS_AFTER_CRASH.DETAIL"
 msgid "The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too."
-msgstr ""
-
-#. Row title (no-mod-safe-mode)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.TITLE"
-msgid "Always load mods"
-msgstr ""
-
-#. The line under the title (no-mod-safe-mode)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.EFFECT"
-msgid "A start after a crash while loading mods still loads them."
-msgstr ""
-
-#. Tooltip: how it works (no-mod-safe-mode)
-msgctxt "STRINGS.MOONO.TWEAKS.ROWS.NO_MOD_SAFE_MODE.DETAIL"
-msgid "In the original, that start enters mod safe mode and loads no mods but translations."
 msgstr ""
 
 #. Section heading (shown in capitals)

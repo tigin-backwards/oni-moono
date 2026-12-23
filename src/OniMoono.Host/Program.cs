@@ -591,6 +591,8 @@ namespace OniMoono.Host
                     GameTweaks.GameTweaks.TypedAssembly.GetType("OniMoono.GameTweaks.LoadSaveAtStart")!.GetField("Path")!.SetValue(null, options.LoadSave);
                     tweaksOn.Add(GameTweaks.GameTweakNames.LoadSaveAtStart);
                 }
+                // Mod Safe Mode off: mods load after a start that crashed while loading them (NoModSafeMode).
+                if (!effective.ModSafeMode) tweaksOn.Add(GameTweaks.GameTweakNames.ModSafeModeRow);
                 // The launcher's Game data folder: Util.RootFolder answers it (GameDataFolder).
                 if (!dataFolderDefault)
                 {

@@ -30,6 +30,7 @@ The player's options come first, in two sections:
   - [Running in a sandbox](#the-sandbox), shown here and chosen in the launcher.
   - The Gassy Moo loading splash (on by default).
   - The [update check](#update-check) (on by default).
+  - [Mod Safe Mode](tweaks/mod-safe-mode.md), the game's own (on by default).
   - Frame stats in the log (off by default).
   - Hiding personal paths in the log (on by default).
   - On Windows, no flicker on G-Sync and FreeSync monitors when saving or loading (on by default).
@@ -498,7 +499,6 @@ notes. The gains in the screen's tooltips are those below, and the rest are in
 - **[Sound crash guard](tweaks/fmod-steal-fix.md)** (`fmod-steal-fix`): Fixes a sound bug that can crash the game when many sounds play at once. Sound is unchanged.
 - **Worldgen as in the original** (`exact-worldgen`): A seed makes the same map as in the original game. Off: borders between biomes can come out slightly different on new maps. Existing saves aren't affected.
 - **[Keep mods on when the game crashes](tweaks/keep-mods-after-crash.md)** (`keep-mods-after-crash`): The game doesn't turn mods off by itself after a crash. The crash window still marks the mods to blame, and you can turn them off there. A mod that fails to load stays on too. *Off by default.*
-- **[Always load mods](tweaks/no-mod-safe-mode.md)** (`no-mod-safe-mode`): A start after a crash while loading mods still loads them. In the original, that start enters mod safe mode and loads no mods but translations. *Off by default.*
 
 ### Saving (on by default)
 

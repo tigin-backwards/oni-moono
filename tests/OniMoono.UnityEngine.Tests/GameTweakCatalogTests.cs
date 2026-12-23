@@ -23,11 +23,13 @@ namespace OniMoono.Tests
                 Assert.False(string.IsNullOrWhiteSpace(row.Effect), $"{row.Id} has no one-liner");
                 // Sentence case: a capital first letter, and no capital after it but in a name.
                 Assert.True(char.IsUpper(row.Title[0]), $"{row.Id}: '{row.Title}' should start with a capital");
+                // (Mod Safe Mode is the feature's name, f and all.)
+                bool name = row.Id == GameTweakNames.ModSafeModeRow;
                 foreach (var word in row.Title.Split(' ').Skip(1))
-                    Assert.True(!char.IsUpper(word[0]) || word is "Gassy" or "Moo" or "Duplicant" or "Bionic" or "Direct3D" or "Windows" or "Load" or "FPS" or "HDR" or "Moono", $"{row.Id}: '{row.Title}' is not in sentence case ('{word}')");
+                    Assert.True(name || !char.IsUpper(word[0]) || word is "Gassy" or "Moo" or "Duplicant" or "Bionic" or "Direct3D" or "Windows" or "Load" or "FPS" or "HDR" or "Moono", $"{row.Id}: '{row.Title}' is not in sentence case ('{word}')");
                 // The screen's font (the Mods screen's) draws a lowercase f as a capital F, which in
                 // a title reads as a stray capital ("No Forced cleanup"): titles do without.
-                Assert.True(!row.Title.Contains('f'), $"{row.Id}: '{row.Title}' has a lowercase f, which the screen's font draws as a capital");
+                Assert.True(name || !row.Title.Contains('f'), $"{row.Id}: '{row.Title}' has a lowercase f, which the screen's font draws as a capital");
                 Assert.True(row.Effect.EndsWith('.'), $"{row.Id}: the one-liner should be a sentence");
                 Assert.True(row.Effect.Length <= 100, $"{row.Id}: the one-liner is {row.Effect.Length} characters, more than one short line");
             }
@@ -52,7 +54,7 @@ namespace OniMoono.Tests
             Assert.Same(GameTweakNames.BugFixes, GameTweakNames.Groups[^1]);
             Assert.Same(GameTweakNames.ChangesGameplay, GameTweakNames.Groups[^2]);
             Assert.Equal(new[] { "CHANGES_GAMEPLAY", "BUG_FIXES" }, GameTweakNames.Groups.Where(g => g.ChangesGameplay).Select(g => g.Key));
-            Assert.Equal(new[] { "brain-rate", "critter-needs-first", "direct-rail-bridges", "fetch-by-cell", "fix-crash-blame", "fix-duplicant-atlases", "fix-load-screen-clicks", "fix-old-colony-memory", "fix-sound-piles", "fix-table-scroll", "fix-timelapse-snapshots", "instant-reachability", "keep-mods-after-crash", "lazy-table-refresh", "low-fps-timing", "no-mod-safe-mode", "off-screen-conveyors", "off-world-fallers", "partitioner-slot-quarantine", "path-probe-repair", "sim-step-pace" }, GameTweakNames.ChangingBehaviour.Order());
+            Assert.Equal(new[] { "brain-rate", "critter-needs-first", "direct-rail-bridges", "fetch-by-cell", "fix-crash-blame", "fix-duplicant-atlases", "fix-load-screen-clicks", "fix-old-colony-memory", "fix-sound-piles", "fix-table-scroll", "fix-timelapse-snapshots", "instant-reachability", "keep-mods-after-crash", "lazy-table-refresh", "low-fps-timing", "off-screen-conveyors", "off-world-fallers", "partitioner-slot-quarantine", "path-probe-repair", "sim-step-pace" }, GameTweakNames.ChangingBehaviour.Order());
             // path-probe-repair, instant-reachability, fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll, partitioner-slot-quarantine, fix-old-colony-memory, fix-duplicant-atlases and fix-crash-blame change behavior
             // (out of `exact`, in the Changes gameplay and Bug fixes groups) but are on by default
             // (the player's choice); the others are off.
