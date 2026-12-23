@@ -1,4 +1,3 @@
-using Brutal.Numerics;
 using OniMoono.Desktop;
 using OniMoono.Engine.Platform;
 using Xunit;
@@ -13,31 +12,31 @@ namespace OniMoono.Tests
         [Fact]
         public void AWindowAskedInPixelsIsHalfAsManyPointsAt2x()
         {
-            Assert.Equal(new int2(480, 270), GlfwPlatform.PixelsToPoints(new int2(960, 540), 2f));
-            Assert.Equal(new int2(800, 450), GlfwPlatform.PixelsToPoints(new int2(1600, 900), 2f));
-            Assert.Equal(new int2(1920, 1080), GlfwPlatform.PixelsToPoints(new int2(3840, 2160), 2f));
+            Assert.Equal(new Int2(480, 270), GlfwPlatform.PixelsToPoints(new Int2(960, 540), 2f));
+            Assert.Equal(new Int2(800, 450), GlfwPlatform.PixelsToPoints(new Int2(1600, 900), 2f));
+            Assert.Equal(new Int2(1920, 1080), GlfwPlatform.PixelsToPoints(new Int2(3840, 2160), 2f));
         }
 
         [Fact]
         public void TheDisplayIsReportedInPixelsAt2x()
         {
-            Assert.Equal(new int2(3840, 2160), GlfwPlatform.PointsToPixels(new int2(1920, 1080), 2f));
+            Assert.Equal(new Int2(3840, 2160), GlfwPlatform.PointsToPixels(new Int2(1920, 1080), 2f));
             Assert.Equal(new DisplayMode(3840, 2160, 60, 1), GlfwPlatform.InPixels(new DisplayMode(1920, 1080, 60, 1), 2f));
         }
 
         [Fact]
         public void At1xPointsArePixels()
         {
-            Assert.Equal(new int2(1366, 768), GlfwPlatform.PixelsToPoints(new int2(1366, 768), 1f));
-            Assert.Equal(new int2(1920, 1080), GlfwPlatform.PointsToPixels(new int2(1920, 1080), 1f));
+            Assert.Equal(new Int2(1366, 768), GlfwPlatform.PixelsToPoints(new Int2(1366, 768), 1f));
+            Assert.Equal(new Int2(1920, 1080), GlfwPlatform.PointsToPixels(new Int2(1920, 1080), 1f));
             Assert.Equal(new DisplayMode(1920, 1080, 120, 1), GlfwPlatform.InPixels(new DisplayMode(1920, 1080, 120, 1), 1f));
         }
 
         [Fact]
         public void AnOddSizeRoundsToWholePointsAndNeverToNone()
         {
-            Assert.Equal(new int2(683, 384), GlfwPlatform.PixelsToPoints(new int2(1366, 767), 2f));
-            Assert.Equal(new int2(1, 1), GlfwPlatform.PixelsToPoints(new int2(1, 1), 2f));
+            Assert.Equal(new Int2(683, 384), GlfwPlatform.PixelsToPoints(new Int2(1366, 767), 2f));
+            Assert.Equal(new Int2(1, 1), GlfwPlatform.PixelsToPoints(new Int2(1, 1), 2f));
         }
 
         [Fact]

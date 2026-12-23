@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- BRUTAL's bindings of stb, shaderc and VMA next to ours: every size, offset, constant and
+         function of ours, and what a decode and a compilation cost
+         (docs/research/own-bindings.md, stage 2). In the solution so that check.sh compiles it; it
+         goes with the BRUTAL packages. -->
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CS0649</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/OniMoono.UnityEngine/Core/StbImage.cs" />
+    <Compile Include="../../src/OniMoono.Desktop/Int2.cs" />
+    <Compile Include="../../src/OniMoono.Desktop/Vulkan/Shaderc.cs;../../src/OniMoono.Desktop/Vulkan/Vma.cs" />
+    <PackageReference Include="Ahwoo.BRUTAL.Stb" />
+    <PackageReference Include="Ahwoo.BRUTAL.ShaderC" />
+    <PackageReference Include="Ahwoo.BRUTAL.Vulkan" />
+    <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Vma" />
+  </ItemGroup>
+</Project>

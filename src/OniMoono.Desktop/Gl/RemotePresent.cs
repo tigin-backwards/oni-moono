@@ -8,7 +8,6 @@ using System.Threading;
 using Brutal.GlfwApi;
 using Brutal.GlfwApi.Win32;
 using Brutal.GlfwApi.X11;
-using Brutal.Numerics;
 using static Brutal.GlfwApi.Glfw.Constants;
 
 namespace OniMoono.Desktop.Gl
@@ -117,7 +116,7 @@ namespace OniMoono.Desktop.Gl
             // and its modes go in pixels (CoreGraphics' list, MacDisplayModes) and the launcher's
             // window converts (LauncherWindow.scale).
             float scale = GlfwPlatform.PixelsPerPoint(monitor);
-            var desktop = GlfwPlatform.PointsToPixels(new int2(mode.Width, mode.Height), scale);
+            var desktop = GlfwPlatform.PointsToPixels(new Int2(mode.Width, mode.Height), scale);
             var modes = new List<(int, int, int)>();
             if (OperatingSystem.IsMacOS()
                 && MacDisplayModes.Read(Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaMonitor(monitor), new(desktop.X, desktop.Y, (uint)mode.RefreshRate, 1)) is { Length: > 0 } mac)
@@ -129,7 +128,7 @@ namespace OniMoono.Desktop.Gl
                 foreach (var m in monitor.VideoModes)
                     if (modes.Count < MostModes)
                     {
-                        var size = GlfwPlatform.PointsToPixels(new int2(m.Width, m.Height), scale);
+                        var size = GlfwPlatform.PointsToPixels(new Int2(m.Width, m.Height), scale);
                         modes.Add((size.X, size.Y, m.RefreshRate));
                     }
             return new RemoteDisplay(desktop.X, desktop.Y, mode.RefreshRate, GlfwPlatform.MonitorDpiOf(monitor), modes.ToArray());
@@ -553,7 +552,7 @@ namespace OniMoono.Desktop.Gl
             Glfw.WindowHint(GlfwWindowHint.FocusOnShow, noFocus ? GLFW_FALSE : GLFW_TRUE);
             Glfw.WindowHint(GlfwWindowHint.PositionX, x);
             Glfw.WindowHint(GlfwWindowHint.PositionY, y);
-            window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = title, Size = new int2(width, height), Monitor = GlfwMonitor.Null });
+            window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = title, Size = new Int2(width, height), Monitor = GlfwMonitor.Null });
             GlfwPlatform.SetIconOf(window);
             if (OperatingSystem.IsWindows())
             {
@@ -618,7 +617,7 @@ namespace OniMoono.Desktop.Gl
         static float ScaleOf(float contentScale) => float.IsFinite(contentScale) && contentScale > 1f ? contentScale : 1f;
 
         /// The window's new size (points on macOS), to the game in its pixels.
-        void Resized(int2 points)
+        void Resized(Int2 points)
         {
             var s = GlfwPlatform.PointsToPixels(points, scale);
             Width = s.X;
@@ -749,7 +748,7 @@ namespace OniMoono.Desktop.Gl
                 var cursor = Glfw.CreateCursor(new GlfwCursor.CreateInfo
                 {
                     Image = new GlfwImage { Width = width, Height = height, Pixels = p },
-                    Hot = new int2(hotX, hotY),
+                    Hot = new Int2(hotX, hotY),
                 });
                 window.SetCursor(cursor);
                 if (!customCursor.IsNull()) customCursor.Dispose();
@@ -777,7 +776,7 @@ namespace OniMoono.Desktop.Gl
                 else
                 {
                     // macOS: the game's pixels as this window's points.
-                    var points = GlfwPlatform.PixelsToPoints(new int2(width, height), scale);
+                    var points = GlfwPlatform.PixelsToPoints(new Int2(width, height), scale);
                     (width, height) = (points.X, points.Y);
                     width = Math.Min(width, area.X);
                     height = Math.Min(height, area.Y);
@@ -790,7 +789,7 @@ namespace OniMoono.Desktop.Gl
             // Not floating (GLFW's topmost): the game's own fullscreen window isn't either, and a
             // topmost one stayed over the window Alt+Tab switched to.
             if ((f & GeometryFlags.Maximized) != 0) window.Maximize();
-            else window.SetWindowed(new int2(x, y), new int2(width, height));
+            else window.SetWindowed(new Int2(x, y), new Int2(width, height));
         }
 
         public void Close()
@@ -860,8 +859,8 @@ namespace OniMoono.Desktop.Gl
                     Glfw.WindowHint(GlfwWindowHint.ContextVersionMajor, 3);
                     Glfw.WindowHint(GlfwWindowHint.ContextVersionMinor, 3);
                     Glfw.WindowHint(GlfwWindowHint.FocusOnShow, GLFW_TRUE);
-                    var window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = "Oxygen Not Included (launcher probe)", Size = new int2(width, height), Monitor = GlfwMonitor.Null });
-                    window.Position = new int2(0, 0);
+                    var window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = "Oxygen Not Included (launcher probe)", Size = new Int2(width, height), Monitor = GlfwMonitor.Null });
+                    window.Position = new Int2(0, 0);
                     window.MakeContextCurrent();
                     Glfw.SwapInterval(1);
                     var clearColor = (delegate* unmanaged<float, float, float, float, void>)Glfw.GetProcAddress("glClearColor"u8);

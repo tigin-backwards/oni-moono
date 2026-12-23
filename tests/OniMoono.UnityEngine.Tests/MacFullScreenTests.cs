@@ -1,4 +1,3 @@
-using Brutal.Numerics;
 using OniMoono.Desktop;
 using Xunit;
 
@@ -34,9 +33,9 @@ namespace OniMoono.Tests
         [Fact]
         public void AWindowOpensCenteredAcrossBelowTheMenuBar()
         {
-            Assert.Equal(new int2(480, 50), GlfwPlatform.MacFirstPlace(new int2(0, 0), 1920, 30, 960));
-            Assert.Equal(new int2(320, 50), GlfwPlatform.MacFirstPlace(new int2(0, 0), 1920, 30, 1280));
-            Assert.Equal(new int2(160, 50), GlfwPlatform.MacFirstPlace(new int2(0, 0), 1920, 30, 1600));
+            Assert.Equal(new Int2(480, 50), GlfwPlatform.MacFirstPlace(new Int2(0, 0), 1920, 30, 960));
+            Assert.Equal(new Int2(320, 50), GlfwPlatform.MacFirstPlace(new Int2(0, 0), 1920, 30, 1280));
+            Assert.Equal(new Int2(160, 50), GlfwPlatform.MacFirstPlace(new Int2(0, 0), 1920, 30, 1600));
         }
 
         /// A saved position opens there, moved up as far as the frame must to end above the Dock
@@ -44,9 +43,9 @@ namespace OniMoono.Tests
         [Fact]
         public void ASavedPositionOpensThereAboveTheDock()
         {
-            Assert.Equal(new int2(200, 300), GlfwPlatform.MacSavedPlace(new int2(200, 300), 568, 30, 960));
-            Assert.Equal(new int2(200, 242), GlfwPlatform.MacSavedPlace(new int2(200, 300), 748, 30, 960));
-            Assert.Equal(new int2(200, 30), GlfwPlatform.MacSavedPlace(new int2(200, 0), 568, 30, 960));
+            Assert.Equal(new Int2(200, 300), GlfwPlatform.MacSavedPlace(new Int2(200, 300), 568, 30, 960));
+            Assert.Equal(new Int2(200, 242), GlfwPlatform.MacSavedPlace(new Int2(200, 300), 748, 30, 960));
+            Assert.Equal(new Int2(200, 30), GlfwPlatform.MacSavedPlace(new Int2(200, 0), 568, 30, 960));
         }
     }
 }

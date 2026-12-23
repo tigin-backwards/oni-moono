@@ -42,7 +42,7 @@ namespace OniMoono.Tests
         [Fact]
         public void RetinaLaunchersMonitorGoesInPixels()
         {
-            var desktopPixels = GlfwPlatform.PointsToPixels(new Brutal.Numerics.int2(1440, 900), 2f);
+            var desktopPixels = GlfwPlatform.PointsToPixels(new Int2(1440, 900), 2f);
             var desktop = new DisplayMode(desktopPixels.X, desktopPixels.Y, 60, 1);
             var mac = MacDisplayModes.List([(2880, 1800), (1440, 900), (1440, 900), (1680, 1050), (3360, 2100), (1024, 640)], desktop);
             var sent = new OniMoono.Desktop.Gl.RemoteDisplay(desktop.Width, desktop.Height, 60, 220f, mac.Select(m => (m.Width, m.Height, (int)m.RefreshNumerator)).ToArray());
@@ -52,7 +52,7 @@ namespace OniMoono.Tests
             var modes = GlfwPlatform.DisplayModesOf(read.Modes.Select(m => new DisplayMode(m.Width, m.Height, (uint)m.Refresh, 1)), desktop);
             Assert.Equal("1024x640 1440x900 1680x1050 2880x1800", string.Join(" ", modes.Select(m => $"{m.Width}x{m.Height}")));
             // The launcher's window takes a 960x540 game window as 480x270 points.
-            Assert.Equal((480, 270), (GlfwPlatform.PixelsToPoints(new Brutal.Numerics.int2(960, 540), 2f).X, GlfwPlatform.PixelsToPoints(new Brutal.Numerics.int2(960, 540), 2f).Y));
+            Assert.Equal((480, 270), (GlfwPlatform.PixelsToPoints(new Int2(960, 540), 2f).X, GlfwPlatform.PixelsToPoints(new Int2(960, 540), 2f).Y));
         }
 
         [Fact]

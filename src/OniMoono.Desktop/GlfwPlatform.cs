@@ -5,7 +5,6 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Brutal.GlfwApi;
 using Brutal.GlfwApi.Win32;
-using Brutal.Numerics;
 using OniMoono.Engine.Platform;
 using UnityEngine;
 using static Brutal.GlfwApi.Glfw.Constants;
@@ -61,7 +60,7 @@ namespace OniMoono.Desktop
         readonly GlfwWindow presentWindow;
         readonly InputStateFeed feed = new();
         FullScreenMode mode;
-        int2 windowedPosition, windowedSize;
+        Int2 windowedPosition, windowedSize;
         /// In exclusive fullscreen, the monitor's mode from before the window took it: GLFW's
         /// video mode is the current one (glfwGetVideoMode), the exclusive mode until it is left.
         GlfwVidMode? desktopBeforeExclusive;
@@ -268,16 +267,16 @@ namespace OniMoono.Desktop
                     : "window: the launcher did not describe its monitor; GLFW's null one (1920x1080) stands in");
             }
             var read = noMonitor ? default : MonitorMode(monitor);
-            var desktopSize = StartDesktopSize(new int2(read.Width, read.Height), settings.Width, settings.Height);
+            var desktopSize = StartDesktopSize(new Int2(read.Width, read.Height), settings.Width, settings.Height);
             var desktop = read.Width == desktopSize.X && read.Height == desktopSize.Y ? read : new GlfwVidMode { Width = desktopSize.X, Height = desktopSize.Y, RefreshRate = 60 };
-            var monitorPosition = noMonitor ? default : monitor.Position;
+            Int2 monitorPosition = noMonitor ? default(Int2) : monitor.Position;
             mode = StartMode(Supported(settings.Mode), noMonitor);
             // The size asked for is in pixels; GLFW's window sizes are in points (macOS).
             float scale = PixelsPerPoint(monitor);
-            var desktopPixels = PointsToPixels(new int2(desktop.Width, desktop.Height), scale);
+            var desktopPixels = PointsToPixels(new Int2(desktop.Width, desktop.Height), scale);
             int width = settings.Width > 0 ? settings.Width : desktopPixels.X;
             int height = settings.Height > 0 ? settings.Height : desktopPixels.Y;
-            var windowPoints = PixelsToPoints(new int2(width, height), scale);
+            var windowPoints = PixelsToPoints(new Int2(width, height), scale);
             // macOS: a fullscreen window is a window with its frame taken to a full-screen Space
             // once shown (MacFullScreen), created as the windowed window it comes back to.
             bool macSpace = MacSpaces && IsMacSpaceMode(mode);
@@ -300,14 +299,14 @@ namespace OniMoono.Desktop
             {
                 var position = mode == FullScreenMode.FullScreenWindow && !macSpace
                     ? monitorPosition
-                    : monitorPosition + (new int2(desktop.Width, desktop.Height) - windowPoints) / 2;
+                    : monitorPosition + (new Int2(desktop.Width, desktop.Height) - windowPoints) / 2;
                 Glfw.WindowHint(GlfwWindowHint.PositionX, position.X);
                 Glfw.WindowHint(GlfwWindowHint.PositionY, position.Y);
             }
             window = Glfw.CreateWindow(new GlfwWindow.CreateInfo
             {
                 Title = settings.Title,
-                Size = mode == FullScreenMode.FullScreenWindow && !macSpace ? new int2(desktop.Width, desktop.Height) : windowPoints,
+                Size = mode == FullScreenMode.FullScreenWindow && !macSpace ? new Int2(desktop.Width, desktop.Height) : windowPoints,
                 Monitor = mode == FullScreenMode.ExclusiveFullScreen && !macSpace ? monitor : GlfwMonitor.Null,
             });
             Glfw.WindowHint(GlfwWindowHint.PositionX, GLFW_ANY_POSITION);
@@ -353,7 +352,7 @@ namespace OniMoono.Desktop
                     renderWindow = Glfw.CreateWindow(new GlfwWindow.CreateInfo
                     {
                         Title = settings.Title,
-                        Size = new int2(1, 1),
+                        Size = new Int2(1, 1),
                         Monitor = GlfwMonitor.Null,
                         Share = PresentWindow,
                     });
@@ -430,7 +429,7 @@ namespace OniMoono.Desktop
                             raw.Apply((int)button == 1 ? 2 : 4, action == GlfwButtonAction.Press, FramebufferHeight, window.IsFocused);
                         else if ((int)button is 1 or 2)
                         {
-                            double2 pos;
+                            Double2 pos;
                             if (OperatingSystem.IsWindows() && Win32Cursor.ButtonPosition(Win32Handle, out int mx, out int my))
                                 pos = new(mx, my);
                             else
@@ -503,7 +502,7 @@ namespace OniMoono.Desktop
             if (!scripted)
             {
                 Glfw.PInvoke.GetCursorPos(window, out double x, out double y);
-                feed.MouseMoved(ToPixels(new double2(x, y)));
+                feed.MouseMoved(ToPixels(new Double2(x, y)));
             }
             // Shown, the window answers Windows from here on: the device, the host's patches and
             // the first scene take seconds before the first frame's poll (MainThreadPump).
@@ -521,7 +520,7 @@ namespace OniMoono.Desktop
         public bool HasDisplay => true;
         // Window and monitor state is cached: Screen/Display properties are read many times per
         // frame and each GLFW query is a round trip to the display server.
-        int2 framebufferSize;
+        Int2 framebufferSize;
         OniMoono.Engine.Platform.DisplayMode? desktopMode;
         float? dpi;
 
@@ -546,7 +545,7 @@ namespace OniMoono.Desktop
         /// it had: measured in the original, a minimized 1280x720 window (and a minimized
         /// 2560x1440 fullscreen one) keeps Screen.width/height, Display.renderingWidth/Height and
         /// the cameras' pixel sizes, and frames go on, until it is restored at the same size.
-        internal static int2 KeptFramebufferSize(int2 reported, int2 last)
+        internal static Int2 KeptFramebufferSize(Int2 reported, Int2 last)
             => reported.X > 0 && reported.Y > 0 || last.X <= 0 || last.Y <= 0 ? reported : last;
 
         /// What the game renders at (Screen.width/height, Display.renderingWidth/Height): the
@@ -563,9 +562,9 @@ namespace OniMoono.Desktop
         /// render at the window's size, and in a fullscreen window opened at start-up, which
         /// renders at the monitor's (the game applies its saved resolution on its first frames;
         /// how Unity's start-up arguments size a fullscreen window's rendering is unmeasured).
-        int2? fullScreenWindowRequest;
+        Int2? fullScreenWindowRequest;
 
-        int2 RenderingSize => FullScreenWindowRendering(fullScreenWindowRequest, framebufferSize);
+        Int2 RenderingSize => FullScreenWindowRendering(fullScreenWindowRequest, framebufferSize);
 
         /// The rendering size of a fullscreen window: the size asked for, per axis no larger than
         /// the window. Measured in the original Linux player on a 1280x720 Xvfb screen
@@ -573,16 +572,16 @@ namespace OniMoono.Desktop
         /// 800x600 gave those as Screen.width/height and Display.renderingWidth/Height, with
         /// systemWidth/Height and Screen.currentResolution staying 1280x720; larger sizes were
         /// cut per axis (1600x600 gave 1280x600, 640x900 640x720).
-        internal static int2 FullScreenWindowRendering(int2? requested, int2 window)
+        internal static Int2 FullScreenWindowRendering(Int2? requested, Int2 window)
             => requested is not { } r || r.X <= 0 || r.Y <= 0 || window.X <= 0 || window.Y <= 0
                 ? window
-                : new int2(Math.Min(r.X, window.X), Math.Min(r.Y, window.Y));
+                : new Int2(Math.Min(r.X, window.X), Math.Min(r.Y, window.Y));
 
         /// A pointer position in the window's framebuffer pixels (from the top left) as one in the
         /// rendered frame, which is stretched over the whole window. Measured in the original (as
         /// above): at 960x720 the window's pixel 161,1 read as Input.mousePosition (120.75, 718),
         /// 1279,719 as (959.25, 0); at 800x600 100,100 as (62.5, 515.6667).
-        internal static Vector2 WindowToRendering(Vector2 windowPixels, int2 window, int2 rendering)
+        internal static Vector2 WindowToRendering(Vector2 windowPixels, Int2 window, Int2 rendering)
             => window == rendering || window.X <= 0 || window.Y <= 0
                 ? windowPixels
                 : new Vector2(windowPixels.x * rendering.X / window.X, windowPixels.y * rendering.Y / window.Y);
@@ -595,7 +594,7 @@ namespace OniMoono.Desktop
         /// it (WM_SETFOCUS, WM_KILLFOCUS); Windows' own answer (the active window) is never ours.
         bool remoteFocused;
         // The launcher's window's latest pointer position (window points).
-        double2 remoteCursor;
+        Double2 remoteCursor;
         // The launcher sends the view and its button as two records. A poll
         // can end between them. The next frame must not replace that view.
         (int Generation, AsyncCamera.Area View)? remoteButtonView;
@@ -654,16 +653,16 @@ namespace OniMoono.Desktop
 
         /// A size in pixels as one in points at `scale` pixels a point, rounded (an odd size at 2x
         /// cannot be kept: how Klei's player rounds it is unmeasured).
-        internal static int2 PixelsToPoints(int2 pixels, float scale)
-            => scale == 1f ? pixels : new int2(Math.Max(1, (int)MathF.Round(pixels.X / scale)), Math.Max(1, (int)MathF.Round(pixels.Y / scale)));
+        internal static Int2 PixelsToPoints(Int2 pixels, float scale)
+            => scale == 1f ? pixels : new Int2(Math.Max(1, (int)MathF.Round(pixels.X / scale)), Math.Max(1, (int)MathF.Round(pixels.Y / scale)));
 
-        internal static int2 PointsToPixels(int2 points, float scale)
-            => scale == 1f ? points : new int2((int)MathF.Round(points.X * scale), (int)MathF.Round(points.Y * scale));
+        internal static Int2 PointsToPixels(Int2 points, float scale)
+            => scale == 1f ? points : new Int2((int)MathF.Round(points.X * scale), (int)MathF.Round(points.Y * scale));
 
         internal static OniMoono.Engine.Platform.DisplayMode InPixels(OniMoono.Engine.Platform.DisplayMode mode, float scale)
         {
             if (scale == 1f) return mode;
-            var size = PointsToPixels(new int2(mode.Width, mode.Height), scale);
+            var size = PointsToPixels(new Int2(mode.Width, mode.Height), scale);
             return mode with { Width = size.X, Height = size.Y };
         }
 
@@ -671,7 +670,7 @@ namespace OniMoono.Desktop
         /// see the caller), else double-buffered when the driver has no such pixel format.
         static GlfwWindow HiddenGlWindow(string title, GlfwWindow share)
         {
-            var info = new GlfwWindow.CreateInfo { Title = title, Size = new int2(1, 1), Monitor = GlfwMonitor.Null, Share = share };
+            var info = new GlfwWindow.CreateInfo { Title = title, Size = new Int2(1, 1), Monitor = GlfwMonitor.Null, Share = share };
             Glfw.WindowHint(GlfwWindowHint.Doublebuffer, GLFW_FALSE);
             try
             {
@@ -793,7 +792,7 @@ namespace OniMoono.Desktop
             if (otherWindow == IntPtr.Zero)
             {
                 // Over the player's window when its rect is known, else at the monitor's corner.
-                int2 at = GetWindowRect(Win32Handle, out var r) != 0 ? new int2(r.Left + 40, r.Top + 40) : CurrentMonitor is var m && !m.IsNull() ? m.Position : new int2(0, 0);
+                Int2 at = GetWindowRect(Win32Handle, out var r) != 0 ? new Int2(r.Left + 40, r.Top + 40) : CurrentMonitor is var m && !m.IsNull() ? m.Position : new Int2(0, 0);
                 // WS_POPUP | WS_VISIBLE, WS_EX_TOOLWINDOW (winuser.h).
                 otherWindow = CreateWindowExW(0x80, "STATIC", "Moono focus test", unchecked((int)0x90000000), at.X, at.Y, 160, 90, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             }
@@ -904,7 +903,7 @@ namespace OniMoono.Desktop
 
         /// The desktop size a window opens against: the monitor's mode read, else (no monitor, or
         /// its mode unreadable: GLFW gives 0x0) the size asked for, else 1920x1080.
-        internal static int2 StartDesktopSize(int2 read, int width, int height)
+        internal static Int2 StartDesktopSize(Int2 read, int width, int height)
             => read.X > 0 && read.Y > 0 ? read : new(width > 0 ? width : 1920, height > 0 ? height : 1080);
 
         /// The mode a window opens in: exclusive fullscreen takes a monitor, so without one the
@@ -970,7 +969,7 @@ namespace OniMoono.Desktop
         }
 
         /// The desktop mode: the one read, else the last one read, else the window's size at 60 Hz.
-        internal static OniMoono.Engine.Platform.DisplayMode DesktopModeOf(OniMoono.Engine.Platform.DisplayMode? read, ref OniMoono.Engine.Platform.DisplayMode? last, int2 window)
+        internal static OniMoono.Engine.Platform.DisplayMode DesktopModeOf(OniMoono.Engine.Platform.DisplayMode? read, ref OniMoono.Engine.Platform.DisplayMode? last, Int2 window)
             => read is { } mode ? (last = mode).Value : last ?? new(Math.Max(1, window.X), Math.Max(1, window.Y), 60, 1);
 
         public OniMoono.Engine.Platform.DisplayMode CurrentResolution
@@ -982,7 +981,7 @@ namespace OniMoono.Desktop
         /// stayed 2560x1440; on macOS (a 2x display of 3840x2160 pixels, fullscreen at 1920x1080)
         /// 1920x1080 with systemWidth/Height 3840x2160; on Linux (a 1280x720 Xvfb screen at
         /// 960x720) it stayed 1280x720.
-        internal static OniMoono.Engine.Platform.DisplayMode CurrentResolutionOf(OniMoono.Engine.Platform.DisplayMode desktop, int2 rendering, FullScreenMode mode, bool reportsRendering)
+        internal static OniMoono.Engine.Platform.DisplayMode CurrentResolutionOf(OniMoono.Engine.Platform.DisplayMode desktop, Int2 rendering, FullScreenMode mode, bool reportsRendering)
             => reportsRendering && mode == FullScreenMode.FullScreenWindow && rendering.X > 0 && rendering.Y > 0
                 ? desktop with { Width = rendering.X, Height = rendering.Y }
                 : desktop;
@@ -1088,7 +1087,7 @@ namespace OniMoono.Desktop
 
         /// macOS: where the window's content was put as it opened, and whether a saved position
         /// put it there.
-        int2 macPlacedAt;
+        Int2 macPlacedAt;
         bool macPositionSaved;
 
         /// macOS: where a window opens, as Klei's Mac player puts it (macos-metal.md §19.9): the
@@ -1097,24 +1096,24 @@ namespace OniMoono.Desktop
         /// Dock at 990), else centered across the monitor with its top 20 points below the work
         /// area's (the menu bar's) top: 960x540, 1280x720 and 1600x900 windows at y 50 on a
         /// 1920x1080 display with a 30-point menu bar. The content's position (GLFW's).
-        int2 MacWindowPlace(GlfwMonitor monitor, (int X, int Y)? saved)
+        Int2 MacWindowPlace(GlfwMonitor monitor, (int X, int Y)? saved)
         {
             window.GetWindowFrameSize(out int left, out int top, out int right, out int bottom);
             monitor.GetMonitorWorkArea(out var workPosition, out var workSize);
             macPositionSaved = saved != null;
             if (saved is var (x, y))
-                return MacSavedPlace(new int2(x, y), window.Size.Y + top + bottom, workPosition.Y, workSize.Y) + new int2(left, top);
+                return MacSavedPlace(new Int2(x, y), window.Size.Y + top + bottom, workPosition.Y, workSize.Y) + new Int2(left, top);
             var desktop = monitor.VideoMode;
-            return MacFirstPlace(monitor.Position, desktop.Width, workPosition.Y, window.Size.X + left + right) + new int2(left, top);
+            return MacFirstPlace(monitor.Position, desktop.Width, workPosition.Y, window.Size.X + left + right) + new Int2(left, top);
         }
 
         /// A saved frame top left, moved up to end above the work area's bottom (not above its top).
-        internal static int2 MacSavedPlace(int2 saved, int frameHeight, int workAreaTop, int workAreaHeight)
+        internal static Int2 MacSavedPlace(Int2 saved, int frameHeight, int workAreaTop, int workAreaHeight)
             => new(saved.X, Math.Max(workAreaTop, Math.Min(saved.Y, workAreaTop + workAreaHeight - frameHeight)));
 
         /// The frame's top left for a window opened with no saved position: centered across the
         /// monitor, 20 points below the work area's top.
-        internal static int2 MacFirstPlace(int2 monitorPosition, int monitorWidth, int workAreaTop, int frameWidth)
+        internal static Int2 MacFirstPlace(Int2 monitorPosition, int monitorWidth, int workAreaTop, int frameWidth)
             => new(monitorPosition.X + (monitorWidth - frameWidth) / 2, workAreaTop + 20);
 
         /// macOS: the frame's top left while it is a window, once the user has moved it or a
@@ -1124,7 +1123,7 @@ namespace OniMoono.Desktop
             get
             {
                 if (!MacSpaces || macInSpace || mode != FullScreenMode.Windowed) return null;
-                var at = window.Position;
+                Int2 at = window.Position;
                 if (at == macPlacedAt && !macPositionSaved) return null;
                 window.GetWindowFrameSize(out int left, out int top, out _, out _);
                 return (at.X - left, at.Y - top);
@@ -1204,12 +1203,12 @@ namespace OniMoono.Desktop
             var desktop = MonitorMode(monitor);
             // In the sandbox the launcher's window takes its monitor (Gl.RemotePresent): GLFW's
             // null monitor would fit this window to its own 1920x1080, so it is only sized.
-            if (remoteDisplay != null) window.SetWindowed(monitor.Position, new int2(desktop.Width, desktop.Height));
-            else window.SetFullscreen(monitor, new int2(desktop.Width, desktop.Height), desktop.RefreshRate);
+            if (remoteDisplay != null) window.SetWindowed(monitor.Position, new Int2(desktop.Width, desktop.Height));
+            else window.SetFullscreen(monitor, new Int2(desktop.Width, desktop.Height), desktop.RefreshRate);
         }
 
         /// The hidden window's client area from before it was maximized (Gl.RemotePresent, Windows).
-        (int2 Position, int2 Size)? hiddenPlace;
+        (Int2 Position, Int2 Size)? hiddenPlace;
 
         void MaximizeWindow()
         {
@@ -1260,7 +1259,7 @@ namespace OniMoono.Desktop
         /// window is maximized instead, which fills the work area with its title bar shown. The
         /// side borders don't count: Windows 10 and 11 draw them invisible, so a window as wide as
         /// the monitor shows whole.
-        bool TooLargeForWorkArea(GlfwMonitor monitor, int2 size)
+        bool TooLargeForWorkArea(GlfwMonitor monitor, Int2 size)
         {
             if (!OperatingSystem.IsWindows()) return false;
             window.GetWindowFrameSize(out _, out int top, out _, out int bottom);
@@ -1268,12 +1267,12 @@ namespace OniMoono.Desktop
             return !FitsWorkArea(size, top + bottom, workArea);
         }
 
-        internal static bool FitsWorkArea(int2 size, int frameHeight, int2 workArea)
+        internal static bool FitsWorkArea(Int2 size, int frameHeight, Int2 workArea)
             => size.X <= workArea.X && size.Y + frameHeight <= workArea.Y;
 
         /// Where a window's client area goes for its frame (as GLFW reports it, Windows' invisible
         /// resize borders included) to be centered on the monitor.
-        internal static int2 CentredPosition(int2 monitorPosition, int2 monitorSize, int2 size, int left, int top, int right, int bottom)
+        internal static Int2 CentredPosition(Int2 monitorPosition, Int2 monitorSize, Int2 size, int left, int top, int right, int bottom)
             => new(monitorPosition.X + (monitorSize.X - (size.X + left + right)) / 2 + left,
                 monitorPosition.Y + (monitorSize.Y - (size.Y + top + bottom)) / 2 + top);
 
@@ -1305,7 +1304,7 @@ namespace OniMoono.Desktop
                 windowedSize = window.Size;
                 windowedPositionKnown = true;
             }
-            int2? request = null;
+            Int2? request = null;
             switch (newMode)
             {
                 case FullScreenMode.FullScreenWindow or FullScreenMode.ExclusiveFullScreen or FullScreenMode.MaximizedWindow when MacSpaces:
@@ -1313,7 +1312,7 @@ namespace OniMoono.Desktop
                     // Every fullscreen mode is a full-screen Space; FullScreenWindow and
                     // ExclusiveFullScreen render at the size asked for, as a fullscreen window
                     // does elsewhere, and hide the menu bar and Dock for good.
-                    if (newMode != FullScreenMode.MaximizedWindow) request = new int2(width, height);
+                    if (newMode != FullScreenMode.MaximizedWindow) request = new Int2(width, height);
                     if (window.IsMaximised && !macInSpace) RestoreWindow();
                     macLeaving = null;
                     AskMacSpace(true, newMode != FullScreenMode.MaximizedWindow);
@@ -1326,7 +1325,7 @@ namespace OniMoono.Desktop
                     // DXGI then takes full screen at the mode asked for (below).
                     if (window.IsMaximised) RestoreWindow();
                     window.SetAttribute(GlfwWindowAttribute.Decorated, GLFW_FALSE);
-                    window.SetWindowed(monitor.Position, new int2(desktop.Width, desktop.Height));
+                    window.SetWindowed(monitor.Position, new Int2(desktop.Width, desktop.Height));
                     deviceExclusiveAsked = (width, height, refreshNumerator, refreshDenominator);
                     desktopBeforeExclusive = null;
                     break;
@@ -1336,18 +1335,18 @@ namespace OniMoono.Desktop
                     if (window.IsMaximised) RestoreWindow();
                     int refresh = refreshDenominator == 0 || refreshNumerator == 0 ? desktop.RefreshRate : (int)Math.Round((double)refreshNumerator / refreshDenominator);
                     desktopBeforeExclusive = desktop;
-                    window.SetFullscreen(monitor, new int2(width, height), refresh);
+                    window.SetFullscreen(monitor, new Int2(width, height), refresh);
                     break;
                 }
                 case FullScreenMode.FullScreenWindow:
                 {
                     // The window takes the monitor; the game renders at the size asked for.
-                    request = new int2(width, height);
+                    request = new Int2(width, height);
                     // A maximized window keeps its maximized placement under the new size.
                     if (window.IsMaximised) RestoreWindow();
                     window.SetAttribute(GlfwWindowAttribute.Decorated, GLFW_FALSE);
                     if (WindowManagerFullscreen) TakeMonitor(monitor);
-                    else window.SetWindowed(monitor.Position, new int2(desktop.Width, desktop.Height));
+                    else window.SetWindowed(monitor.Position, new Int2(desktop.Width, desktop.Height));
                     break;
                 }
                 default:
@@ -1360,7 +1359,7 @@ namespace OniMoono.Desktop
                         AskMacSpace(false);
                         break;
                     }
-                    var size = PixelsToPoints(new int2(width, height), PixelsPerPoint(monitor));
+                    var size = PixelsToPoints(new Int2(width, height), PixelsPerPoint(monitor));
                     // Out of a fullscreen window, the window takes its windowed client rect while
                     // still undecorated, and only then its frame. GLFW keeps the client rect when
                     // the frame changes, so decorated first, the frame grew around the
@@ -1370,7 +1369,7 @@ namespace OniMoono.Desktop
                     // fullscreen), the client is centered without a frame here and again with it
                     // below; at the monitor's corner its frame was off the monitor too (measured
                     // out of exclusive fullscreen: 2552,-31 for about 100 ms).
-                    var target = windowedPositionKnown ? windowedPosition : CentredPosition(monitor.Position, new int2(desktop.Width, desktop.Height), size, 0, 0, 0, 0);
+                    var target = windowedPositionKnown ? windowedPosition : CentredPosition(monitor.Position, new Int2(desktop.Width, desktop.Height), size, 0, 0, 0, 0);
                     if (mode == FullScreenMode.FullScreenWindow && newMode != FullScreenMode.MaximizedWindow && !TooLargeForWorkArea(monitor, size))
                         window.SetWindowed(target, size);
                     window.SetAttribute(GlfwWindowAttribute.Decorated, GLFW_TRUE);
@@ -1394,7 +1393,7 @@ namespace OniMoono.Desktop
                         // So is a window that started fullscreen and never had a windowed
                         // position: placed at the monitor's corner, its title bar was off it.
                         window.GetWindowFrameSize(out int left, out int top, out int right, out int bottom);
-                        window.SetWindowed(CentredPosition(monitor.Position, new int2(desktop.Width, desktop.Height), size, left, top, right, bottom), size);
+                        window.SetWindowed(CentredPosition(monitor.Position, new Int2(desktop.Width, desktop.Height), size, left, top, right, bottom), size);
                     }
                     // A window about to be maximized keeps its size: what it has when maximized
                     // is the size it restores to.
@@ -1423,7 +1422,7 @@ namespace OniMoono.Desktop
                     mode = FullScreenMode.FullScreenWindow;
                     fullScreenWindowRequest = null;
                     var desktopNow = monitor.VideoMode;
-                    window.SetWindowed(monitor.Position, new int2(desktopNow.Width, desktopNow.Height));
+                    window.SetWindowed(monitor.Position, new Int2(desktopNow.Width, desktopNow.Height));
                     OniMoono.Engine.EngineLog.Engine($"window: exclusive full screen {w}x{h} refused (0x{hr:X8}); a fullscreen window instead");
                 }
             }
@@ -1589,7 +1588,7 @@ namespace OniMoono.Desktop
                     }
                     case Gl.RemoteKind.CursorPos:
                     {
-                        var pos = new double2(e.X, e.Y);
+                        var pos = new Double2(e.X, e.Y);
                         remoteCursor = pos;
                         Report(() => feed.MouseMoved(ToPixels(pos)));
                         break;
@@ -1616,10 +1615,10 @@ namespace OniMoono.Desktop
                         ContentsDamaged?.Invoke();
                         break;
                     case Gl.RemoteKind.Size:
-                        if (e.A > 0 && e.B > 0 && e.A <= 16384 && e.B <= 16384) window.Size = new int2(e.A, e.B);
+                        if (e.A > 0 && e.B > 0 && e.A <= 16384 && e.B <= 16384) window.Size = new Int2(e.A, e.B);
                         break;
                     case Gl.RemoteKind.Position:
-                        if (e.A is >= -32768 and <= 32767 && e.B is >= -32768 and <= 32767 && !window.IsMaximised) window.Position = new int2(e.A, e.B);
+                        if (e.A is >= -32768 and <= 32767 && e.B is >= -32768 and <= 32767 && !window.IsMaximised) window.Position = new Int2(e.A, e.B);
                         break;
                     case Gl.RemoteKind.Maximize:
                         if (e.A == 1 && !window.IsMaximised) MaximizeWindow();
@@ -1831,7 +1830,7 @@ namespace OniMoono.Desktop
             Glfw.PInvoke.GetCursorPos(window, out double x, out double y);
             var size = window.Size;
             if (x >= 0 && y >= 0 && x < size.X && y < size.Y) return;
-            var pixels = ToPixels(new double2(x, y));
+            var pixels = ToPixels(new Double2(x, y));
             if (pixels != (Vector2)InputState.Instance.MousePosition) InputState.Instance.MouseMoved(pixels);
         }
 
@@ -1914,7 +1913,7 @@ namespace OniMoono.Desktop
                 var cursor = Glfw.CreateCursor(new GlfwCursor.CreateInfo
                 {
                     Image = new GlfwImage { Width = width, Height = height, Pixels = p },
-                    Hot = new int2((int)hotspot.x, (int)hotspot.y),
+                    Hot = new Int2((int)hotspot.x, (int)hotspot.y),
                 });
                 window.SetCursor(cursor);
                 if (!customCursor.IsNull()) customCursor.Dispose();
@@ -1988,7 +1987,7 @@ namespace OniMoono.Desktop
 
         /// GLFW reports the cursor in window coordinates from the top left; Unity in framebuffer
         /// pixels from the bottom left.
-        Vector2 ToPixels(double2 pos)
+        Vector2 ToPixels(Double2 pos)
         {
             var size = window.Size;
             var fb = KeptFramebufferSize(window.FramebufferSize, framebufferSize);

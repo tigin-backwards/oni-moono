@@ -137,6 +137,7 @@ RULES = [
     (
         [
             'tools/AssemblyDiff/*',
+            'tools/BindingCompare/*',
             'tools/D3d11Smoke/*',
             'tools/GameStrip/*',
             'tools/GlCallBench/*',

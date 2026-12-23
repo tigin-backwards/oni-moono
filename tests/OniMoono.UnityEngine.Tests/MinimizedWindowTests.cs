@@ -1,4 +1,3 @@
-using Brutal.Numerics;
 using OniMoono.Desktop;
 using Xunit;
 
@@ -11,31 +10,31 @@ namespace OniMoono.Tests
         [Fact]
         public void MinimizedWindowKeepsItsSize()
         {
-            var size = GlfwPlatform.KeptFramebufferSize(new int2(1280, 720), default);
-            Assert.Equal(new int2(1280, 720), size);
-            size = GlfwPlatform.KeptFramebufferSize(new int2(0, 0), size);
-            Assert.Equal(new int2(1280, 720), size);
+            var size = GlfwPlatform.KeptFramebufferSize(new Int2(1280, 720), default);
+            Assert.Equal(new Int2(1280, 720), size);
+            size = GlfwPlatform.KeptFramebufferSize(new Int2(0, 0), size);
+            Assert.Equal(new Int2(1280, 720), size);
             // Restored: the window's size again.
-            Assert.Equal(new int2(1280, 720), GlfwPlatform.KeptFramebufferSize(new int2(1280, 720), size));
+            Assert.Equal(new Int2(1280, 720), GlfwPlatform.KeptFramebufferSize(new Int2(1280, 720), size));
         }
 
         [Fact]
         public void AnEmptyDimensionKeepsTheSizeToo()
         {
-            Assert.Equal(new int2(2560, 1440), GlfwPlatform.KeptFramebufferSize(new int2(2560, 0), new int2(2560, 1440)));
-            Assert.Equal(new int2(2560, 1440), GlfwPlatform.KeptFramebufferSize(new int2(0, 1440), new int2(2560, 1440)));
+            Assert.Equal(new Int2(2560, 1440), GlfwPlatform.KeptFramebufferSize(new Int2(2560, 0), new Int2(2560, 1440)));
+            Assert.Equal(new Int2(2560, 1440), GlfwPlatform.KeptFramebufferSize(new Int2(0, 1440), new Int2(2560, 1440)));
         }
 
         [Fact]
         public void ResizesAreTakenAsTheyCome()
         {
-            Assert.Equal(new int2(1024, 768), GlfwPlatform.KeptFramebufferSize(new int2(1024, 768), new int2(1280, 720)));
+            Assert.Equal(new Int2(1024, 768), GlfwPlatform.KeptFramebufferSize(new Int2(1024, 768), new Int2(1280, 720)));
         }
 
         [Fact]
         public void WithNoSizeYetTheReportedOneStands()
         {
-            Assert.Equal(new int2(0, 0), GlfwPlatform.KeptFramebufferSize(new int2(0, 0), default));
+            Assert.Equal(new Int2(0, 0), GlfwPlatform.KeptFramebufferSize(new Int2(0, 0), default));
         }
     }
 }
