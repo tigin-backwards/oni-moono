@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Brutal.VulkanApi;
-using Brutal.VulkanApi.Vma;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -16,7 +15,7 @@ namespace OniMoono.Desktop.Vulkan
         /// VkDescriptorCache's sets are found by it.
         public readonly long Serial = System.Threading.Interlocked.Increment(ref nextSerial);
         public VkImage Image;
-        public VmaAllocation Allocation;
+        public nint Allocation;
         /// All levels and layers, for sampling.
         public VkImageView View;
         /// Level 0, layer 0: a render attachment (null when not renderable).
@@ -104,13 +103,13 @@ namespace OniMoono.Desktop.Vulkan
         /// a block the system moves out of video memory takes them along (#115). Vendors advise
         /// dedicated allocations and the highest residency priority for render and depth
         /// targets. The priority counts only with VK_EXT_memory_priority on.
-        public static VmaAllocationCreateInfo MemoryFor(VkImageUsageFlags usage, bool ownTargetMemory)
+        public static Vma.AllocationCreateInfo MemoryFor(VkImageUsageFlags usage, bool ownTargetMemory)
         {
-            var alloc = new VmaAllocationCreateInfo { Usage = VmaMemoryUsage.AutoPreferDevice };
+            var alloc = new Vma.AllocationCreateInfo { usage = Vma.MemoryUsageAutoPreferDevice };
             if (ownTargetMemory && (usage & (VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.DepthStencilAttachmentBit)) != 0)
             {
-                alloc.Flags = VmaAllocationCreateFlags.DedicatedMemoryBit;
-                alloc.Priority = 1f;
+                alloc.flags = Vma.AllocationCreateDedicatedMemoryBit;
+                alloc.priority = 1f;
             }
             return alloc;
         }
@@ -145,8 +144,11 @@ namespace OniMoono.Desktop.Vulkan
                 Flags = viewType == VkImageViewType.Cube ? VkImageCreateFlags.CubeCompatibleBit : 0,
             };
             var alloc = MemoryFor(usage, vk.OwnTargetMemory);
-            VkCheck.Ok(vk.Allocator.CreateImage(info, alloc, out r.Image, out r.Allocation, out var allocation), $"vmaCreateImage {width}x{height} {format}{(name != null ? " (" + name + ")" : "")}");
-            r.Bytes = (long)allocation.Size.Value;
+            Vma.AllocationInfo allocated;
+            fixed (VkImage* image = &r.Image)
+            fixed (nint* allocation = &r.Allocation)
+                VkCheck.Ok(Vma.vmaCreateImage(vk.Allocator, &info, &alloc, image, allocation, &allocated), $"vmaCreateImage {width}x{height} {format}{(name != null ? " (" + name + ")" : "")}");
+            r.Bytes = (long)allocated.size;
             r.texture = (usage & (VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.DepthStencilAttachmentBit)) == 0;
             if (r.texture)
             {
@@ -154,11 +156,11 @@ namespace OniMoono.Desktop.Vulkan
                 if (DeviceFullBytes > 0 && all > DeviceFullBytes)
                 {
                     System.Threading.Interlocked.Add(ref textureBytes, -r.Bytes);
-                    vk.Allocator.DestroyImage(r.Image, r.Allocation);
+                    Vma.vmaDestroyImage(vk.Allocator, r.Image, r.Allocation);
                     throw new VkResultError(VkResult.ErrorOutOfDeviceMemory, $"vmaCreateImage {width}x{height} {format}: ONI_VULKAN_FAIL=device-full (a test of a full device)");
                 }
             }
-            r.kind = VkMemoryPlacement.Note(vk, $"images for {usage}", $"{name ?? "an image"} {width}x{height} {format}", kind, allocation.MemoryType, r.Bytes, expectHost: false);
+            r.kind = VkMemoryPlacement.Note(vk, $"images for {usage}", $"{name ?? "an image"} {width}x{height} {format}", kind, allocated.memoryType, r.Bytes, expectHost: false);
             OniMoono.Desktop.Gl.VideoMemoryLedger.Add(r.kind, r.Bytes, 1);
             try
             {
@@ -196,7 +198,7 @@ namespace OniMoono.Desktop.Vulkan
             if (!AttachmentView.IsNull()) vk.Device.DestroyImageView(AttachmentView, null);
             if (!Image.IsNull())
             {
-                vk.Allocator.DestroyImage(Image, Allocation);
+                Vma.vmaDestroyImage(vk.Allocator, Image, Allocation);
                 OniMoono.Desktop.Gl.VideoMemoryLedger.Add(kind, -Bytes, -1);
                 if (texture) System.Threading.Interlocked.Add(ref textureBytes, -Bytes);
             }

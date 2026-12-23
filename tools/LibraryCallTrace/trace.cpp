@@ -100,6 +100,7 @@ template <class T> static std::string handle(T h, bool made = false)
 
 #ifdef STB
 #include <stb_image.h>
+#include <stb_image_write.h>
 
 EXPORT stbi_uc* stbi_load_from_memory(stbi_uc const* buffer, int len, int* x, int* y, int* channels, int desired)
 {
@@ -116,6 +117,16 @@ EXPORT void stbi_image_free(void* p)
     REAL(stbi_image_free);
     line("stbi_image_free(" + handle(p) + ")");
     next(p);
+}
+
+EXPORT int stbi_write_jpg_to_func(stbi_write_func* func, void* context, int x, int y, int comp, const void* data, int quality)
+{
+    REAL(stbi_write_jpg_to_func);
+    std::string in = bytes(data, (size_t)x * y * comp);
+    struct To { stbi_write_func* func; void* context; std::string written; } to = {func, context, ""};
+    int r = next([](void* c, void* d, int n) { auto& t = *(To*)c; t.written.append((char*)d, n); t.func(t.context, d, n); }, &to, x, y, comp, data, quality);
+    line(format("stbi_write_jpg_to_func(%dx%d, %d channels, ", x, y, comp) + in + format(", quality %d) = %d, ", quality, r) + bytes(to.written.data(), to.written.size()));
+    return r;
 }
 #endif
 
@@ -260,8 +271,8 @@ EXPORT void vmaGetHeapBudgets(VmaAllocator a, VmaBudget* b)
 
 static std::string wanted(const VmaAllocationCreateInfo* a)
 {
-    return format("flags %u, usage %d, requiredFlags %u, preferredFlags %u, memoryTypeBits %u, pool %s, pUserData %s, priority %g", a->flags, (int)a->usage,
-                  a->requiredFlags, a->preferredFlags, a->memoryTypeBits, set(a->pool), set(a->pUserData), a->priority);
+    return format("flags %u, usage %d, requiredFlags %u, preferredFlags %u, memoryTypeBits %u, pool %s, pUserData %s, priority %g, minAlignment %llu", a->flags, (int)a->usage,
+                  a->requiredFlags, a->preferredFlags, a->memoryTypeBits, set(a->pool), set(a->pUserData), a->priority, (unsigned long long)a->minAlignment);
 }
 
 static std::string got(VkResult r, uint64_t resource, VmaAllocation a, const VmaAllocationInfo* i)

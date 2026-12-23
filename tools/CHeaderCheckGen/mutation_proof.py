@@ -14,6 +14,9 @@ native = 'src/OniMoono.Desktop/Gl/GlNative.cs'
 bindless = 'src/OniMoono.Desktop/Gl/GlBindless.cs'
 ft = 'src/OniMoono.UnityEngine/TextCore/Engine/FreeType.cs'
 sdl = 'src/OniMoono.Host/Launcher/Sdl.cs'
+stb = 'src/OniMoono.UnityEngine/Core/StbImage.cs'
+shaderc = 'src/OniMoono.Desktop/Vulkan/Shaderc.cs'
+vma = 'src/OniMoono.Desktop/Vulkan/Vma.cs'
 # (what, [(file, old, new)], text the failing assertion must have)
 MUTATIONS = [
     ('constant: wrong value', [(gl, 'DepthAttachment = 0x8D00', 'DepthAttachment = 0x8D20')], 'GlConst.DepthAttachment = 36128'),
@@ -88,6 +91,80 @@ MUTATIONS = [
             (native, '<uint, byte>)lookup("glUnmapBuffer"', '<uint, int>)lookup("glUnmapBuffer"'),
         ],
         'signature of glUnmapBuffer',
+    ),
+    (
+        'stb: a length of another width',
+        [
+            (
+                stb,
+                'static extern byte* stbi_load_from_memory(byte* buffer, int length,',
+                'static extern byte* stbi_load_from_memory(byte* buffer, long length,',
+            ),
+            (stb, 'stbi_load_from_memory(p, file.Length,', 'stbi_load_from_memory(p, (long)file.Length,'),
+        ],
+        'signature of stbi_load_from_memory',
+    ),
+    (
+        'stb: the callback without its context',
+        [
+            (stb, 'delegate* unmanaged<void*, void*, int, void> write', 'delegate* unmanaged<void*, int, void> write'),
+            (
+                'src/OniMoono.UnityEngine/Core/ImageConversion.cs',
+                'static void Append(void* context, void* data, int size)',
+                'static void Append(void* data, int size)',
+            ),
+            ('src/OniMoono.UnityEngine/Core/ImageConversion.cs', 'FromIntPtr((IntPtr)context)', 'FromIntPtr((IntPtr)data)'),
+        ],
+        'signature of stbi_write_jpg_to_func',
+    ),
+    (
+        'stb: an import in another class',
+        [
+            (
+                'src/OniMoono.UnityEngine/Core/ImageConversion.cs',
+                '        [UnmanagedCallersOnly]\n        static void Append',
+                '        [DllImport("stb")] static extern int stbi_is_hdr(byte* file);\n\n        [UnmanagedCallersOnly]\n        static void Append',
+            )
+        ],
+        'imports stb outside',
+    ),
+    ('shaderc: another SPIR-V version', [(shaderc, 'SpirvVersion13 = 0x10300', 'SpirvVersion13 = 0x10400')], 'Shaderc.SpirvVersion13'),
+    ('shaderc: another kind', [(shaderc, 'FragmentShader = 1,', 'FragmentShader = 2,')], 'Shaderc+Kind.FragmentShader'),
+    (
+        'shaderc: a version of another width',
+        [
+            (
+                shaderc,
+                'shaderc_compile_options_set_target_env(nint options, int target, uint version);',
+                'shaderc_compile_options_set_target_env(nint options, int target, ulong version);',
+            )
+        ],
+        'signature of shaderc_compile_options_set_target_env',
+    ),
+    ('VMA: another flag', [(vma, 'AllocationCreateMappedBit = 0x4', 'AllocationCreateMappedBit = 0x2')], 'Vma.AllocationCreateMappedBit'),
+    ('VMA: a struct without its last field', [(vma, '            public ulong minAlignment;\n', '')], 'the size of VmaAllocationCreateInfo'),
+    (
+        'VMA: a function pointer left out',
+        [(vma, 'vkCmdCopyBuffer, vkGetBufferMemoryRequirements2KHR,', 'vkGetBufferMemoryRequirements2KHR,')],
+        'the size of VmaVulkanFunctions',
+    ),
+    ('VMA: two fields swapped', [(vma, 'public ulong offset, size;', 'public ulong size, offset;')], 'AllocationInfo.size: offset'),
+    (
+        "VMA: Vulkan's image for a buffer",
+        [
+            (vma, 'vmaDestroyImage(nint allocator, VkImage image,', 'vmaDestroyImage(nint allocator, VkBuffer image,'),
+            (
+                'src/OniMoono.Desktop/Vulkan/VkImages.cs',
+                'Vma.vmaDestroyImage(vk.Allocator, r.Image,',
+                'Vma.vmaDestroyImage(vk.Allocator, new VkBuffer(r.Image.VkHandle),',
+            ),
+            (
+                'src/OniMoono.Desktop/Vulkan/VkImages.cs',
+                'Vma.vmaDestroyImage(vk.Allocator, Image,',
+                'Vma.vmaDestroyImage(vk.Allocator, new VkBuffer(Image.VkHandle),',
+            ),
+        ],
+        'signature of vmaDestroyImage',
     ),
 ]
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
-using Brutal.StbApi;
 using OniMoono.Engine;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -139,9 +138,9 @@ namespace OniMoono.Tests
             // A band an IDAT, and one for the Adler-32.
             int bandRows = Math.Clamp(PngWriter.BandBytes / (w * channels + 1), 1, h);
             Assert.Equal((h + bandRows - 1) / bandRows + 1, read.Idats);
-            using var stb = Stb.LoadFromMemory(png, channels);
-            Assert.False(stb.IsNull());
-            Assert.Equal(rows, stb.AsSpan().ToArray());
+            using var stb = new OniMoono.Engine.StbImage(png, channels);
+            Assert.False(stb.IsNull);
+            Assert.Equal(rows, stb.Pixels.ToArray());
         }
 
         [Fact]

@@ -51,7 +51,7 @@ OniMoono.Host (exe OniMoono)             entry point; ALC setup; main loop; CLI 
  │     │                                  framebuffers; Unity shader-blob runtime. No engine types.
  │     ├─ OniMoono.Desktop.dll           GLFW window, GL context, input events, clipboard, cursors,
  │     │                                  display modes, timing.
- │     └─ BRUTAL packages                 Ahwoo.BRUTAL.{Core,Glfw,Vulkan,Numerics,Stb,…}
+ │     └─ BRUTAL packages                 Ahwoo.BRUTAL.{Core,Glfw,Vulkan,Numerics,…}
  └─ game assemblies from Managed/ (unmodified on disk)
 ```
 
@@ -4470,7 +4470,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
   - A shader whose active subshader has no forward pass draws the forward pass of the first
     later subshader that has one (D68).
 - `UnityWebRequest` → `HttpClient`; `ImageConversion` → stb_image / stb_image_write
-  (`Ahwoo.BRUTAL.Stb`); `JsonUtility` → the shared layout builder; `Physics.Raycast` → the
+  (the library of `Ahwoo.BRUTAL.Stb.Native`); `JsonUtility` → the shared layout builder; `Physics.Raycast` → the
   colliders present in data; IMGUI → clipboard and the event/GUI surface the code paths touch.
 - 2D physics is not simulated: no step moves a `Rigidbody2D` and no contact or trigger message
   (`OnTriggerEnter2D`…) is sent.

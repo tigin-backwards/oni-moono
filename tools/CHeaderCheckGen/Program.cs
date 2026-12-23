@@ -54,6 +54,7 @@ sealed class Generator
     const BindingFlags Declared = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
     readonly StringBuilder body = new();
     readonly SortedSet<string> headers = new(StringComparer.Ordinal), differences = new(StringComparer.Ordinal);
+    readonly HashSet<Type> foreign = [];
     int constants, structs, fields, functions;
     Surface surface;
     HashSet<string> used;
@@ -237,6 +238,11 @@ sealed class Generator
         if (t == typeof(double)) return "double";
         if (t.IsEnum) return CType(Enum.GetUnderlyingType(t), where);
         if (t.IsValueType && t.DeclaringType?.FullName == surface.Type) return CName(t.Name, Kind.Type);
+        if (t.IsValueType && surface.Foreign != null && t.Namespace == surface.Foreign)
+        {
+            if (foreign.Add(t)) Assert($"sizeof({t.Name}) == {SizeOf(t)}", $"{t.FullName}: {SizeOf(t)} bytes, the size of {t.Name}");
+            return t.Name;
+        }
         // (bool and char are marshaled, string and classes are not C types.)
         throw new DeclarationException($"{where}: {t} has no C type");
     }

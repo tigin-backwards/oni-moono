@@ -137,10 +137,10 @@ namespace OniMoono.Host.Launcher
             w = h = 0;
             try
             {
-                using var image = Brutal.StbApi.Stb.LoadFromMemory(data, 4);
+                using var image = new OniMoono.Engine.StbImage(data, 4);
                 w = image.Width;
                 h = image.Height;
-                return Texture(image.AsSpan().ToArray(), w, h);
+                return Texture(image.Pixels.ToArray(), w, h);
             }
             catch (Exception) { return 0; }
         }
@@ -692,8 +692,8 @@ namespace OniMoono.Host.Launcher
             if (data == null) return null;
             try
             {
-                using var image = Brutal.StbApi.Stb.LoadFromMemory(data, 4);
-                var full = new Pixels(image.AsSpan().ToArray(), image.Width, image.Height);
+                using var image = new OniMoono.Engine.StbImage(data, 4);
+                var full = new Pixels(image.Pixels.ToArray(), image.Width, image.Height);
                 if (full.W <= 0 || full.H <= 0) return null;
                 while (full.W > 1536) full = Halve(full);
                 var thumb = full;

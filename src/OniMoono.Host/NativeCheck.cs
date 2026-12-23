@@ -19,8 +19,8 @@ namespace OniMoono.Host
     internal static class NativeCheck
     {
         /// Library names that are the operating system's or a runtime's, not the game's: Windows'
-        /// (never called on another OS), Unix and macOS system libraries, and BRUTAL's natives,
-        /// which BRUTAL resolves from its packages (checked only with --native-dir; an osx-x64
+        /// (never called on another OS), Unix and macOS system libraries, and the natives of
+        /// BRUTAL's packages, which are the host's own (checked only with --native-dir; an osx-x64
         /// package carries none: docs/research/macos-feasibility.md §3.2).
         static string? Outside(string module)
         {
@@ -76,7 +76,7 @@ namespace OniMoono.Host
             ]),
         };
 
-        /// BRUTAL's natives, which BRUTAL's own resolvers load from the host's folder.
+        /// The natives of BRUTAL's packages, which load from the host's folder.
         static readonly HashSet<string> brutalNatives = new(StringComparer.Ordinal) { "glfw", "freetype", "stb" };
 
         /// Checks for a process of CPU type `cpu` (NativeExports.X8664 or Arm64): Mach-O files are

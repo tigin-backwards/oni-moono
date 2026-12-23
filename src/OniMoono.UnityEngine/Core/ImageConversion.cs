@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
-using Brutal.StbApi;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
 using UnityEngine.Experimental.Rendering;
@@ -99,8 +98,8 @@ namespace UnityEngine
         /// stb_image's decode (JPEGs, and the PNGs PngDecode leaves to it).
         internal static bool LoadWithStb(Texture2D tex, byte[] data, bool png, bool markNonReadable)
         {
-            using var image = Stb.LoadFromMemory(data, png ? 4 : 3);
-            if (image.IsNull()) return false;
+            using var image = new StbImage(data, png ? 4 : 3);
+            if (image.IsNull) return false;
             var native = (Texture2DNative)tex.NativeOrThrow;
             var format = png ? TextureFormat.ARGB32 : TextureFormat.RGB24;
             int w = image.Width, h = image.Height;
@@ -111,7 +110,7 @@ namespace UnityEngine
             native.Readable = true;
             native.Allocate(native.SliceSize, 0);
             // stb rows run top to bottom; Unity's run bottom to top.
-            var src = image.AsSpan();
+            var src = image.Pixels;
             var dst = native.Memory.Span;
             int channels = png ? 4 : 3;
             for (int y = 0; y < h; y++)
@@ -507,27 +506,19 @@ namespace OniMoono.Engine
         }
     }
 
-    /// Baseline JPEG through stb_image_write, in BRUTAL.Stb's native library (whose bindings
-    /// cover only the file writers): stbi_write_jpg_to_func, collecting the output in memory.
+    /// Baseline JPEG through stb_image_write, collecting the output in memory.
     internal static unsafe class Jpeg
     {
-        static delegate* unmanaged<delegate* unmanaged<void*, void*, int, void>, void*, int, int, int, void*, int, int> write;
-
         /// JPEG of 8-bit rows, top row first, of 1 (gray) or 3 (RGB) channels; quality clamped to
         /// 1..100.
         public static byte[] Encode(int width, int height, int channels, byte[] rows, int quality)
         {
-            if (write == null)
-            {
-                var library = NativeLibrary.Load("stb", typeof(Stb).Assembly, null);
-                write = (delegate* unmanaged<delegate* unmanaged<void*, void*, int, void>, void*, int, int, int, void*, int, int>)NativeLibrary.GetExport(library, "stbi_write_jpg_to_func");
-            }
             var output = new MemoryStream();
             var handle = GCHandle.Alloc(output);
             try
             {
                 fixed (byte* data = rows)
-                    if (write(&Append, (void*)GCHandle.ToIntPtr(handle), width, height, channels, data, Math.Clamp(quality, 1, 100)) == 0)
+                    if (StbImage.stbi_write_jpg_to_func(&Append, (void*)GCHandle.ToIntPtr(handle), width, height, channels, data, Math.Clamp(quality, 1, 100)) == 0)
                         return null;
             }
             finally

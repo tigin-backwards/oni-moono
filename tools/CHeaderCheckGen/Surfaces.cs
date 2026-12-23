@@ -27,6 +27,9 @@ sealed class Surface
     public HashSet<string> Prefixes = [];
     /// Fields where nint stands for a pointer to something other than void, a struct or a function.
     public HashSet<string> Opaque = [];
+    /// The namespace of another library's structs that functions take, under their C names: null for
+    /// none. Of these only the size is checked.
+    public string Foreign;
     /// Fields and functions known to differ in a type, not in its size: each with its reason in a
     /// comment.
     /// The check fails when one stops differing.
@@ -185,6 +188,47 @@ static class Surfaces
         Differs = ["Outline.n_contours", "Outline.n_points", "Outline.contours"],
     };
 
+    static readonly Surface stb = new()
+    {
+        Assembly = "OniMoono.UnityEngine",
+        Type = "OniMoono.Engine.StbImage",
+        Library = "stb",
+        Headers = ["stb_image.h", "stb_image_write.h"],
+        Rule = (_, name) => name,
+    };
+
+    static readonly Surface shaderc = new()
+    {
+        Assembly = "OniMoono.Desktop",
+        Type = "OniMoono.Desktop.Vulkan.Shaderc",
+        Library = "shaderc_shared",
+        Headers = ["shaderc/shaderc.h"],
+        Rule = (kind, name) => kind == Kind.Constant ? "shaderc_" + Lower(name) : name,
+        Names = new()
+        {
+            ["SpirvVersion13"] = "shaderc_spirv_version_1_3",
+            ["EnvVersionVulkan11"] = "shaderc_env_version_vulkan_1_1",
+        },
+    };
+
+    static readonly Surface vma = new()
+    {
+        Assembly = "OniMoono.Desktop",
+        Type = "OniMoono.Desktop.Vulkan.Vma",
+        Library = "vma",
+        Headers = ["vk_mem_alloc.h"],
+        Rule = (kind, name) => kind switch
+        {
+            Kind.Constant => "VMA_" + Upper(name),
+            Kind.Type => "Vma" + name,
+            _ => name,
+        },
+        // Pointers to Vulkan's and VMA's structs and flags that are always null.
+        Opaque = ["AllocatorCreateInfo.pTypeExternalMemoryHandleTypes", "AllocationInfo.pName"],
+        // BRUTAL's structs, whose fields stage 3's check reads: only the size here.
+        Foreign = "Brutal.VulkanApi",
+    };
+
     static readonly Surface sdl = new()
     {
         Assembly = "OniMoono",
@@ -229,5 +273,5 @@ static class Surfaces
         return "SDL_" + Upper(name);
     }
 
-    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, sdl];
+    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, stb, shaderc, vma, sdl];
 }

@@ -113,6 +113,10 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   out from the Khronos registry's `xml/gl.xml` (KhronosGroup/OpenGL-Registry at commit
   6af574a14089ccfee87efe230ebcdd8742859813, © The Khronos Group Inc., Apache-2.0). The file itself
   is not in the repository.
+- `src/OniMoono.UnityEngine/Core/StbImage.cs`, `src/OniMoono.Desktop/Vulkan/Shaderc.cs` and
+  `Vma.cs`: the functions, structs and values we use of stb_image and stb_image_write (MIT or
+  public domain), shaderc (Apache-2.0) and the Vulkan Memory Allocator (MIT), written out from
+  their headers. The headers themselves are not in the repository.
 - Native libraries from BRUTAL's packages (GLFW, stb, FreeType with libpng and zlib, Vulkan
   Memory Allocator, and shaderc with glslang, SPIRV-Tools and SPIRV-Headers, which the Vulkan
   device uses to compile mods' GLCore shaders that carry no Vulkan programs U60 reads), under

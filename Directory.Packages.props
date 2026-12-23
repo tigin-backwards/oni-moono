@@ -7,6 +7,10 @@
     <PackageVersion Include="Ahwoo.BRUTAL.OpenGl" Version="2026.10.2" />
     <PackageVersion Include="Ahwoo.BRUTAL.Vulkan" Version="2026.10.3" />
     <PackageVersion Include="Ahwoo.BRUTAL.Vulkan.Abstractions" Version="2026.10.3" />
+    <PackageVersion Include="Ahwoo.BRUTAL.Vulkan.Vma.Native" Version="2026.10.3" />
+    <PackageVersion Include="Ahwoo.BRUTAL.ShaderC.Native" Version="2026.10.3" />
+    <PackageVersion Include="Ahwoo.BRUTAL.Stb.Native" Version="2026.10.3" />
+    <!-- Their bindings, only for tools/BindingCompare. -->
     <PackageVersion Include="Ahwoo.BRUTAL.Vulkan.Vma" Version="2026.10.3" />
     <PackageVersion Include="Ahwoo.BRUTAL.ShaderC" Version="2026.10.3" />
     <PackageVersion Include="Ahwoo.BRUTAL.Stb" Version="2026.10.3" />

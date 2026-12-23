@@ -699,8 +699,8 @@ namespace OniMoono.Desktop
             using var stream = typeof(GlfwPlatform).Assembly.GetManifestResourceStream("Moo.png");
             var data = new byte[stream.Length];
             stream.ReadExactly(data);
-            using var image = Brutal.StbApi.Stb.LoadFromMemory(data, 4);
-            fixed (byte* pixels = image.AsSpan())
+            using var image = new OniMoono.Engine.StbImage(data, 4);
+            fixed (byte* pixels = image.Pixels)
             {
                 var icon = new GlfwImage { Width = image.Width, Height = image.Height, Pixels = pixels };
                 Glfw.PInvoke.SetWindowIcon(window, 1, &icon);

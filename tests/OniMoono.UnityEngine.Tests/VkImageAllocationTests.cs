@@ -1,5 +1,4 @@
 using Brutal.VulkanApi;
-using Brutal.VulkanApi.Vma;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
 
@@ -18,26 +17,26 @@ namespace OniMoono.Tests
         public void RenderTargetsGetMemoryOfTheirOwnAtHighPriority(VkImageUsageFlags usage)
         {
             var a = VkImageResource.MemoryFor(usage, ownTargetMemory: true);
-            Assert.Equal(VmaMemoryUsage.AutoPreferDevice, a.Usage);
-            Assert.Equal(VmaAllocationCreateFlags.DedicatedMemoryBit, a.Flags);
-            Assert.Equal(1f, a.Priority);
+            Assert.Equal(Vma.MemoryUsageAutoPreferDevice, a.usage);
+            Assert.Equal(Vma.AllocationCreateDedicatedMemoryBit, a.flags);
+            Assert.Equal(1f, a.priority);
         }
 
         [Fact]
         public void TexturesShareTheBlocks()
         {
             var a = VkImageResource.MemoryFor(Texture, ownTargetMemory: true);
-            Assert.Equal(VmaMemoryUsage.AutoPreferDevice, a.Usage);
-            Assert.Equal(VmaAllocationCreateFlags.None, a.Flags);
-            Assert.Equal(0f, a.Priority);
+            Assert.Equal(Vma.MemoryUsageAutoPreferDevice, a.usage);
+            Assert.Equal(0u, a.flags);
+            Assert.Equal(0f, a.priority);
         }
 
         [Fact]
         public void PooledTargetsShareTheBlocksAsBefore()
         {
             var a = VkImageResource.MemoryFor(VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.SampledBit, ownTargetMemory: false);
-            Assert.Equal(VmaAllocationCreateFlags.None, a.Flags);
-            Assert.Equal(0f, a.Priority);
+            Assert.Equal(0u, a.flags);
+            Assert.Equal(0f, a.priority);
         }
     }
 }

@@ -267,7 +267,7 @@ if want com-check; then
     comcheck=$("$root/scripts/com-check.sh" 2>&1) || { failed+=(com-check); head -n -1 <<< "$comcheck"; }
     tail -1 <<< "$comcheck"
 fi
-# Our bindings of C libraries (OpenGL, FreeType, SDL) against their official headers
+# Our bindings of C libraries (OpenGL, stb, shaderc, VMA, FreeType, SDL) against their official headers
 # (scripts/c-header-check.sh), in the container the Linux host is built in.
 if want c-header-check; then
     step c-header-check

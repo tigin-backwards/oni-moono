@@ -16,8 +16,8 @@
     <ProjectReference Include="../OniMoono.Assets/OniMoono.Assets.csproj" />
     <!-- Comparisons of engine records and facades by reference (IdentityAnalyzer). -->
     <ProjectReference Include="../OniMoono.Analyzers/OniMoono.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-    <!-- stb_image: PNG/JPEG decoding for ImageConversion.LoadImage. -->
-    <PackageReference Include="Ahwoo.BRUTAL.Stb" />
+    <!-- stb_image (native only): PNG and JPEG decoding, through StbImage. -->
+    <PackageReference Include="Ahwoo.BRUTAL.Stb.Native" />
     <!-- FreeType (native only): glyph rasterization for TextCore and legacy fonts. -->
     <PackageReference Include="Ahwoo.BRUTAL.FreeType" />
     <!-- The original's inverse scales, measured (Math/InverseScale.cs). -->

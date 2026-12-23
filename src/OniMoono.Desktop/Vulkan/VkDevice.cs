@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
 using Brutal.VulkanApi;
-using Brutal.VulkanApi.Vma;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
@@ -899,11 +898,10 @@ namespace OniMoono.Desktop.Vulkan
             try
             {
                 var memory = vk.Physical.GetMemoryProperties();
-                Span<Brutal.VulkanApi.Vma.VmaBudget> budgets = new Brutal.VulkanApi.Vma.VmaBudget[memory.MemoryHeapCount];
-                vk.Allocator.GetHeapBudgets(budgets);
+                var budgets = vk.HeapBudgets();
                 var text = new System.Text.StringBuilder();
-                for (int i = 0; i < budgets.Length; i++)
-                    text.Append(i == 0 ? "" : ", ").Append($"heap {i} {(long)budgets[i].Usage.Value / 1_000_000} MB used of {(long)budgets[i].Budget.Value / 1_000_000} MB budget");
+                for (int i = 0; i < memory.MemoryHeapCount; i++)
+                    text.Append(i == 0 ? "" : ", ").Append($"heap {i} {(long)budgets[i].usage / 1_000_000} MB used of {(long)budgets[i].budget / 1_000_000} MB budget");
                 if (OperatingSystem.IsWindows() && vk.DxgiInterop && vk.Luid != 0 && OniMoono.Desktop.Gl.Dxgi.ProcessVideoMemory(vk.Luid) is var (local, nonLocal, budget))
                     text.Append($", process {local / 1_000_000} MB local (budget {budget / 1_000_000} MB), {nonLocal / 1_000_000} MB non-local");
                 return text.ToString();
@@ -919,16 +917,15 @@ namespace OniMoono.Desktop.Vulkan
         public override string MemoryCounters() => worker.Call(() =>
         {
             var memory = vk.Physical.GetMemoryProperties();
-            Span<Brutal.VulkanApi.Vma.VmaBudget> budgets = new Brutal.VulkanApi.Vma.VmaBudget[memory.MemoryHeapCount];
-            vk.Allocator.GetHeapBudgets(budgets);
+            var budgets = vk.HeapBudgets();
             var text = new System.Text.StringBuilder();
             for (int i = 0; i < budgets.Length; i++)
             {
                 if ((memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) == 0) continue;
-                text.Append(text.Length == 0 ? "" : "; ").Append($"heap {i}: {(long)budgets[i].Usage.Value >> 20} MiB used of {(long)budgets[i].Budget.Value >> 20} MiB budget");
+                text.Append(text.Length == 0 ? "" : "; ").Append($"heap {i}: {(long)budgets[i].usage >> 20} MiB used of {(long)budgets[i].budget >> 20} MiB budget");
                 // VK_EXT_memory_budget: the driver's figures, the whole process's use. Over
                 // the budget, Windows may move memory out of video memory (#115).
-                if (vk.MemoryBudget) text.Append(budgets[i].Usage.Value > budgets[i].Budget.Value ? " (the driver's; over it)" : " (the driver's)");
+                if (vk.MemoryBudget) text.Append(budgets[i].usage > budgets[i].budget ? " (the driver's; over it)" : " (the driver's)");
             }
             // Windows: the process's own video memory on the device's adapter (all of it,
             // DXGI's swap chain and shared texture too), as Windows counts it.

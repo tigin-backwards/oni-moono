@@ -6,7 +6,6 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using Brutal.VulkanApi;
 using Brutal.VulkanApi.Abstractions;
-using Brutal.VulkanApi.Vma;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
 
@@ -218,25 +217,48 @@ namespace OniMoono.Tests
 
         // ----- VMA -----
 
-        /// The allocator loads its functions through the binding (we give it none), and a failed
-        /// allocation is a result, not an exception: VkFrames and VkImages read it.
+        nint Allocator(ulong* limits = null)
+        {
+            var functions = new Vma.VulkanFunctions
+            {
+                vkGetInstanceProcAddr = (nint)Vulkan.GetInstanceProcAddr.Invoke, vkGetDeviceProcAddr = (nint)device.PInvoke.vkGetDeviceProcAddr.Invoke,
+            };
+            var info = new Vma.AllocatorCreateInfo
+            {
+                instance = instance.Handle.VkHandle, physicalDevice = physical.Handle.VkHandle, device = device.Handle.VkHandle,
+                vulkanApiVersion = (uint)VkContext.RequiredApi, pHeapSizeLimit = limits, pVulkanFunctions = &functions,
+            };
+            nint allocator;
+            Assert.Equal(VkResult.Success, Vma.vmaCreateAllocator(&info, &allocator));
+            return allocator;
+        }
+
+        static VkResult Create(nint allocator, long size, uint flags, out VkBuffer buffer, out nint allocation, out Vma.AllocationInfo got)
+        {
+            var info = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)size, Usage = VkBufferUsageFlags.TransferDstBit };
+            var use = new Vma.AllocationCreateInfo { usage = Vma.MemoryUsageAuto, flags = flags };
+            fixed (VkBuffer* b = &buffer)
+            fixed (nint* a = &allocation)
+            fixed (Vma.AllocationInfo* g = &got)
+                return Vma.vmaCreateBuffer(allocator, &info, &use, b, a, g);
+        }
+
+        /// The allocator loads its functions through the two it is given, and a failed allocation
+        /// is a result, not an exception: VkFrames and VkImages read it.
         [Fact]
         public void The_allocator_is_given_its_functions_and_returns_its_failures()
         {
-            var allocator = device.CreateVmaAllocator(new VmaAllocatorCreateInfo { PhysicalDevice = physical, Device = device, VulkanApiVersion = (uint)VkContext.RequiredApi });
+            var allocator = Allocator();
             try
             {
-                var use = new VmaAllocationCreateInfo { Usage = VmaMemoryUsage.Auto };
-                var small = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)4096, Usage = VkBufferUsageFlags.TransferDstBit };
-                Assert.Equal(VkResult.Success, allocator.CreateBuffer(small, use, out var buffer, out var allocation, out _));
+                Assert.Equal(VkResult.Success, Create(allocator, 4096, 0, out var buffer, out var allocation, out _));
                 Assert.False(buffer.IsNull());
-                allocator.DestroyBuffer(buffer, allocation);
-                var huge = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)(1L << 50), Usage = VkBufferUsageFlags.TransferDstBit };
-                Assert.True(allocator.CreateBuffer(huge, use, out _, out _, out _) < 0);
+                Vma.vmaDestroyBuffer(allocator, buffer, allocation);
+                Assert.True(Create(allocator, 1L << 50, 0, out _, out _, out _) < 0);
             }
             finally
             {
-                device.DestroyVmaAllocator(allocator);
+                Vma.vmaDestroyAllocator(allocator);
             }
         }
 
@@ -247,35 +269,93 @@ namespace OniMoono.Tests
         public void The_allocators_heap_limits_and_budgets_are_the_heaps()
         {
             var memory = physical.GetMemoryProperties();
-            var limits = stackalloc Brutal.ByteSize[memory.MemoryHeapCount];
-            for (int i = 0; i < memory.MemoryHeapCount; i++) limits[i] = (Brutal.ByteSize)(100_000_000ul * (ulong)(i + 1));
-            var allocator = device.CreateVmaAllocator(new VmaAllocatorCreateInfo
-            {
-                PhysicalDevice = physical, Device = device, VulkanApiVersion = (uint)VkContext.RequiredApi, PHeapSizeLimit = limits,
-            });
+            var limits = stackalloc ulong[memory.MemoryHeapCount];
+            for (int i = 0; i < memory.MemoryHeapCount; i++) limits[i] = 100_000_000ul * (ulong)(i + 1);
+            var allocator = Allocator(limits);
             try
             {
-                var use = new VmaAllocationCreateInfo { Usage = VmaMemoryUsage.Auto, Flags = VmaAllocationCreateFlags.DedicatedMemoryBit };
-                var info = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)1_000_000, Usage = VkBufferUsageFlags.TransferDstBit };
-                Assert.Equal(VkResult.Success, allocator.CreateBuffer(info, use, out var buffer, out var allocation, out var got));
-                int heap = memory.MemoryTypes[(int)got.MemoryType].HeapIndex;
-                var budgets = new VmaBudget[memory.MemoryHeapCount];
-                allocator.GetHeapBudgets(budgets);
+                Assert.Equal(VkResult.Success, Create(allocator, 1_000_000, Vma.AllocationCreateDedicatedMemoryBit, out var buffer, out var allocation, out var got));
+                int heap = memory.MemoryTypes[(int)got.memoryType].HeapIndex;
+                var budgets = new Vma.Budget[memory.MemoryHeapCount];
+                fixed (Vma.Budget* b = budgets) Vma.vmaGetHeapBudgets(allocator, b);
                 for (int i = 0; i < budgets.Length; i++)
                 {
-                    ulong size = i == heap ? (ulong)got.Size.Value : 0;
-                    Assert.Equal(80_000_000ul * (ulong)(i + 1), (ulong)budgets[i].Budget.Value);
-                    Assert.Equal(size, (ulong)budgets[i].Usage.Value);
-                    Assert.Equal((i == heap ? 1u : 0u, i == heap ? 1u : 0u, size, size), (budgets[i].Statistics.BlockCount, budgets[i].Statistics.AllocationCount,
-                        (ulong)budgets[i].Statistics.BlockBytes.Value, (ulong)budgets[i].Statistics.AllocationBytes.Value));
+                    ulong size = i == heap ? got.size : 0;
+                    Assert.Equal(80_000_000ul * (ulong)(i + 1), budgets[i].budget);
+                    Assert.Equal(size, budgets[i].usage);
+                    var s = budgets[i].statistics;
+                    Assert.Equal((i == heap ? 1u : 0u, i == heap ? 1u : 0u, size, size), (s.blockCount, s.allocationCount, s.blockBytes, s.allocationBytes));
                 }
-                allocator.DestroyBuffer(buffer, allocation);
+                Vma.vmaDestroyBuffer(allocator, buffer, allocation);
             }
             finally
             {
-                device.DestroyVmaAllocator(allocator);
+                Vma.vmaDestroyAllocator(allocator);
             }
         }
+
+        /// The library reads and writes no more of each struct than we declare: each ends where
+        /// memory that can't be touched begins, so that a read past one ends the process. It found
+        /// that the library is newer than the commit its notice names (Vma).
+        [Fact]
+        public void VMA_stays_within_our_structs()
+        {
+            if (!OperatingSystem.IsLinux()) Assert.Skip("mmap's numbers are Linux's");
+            int page = Environment.SystemPageSize;
+            var blocks = new List<nint>();
+            nint AtEnd(int size)
+            {
+                nint block = mmap(0, (nuint)(2 * page), 3, 0x22, -1, 0); // PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS
+                Assert.NotEqual(-1, block);
+                Assert.Equal(0, mprotect(block + page, (nuint)page, 0));
+                blocks.Add(block);
+                return block + page - size;
+            }
+            var functions = (Vma.VulkanFunctions*)AtEnd(sizeof(Vma.VulkanFunctions));
+            functions->vkGetInstanceProcAddr = (nint)Vulkan.GetInstanceProcAddr.Invoke;
+            functions->vkGetDeviceProcAddr = (nint)device.PInvoke.vkGetDeviceProcAddr.Invoke;
+            int heaps = physical.GetMemoryProperties().MemoryHeapCount;
+            var limits = (ulong*)AtEnd(heaps * sizeof(ulong));
+            new Span<ulong>(limits, heaps).Fill(ulong.MaxValue);
+            var create = (Vma.AllocatorCreateInfo*)AtEnd(sizeof(Vma.AllocatorCreateInfo));
+            *create = new()
+            {
+                instance = instance.Handle.VkHandle, physicalDevice = physical.Handle.VkHandle, device = device.Handle.VkHandle,
+                vulkanApiVersion = (uint)VkContext.RequiredApi, pHeapSizeLimit = limits, pVulkanFunctions = functions,
+            };
+            nint allocator;
+            Assert.Equal(VkResult.Success, Vma.vmaCreateAllocator(create, &allocator));
+            var use = (Vma.AllocationCreateInfo*)AtEnd(sizeof(Vma.AllocationCreateInfo));
+            var got = (Vma.AllocationInfo*)AtEnd(sizeof(Vma.AllocationInfo));
+            foreach (uint flags in new[] { 0u, Vma.AllocationCreateDedicatedMemoryBit, Vma.AllocationCreateHostAccessRandomBit | Vma.AllocationCreateMappedBit })
+            {
+                *use = new() { usage = Vma.MemoryUsageAuto, flags = flags, priority = 1 };
+                nint allocation;
+                var bufferInfo = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)4096, Usage = VkBufferUsageFlags.TransferDstBit };
+                VkBuffer buffer;
+                Assert.Equal(VkResult.Success, Vma.vmaCreateBuffer(allocator, &bufferInfo, use, &buffer, &allocation, got));
+                Assert.True(got->size >= 4096);
+                Assert.Equal((flags & Vma.AllocationCreateMappedBit) != 0, got->pMappedData != null);
+                Vma.vmaDestroyBuffer(allocator, buffer, allocation);
+                if ((flags & Vma.AllocationCreateMappedBit) != 0) continue; // (an image of optimal tiling)
+                var imageInfo = new VkImageCreateInfo
+                {
+                    ImageType = VkImageType._2D, Format = VkFormat.R8G8B8A8UNorm, Extent = new VkExtent3D(16, 16, 1), MipLevels = 1, ArrayLayers = 1,
+                    Samples = VkSampleCountFlags._1Bit, Usage = VkImageUsageFlags.SampledBit,
+                };
+                VkImage image;
+                Assert.Equal(VkResult.Success, Vma.vmaCreateImage(allocator, &imageInfo, use, &image, &allocation, got));
+                Assert.True(got->size >= 16 * 16 * 4);
+                Vma.vmaDestroyImage(allocator, image, allocation);
+            }
+            Vma.vmaGetHeapBudgets(allocator, (Vma.Budget*)AtEnd(heaps * sizeof(Vma.Budget)));
+            Vma.vmaDestroyAllocator(allocator);
+            foreach (var block in blocks) munmap(block, (nuint)(2 * page));
+        }
+
+        [System.Runtime.InteropServices.DllImport("libc")] static extern nint mmap(nint address, nuint length, int protection, int flags, int file, nint offset);
+        [System.Runtime.InteropServices.DllImport("libc")] static extern int mprotect(nint address, nuint length, int protection);
+        [System.Runtime.InteropServices.DllImport("libc")] static extern int munmap(nint address, nuint length);
 
         // ----- Structs -----
 

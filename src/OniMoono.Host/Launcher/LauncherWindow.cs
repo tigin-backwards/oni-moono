@@ -312,8 +312,8 @@ namespace OniMoono.Host.Launcher
                 if (best < 0) return;
                 int size = BitConverter.ToInt32(ico, 6 + 16 * best + 8), offset = BitConverter.ToInt32(ico, 6 + 16 * best + 12);
                 logo = g.Image(ico[offset..(offset + size)], out var lw, out var lh);
-                using var image = Brutal.StbApi.Stb.LoadFromMemory(ico[offset..(offset + size)], 4);
-                fixed (byte* px = image.AsSpan())
+                using var image = new OniMoono.Engine.StbImage(ico[offset..(offset + size)], 4);
+                fixed (byte* px = image.Pixels)
                 {
                     var surface = Sdl.CreateSurfaceFrom(image.Width, image.Height, Sdl.PixelFormatAbgr8888, px, image.Width * 4);
                     if (surface != 0) { Sdl.SetWindowIcon(window, surface); Sdl.DestroySurface(surface); }

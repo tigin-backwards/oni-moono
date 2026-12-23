@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The check of our bindings of C libraries (OpenGL, FreeType, SDL) against their official headers:
+# The check of our bindings of C libraries (OpenGL, stb, shaderc, VMA, FreeType, SDL) against their official headers:
 # tools/CHeaderCheckGen writes c_header_check.cpp from a built player's assemblies, and a C++17
 # compiler checks it (nothing is run). Any difference from the headers fails the compile.
 # The stand-ins that record the libraries' calls (tools/LibraryCallTrace) are compiled too.

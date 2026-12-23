@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Brutal.VulkanApi;
-using Brutal.VulkanApi.Vma;
-
 using OniMoono.Desktop.Gl;
 
 namespace OniMoono.Desktop.Vulkan
@@ -11,7 +9,7 @@ namespace OniMoono.Desktop.Vulkan
     internal sealed unsafe class VkBufferAlloc
     {
         public VkBuffer Buffer;
-        public VmaAllocation Allocation;
+        public nint Allocation;
         public byte* Mapped;
         public long Size;
 
@@ -35,31 +33,33 @@ namespace OniMoono.Desktop.Vulkan
             bool preferHost = false, string kind = "other buffers")
         {
             var info = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)size, Usage = usage, SharingMode = VkSharingMode.Exclusive };
-            var flags = VmaAllocationCreateFlags.None;
-            if (readback) flags = VmaAllocationCreateFlags.HostAccessRandomBit | VmaAllocationCreateFlags.MappedBit;
-            else if (hostWrite) flags = VmaAllocationCreateFlags.HostAccessSequentialWriteBit | VmaAllocationCreateFlags.MappedBit
-                                        | (allowTransferInstead ? VmaAllocationCreateFlags.HostAccessAllowTransferInsteadBit : 0);
-            var alloc = new VmaAllocationCreateInfo { Usage = preferHost ? VmaMemoryUsage.AutoPreferHost : VmaMemoryUsage.Auto, Flags = flags };
-            var result = vk.Allocator.CreateBuffer(info, alloc, out var buffer, out var allocation, out var allocationInfo);
-            VkCheck.Ok(result, "vmaCreateBuffer");
-            var made = new VkBufferAlloc { Buffer = buffer, Allocation = allocation, Mapped = (byte*)allocationInfo.PMappedData.Pointer, Size = size };
-            made.bytes = (long)allocationInfo.Size.Value;
-            made.kind = VkMemoryPlacement.Note(vk, $"buffers for {usage}", $"a buffer of {size} bytes", kind, allocationInfo.MemoryType, made.bytes,
+            uint flags = 0;
+            if (readback) flags = Vma.AllocationCreateHostAccessRandomBit | Vma.AllocationCreateMappedBit;
+            else if (hostWrite) flags = Vma.AllocationCreateHostAccessSequentialWriteBit | Vma.AllocationCreateMappedBit
+                                        | (allowTransferInstead ? Vma.AllocationCreateHostAccessAllowTransferInsteadBit : 0);
+            var alloc = new Vma.AllocationCreateInfo { usage = preferHost ? Vma.MemoryUsageAutoPreferHost : Vma.MemoryUsageAuto, flags = flags };
+            VkBuffer buffer;
+            nint allocation;
+            Vma.AllocationInfo allocated;
+            VkCheck.Ok(Vma.vmaCreateBuffer(vk.Allocator, &info, &alloc, &buffer, &allocation, &allocated), "vmaCreateBuffer");
+            var made = new VkBufferAlloc { Buffer = buffer, Allocation = allocation, Mapped = (byte*)allocated.pMappedData, Size = size };
+            made.bytes = (long)allocated.size;
+            made.kind = VkMemoryPlacement.Note(vk, $"buffers for {usage}", $"a buffer of {size} bytes", kind, allocated.memoryType, made.bytes,
                 expectHost: preferHost || readback);
             VideoMemoryLedger.Add(made.kind, made.bytes, 1);
             return made;
         }
 
         /// Host writes made visible to the device (a no-op on coherent memory).
-        public void Flush(VkContext vk, long size = -1) => VkCheck.Ok(vk.Allocator.FlushAllocation(Allocation, default, new Brutal.ByteSize((nuint)(size < 0 ? Size : size))), "vmaFlushAllocation");
+        public void Flush(VkContext vk, long size = -1) => VkCheck.Ok(Vma.vmaFlushAllocation(vk.Allocator, Allocation, 0, (ulong)(size < 0 ? Size : size)), "vmaFlushAllocation");
 
         /// Device writes made visible to the host (a no-op on coherent memory).
-        public void Invalidate(VkContext vk) => VkCheck.Ok(vk.Allocator.InvalidateAllocation(Allocation, default, new Brutal.ByteSize((nuint)Size)), "vmaInvalidateAllocation");
+        public void Invalidate(VkContext vk) => VkCheck.Ok(Vma.vmaInvalidateAllocation(vk.Allocator, Allocation, 0, (ulong)Size), "vmaInvalidateAllocation");
 
         public void Destroy(VkContext vk)
         {
             if (Buffer.IsNull()) return;
-            vk.Allocator.DestroyBuffer(Buffer, Allocation);
+            Vma.vmaDestroyBuffer(vk.Allocator, Buffer, Allocation);
             Buffer = default;
             VideoMemoryLedger.Add(kind, -bytes, -1);
         }

@@ -15,11 +15,15 @@ header_archives=(
 header_files=(
     "GL/glcorearb.h KhronosGroup/OpenGL-Registry 6af574a14089ccfee87efe230ebcdd8742859813 api/GL/glcorearb.h 65fae555a8b3b5709099837001e0c14228b3e45651e2d0fa2ad22649833921e1"
     "KHR/khrplatform.h KhronosGroup/EGL-Registry aa39a34729e6d20b0b982e279c351976a5c91075 api/KHR/khrplatform.h 7b1e01aaa7ad8f6fc34b5c7bdf79ebf5189bb09e2c4d2e79fc5d350623d11e83"
-    # stb_image 2.30, the commit BRUTAL's stb package names for its library
+    # stb_image 2.30 and stb_image_write 1.16, the commit BRUTAL's stb package names for its library
     "stb_image.h nothings/stb f58f558c120e9b32c217290b80bad1a0729fbb2c stb_image.h 594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3"
+    "stb_image_write.h nothings/stb f58f558c120e9b32c217290b80bad1a0729fbb2c stb_image_write.h cbd5f0ad7a9cf4468affb36354a1d2338034f2c12473cf1a8e32053cb6914a05"
+    # VMA 3.4.0. BRUTAL's notice names commit e722e57c, but its library reads the fields of
+    # VmaVulkanFunctions and VmaAllocationCreateInfo that VMA had after it (BindingVulkanTests).
+    "vk_mem_alloc.h GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator 3aa921224c154a0d2c43912bc88e1c42ce1f7607 include/vk_mem_alloc.h 8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a"
 )
 header_paths=(-isystem registry -isystem freetype/include -isystem sdl/include -isystem sdl-ttf/include -isystem shaderc/libshaderc/include
-    -isystem vma/include -isystem vulkan-headers/include)
+    -isystem vulkan-headers/include)
 
 fetch_header() { # fetch_header FILE URL SHA: the file in the cache, checked
     local cache="${ONI_NATIVE_SOURCES:-$HOME/.cache/oni-moono/native-sources}"
@@ -37,7 +41,7 @@ unpack_headers() { # unpack_headers DIR
     for entry in "${header_archives[@]}" "${sdl_sources[@]}" "${native_sources[@]}"; do
         read -r name repo commit sha <<< "$entry"
         # (sources.sh's FreeType is the launcher's SDL_ttf's, not the player's.)
-        case "$name" in sdl | sdl-ttf | vma | vulkan-headers | shaderc) ;; *) [[ " ${header_archives[*]} " == *" $entry "* ]] || continue ;; esac
+        case "$name" in sdl | sdl-ttf | vulkan-headers | shaderc) ;; *) [[ " ${header_archives[*]} " == *" $entry "* ]] || continue ;; esac
         fetch_header "$name-$commit.tar.gz" "https://codeload.github.com/$repo/tar.gz/$commit" "$sha"
         mkdir -p "$1/$name"
         tar -xzf "$fetched" -C "$1/$name" --strip-components=1 --wildcards '*/include/*'

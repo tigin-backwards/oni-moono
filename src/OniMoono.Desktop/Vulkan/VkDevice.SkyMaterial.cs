@@ -1,5 +1,4 @@
 using System;
-using Brutal.ShaderCApi;
 using Brutal.VulkanApi;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine.Rendering;
@@ -82,7 +81,7 @@ namespace OniMoono.Desktop.Vulkan
                         uv = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2);
                         gl_Position = vec4(uv * 2.0 - 1.0, 0.0, 1.0);
                     }
-                    """, ShaderKind.VertexShader, "colony sky material"));
+                    """, Shaderc.Kind.VertexShader, "colony sky material"));
                 fragment = programs.Module(compiler.CompileStage("""
                     #version 450
                     layout(location=0) in vec2 uv;
@@ -94,7 +93,7 @@ namespace OniMoono.Desktop.Vulkan
                         float material = any(greaterThan(value.rgb, vec3(0.01))) ? 1 : 0;
                         result = vec4(0, 0, 0, source.worldCoverage != 0 ? value.a : material);
                     }
-                    """, ShaderKind.FragmentShader, "colony sky material"));
+                    """, Shaderc.Kind.FragmentShader, "colony sky material"));
                 skyMaskPipeline = VkSplash.TexturedPipeline(vk, format, skyMaskLayout, vertex, fragment, writeMask: true);
             }
             finally

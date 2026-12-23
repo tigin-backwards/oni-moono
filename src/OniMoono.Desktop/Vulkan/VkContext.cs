@@ -4,7 +4,6 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
 using Brutal.VulkanApi;
-using Brutal.VulkanApi.Vma;
 using OniMoono.Engine;
 using OniMoono.Desktop.D3d11;
 
@@ -35,7 +34,8 @@ namespace OniMoono.Desktop.Vulkan
         public Device Device;
         public Queue Queue;
         public int QueueFamily;
-        public VmaAllocator Allocator;
+        /// VMA's allocator (Vma), 0 before it is made.
+        public nint Allocator;
         public VkPhysicalDeviceProperties Properties;
         public VkPhysicalDeviceLimits Limits => Properties.Limits;
         public string DeviceName = "", DriverName = "", DriverInfo = "";
@@ -479,18 +479,26 @@ namespace OniMoono.Desktop.Vulkan
                 deviceLocalHeaps[i] = (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0;
                 if (deviceLocalHeaps[i] && (textureHeap < 0 || memory.MemoryHeaps[i].Size.Value > memory.MemoryHeaps[textureHeap].Size.Value)) textureHeap = i;
             }
-            var limits = stackalloc Brutal.ByteSize[Math.Max(1, (int)memory.MemoryHeapCount)];
+            var limits = stackalloc ulong[Math.Max(1, (int)memory.MemoryHeapCount)];
             long heapLimit = (long)VkFault.Number("heap-limit") * 1_000_000;
             for (int i = 0; i < memory.MemoryHeapCount; i++)
-                limits[i] = (Brutal.ByteSize)HeapSizeLimit(heapLimit, (long)memory.MemoryHeaps[i].Size.Value, (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0);
-            Allocator = Device.CreateVmaAllocator(new VmaAllocatorCreateInfo
+                limits[i] = HeapSizeLimit(heapLimit, (long)memory.MemoryHeaps[i].Size.Value, (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0);
+            var functions = new Vma.VulkanFunctions
             {
-                PhysicalDevice = Physical,
-                Device = Device,
-                VulkanApiVersion = (uint)RequiredApi,
-                Flags = (MemoryBudget ? VmaAllocatorCreateFlags.ExtMemoryBudgetBit : 0) | (MemoryPriority ? VmaAllocatorCreateFlags.ExtMemoryPriorityBit : 0),
-                PHeapSizeLimit = heapLimit > 0 ? limits : null,
-            });
+                vkGetInstanceProcAddr = (nint)Brutal.VulkanApi.Vulkan.GetInstanceProcAddr.Invoke,
+                vkGetDeviceProcAddr = (nint)Device.PInvoke.vkGetDeviceProcAddr.Invoke,
+            };
+            var allocator = new Vma.AllocatorCreateInfo
+            {
+                instance = Instance.Handle.VkHandle,
+                physicalDevice = Physical.Handle.VkHandle,
+                device = Device.Handle.VkHandle,
+                vulkanApiVersion = (uint)RequiredApi,
+                flags = (MemoryBudget ? Vma.AllocatorCreateExtMemoryBudgetBit : 0) | (MemoryPriority ? Vma.AllocatorCreateExtMemoryPriorityBit : 0),
+                pHeapSizeLimit = heapLimit > 0 ? limits : null,
+                pVulkanFunctions = &functions,
+            };
+            fixed (nint* made = &Allocator) VkCheck.Ok(Vma.vmaCreateAllocator(&allocator, made), "vmaCreateAllocator");
             PipelineCache = CreatePipelineCache();
             FailAt("context");
             EngineLog.Engine($"vulkan: using {why}; {DriverInfo}; BC textures {(TextureCompressionBC ? "sampled" : "decoded on upload")}, "
@@ -522,11 +530,11 @@ namespace OniMoono.Desktop.Vulkan
         /// the driver's with VK_EXT_memory_budget, else VMA's estimate). Device thread.
         public bool DeviceLocalRoom()
         {
-            if (Allocator == null) return false;
-            Span<Brutal.VulkanApi.Vma.VmaBudget> budgets = stackalloc Brutal.VulkanApi.Vma.VmaBudget[deviceLocalHeaps.Length];
-            Allocator.GetHeapBudgets(budgets);
-            for (int i = 0; i < budgets.Length; i++)
-                if (deviceLocalHeaps[i] && (long)budgets[i].Usage.Value + RoomMargin > (long)budgets[i].Budget.Value) return false;
+            if (Allocator == 0) return false;
+            var budgets = stackalloc Vma.Budget[deviceLocalHeaps.Length];
+            Vma.vmaGetHeapBudgets(Allocator, budgets);
+            for (int i = 0; i < deviceLocalHeaps.Length; i++)
+                if (deviceLocalHeaps[i] && (long)budgets[i].usage + RoomMargin > (long)budgets[i].budget) return false;
             return true;
         }
 
@@ -537,10 +545,18 @@ namespace OniMoono.Desktop.Vulkan
         /// or (0, 0) without one. Device thread.
         public (long Usage, long Budget) TextureHeapUse()
         {
-            if (Allocator == null || textureHeap < 0) return (0, 0);
-            Span<Brutal.VulkanApi.Vma.VmaBudget> budgets = stackalloc Brutal.VulkanApi.Vma.VmaBudget[deviceLocalHeaps.Length];
-            Allocator.GetHeapBudgets(budgets);
-            return ((long)budgets[textureHeap].Usage.Value, (long)budgets[textureHeap].Budget.Value);
+            if (Allocator == 0 || textureHeap < 0) return (0, 0);
+            var budgets = stackalloc Vma.Budget[deviceLocalHeaps.Length];
+            Vma.vmaGetHeapBudgets(Allocator, budgets);
+            return ((long)budgets[textureHeap].usage, (long)budgets[textureHeap].budget);
+        }
+
+        /// Every memory heap's use and budget (VMA's figures, as DeviceLocalRoom's).
+        public Vma.Budget[] HeapBudgets()
+        {
+            var budgets = new Vma.Budget[deviceLocalHeaps.Length];
+            fixed (Vma.Budget* p = budgets) Vma.vmaGetHeapBudgets(Allocator, p);
+            return budgets;
         }
 
         /// A memory type's property flags (none for a type the device does not have).
@@ -857,7 +873,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 try { Device.WaitIdle(); } catch (VkResultError) { }
                 if (!PipelineCache.IsNull()) Device.DestroyPipelineCache(PipelineCache, null);
-                if (Allocator != null) Device.DestroyVmaAllocator(Allocator);
+                if (Allocator != 0) Vma.vmaDestroyAllocator(Allocator);
                 Device.Dispose();
             }
             if (Instance != null)
