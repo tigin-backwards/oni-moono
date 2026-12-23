@@ -348,10 +348,11 @@ if [ -f "$sample" ]; then
     cp "$sample" "$gs/mods/Local/RichMod/Sample.dll"
     printf '{"Other":"kept","Count":3}' > "$gs/mods/Local/RichMod/Sample.json"
     : > "$log"
-    run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:0:MyLocalMod;wait:30;has:mod-settings;click:mod:0:RichMod;wait:90;click:mod-settings;wait:5;capture:$out/mod-settings.png;\
+    run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;wait:90;click:mod:0:MyLocalMod;wait:30;has:mod-settings;click:mod:0:RichMod;wait:1;has:mod-settings;click:mod-settings;wait:5;capture:$out/mod-settings.png;\
 click:ms:On;wait:3;click:ms:cancel;wait:3;click:mod-settings;wait:5;tabto:ms:Count;key:ctrl+a;type:50;wait:3;capture:$out/mod-settings-range.png;click:ms:save;wait:3;has:ms:save;\
 click:ms:Count;key:ctrl+a;type:6;wait:3;tabto:ms:save;key:enter;wait:5;has:ms:save;quit"
     check "a mod without PLib settings has no Settings button" grep -q "has mod-settings: no" "$log"
+    check "a mod with them has it at once (every mod is read ahead)" grep -q "has mod-settings: yes" "$log"
     # shellcheck disable=SC2016  # (expanded by the inner bash)
     check "a number out of range can't be saved, one in range can" bash -c '[ "$(grep -o "has ms:save: [a-z]*" "$1" | tr "\n" ,)" = "has ms:save: yes,has ms:save: no," ]' _ "$log"
     check "Save puts in only what changed" python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])) == {"Other": "kept", "Count": 6} else 1)' "$gs/mods/Local/RichMod/Sample.json"

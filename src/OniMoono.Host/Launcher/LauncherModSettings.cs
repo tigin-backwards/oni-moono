@@ -13,8 +13,12 @@ namespace OniMoono.Host.Launcher
     /// written when Save is pressed.
     internal sealed unsafe partial class LauncherWindow
     {
-        /// The panel's mod's forms, read in the background when it is selected.
-        (string Key, Task<List<ModForm>> Forms)? modForms;
+        /// Every mod's forms, by its key: read in the background, all of them once the Mods page shows
+        /// a list (about a second for 120 mods), so that a mod's panel has its Settings button from its
+        /// first frame. Read again with the list, the language and the game's build; the forms from
+        /// before (`oldForms`) show until then.
+        Dictionary<string, Lazy<List<ModForm>>> modForms = [], oldForms = [];
+        (List<ModRow>? Rows, string Code, long Build) formsOf;
 
         /// The dialog's state: the mod, its files, each option's value as read and as set here (no
         /// entry: not known), and what is typed in the number fields.
@@ -46,30 +50,55 @@ namespace OniMoono.Host.Launcher
         /// The mod's forms once they are read; none for a mod without PLib settings.
         List<ModForm> FormsOf(ModRow row)
         {
-            if (row.Folder == null || row.Pending) return [];
-            var key = $"{row.Entry.Key}|{row.Folder}|{row.Version}|{row.Entry.Version}";
-            if (modForms?.Key != key)
+            var now = (Mods.Rows, LauncherText.Code, (long)(m.GameBuild ?? uint.MaxValue));
+            if (formsOf != now) ReadForms(now);
+            if (!modForms.TryGetValue(row.Entry.Key, out var forms)) return [];
+            if (forms.IsValueCreated) return forms.Value;
+            // This one before the others (a Lazy is read once, whoever asks first).
+            if (formsAsked != forms) { formsAsked = forms; Task.Run(() => forms.Value); }
+            ui.Animating = true;
+            return oldForms.TryGetValue(row.Entry.Key, out var old) && old.IsValueCreated ? old.Value : [];
+        }
+
+        Lazy<List<ModForm>>? formsAsked;
+
+        void ReadForms((List<ModRow> Rows, string Code, long Build) now)
+        {
+            foreach (var (key, forms) in modForms)
+                if (forms.IsValueCreated) oldForms[key] = forms;
+            formsOf = now;
+            var (mods, managed, log) = (ModsFolder, Path.Combine(m.C.DataDir, "Managed"), m.C.Log);
+            var dlc = new[] { "EXPANSION1_ID", "DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID" }.Where(HasDlc).ToHashSet(StringComparer.Ordinal);
+            modForms = [];
+            foreach (var row in now.Rows)
             {
-                var (folder, mods, managed, code, build) = (row.Folder, ModsFolder, Path.Combine(m.C.DataDir, "Managed"), LauncherText.Code, (long)(m.GameBuild ?? uint.MaxValue));
-                var dlc = new[] { "EXPANSION1_ID", "DLC2_ID", "DLC3_ID", "DLC4_ID", "DLC5_ID" }.Where(HasDlc).ToHashSet(StringComparer.Ordinal);
-                modForms = (key, Task.Run(() =>
+                if (row.Folder is not { } folder || row.Pending) continue;
+                var name = row.Name;
+                modForms[row.Entry.Key] = new(() =>
                 {
                     try
                     {
                         // The version of the mod the game loads.
-                        folder = Install.ArchiveChoice.MostSuitable(folder, build, dlc)?.Dir ?? folder;
-                        return Directory.Exists(folder) ? ModSettingsReader.Read(folder, mods, managed, code, dlc.Contains) : [];
+                        var dir = Install.ArchiveChoice.MostSuitable(folder, now.Build, dlc)?.Dir ?? folder;
+                        return Directory.Exists(dir) ? ModSettingsReader.Read(dir, mods, managed, now.Code, dlc.Contains) : [];
                     }
                     catch (Exception e)
                     {
                         // (A DLL that Cecil can't read: the mod has no Settings here.)
-                        m.C.Log($"launcher: {row.Name}: its settings couldn't be read: {e.GetType().Name}: {e.Message}");
+                        log($"launcher: {name}: its settings couldn't be read: {e.GetType().Name}: {e.Message}");
                         return [];
                     }
-                }));
+                });
             }
-            if (!modForms.Value.Forms.IsCompleted) { ui.Animating = true; return []; }
-            return modForms.Value.Forms.Result;
+            var mine = modForms;
+            Task.Run(() =>
+            {
+                foreach (var forms in mine.Values)
+                {
+                    if (modForms != mine) return;  // (read again meanwhile: the new ones count)
+                    _ = forms.Value;
+                }
+            });
         }
 
         void OpenModSettings(ModRow row, List<ModForm> forms)

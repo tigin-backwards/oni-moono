@@ -328,6 +328,8 @@ recorded of it (its record and history in `mods-installed.json`, its kept copies
 A mod with PLib settings has a Settings button in its panel. It opens the mod's options in the
 launcher: switches, numbers (a slider beside those with a range), text and lists, under the mod's
 own headings, with a search above 12 options, Reset to defaults, Cancel and Save.
+Every mod is read in the background when the Mods page opens, so the button is there as soon as a
+mod is selected.
 
 - **No mod code runs.** `ModSettingsReader` reads the DLL's metadata and instructions with
   Mono.Cecil: the class given to `RegisterOptions`, its `[Option]`, `[Limit]` and `[ConfigFile]`
