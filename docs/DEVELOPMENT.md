@@ -236,6 +236,8 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   layout, a pinned version, a version that can't start, and a damaged item. `--from TAG` adds a
   real release updating itself to this build, and `--menu` a start without the launcher to the
   main menu. Run it with both when `src/OniMoono.Host/Install` changes, and before a release.
+  `scripts/check-update-windows.sh` (after `scripts/build-windows.sh release`) does an update
+  between two versions on Windows, where the older one's files are in use until the next start.
 
 The Windows player uses the Windows build's data, whose shaders include OpenGL programs
 alongside the Direct3D ones. `run-windows.sh` copies `out/win` to `%TEMP%\oni-brutal` and starts

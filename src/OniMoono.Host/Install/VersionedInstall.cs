@@ -365,10 +365,21 @@ namespace OniMoono.Host.Install
                 if (Path.GetFileName(dir) is var name && IsVersionName(name) && !keep.Contains(name) && !InUse(dir)) Remove(dir, name);
         }
 
+        /// Renamed first, so a version goes whole or not at all: on Windows a folder with a file in
+        /// use can't be renamed (the version an update was started from waits for the new one to
+        /// end, its files loaded), and is left for the next start. What a delete then leaves
+        /// behind is a leftover (Prune).
         void Remove(string dir, string name)
         {
-            TryDelete(dir);
-            if (!Directory.Exists(dir)) log($"install: removed version {name}");
+            var going = Path.Combine(PlayerDir, $"{IncomingPrefix}{name}-removed-{Environment.ProcessId}");
+            try { Directory.Move(dir, going); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log($"install: version {name} stays until a later start: {e.Message}");
+                return;
+            }
+            TryDelete(going);
+            log($"install: removed version {name}");
         }
 
         /// Deletes every version but the kept ones (Kept), and leftover bootstrap and incoming

@@ -217,6 +217,8 @@ namespace OniMoono.Host.Launcher
                 m.C.Log($"launcher: {(Store.Length > 0 ? Store + "'s" : "not a Steam")} copy of the game: no Workshop, the mods are local");
                 return;
             }
+            // (The tests' switch: whichever page asks, the user's Steam isn't reached.)
+            if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") == "off") return;
             var library = Sandbox.Steam.SteamRecord.GameLibrary(m.C.DataDir);
             if (m.C.Options.NativeOverrides.TryGetValue(OperatingSystem.IsWindows() ? "steam_api64" : "steam_api", out var testDouble)) library = testDouble;
             // Steam's start and a read with its items, in the background; the first check of the

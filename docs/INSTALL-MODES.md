@@ -211,6 +211,9 @@ The choice needs the game's build and the versions' `mod_info.yaml`, which the p
    nothing held open is removed. Each version is about 100 MB.
 6. Once the launcher or the game's main menu shows, the version has started and the previous one
    is deleted too. A pinned version and the newest for the game's build stay.
+   On Windows the start that installs an update leaves it: that version's own process waits for the
+   new one to end, so its files are in use, and the next start deletes it. A version's folder is
+   renamed before it is deleted, so it goes whole or stays whole.
 
 The entry point updates itself from the chosen version:
 
