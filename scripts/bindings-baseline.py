@@ -29,6 +29,7 @@ import ctypes
 import difflib
 import hashlib
 import io
+import json
 import os
 import random
 import re
@@ -464,10 +465,14 @@ def perf(args):
     command = [sys.executable, os.path.join(ROOT, 'scripts', 'perf-spread.py'), 'run', ROOT, os.path.join(args.out, 'run'), '--label', args.label]
     command += ['--save', save, '--window', '300', '--pause-windows', '3', '--run-windows', '3', '--timeout', '780']
     try:
-        code = subprocess.run(command, env=env).returncode
+        subprocess.run(command, env=env)
     finally:
         server.stop()
-    sys.exit(code)
+    # Its exit code asks for the first window too, which it never counts.
+    with open(os.path.join(args.out, 'run', 'result.json'), encoding='utf-8') as f:
+        result = json.load(f)
+    if result['status'] != 'ok' or len(result['windows']) < 5:
+        sys.exit(f"bindings-baseline: the launch {result['status']}, {len(result['windows'])} windows")
 
 
 def run(args):
