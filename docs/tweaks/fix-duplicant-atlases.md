@@ -6,10 +6,15 @@ by default, in the Bug fixes group and left out of `exact`.
 
 - **The bug.** A Duplicant's hat, outfit pieces, face and hair parts and the animation it plays
   each come from an atlas texture. Past 13 of them the parts from the others are drawn as solid
-  red boxes, and Player.log has `Atlas overflow: (startIndex=N)` with the list of textures. In
-  the base game a Duplicant rarely gets there; mods that add Duplicant parts (personality mods
-  built on Dupery, for one) make it common, with a Bionic Duplicant's interaction animations
-  such as `anim_bionic_absorb` on top.
+  red boxes, and Player.log has `Atlas overflow: (startIndex=N)` with the list of textures. Mods
+  that add Duplicant parts (personality mods built on Dupery, for one) make it common, with a
+  Bionic Duplicant's interaction animations such as `anim_bionic_absorb` on top.
+- **Without mods too.** Two players' logs with no active mod have the overflow, at 14 textures. The
+  body takes 3 (2 of the batch's, `body_swap`), a four-piece outfit 4 or an atmo suit 5, head, hair
+  and hat 3, blinking and talking 2: 12 or 13 in all. A tool (`excavator`, `constructor_gun`) is one
+  more, and so is `anim_loco_swim`, which a Duplicant with the swimming skill keeps out of the water
+  too (`SwimMonitor`). A work animation, a held item or an oxygen mask adds one more each, so 17,
+  past the fix's 16, isn't ruled out; no log with the fix on has it so far (6 logs).
 - **Why.** `KAnimBatchManager.MaxAtlasesByMaterialType` gives the Duplicants' material
   (`MaterialType.Human`) 13 atlases. `KAnimBatch.AtlasList.Apply` leaves the textures past them
   out of the draw, and `Klei/BatchedAnimationHuman` reads `atlas0` to `atlas12` only: its last
