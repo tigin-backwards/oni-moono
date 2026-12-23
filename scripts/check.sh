@@ -168,7 +168,7 @@ if [ -d "$mac_data" ]; then
     # The host's P/Invokes against the Mac bundle's plugins (their Mach-O exports), for the
     # x86_64 build (Klei's x86_64 slices) and the arm64 build (the arm64 slices, and BRUTAL's
     # dylibs in the publish folder with what they link).
-    natives_summary() { echo "$(grep -E '^  (SimDLL|fmodstudio|steam_api|glfw|freetype|stb|glad): [0-9]+ of ' <<< "$1" | sed -E 's/^  ([^:]+): ([0-9]+ of [0-9]+).*/\1 \2/' | paste -sd, -); $(tail -1 <<< "$1")"; }
+    natives_summary() { echo "$(grep -E '^  (SimDLL|fmodstudio|steam_api|glfw|freetype|stb): [0-9]+ of ' <<< "$1" | sed -E 's/^  ([^:]+): ([0-9]+ of [0-9]+).*/\1 \2/' | paste -sd, -); $(tail -1 <<< "$1")"; }
     step "check-natives mac x86_64"
     natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch x86_64 --log "$root/out/check-natives-mac.log") || failed+=(check-natives-mac)
     echo "check-natives (macOS x86_64): $(natives_summary "$natives")"

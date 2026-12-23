@@ -109,13 +109,16 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   unchanged, © Microsoft Corporation, MIT (`LICENSE` beside it). The Windows build compiles
   `src/OniMoono.NativeHost/dxbc_check.cpp` against it to check the DXBC reader's constants; it is
   never linked, so nothing of it ships and it is not in `NOTICE.txt`.
-- Native libraries from BRUTAL's packages (GLFW, glad, stb, FreeType with libpng and zlib, Vulkan
+- `src/OniMoono.Desktop/Gl/GlNative.cs`: the names and signatures of 142 OpenGL functions, written
+  out from the Khronos registry's `xml/gl.xml` (KhronosGroup/OpenGL-Registry at commit
+  6af574a14089ccfee87efe230ebcdd8742859813, © The Khronos Group Inc., Apache-2.0). The file itself
+  is not in the repository.
+- Native libraries from BRUTAL's packages (GLFW, stb, FreeType with libpng and zlib, Vulkan
   Memory Allocator, and shaderc with glslang, SPIRV-Tools and SPIRV-Headers, which the Vulkan
   device uses to compile mods' GLCore shaders that carry no Vulkan programs U60 reads), under
   their own licenses as shipped in those packages (shaderc's: Apache-2.0, BSD-3-Clause and
   others, listed in the package's `LICENSES/BRUTAL-SHADERC-THIRD-PARTY-NOTICES.txt`). The
-  libraries are in `Ahwoo.BRUTAL.Glfw.Native`, `Ahwoo.BRUTAL.OpenGl.Native` (glad),
-  `Ahwoo.BRUTAL.Stb.Native`, `Ahwoo.BRUTAL.FreeType` (FreeType and libpng), `Ahwoo.BRUTAL.ZLib`,
+  libraries are in `Ahwoo.BRUTAL.Glfw.Native`, `Ahwoo.BRUTAL.Stb.Native`, `Ahwoo.BRUTAL.FreeType` (FreeType and libpng), `Ahwoo.BRUTAL.ZLib`,
   `Ahwoo.BRUTAL.Vulkan.Native` (VulkanEx), `Ahwoo.BRUTAL.Vulkan.Vma.Native` and
   `Ahwoo.BRUTAL.ShaderC.Native`.
 - On Windows, vma.dll, shaderc_shared.dll and SPIRV-Tools-shared.dll are built from source instead

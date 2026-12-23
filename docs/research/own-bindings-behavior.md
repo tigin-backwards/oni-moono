@@ -80,12 +80,11 @@ The launcher's window (`RemotePresent.cs` `Open`) uses `OnChar`: see "Open quest
 | **Loading fails without a current context**: no `glGetString`, or one that gives NULL, gives false. The second is what happens in fact: a driver gives its functions' addresses with no context too. | `Gl/GlDevice.cs:117` throws, and the next renderer is tried | `OpenGl.Loading_fails_without_a_current_context`, `OpenGl.Loading_fails_without_a_driver` |
 | **Every function is asked of our loader by name, and is null when it gives none.** They are static: one set for the process, whichever context is current. | All of `Gl/`; the loader is `GlDevice.cs:111` | `OpenGl.Every_function_is_the_one_the_loader_gave_for_its_name` |
 
-Two loaders run: glad's native one, whose pointers nothing of ours uses, then the C# one. Ours
-needs one, with the version check. Each of the two asks for 699 functions and reads the version and
-the list of extensions, so what leaves the call stream with them is 554 names nobody else looks
-up, one `glGetString`, one `glGetIntegerv` and, on llvmpipe, 236 `glGetStringi`: a deliberate
-difference, which `compare --expect glad-gone` has line by line. (The names are compared as a set:
-that each is asked for more than once doesn't show.)
+Since stage 1 this is `Gl/GlNative.cs`, ours, and the tests run on it. BRUTAL's glad ran two
+loaders, a native one whose pointers nothing of ours used, then the C# one. Each asked for 699
+functions and read the version and the list of extensions. Ours looks up its 142 functions and asks
+for the version once: `compare --expect glad-gone` has what left the call stream, line by line.
+(Lookups are compared as a set of names: that one is asked for more than once doesn't show.)
 
 No code of ours compares one of these pointers with null, and GLX's lookup gives an address for
 any name, so an old driver fails at the call. That stays as it is.
@@ -117,11 +116,11 @@ any name, so an old driver fails at the call. That stays as it is.
   has no single-buffered pixel format, `HiddenGlWindow` (`GlfwPlatform.cs:670`) looked for a null
   window, and the binding throws instead. It now catches the `InvalidOperationException`, so ours
   has to throw that type: `Glfw.A_window_that_cannot_be_made_throws`.
-- Open on master: `GlReadback.DropCopy` (`Gl/GlReadback.cs:133`) deletes its copy texture with
-  `GlApi.DeleteTexture`, not `GlBindings.DeleteTexture`, so the cache of bindings still has the
-  name bound. After a read-back large enough to go through a copy (32 MB), a new texture that is
-  given the name is not bound, and its upload goes to texture 0. Seen in the recording of the
-  `call-readback` scene (a `GL_INVALID_OPERATION` follows), which works around it.
+- Fixed on master (f4b3c9bc1): `GlReadback.DropCopy` deleted its copy texture with
+  `GlApi.DeleteTexture`, not `GlBindings.DeleteTexture`, so the cache of bindings still had the
+  name bound. After a read-back large enough to go through a copy (32 MB), a new texture that was
+  given the name was not bound, and its upload went to texture 0. The `call-readback` scene, which
+  found it, now draws with new textures after such a read-back.
 
 ## Open questions
 

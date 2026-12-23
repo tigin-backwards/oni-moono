@@ -13,7 +13,7 @@ and the user has said to merge.
 |---|---|
 | Vulkan | about 92 functions, 77 structs, 1,150 call sites |
 | GLFW | about 110 members, 410 call sites |
-| OpenGL | 144 functions, mostly behind `Gl/Gl.cs` |
+| OpenGL | 144 functions, mostly behind `Gl/Gl.cs`: ours since stage 1 |
 | VMA, shaderc, stb | about 30 functions |
 | Core, Numerics, Strings | a few small types |
 | FreeType, SDL | library files; the C# bindings are ours already |
@@ -102,8 +102,8 @@ Everything runs on Linux and queues through runq.
 
 `scripts/c-header-check.sh` (part of `check.sh`) reads our declarations out of the built player and
 has g++ compare them with the pinned official headers: 334 constants, 17 structs (108 fields) and
-106 functions of OpenGL, FreeType and SDL. Nested enums are checked like other constants, and a
-nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants 12 mistakes
+248 functions of OpenGL, FreeType and SDL. Nested enums are checked like other constants, and a
+nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants 14 mistakes
 (values, offsets, widths, a struct's size, parameters, a function pointer's type, a nested enum's
 value, a nested class) and wants each named. A new binding adds its surface in
 `tools/CHeaderCheckGen/Surfaces.cs`.
@@ -123,15 +123,15 @@ The scenes are the host's `--device-scenes --call-scenes`; the recorders are api
 LunarG's api_dump layer, on Mesa's software drivers. `--call-scenes`
 (`src/OniMoono.Host/CallScenes.cs`, `Gl/GlCallScene.cs`) makes the calls the other scenes don't:
 texture arrays and volumes, multisampling, mipmaps, several targets, partial uploads, read-backs,
-timers, deletes and every pass of every shader. Runs of the 2026-12-23 build against itself (three
-of the scenes on each renderer, two of the game):
+timers, deletes and every pass of every shader. Two runs each of BRUTAL's build of 2026-12-23
+(commit 24f75d250):
 
 | Part | Recorded | Runs |
 |---|---|---|
-| OpenGL and GLX calls | 27,221 on 3 threads, with their parameters; buffer contents by size only | equal |
+| OpenGL and GLX calls | 27,366 on 3 threads, with their parameters; buffer contents by size only | equal |
 | Functions looked up | 701 names, and whether each was found | equal |
-| Vulkan calls | 14,426 on 3 threads, with the fields of their structs; not the contents of buffers, push-descriptor template data or shader code | equal |
-| Scenes' pictures | 28 on each renderer | equal in every pixel |
+| Vulkan calls | 14,516 on 3 threads, with the fields of their structs; not the contents of buffers, push-descriptor template data or shader code | equal |
+| Scenes' pictures | 29 on each renderer | equal in every pixel |
 | Input | 31 key, text, button and wheel events | equal |
 | Window | 7 position, size, refresh and focus events | equal |
 | Main menu's picture | frame 600 | 24% of the pixels differ |
@@ -140,7 +140,9 @@ So the noise is zero for all but the menu, whose picture is for looking at: its 
 after a load that takes another number of frames each time. Left out of the comparison, because
 two runs differ there: addresses, the values of handles (they are numbered instead), the video
 memory in use, when a timer query is ready and its time, and whether a fence waited for was done
-already. Function lookups are apart, by name, so that dropping some doesn't renumber the handles.
+already. Reads and polls of one timer query are merged: they count once, at the end of their
+thread, so a second poll or a read too many doesn't show. Offsets into buffers do (an address has 9
+hex digits or more; all of these runs' have 12). Function lookups are apart, by name, so that dropping some doesn't renumber the handles.
 `GL_NVX_gpu_memory_info` is off in the recording, because llvmpipe's answer to it is a random
 number that picks what the host asks next.
 
@@ -148,8 +150,9 @@ A recording says what it is of (`recording.json`: the commit, a hash of uncommit
 SHA-256 of each of the player's libraries), and `compare` prints both and the libraries that differ
 (ours name their commit, so most of them do after one). `run` and `compare` fail on a part that is
 missing or empty. `compare A B --expect NAME` takes a list of differences that are meant
-(`EXPECTED` in the script), each with its count and its reason: one missing, one too many or
-anything else fails.
+(`EXPECTED` in the script), each with its count or its names, and its reason: one missing, one too
+many or anything else fails. The names glad alone looks up are in
+`scripts/bindings-baseline.glad-gone.txt`.
 
 Planted and caught:
 
@@ -160,23 +163,22 @@ Planted and caught:
 | Vulkan: a sampler's `maxLod` of 0.5 for 0, and of 999 for 1000 (unseen before `--call-scenes`) | the lines named |
 | A key event without its modifiers | its line |
 | glad's calls taken out of a recording | passes with `--expect glad-gone`, fails without |
-| The same, and a function we call isn't looked up | fails |
-| The same, and one `glDepthMask` dropped | fails, names it |
+| The same, and a function we call isn't looked up, or is under another name that glad had asked for, or a misspelt one | fails, names it |
+| The same, and one `glDepthMask`, `glDeleteSync`, timer read or `glGetStringi` of the host's dropped; two functions swapped; a query of the wrong id; fence waits that fail | each fails |
+| A wrong offset in the banded read-back (0x1fff6c0 for 0x1fff680) | its line |
 | `--expect glad-gone` on two recordings with glad | fails |
 | No input events, no window events, no lookups, two empty recordings, no `recording.json` | each fails |
 | Another library hash in one recording | the library is named |
 | `perf` whose launch fails, over an old result | fails; it returned the old result before |
 
-**The scenes call 142 of the 144 OpenGL functions we use** (84 without `--call-scenes`). llvmpipe
-can reach all but:
+**The scenes call all 142 OpenGL functions of our binding** (84 without `--call-scenes`). The five
+of `GL_ARB_bindless_texture` in `Gl/GlBindless.cs` (`glGetTextureSamplerHandleARB`,
+`glMakeTextureHandleResidentARB`, `glMakeTextureHandleNonResidentARB`,
+`glProgramUniformHandleui64ARB`, `glIsTextureHandleResidentARB`) can't be reached on llvmpipe,
+which lacks the extension. Our code looks them up itself, before stage 1 too, and the header check
+has their signatures.
 
-| Function | Why no scene | How stage 1 covers it |
-|---|---|---|
-| `glBufferSubData`, `glGetActiveUniformBlockName` | their wrappers in `Gl/Gl.cs` have no callers | remove the wrappers, or else as below |
-| The five of `GL_ARB_bindless_texture` in `Gl/GlBindless.cs` (`glGetTextureSamplerHandleARB`, `glMakeTextureHandleResidentARB`, `glMakeTextureHandleNonResidentARB`, `glProgramUniformHandleui64ARB`, `glIsTextureHandleResidentARB`) | llvmpipe lacks the extension | not of the 144: they are looked up by our code already, through GLFW, and the header check covers their signatures |
-
-For any function without a scene, the header check of its signature and
-`OpenGl.Every_function_is_the_one_the_loader_gave_for_its_name` are what there is. `glUniform1f`,
+`glUniform1f`,
 `2f` and `4f` are called directly by a scene: the splash and the loading bar, which use them, are
 drawn by the clock.
 
@@ -213,10 +215,17 @@ needs a benchmark of the calls themselves.
 
 ## Deliberate differences
 
-None yet. Expected, with the reasons in own-bindings-behavior.md: one OpenGL loader in place of two
-(stage 1: `--expect glad-gone`, with the count of each kind of line), every negative Vulkan result
-throws (stage 3), characters above U+FFFF arrive whole and a second dispose of a window does
-nothing (stage 4).
+**Stage 1, OpenGL:**
+
+- One loader in place of glad's two. 556 functions that nothing of ours calls are no longer looked
+  up, and glad's reads of the version and the extensions are gone (`--expect glad-gone`).
+- The header check sees more of the types: a GLboolean is a byte, and `glDebugMessageCallback` takes
+  the callback's type instead of an untyped address. The sizes passed are the same.
+- glad's library file is no longer shipped.
+
+Expected later, with the reasons in own-bindings-behavior.md: every negative Vulkan result throws
+(stage 3), characters above U+FFFF arrive whole and a second dispose of a window does nothing
+(stage 4).
 
 ## Log
 
