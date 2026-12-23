@@ -498,8 +498,8 @@ sealed class Generator(Assembly assembly)
     /// Everything native in the assembly, whether or not it says [Native]: every DllImport or
     /// LibraryImport, every unmanaged function-pointer field, every [UnmanagedFunctionPointer]
     /// delegate, every struct with a vtable pointer, and the structs those [NotNative] ones take,
-    /// must be [Native] (and emitted above) or [NotNative("why")], a function pointer by its class
-    /// too; else the generator fails, listing them all.
+    /// must be [Native] (and emitted above) or [NotNative("why")], a function, a function
+    /// pointer or a nested struct by its class too; else the generator fails, listing them all.
     void Sweep()
     {
         const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
@@ -532,7 +532,7 @@ sealed class Generator(Assembly assembly)
             {
                 bool native = (m.Attributes & MethodAttributes.PinvokeImpl) != 0 || Attr(m, "LibraryImportAttribute") != null;
                 if (!native || covered.Contains(m) && Attr(m, "NotNativeAttribute") == null) continue;
-                if (covered.Contains(m) || NotNative(m)) Signature(m, Where(m));
+                if (covered.Contains(m) || NotNative(m) || NotNative(t)) Signature(m, Where(m));
                 else uncovered.Add($"{Where(m)}: a DLL function");
             }
             foreach (var f in t.GetFields(all))
@@ -544,7 +544,8 @@ sealed class Generator(Assembly assembly)
             }
         }
         foreach (var (type, where) in structsUsed)
-            if (!IsNative(type) && !covered.Contains(type) && !NotNative(type))
+            // A struct of another assembly (BRUTAL's Vulkan ones) can't be marked here.
+            if (type.Assembly == assembly && !IsNative(type) && !covered.Contains(type) && !NotNative(type) && !(type.DeclaringType is { } outer && NotNative(outer)))
                 uncovered.Add($"{type.FullName}: a struct {where} takes");
         if (uncovered.Count > 0)
             Error($"native declarations neither [Native] nor [NotNative(\"why\")]:\n  {string.Join("\n  ", uncovered.Distinct())}");
