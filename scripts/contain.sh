@@ -22,7 +22,7 @@ if [ "${ONI_DESKTOP_DISPLAY:-}" != 1 ]; then
     case "${DISPLAY:-}" in :0|:0.0) [ -d /mnt/wslg ] && unset DISPLAY XAUTHORITY ;; esac
     if [ -S "${XDG_RUNTIME_DIR:-/nonexistent}/wayland-0" ]; then
         private="$XDG_RUNTIME_DIR/oni-tests-runtime"
-        mkdir -p -m 700 "$private"
+        mkdir -p "$private"
         for name in bus systemd; do
             [ ! -e "$XDG_RUNTIME_DIR/$name" ] || ln -sfn "$XDG_RUNTIME_DIR/$name" "$private/$name"
         done
