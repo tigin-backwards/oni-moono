@@ -3,6 +3,7 @@
 Stage 0 of [own-bindings.md](own-bindings.md): what the BRUTAL packages do beyond forwarding a
 call and that our code needs, so that our bindings do it too or the code that needs it changes.
 Observed on the packages Moono builds with on 2026-12-22 (GLFW 2026.10.5, Vulkan 2026.10.3).
+Line numbers are those of master e5a6918cc.
 Behavior nothing of ours needs is left out, or is under "Not to carry over" when somebody might
 copy it.
 
@@ -11,9 +12,9 @@ Paths are under `src/OniMoono.Desktop/` unless they start with `src/`. Tests are
 
 | File | Runs on |
 |---|---|
-| `BindingGlfwTests.cs` (14) | GLFW's Null platform, no display |
+| `BindingGlfwTests.cs` (16) | GLFW's Null platform, no display |
 | `BindingVulkanTests.cs` (11) | Mesa's lavapipe; skipped without a Vulkan loader or a software device |
-| `BindingOpenGlTests.cs` (2) | a driver of the test's functions, no context |
+| `BindingOpenGlTests.cs` (3) | a driver of the test's functions, no context |
 | `BindingToolLibraryTests.cs` (3) | stb and shaderc themselves |
 
 A test's name is given as `Class.Name` with the class shortened to `Glfw`, `Vulkan`, `OpenGl` or
@@ -50,18 +51,21 @@ threads that submit have ended (`VkContext.cs:858`, `VkDevice.cs:958`, `978`, `9
 | Behavior | Where we need it | Test |
 |---|---|---|
 | **`Init` again is true and does nothing.** The first one also sets the monitor and joystick callbacks; `InitWithoutJoysticks` exists to leave the second out, and sets the binding's private state to match. | `GlfwPlatform.cs:124-181` | `Glfw.A_second_Init_changes_nothing`, `GlfwJoystickTests` |
-| **`Terminate` without a successful `Init` does nothing.** | `GlfwPlatform.cs:138-152` (a failed platform, then another), `1927` | `Glfw.Terminate_without_Init_does_nothing` |
+| **`Terminate` without a successful `Init` does nothing.** | `GlfwPlatform.cs:138-152` (a failed platform, then another), `1935` | `Glfw.Terminate_without_Init_does_nothing` |
 | **GLFW's errors reach the `ErrorCallback` event** from the first use of the class on, before `Init`. | `GlfwPlatform.cs:130` | `Glfw.Errors_reach_the_event_with_their_code_and_text` |
 | **A window that can't be made throws `InvalidOperationException`** with GLFW's text; it is never a null window. | `GlfwPlatform.cs:307`, `353`, `670`; `RemotePresent.cs` `Open`. See "Found on the way". | `Glfw.A_window_that_cannot_be_made_throws` |
-| **The window's state is a cache.** Position, size, framebuffer size, content scale, focus, maximized, iconified and the monitor are read as the window is made, then by GLFW's callbacks. A read makes no call. | `GlfwPlatform.cs:319`, `377`, `428`, `483`, `532`, `541`, `590`, `756`, `935`, `1253`, `1266-1351`, `1564-1601`, `1938`; `RemotePresent.cs` `Resized` | `Glfw.A_new_window_has_its_state_read`, `Glfw.State_is_what_the_last_callback_said_until_a_refresh` |
+| **The window's state is a cache.** Position, size, framebuffer size, content scale, focus, maximized, iconified and the monitor are read as the window is made, then by GLFW's callbacks. A read makes no call. | `GlfwPlatform.cs:319`, `377`, `428`, `483`, `532`, `541`, `590`, `764`, `943`, `1261`, `1274-1359`, `1572-1609`, `1946`; `RemotePresent.cs` `Resized` | `Glfw.A_new_window_has_its_state_read`, `Glfw.State_is_what_the_last_callback_said_until_a_refresh` |
 | **The cache changes before the event is raised**, so a handler that reads the window sees the new state. | `GlfwPlatform.cs:428`, `483`, and every handler that calls `RefreshWindowState` | `Glfw.Handlers_see_the_state_their_event_brings` |
-| **`Refresh()` reads everything again, and GLFW's refresh callback does so too** before `OnRefresh`. X11 and Windows send it with most size changes, which hides a missed callback. | `GlfwPlatform.cs:1379` after a mode change | `Glfw.State_is_what_...` |
-| **Setting a position, size or visibility the cache already has makes no call.** Position and size setters leave the cache to the callback; `Visible` reads the state again. | `GlfwPlatform.cs:316-318`, `385`, `1350`, `1564`, `1567`, `1692`, `1905` | `Glfw.State_is_what_...`, `Glfw.Visible_makes_no_call_for_the_state_it_has` |
-| **`CenterToMonitor` centers by the cached size**, on the monitor's position and current mode. | `GlfwPlatform.cs:317`, `755` | `Glfw.Windows_are_centered_by_the_size_the_cache_has` |
+| **`Refresh()` reads everything again, and GLFW's refresh callback does so too** before `OnRefresh`. X11 and Windows send it with most size changes, which hides a missed callback. | `GlfwPlatform.cs:1387` after a mode change | `Glfw.State_is_what_...` |
+| **Setting a position, size or visibility the cache already has makes no call.** Position and size setters leave the cache to the callback; `Visible` reads the state again. | `GlfwPlatform.cs:316-318`, `385`, `1358`, `1572`, `1575`, `1700`, `1913` | `Glfw.State_is_what_...`, `Glfw.Visible_makes_no_call_for_the_state_it_has` |
+| **`SetFullscreen` and `SetWindowed` read the window's monitor again themselves**: GLFW has no callback for it. | `GlfwPlatform.cs:532`, `923`, `1397` | `Glfw.SetFullscreen_and_SetWindowed_read_the_monitor_again` |
+| **A video mode that can't be read is 0x0 at 0 Hz**: `glfwGetVideoMode` returns NULL, and the binding gives an empty mode instead of reading through it. | `GlfwPlatform.cs:904`, `960` (the size asked for, or the last one known, takes its place), `RemotePresent.cs:113` | `Glfw.A_video_mode_that_cannot_be_read_is_zeros` |
+| **`PInvoke.MakeContextCurrent(null)` passes NULL**, which releases the thread's context. | `Gl/GlWorker.cs:110`, `118`; `Gl/GlPresenter.cs:434` | None of its own: the OpenGL recording has the `glXMakeCurrent` with no context |
+| **`CenterToMonitor` centers by the cached size**, on the monitor's position and current mode. | `GlfwPlatform.cs:317`, `763` | `Glfw.Windows_are_centered_by_the_size_the_cache_has` |
 | **`ShouldClose` turns true as the close callback comes, before `OnClose`**, and a handler can set it back. | `RemotePresent.cs` `Open` (the launcher asks the game) | `Glfw.The_close_button_sets_ShouldClose_...` |
-| **An exception in a handler is held and thrown by the next `PollEvents`**, inside an `Exception` that names the event (an `AggregateException` for several), once. It never crosses GLFW's native frames. `WaitEventsTimeout` does not throw it. | `GlfwPlatform.cs:880`, `1674`, `1732`. Most handlers catch their own through `Report` (`:1628`); `OnKey`'s, `OnRefresh`'s and `OnFocus`' (`:405`, `477-484`) rely on this. | `Glfw.A_handlers_exception_waits_for_PollEvents` |
+| **An exception in a handler is held and thrown by the next `PollEvents`**, inside an `Exception` that names the event (an `AggregateException` for several), once. It never crosses GLFW's native frames. `WaitEventsTimeout` does not throw it. | `GlfwPlatform.cs:888`, `1682`, `1740`. Most handlers catch their own through `Report` (`:1636`); `OnKey`'s, `OnRefresh`'s and `OnFocus`' (`:405`, `477-484`) rely on this. | `Glfw.A_handlers_exception_waits_for_PollEvents` |
 | **The callbacks given to GLFW live until the window is disposed.** | Every window | `Glfw.Callbacks_live_as_long_as_the_window` |
-| **Text is UTF-8 both ways**: titles, hints, the clipboard, key names. A key without a name, or an empty clipboard, is null; setting a null clipboard throws. | `GlfwPlatform.cs:251`, `1882`, `1891`; `KeyboardLayout.cs:173` | `Glfw.Text_is_UTF_8_both_ways` |
+| **Text is UTF-8 both ways**: titles, hints, the clipboard, key names. A key without a name, or an empty clipboard, is null; setting a null clipboard throws. | `GlfwPlatform.cs:251`, `1890`, `1899`; `KeyboardLayout.cs:173` | `Glfw.Text_is_UTF_8_both_ways` |
 | **Key events carry GLFW's four numbers unchanged**, unknown keys (-1) too. | `GlfwPlatform.cs:405` | `Glfw.Key_events_carry_what_GLFW_said` |
 | **The library comes from the assembly's folder**: `glfw3` on Windows, `glfw` elsewhere. | The player's folder layout | None: stage 5's check that the shipped libraries load covers it |
 
@@ -73,13 +77,15 @@ The launcher's window (`RemotePresent.cs` `Open`) uses `OnChar`: see "Open quest
 
 | Behavior | Where we need it | Test |
 |---|---|---|
-| **Loading fails without a current context**: no `glGetString`, no version, or no extension list gives false. | `Gl/GlDevice.cs:117` throws, and the next renderer is tried | `OpenGl.Loading_fails_without_a_context` |
-| **Every function is asked of our loader by name, and is null when it gives none.** They are static: one set for the process, whichever context is current. | All of `Gl/`; the loader is `GlDevice.cs:111` | `OpenGl.Each_function_is_what_the_loader_gave_...` |
+| **Loading fails without a current context**: no `glGetString`, or one that gives NULL, gives false. The second is what happens in fact: a driver gives its functions' addresses with no context too. | `Gl/GlDevice.cs:117` throws, and the next renderer is tried | `OpenGl.Loading_fails_without_a_current_context`, `OpenGl.Loading_fails_without_a_driver` |
+| **Every function is asked of our loader by name, and is null when it gives none.** They are static: one set for the process, whichever context is current. | All of `Gl/`; the loader is `GlDevice.cs:111` | `OpenGl.Every_function_is_the_one_the_loader_gave_for_its_name` |
 
 Two loaders run: glad's native one, whose pointers nothing of ours uses, then the C# one. Ours
-needs one, with the version check. The calls glad makes to find the version (`glGetString`,
-`glGetIntegerv`, `glGetStringi`) will be missing from the call stream then: a deliberate
-difference to list.
+needs one, with the version check. Each of the two asks for 699 functions and reads the version and
+the list of extensions, so what leaves the call stream with them is 554 names nobody else looks
+up, one `glGetString`, one `glGetIntegerv` and, on llvmpipe, 236 `glGetStringi`: a deliberate
+difference, which `compare --expect glad-gone` has line by line. (The names are compared as a set:
+that each is asked for more than once doesn't show.)
 
 No code of ours compares one of these pointers with null, and GLX's lookup gives an address for
 any name, so an old driver fails at the call. That stays as it is.
@@ -88,9 +94,9 @@ any name, so an old driver fails at the call. That stays as it is.
 
 | Behavior | Where we need it | Test |
 |---|---|---|
-| **A decode that fails is a null image, which can be disposed.** | `src/OniMoono.UnityEngine/Core/ImageConversion.cs:102`, `src/OniMoono.Host/Launcher/Gfx.cs:140`, `558` | `Tool.Stb_says_a_failed_decode_with_a_null_image` |
-| **The pixels' span counts the channels asked for**, not the file's. | the same, `GlfwPlatform.cs:692` | `Tool.Stb_gives_the_pixels_in_the_channels_asked_for` |
-| **shaderc takes the source by length; the file name and entry point are NUL-terminated by us.** Its message is read before the result is freed. | `Vulkan/VkShaderCompiler.cs` `Run` | `Tool.Shaderc_takes_the_source_by_its_length_...` |
+| **A decode that fails is a null image** of 0x0 with an empty span, which can be disposed. | `src/OniMoono.UnityEngine/Core/ImageConversion.cs:102`, `src/OniMoono.Host/Launcher/Gfx.cs:140`, `558` | `Tool.Stb_says_a_failed_decode_with_a_null_image` |
+| **The pixels' span counts the channels asked for**, not the file's. | the same, `GlfwPlatform.cs:700` | `Tool.Stb_gives_the_pixels_in_the_channels_asked_for` |
+| **shaderc takes the source by its length**, whatever follows it; the file name and entry point are NUL-terminated by us. Its message is read before the result is freed. | `Vulkan/VkShaderCompiler.cs` `Run` | `Tool.Shaderc_takes_the_source_by_its_length_...` |
 
 ## Not to carry over
 
@@ -107,11 +113,15 @@ any name, so an old driver fails at the call. That stays as it is.
 
 ## Found on the way
 
-The fallback for hidden OpenGL windows can't run (`GlfwPlatform.cs:670-680`, on master too). When
-the driver has no single-buffered pixel format, `HiddenGlWindow` means to try a double-buffered
-one, but it looks for a null window and the binding throws instead, so OpenGL fails to start.
-`Glfw.A_window_that_cannot_be_made_throws` shows the throw. Which drivers lack such a format is
-not known; the path is Windows' OpenGL renderer presenting through DXGI only.
+- Fixed on master (9440ba2aa): the fallback for hidden OpenGL windows couldn't run. When the driver
+  has no single-buffered pixel format, `HiddenGlWindow` (`GlfwPlatform.cs:670`) looked for a null
+  window, and the binding throws instead. It now catches the `InvalidOperationException`, so ours
+  has to throw that type: `Glfw.A_window_that_cannot_be_made_throws`.
+- Open on master: `GlReadback.DropCopy` (`Gl/GlReadback.cs:133`) deletes its copy texture with
+  `GlApi.DeleteTexture`, not `GlBindings.DeleteTexture`, so the cache of bindings still has the
+  name bound. After a read-back large enough to go through a copy (32 MB), a new texture that is
+  given the name is not bound, and its upload goes to texture 0. Seen in the recording of the
+  `call-readback` scene (a `GL_INVALID_OPERATION` follows), which works around it.
 
 ## Open questions
 

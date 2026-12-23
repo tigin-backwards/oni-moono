@@ -46,7 +46,11 @@ Each ends with its gate, a review and an entry in the log. BRUTAL stays usable u
    - The layout and signature check: `tools/ComCheckGen`'s method for C headers.
 1. **OpenGL**, end to end: the trial of the method. Stop and reconsider if the method fails here.
 2. **stb, shaderc, VMA** and the small types.
-3. **Vulkan.**
+3. **Vulkan.** First, what the recordings show as an address or a placeholder:
+   - push-descriptor template data: with the template's entries, print the descriptors behind the
+     address as the update would read them (our own trace beside the call, or a small layer),
+     recorded on BRUTAL first;
+   - shader code: a SHA-256 of each module's words, taken where it is created, on both builds.
 4. **GLFW.**
 5. **Library files**, built from pinned sources at the versions BRUTAL ships (GLFW: RocketWerkz's
    fork, zlib), for each OS, loading on the oldest Linux the current ones do.
@@ -98,9 +102,11 @@ Everything runs on Linux and queues through runq.
 
 `scripts/c-header-check.sh` (part of `check.sh`) reads our declarations out of the built player and
 has g++ compare them with the pinned official headers: 334 constants, 17 structs (108 fields) and
-106 functions of OpenGL, FreeType and SDL. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants
-10 mistakes (values, offsets, widths, a struct's size, parameters, a function pointer's type) and
-wants each named. A new binding adds its surface in `tools/CHeaderCheckGen/Surfaces.cs`.
+106 functions of OpenGL, FreeType and SDL. Nested enums are checked like other constants, and a
+nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants 12 mistakes
+(values, offsets, widths, a struct's size, parameters, a function pointer's type, a nested enum's
+value, a nested class) and wants each named. A new binding adds its surface in
+`tools/CHeaderCheckGen/Surfaces.cs`.
 
 It checks Linux x64 layouts, and doesn't see literal offsets in code (`Sdl.DroppedPath`),
 constants declared outside the listed classes, or the name a function is looked up by.
@@ -113,36 +119,72 @@ constants declared outside the listed classes, or the name a function is looked 
     scripts/bindings-baseline.py run out/baseline/game-1 --only game
     scripts/bindings-baseline.py compare out/baseline/gl-1 out/baseline/gl-2
 
-The scenes are the host's `--device-scenes`; the recorders are apitrace and LunarG's api_dump
-layer, on Mesa's software drivers. Two runs of the 2026-12-22 build against itself:
+The scenes are the host's `--device-scenes --call-scenes`; the recorders are apitrace and
+LunarG's api_dump layer, on Mesa's software drivers. `--call-scenes`
+(`src/OniMoono.Host/CallScenes.cs`, `Gl/GlCallScene.cs`) makes the calls the other scenes don't:
+texture arrays and volumes, multisampling, mipmaps, several targets, partial uploads, read-backs,
+timers, deletes and every pass of every shader. Runs of the 2026-12-23 build against itself (three
+of the scenes on each renderer, two of the game):
 
-| Part | Recorded | Two runs |
+| Part | Recorded | Runs |
 |---|---|---|
-| OpenGL and GLX calls | 12,059 on 3 threads, with their parameters; buffer contents by size only | equal |
-| Vulkan calls | 8,661 on 3 threads, with every struct field; buffer contents not recorded | equal |
-| Scenes' pictures | 16 on each renderer | equal in every pixel |
+| OpenGL and GLX calls | 27,221 on 3 threads, with their parameters; buffer contents by size only | equal |
+| Functions looked up | 701 names, and whether each was found | equal |
+| Vulkan calls | 14,426 on 3 threads, with the fields of their structs; not the contents of buffers, push-descriptor template data or shader code | equal |
+| Scenes' pictures | 28 on each renderer | equal in every pixel |
 | Input | 31 key, text, button and wheel events | equal |
 | Window | 7 position, size, refresh and focus events | equal |
 | Main menu's picture | frame 600 | 24% of the pixels differ |
 
 So the noise is zero for all but the menu, whose picture is for looking at: its animations start
 after a load that takes another number of frames each time. Left out of the comparison, because
-two runs differ there: addresses, the values of handles (they are numbered instead) and the video
-memory in use. `GL_NVX_gpu_memory_info` is off in the recording, because llvmpipe's answer to it is
-a random number that picks what the host asks next.
+two runs differ there: addresses, the values of handles (they are numbered instead), the video
+memory in use, when a timer query is ready and its time, and whether a fence waited for was done
+already. Function lookups are apart, by name, so that dropping some doesn't renumber the handles.
+`GL_NVX_gpu_memory_info` is off in the recording, because llvmpipe's answer to it is a random
+number that picks what the host asks next.
 
-Planted in the host and caught: a dropped `glStencilMask` (13 calls missing; every picture stayed
-equal), a sampler's `maxLod` of 0.5 for 0 (1 line of 123,085) and a key event without its
-modifiers.
+A recording says what it is of (`recording.json`: the commit, a hash of uncommitted source and the
+SHA-256 of each of the player's libraries), and `compare` prints both and the libraries that differ
+(ours name their commit, so most of them do after one). `run` and `compare` fail on a part that is
+missing or empty. `compare A B --expect NAME` takes a list of differences that are meant
+(`EXPECTED` in the script), each with its count and its reason: one missing, one too many or
+anything else fails.
+
+Planted and caught:
+
+| Planted | Result |
+|---|---|
+| A dropped `glStencilMask` | 13 calls missing; every picture stayed equal |
+| OpenGL: a swapped polygon offset, two swapped values of `glUniform4f`, a count of 0 for `glUniform3uiv`, a compressed array layer uploaded to layer 0 | each line named, before and after |
+| Vulkan: a sampler's `maxLod` of 0.5 for 0, and of 999 for 1000 (unseen before `--call-scenes`) | the lines named |
+| A key event without its modifiers | its line |
+| glad's calls taken out of a recording | passes with `--expect glad-gone`, fails without |
+| The same, and a function we call isn't looked up | fails |
+| The same, and one `glDepthMask` dropped | fails, names it |
+| `--expect glad-gone` on two recordings with glad | fails |
+| No input events, no window events, no lookups, two empty recordings, no `recording.json` | each fails |
+| Another library hash in one recording | the library is named |
+| `perf` whose launch fails, over an old result | fails; it returned the old result before |
+
+**The scenes call 142 of the 144 OpenGL functions we use** (84 without `--call-scenes`). llvmpipe
+can reach all but:
+
+| Function | Why no scene | How stage 1 covers it |
+|---|---|---|
+| `glBufferSubData`, `glGetActiveUniformBlockName` | their wrappers in `Gl/Gl.cs` have no callers | remove the wrappers, or else as below |
+| The five of `GL_ARB_bindless_texture` in `Gl/GlBindless.cs` (`glGetTextureSamplerHandleARB`, `glMakeTextureHandleResidentARB`, `glMakeTextureHandleNonResidentARB`, `glProgramUniformHandleui64ARB`, `glIsTextureHandleResidentARB`) | llvmpipe lacks the extension | not of the 144: they are looked up by our code already, through GLFW, and the header check covers their signatures |
+
+For any function without a scene, the header check of its signature and
+`OpenGl.Every_function_is_the_one_the_loader_gave_for_its_name` are what there is. `glUniform1f`,
+`2f` and `4f` are called directly by a scene: the splash and the loading bar, which use them, are
+drawn by the clock.
 
 Not covered:
 
-- **The scenes call 84 of the 144 OpenGL functions we use.** Missing are uniforms, queries,
-  mipmap generation, compressed and 3D uploads, copies between images, polygon offset, two-sided
-  stencil and deletes. Vulkan's scenes have no sampler with mipmaps: a wrong `maxLod` planted there
-  went unseen. Each stage needs scenes for what it replaces.
 - Pointer motion: it is sent, but the input trace has no line for it.
-- Contents of uploads: the pictures stand for them.
+- Contents of uploads: the pictures stand for them. In Vulkan so do push-descriptor template data
+  and shader code, until stage 3.
 
 ### CPU time and allocations
 
@@ -164,28 +206,48 @@ launch each of about 6.5 minutes on a quiet machine:
 The noise: one byte a frame for paused allocations, up to 3% for running ones, 1 to 2% for the
 paused main thread and 3 to 5% for the running one. Draws a frame are 243 in both while paused and
 differ by 4% while running, so the summary fails its 3% limit for them here: read its paused rows.
-Compare the same window of each launch, as they fall from one to the next. An allocation added to every frame shows; a change of the main thread below
-5% doesn't. At 5 frames a second the driver draws on the CPU, so whole frame times say nothing
-about a GPU, and the call overhead of a binding needs a benchmark of the calls themselves.
+Compare the same window of each launch, as they fall from one to the next. An allocation added to
+every frame shows; a change of the main thread below 5% doesn't. At 5 frames a second the driver
+draws on the CPU, so whole frame times say nothing about a GPU, and the call overhead of a binding
+needs a benchmark of the calls themselves.
 
 ## Deliberate differences
 
 None yet. Expected, with the reasons in own-bindings-behavior.md: one OpenGL loader in place of two
-(stage 1), every negative Vulkan result throws (stage 3), characters above U+FFFF arrive whole and
-a second dispose of a window does nothing (stage 4).
+(stage 1: `--expect glad-gone`, with the count of each kind of line), every negative Vulkan result
+throws (stage 3), characters above U+FFFF arrive whole and a second dispose of a window does
+nothing (stage 4).
 
 ## Log
 
 - 2026-12-22: branch and goal created. Next: stage 0.
 - 2026-12-23: stage 0's work is done; its review is not. The behavior list with 30 tests that pass
   on BRUTAL, the header check, and the baselines above, all on Linux. Learned for the next stages:
-  - **Stage 1 starts with scenes** for the 60 OpenGL functions none calls today, recorded on
-    BRUTAL first. Otherwise the call stream says nothing about them.
   - Stage 1 is small: 144 function pointers, filled once through the loader we already pass, and
-    the check that a context is there. Its header check is one more surface. The three calls glad
-    makes for itself leave the stream, which is the one difference to expect.
+    the check that a context is there. Its header check is one more surface. (This entry said that
+    only three calls of glad's leave the stream: wrong, see below.)
   - Equal pictures prove little: the call stream found a dropped call that no picture showed.
   - The header check runs on Linux. Its generated C++ has to be compiled on Windows and macOS too
     before the gate "on all three systems" can pass: C's `long` differs on Windows.
   - Not decided: whether BRUTAL's behavior on Windows and macOS (window state, monitors) needs
     baselines there before stage 4. Only Linux ones exist.
+- 2026-12-23: stage 0's independent review, and its gaps closed. Rebased on master e5a6918cc.
+  - glad's part of the stream was understated. It loads twice, 699 lookups each, and their results
+    shared the handles' numbering, so taking them out renumbered every later handle: 5,264 other
+    lines in the reviewer's simulation. Lookups are apart now, and the simulation passes with
+    exactly the listed differences.
+  - `perf` could return an earlier launch's result, two empty recordings compared as equal, and a
+    recording didn't say of which build it was. Fixed.
+  - The header check passed over nested enums. Fixed.
+  - Tests: 33, up from 30, all passing on BRUTAL. Every OpenGL function is checked, not two;
+    loading without a current context, the monitor after a change of mode, an unreadable video
+    mode, a failed stb decode and shaderc's source length are new. Eleven planted errors, each
+    caught by the test it was meant for: two OpenGL functions swapped, one left out, the missing
+    context ignored; stb with the file's channels, a decode that didn't fail, one with a size;
+    shaderc reading past the length; a second `Init` that sets its joystick callback; the monitor
+    not read after `SetFullscreen` or `SetWindowed`; a video mode kept from before.
+  - Scenes for 58 of the 60 OpenGL functions none called, recorded on BRUTAL. Repeating the
+    recording five times found a difference two runs had not: when a timer query is ready.
+  - The baselines are of commit 065c060db. After a rebase, record them again before replacing
+    anything.
+  - A defect on master found by a scene: see "Found on the way" in own-bindings-behavior.md.
