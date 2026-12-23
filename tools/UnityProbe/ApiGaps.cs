@@ -44,6 +44,11 @@
 //   scenes  SceneManager.sceneCountInBuildSettings and SceneUtility's build index lookups.
 //   volume  AudioSource.volume: its default, what values read back, on disabled, inactive,
 //           instantiated and destroyed sources, from a worker thread.
+//   unload  Resources.UnloadAsset on each kind of object, made at run time or loaded from a file:
+//           whether it throws, what it logs and whether the object lives on.
+//   spritemask SpriteRenderer.maskInteraction in a scene without a SpriteMask, over a sprite whose
+//           material writes the stencil (U60's vistas): where each setting draws, with a material
+//           that tests the stencil and with the default sprite material.
 //   text    Input.inputString while a spec types (tests/e2e/probe-inputstring.yaml): each frame a
 //           key went down or the string is not empty, the string, the keys down and the
 //           selected object; with no field focused, in a uGUI InputField and in a
@@ -142,7 +147,7 @@ namespace SemanticsProbe
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
                 ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("srgb", SrgbParts), ("volume", VolumeParts),
                 ("tempsrgb", TempSrgbParts), ("texclone", TexCloneParts), ("texarray", TexArrayParts), ("cubemap", CubemapParts),
-                ("scenes", ScenesParts), ("text", TextParts),
+                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("text", TextParts),
             };
             foreach (var (name, run) in steps)
             {
@@ -2056,6 +2061,168 @@ namespace SemanticsProbe
             foreach (var path in new[] { active.path, active.name, "Assets/scenes/nope.unity", "", null })
                 L("GetBuildIndexByScenePath(" + (path == null ? "null" : "'" + path + "'") + "): " + Try(() => SceneUtility.GetBuildIndexByScenePath(path)));
             L("from a worker thread: " + Try(() => { object r = null; var t = new Thread(() => r = Try(() => SceneManager.sceneCountInBuildSettings + " " + SceneUtility.GetScenePathByBuildIndex(0))); t.Start(); t.Join(); return r; }));
+            yield return null;
+        }
+
+        // ----- unload: Resources.UnloadAsset (a mod's vista made of run-time sprites) -----
+
+        class ProbeAsset : ScriptableObject { }
+
+        static readonly List<string> unloadLogs = new List<string>();
+
+        static void OnUnloadLog(string msg, string trace, LogType type)
+            => unloadLogs.Add(type + " '" + msg.Replace("\n", "\\n") + "' trace '" + trace.Trim().Replace("\n", " | ") + "'");
+
+        static void Unload(string label, UnityEngine.Object o)
+        {
+            unloadLogs.Clear();
+            int id = o is null ? 0 : o.GetInstanceID();
+            Application.logMessageReceived += OnUnloadLog;
+            string result;
+            try
+            {
+                Resources.UnloadAsset(o);
+                result = "returns";
+            }
+            catch (Exception e)
+            {
+                result = "THROWS " + Ex(e);
+            }
+            finally { Application.logMessageReceived -= OnUnloadLog; }
+            L(label + ": id " + (id > 0 ? "file" : id < 0 ? "runtime" : "none") + " " + result + " alive " + (o != null) + " logs " + unloadLogs.Count);
+            foreach (var log in unloadLogs) L(label + " log " + log);
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        void UnloadClip() => Unload("run-time audio clip", AudioClip.Create("probe", 64, 1, 44100, false));
+
+        IEnumerator UnloadParts()
+        {
+            Unload("null", null);
+            var gone = new Texture2D(4, 4);
+            DestroyImmediate(gone);
+            Unload("destroyed texture", gone);
+            var texture = new Texture2D(4, 4);
+            Unload("run-time texture", texture);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, 4, 4), Vector2.zero);
+            Unload("run-time sprite", sprite);
+            Unload("run-time texture of a sprite", texture);
+            Unload("run-time render texture", new RenderTexture(4, 4, 0));
+            Unload("run-time material", new Material(Shader.Find("Sprites/Default")));
+            Unload("run-time mesh", new Mesh());
+            Unload("run-time ScriptableObject", ScriptableObject.CreateInstance<ProbeAsset>());
+            try { UnloadClip(); }
+            catch (MissingMethodException) { L("run-time audio clip: no AudioClip.Create"); }
+            var go = new GameObject("probe object", typeof(BoxCollider));
+            Unload("GameObject", go);
+            Unload("Transform", go.transform);
+            Unload("component", go.GetComponent<BoxCollider>());
+            Unload("MonoBehaviour", this);
+            Destroy(go);
+
+            var file = Resources.Load<Sprite>("vistas/forest/outline_0");
+            L("file sprite " + (file != null) + " runtime copies next");
+            if (file != null)
+            {
+                Unload("clone of a file sprite", Instantiate(file));
+                var fileTexture = file.texture;
+                Unload("file sprite", file);
+                L("file sprite after: texture " + (file != null && file.texture != null) + " vertices " + Try(() => file.vertices.Length));
+                Unload("file sprite twice", file);
+                Unload("file texture", fileTexture);
+                Unload("file texture twice", fileTexture);
+                L("file sprite loaded again is the same " + ReferenceEquals(Resources.Load<Sprite>("vistas/forest/outline_0"), file));
+            }
+            foreach (var (label, type) in new (string, Type)[] { ("file material", typeof(Material)), ("file mesh", typeof(Mesh)), ("file font", typeof(Font)), ("file shader", typeof(Shader)), ("file text asset", typeof(TextAsset)), ("file ScriptableObject", typeof(ScriptableObject)) })
+            {
+                var o = Resources.FindObjectsOfTypeAll(type).Where(x => x.GetInstanceID() > 0).OrderBy(x => x.GetInstanceID()).FirstOrDefault();
+                if (o == null) L(label + ": none loaded");
+                else Unload(label, o);
+            }
+            var prefab = Resources.FindObjectsOfTypeAll<GameObject>().Where(x => x.GetInstanceID() > 0 && !x.scene.IsValid()).OrderBy(x => x.GetInstanceID()).FirstOrDefault();
+            if (prefab == null) L("prefab: none loaded");
+            else
+            {
+                Unload("prefab", prefab);
+                Unload("prefab component", prefab.transform);
+            }
+            var bundle = AssetBundle.GetAllLoadedAssetBundles().FirstOrDefault();
+            if (bundle == null) L("bundle: none loaded");
+            else Unload("bundle", bundle);
+            L("from a worker thread: " + Try(() => { object r = null; var t = new Thread(() => r = Try(() => { Resources.UnloadAsset(texture); return "returns"; })); t.Start(); t.Join(); return r; }));
+            yield return null;
+        }
+
+        // ----- spritemask: SpriteRenderer.maskInteraction (U60's vista outlines) -----
+
+        const int MaskLayer = 31;
+
+        static SpriteRenderer MaskSprite(string name, Sprite sprite, Material material, int order)
+        {
+            var go = new GameObject(name) { layer = MaskLayer };
+            go.transform.position = new Vector3(5000f, 5000f, 0f);
+            var r = go.AddComponent<SpriteRenderer>();
+            r.sprite = sprite;
+            r.sharedMaterial = material;
+            r.sortingOrder = order;
+            return r;
+        }
+
+        IEnumerator SpriteMaskParts()
+        {
+            Shader Find(string name) => Shader.Find(name) ?? Resources.FindObjectsOfTypeAll<Shader>().FirstOrDefault(s => s.name == name);
+            Shader mask = Find("Klei/Sprite2DMask"), parallax = Find("Unlit/Beached_Parallax");
+            L("shaders " + (mask != null) + " " + (parallax != null));
+            if (mask == null || parallax == null) yield break;
+            // The body: opaque green on its left half, transparent on its right one.
+            var half = new Texture2D(8, 8, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            var full = new Texture2D(8, 8, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
+            for (int y = 0; y < 8; y++)
+                for (int x = 0; x < 8; x++)
+                {
+                    half.SetPixel(x, y, x < 4 ? Color.green : Color.clear);
+                    full.SetPixel(x, y, Color.red);
+                }
+            half.Apply();
+            full.Apply();
+            var rect = new Rect(0, 0, 8, 8);
+            var center = new Vector2(0.5f, 0.5f);
+            var halfSprite = Sprite.Create(half, rect, center, 8f, 0, SpriteMeshType.FullRect);
+            var fullSprite = Sprite.Create(full, rect, center, 8f, 0, SpriteMeshType.FullRect);
+            var target = new RenderTexture(8, 8, 24, RenderTextureFormat.ARGB32);
+            var camera = new GameObject("spritemask camera").AddComponent<Camera>();
+            camera.enabled = false;
+            camera.transform.position = new Vector3(5000f, 5000f, -10f);
+            camera.orthographic = true;
+            camera.orthographicSize = 0.5f;
+            camera.cullingMask = 1 << MaskLayer;
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = Color.black;
+            camera.targetTexture = target;
+            foreach (int reference in new[] { 1, 2, 3 })
+            {
+                var bodyMaterial = new Material(mask) { renderQueue = 2995 };
+                bodyMaterial.SetFloat("_StencilRef", reference);
+                var testing = new Material(parallax) { renderQueue = 3000 };
+                testing.SetFloat("_StencilRef", reference);
+                testing.SetFloat("_Distance", 0f);
+                var plain = new Material(Shader.Find("Sprites/Default")) { renderQueue = 3000 };
+                foreach (var (label, material) in new[] { ("stencil material", testing), ("default material", plain) })
+                    foreach (bool withBody in new[] { true, false })
+                        for (int interaction = 0; interaction < 3; interaction++)
+                        {
+                            var body = MaskSprite("body", halfSprite, bodyMaterial, -6);
+                            body.enabled = withBody;
+                            var border = MaskSprite("border", fullSprite, material, -1);
+                            border.maskInteraction = (SpriteMaskInteraction)interaction;
+                            camera.Render();
+                            var texels = Texels(target).Split('/')[4].Split(' ');
+                            L("ref " + reference + " " + label + (withBody ? " body" : " no body") + " interaction " + interaction + ": inside " + texels[1] + " outside " + texels[6]);
+                            DestroyImmediate(body.gameObject);
+                            DestroyImmediate(border.gameObject);
+                        }
+            }
+            Destroy(camera.gameObject);
             yield return null;
         }
 

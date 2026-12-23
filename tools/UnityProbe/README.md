@@ -119,7 +119,9 @@ Camera.cullingMatrix, SpriteRenderer.drawMode, NativeArray), particle bursts and
 lifetime, collider bounds, VideoPlayer URL sources, IMGUI's SelectionGrid and PasswordField,
 `Physics.SyncTransforms` (`sync`), `Texture2D.ignoreMipmapLimit` (`mipmap`), `Texture.isDataSRGB`
 (`srgb`), temporary render textures' color space (`tempsrgb`), Texture2D clones (`texclone`),
-Texture2DArray (`texarray`), Cubemap (`cubemap`), the build scenes (`scenes`), `AudioSource.volume` (`volume`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, with
+Texture2DArray (`texarray`), Cubemap (`cubemap`), the build scenes (`scenes`), `Resources.UnloadAsset` by kind of
+object (`unload`), `SpriteRenderer.maskInteraction` over a stencil-writing sprite (`spritemask`),
+`AudioSource.volume` (`volume`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, with
 `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text`).
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and

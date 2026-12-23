@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OniMoono.Engine.Assets;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -102,13 +103,62 @@ namespace OniMoono.Tests
             Assert.False(native.HasTexels);
         }
 
-        [Fact]
-        public void OtherObjectsAndNullAreIgnored()
+        const string NotAsset = "UnloadAsset can only be used on assets;";
+        const string NotIndividual = "UnloadAsset may only be used on individual assets and can not be used on GameObject's / Components / AssetBundles or GameManagers";
+
+        static List<(string Message, LogType Type)> LogsOf(Object o)
         {
-            Resources.UnloadAsset(null);
+            var logs = new List<(string, LogType)>();
+            void OnLog(string message, string trace, LogType type) => logs.Add((message, type));
+            Application.logMessageReceived += OnLog;
+            try { Resources.UnloadAsset(o); }
+            finally { Application.logMessageReceived -= OnLog; }
+            return logs;
+        }
+
+        /// Measured in the original (UnityProbe apigaps, part unload): logged, not thrown, and
+        /// the object lives on.
+        [Fact]
+        public void ObjectsMadeAtRunTimeAreRefusedWithAnError()
+        {
+            var texture = new Texture2D(4, 4);
+            var sprite = Sprite.Create(texture, new Rect(0, 0, 4, 4), Vector2.zero);
             var go = new GameObject("not an asset");
-            Resources.UnloadAsset(go);
-            Assert.True(go != null);
+            var clone = Object.Instantiate(LoadVistaTexture());
+            foreach (var o in new Object[] { sprite, texture, go, go.transform, clone, ScriptableObject.CreateInstance<ScriptableObject>() })
+            {
+                Assert.Equal((NotAsset, LogType.Error), Assert.Single(LogsOf(o)));
+                Assert.True(o != null);
+            }
+            Object.DestroyImmediate(go);
+            Object.DestroyImmediate(sprite);
+            Object.DestroyImmediate(texture);
+            Object.DestroyImmediate(clone);
+        }
+
+        [Fact]
+        public void NullDestroyedObjectsAndAssetsLogNothing()
+        {
+            Assert.Empty(LogsOf(null));
+            var gone = new Texture2D(4, 4);
+            Object.DestroyImmediate(gone);
+            Assert.Empty(LogsOf(gone));
+            Assert.Empty(LogsOf(LoadVistaTexture()));
+            var id = TmpTestSupport.FindId("resources.assets", "outline_0", typeof(Sprite));
+            Assert.Empty(LogsOf(ObjectLoader.Load(AssetSystem.Get("resources.assets"), id)));
+        }
+
+        [Fact]
+        public void PrefabsAndTheirComponentsAreNotIndividualAssets()
+        {
+            TmpTestSupport.LoadGameData();
+            var file = AssetSystem.Get("resources.assets");
+            GameObject prefab = null;
+            foreach (var info in file.Objects)
+                if (file.TypeOf(info).ClassId == 1 && ObjectLoader.Load(file, info.PathId) is GameObject { name: not "" } go) { prefab = go; break; }
+            Assert.NotNull(prefab);
+            Assert.Equal((NotIndividual, LogType.Error), Assert.Single(LogsOf(prefab)));
+            Assert.Equal((NotIndividual, LogType.Error), Assert.Single(LogsOf(prefab.transform)));
         }
     }
 }

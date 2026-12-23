@@ -126,13 +126,35 @@ namespace UnityEngine
         /// its next use, as in Unity (U60's VistaLayers unloads the vista sprites and textures it
         /// stops showing). Here that is a texture's texels and device copy (see
         /// TexelTextureNative.Unload); other assets hold little and keep theirs.
+        /// What is not an asset is refused with the original's error, logged and not thrown
+        /// (measured: UnityProbe apigaps, part unload).
         public static void UnloadAsset(Object assetToUnload)
         {
             Threads.AssertMainThread("Resources.UnloadAsset");
+            if (assetToUnload == null) return;
+            if (UnloadRefusal(assetToUnload) is { } refusal)
+            {
+                Debug.LogError(refusal);
+                return;
+            }
             if (assetToUnload?.Native is not OniMoono.Engine.Rendering.TexelTextureNative texture) return;
             long bytes = texture.SliceSize * texture.Depth;
             bool freed = texture.Unload();
             OniMoono.Engine.Rendering.TextureMemoryLog.Unload(texture, freed ? bytes : 0);
+        }
+
+        /// The error UnloadAsset logs for an object it can't unload, or null: objects made at run
+        /// time (clones of assets too) and those in a scene are not assets; prefabs, their
+        /// components and asset bundles are, but not individual ones.
+        static string UnloadRefusal(Object o)
+        {
+            const string notAsset = "UnloadAsset can only be used on assets;";
+            const string notIndividual = "UnloadAsset may only be used on individual assets and can not be used on GameObject's / Components / AssetBundles or GameManagers";
+            if (o is AssetBundle) return notIndividual;
+            if (!o.EngineIsPersistent) return notAsset;
+            var go = o as GameObject ?? (o as Component)?.EngineGameObject;
+            if (go is null) return null;
+            return go.Scene == null ? notIndividual : notAsset;
         }
 
         /// Unloads every asset nothing references (see AssetUnloader); completes at once.

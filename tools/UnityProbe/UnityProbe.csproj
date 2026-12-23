@@ -13,6 +13,7 @@
     <Reference Include="$(OniManaged)/UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="$(OniManaged)/UnityEngine.Physics2DModule.dll" Private="false" />
     <Reference Include="$(OniManaged)/UnityEngine.AnimationModule.dll" Private="false" />
+    <Reference Include="$(OniManaged)/UnityEngine.AssetBundleModule.dll" Private="false" />
     <Reference Include="$(OniManaged)/UnityEngine.AudioModule.dll" Private="false" />
     <Reference Include="$(OniManaged)/UnityEngine.ParticleSystemModule.dll" Private="false" />
     <Reference Include="$(OniManaged)/UnityEngine.JSONSerializeModule.dll" Private="false" />
