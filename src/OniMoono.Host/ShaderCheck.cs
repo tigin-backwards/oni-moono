@@ -16,7 +16,7 @@ namespace OniMoono.Host
     /// Failures are counted, and the run goes on to the end.
     internal static class ShaderCheck
     {
-        static readonly string[] files =
+        internal static readonly string[] Files =
         [
             "level0", "level1", "level2", "globalgamemanagers.assets", "resources.assets", "sharedassets0.assets", "sharedassets1.assets", "sharedassets2.assets",
             "Resources/unity default resources", "Resources/unity_builtin_extra",
@@ -42,7 +42,7 @@ namespace OniMoono.Host
                 if (type == LogType.Error) System.Threading.Interlocked.Increment(ref errors);
             };
             int shaders = 0;
-            foreach (var name in files)
+            foreach (var name in Files)
             {
                 var file = AssetSystem.Get(name);
                 foreach (var info in file.Objects)

@@ -23,7 +23,7 @@ namespace OniMoono.Host
     /// texture and into the back buffer, the stencil (UI/Default's stencil properties), color
     /// write masks, readback of render textures and of the back buffer, whose rows the devices
     /// store in opposite orders, and a frame with more passes than one Metal command buffer takes.
-    internal static class DeviceScenes
+    internal static partial class DeviceScenes
     {
         const int Size = 64;
 
@@ -54,6 +54,7 @@ namespace OniMoono.Host
             AssetSystem.Initialize(dataDir);
             ProjectSettings.Load();
             PlayerLoop.Initialize();
+            OniMoono.Desktop.Gl.GlDevice.DebugOutput = options.GlDebug;
             var (platform, device) = Player.OpenDevice(options, new OniMoono.Desktop.WindowSettings("device scenes", Size, Size, FullScreenMode.Windowed));
             OniMoono.Engine.Platform.PlatformLoop.Install(platform);
             GraphicsDevice.Install(device);
@@ -92,6 +93,8 @@ namespace OniMoono.Host
             Scene("many-passes", ManyPasses);
             Scene("read-back-in-bands", ReadBackInBands);
             Scene("screen", Screen);
+            if (options.CallScenes)
+                foreach (var (name, draw) in CallScenes(device)) Scene(name, draw);
             // A few frames presented (the window's layer or swap chain), the last picture's
             // back buffer as the scene drew it.
             for (int i = 0; i < 3; i++) device.Present();

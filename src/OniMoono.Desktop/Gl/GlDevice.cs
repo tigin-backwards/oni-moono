@@ -1316,6 +1316,9 @@ namespace OniMoono.Desktop.Gl
 
         public override void FlushRecorded() => worker.Submit();
 
+        /// GlCallScene, on the GL thread (`--call-scenes`).
+        internal void RunCallScene() => worker.Call(GlCallScene.Run);
+
         /// After the commands that render the loading screen's kanim frames: a fence, and the
         /// frames to the presenter (LoadingScreen.RenderKanim).
         public override bool AnimatesLoading => true;
