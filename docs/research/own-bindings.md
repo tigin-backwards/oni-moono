@@ -14,8 +14,8 @@ and the user has said to merge.
 | Vulkan | about 92 functions, 77 structs, 1,150 call sites |
 | GLFW | about 110 members, 410 call sites |
 | OpenGL | 144 functions, mostly behind `Gl/Gl.cs`: ours since stage 1 |
-| VMA, shaderc, stb | about 30 functions |
-| Core, Numerics, Strings | a few small types |
+| VMA, shaderc, stb | 28 functions: ours since stage 2, the library files are still the packages' |
+| Core, Numerics, Strings | the types BRUTAL's Vulkan and GLFW bindings take: `float4`, `ByteSize32` and `64`, `Ptr`, `Bool32` until stage 3; `int2` and `double2`, converted to our `Int2` and `Double2`, until stage 4 |
 | FreeType, SDL | library files; the C# bindings are ours already |
 
 ## Principles
@@ -101,12 +101,15 @@ Everything runs on Linux and queues through runq.
 ### Declarations against the C headers
 
 `scripts/c-header-check.sh` (part of `check.sh`) reads our declarations out of the built player and
-has g++ compare them with the pinned official headers: 334 constants, 17 structs (108 fields) and
-248 functions of OpenGL, FreeType and SDL. Nested enums are checked like other constants, and a
-nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants 14 mistakes
-(values, offsets, widths, a struct's size, parameters, a function pointer's type, a nested enum's
-value, a nested class) and wants each named. A new binding adds its surface in
-`tools/CHeaderCheckGen/Surfaces.cs`.
+has g++ compare them with the pinned official headers: 352 constants, 23 structs (170 fields) and
+276 functions of OpenGL, FreeType, SDL, stb, shaderc and VMA. Nested enums are checked like other
+constants, and a nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants
+25 mistakes (values, offsets, widths, a struct's size, parameters, a function pointer's type, a
+nested enum's value, a nested class; eleven of them in stb's, shaderc's and VMA's) and wants each
+named. A new binding adds its surface in `tools/CHeaderCheckGen/Surfaces.cs`.
+
+BRUTAL's Vulkan structs that VMA's functions take are compared by size only, until stage 3. The
+functions of SPIRV-Tools that `SpirvTools.cs` looks up itself aren't in the check.
 
 It checks Linux x64 layouts. The OpenGL part was also compiled once by MSVC with `<windows.h>`
 (2026-12-23; a planted `glClearDepth` failed there); the rest wasn't. It doesn't see literal offsets
@@ -118,21 +121,27 @@ is looked up by.
     scripts/bindings-baseline.py fetch
     scripts/bindings-baseline.py run out/baseline/gl-1 --renderer opengl --only scenes
     scripts/bindings-baseline.py run out/baseline/vk-1 --renderer vulkan --only scenes
+    scripts/bindings-baseline.py run out/baseline/glcore-1 --renderer vulkan --only scenes \
+        --env ONI_VULKAN_ROUTE=glcore --env ONI_VULKAN_TARGETS=pooled --env ONI_VULKAN_FAIL=heap-limit:2000
     scripts/bindings-baseline.py run out/baseline/game-1 --only game
     scripts/bindings-baseline.py compare out/baseline/gl-1 out/baseline/gl-2
 
-The scenes are the host's `--device-scenes --call-scenes`; the recorders are apitrace and
-LunarG's api_dump layer, on Mesa's software drivers. `--call-scenes`
-(`src/OniMoono.Host/CallScenes.cs`, `Gl/GlCallScene.cs`) makes the calls the other scenes don't:
-texture arrays and volumes, multisampling, mipmaps, several targets, partial uploads, read-backs,
-timers, deletes and every pass of every shader. Two runs each of BRUTAL's build of 2026-12-23
-(commit 24f75d250):
+The scenes are the host's `--device-scenes --call-scenes`; the recorders are apitrace and LunarG's
+api_dump layer, on Mesa's software drivers. `--call-scenes` (`src/OniMoono.Host/CallScenes.cs`,
+`Gl/GlCallScene.cs`) makes the calls the other scenes don't: texture arrays and volumes,
+multisampling, mipmaps, several targets, partial uploads, read-backs, timers, deletes and every pass
+of every shader. `tools/LibraryCallTrace` stands in for stb's, shaderc's and VMA's libraries, writes
+down each call and passes it on. The `glcore` recording compiles every program with shaderc and
+gives VMA a heap limit. Two runs each of BRUTAL's build of 2026-12-23 (OpenGL 24f75d250, the rest
+ac3ef67e0):
 
 | Part | Recorded | Runs |
 |---|---|---|
 | OpenGL and GLX calls | 27,366 on 3 threads, with their parameters; buffer contents by size only | equal |
 | Functions looked up | 701 names, and whether each was found | equal |
 | Vulkan calls | 14,516 on 3 threads, with the fields of their structs; not the contents of buffers, push-descriptor template data or shader code | equal |
+| Vulkan calls, `glcore` | 14,838 | equal |
+| Library calls | VMA 478 (`glcore` 480), shaderc 19 (`glcore` 4,015), stb 2 | equal |
 | Scenes' pictures | 29 on each renderer | equal in every pixel |
 | Input | 31 key, text, button and wheel events | equal |
 | Window | 7 position, size, refresh and focus events | equal |
@@ -148,12 +157,12 @@ or more; all of these runs' have 12). Function lookups are apart, by name, so th
 doesn't renumber the handles. `GL_NVX_gpu_memory_info` is off in the recording, because llvmpipe's
 answer to it is a random number that picks what the host asks next.
 
-A recording says what it is of (`recording.json`: the commit, a hash of uncommitted source and the
-SHA-256 of each of the player's libraries), and `compare` prints both and the libraries that differ
-(ours name their commit, so most of them do after one). `run` and `compare` fail on a part that is
-missing or empty. `compare A B --expect NAME` takes a list of differences that are meant
-(`EXPECTED` in the script), each with its count or its names, and its reason: one missing, one too
-many or anything else fails. The names glad alone looks up are in
+A recording says what it is of (`recording.json`: the commit the player logs, the variables set, a
+hash of uncommitted source and the SHA-256 of each of the player's libraries), and `compare` prints
+both and the libraries that differ (ours name their commit, so most of them do after one). `run` and
+`compare` fail on a part that is missing or empty. `compare A B --expect NAME` takes a list of
+differences that are meant (`EXPECTED` in the script), each with its count or its names, and its
+reason: one missing, one too many or anything else fails. The names glad alone looks up are in
 `scripts/bindings-baseline.glad-gone.txt`.
 
 Planted and caught:
@@ -186,9 +195,23 @@ drawn by the clock.
 
 Not covered:
 
+- Swapped arguments, where the scenes give both the same value: the width and height of
+  `glRenderbufferStorage`, the values of `glVertexAttrib4f`, the offsets and levels of
+  `glCopyImageSubData`, x and y of `glViewport`. The header check has the same type for each pair,
+  so these rest on reading the code.
 - Pointer motion: it is sent, but the input trace has no line for it.
 - Contents of uploads: the pictures stand for them. In Vulkan so do push-descriptor template data
   and shader code, until stage 3.
+
+### Images and shaders
+
+`Tool.An_image_corpus_decodes` prints a hash for each file of a folder (`ONI_IMAGE_CORPUS`), decoded
+whole, cut in half, to 16 bytes and to none, and encoded as JPEG (`ONI_IMAGE_CORPUS_HASHES`).
+`VkGlslTests` does so for the SPIR-V of the game's dumped programs (`ONI_GLSL_DUMP`,
+`ONI_GLSL_DUMP_HASHES`). Run both on BRUTAL's build and ours and compare the lines. stb leaves what
+it couldn't decode of a cut file as the allocator gave it, so set
+`GLIBC_TUNABLES=glibc.malloc.tcache_count=0:glibc.malloc.perturb=165`: without it 29 of 324 lines
+differ between two runs of one build, with it none.
 
 ### CPU time and allocations
 
@@ -221,6 +244,34 @@ main thread below 5% doesn't. At 5 frames a second the driver draws on the CPU, 
 times say nothing about a GPU, and the call overhead of a binding needs a benchmark of the calls
 themselves (`tools/GlCallBench`).
 
+Stage 2 was measured with `--renderer vulkan`, since OpenGL doesn't reach VMA: the same windows on
+lavapipe, stage 1's player (ac3ef67e0) three times and stage 2's (d2e0dada1) four, in turn. That is
+fewer than five of each: the machine was busy for hours, and the launches wait for a quiet one.
+
+| | Stage 1 | Stage 2 |
+|---|---|---|
+| Bytes a frame, paused, window 1 | 14,085 (14,075 to 14,102) | 14,324 (14,053 to 15,080) |
+| Bytes a frame, paused, window 2 | 11,802 (11,780 to 11,841) | 11,987 (11,732 to 12,667) |
+| Bytes a frame, running, window 3 | 62,333 (60,756 to 64,725) | 59,835 (55,326 to 62,653) |
+| Bytes a frame, running, window 4 | 22,694 (22,373 to 22,898) | 24,399 (22,320 to 27,867) |
+| Bytes a frame, running, window 5 | 25,948 (24,422 to 27,023) | 26,738 (24,673 to 29,727) |
+| Main thread ms, paused, window 1 | 5.81 (5.46 to 6.42) | 5.73 (5.51 to 5.91) |
+| Main thread ms, paused, window 2 | 5.73 (5.39 to 6.34) | 5.67 (5.47 to 5.87) |
+| Main thread ms, running, window 3 | 8.20 (7.58 to 9.34) | 8.23 (7.73 to 8.81) |
+| Main thread ms, running, window 4 | 7.71 (7.28 to 8.51) | 7.82 (7.30 to 8.31) |
+| Main thread ms, running, window 5 | 7.36 (6.99 to 7.78) | 7.82 (7.49 to 7.99) |
+| Garbage collections | none | none |
+
+- Paused, the other three launches of stage 2 are at 14,053 to 14,100 and 11,732 to 11,780 bytes,
+  the same as stage 1's. The high one is the first, whose frames took 254 ms where the others' took
+  205 to 235. The game allocates part of this by the second (`RENDER_1000ms` updates rose with the
+  time), so slower frames get more each. Why that launch was slow isn't known.
+- Running, the windows overlap, but stage 2's highest is above stage 1's in window 4 (22%) and 5
+  (10%), one launch each. With this few launches that is neither shown to be noise nor a cost:
+  the paused windows, the call streams and `tools/BindingCompare` show none.
+- The main thread drifted by up to 18% between launches of one build, so this shows no change
+  smaller than that.
+
 ## Deliberate differences
 
 **Stage 1, OpenGL:**
@@ -230,6 +281,12 @@ themselves (`tools/GlCallBench`).
 - The header check sees more of the types: a GLboolean is a byte, and `glDebugMessageCallback` takes
   the callback's type instead of an untyped address. The sizes passed are the same.
 - glad's library file is no longer shipped.
+
+**Stage 2, stb, shaderc, VMA:**
+
+- An allocator that can't be made throws `VkResultError` with VMA's result; BRUTAL's threw a plain
+  `Exception`. Both end the attempt at Vulkan and the next renderer is tried.
+- `Brutal.Stb`, `Brutal.ShaderC`, `Brutal.Vulkan.Vma` and `Brutal.Interop` are no longer shipped.
 
 Expected later, with the reasons in own-bindings-behavior.md: every negative Vulkan result throws
 (stage 3), characters above U+FFFF arrive whole and a second dispose of a window does nothing
@@ -284,9 +341,9 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
       equal without exception.
     - 29 pictures on each renderer, 31 input and 7 window events: equal.
     - A call costs the same: 1.0 to 1.3 ns in both, for seven kinds of call, and no bytes allocated
-      by either. Single medians differ by up to 0.2 ns in either direction from run to run;
-      `glUniform4fv`, the largest, has the same machine code in both but for the function's
-      address.
+      by either (measured again on the committed source, see the review below). Single medians
+      differ by up to 0.2 ns in either direction from run to run; `glUniform4fv`, the largest, has
+      the same machine code in both but for the function's address.
     - The game: averages of five launches each are within about 1% of BRUTAL's for the main thread,
       and for allocations too, but for 8% fewer in the last window, where one BRUTAL launch was
       high (table above). Single windows of ours above BRUTAL's highest: allocations once (5%), the
@@ -301,3 +358,65 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   - The method held. What it doesn't show: a driver other than llvmpipe, and Windows' lookup, where
     `wglGetProcAddress` has no OpenGL 1.1 functions and GLFW falls back to opengl32.dll. That path
     is GLFW's, as before, but no run has shown it with this loader.
+- 2026-12-23: stage 1's independent review passed, with three findings, all fixed:
+  - `tools/GlCallBench` didn't compile as committed (a reflow had dropped `using System;`), and the
+    script went on with an older binary, so the "no bytes" above weren't of the committed source.
+    `check.sh` builds the tool now and the script stops when the build fails. Run again: 0 of 142
+    functions with another shape, 0.99 to 1.30 ns ours and 0.99 to 1.28 BRUTAL's, no bytes.
+  - A copied player was recorded under the commit of the folder it lay in. The commit is the one the
+    player logs now.
+  - `docs/LICENSING.md` and `docs/ARCHITECTURE.md` still said that OpenGL comes from BRUTAL.
+  - The reviewer's question whether loading without a context gives a warning for each of the 142
+    functions: it did. The first failed lookup ends it now (9f105515d).
+- 2026-12-23: **stage 2, stb, shaderc and VMA: done, its review is not** (77bb5652a, d2e0dada1).
+  - The library files are the same ones, from the same version of BRUTAL's packages (2026.10.3, the
+    `.Native` ones). Building them is stage 5.
+  - Gates, on d2e0dada1 against BRUTAL's recordings of ac3ef67e0:
+    - Declarations: `scripts/c-header-check.sh` passes, on Linux. The new parts weren't compiled by
+      MSVC or on macOS.
+    - Against BRUTAL's: `tools/BindingCompare` finds 133 sizes, offsets, values and arguments
+      equal. `stbi_write_jpg_to_func` isn't in BRUTAL's binding; the header check has it.
+    - Calls of Vulkan, `glcore`, OpenGL and the libraries, 29 pictures each, 31 input and 7 window
+      events: equal, with no list of differences.
+    - 324 image inputs (texels, and JPEGs at 3 qualities and in gray) and the SPIR-V of 559 programs:
+      equal. 25 programs aren't supported by either.
+    - Costs of a call: a 64x64 decode 7.50 us ours and 7.43 BRUTAL's; a small compilation 318 and
+      321 us, 40 bytes allocated and 0.
+    - The game: paused, the same allocations; running, open for want of launches ("CPU time and
+      allocations").
+  - Planted in ours, each caught: VMA's priority of 0.5 for 1, a flush of the whole buffer, shaderc's
+    optimization on, results never released, the heap limit left out (seen by `glcore` alone), SPIR-V
+    1.5 for 1.3 (all 559 hashes), stb with the file's channels, a JPEG quality one higher. VMA's
+    left every picture equal. Eleven wrong declarations, each named by the header check.
+  - **BRUTAL's notices don't say which version a library is.** Its `libvma.so` has a function that
+    came to VMA on 2026-05-21, six months after the commit its notice names, and reads structs 8
+    bytes longer than that commit's. A test with structs that end at an unreadable page crashed and
+    showed it; the header is pinned at 3.4.0, whose structs match. Stage 5 has to find each library's
+    version from the file, not the notice.
+  - Every caller, read side by side:
+    - stb: the five decodes ask for the same channels and copy the same span. `ImageConversion`
+      still returns false for a null image, the launcher's two for files of the user's still catch
+      the exception, and the two for icons decode files the player ships. The JPEG writer was looked
+      up by us before and is declared now: same arguments, same clamp.
+    - shaderc: the same five options in the same order, source by its UTF-8 length, file and entry
+      point with a NUL. The error message is copied before the result is released, and options and
+      results are released where they were disposed.
+    - VMA, creation: BRUTAL's wrapper added the two lookup functions, ours are given in
+      `VkContext`. The limits were `ByteSize`, 8 bytes, and are `ulong`.
+    - VMA, buffers and images: flags, usage and priority have the same values; sizes went from
+      `long` through `ByteSize` and go to `ulong` now, and none is negative (`Flush` turns -1 into
+      the whole size first). Results still go through `VkCheck.Ok`.
+    - VMA, budgets: arrays of the device's number of heaps, as before; read as `long` as before.
+    - Sizes and positions of windows: `Int2` adds, subtracts and divides as BRUTAL's `int2` does
+      (compared over negative and odd values).
+
+## Open before a merge
+
+- Stage 2's launches on Vulkan, up to five of each, for the running windows.
+- One OpenGL start on Windows with our loader: `wglGetProcAddress` has none of OpenGL 1.1's
+  functions, and no run has shown the way round that with ours.
+- Stage 2 on Windows: `vma.dll` and `shaderc_shared.dll` are our builds there, not BRUTAL's.
+  `vma.dll` is of the older commit; the fields it doesn't know are at the structs' ends and 0. One
+  Vulkan start there, with textures and a compiled program, would show it.
+- The header check hasn't been compiled for Windows (stage 1's was) or macOS for stb, shaderc and
+  VMA.

@@ -8,14 +8,14 @@ Behavior nothing of ours needs is left out, or is under "Not to carry over" when
 copy it.
 
 Paths are under `src/OniMoono.Desktop/` unless they start with `src/`. Tests are in
-`tests/OniMoono.UnityEngine.Tests/` and pass on BRUTAL today:
+`tests/OniMoono.UnityEngine.Tests/`. Each passed on BRUTAL before its part was replaced:
 
 | File | Runs on |
 |---|---|
-| `BindingGlfwTests.cs` (16) | GLFW's Null platform, no display |
-| `BindingVulkanTests.cs` (11) | Mesa's lavapipe; skipped without a Vulkan loader or a software device |
+| `BindingGlfwTests.cs` (17) | GLFW's Null platform, no display |
+| `BindingVulkanTests.cs` (13) | Mesa's lavapipe; skipped without a Vulkan loader or a software device |
 | `BindingOpenGlTests.cs` (3) | a driver of the test's functions, no context |
-| `BindingToolLibraryTests.cs` (3) | stb and shaderc themselves |
+| `BindingToolLibraryTests.cs` (4) | stb and shaderc themselves |
 
 A test's name is given as `Class.Name` with the class shortened to `Glfw`, `Vulkan`, `OpenGl` or
 `Tool`.
@@ -41,10 +41,14 @@ threads that submit have ended (`VkContext.cs:858`, `VkDevice.cs:958`, `978`, `9
 
 ## VMA
 
+Ours since stage 2: `Vulkan/Vma.cs`. The library file is still the package's.
+
 | Behavior | Where we need it | Test |
 |---|---|---|
-| **`CreateVmaAllocator` fills in the instance and `vkGet*ProcAddr`** when they are not given. | `VkContext.cs:486` gives neither | `Vulkan.The_allocator_is_given_its_functions_and_returns_its_failures` |
-| **Allocations return their result and never throw** (Vulkan's wrappers throw). Creating the allocator throws a plain `Exception`. | `VkFrames.cs:43`, `VkImages.cs:148` pass it to `VkCheck.Ok` | the same |
+| **`vkGetInstanceProcAddr` and `vkGetDeviceProcAddr` have to be given**, and the instance: the library is built to load the rest through them. BRUTAL's `CreateVmaAllocator` filled them in unasked; `VkContext` now does. | `Vulkan/VkContext.cs`, where the allocator is made | `Vulkan.The_allocator_is_given_its_functions_and_returns_its_failures` |
+| **Allocations return their result and never throw** (Vulkan's wrappers throw). | `VkFrames.cs`, `VkImages.cs` pass it to `VkCheck.Ok` | the same |
+| **Heap limits and budgets are arrays of one entry for each memory heap**; nothing says their length to the library. | `VkContext.cs`: the limits of `ONI_VULKAN_FAIL=heap-limit`, `DeviceLocalRoom`, `TextureHeapUse`, `HeapBudgets` | `Vulkan.The_allocators_heap_limits_and_budgets_are_the_heaps` |
+| **The library reads our structs to its own version's end**: 224 bytes of `VmaVulkanFunctions` and 56 of `VmaAllocationCreateInfo`, 8 more each than in the commit its notice names. | `Vma.VulkanFunctions`, `Vma.AllocationCreateInfo`: the last fields stay 0 | `Vulkan.VMA_stays_within_our_structs` (each struct ends where memory can't be touched) |
 
 ## GLFW
 
@@ -83,7 +87,8 @@ The launcher's window (`RemotePresent.cs` `Open`) uses `OnChar`: see "Open quest
 Since stage 1 this is `Gl/GlNative.cs`, ours, and the tests run on it. BRUTAL's glad ran two
 loaders, a native one whose pointers nothing of ours used, then the C# one. Each asked for 699
 functions and read the version and the list of extensions. Ours looks up its 142 functions and asks
-for the version once: `compare --expect glad-gone` has what left the call stream, line by line.
+for the version once (without a context that is the one lookup that fails, with one error of
+GLFW's: `Glfw.OpenGL_without_a_context_is_one_error`): `compare --expect glad-gone` has what left the call stream, line by line.
 (Lookups are compared as a set of names: that one is asked for more than once doesn't show.)
 
 No code of ours compares one of these pointers with null, and GLX's lookup gives an address for
@@ -91,11 +96,13 @@ any name, so an old driver fails at the call. That stays as it is.
 
 ## stb and shaderc
 
+Ours since stage 2: `src/OniMoono.UnityEngine/Core/StbImage.cs` and `Vulkan/Shaderc.cs`.
+
 | Behavior | Where we need it | Test |
 |---|---|---|
-| **A decode that fails is a null image** of 0x0 with an empty span, which can be disposed. | `src/OniMoono.UnityEngine/Core/ImageConversion.cs:102`, `src/OniMoono.Host/Launcher/Gfx.cs:140`, `558` | `Tool.Stb_says_a_failed_decode_with_a_null_image` |
-| **The pixels' span counts the channels asked for**, not the file's. | the same, `GlfwPlatform.cs:700` | `Tool.Stb_gives_the_pixels_in_the_channels_asked_for` |
-| **shaderc takes the source by its length**, whatever follows it; the file name and entry point are NUL-terminated by us. Its message is read before the result is freed. | `Vulkan/VkShaderCompiler.cs` `Run` | `Tool.Shaderc_takes_the_source_by_its_length_...` |
+| **A decode that fails is a null image**, which can be disposed. Its size is 0x0 for most files, but a PNM cut short leaves the size it read, and copying its pixels then throws. Callers ask `IsNull` or catch the exception. | `src/OniMoono.UnityEngine/Core/ImageConversion.cs:102`, `src/OniMoono.Host/Launcher/Gfx.cs:140`, `558` | `Tool.Stb_says_a_failed_decode_with_a_null_image` |
+| **The pixels are counted by the channels asked for**, not the file's. | the same, `GlfwPlatform.cs:700` | `Tool.Stb_gives_the_pixels_in_the_channels_asked_for`, `Tool.An_image_corpus_decodes` |
+| **shaderc takes the source by its length**, whatever follows it; the file name and entry point are NUL-terminated by us. Its message is read before the result is released. | `Vulkan/VkShaderCompiler.cs` `Run` | `Tool.Shaderc_takes_the_source_by_its_length_...` |
 
 ## Not to carry over
 
