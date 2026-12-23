@@ -441,6 +441,7 @@ check-windows-host: no native host changes"). Some of the rules:
 | `src/OniMoono.GameTweaks/**`, `src/OniMoono.Host/GameTweaks/**` | the build, lint, `OniMoono.UnityEngine.Tests`, `check-types`, `check-tweaks` |
 | `translations/**` | the same without `check-types`, with the macOS publishes |
 | other `src/**`, the props files, `global.json`, `OniMoono.slnx` | every step but the script tests |
+| `tools/CHeaderCheckGen/**`, `scripts/c-header-check.sh` | the build, lint, the script tests and `c-header-check` (our OpenGL, FreeType and SDL declarations against the official headers) |
 | `tests/SUITE/**` | the build, lint and that suite; `tests/Shared/**` all three suites |
 | `tests/scripts/**`, `tests/e2e/**`, `scripts/**`, `.github/**`, `ci/**` | lint and the script tests, plus the step a script belongs to (`check-tweaks.sh`, `stub-lock.py`, ...) |
 | `scripts/check.sh`, `check-plan.py`, `env.sh`, `contain.sh` | every step |

@@ -41,6 +41,7 @@ STEPS = [
     ('stub-lock', 'no native host changes'),
     ('check-windows-host', 'no native host changes'),
     ('com-check', 'no native host or Desktop declaration changes'),
+    ('c-header-check', 'no engine, host or header changes'),
     ('check-native-crash', 'no native host or host changes'),
     ('build-packages', 'no UI package or engine changes'),
 ]
@@ -60,6 +61,7 @@ DEPS = {
     'check-assets': {'dotnet-build'},
     'check-bind': {'dotnet-build'},
     'check-natives': {'dotnet-build'},
+    'c-header-check': {'dotnet-build'},
     'check-native-crash': {'dotnet-build'},
     'build-packages': {'dotnet-build', 'build-engine'},
 }
@@ -119,7 +121,8 @@ RULES = [
     (['scripts/check-windows-host.py'], SCRIPT | {'check-windows-host'}),
     (['scripts/build-native-host.sh'], SCRIPT | {'stub-lock', 'check-windows-host', 'com-check'}),
     (['scripts/com-check.sh'], SCRIPT | {'com-check'}),
-    (['scripts/build-native-host-linux.sh', 'scripts/check-linux-host.py'], SCRIPT | {'build-native-host-linux', 'check-native-crash'}),
+    (['scripts/c-header-check.sh'], SCRIPT | {'c-header-check'}),
+    (['scripts/build-native-host-linux.sh', 'scripts/check-linux-host.py'], SCRIPT | {'build-native-host-linux', 'c-header-check', 'check-native-crash'}),
     (['scripts/build-accesskit.sh'], SCRIPT | {'build-native-host-linux'}),
     (['scripts/check-native-crash.sh', 'scripts/windows-run-home.sh'], SCRIPT | {'check-native-crash'}),
     (['scripts/*', 'build.sh', 'build.ps1', 'build.cmd', 'setup.sh', 'setup.ps1', 'setup.cmd'], SCRIPT),
@@ -128,6 +131,7 @@ RULES = [
     (['tools/ApiCheck/*'], {'dotnet-build', 'lint', 'apicheck', 'build-packages'}),
     (['tools/FacadeGen/*'], {'dotnet-build', 'lint', 'build-engine', 'apicheck', 'build-packages', 'publish-osx'}),
     (['tools/ComCheckGen/*'], {'dotnet-build', 'lint', 'com-check', 'scripts-tests'}),
+    (['tools/CHeaderCheckGen/*'], {'dotnet-build', 'lint', 'c-header-check', 'scripts-tests'}),
     (['tools/SteamBroker/*'], {'dotnet-build', 'lint', 'check-steam', 'scripts-tests'}),
     (
         [

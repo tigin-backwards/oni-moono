@@ -267,6 +267,13 @@ if want com-check; then
     comcheck=$("$root/scripts/com-check.sh" 2>&1) || { failed+=(com-check); head -n -1 <<< "$comcheck"; }
     tail -1 <<< "$comcheck"
 fi
+# Our bindings of C libraries (OpenGL, FreeType, SDL) against their official headers
+# (scripts/c-header-check.sh), in the container the Linux host is built in.
+if want c-header-check; then
+    step c-header-check
+    cheaders=$("$root/scripts/c-header-check.sh" 2>&1) || { failed+=(c-header-check); head -n -1 <<< "$cheaders"; }
+    tail -1 <<< "$cheaders"
+fi
 # The native crash records (scripts/check-native-crash.sh): Linux always, Windows with a Windows build.
 if want check-native-crash; then
     step check-native-crash

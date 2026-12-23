@@ -43,6 +43,10 @@ class CheckPlan(unittest.TestCase):
         self.assertIn('check-tweaks', steps('scripts/check-tweaks.sh'))
         self.assertIn('dotnet-build', steps('scripts/check-tweaks.sh'))  # its dependency
 
+    def test_the_c_header_check_runs_for_its_tool_and_the_bindings(self):
+        for f in ('tools/CHeaderCheckGen/Surfaces.cs', 'scripts/c-header-check.sh', 'src/OniMoono.Host/Launcher/Sdl.cs', 'src/OniMoono.NativeLibs/sources.sh'):
+            self.assertTrue({'dotnet-build', 'c-header-check'} <= steps(f), f)
+
     def test_a_test_suite_runs_alone(self):
         self.assertEqual(steps('tests/OniMoono.Assets.Tests/A.cs'), {'dotnet-build', 'lint', 'OniMoono.Assets.Tests'})
 
