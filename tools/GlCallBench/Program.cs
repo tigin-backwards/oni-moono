@@ -2,6 +2,7 @@
 // BRUTAL's binding and ours in turn. Every function is the C library's abs, which takes no time and
 // ignores what it is given, so what is measured is the call itself: arguments, the switch out of
 // managed code and back.
+using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -19,7 +20,7 @@ static unsafe class Program
     {
         int different = Signatures();
         nint nothing = NativeLibrary.GetExport(NativeLibrary.Load(OperatingSystem.IsWindows() ? "ucrtbase" : "libc.so.6"), "abs");
-        New.Load(name => name.SequenceEqual("glGetString"u8) ? 0 : nothing);
+        if (!New.Load(_ => nothing)) return 1; // (glGetString too: abs of its argument isn't null)
         foreach (var f in Functions(typeof(Old))) Set(f, nothing);
 
         Compare("glEnable", &OldEnable, &NewEnable);

@@ -138,6 +138,7 @@ RULES = [
             'tools/AssemblyDiff/*',
             'tools/D3d11Smoke/*',
             'tools/GameStrip/*',
+            'tools/GlCallBench/*',
             'tools/Inventory/*',
             'tools/MetalCheck/*',
             'tools/SurfaceGen/*',
@@ -148,7 +149,7 @@ RULES = [
     (['tools/BlockDecodingFixtures/*', 'tools/UnityProbe/*'], {'dotnet-build', 'lint', 'OniMoono.UnityEngine.Tests'}),
     # The e2e test mods: e2e builds them, check.sh only lints them. The tools of e2e, perf,
     # sandbox and Mac runs, outside the solution: lint, and the script tests that use them.
-    (['tools/*TestMod/*', 'tools/GlCallBench/*'], {'lint'}),
+    (['tools/*TestMod/*'], {'lint'}),
     (
         [
             f'tools/{t}/*'

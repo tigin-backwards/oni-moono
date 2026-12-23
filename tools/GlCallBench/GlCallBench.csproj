@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <!-- What a call through our OpenGL binding costs next to BRUTAL's, and that both pass the
-         same argument sizes (docs/research/own-bindings.md, stage 1). Not in the solution: it
-         goes with the BRUTAL packages. -->
+         same argument sizes (docs/research/own-bindings.md, stage 1). In the solution so
+         that check.sh compiles it; it goes with the BRUTAL packages. -->
     <OutputType>Exe</OutputType>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
