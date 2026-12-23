@@ -1,7 +1,7 @@
-// dotnet run -c Release --project tools/GlCallBench: nanoseconds a call, BRUTAL's binding and ours
-// in turn. Every function is the C library's abs, which takes no time and ignores what it is given,
-// so what is measured is the call itself: arguments, the switch out of managed code and back.
-using System;
+// dotnet run -c Release --project tools/GlCallBench: nanoseconds a call and bytes allocated,
+// BRUTAL's binding and ours in turn. Every function is the C library's abs, which takes no time and
+// ignores what it is given, so what is measured is the call itself: arguments, the switch out of
+// managed code and back.
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
@@ -72,14 +72,16 @@ static unsafe class Program
         var (a, b) = (new double[Rounds], new double[Rounds]);
         old(1_000_000);
         ours(1_000_000);
+        long before = GC.GetAllocatedBytesForCurrentThread();
         for (int i = 0; i < Rounds; i++)
         {
             a[i] = Time(old);
             b[i] = Time(ours);
         }
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Array.Sort(a);
         Array.Sort(b);
-        Console.WriteLine($"{what,-26} BRUTAL {a[Rounds / 2]:0.00} ns (fastest {a[0]:0.00}), ours {b[Rounds / 2]:0.00} ns (fastest {b[0]:0.00})");
+        Console.WriteLine($"{what,-26} BRUTAL {a[Rounds / 2]:0.00} ns (fastest {a[0]:0.00}), ours {b[Rounds / 2]:0.00} ns (fastest {b[0]:0.00}), {bytes} bytes allocated");
     }
 
     static double Time(delegate*<int, void> calls)
