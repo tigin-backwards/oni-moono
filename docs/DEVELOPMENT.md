@@ -230,6 +230,12 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   game four times) calls the game's `App.Restart` in a temporary versioned install and in a
   player folder made from the build output, and checks that the Restarter started the entry
   point (or the player) again with exactly the same arguments. Run it through runq (`--kind linux-player` or `--kind windows`).
+- **Workshop install check.** `scripts/check-workshop-install.py` (Linux, about 20 s; not in
+  `check.sh`) lays the built host out as the Workshop item in a made-up Steam library and runs
+  the real programs up to the launcher: a first install, an update, an install from an earlier
+  layout, a pinned version, a version that can't start, and a damaged item. `--from TAG` adds a
+  real release updating itself to this build, and `--menu` a start without the launcher to the
+  main menu. Run it with both when `src/OniMoono.Host/Install` changes, and before a release.
 
 The Windows player uses the Windows build's data, whose shaders include OpenGL programs
 alongside the Direct3D ones. `run-windows.sh` copies `out/win` to `%TEMP%\oni-brutal` and starts

@@ -111,7 +111,12 @@ namespace OniMoono.Host
                 if (frame == 0 && OniMoono.Engine.Platform.MainThreadPump.FirstFrameEnded() is { } startupGaps) EngineLog.Engine(startupGaps);
                 StartupProgress.FrameEnded(frame);
                 // At the menu: the caches' unused entries go, off the main thread.
-                if (StartupProgress.Done) CachePrune.StartOnce();
+                if (StartupProgress.Done)
+                {
+                    CachePrune.StartOnce();
+                    // This version has started: the previous one goes.
+                    Install.VersionedStart.Started(EngineLog.Engine);
+                }
                 if (options.LogPointerHits) PointerHitLog.Frame(frame);
                 NativeCrashes.Frame(frame);
                 TestHookSeam.FrameEnded?.Invoke(frame);

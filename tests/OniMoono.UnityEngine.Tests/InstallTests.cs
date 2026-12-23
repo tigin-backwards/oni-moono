@@ -846,6 +846,37 @@ namespace OniMoono.Tests
             Assert.Null(install.Previous("2026.11.05.01-u60", U59 - 1, NoDlc));
         }
 
+        /// Once the current version has started the previous one goes; a pinned one, the newest
+        /// for the build, one in use and another process's leftovers stay.
+        [Fact]
+        public void TheStartedVersionDropsThePreviousOne()
+        {
+            Workshop();
+            var install = Install();
+            void Add(int i)
+            {
+                Directory.Delete(Path.Combine(Source, VersionedInstall.ThisPlatform), true);
+                Version("", $"2026.11.0{i}.01-u60", U60);
+                install.InstallFrom(Source, U60, NoDlc, out _);
+            }
+            for (int i = 1; i <= 4; i++) Add(i);
+            string[] Versions() => install.InstalledVersions().Select(v => v.Name).ToArray();
+            var incoming = Path.Combine(Root, "player", ".incoming-x-1");
+            Directory.CreateDirectory(incoming);
+            install.WriteState("pin", "2026.11.01.01-u60");
+            using (VersionedInstall.Hold(Path.Combine(Root, "player", "2026.11.02.01-u60")))
+                install.DropPrevious("2026.11.04.01-u60", U60, NoDlc);
+            Assert.Equal(["2026.11.04.01-u60", "2026.11.02.01-u60", "2026.11.01.01-u60"], Versions());
+            Assert.True(Directory.Exists(incoming));
+            install.WriteState("pin", null);
+            install.DropPrevious("2026.11.04.01-u60", U60, NoDlc);
+            Assert.Equal(["2026.11.04.01-u60"], Versions());
+            // An update installed while this version plays stays.
+            Add(5);
+            install.DropPrevious("2026.11.04.01-u60", U60, NoDlc);
+            Assert.Equal(["2026.11.05.01-u60", "2026.11.04.01-u60"], Versions());
+        }
+
         [Fact]
         public void VersionsCompareByTheirNumbers()
         {

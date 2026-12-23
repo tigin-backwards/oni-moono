@@ -683,6 +683,8 @@ namespace OniMoono.Host.Launcher
             LauncherTrace.On?.Built();
             Sdl.RenderPresent(renderer);
             LauncherTrace.On?.Presented(page, g, m.C.Log);
+            // This version has started: the previous one goes.
+            Install.VersionedStart.Started(m.C.Log);
         }
 
         readonly HashSet<string> loggedText = new(StringComparer.Ordinal);

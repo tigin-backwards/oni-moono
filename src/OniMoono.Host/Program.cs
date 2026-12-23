@@ -48,6 +48,8 @@ namespace OniMoono.Host
             // (the game never goes by the system's language).
             var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.InvariantCulture, Path.Combine(AppContext.BaseDirectory, "translations"));
             Launcher.LauncherText.Use(language.Code, language.Strings);
+            // (An installed version's folder is named by the version.)
+            Log($"launcher: player folder {Path.GetFileName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory))}");
             Log($"launcher: language {(language.Strings != null ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             // (A game data folder move cut short, finished or undone at this start: in the
             // launcher's log too, which a start that never reaches the game keeps.)

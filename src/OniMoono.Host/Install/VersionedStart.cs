@@ -16,6 +16,25 @@ namespace OniMoono.Host.Install
         /// Kept open while this version plays, so pruning leaves it alone.
         static FileStream? held;
 
+        /// Set by a start that plays an installed version: Started's work, done once.
+        static Action<Action<string>>? dropPrevious;
+
+        /// The version playing has started: the launcher or the game's main menu shows. The
+        /// previous version, kept until then, is deleted (VersionedInstall.DropPrevious) off the
+        /// calling thread.
+        public static void Started(Action<string> log)
+        {
+            if (dropPrevious == null || System.Threading.Interlocked.Exchange(ref dropPrevious, null) is not { } drop) return;
+            System.Threading.Tasks.Task.Run(() =>
+            {
+                try { drop(log); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log($"install: the previous version was not removed: {e.Message}"); }
+            });
+        }
+
+        static void DropWhenStarted(VersionedInstall install, string current, long build) =>
+            dropPrevious = log => new VersionedInstall(install.Root, install.Platform, log).DropPrevious(current, build, NoDlc);
+
         /// The Workshop item this install updates from (state/source) once Run chose to play an
         /// installed version the item still updates; null otherwise (no versioned start, or an
         /// item with no version for this game). The update check skips such installs.
@@ -267,6 +286,7 @@ namespace OniMoono.Host.Install
             held?.Dispose();
             held = VersionedInstall.Hold(chosen.Dir);
             install.Prune(chosen.Name, build.Value, NoDlc);
+            DropWhenStarted(install, chosen.Name, build.Value);
             UpdatesFrom = needsBuild == null ? install.ReadState("source") : null;
             log.Add($"install: game build {build}: playing version {chosen.Name} (installed: {string.Join(", ", install.InstalledVersions().Select(v => v.Name))})");
             return null;
@@ -310,6 +330,7 @@ namespace OniMoono.Host.Install
             held?.Dispose();
             held = VersionedInstall.Hold(chosen.Dir);
             install.Prune(chosen.Name, build, NoDlc);
+            DropWhenStarted(install, chosen.Name, build);
             GitHub = new GitHubInstall(install, build, chosen.Name);
             GitHubVersion = chosen.Name;
             log.Add($"install: GitHub install, game build {build}: playing version {chosen.Name} (installed: {string.Join(", ", install.InstalledVersions().Select(v => v.Name))})");

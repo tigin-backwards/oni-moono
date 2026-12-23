@@ -209,6 +209,8 @@ The choice needs the game's build and the versions' `mod_info.yaml`, which the p
 5. Otherwise it plays, holding `player\<version>\.in-use` open, and prunes: the current version,
    one previous (the newest other version for the game's build) and a pinned one stay, and
    nothing held open is removed. Each version is about 100 MB.
+6. Once the launcher or the game's main menu shows, the version has started and the previous one
+   is deleted too. A pinned version and the newest for the game's build stay.
 
 The entry point updates itself from the chosen version:
 
@@ -393,8 +395,9 @@ installed or a release whose `moono-release.json` it fetched from that tag, and 
 (the highest `minimumSupportedBuild` at or below the game's among the versions it knows).
 
 **Disk use.** A start keeps the current version, one previous and a pinned one; with a pin also
-the newest for the build, so **Back to latest** needs no download. That is at most 4 versions of
-about 100 MB. Nothing held open is removed, and a pruned version can be downloaded again by delta.
+the newest for the build, so **Back to latest** needs no download. Once the launcher or the main
+menu shows, the previous one is deleted: one version of about 100 MB stays, or up to three with a
+pin. Nothing held open is removed, and a pruned version can be downloaded again by delta.
 
 ### In the sandbox
 
