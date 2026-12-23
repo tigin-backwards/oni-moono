@@ -217,6 +217,30 @@ namespace OniMoono.Tests
             Assert.Equal(expected, new int2(x, y));
         }
 
+        [Fact]
+        public void SetFullscreen_and_SetWindowed_read_the_monitor_again()
+        {
+            // GLFW has no callback for a window's monitor. Without this one nothing else reads it.
+            var damaged = Glfw.PInvoke.SetWindowRefreshCallback(window, null);
+            var monitor = Glfw.PrimaryMonitor;
+            window.SetFullscreen(monitor, monitor.Size, monitor.VideoMode.RefreshRate);
+            Assert.False(window.Monitor.IsNull());
+            Assert.Equal(monitor.NativeHandle, window.Monitor.NativeHandle);
+            window.SetWindowed(new int2(1, 2), new int2(300, 200));
+            Assert.True(window.Monitor.IsNull());
+            Glfw.PInvoke.SetWindowRefreshCallback(window, damaged);
+        }
+
+        [Fact]
+        public void A_video_mode_that_cannot_be_read_is_zeros()
+        {
+            var monitor = Glfw.PrimaryMonitor;
+            Assert.True(monitor.VideoMode is { Width: > 0, Height: > 0 });
+            window.Dispose();
+            Glfw.Terminate();
+            Assert.Equal((0, 0, 0), (monitor.VideoMode.Width, monitor.VideoMode.Height, monitor.VideoMode.RefreshRate)); // glfwGetVideoMode's NULL
+        }
+
         // ----- Exceptions in handlers -----
 
         [Fact]

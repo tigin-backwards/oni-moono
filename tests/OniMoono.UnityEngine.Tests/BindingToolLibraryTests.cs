@@ -34,6 +34,8 @@ namespace OniMoono.Tests
             // (LoadWithStb disposes it all the same.)
             using var image = Stb.LoadFromMemory(Bmp.AsSpan(0, 20), 4);
             Assert.True(image.IsNull());
+            Assert.Equal((0, 0), (image.Width, image.Height));
+            Assert.True(image.AsSpan().IsEmpty);
         }
 
         [Fact]
@@ -43,6 +45,17 @@ namespace OniMoono.Tests
             var spirv = compiler.CompileStage("#version 450\nvoid main() { gl_Position = vec4(0.0); }\n", ShaderKind.VertexShader, "planted");
             Assert.Equal(0x07230203u, BitConverter.ToUInt32(spirv)); // SPIR-V's magic number
             Assert.Equal(0, spirv.Length % 4);
+
+            // A part of a longer buffer: the bytes after it would not compile.
+            const string source = "#version 450\nvoid main() { }\n";
+            var longer = Encoding.UTF8.GetBytes(source + "not GLSL");
+            using var direct = ShaderC.CreateCompiler();
+            using var options = ShaderC.CreateCompilerOptions();
+            using var part = direct.CompileIntoSpv(longer.AsSpan(0, source.Length), ShaderKind.VertexShader, "part.vert\0"u8, "main\0"u8, options);
+            Assert.Equal(CompilationStatus.Success, part.GetCompilationStatus());
+            using var all = direct.CompileIntoSpv(longer, ShaderKind.VertexShader, "all.vert\0"u8, "main\0"u8, options);
+            Assert.Equal(CompilationStatus.CompilationError, all.GetCompilationStatus());
+
             var error = Assert.Throws<InvalidOperationException>(
                 () => compiler.CompileStage("#version 450\nvoid main() { nothing_é; }\n", ShaderKind.FragmentShader, "plänted"));
             Assert.StartsWith("plänted.frag:2: error: ", error.Message);
