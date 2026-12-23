@@ -492,19 +492,25 @@ def perf(args):
         sys.exit(f"bindings-baseline: the launch {result['status']}, {len(result['windows'])} windows")
 
 
-def build(player):
-    """The build recorded: its checkout's commit (with "+" and a hash of src's changes when there
-    are some), which may be newer than the build, and the SHA-256 of each of the player's
-    libraries."""
-
-    def git(*command):
-        return subprocess.run(['git', '-C', folder, *command], capture_output=True, text=True, check=True).stdout
-
+def build(player, logs):
+    """The build recorded: the commit its logs name, which it was built with wherever it lies now
+    (for this checkout's build, with "+" and a hash of src's changes when there are some), and the
+    SHA-256 of each of the player's libraries."""
+    commits = set()
+    for log in logs:
+        with open(log, encoding='utf-8', errors='replace') as f:
+            m = re.search(r'Moono starting: commit=([0-9a-f]+)', f.read())
+        if not m:
+            sys.exit(f'bindings-baseline: {log} names no commit')
+        commits.add(m.group(1))
+    if len(commits) != 1:
+        sys.exit(f'bindings-baseline: the logs name several builds: {", ".join(sorted(commits))}')
+    (commit,) = commits
     folder = os.path.dirname(os.path.realpath(player))
-    commit = git('rev-parse', 'HEAD').strip()
-    changes = git('diff', 'HEAD', '--', ':/src')
-    if changes:
-        commit += '+' + hashlib.sha256(changes.encode()).hexdigest()[:12]
+    if folder.startswith(os.path.join(os.path.realpath(ROOT), 'out', 'bin') + os.sep):
+        changes = subprocess.run(['git', '-C', ROOT, 'diff', 'HEAD', '--', ':/src'], capture_output=True, text=True, check=True).stdout
+        if changes:
+            commit += '+' + hashlib.sha256(changes.encode()).hexdigest()[:12]
     names = [f for f in sorted(os.listdir(folder)) if f == os.path.basename(player) or f.endswith(('.dll', '.so')) or '.so.' in f]
     return {'commit': commit, 'files': {f: sha256(os.path.join(folder, f)) for f in names}}
 
@@ -544,14 +550,15 @@ def run(args):
     shutil.rmtree(args.out, ignore_errors=True)
     os.makedirs(args.out)
     parts = [p for p in ('scenes', 'game') if args.only in (None, p)]
-    with open(os.path.join(args.out, 'recording.json'), 'w', encoding='utf-8') as f:
-        json.dump({'parts': parts, 'renderer': args.renderer, **build(args.player)}, f, indent=1)
     server = Xvfb(args.out)
     try:
         for part in parts:
             (scenes if part == 'scenes' else game)(args, server.name)
     finally:
         server.stop()
+    built = build(args.player, [os.path.join(args.out, p + '.log') for p in parts])
+    with open(os.path.join(args.out, 'recording.json'), 'w', encoding='utf-8') as f:
+        json.dump({'parts': parts, 'renderer': args.renderer, **built}, f, indent=1)
     if missing := incomplete(args.out):
         sys.exit(f'bindings-baseline: the recording is not whole: {", ".join(missing)}')
     print('recorded: ' + describe(recording(args.out)))
