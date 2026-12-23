@@ -1,0 +1,584 @@
+#!/usr/bin/env python3
+"""What the player gives the driver and the window system, recorded, and two recordings compared:
+the gates of docs/research/own-bindings.md (today's build against itself gives the noise). Linux,
+software renderers, on an Xvfb of its own.
+
+    scripts/bindings-baseline.py fetch
+        The call recorders, pinned, into out/local-tools/call-recorders (nothing is installed):
+        apitrace for OpenGL; for Vulkan LunarG's api_dump layer, out of the SDK archive
+        scripts/get-vulkan-validation.sh keeps.
+    scripts/bindings-baseline.py run OUT [--renderer opengl|vulkan] [--only scenes|game] [--player EXE] [--game DIR] [--steam LIB]
+        One recording of the release build (E2E's game and Steam double from out/local-tools/qa.env):
+        - scenes: the host's --device-scenes (src/OniMoono.Host/DeviceScenes.cs) with every call
+          recorded: OUT/scenes/*.png and OUT/calls/THREAD.txt, addresses and handles numbered
+          in the order each thread first names them;
+        - game: the main menu at a fixed frame (OUT/menu.png; the game's clocks advance 1/60 s a
+          frame), then keys, text, buttons, wheel and pointer from XTEST and the window moved and
+          resized by the X server: OUT/input.txt and OUT/window.txt, what the window's handlers got.
+    scripts/bindings-baseline.py perf OUT [--label A] [--save SAVE] [--game DIR] [--steam LIB]
+        One launch of scripts/perf-spread.py on a small save: 3 windows of 300 frames paused, 3
+        running (OUT/run; `perf-spread.py summary OUT A/run B/run` compares two).
+    scripts/bindings-baseline.py compare A B
+        Every part of two recordings; exit 1 when any differs. The menu's pictures are for looking
+        at: its animations start after a load that takes another number of frames each time.
+
+`run` and `perf` queue themselves through runq (docs/RUNQ.md)."""
+
+import argparse
+import ctypes
+import difflib
+import hashlib
+import io
+import os
+import random
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import time
+import urllib.request
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOLS = os.path.join(ROOT, 'out', 'local-tools', 'call-recorders')
+APITRACE = (
+    'https://github.com/apitrace/apitrace/releases/download/14.0/apitrace-14.0-Linux.tar.bz2',
+    '3d32d9a493c9fece4b09efc9d4b987512d8716a8a5210e294ac58cc9343f8ec7',
+)
+MENU_FRAME = 600
+
+
+def main_checkout():
+    common = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True, check=True)
+    return os.path.dirname(common.stdout.strip())
+
+
+# ---- fetch ----
+
+
+def sha256(path):
+    digest = hashlib.sha256()
+    with open(path, 'rb') as f:
+        while block := f.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def fetch():
+    os.makedirs(TOOLS, exist_ok=True)
+    url, wanted = APITRACE
+    archive = os.path.join(TOOLS, os.path.basename(url))
+    if not os.path.exists(archive) or sha256(archive) != wanted:
+        with urllib.request.urlopen(url) as response, open(archive, 'wb') as f:
+            shutil.copyfileobj(response, f)
+        if sha256(archive) != wanted:
+            os.remove(archive)
+            sys.exit(f"bindings-baseline: {url}: SHA-256 differs from the pinned one")
+    folder = os.path.join(TOOLS, 'apitrace')
+    shutil.rmtree(folder, ignore_errors=True)
+    with tarfile.open(archive, 'r:bz2') as tar:
+        members = [m for m in tar if m.isfile() and m.name.split('/', 1)[1] in ('bin/apitrace', 'lib/apitrace/wrappers/glxtrace.so')]
+        for m in members:
+            m.name = m.name.split('/', 1)[1]
+        tar.extractall(folder, members, filter='data')
+    # The version and checksum of the SDK are get-vulkan-validation.sh's.
+    with open(os.path.join(ROOT, 'scripts', 'get-vulkan-validation.sh'), encoding='utf-8') as f:
+        script = f.read()
+    version, wanted = (re.search(rf'^{name}=(\S+)$', script, re.MULTILINE).group(1) for name in ('version', 'linux_sha'))
+    name = f'vulkansdk-linux-x86_64-{version}.tar.xz'
+    places = [os.path.join(r, 'out', 'local-tools', 'vulkan-validation', 'downloads', name) for r in (ROOT, main_checkout())]
+    sdk = next((p for p in places if os.path.exists(p) and sha256(p) == wanted), None)
+    if not sdk:
+        sys.exit(f'bindings-baseline: no {name}: run scripts/get-vulkan-validation.sh linux')
+    folder = os.path.join(TOOLS, 'api_dump')
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    wanted_files = {f'{version}/x86_64/lib/libVkLayer_api_dump.so', f'{version}/x86_64/share/vulkan/explicit_layer.d/VkLayer_api_dump.json'}
+    with tarfile.open(sdk, 'r:xz') as tar:
+        for m in tar:
+            if m.name in wanted_files:
+                with open(os.path.join(folder, os.path.basename(m.name)), 'wb') as f:
+                    shutil.copyfileobj(tar.extractfile(m), f)
+                wanted_files.remove(m.name)
+                if not wanted_files:
+                    break
+    manifest = os.path.join(folder, 'VkLayer_api_dump.json')
+    with open(manifest, encoding='utf-8') as f:
+        text = f.read()
+    with open(manifest, 'w', encoding='utf-8') as f:
+        f.write(re.sub(r'"library_path": "[^"]*"', '"library_path": "./libVkLayer_api_dump.so"', text))
+    print(f'bindings-baseline: apitrace 14.0 and api_dump {version} in {TOOLS}')
+
+
+# ---- the X server and its input ----
+
+
+class Xvfb:
+    """A server on a display no other one holds. Its number is given: -displayfd finds none where
+    /tmp/.X11-unix is read-only, as on WSLg."""
+
+    def __init__(self, out):
+        for _ in range(10):
+            number = random.randrange(600, 900)
+            lock = f'/tmp/.X{number}-lock'
+            if os.path.exists(lock):
+                continue
+            self.name = f':{number}'
+            with open(os.path.join(out, 'xvfb.log'), 'w') as log:
+                self.process = subprocess.Popen(['Xvfb', self.name, '-screen', '0', '1280x720x24', '-nolisten', 'tcp'], stdout=log, stderr=log)
+            for _ in range(100):
+                if self.process.poll() is not None:
+                    break
+                if self.ready(lock):
+                    return
+                time.sleep(0.1)
+            self.stop()
+        sys.exit(f'bindings-baseline: no Xvfb started ({out}/xvfb.log)')
+
+    def ready(self, lock):
+        try:
+            with open(lock, encoding='ascii') as f:
+                if int(f.read()) != self.process.pid:
+                    return False
+        except (OSError, ValueError):
+            return False
+        x = ctypes.CDLL('libX11.so.6')
+        x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = ctypes.c_void_p, [ctypes.c_char_p]
+        x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        display = x.XOpenDisplay(self.name.encode())
+        if display:
+            x.XCloseDisplay(display)
+        return bool(display)
+
+    def stop(self):
+        self.process.terminate()
+        self.process.wait()
+
+
+class Input:
+    """The largest window of the display, driven as a user and a window manager would."""
+
+    def __init__(self, display):
+        p, ul, ui, i = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_uint, ctypes.c_int
+        x, t = ctypes.CDLL('libX11.so.6'), ctypes.CDLL('libXtst.so.6')
+        x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = p, [ctypes.c_char_p]
+        x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = ul, [p]
+        x.XQueryTree.argtypes = [p, ul, p, p, p, p]
+        x.XGetGeometry.argtypes = [p, ul] + [p] * 7
+        x.XSetInputFocus.argtypes = [p, ul, i, ul]
+        x.XStringToKeysym.restype, x.XStringToKeysym.argtypes = ul, [ctypes.c_char_p]
+        x.XKeysymToKeycode.argtypes = [p, ul]
+        x.XMoveWindow.argtypes = [p, ul, i, i]
+        x.XResizeWindow.argtypes = [p, ul, ui, ui]
+        x.XSync.argtypes = [p, i]
+        t.XTestFakeKeyEvent.argtypes = [p, ui, i, ul]
+        t.XTestFakeButtonEvent.argtypes = [p, ui, i, ul]
+        t.XTestFakeMotionEvent.argtypes = [p, i, i, i, ul]
+        self.x, self.t = x, t
+        self.display = x.XOpenDisplay(display.encode())
+        self.root = x.XDefaultRootWindow(self.display)
+        root, parent, children, count = ul(), ul(), ctypes.POINTER(ul)(), ui()
+        x.XQueryTree(self.display, self.root, *(ctypes.byref(v) for v in (root, parent, children, count)))
+        windows = []
+        for n in range(count.value):
+            left, top, width, height, border, depth = i(), i(), ui(), ui(), ui(), ui()
+            if x.XGetGeometry(self.display, children[n], *(ctypes.byref(v) for v in (root, left, top, width, height, border, depth))):
+                windows.append((width.value * height.value, children[n], left.value, top.value))
+        _, self.window, self.left, self.top = max(windows)
+
+    def settle(self):
+        self.x.XSync(self.display, 0)
+        time.sleep(0.4)  # several frames: each step's events are one poll's or more, in order
+
+    def key(self, name):
+        code = self.x.XKeysymToKeycode(self.display, self.x.XStringToKeysym(name.encode()))
+        for down in (1, 0):
+            self.t.XTestFakeKeyEvent(self.display, code, down, 0)
+            self.x.XSync(self.display, 0)
+            time.sleep(0.05)
+        self.settle()
+
+    def button(self, number):
+        for down in (1, 0):
+            self.t.XTestFakeButtonEvent(self.display, number, down, 0)
+        self.settle()
+
+    def pointer(self, left, top):
+        self.t.XTestFakeMotionEvent(self.display, -1, self.left + left, self.top + top, 0)
+        self.settle()
+
+    def play(self):
+        x, d, w = self.x, self.display, self.window
+        x.XSetInputFocus(d, w, 2, 0)
+        self.settle()
+        # The window's top left corner, where the menu has nothing to press.
+        self.pointer(5, 5)
+        self.pointer(7, 9)
+        for name in ('a', 'Shift_L', '1', 'Left', 'F5', 'Tab', 'KP_5', 'period'):
+            self.key(name)
+        for number in (1, 2, 3, 4, 5, 6, 7, 8):  # left, middle, right, wheel up, down, left, right, back
+            self.button(number)
+        x.XMoveWindow(d, w, 40, 30)
+        self.settle()
+        x.XResizeWindow(d, w, 900, 500)
+        self.settle()
+        x.XSetInputFocus(d, self.root, 2, 0)
+        self.settle()
+        x.XSetInputFocus(d, w, 2, 0)
+        self.settle()
+
+
+# ---- run ----
+
+
+def setting(name):
+    env = os.path.join(main_checkout(), 'out', 'local-tools', 'qa.env')
+    with open(env, encoding='utf-8') as f:
+        for line in f:
+            if line.startswith(name + '='):
+                return line.strip().split('=', 1)[1].replace('$root', main_checkout()).replace('$HOME', os.path.expanduser('~'))
+    sys.exit(f'bindings-baseline: no {name} in {env}')
+
+
+def environment(display, home, **more):
+    env = {k: v for k, v in os.environ.items() if k not in ('WAYLAND_DISPLAY', 'XAUTHORITY')}
+    env.update(
+        DISPLAY=display,
+        XDG_CONFIG_HOME=os.path.join(home, 'config'),
+        XDG_CACHE_HOME=os.path.join(home, 'cache'),
+        GALLIUM_DRIVER='llvmpipe',
+        LP_NUM_THREADS='4',
+        ONI_HOST_NO_DIALOG='1',
+        ONI_MOONO_CRASH_DIALOG='off',
+        ONI_UPDATE_RELEASES_URL='none',
+        ONI_FIXED_FRAME_SECONDS='0.016666668',
+        **more,
+    )
+    dotnet = os.path.expanduser('~/.dotnet')  # as scripts/env.sh
+    if os.path.exists(os.path.join(dotnet, 'dotnet')):
+        env['DOTNET_ROOT'] = dotnet
+    return env
+
+
+def start(args, home, log, extra, env):
+    for folder in ('config', 'cache'):
+        os.makedirs(os.path.join(home, folder), exist_ok=True)
+    # A runtime folder without the desktop's Wayland socket, which GLFW takes when X11 fails.
+    runtime = os.path.join(home, 'runtime')
+    os.makedirs(runtime, mode=0o700, exist_ok=True)
+    command = [
+        os.path.join(ROOT, 'scripts', 'contain.sh'),
+        'env',
+        'XDG_RUNTIME_DIR=' + runtime,
+        args.player,
+        '--game',
+        args.game,
+        '--renderer',
+        args.renderer,
+        '--log',
+        log,
+    ]
+    command += ['--game-tweak', 'none', '--splash', 'none', '--log-paths', 'full', '--native-override', 'steam_api=' + args.steam, *extra]
+    with open(log + '.stdout', 'w') as sink:
+        return subprocess.Popen(command, env=env, stdout=sink, stderr=subprocess.STDOUT)
+
+
+def scenes(args, display):
+    os.makedirs(os.path.join(args.out, 'raw'))
+    raw = os.path.join(args.out, 'raw', 'calls.trace' if args.renderer == 'opengl' else 'calls.txt')
+    if args.renderer == 'opengl':
+        wrapper = os.path.join(TOOLS, 'apitrace', 'lib', 'apitrace', 'wrappers', 'glxtrace.so')
+        # llvmpipe's answer to this extension is another number in each run, and picks what the
+        # host asks next (GlDevice.QueryVideoMemoryMB).
+        recorder = {'LD_PRELOAD': wrapper, 'TRACE_FILE': raw, 'MESA_EXTENSION_OVERRIDE': '-GL_NVX_gpu_memory_info'}
+    else:
+        layer = os.path.join(TOOLS, 'api_dump')
+        recorder = {
+            'VK_ADD_LAYER_PATH': layer,
+            'VK_INSTANCE_LAYERS': 'VK_LAYER_LUNARG_api_dump',
+            'VK_APIDUMP_LOG_FILENAME': raw,
+            'VK_APIDUMP_OUTPUT_FORMAT': 'text',
+            'VK_APIDUMP_DETAILED': 'true',
+            'VK_APIDUMP_FLUSH': 'false',
+        }
+        wrapper = os.path.join(layer, 'libVkLayer_api_dump.so')
+    if not os.path.exists(wrapper):
+        sys.exit('bindings-baseline: no call recorders: run scripts/bindings-baseline.py fetch')
+    home = os.path.join(args.out, 'scenes-home')
+    pictures = os.path.join(args.out, 'scenes')
+    log = os.path.join(args.out, 'scenes.log')
+    code = start(args, home, log, ['--device-scenes', pictures], environment(display, home, **recorder)).wait(600)
+    with open(log + '.stdout', encoding='utf-8', errors='replace') as f:
+        print(''.join(line for line in f if line.startswith(('device scenes', '  FAIL'))), end='')
+    if code or not os.path.exists(raw):
+        sys.exit(f'bindings-baseline: the device scenes ended with {code}{"" if os.path.exists(raw) else ", nothing recorded"} ({log}.stdout)')
+    if args.renderer == 'opengl':
+        dump = subprocess.run(
+            [
+                os.path.join(TOOLS, 'apitrace', 'bin', 'apitrace'),
+                'dump',
+                '--color=never',
+                '--thread-ids=yes',
+                '--call-nos=no',
+                '--multiline=no',
+                '--verbose',
+                raw,
+            ],
+            capture_output=True,
+            text=True,
+            errors='replace',
+            check=True,
+        ).stdout
+        threads = [numbered(calls) for calls in opengl_calls(dump)]
+    else:
+        with open(raw, encoding='utf-8', errors='replace') as f:
+            threads = vulkan_calls(f)
+    folder = os.path.join(args.out, 'calls')
+    os.makedirs(folder)
+    for n, calls in enumerate(threads):
+        with open(os.path.join(folder, f'{n}.txt'), 'w', encoding='utf-8') as f:
+            f.write('\n'.join(calls) + '\n')
+    print(f'scenes: {sum(len(t) for t in threads)} calls on {len(threads)} threads')
+
+
+def opengl_calls(dump):
+    """apitrace's dump by thread, in the order the threads first call: a line a call."""
+    threads = {}
+    last = None
+    for line in dump.splitlines():
+        if m := re.match(r'(?:\d+ )?@(\d+) (.*)', line):
+            last = threads.setdefault(m.group(1), [])
+            last.append(m.group(2))
+        elif last and line:
+            last[-1] += '\n' + line  # (a shader's source)
+    return list(threads.values())
+
+
+def vulkan_calls(lines):
+    """api_dump's text by thread: a call with its parameters is one entry. What differs between any
+    two runs is out: a handle is named by the thread that got it and its number there (freed
+    values come again), an address by nothing, its contents being below it."""
+    calls = []  # (thread, lines), in the order the layer let them through
+    for line in lines:
+        line = line.rstrip()
+        if m := re.match(r'Thread (\d+), Frame \d+', line):
+            calls.append((int(m.group(1)), []))
+        elif calls and line:
+            calls[-1][1].append(line)
+    names, given, threads = {}, {}, {}
+    for thread, call in calls:
+        makes = call[0].startswith(('vkCreate', 'vkAllocate'))
+        for i, line in enumerate(call):
+            m = re.match(r'( *)(\S+: +)(.*?)( = )(0x[0-9a-fA-F]{4,16})(:?)$', line)
+            if not m:
+                call[i] = re.sub(r'(heapUsage\[\d+\]: +VkDeviceSize = )\d+', r'\1(in use)', re.sub(r'0x[0-9a-fA-F]{9,16}\b', '#', line))
+                continue
+            indent, field, kind, equals, value, end = m.groups()
+            below = i + 1 < len(call) and len(call[i + 1]) - len(call[i + 1].lstrip()) > len(indent)
+            if not re.fullmatch(r'(const )?Vk\w+\*?', kind) or kind.endswith('*') and below or end:
+                if len(value) > 10:  # else a mask or a number in hexadecimal
+                    call[i] = indent + field + kind + equals + '#' + end
+                continue
+            if value not in names or makes and re.match(r'p[A-Z]', field):
+                given[thread] = given.get(thread, 0) + 1
+                names[value] = f'#{thread}.{given[thread]}'
+            call[i] = indent + field + kind + equals + names[value]
+        threads.setdefault(thread, []).append('\n'.join(call))
+    return list(threads.values())
+
+
+def numbered(calls):
+    """What differs between any two runs, out: addresses and handles are #1, #2, ... by first use
+    (a new fence's by its creation: the driver gives freed addresses again)."""
+    names = {}
+    given = 0
+
+    def name(m):
+        nonlocal given
+        if m.group(0) not in names:
+            given += 1
+            names[m.group(0)] = f'#{given}'
+        return names[m.group(0)]
+
+    lines = []
+    for call in calls:
+        if m := re.match(r'glFenceSync\(.* = (0x[0-9a-fA-F]+)$', call):
+            names.pop(m.group(1), None)
+        lines.append(re.sub(r'0x[0-9a-fA-F]{6,16}\b', name, call))
+    return lines
+
+
+def game(args, display):
+    home = os.path.join(args.out, 'game-home')
+    log = os.path.join(args.out, 'game.log')
+    picture = os.path.join(args.out, 'menu.png')
+    env = environment(display, home, ONI_TEST_INPUT_TRACE='1', ONI_PRESENT_TRACE='1', ONI_NO_CONTENT='0')
+    profile = os.path.join(home, 'config', 'unity3d', 'Klei', 'Oxygen Not Included')
+    os.makedirs(os.path.join(profile, 'Agreements', 'OxygenNotIncluded'))
+    with open(os.path.join(profile, 'Agreements', 'OxygenNotIncluded', 'kprivacyprefs.yaml'), 'w') as f:
+        f.write('disableDataCollection: true\n')
+    with open(os.path.join(profile, 'kplayerprefs.yaml'), 'w') as f:
+        f.write('strings: {}\nints:\n  ResolutionWidth: 960\n  ResolutionHeight: 540\n  FullScreen: 0\nfloats:\n  Volume_Master: 0\n')
+    size = ['-screen-width', '960', '-screen-height', '540', '-screen-fullscreen', '0']
+    player = start(args, home, log, ['--no-tweaks-menu', '--capture', f'{MENU_FRAME}:{picture}', *size], env)
+    try:
+        deadline = time.monotonic() + 420
+        while not (os.path.exists(picture) and os.path.getsize(picture)):
+            if player.poll() is not None or time.monotonic() > deadline:
+                sys.exit(f'bindings-baseline: no picture of the menu ({log})')
+            time.sleep(0.5)
+        time.sleep(2)
+        with open(log, encoding='utf-8', errors='replace') as f:
+            before = len(f.read().splitlines())
+        Input(display).play()
+        time.sleep(1)
+    finally:
+        if player.poll() is None:
+            player.send_signal(signal.SIGTERM)
+            try:
+                player.wait(60)
+            except subprocess.TimeoutExpired:
+                player.kill()
+                player.wait()
+    with open(log, encoding='utf-8', errors='replace') as f:
+        lines = f.read().splitlines()[before:]
+    for name, mark in (('input', 'input trace: '), ('window', 'present trace: ')):
+        events = [line.split(mark, 1)[1] for line in lines if mark in line]
+        if name == 'window':
+            # The window's own events, without the frame each came in.
+            events = [m.group(1) for e in events if (m := re.match(r'frame \d+: (window .*)', e))]
+        with open(os.path.join(args.out, name + '.txt'), 'w', encoding='utf-8') as f:
+            f.write(''.join(e + '\n' for e in events))
+        print(f'{name}: {len(events)} events')
+
+
+def perf(args):
+    args.out = os.path.abspath(args.out)
+    os.makedirs(args.out, exist_ok=True)
+    server = Xvfb(args.out)
+    env = environment(server.name, os.path.join(args.out, 'unused'))
+    del env['ONI_FIXED_FRAME_SECONDS']
+    env.update(SPREAD_GAME=args.game, SPREAD_STEAM=args.steam, SPREAD_PROBE=os.path.join(main_checkout(), 'out', 'bin', 'PerfProbe', 'release'))
+    save = args.save or os.path.join(main_checkout(), 'tests', 'e2e', 'fixtures', 'early-base.sav')
+    command = [sys.executable, os.path.join(ROOT, 'scripts', 'perf-spread.py'), 'run', ROOT, os.path.join(args.out, 'run'), '--label', args.label]
+    command += ['--save', save, '--window', '300', '--pause-windows', '3', '--run-windows', '3', '--timeout', '780']
+    try:
+        code = subprocess.run(command, env=env).returncode
+    finally:
+        server.stop()
+    sys.exit(code)
+
+
+def run(args):
+    args.out = os.path.abspath(args.out)
+    shutil.rmtree(args.out, ignore_errors=True)
+    os.makedirs(args.out)
+    server = Xvfb(args.out)
+    try:
+        if args.only != 'game':
+            scenes(args, server.name)
+        if args.only != 'scenes':
+            game(args, server.name)
+    finally:
+        server.stop()
+
+
+# ---- compare ----
+
+
+def compare_text(name, a, b, most=12):
+    """Two files' lines: equal, or how many differ, and the first ones."""
+    with open(a, encoding='utf-8') as f, open(b, encoding='utf-8') as g:
+        one, two = f.read().splitlines(), g.read().splitlines()
+    if one == two:
+        print(f'{name}: the same ({len(one)} lines)')
+        return True
+    changes = [d for d in difflib.unified_diff(one, two, lineterm='', n=0) if d[:1] in '+-' and d[:3] not in ('+++', '---')]
+    print(f'{name}: DIFFERENT ({len(changes)} of {len(one)} and {len(two)} lines)')
+    for change in changes[:most]:
+        print('    ' + change[:200])
+    return False
+
+
+def compare_pictures(name, a, b):
+    import numpy as np
+    from PIL import Image
+
+    one, two = (np.asarray(Image.open(io.BytesIO(open(p, 'rb').read())).convert('RGBA')).astype(int) for p in (a, b))  # noqa: SIM115
+    if one.shape != two.shape:
+        print(f'{name}: DIFFERENT sizes ({one.shape} and {two.shape})')
+        return False
+    apart = np.abs(one - two).max(axis=2)
+    if not apart.any():
+        print(f'{name}: the same pixels')
+        return True
+    print(f'{name}: DIFFERENT ({np.count_nonzero(apart)} of {apart.size} pixels, by at most {apart.max()})')
+    return False
+
+
+def compare(a, b):
+    def files(folder):
+        found = []
+        for sub in ('calls', 'scenes', '.'):
+            path = os.path.join(folder, sub)
+            if os.path.isdir(path):
+                found += [os.path.normpath(os.path.join(sub, f)) for f in sorted(os.listdir(path)) if f.endswith(('.txt', '.png')) and f != 'menu.png']
+        return found
+
+    one, two = files(a), files(b)
+    same = one == two and bool(one)
+    if one != two:
+        print(f'DIFFERENT parts: only in {a}: {sorted(set(one) - set(two))}; only in {b}: {sorted(set(two) - set(one))}')
+    for name in one:
+        if name in two:
+            check = compare_pictures if name.endswith('.png') else compare_text
+            same &= check(name, os.path.join(a, name), os.path.join(b, name))
+    print('the same' if same else 'DIFFERENT')
+    return 0 if same else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('fetch')
+    r = commands.add_parser('run')
+    r.add_argument('out')
+    r.add_argument('--renderer', choices=['opengl', 'vulkan'], default='opengl')
+    r.add_argument('--only', choices=['scenes', 'game'])
+    r.add_argument('--player', default=os.path.join(ROOT, 'out', 'bin', 'OniMoono.Host', 'release', 'OniMoono'))
+    p = commands.add_parser('perf')
+    p.add_argument('out')
+    p.add_argument('--label', default='A')
+    p.add_argument('--save')
+    for c in (r, p):
+        c.add_argument('--game')
+        c.add_argument('--steam')
+    c = commands.add_parser('compare')
+    c.add_argument('a')
+    c.add_argument('b')
+    args = parser.parse_args()
+    if args.command == 'fetch':
+        fetch()
+    elif args.command == 'compare':
+        sys.exit(compare(args.a, args.b))
+    else:
+        if not os.environ.get('RUNQ_JOB') and os.environ.get('RUNQ') != 'off':
+            runq = [
+                os.path.join(ROOT, 'scripts', 'runq'),
+                'run',
+                '--kind',
+                'linux-perf' if args.command == 'perf' else 'linux-player',
+                '--timeout',
+                '15m',
+                '--label',
+                'bindings-baseline ' + args.command,
+            ]
+            os.execv(runq[0], [*runq, '--', sys.executable, os.path.abspath(__file__), *sys.argv[1:]])
+        args.game = args.game or setting('QA_U57_GAME')
+        args.steam = args.steam or setting('QA_U57_STEAM')
+        (perf if args.command == 'perf' else run)(args)
+
+
+if __name__ == '__main__':
+    main()
