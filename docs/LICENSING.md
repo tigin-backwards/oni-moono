@@ -9,7 +9,7 @@ versions shipped with the game.
 
 | Unity component | Replacement |
 |---|---|
-| `UnityPlayer.so` (the native engine) | `OniMoono.Host`, `OniMoono.Desktop` (BRUTAL GLFW/OpenGL) |
+| `UnityPlayer.so` (the native engine) | `OniMoono.Host`, `OniMoono.Desktop` (BRUTAL GLFW and Vulkan; our OpenGL binding) |
 | `UnityEngine.dll`, the 77 `UnityEngine.*Module.dll` | `OniMoono.UnityEngine` and generated forwarding facades |
 | `Unity.InternalAPIEngineBridge.004.dll` | `src/Unity.InternalAPIEngineBridge.004` |
 | `UnityEngine.UI.dll`, `Unity.TextMeshPro.dll`, `Unity.Timeline.dll` | `src/UnityEngine.UI`, `src/Unity.TextMeshPro`, `src/Unity.Timeline` (clean-room, PLAN M9; below) |

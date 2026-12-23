@@ -51,7 +51,7 @@ OniMoono.Host (exe OniMoono)             entry point; ALC setup; main loop; CLI 
  │     │                                  framebuffers; Unity shader-blob runtime. No engine types.
  │     ├─ OniMoono.Desktop.dll           GLFW window, GL context, input events, clipboard, cursors,
  │     │                                  display modes, timing.
- │     └─ BRUTAL packages                 Ahwoo.BRUTAL.{Core,Glfw,OpenGl,Numerics,Stb,…}
+ │     └─ BRUTAL packages                 Ahwoo.BRUTAL.{Core,Glfw,Vulkan,Numerics,Stb,…}
  └─ game assemblies from Managed/ (unmodified on disk)
 ```
 
@@ -2524,8 +2524,8 @@ same either way; `ONI_BUNDLE_BLOCKS=0` decompresses every bundle whole, and
 
 ### 3.5 Rendering
 
-**Devices: Vulkan 1.3 by default, OpenGL 4.5 core as the fallback, both via BRUTAL + GLFW; on
-Windows Direct3D 11 as well.** Every shader ships as GLSL 150 text produced by Unity's HLSLcc,
+**Devices: Vulkan 1.3 by default, OpenGL 4.5 core as the fallback, Vulkan via BRUTAL,
+OpenGL via our `Gl/GlNative.cs`, both in GLFW windows; on Windows Direct3D 11 as well.** Every shader ships as GLSL 150 text produced by Unity's HLSLcc,
 as SPIR-V for Unity's Vulkan player and, in the Windows build, as DXBC for its Direct3D 11
 player, each with per-variant parameter tables (*assets §5*). The OpenGL device runs the GLSL
 text, the Vulkan device the SPIR-V (D54) and the Direct3D 11 device the DXBC (D66). No shader is
