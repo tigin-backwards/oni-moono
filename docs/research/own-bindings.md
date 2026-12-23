@@ -287,6 +287,11 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
 - An allocator that can't be made throws `VkResultError` with VMA's result; BRUTAL's threw a plain
   `Exception`. Both end the attempt at Vulkan and the next renderer is tried.
 - `Brutal.Stb`, `Brutal.ShaderC`, `Brutal.Vulkan.Vma` and `Brutal.Interop` are no longer shipped.
+- The three libraries are looked up as our other ones are: `--native-override` first, then `plugins/`
+  and the game's plugins, then the package's. Assemblies named `Brutal.*` skipped the first ones. No
+  plugin of the game has these names.
+- shaderc is asked for as `shaderc_shared`; BRUTAL's binding asked for `shaderc_shared.1` on macOS. The
+  package has both names of the same file there.
 
 Expected later, with the reasons in own-bindings-behavior.md: every negative Vulkan result throws
 (stage 3), characters above U+FFFF arrive whole and a second dispose of a window does nothing
@@ -409,6 +414,14 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
     - VMA, budgets: arrays of the device's number of heaps, as before; read as `long` as before.
     - Sizes and positions of windows: `Int2` adds, subtracts and divides as BRUTAL's `int2` does
       (compared over negative and odd values).
+- 2026-12-23: stage 2's independent review: one confirmed defect, in a check and not in the player.
+  - `com-check` failed on the 25 functions of shaderc and VMA: it read `[NotNative]` on a class for
+    function pointers only. The class's functions and nested structs count now, and it passes.
+  - `tools/BindingCompare` compares offsets and sizes, not types: `float` for `uint` passes it, and
+    the header check catches that. Three other planted mistakes were caught by both.
+  - Compared again by the reviewer: the recordings (vk, glcore, gl, game) are the same; VMA's structs
+    in the pinned header and in the older commit of our Windows build differ by two fields at the
+    end, which we leave 0; a cut-short PNM or TGA fails the same way in both bindings.
 
 ## Open before a merge
 
@@ -417,6 +430,8 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   functions, and no run has shown the way round that with ours.
 - Stage 2 on Windows: `vma.dll` and `shaderc_shared.dll` are our builds there, not BRUTAL's.
   `vma.dll` is of the older commit; the fields it doesn't know are at the structs' ends and 0. One
-  Vulkan start there, with textures and a compiled program, would show it.
+  Vulkan start there from the published layout, with textures and a compiled program, and one in the
+  sandbox, would show it.
+- Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for Windows (stage 1's was) or macOS for stb, shaderc and
   VMA.
