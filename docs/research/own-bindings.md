@@ -108,8 +108,10 @@ nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plant
 value, a nested class) and wants each named. A new binding adds its surface in
 `tools/CHeaderCheckGen/Surfaces.cs`.
 
-It checks Linux x64 layouts, and doesn't see literal offsets in code (`Sdl.DroppedPath`),
-constants declared outside the listed classes, or the name a function is looked up by.
+It checks Linux x64 layouts. The OpenGL part was also compiled once by MSVC with `<windows.h>`
+(2026-12-23; a planted `glClearDepth` failed there); the rest wasn't. It doesn't see literal offsets
+in code (`Sdl.DroppedPath`), constants declared outside the listed classes, or the name a function
+is looked up by.
 
 ### Calls, pixels and events
 
@@ -137,14 +139,14 @@ timers, deletes and every pass of every shader. Two runs each of BRUTAL's build 
 | Main menu's picture | frame 600 | 24% of the pixels differ |
 
 So the noise is zero for all but the menu, whose picture is for looking at: its animations start
-after a load that takes another number of frames each time. Left out of the comparison, because
-two runs differ there: addresses, the values of handles (they are numbered instead), the video
-memory in use, when a timer query is ready and its time, and whether a fence waited for was done
-already. Reads and polls of one timer query are merged: they count once, at the end of their
-thread, so a second poll or a read too many doesn't show. Offsets into buffers do (an address has 9
-hex digits or more; all of these runs' have 12). Function lookups are apart, by name, so that dropping some doesn't renumber the handles.
-`GL_NVX_gpu_memory_info` is off in the recording, because llvmpipe's answer to it is a random
-number that picks what the host asks next.
+after a load that takes another number of frames each time. Left out of the comparison, because two
+runs differ there: addresses, the values of handles (they are numbered instead), the video memory
+in use, when a timer query is ready and its time, and whether a fence waited for was done already.
+Reads and polls of one timer query are merged: they count once, at the end of their thread, so a
+second poll or a read too many doesn't show. Offsets into buffers do (an address has 9 hex digits
+or more; all of these runs' have 12). Function lookups are apart, by name, so that dropping some
+doesn't renumber the handles. `GL_NVX_gpu_memory_info` is off in the recording, because llvmpipe's
+answer to it is a random number that picks what the host asks next.
 
 A recording says what it is of (`recording.json`: the commit, a hash of uncommitted source and the
 SHA-256 of each of the player's libraries), and `compare` prints both and the libraries that differ
@@ -191,27 +193,33 @@ Not covered:
 ### CPU time and allocations
 
     scripts/bindings-baseline.py perf out/baseline/perf-1 --label A
-    scripts/bindings-baseline.py perf out/baseline/perf-2 --label B
-    scripts/perf-spread.py summary out/baseline/perf-summary out/baseline/perf-1/run out/baseline/perf-2/run
+    ONI_PLAYER_DIR=<a copy of the BRUTAL player> scripts/bindings-baseline.py perf ...
 
-A small colony, OpenGL on llvmpipe, windows of 300 frames (2 paused, then 3 at speed 3), one
-launch each of about 6.5 minutes on a quiet machine:
+A small colony, OpenGL on llvmpipe, windows of 300 frames (2 paused, then 3 at speed 3), launches
+of about 6.5 minutes on a quiet machine. BRUTAL's build is 24f75d250, ours 8cd6a2162, five launches
+of each, the last three of each in turn. Average, with the lowest and highest launch:
 
-| | Launch 1 | Launch 2 |
+| | BRUTAL | Stage 1 |
 |---|---|---|
-| Allocated a frame, paused | 3,368 and 2,290 bytes | 3,368 and 2,289 bytes |
-| Allocated a frame, running, the last two windows | 14,049 and 12,746 bytes | 13,668 and 12,935 bytes |
-| Main thread a frame, paused | 4.36 and 4.29 ms | 4.41 and 4.39 ms |
-| Main thread a frame, running | 6.19, 5.86 and 5.70 ms | 6.47, 6.05 and 5.87 ms |
+| Bytes a frame, paused, window 1 | 3,383 (3,370 to 3,412) | 3,367 (3,354 to 3,391) |
+| Bytes a frame, paused, window 2 | 2,294 (2,283 to 2,306) | 2,289 (2,285 to 2,297) |
+| Bytes a frame, running, window 3 | 52,175 (50,899 to 55,996) | 51,883 (50,266 to 54,235) |
+| Bytes a frame, running, window 4 | 14,137 (13,259 to 14,965) | 14,201 (13,509 to 15,632) |
+| Bytes a frame, running, window 5 | 15,754 (14,412 to 18,966) | 14,491 (13,418 to 15,635) |
+| Main thread ms, paused, window 1 | 4.51 (4.42 to 4.70) | 4.48 (4.40 to 4.59) |
+| Main thread ms, paused, window 2 | 4.42 (4.38 to 4.46) | 4.43 (4.36 to 4.55) |
+| Main thread ms, running, window 3 | 6.51 (6.30 to 6.86) | 6.44 (6.27 to 6.66) |
+| Main thread ms, running, window 4 | 6.17 (5.95 to 6.36) | 6.11 (5.97 to 6.38) |
+| Main thread ms, running, window 5 | 6.07 (5.92 to 6.28) | 6.02 (5.82 to 6.39) |
 | Garbage collections | none | none |
 
-The noise: one byte a frame for paused allocations, up to 3% for running ones, 1 to 2% for the
-paused main thread and 3 to 5% for the running one. Draws a frame are 243 in both while paused and
-differ by 4% while running, so the summary fails its 3% limit for them here: read its paused rows.
-Compare the same window of each launch, as they fall from one to the next. An allocation added to
-every frame shows; a change of the main thread below 5% doesn't. At 5 frames a second the driver
-draws on the CPU, so whole frame times say nothing about a GPU, and the call overhead of a binding
-needs a benchmark of the calls themselves.
+Draws a frame are 243 in every paused window and differ by up to 3% while running. Compare the same
+window of each launch, as they fall from one to the next, and use five launches of each: with
+three, ours allocated up to 10% more than BRUTAL's highest in a window, and the next two of each
+didn't bear it out. An allocation of some 50 bytes or more in every frame shows; a change of the
+main thread below 5% doesn't. At 5 frames a second the driver draws on the CPU, so whole frame
+times say nothing about a GPU, and the call overhead of a binding needs a benchmark of the calls
+themselves (`tools/GlCallBench`).
 
 ## Deliberate differences
 
@@ -260,3 +268,36 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   - The baselines are of commit 065c060db. After a rebase, record them again before replacing
     anything.
   - A defect on master found by a scene: see "Found on the way" in own-bindings-behavior.md.
+- 2026-12-23: stage 0's second review passed. Then **stage 1, OpenGL: done, its review is not.**
+  Rebased on master f4b3c9bc1 and BRUTAL recorded again first (24f75d250).
+  - `Gl/GlNative.cs` has the 142 functions we call, written out from the Khronos registry's gl.xml
+    (commit 6af574a14089) and looked up once each. `Ahwoo.BRUTAL.OpenGl` and glad's library are
+    gone from the player. The callers pass plain numbers where BRUTAL had a type for each kind of
+    name; the wrappers of `glBufferSubData` and `glGetActiveUniformBlockName` had no callers and
+    went.
+  - Gates, on 8cd6a2162 against BRUTAL's recordings:
+    - Declarations: `scripts/c-header-check.sh` passes with the 142 on Linux, and by MSVC. Not
+      compiled on macOS, where the player doesn't use OpenGL.
+    - Sizes against BRUTAL's: `tools/GlCallBench` finds the number, size and kind of every argument
+      and result equal for all 142, and reports a planted one.
+    - Calls: equal on all three threads but for `glad-gone`'s 238 lines and 556 names. Vulkan's are
+      equal without exception.
+    - 29 pictures on each renderer, 31 input and 7 window events: equal.
+    - A call costs the same: 1.0 to 1.3 ns in both, for seven kinds of call, and no bytes allocated
+      by either. Single medians differ by up to 0.2 ns in either direction from run to run;
+      `glUniform4fv`, the largest, has the same machine code in both but for the function's
+      address.
+    - The game: averages of five launches each are within about 1% of BRUTAL's for the main thread,
+      and for allocations too, but for 8% fewer in the last window, where one BRUTAL launch was
+      high (table above). Single windows of ours above BRUTAL's highest: allocations once (5%), the
+      main thread three times (2% or less). Two more pairs were added after three launches each had
+      left the allocations open.
+    - `scripts/check.sh` passes.
+  - Planted on ours, each caught by the test: two names swapped, another of glad's names, one
+    function not loaded, no look at the context. By the header check: two wrong types. By the
+    scenes: `glUniform2iv` under `glUniform2fv`'s name, a wrong offset in the banded read-back.
+  - `check.sh` caught what the plan had missed: `tools/ComCheckGen` wants every function pointer of
+    the assembly accounted for.
+  - The method held. What it doesn't show: a driver other than llvmpipe, and Windows' lookup, where
+    `wglGetProcAddress` has no OpenGL 1.1 functions and GLFW falls back to opengl32.dll. That path
+    is GLFW's, as before, but no run has shown it with this loader.
