@@ -2,7 +2,8 @@
 // and what came out, and passes it on to the library itself, NAME.real.so beside it. For
 // scripts/bindings-baseline.py: it sees what a binding hands over, whichever binding that is.
 // One file a thread, $LIBRARY_CALL_TRACE/N.txt, numbered in the order the threads first call.
-// Compiled against the libraries' official headers, once each: -DSTB, -DSHADERC, -DVMA. A function
+// Compiled against the libraries' official headers, once each: -DSTB, -DSHADERC, -DVMA (and
+// -DVULKAN_DATA, a Vulkan layer, at the end). A function
 // left out here is one the player doesn't call; a call of it fails to bind, which shows.
 // - Handles are named by the thread that got them and their number there; an address is only null
 //   or not; bytes are given by length and hash.
@@ -23,7 +24,7 @@
 
 static void here() {}
 
-static void* real(const char* function)
+[[maybe_unused]] static void* real(const char* function)
 {
     static void* library = []
     {
@@ -329,4 +330,170 @@ EXPORT void vmaDestroyImage(VmaAllocator a, VkImage i, VmaAllocation m)
     }
 RANGE(vmaFlushAllocation)
 RANGE(vmaInvalidateAllocation)
+#endif
+
+#ifdef VULKAN_DATA
+// Not a stand-in but a Vulkan layer, for what LunarG's api_dump shows as an address or a
+// placeholder: the words of shader modules, and the descriptors a push through an update template
+// reads, found as the driver finds them, by the template's entries.
+#include <vulkan/vk_layer.h>
+#include <vulkan/vulkan.h>
+
+#include <vector>
+
+struct Next
+{
+    VkInstance made;  // null for a device
+    PFN_vkGetInstanceProcAddr instance;
+    PFN_vkGetDeviceProcAddr device;
+};
+static std::mutex layer;
+static std::map<void*, Next> nexts;  // by the dispatch table a dispatchable handle begins with
+static std::map<uint64_t, std::vector<VkDescriptorUpdateTemplateEntry>> templates;
+
+static Next next_of(const void* dispatchable)
+{
+    std::lock_guard<std::mutex> guard(layer);
+    return nexts.at(*(void* const*)dispatchable);
+}
+
+// The next layer's or the driver's function, looked up for the device or a command buffer of it.
+// (The loader gives a command buffer its device's table.)
+#define NEXT(handle, device, name) ((PFN_##name)next_of(handle).device(device, #name))
+
+template <class Info> static Info* link_info(const void* next, VkStructureType type)
+{
+    for (auto* s = (VkBaseOutStructure*)next; s; s = s->pNext)
+        if (s->sType == type && ((Info*)s)->function == VK_LAYER_LINK_INFO) return (Info*)s;
+    return nullptr;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_instance(const VkInstanceCreateInfo* info, const VkAllocationCallbacks* allocator, VkInstance* instance)
+{
+    auto* link = link_info<VkLayerInstanceCreateInfo>(info->pNext, VK_STRUCTURE_TYPE_LOADER_INSTANCE_CREATE_INFO);
+    if (!link) return VK_ERROR_INITIALIZATION_FAILED;
+    auto get = link->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    link->u.pLayerInfo = link->u.pLayerInfo->pNext;
+    VkResult r = ((PFN_vkCreateInstance)get(nullptr, "vkCreateInstance"))(info, allocator, instance);
+    if (r != VK_SUCCESS) return r;
+    std::lock_guard<std::mutex> guard(layer);
+    nexts[*(void**)*instance] = {*instance, get, nullptr};
+    return r;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo* info, const VkAllocationCallbacks* allocator, VkDevice* device)
+{
+    auto* link = link_info<VkLayerDeviceCreateInfo>(info->pNext, VK_STRUCTURE_TYPE_LOADER_DEVICE_CREATE_INFO);
+    if (!link) return VK_ERROR_INITIALIZATION_FAILED;
+    auto get = link->u.pLayerInfo->pfnNextGetInstanceProcAddr;
+    auto get_device = link->u.pLayerInfo->pfnNextGetDeviceProcAddr;
+    link->u.pLayerInfo = link->u.pLayerInfo->pNext;
+    VkResult r = ((PFN_vkCreateDevice)get(next_of(gpu).made, "vkCreateDevice"))(gpu, info, allocator, device);
+    if (r != VK_SUCCESS) return r;
+    std::lock_guard<std::mutex> guard(layer);
+    nexts[*(void**)*device] = {nullptr, get, get_device};
+    return r;
+}
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_shader_module(VkDevice device, const VkShaderModuleCreateInfo* info, const VkAllocationCallbacks* allocator, VkShaderModule* module)
+{
+    VkResult r = NEXT(device, device, vkCreateShaderModule)(device, info, allocator, module);
+    line("vkCreateShaderModule(" + bytes(info->pCode, info->codeSize) + format(") = %d", r));
+    return r;
+}
+
+// What a descriptor names is known by the thread that made it and its number there.
+#define NAMED(function, vk, Info, Handle)\
+    static VKAPI_ATTR VkResult VKAPI_CALL function(VkDevice device, const Info* info, const VkAllocationCallbacks* allocator, Handle* made) \
+    {                                                                                                                                \
+        VkResult r = NEXT(device, device, vk)(device, info, allocator, made);                                                        \
+        line(#vk " = " + (r == VK_SUCCESS ? handle(*made, true) : format("%d", r)));                                                 \
+        return r;                                                                                                                    \
+    }
+NAMED(create_buffer, vkCreateBuffer, VkBufferCreateInfo, VkBuffer)
+NAMED(create_image_view, vkCreateImageView, VkImageViewCreateInfo, VkImageView)
+NAMED(create_sampler, vkCreateSampler, VkSamplerCreateInfo, VkSampler)
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_template(VkDevice device, const VkDescriptorUpdateTemplateCreateInfo* info, const VkAllocationCallbacks* allocator, VkDescriptorUpdateTemplate* made)
+{
+    VkResult r = NEXT(device, device, vkCreateDescriptorUpdateTemplate)(device, info, allocator, made);
+    if (r != VK_SUCCESS) return r;
+    line("vkCreateDescriptorUpdateTemplate = " + handle(*made, true));
+    std::lock_guard<std::mutex> guard(layer);
+    templates[(uint64_t)*made].assign(info->pDescriptorUpdateEntries, info->pDescriptorUpdateEntries + info->descriptorUpdateEntryCount);
+    return r;
+}
+
+// The fields a descriptor's type has the driver read; the others may hold anything.
+static std::string descriptor(VkDescriptorType type, const void* at)
+{
+    auto* image = (const VkDescriptorImageInfo*)at;
+    auto* buffer = (const VkDescriptorBufferInfo*)at;
+    switch (type)
+    {
+        case VK_DESCRIPTOR_TYPE_SAMPLER: return "sampler " + handle(image->sampler);
+        case VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER: return "sampler " + handle(image->sampler) + ", view " + handle(image->imageView) + format(", layout %d", image->imageLayout);
+        case VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE:
+        case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE: return "view " + handle(image->imageView) + format(", layout %d", image->imageLayout);
+        case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER:
+        case VK_DESCRIPTOR_TYPE_STORAGE_BUFFER:
+            return "buffer " + handle(buffer->buffer) + format(", offset %llu, range %llu", (unsigned long long)buffer->offset, (unsigned long long)buffer->range);
+        default: fprintf(stderr, "library call trace: descriptor type %d isn't written down\n", type); abort();
+    }
+}
+
+static PFN_vkCmdPushDescriptorSetWithTemplateKHR push_next;
+
+static VKAPI_ATTR void VKAPI_CALL push_with_template(VkCommandBuffer buffer, VkDescriptorUpdateTemplate with, VkPipelineLayout layout, uint32_t set, const void* data)
+{
+    std::vector<VkDescriptorUpdateTemplateEntry> entries;
+    {
+        std::lock_guard<std::mutex> guard(layer);
+        entries = templates.at((uint64_t)with);
+    }
+    std::string text = "vkCmdPushDescriptorSetWithTemplateKHR(" + handle(with) + format(", set %u)", set);
+    for (auto& e : entries)
+        for (uint32_t i = 0; i < e.descriptorCount; i++)
+            text += format("\n    binding %u[%u], type %d: ", e.dstBinding, e.dstArrayElement + i, e.descriptorType) + descriptor(e.descriptorType, (const char*)data + e.offset + i * e.stride);
+    line(text);
+    push_next(buffer, with, layout, set, data);
+}
+
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetDeviceProcAddr(VkDevice device, const char* name)
+{
+    std::string n = name;
+    auto theirs = next_of(device).device(device, name);
+    if (n == "vkGetDeviceProcAddr") return (PFN_vkVoidFunction)vkGetDeviceProcAddr;
+    if (!theirs) return nullptr;
+    if (n == "vkCreateShaderModule") return (PFN_vkVoidFunction)create_shader_module;
+    if (n == "vkCreateBuffer") return (PFN_vkVoidFunction)create_buffer;
+    if (n == "vkCreateImageView") return (PFN_vkVoidFunction)create_image_view;
+    if (n == "vkCreateSampler") return (PFN_vkVoidFunction)create_sampler;
+    if (n == "vkCreateDescriptorUpdateTemplate" || n == "vkCreateDescriptorUpdateTemplateKHR") return (PFN_vkVoidFunction)create_template;
+    if (n == "vkCmdPushDescriptorSetWithTemplateKHR" || n == "vkCmdPushDescriptorSetWithTemplate")
+    {
+        push_next = (PFN_vkCmdPushDescriptorSetWithTemplateKHR)theirs;
+        return (PFN_vkVoidFunction)push_with_template;
+    }
+    return theirs;
+}
+
+EXPORT VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInstance instance, const char* name)
+{
+    std::string n = name;
+    if (n == "vkCreateInstance") return (PFN_vkVoidFunction)create_instance;
+    if (n == "vkGetInstanceProcAddr") return (PFN_vkVoidFunction)vkGetInstanceProcAddr;
+    if (n == "vkCreateDevice") return (PFN_vkVoidFunction)create_device;
+    if (n == "vkGetDeviceProcAddr") return (PFN_vkVoidFunction)vkGetDeviceProcAddr;
+    return instance ? next_of(instance).instance(instance, name) : nullptr;
+}
+
+EXPORT VKAPI_ATTR VkResult VKAPI_CALL vkNegotiateLoaderLayerInterfaceVersion(VkNegotiateLayerInterface* v)
+{
+    v->loaderLayerInterfaceVersion = 2;
+    v->pfnGetInstanceProcAddr = vkGetInstanceProcAddr;
+    v->pfnGetDeviceProcAddr = vkGetDeviceProcAddr;
+    v->pfnGetPhysicalDeviceProcAddr = nullptr;
+    return VK_SUCCESS;
+}
 #endif

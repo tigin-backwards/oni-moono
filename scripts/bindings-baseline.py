@@ -307,7 +307,7 @@ def traced(args):
         shutil.copy(os.path.join(stand_ins, library + '.so'), natives)
     calls = os.path.join(args.out, 'library-calls')
     os.makedirs(calls)
-    return os.path.join(copy, os.path.basename(args.player)), calls
+    return os.path.join(copy, os.path.basename(args.player)), calls, stand_ins
 
 
 def scenes(args, display):
@@ -339,7 +339,11 @@ def scenes(args, display):
     # Work made ahead runs whenever the device's thread is idle: no two runs' order.
     recorder['ONI_AHEAD_OF_USE'] = '0'
     recorder.update(args.env)
-    player, recorder['LIBRARY_CALL_TRACE'] = traced(args)
+    player, recorder['LIBRARY_CALL_TRACE'], stand_ins = traced(args)
+    if args.renderer == 'vulkan':
+        # What api_dump leaves out: shader code and the data of pushed descriptors.
+        recorder['VK_ADD_LAYER_PATH'] += ':' + stand_ins
+        recorder['VK_INSTANCE_LAYERS'] += ':VK_LAYER_ONIMOONO_vulkan_data'
     code = start(args, home, log, ['--device-scenes', pictures, '--call-scenes', '--gl-debug'], environment(display, home, **recorder), player).wait(600)
     with open(log + '.stdout', encoding='utf-8', errors='replace') as f:
         print(''.join(line for line in f if line.startswith(('device scenes', '  FAIL'))), end='')
@@ -566,7 +570,7 @@ def incomplete(folder):
     r = recording(folder)
     wanted = []
     if 'scenes' in r['parts']:
-        wanted += ['calls/*.txt', 'library-calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else [])
+        wanted += ['calls/*.txt', 'library-calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else ['library-calls/vulkan-data-*.txt'])
     if 'game' in r['parts']:
         wanted += ['menu.png', 'input.txt', 'window.txt']
     missing = [] if wanted else ['no parts']
