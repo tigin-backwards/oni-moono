@@ -7,7 +7,10 @@ steps:
   - click: {ui: "**/VideoScreen/CloseButton"}
   - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
-  - ui_wait: {path: "**/MOTD", cond: stable, frames: 3000}
+  # The tiles are downloaded; the empty row around them is stable before they arrive.
+  - ui_wait: {path: "**/MOTD/MOTDBox_A", cond: active, frames: 6000}
+  - ui_wait: {path: "**/MOTD/MOTDBox_B", cond: active, frames: 6000}
+  - ui_wait: {path: "**/MOTD/MOTDBox_C", cond: stable, frames: 6000}
   - ui_dump: {name: motd, root: "**/MOTD"}
   # BRUTAL's tile, ours alone, masked where issue-176-credit-tile-buttons.yaml places it.
   - shot: {name: menu, mask: [[998, 322, 264, 194]]}

@@ -12,6 +12,7 @@ steps:
   - click: {ui: "**/VideoScreen/CloseButton"}
   - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - ui_wait: {path: "**/MOTD/MOTDBox_A", cond: active, frames: 3000}
   - ui_wait: {path: "**/MOTD", cond: stable, frames: 3000}
   - ui_wait: {path: "**/MenuWindowTest/CloseButton", cond: stable, frames: 600}
   - expect_state:
