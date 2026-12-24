@@ -75,6 +75,7 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, Rect*, byte> SetRenderClipRect;
         public static delegate* unmanaged<nint, uint, int, int, int, nint> CreateTexture;
         public static delegate* unmanaged<nint, Rect*, void*, int, byte> UpdateTexture;
+        public static delegate* unmanaged<nint, nint, nint> CreateTextureFromSurface;
         public static delegate* unmanaged<nint, uint, byte> SetTextureBlendMode;
         public static delegate* unmanaged<nint, float, float, float, byte> SetTextureColorModFloat;
         public static delegate* unmanaged<nint, float, byte> SetTextureAlphaModFloat;
@@ -120,9 +121,10 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, int> TtfGetFontAscent;
         public static delegate* unmanaged<nint, byte*, nuint, int*, int*, byte> TtfGetStringSize;
         public static delegate* unmanaged<nint, int, void> TtfSetFontHinting;
-        public static delegate* unmanaged<nint, uint, void> TtfSetFontStyle;
         public static delegate* unmanaged<nint, nint> TtfCreateRendererTextEngine;
         public static delegate* unmanaged<nint, void> TtfDestroyRendererTextEngine;
+        /// (Its color is SDL_Color, four bytes by value.)
+        public static delegate* unmanaged<nint, byte*, nuint, uint, nint> TtfRenderTextBlended;
         public static delegate* unmanaged<nint, nint, byte*, nuint, nint> TtfCreateText;
         public static delegate* unmanaged<nint, void> TtfDestroyText;
         public static delegate* unmanaged<nint, int, byte> TtfSetTextWrapWidth;
@@ -176,6 +178,7 @@ namespace OniMoono.Host.Launcher
                 SetRenderClipRect = (delegate* unmanaged<nint, Rect*, byte>)S("SDL_SetRenderClipRect");
                 CreateTexture = (delegate* unmanaged<nint, uint, int, int, int, nint>)S("SDL_CreateTexture");
                 UpdateTexture = (delegate* unmanaged<nint, Rect*, void*, int, byte>)S("SDL_UpdateTexture");
+                CreateTextureFromSurface = (delegate* unmanaged<nint, nint, nint>)S("SDL_CreateTextureFromSurface");
                 SetTextureBlendMode = (delegate* unmanaged<nint, uint, byte>)S("SDL_SetTextureBlendMode");
                 SetTextureColorModFloat = (delegate* unmanaged<nint, float, float, float, byte>)S("SDL_SetTextureColorModFloat");
                 SetTextureAlphaModFloat = (delegate* unmanaged<nint, float, byte>)S("SDL_SetTextureAlphaModFloat");
@@ -221,9 +224,9 @@ namespace OniMoono.Host.Launcher
                 TtfGetFontAscent = (delegate* unmanaged<nint, int>)T("TTF_GetFontAscent");
                 TtfGetStringSize = (delegate* unmanaged<nint, byte*, nuint, int*, int*, byte>)T("TTF_GetStringSize");
                 TtfSetFontHinting = (delegate* unmanaged<nint, int, void>)T("TTF_SetFontHinting");
-                TtfSetFontStyle = (delegate* unmanaged<nint, uint, void>)T("TTF_SetFontStyle");
                 TtfCreateRendererTextEngine = (delegate* unmanaged<nint, nint>)T("TTF_CreateRendererTextEngine");
                 TtfDestroyRendererTextEngine = (delegate* unmanaged<nint, void>)T("TTF_DestroyRendererTextEngine");
+                TtfRenderTextBlended = (delegate* unmanaged<nint, byte*, nuint, uint, nint>)T("TTF_RenderText_Blended");
                 TtfCreateText = (delegate* unmanaged<nint, nint, byte*, nuint, nint>)T("TTF_CreateText");
                 TtfDestroyText = (delegate* unmanaged<nint, void>)T("TTF_DestroyText");
                 TtfSetTextWrapWidth = (delegate* unmanaged<nint, int, byte>)T("TTF_SetTextWrapWidth");

@@ -83,33 +83,162 @@ namespace OniMoono.Host.Launcher
                 if (n.Role == AxRole.Heading) { n.Label = text; n.Level = size >= 24 ? 1 : 2; }
                 else n.Value = text;
             }
-            bool over = Over(box) && (Active == null || Active == id);
+            Select(id, text, Over(box), () => G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y));
+            if (selId == id && selCaret != selAnchor)
+                G.FillRange(text, face, size, wrap, Math.Min(selAnchor, selCaret), Math.Max(selAnchor, selCaret), x, y, T.Ring.With(0.5f));
+            Quiet(true);
+            var drawn = styled != null ? G.Text(styled, x, y, face, size, color, wrap) : G.Text(text, x, y, face, size, color, wrap);
+            Quiet(false);
+            return drawn;
+        }
+
+        /// Formatted text (MarkedText) from (x, y), `wrap` wide: its height. Selected and copied as one
+        /// text, as SelectableText's; its links are pressed as Link's are, by the keyboard too.
+        /// `link`: the address under the pointer this frame, if any (its id and address, for a
+        /// tooltip); a pressed one goes to `open`.
+        public float Formatted(string id, MarkedText text, float x, float y, float size, Rgba color, float wrap, Action<string> open, out (string Id, string Address)? link)
+        {
+            link = null;
+            var blocks = text.Blocks;
+            if (blocks.Count == 0) return 0;
+            var placed = Place(text, x, y, size, color, wrap, out float at);
+            var whole = new Box(x, y, wrap, at - y);
+            Boxes[id] = whole;
+            Reaches(whole);
+
+            // The links first: a press on one is no selection's start.
+            var underlined = new List<Box>();
+            for (int i = 0, n = 0; i < blocks.Count; i++)
+            {
+                var (box, face, s, _) = placed[i];
+                foreach (var (from, to, style) in blocks[i].Text.Runs)
+                {
+                    if (style.Link is not { } address || to <= from) continue;
+                    var plain = blocks[i].Text.Plain;
+                    int start = System.Text.Encoding.UTF8.GetByteCount(plain.AsSpan(0, from));
+                    var pieces = G.RangeBoxes(plain, face, s, box.W, start, start + System.Text.Encoding.UTF8.GetByteCount(plain.AsSpan(from, to - from)));
+                    string name = $"{id}:link{n++}";
+                    bool pressed = false, lit = false;
+                    for (int p = 0; p < pieces.Count; p++)
+                    {
+                        // (On more lines than one: the first has the focus and is what is read.)
+                        var piece = pieces[p] with { X = box.X + pieces[p].X, Y = box.Y + pieces[p].Y };
+                        pieces[p] = piece;
+                        string part = p == 0 ? name : $"{name}:{p}";
+                        pressed |= p == 0 ? Clicked(part, piece, radius: 4) : ClickedPart(part, piece);
+                        lit |= Hot == part || p == 0 && Focused(part);
+                        if (Hot == part) link = (part, address);
+                    }
+                    if (pieces.Count > 0 && Ax?.Find(name) is { } node) (node.Role, node.Label) = (AxRole.Link, plain[from..to]);
+                    if (lit) underlined.AddRange(pieces);
+                    if (pressed) open(address);
+                }
+            }
+
+            int Offset()
+            {
+                int i = blocks.Count - 1;
+                while (i > 0 && MouseY < placed[i].Text.Y - 3) i--;
+                var (box, face, s, _) = placed[i];
+                return text.Starts[i] + (blocks[i].Text.Plain.Length == 0 ? 0 : G.OffsetAt(blocks[i].Text.Plain, face, s, box.W, MouseX - box.X, MouseY - box.Y));
+            }
+            Select(id, text.Plain, Over(whole), Offset);
+
+            int low = Math.Min(selAnchor, selCaret), high = Math.Max(selAnchor, selCaret);
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                var b = blocks[i];
+                var (box, face, s, c) = placed[i];
+                Boxes[$"{id}:{i}"] = box;
+                if (b.Kind == BlockKind.Rule) { G.Fill(box, T.Border); continue; }
+                if (b.Kind == BlockKind.Code) G.Fill(new Box(x, box.Y - 8, wrap, box.H + 16), T.Window, 6);
+                if (b.Kind == BlockKind.Quote)
+                {
+                    // (Quotes one after another: one bar.)
+                    float top = i > 0 && blocks[i - 1].Kind == BlockKind.Quote ? placed[i - 1].Text.Bottom : box.Y;
+                    G.Fill(new Box(x, top, 2, box.Bottom - top), T.Border);
+                }
+                if (Node($"{id}:{i}", b.Kind == BlockKind.Heading ? AxRole.Heading : AxRole.Label, box) is { } node)
+                {
+                    if (b.Kind == BlockKind.Heading) (node.Label, node.Level) = (b.Text.Plain, 2 + b.Level);
+                    else node.Value = b.Marker.Length > 0 ? b.Marker + " " + b.Text.Plain : b.Text.Plain;
+                }
+                if (selId == id && low < high)
+                {
+                    int start = text.Starts[i], length = System.Text.Encoding.UTF8.GetByteCount(b.Text.Plain);
+                    G.FillRange(b.Text.Plain, face, s, box.W, Math.Clamp(low - start, 0, length), Math.Clamp(high - start, 0, length), box.X, box.Y, T.Ring.With(0.5f));
+                }
+                Quiet(true);
+                if (b.Marker.Length > 0) G.Text(b.Marker, x + 16 * b.Indent + 2, box.Y, Face.Regular, s, T.Muted);
+                G.Text(b.Text, box.X, box.Y, face, s, c, box.W);
+                Quiet(false);
+            }
+            foreach (var u in underlined) G.Fill(new Box(u.X, u.Y + MathF.Round(u.H * 0.9f), u.W, 1), T.Link);
+            return at - y;
+        }
+
+        /// Formatted text's height at `wrap` wide.
+        public float FormattedHeight(MarkedText text, float size, float wrap)
+        {
+            Place(text, 0, 0, size, T.Text, wrap, out float height);
+            return height;
+        }
+
+        /// Where each block's text goes, and how it is drawn; `at`: the y under the last one.
+        (Box Text, Face Face, float Size, Rgba Color)[] Place(MarkedText text, float x, float y, float size, Rgba color, float wrap, out float at)
+        {
+            var blocks = text.Blocks;
+            var placed = new (Box Text, Face Face, float Size, Rgba Color)[blocks.Count];
+            at = y;
+            for (int i = 0; i < blocks.Count; i++)
+            {
+                var b = blocks[i];
+                if (i > 0) at += b.Kind == BlockKind.Heading ? 14 : !MarkedText.Together(blocks[i - 1], b) ? 10 : b.Kind == BlockKind.Item ? 5 : 6;
+                var (face, s, c, left, pad) = b.Kind switch
+                {
+                    BlockKind.Heading => (Face.SemiBold, size + 3 - b.Level, T.Text, 0f, 0f),
+                    BlockKind.Item => (Face.Regular, size, color, 16f * (b.Indent + 1) + (b.Marker.Length > 2 ? 7 : 0), 0f),
+                    BlockKind.Quote => (Face.Regular, size, T.Muted, 14f, 0f),
+                    BlockKind.Code => (Face.Mono, size - 1, color, 10f, 8f),
+                    _ => (Face.Regular, size, color, 0f, 0f),
+                };
+                float w = Math.Max(40, wrap - left - (pad > 0 ? left : 0));
+                float h = b.Kind == BlockKind.Rule ? 1 : G.Measure(b.Text.Plain, face, s, w).H;
+                placed[i] = (new Box(x + left, at + pad, w, h), face, s, c);
+                at += h + 2 * pad;
+            }
+            return placed;
+        }
+
+        /// A link's further line: pressed as its first, with nothing for the keyboard or a screen
+        /// reader (the first line's widget is the link).
+        bool ClickedPart(string id, Box b)
+        {
+            bool over = Hover(id, b);
+            if (over) Cursor = UiRules.CursorFor(UiRules.Element.Clickable);
+            if (over && Pressed) { Active = id; Focus = null; }
+            return Released && Active == id && over;
+        }
+
+        /// A selection's start, clicks and drag in the text `id`; `offset`: the byte under the pointer.
+        void Select(string id, string text, bool inside, Func<int> offset)
+        {
+            bool over = inside && (Active == null || Active == id);
             if (over && Hot == null) Cursor = UiRules.CursorFor(UiRules.Element.Text);
             if (over && Pressed && Active == null)
             {
                 Active = id;
                 selPressedElsewhere = false;
-                int at = G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y);
+                int at = offset();
                 (selId, selText, selAnchor, selCaret, selDragging, selScroll) = (id, text, at, at, true, scrolling);
                 if (Clicks >= 2)
                 {
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(text);
-                    (selAnchor, selCaret) = Clicks == 2 ? Around(bytes, at, word: true) : Around(bytes, at, word: false);
+                    (selAnchor, selCaret) = Around(System.Text.Encoding.UTF8.GetBytes(text), at, word: Clicks == 2);
                     selDragging = false;
                 }
             }
-            else if (selDragging && selId == id && Down)
-                selCaret = G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y);
-            if (selId == id)
-            {
-                selText = text;
-                if (selCaret != selAnchor)
-                    G.FillRange(text, face, size, wrap, Math.Min(selAnchor, selCaret), Math.Max(selAnchor, selCaret), x, y, T.Ring.With(0.5f));
-            }
-            Quiet(true);
-            var drawn = styled != null ? G.Text(styled, x, y, face, size, color, wrap) : G.Text(text, x, y, face, size, color, wrap);
-            Quiet(false);
-            return drawn;
+            else if (selDragging && selId == id && Down) selCaret = offset();
+            if (selId == id) selText = text;
         }
 
         /// The word (or, with `word` false, the paragraph) around a byte offset.

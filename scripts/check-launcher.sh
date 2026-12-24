@@ -369,6 +369,19 @@ check "the search matches a title's visible text" grep -q "has mod:0:RichMod: ye
 check "the search leaves out the rest" grep -q "has mod:0:MyLocalMod: no" "$log"
 check "a copy of a title is its visible text" grep -q "script clipboard: Universal Electrolyzer Plus$" "$log"
 check "the log names a mod by its visible text" grep -qE "launcher: Universal Electrolyzer Plus (on|off)" "$log"
+# Formatted text (docs/LAUNCHER.md, "Formatted text"): a description's BBCode drawn, its link a
+# link the keyboard reaches, the whole of it copied as one text.
+cp "$gs/mods/Local/RichMod/mod.yaml" "$out/rich-mod.yaml"
+printf 'title: Rich\ndescription: |\n  [h1]About[/h1]\n  A [b]bold[/b] [url=https://example.com/a]page[/url].\n  [list][*]one[*]two[/list]\n' > "$gs/mods/Local/RichMod/mod.yaml"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:0:RichMod;wait:10;dblclick:sel:description:0;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;\
+tabto:sel:description:link0;wait:3;capture:$out/formatted.png;quit"
+mv "$out/rich-mod.yaml" "$gs/mods/Local/RichMod/mod.yaml"
+check "a formatted description's word is selected" grep -q "script clipboard: About$" "$log"
+check "its list's items copy with their markers" grep -q "^• two$" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "its tags are not in the copy" bash -c '! grep -qF "[b]" "$1"' _ "$log"
+check "the keyboard reaches its link" grep -qE "tabto sel:description:link0: reached" "$log"
 # Add mod's details and Install stay in sight under a long list (a sample GitHub link's 40 mods,
 # ONI_LAUNCHER_SAMPLE_GITHUB), the list scrolled to its end; the keyboard reaches Install; a
 # rich-text name installs and is logged by its visible text.

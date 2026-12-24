@@ -142,10 +142,51 @@ namespace OniMoono.Host.Launcher
             {
                 var path = Path.Combine(folder, file);
                 if (!File.Exists(path) || new FileInfo(path).Length > 256_000) return null;
-                var m = Regex.Match(File.ReadAllText(path), $@"(?m)^{key}:\s*(.+?)\s*$");
-                return m.Success ? m.Groups[1].Value.Trim().Trim('"', '\'') : null;
+                return Value(File.ReadAllText(path), key);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        /// A top-level key's text in a YAML file, as the game reads it: plain, quoted ("\n" is a line
+        /// break in double quotes) or a block (| and >), over more lines than one too. Null when the
+        /// key isn't there or has none.
+        internal static string? Value(string yaml, string key)
+        {
+            var lines = yaml.Replace("\r", "").Split('\n');
+            int at = Array.FindIndex(lines, l => l.StartsWith(key, StringComparison.Ordinal) && l[key.Length..].TrimStart().StartsWith(':'));
+            if (at < 0) return null;
+            var first = lines[at][(lines[at].IndexOf(':') + 1)..].Trim();
+            // What belongs to it: the indented (or empty) lines after it.
+            var more = lines.Skip(at + 1).TakeWhile(l => l.Length == 0 || char.IsWhiteSpace(l[0])).ToList();
+            while (more.Count > 0 && more[^1].Trim().Length == 0) more.RemoveAt(more.Count - 1);
+            string Joined(IEnumerable<string> parts)
+            {
+                // Folded: a line break is a space, an empty line a line break.
+                var text = new System.Text.StringBuilder();
+                bool space = false;
+                foreach (var part in parts)
+                {
+                    if (part.Length == 0) { text.Append('\n'); space = false; continue; }
+                    if (space) text.Append(' ');
+                    text.Append(part);
+                    space = true;
+                }
+                return text.ToString();
+            }
+            if (Regex.IsMatch(first, @"^[|>][+-]?[0-9]?[+-]?(\s+#.*)?$"))
+            {
+                int indent = more.Where(l => l.Trim().Length > 0).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
+                var block = more.Select(l => l.Length >= indent ? l[indent..].TrimEnd() : "");
+                var kept = first[0] == '|' ? string.Join("\n", block) : Joined(block);
+                return kept.Length > 0 ? kept : null;
+            }
+            var value = Joined(more.Select(l => l.Trim()).Prepend(first)).Trim();
+            if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
+                value = Regex.Replace(value[1..^1], @"\\(.)", e => e.Groups[1].Value switch { "n" => "\n", "t" => "\t", "r" => "", var c => c });
+            else if (value.Length >= 2 && value[0] == '\'' && value[^1] == '\'') value = value[1..^1].Replace("''", "'");
+            else value = Regex.Replace(value, @"\s+#.*$", "");
+            value = value.Trim();
+            return value.Length > 0 ? value : null;
         }
 
         /// The preview picture beside a mod's files (preview.png, as the game shows), or null.
@@ -168,10 +209,7 @@ namespace OniMoono.Host.Launcher
             foreach (Match m in Regex.Matches(html, @"<p id=""(\d+)"">(.*?)</p>", RegexOptions.Singleline))
             {
                 var when = DateTimeOffset.FromUnixTimeSeconds(long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture)).UtcDateTime;
-                var text = Regex.Replace(m.Groups[2].Value, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
-                text = Regex.Replace(text, "<[^>]+>", "");
-                text = WebUtility.HtmlDecode(text).Trim();
-                list.Add((when, text));
+                list.Add((when, MarkedText.BBCodeOf(m.Groups[2].Value)));
             }
             return list;
         }

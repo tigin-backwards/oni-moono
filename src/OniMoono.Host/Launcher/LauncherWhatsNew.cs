@@ -27,32 +27,10 @@ namespace OniMoono.Host.Launcher
             });
         }
 
-        /// One release's notes as lines: headings ("New", "Fixes") and list items.
-        internal static List<(bool Heading, string Text)> NoteLines(string body)
-        {
-            var lines = new List<(bool, string)>();
-            foreach (var raw in body.Replace("\r", "").Split('\n'))
-            {
-                var line = raw.Trim();
-                if (line.Length == 0 || line.StartsWith("<!--", StringComparison.Ordinal)) continue;
-                // The build's provenance closes a release's notes: not news.
-                if (line.StartsWith("Built by GitHub Actions", StringComparison.Ordinal)) break;
-                if (line.StartsWith('#')) lines.Add((true, line.TrimStart('#').Trim()));
-                else if (line.Length > 4 && line.StartsWith("**", StringComparison.Ordinal) && line.EndsWith("**", StringComparison.Ordinal) && !line[2..^2].Contains("**"))
-                    lines.Add((true, line[2..^2].Trim()));
-                else if (line.StartsWith("- ", StringComparison.Ordinal) || line.StartsWith("* ", StringComparison.Ordinal)) lines.Add((false, Plain(line[2..])));
-                else if (lines.Count > 0 && !lines[^1].Item1 && raw.StartsWith("  ", StringComparison.Ordinal)) lines[^1] = (false, lines[^1].Item2 + " " + Plain(line));
-                else lines.Add((false, Plain(line)));
-            }
-            return lines;
-        }
+        // Each release's notes, read once.
+        readonly Dictionary<string, MarkedText> releaseNotes = new();
 
-        /// Markdown's emphasis, code and links as plain text.
-        static string Plain(string text)
-        {
-            text = System.Text.RegularExpressions.Regex.Replace(text, @"\[([^\]]+)\]\([^)]+\)", "$1");
-            return text.Replace("**", "").Replace("`", "");
-        }
+        MarkedText NotesOf(MoonoRelease r) => releaseNotes.TryGetValue(r.Body, out var have) ? have : releaseNotes[r.Body] = MarkedText.FromMarkdown(r.Body);
 
         void WhatsNewDialog()
         {
@@ -78,7 +56,7 @@ namespace OniMoono.Host.Launcher
             {
                 var shown = releases.Where(r => !r.Prerelease || GameVersionCheck.ThisIsBeta).Take(30).ToList();
                 float content = 0;
-                foreach (var r in shown) content += ReleaseHeight(r, wrap) + 20;
+                foreach (var r in shown) content += ReleaseHeight(r, wrap) + 28;
                 float scroll = ui.Scroll("notes", view, content);
                 g.PushClip(view);
                 float ry = y - scroll;
@@ -86,7 +64,7 @@ namespace OniMoono.Host.Launcher
                 {
                     float h = ReleaseHeight(r, wrap);
                     if (ry + h > view.Y - 40 && ry < view.Bottom + 40) DrawRelease(r, x, ry, wrap);
-                    ry += h + 20;
+                    ry += h + 28;
                 }
                 g.PopClip();
             }
@@ -112,29 +90,15 @@ namespace OniMoono.Host.Launcher
             return string.Join(" · ", parts);
         }
 
-        float ReleaseHeight(MoonoRelease r, float wrap)
-        {
-            float h = 28;
-            foreach (var (heading, text) in NoteLines(r.Body))
-                h += heading ? 26 : g.Measure(text, Face.Regular, 14, wrap - 16).H + 6;
-            return h;
-        }
+        float ReleaseHeight(MoonoRelease r, float wrap) => 32 + ui.FormattedHeight(NotesOf(r), 14, wrap);
 
         void DrawRelease(MoonoRelease r, float x, float y, float wrap)
         {
             var t = g.T;
             var title = UpdateCheck.Version(r.Tag) ?? r.Title;
-            var (tw, th) = ui.SelectableText("sel:whatsnew-title:" + r.Tag, title, x, y, Face.SemiBold, 16, t.Text);
-            ui.SelectableText("sel:whatsnew-when:" + r.Tag, When(r), x + tw + 10, y + 2, Face.Regular, 13, t.Muted);
-            y += 28;
-            int line = 0;
-            foreach (var (heading, text) in NoteLines(r.Body))
-            {
-                line++;
-                if (heading) { ui.SelectableText($"sel:release:{r.Tag}:{line}", text, x, y + 6, Face.SemiBold, 12, t.Muted); y += 26; continue; }
-                g.Text("•", x + 2, y, Face.Regular, 14, t.Muted);
-                y += ui.SelectableText($"sel:release:{r.Tag}:{line}", text, x + 16, y, Face.Regular, 14, t.Text2, wrap - 16).H + 6;
-            }
+            var (tw, _) = ui.SelectableText("sel:whatsnew-title:" + r.Tag, title, x, y, Face.SemiBold, 18, t.Text);
+            ui.SelectableText("sel:whatsnew-when:" + r.Tag, When(r), x + tw + 10, y + 4, Face.Regular, 13, t.Muted);
+            Formatted("sel:release:" + r.Tag, NotesOf(r), x, y + 32, wrap, 14);
         }
     }
 }

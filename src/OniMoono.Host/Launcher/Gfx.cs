@@ -24,7 +24,7 @@ namespace OniMoono.Host.Launcher
         /// Rounded squares (and rings) at the exact pixel radius they are drawn at (Shape): sharp
         /// at any display scale, no texture shrunk from a large one.
         readonly Dictionary<(int Radius, int Ring), nint> shapes = new();
-        readonly Dictionary<(Face, int, bool Italic), nint> fonts = new();
+        readonly Dictionary<(Face, int), nint> fonts = new();
         readonly Dictionary<Face, (nint Data, int Length)> faceData = new();
         readonly List<(nint Data, int Length)> fallbacks = new();
         readonly Dictionary<(nint Font, string Text, int Wrap), TextEntry> texts = new();
@@ -241,12 +241,37 @@ namespace OniMoono.Host.Launcher
             if (nv > 0) Sdl.RenderGeometry(Renderer, 0, v, nv, idx, ni);
         }
 
-        public void Picture(nint texture, Box b)
+        /// `c` fading in down `b`: clear at its top, whole from `whole` (0..1 of its height) down.
+        /// Eased at both ends (a smoothstep in strips), so no edge shows where it starts.
+        public void FadeDown(Box b, Rgba c, float whole)
+        {
+            const int strips = 24;
+            if (b.W <= 0 || b.H <= 0) return;
+            var r = Px(b);
+            var v = stackalloc Sdl.Vertex[(strips + 2) * 2];
+            var idx = stackalloc int[(strips + 1) * 6];
+            for (int i = 0; i <= strips + 1; i++)
+            {
+                float at = i > strips ? 1 : whole * i / strips, s = Math.Min(1f, (float)i / strips);
+                float a = c.A * s * s * (3 - 2 * s), y = r.Y + r.H * at;
+                v[2 * i] = new Sdl.Vertex { X = r.X, Y = y, R = c.R, G = c.G, B = c.B, A = a };
+                v[2 * i + 1] = new Sdl.Vertex { X = r.X + r.W, Y = y, R = c.R, G = c.G, B = c.B, A = a };
+            }
+            for (int i = 0, n = 0; i <= strips; i++)
+            {
+                int o = 2 * i;
+                idx[n++] = o; idx[n++] = o + 1; idx[n++] = o + 2;
+                idx[n++] = o + 1; idx[n++] = o + 3; idx[n++] = o + 2;
+            }
+            Sdl.RenderGeometry(Renderer, 0, v, (strips + 2) * 2, idx, (strips + 1) * 6);
+        }
+
+        public void Picture(nint texture, Box b, float alpha = 1)
         {
             if (texture == 0) return;
             var r = Px(b);
             Sdl.SetTextureColorModFloat(texture, 1, 1, 1);
-            Sdl.SetTextureAlphaModFloat(texture, 1);
+            Sdl.SetTextureAlphaModFloat(texture, alpha);
             Sdl.RenderTexture(Renderer, texture, null, &r);
         }
 
@@ -283,34 +308,31 @@ namespace OniMoono.Host.Launcher
 
         public Box? Clip => clips.Count > 0 ? clips.Peek() : null;
 
-        /// The face at `size` (italic: SDL_ttf's slanted style, whose advances are the upright's).
-        nint Font(Face face, float size, bool italic = false)
+        nint Font(Face face, float size)
         {
             int px = (int)MathF.Round(size * Scale);
-            if (fonts.TryGetValue((face, px, italic), out var font)) return font;
+            if (fonts.TryGetValue((face, px), out var font)) return font;
             var (data, length) = faceData[face];
             font = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)data, (nuint)length), 1, px);
             if (font != 0)
             {
-                if (italic) Sdl.TtfSetFontStyle(font, 0x02);
                 foreach (var (fd, fl) in fallbacks)
                 {
                     var fb = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)fd, (nuint)fl), 1, px);
                     if (fb == 0) continue;
-                    if (italic) Sdl.TtfSetFontStyle(fb, 0x02);
                     Sdl.TtfAddFallbackFont(font, fb);
                 }
             }
-            fonts[(face, px, italic)] = font;
+            fonts[(face, px)] = font;
             return font;
         }
 
         /// Texts made (shaped) so far (ONI_LAUNCHER_TRACE).
         public int TextsMade;
 
-        TextEntry Entry(string text, Face face, float size, float wrap, bool italic = false)
+        TextEntry Entry(string text, Face face, float size, float wrap)
         {
-            var font = Font(face, size, italic);
+            var font = Font(face, size);
             int wrapPx = wrap > 0 ? Math.Max(1, (int)(wrap * Scale)) : 0;
             if (!texts.TryGetValue((font, text, wrapPx), out var e))
             {
@@ -363,8 +385,9 @@ namespace OniMoono.Host.Launcher
         /// Rich text (RichText: a mod's title or description) drawn with its top left at (x, y); its
         /// size. Laid out as its plain text is (the same wrapping, measuring and selection), then
         /// each styled run drawn over its pieces of that layout, a line's piece at a time: its color
-        /// (RichText.Readable), italic in SDL_ttf's slanted style, bold struck twice a pixel or two
-        /// apart (SDL_ttf's bold is wider, and would overrun the next run).
+        /// (RichText.Readable); bold a word at a time in the semibold face, a little wider, each word
+        /// where the layout has it; italic slanted (Slanted). A link is underlined: its color is the
+        /// text's.
         public (float W, float H) Text(RichString rich, float x, float y, Face face, float size, Rgba color, float wrap = 0)
         {
             if (!rich.Styled) return Text(rich.Plain, x, y, face, size, color, wrap);
@@ -382,7 +405,7 @@ namespace OniMoono.Host.Launcher
                     int count;
                     var subs = Sdl.TtfGetTextSubStringsForRange(e.Text, from, length, &count);
                     if (subs == null) continue;
-                    var c = style.Color is { } given ? RichText.Readable(given, T) with { A = color.A } : color;
+                    var c = style.Link != null ? T.Link : style.Color is { } given ? RichText.Readable(given, T) with { A = color.A } : color;
                     for (int i = 0; i < count; i++)
                     {
                         var sub = *subs[i];
@@ -391,17 +414,117 @@ namespace OniMoono.Host.Launcher
                         while (n > 0 && bytes[sub.Offset + n - 1] is (byte)'\n' or (byte)'\r' or (byte)' ') n--;
                         if (n <= 0) continue;
                         var piece = System.Text.Encoding.UTF8.GetString(bytes, sub.Offset, n);
-                        var pe = Entry(piece, face, size, 0, style.Italic);
-                        if (pe.Text == 0) continue;
-                        Sdl.TtfSetTextColorFloat(pe.Text, c.R, c.G, c.B, c.A);
-                        Sdl.TtfDrawRendererText(pe.Text, ox + sub.Rect.X, oy + sub.Rect.Y);
-                        if (style.Bold) Sdl.TtfDrawRendererText(pe.Text, ox + sub.Rect.X + bolden, oy + sub.Rect.Y);
+                        float px = ox + sub.Rect.X, py = oy + sub.Rect.Y;
+                        if (!style.Bold) Piece(piece, face, size, px, py, c, style.Italic, 0);
+                        else
+                            for (int at = 0; at < piece.Length;)
+                            {
+                                int next = piece.IndexOf(' ', at);
+                                if (next < 0) next = piece.Length;
+                                if (next > at)
+                                {
+                                    float left = at == 0 ? 0 : Entry(piece[..at], face, size, 0).W;
+                                    var word = piece[at..next];
+                                    // (Medium where semibold would close the space after it.)
+                                    var bold = face == Face.Mono ? face : face != Face.SemiBold && Entry(word, Face.SemiBold, size, 0).W - Entry(word, face, size, 0).W > size * Scale * 0.09f ? Face.Medium : Face.SemiBold;
+                                    Piece(word, bold, size, px + left, py, c, style.Italic, face is Face.Regular or Face.Medium ? 0 : bolden);
+                                }
+                                at = next + 1;
+                            }
+                        float line = Math.Max(1, MathF.Round(size * Scale / 15)), lineH = LineHeight(face, size) * Scale, wide = Entry(piece, face, size, 0).W;
+                        if (style.Underline || style.Link != null) Bar(px, py + MathF.Round(lineH * 0.9f), wide, line, style.Link != null && !T.HighContrast ? c with { A = c.A * 0.45f } : c);
+                        if (style.Strike) Bar(px, py + MathF.Round(lineH * 0.54f), wide, line, c);
                     }
                     Sdl.Free(subs);
                 }
             }
             Ax?.Text(rich.Plain, new Box(x, y, e.W / Scale, e.H / Scale), size);
             return (e.W / Scale, e.H / Scale);
+        }
+
+        /// One styled piece of a line at (x, y) in pixels; `twice`: struck again that far on.
+        void Piece(string text, Face face, float size, float x, float y, Rgba c, bool italic, float twice)
+        {
+            if (italic) { Slanted(text, face, size, x, y, c); return; }
+            var e = Entry(text, face, size, 0);
+            if (e.Text == 0) return;
+            Sdl.TtfSetTextColorFloat(e.Text, c.R, c.G, c.B, c.A);
+            Sdl.TtfDrawRendererText(e.Text, MathF.Round(x), y);
+            if (twice > 0) Sdl.TtfDrawRendererText(e.Text, MathF.Round(x) + twice, y);
+        }
+
+        /// Text leaning right about its baseline: its picture drawn as a slanted quad. (SDL_ttf's
+        /// own italic style runs small letters into each other.)
+        void Slanted(string text, Face face, float size, float x, float y, Rgba c)
+        {
+            var font = Font(face, size);
+            if (font == 0) return;
+            if (!slanted.TryGetValue((font, text), out var p))
+            {
+                nint surface;
+                var bytes = Sdl.Utf8(text);
+                fixed (byte* b = bytes) surface = Sdl.TtfRenderTextBlended(font, b, (nuint)(bytes.Length - 1), 0xFFFFFFFF);
+                p = new SlantedText();
+                if (surface != 0)
+                {
+                    p.Texture = Sdl.CreateTextureFromSurface(Renderer, surface);
+                    Sdl.DestroySurface(surface);
+                    var e = Entry(text, face, size, 0);
+                    (p.W, p.H) = (e.W, e.H);
+                    Sdl.SetTextureBlendMode(p.Texture, Sdl.BlendModeBlend);
+                    Sdl.SetTextureScaleMode(p.Texture, Sdl.ScaleModeLinear);
+                }
+                slanted[(font, text)] = p;
+            }
+            p.Used = frame;
+            if (p.Texture == 0) return;
+            const float lean = 0.2f;
+            float top = p.H * 0.78f * lean, bottom = -p.H * 0.22f * lean;
+            var v = stackalloc Sdl.Vertex[4];
+            for (int i = 0; i < 4; i++)
+            {
+                bool right = i is 1 or 2, low = i >= 2;
+                v[i] = new Sdl.Vertex { X = x + (right ? p.W : 0) + (low ? bottom : top), Y = y + (low ? p.H : 0), R = c.R, G = c.G, B = c.B, A = c.A, U = right ? 1 : 0, V = low ? 1 : 0 };
+            }
+            var idx = stackalloc int[6] { 0, 1, 2, 0, 2, 3 };
+            Sdl.RenderGeometry(Renderer, p.Texture, v, 4, idx, 6);
+        }
+
+        sealed class SlantedText { public nint Texture; public int W, H, Used; }
+        readonly Dictionary<(nint Font, string Text), SlantedText> slanted = new();
+
+        void ForgetSlanted(int unusedFor)
+        {
+            foreach (var (key, p) in slanted)
+                if (frame - p.Used >= unusedFor)
+                {
+                    if (p.Texture != 0) Sdl.DestroyTexture(p.Texture);
+                    slanted.Remove(key);
+                }
+        }
+
+        /// A filled rectangle in pixels (a line under or through text).
+        void Bar(float x, float y, float w, float h, Rgba c)
+        {
+            var r = new Sdl.FRect(x, y, w, h);
+            Sdl.SetRenderDrawColorFloat(Renderer, c.R, c.G, c.B, c.A);
+            Sdl.RenderFillRect(Renderer, &r);
+        }
+
+        /// Where a byte range of `text`, as drawn with these settings, lies from its top left: a box
+        /// for each line it is on.
+        public List<Box> RangeBoxes(string text, Face face, float size, float wrap, int from, int to)
+        {
+            var boxes = new List<Box>();
+            var e = Entry(text, face, size, wrap);
+            if (to <= from || e.Text == 0) return boxes;
+            int count;
+            var subs = Sdl.TtfGetTextSubStringsForRange(e.Text, from, to - from, &count);
+            if (subs == null) return boxes;
+            for (int i = 0; i < count; i++)
+                if (subs[i]->Rect is { W: > 0 } r) boxes.Add(new Box(r.X / Scale, r.Y / Scale, r.W / Scale, r.H / Scale));
+            Sdl.Free(subs);
+            return boxes;
         }
 
         /// Rich text cut to `width` with an ellipsis (Fit's cut, its styles kept).
@@ -505,6 +628,7 @@ namespace OniMoono.Host.Launcher
         /// After a frame: the texts not drawn or measured for a while are let go.
         public void EndFrame()
         {
+            if (slanted.Count > 100) ForgetSlanted(30);
             if (texts.Count < 600) return;
             var old = new List<(nint, string, int)>();
             foreach (var (key, e) in texts)
@@ -524,12 +648,14 @@ namespace OniMoono.Host.Launcher
             fits.Clear();
             foreach (var e in texts.Values) if (e.Text != 0) Sdl.TtfDestroyText(e.Text);
             texts.Clear();
+            ForgetSlanted(0);
         }
 
         public void Dispose()
         {
             foreach (var e in texts.Values) if (e.Text != 0) Sdl.TtfDestroyText(e.Text);
             texts.Clear();
+            ForgetSlanted(0);
             foreach (var f in fonts.Values) if (f != 0) Sdl.TtfCloseFont(f);
             fonts.Clear();
             if (engine != 0) Sdl.TtfDestroyRendererTextEngine(engine);
@@ -549,6 +675,9 @@ namespace OniMoono.Host.Launcher
 
         public required Pixels Full;
         public required Pixels Thumb;
+        /// The part of Full that isn't black around the edges (a colony's picture is black where
+        /// nothing was discovered), in its pixels.
+        public required Box Lit;
 
         public static DecodedPicture? From(byte[]? data)
         {
@@ -561,9 +690,24 @@ namespace OniMoono.Host.Launcher
                 while (full.W > 1536) full = Halve(full);
                 var thumb = full;
                 while (Math.Min(thumb.W, thumb.H) / 2 >= 96) thumb = Halve(thumb);
-                return new DecodedPicture { Full = full, Thumb = thumb };
+                return new DecodedPicture { Full = full, Thumb = thumb, Lit = LitPart(full) };
             }
             catch (Exception) { return null; }
+        }
+
+        /// From the first to the last row and column with a tenth of their pixels lit; the whole
+        /// picture when there is too little of it.
+        static Box LitPart(Pixels p)
+        {
+            var columns = new int[p.W];
+            var rows = new int[p.H];
+            for (int y = 0, i = 0; y < p.H; y++)
+                for (int x = 0; x < p.W; x++, i += 4)
+                    if (Math.Max(p.Rgba[i], Math.Max(p.Rgba[i + 1], p.Rgba[i + 2])) > 24) { columns[x]++; rows[y]++; }
+            int x0 = Array.FindIndex(columns, n => n > p.H / 10), x1 = Array.FindLastIndex(columns, n => n > p.H / 10);
+            int y0 = Array.FindIndex(rows, n => n > p.W / 10), y1 = Array.FindLastIndex(rows, n => n > p.W / 10);
+            if (x0 < 0 || y0 < 0 || x1 - x0 < p.W / 8 || y1 - y0 < p.H / 8) return new Box(0, 0, p.W, p.H);
+            return new Box(x0, y0, x1 + 1 - x0, y1 + 1 - y0);
         }
 
         /// Half the size (an odd last row or column dropped), each pixel the mean of four.

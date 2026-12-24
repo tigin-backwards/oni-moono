@@ -782,13 +782,58 @@ namespace OniMoono.Host.Launcher
             float lh = g.LineHeight(face, size);
             // The text at the right: two sizes smaller when the two don't fit side by side (a
             // longer translation), then cut where it would reach the label, which stays whole.
-            float labelW = g.Measure(label, face, size).W, rsize = size;
+            float labelW = g.Measure(label, face, size).W + (id.StartsWith("group:") && !id.StartsWith("group:OPTIONS") ? 0 : 30), rsize = size;
             if (right != null && g.Measure(right, Face.Regular, size).W + labelW + 28 > b.W) rsize = size - 2;
             float rw = right != null ? Math.Min(g.Measure(right, Face.Regular, rsize).W, Math.Max(48, b.W - 28 - labelW)) : 0;
             if (right != null) right = g.Fit(right, Face.Regular, rsize, rw);
-            g.Text(g.Fit(label, face, size, b.W - 20 - (rw > 0 ? rw + 8 : 0)), b.X + 10, y + (h - lh) / 2, face, size, selected ? g.T.Text : g.T.Text2);
+            float lx = b.X + 10;
+            if (NavIcon(id, b.X + 11, y + h / 2, selected ? g.T.Text : g.T.Muted)) lx += 30;
+            g.Text(g.Fit(label, face, size, b.Right - 10 - lx - (rw > 0 ? rw + 8 : 0)), lx, y + (h - lh) / 2, face, size, selected ? g.T.Text : g.T.Text2);
             if (right != null) g.Text(right, b.Right - 10 - rw, y + (h - g.LineHeight(Face.Regular, rsize)) / 2, Face.Regular, rsize, g.T.Muted);
             return y + h + 2;
+        }
+
+        /// A main page's icon, 18 units wide from `x` around `cy`, in the check mark's line; false
+        /// for a page without one (the tweaks' sections).
+        bool NavIcon(string id, float x, float cy, Rgba c)
+        {
+            const float line = 1.6f;
+            void Line(params (float X, float Y)[] points)
+            {
+                for (int i = 0; i < points.Length; i++) points[i] = (x + points[i].X, cy - 9 + points[i].Y);
+                g.Stroke(points, line, c);
+            }
+            switch (id)
+            {
+                case "play":
+                    Line((5, 3), (14.5f, 9), (5, 15), (5, 3));
+                    return true;
+                case "mods": // a crate
+                    Line((9, 1.8f), (15.5f, 5.4f), (15.5f, 12.6f), (9, 16.2f), (2.5f, 12.6f), (2.5f, 5.4f), (9, 1.8f));
+                    Line((2.5f, 5.4f), (9, 9), (15.5f, 5.4f));
+                    Line((9, 9), (9, 16.2f));
+                    return true;
+                case "sandbox": // a shield
+                    Line((9, 1.8f), (15, 4), (15, 9), (13.2f, 12.8f), (9, 16.2f), (4.8f, 12.8f), (3, 9), (3, 4), (9, 1.8f));
+                    return true;
+                default:
+                    if (id == "group:" + GameTweakNames.OptionsSystem.Key) // sliders
+                    {
+                        Line((2, 5), (9, 5));
+                        Line((14, 5), (16, 5));
+                        Line((2, 13), (4, 13));
+                        Line((9, 13), (16, 13));
+                        g.Outline(new Box(x + 9, cy - 6.5f, 5, 5), c, 2.5f, line);
+                        g.Outline(new Box(x + 4, cy + 1.5f, 5, 5), c, 2.5f, line);
+                        return true;
+                    }
+                    if (!id.StartsWith("group:OPTIONS", StringComparison.Ordinal)) return false;
+                    // Graphics: a screen on its stand.
+                    Line((2, 2.5f), (16, 2.5f), (16, 12), (2, 12), (2, 2.5f));
+                    Line((9, 12), (9, 15.5f));
+                    Line((5.5f, 15.5f), (12.5f, 15.5f));
+                    return true;
+            }
         }
 
         // ----- Pages -----
@@ -800,12 +845,20 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             float x = main.X + 36, y = PageTop;
-            Heading("sel:play-heading", x, y, "Oxygen Not Included");
-            y += 60;
             // Play (the main menu) is always the page's primary action, first, as on the game's own
             // menu; then Continue (the save the main menu's Resume would load) and Load… (the colony
             // picker). Enter presses Play, unless the keyboard's focus is on something else.
             var resume = ContinueSave();
+            // The colony's own picture as the page, where it has one. A contrast theme or more
+            // contrast asked for: the card, with no text over a picture.
+            bool hero = resume?.Picture != null && !t.HighContrast && themeOf.Contrast == default;
+            var cards = Cards().ToList();
+            if (hero) y = ColonyHero(main, resume!, cards.Count) + 24;
+            else
+            {
+                Heading("sel:play-heading", x, y, "Oxygen Not Included");
+                y += 60;
+            }
             if (!PlayUpdating(x, y))
             {
                 bool enter = !ui.Editing && ui.KeyFocus == null && ui.Key(Sdl.KeyReturn);
@@ -828,9 +881,9 @@ namespace OniMoono.Host.Launcher
                     if (ui.Button("load", new Box(bx, y, ui.Width(L("LOAD_BUTTON"), 120, 16), 44), L("LOAD_BUTTON"), Ui.ButtonKind.Tonal, size: 16)) loadPicker = loadOpening = true;
             }
             y += 44 + 20;
-            if (resume != null) y = ContinueCard(x, y, Math.Min(560, main.W - 72), resume) + 20;
+            if (resume != null && !hero) y = ContinueCard(x, y, Math.Min(560, main.W - 72), resume) + 20;
             else y += 8;
-            foreach (var card in Cards())
+            foreach (var card in cards)
             {
                 var b = new Box(x, y, Math.Min(560, main.W - 72), 64);
                 var cid = "card:" + card.Page + card.Title;

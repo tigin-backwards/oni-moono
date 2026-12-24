@@ -155,6 +155,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/TaskbarProgress.cs" Link="Host/Launcher/TaskbarProgress.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/TextEdit.cs" Link="Host/Launcher/TextEdit.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/RichText.cs" Link="Host/Launcher/RichText.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/MarkedText.cs" Link="Host/Launcher/MarkedText.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/LauncherText.cs" Link="Host/Launcher/LauncherText.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/VersionsText.cs" Link="Host/Launcher/VersionsText.cs" />
     <Compile Include="../../src/OniMoono.Host/SettingsEdit.cs" Link="Host/SettingsEdit.cs" />

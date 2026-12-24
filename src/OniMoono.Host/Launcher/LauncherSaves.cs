@@ -93,9 +93,24 @@ namespace OniMoono.Host.Launcher
             var pixels = picture == null ? default : thumb ? picture.Thumb : picture.Full;
             var made = (picture == null ? 0 : g.Texture(pixels), pixels.W, pixels.H, now);
             savePictures[(s.Picture, thumb)] = made;
+            if (!thumb && picture != null) litParts[s.Picture] = picture.Lit;
             // (The other size is made from the same decode when it is asked for next.)
             if (savePictures.ContainsKey((s.Picture, !thumb))) savePictureDecodes.Remove(s.Picture);
             return (made.Item1, made.W, made.H);
+        }
+
+        /// Each full picture's part that isn't black (DecodedPicture.Lit), by path.
+        readonly Dictionary<string, Box> litParts = new();
+
+        /// A colony's picture over `b` by its lit part: none of its black edges where it has enough
+        /// else, not enlarged so far that it blurs, and never short of `b`.
+        static Box CoverLit(Box b, int w, int h, Box lit)
+        {
+            float cover = Math.Max(b.W / w, b.H / h);
+            float scale = Math.Clamp(Math.Max(b.W / lit.W, b.H / lit.H), cover, Math.Max(cover, 2.4f));
+            // (Its middle a little high: the page's color comes up from below.)
+            float x = b.X + b.W / 2 - (lit.X + lit.W / 2) * scale, y = b.Y + b.H * 0.42f - (lit.Y + lit.H / 2) * scale;
+            return new Box(Math.Clamp(x, b.Right - w * scale, b.X), Math.Clamp(y, b.Bottom - h * scale, b.Y), w * scale, h * scale);
         }
 
         /// After a frame: decodes no row asked for since they began (scrolled past) are dropped,
@@ -162,6 +177,41 @@ namespace OniMoono.Host.Launcher
             ForgetSavePictures();
             return card.Bottom;
         }
+
+        /// Continue's colony as the page's picture: from the page's top, as wide as the page, fading
+        /// into it, with its name and its line on the faded part. A click on the picture continues.
+        /// The y under it.
+        float ColonyHero(Box main, SaveInfo s, int cards)
+        {
+            var t = g.T;
+            // What the page keeps under the picture: Play's row, its cards and the version line. Room
+            // for two cards from the start, so the page stays put when a check's card comes.
+            float bottom = Math.Clamp(height - 156 - 74 * Math.Max(2, cards), 200, 720);
+            var hero = new Box(main.X, Top, main.W, bottom - Top);
+            float x = main.X + 36, right = main.Right - 36, nameY = bottom - 74;
+            bool click = ui.Clicked("continue-card", new Box(hero.X, hero.Y, hero.W, nameY - 12 - hero.Y), group: "cards", radius: 0);
+            if (SavePicture(s, thumb: false) is { Texture: not 0 } p)
+            {
+                g.PushClip(hero);
+                // (It fades in once it is read; at once where the system asks for less motion.)
+                if (heroShown != s.Picture && !capturing) ui.Animate("hero:" + s.Picture, 0);
+                heroShown = s.Picture;
+                g.Picture(p.Texture, CoverLit(hero, p.W, p.H, litParts.GetValueOrDefault(s.Picture!, new Box(0, 0, p.W, p.H))), capturing ? 1 : ui.Animate("hero:" + s.Picture, 1, 260));
+                g.PopClip();
+            }
+            // The page's color over it, whole where the text starts.
+            var fade = new Box(hero.X, hero.Y + hero.H * 0.3f, hero.W, hero.H * 0.7f + 1);
+            g.FadeDown(fade, t.Window, Math.Clamp((nameY - 8 - fade.Y) / fade.H, 0.1f, 1f));
+            float tw = right - x;
+            ui.SelectableText("sel:play-heading", g.Fit(ColonyName(s), Face.SemiBold, 34, tw), x, nameY, Face.SemiBold, 34, t.Text);
+            ui.SelectableText("sel:play-save", g.Fit(SaveLine(s) + (s.AutoSave ? " · " + L("AUTOSAVE") : ""), Face.Regular, 14, tw), x, nameY + 44, Face.Regular, 14, t.Text2);
+            if (click) Continue(s);
+            ForgetSavePictures();
+            return bottom;
+        }
+
+        /// The colony picture the page last drew (its fade-in runs once a picture).
+        string? heroShown;
 
         const float ColonyRowH = 76, SaveRowH = 36;
 

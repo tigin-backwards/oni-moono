@@ -19,7 +19,10 @@ the game's build.
 
 - **Play.** Play (the main menu; always the primary button, as on the game's menu, and Enter's),
   Continue (the colony the main menu's Resume would load, with its picture, cycle and when it was
-  last played) and Load… (a colony picker), and cards only for
+  last played) and Load… (a colony picker). That colony's picture fills the page's top, without
+  the black around it, and fades into the page, where the colony's name stands; a click on it
+  continues. (In a contrast theme, or for a save without a picture, a card shows the colony
+  instead.) Then cards only for
   what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub. On a GitHub install, Versions beside it
@@ -220,15 +223,26 @@ page details (title, description, preview), and the updates ("Mod updates" below
 Steam is let go before the game starts (in the sandbox the broker starts it again). Without
 Steam the list shows from `mods.json` and the mods' folders.
 
+**Formatted text.** A mod's description and release notes, and Moono's What's new, are drawn
+with their formatting (`MarkedText`): headings, bold, italic, underline, strikethrough, bullet
+and numbered lists, quotes, code, rules and links. Descriptions are the Workshop's BBCode;
+Steam's change notes page is HTML, turned back into BBCode; Moono's releases are Markdown.
+Lines written as a list (`- like this`) are list items. Pictures and videos are left out,
+tables and spoilers are plain text, and brackets that are no Workshop tag (`[WIP]`) stay. A
+link opens in the browser, only for `http` and `https`; hovering shows the address it really
+goes to, without Steam's redirect page. The whole text is selected and copied as one.
+Descriptions are cut at 700 characters and release notes at 600.
+
 **Rich text.** Mod titles and descriptions may hold TextMeshPro's rich-text tags, which the
 game's Mods screen draws (ModsScreen.BuildDisplay sets the title on a LocText). The launcher
 draws `<color>` (with its `<#RRGGBB>` shorthand, `#RGB(A)`, `#RRGGBB(AA)` and TextMeshPro's
 named colors), `<b>` and `<i>` wherever it shows a mod's title or description (`RichText`); it
 drops the other tags TextMeshPro knows (`<size>`, `<u>`, `<sprite>`, ...), makes `<br>` a line
 break and keeps `<noparse>`'s text. What TextMeshPro wouldn't read as a tag (`<3`, an unknown
-name, an unreadable color) stays text, as in the game. Bold is struck twice a pixel or two
-apart and italic is SDL_ttf's slanted style, so a styled title takes the same room as its
-plain text. The search, sorting, screen readers, selection and copying, and the log use the
+name, an unreadable color) stays text, as in the game. Bold is the semibold
+face, each word where the plain text has it, and italic is the text's picture slanted
+(SDL_ttf's own italic runs small letters into each other), so a styled title takes the same
+room as its plain text. The search, sorting, screen readers, selection and copying, and the log use the
 visible text. A color is drawn as given unless it is under 4.5:1 on a surface text sits on (the
 palette's own rule, "Contrast" below); then it is mixed toward the text color just far enough,
 so its hue still shows.

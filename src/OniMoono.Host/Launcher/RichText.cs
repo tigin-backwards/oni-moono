@@ -5,10 +5,11 @@ using System.Text;
 
 namespace OniMoono.Host.Launcher
 {
-    /// A run's style: bold, italic, and a color (null: the text's own).
-    internal readonly record struct RichStyle(bool Bold, bool Italic, Rgba? Color)
+    /// A run's style: bold, italic, and a color (null: the text's own); underline, strikethrough
+    /// and a link's address in formatted text (MarkedText).
+    internal readonly record struct RichStyle(bool Bold, bool Italic, Rgba? Color, bool Underline = false, bool Strike = false, string? Link = null)
     {
-        public bool Plain => !Bold && !Italic && Color == null;
+        public bool Plain => !Bold && !Italic && Color == null && !Underline && !Strike && Link == null;
     }
 
     /// Text with TextMeshPro's rich-text tags read: the visible text (Plain) and its styled runs
@@ -135,7 +136,7 @@ namespace OniMoono.Host.Launcher
 
         /// One tag's effect; false when it isn't one TextMeshPro reads (left as text). `insert`: the
         /// text it stands for (<br>'s line break).
-        static bool Apply(string tag, ref int bold, ref int italic, List<Rgba> colors, ref bool noparse, out string? insert)
+        internal static bool Apply(string tag, ref int bold, ref int italic, List<Rgba> colors, ref bool noparse, out string? insert)
         {
             insert = null;
             if (tag.Length == 0) return false;

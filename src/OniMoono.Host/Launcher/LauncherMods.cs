@@ -175,8 +175,8 @@ namespace OniMoono.Host.Launcher
             model.Start();
             if (model.Loading || model.UpdatesRunning) ui.Animating = true;
             float panelW = Math.Min(360, main.W * 0.36f);
-            // The list's column, with the page's left margin (32) between it and the panel too.
-            float x = main.X + 32, y = 28 + Lift, w = main.W - panelW - 24 - 32 - 32;
+            // The list's column, with the other pages' left margin.
+            float x = main.X + 36, y = PageTop, w = main.W - panelW - 24 - 36 - 32;
             Heading("sel:mods-heading", x, y, L("MODS"));
             // Add mod and Check for updates, right of the heading. Check for updates: the
             // Workshop's (with Steam) and GitHub's (local mods with a source). Quiet, not
@@ -605,8 +605,11 @@ namespace OniMoono.Host.Launcher
             g.PushClip(view);
             float y = p.Y + 18 - scroll, top = y;
             var picBox = new Box(x, y, w, w * 9 / 16);
-            g.Fill(picBox, t.Window, 8);
-            if (Picture(row, thumb: false) is { Texture: not 0 } pic)
+            var preview = Picture(row, thumb: false);
+            // (A local mod has no picture to wait for: no empty box.)
+            bool pictured = preview is { Texture: not 0 } || Mods.PictureLoading(row) || !row.Local && Mods.Workshop;
+            if (pictured) g.Fill(picBox, t.Window, 8);
+            if (preview is { Texture: not 0 } pic)
             {
                 g.PushClip(picBox);
                 g.Picture(pic.Texture, Cover(picBox, pic.W, pic.H));
@@ -619,7 +622,16 @@ namespace OniMoono.Host.Launcher
                 ui.SelectableText("sel:mods-picture-loading", L("LOADING"), picBox.X + (picBox.W - lw) / 2, picBox.Y + (picBox.H - lh) / 2, Face.Regular, 13, t.Muted);
                 ui.Animating = true;
             }
-            y += picBox.H + 14;
+            else if (pictured)
+            {
+                // No preview: the row's initials, larger.
+                var initials = Initials(row.Name);
+                var (iw, ih) = g.Measure(initials, Face.SemiBold, 34);
+                ui.Quiet(true);
+                g.Text(initials, picBox.X + (picBox.W - iw) / 2, picBox.Y + (picBox.H - ih) / 2, Face.SemiBold, 34, t.Muted);
+                ui.Quiet(false);
+            }
+            if (pictured) y += picBox.H + 16;
             // The panel's text can be selected and copied (not the controls' labels).
             y += ui.SelectableText("sel:title", row.Details?.Title is { Length: > 0 } wt ? wt : row.Title, x, y, Face.SemiBold, 18, t.Text, w, rich: true).H + 2;
             // The author, a link to their Workshop page.
@@ -644,18 +656,12 @@ namespace OniMoono.Host.Launcher
             var description = Description(row);
             // The full description on its way and no short one yet: say so (this mod's own text
             // shows the moment it comes; the last mod's never does).
-            if (description.Length == 0 && Mods.DescriptionLoading(row))
+            if (description.Blocks.Count == 0 && Mods.DescriptionLoading(row))
             {
                 y += ui.SelectableText("sel:mods-description-loading", L("LOADING_DESCRIPTION"), x, y, Face.Regular, 13, t.Muted, w).H + 18;
                 ui.Animating = true;
             }
-            if (description.Length > 0)
-            {
-                // (Cut in its visible text, so no tag is cut in half.)
-                var rich = RichText.Parse(description);
-                var cut = rich.Plain.Length > 700 ? rich.Cut(rich.Plain[..700].TrimEnd().Length) : rich;
-                y += ui.SelectableText("sel:description", cut, x, y, Face.Regular, 13, t.Text2, w).H + 18;
-            }
+            if (description.Blocks.Count > 0) y += Formatted("sel:description", description, x, y, w) + 20;
             // Release notes: the Workshop's newest change notes; for an update, what's available.
             // A mod without the Workshop (local, or Steam not answering) has none to show.
             if (row.WorkshopId != 0 && Mods.Workshop) y = ReleaseNotes(row, x, y, w);
@@ -682,7 +688,7 @@ namespace OniMoono.Host.Launcher
                 buttons.Add(("open-folder", L("OPEN_FOLDER"), folder, () => Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri)));
             if (row.WorkshopId != 0 && Mods.Workshop)
                 buttons.Add(("workshop-page", L("WORKSHOP_PAGE"), page, () => Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}")));
-            if (buttons.Count == 0) return y + 46;
+            if (buttons.Count == 0) return y + 8;
             bool wide = settings + folder + page + 2 * gap <= w;
             float half = (w - gap) / 2;
             bool pairs = Math.Max(settings, Math.Max(folder, page)) <= half;
@@ -726,9 +732,13 @@ namespace OniMoono.Host.Launcher
                 if (ui.Link("all-notes", x, y, L("ALL_NOTES"), 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
                 return y + 34;
             }
-            string body = row.Local ? L("NOTES_LOCAL") : notes == null ? L("LOADING") : notes.Count == 0 ? L("NOTES_NONE")
-                : notes[0].Text.Length > 0 ? (notes[0].Text.Length > 600 ? notes[0].Text[..600] + "…" : notes[0].Text) : L("NOTES_EMPTY");
-            y += ui.SelectableText("sel:notes", body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
+            if (!row.Local && notes is { Count: > 0 } && Marked(notes[0].Text, 600) is { Blocks.Count: > 0 } note)
+                y += Formatted("sel:notes", note, x, y, w) + 10;
+            else
+            {
+                string body = row.Local ? L("NOTES_LOCAL") : notes == null ? L("LOADING") : notes.Count == 0 ? L("NOTES_NONE") : L("NOTES_EMPTY");
+                y += ui.SelectableText("sel:notes", body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
+            }
             if (ui.Link("all-notes", x, y, L("ALL_NOTES"), 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
             return y + 34;
         }
@@ -755,6 +765,8 @@ namespace OniMoono.Host.Launcher
                 if (ui.Link("analysis", x, y, L("FULL_ANALYSIS"), 13)) Sdl.Open(Onimaxxing.Page(row.Entry.Id));
                 return y + 30;
             }
+            // (Its answer on its way: the verdict says so, and nothing is known yet.)
+            if (Mods.Loading && !row.Local) return y + 30;
             string line = Mods.Reviews == false ? L("ONIMAXXING_UNREACHABLE") : row.Local ? L("NO_REVIEW_LOCAL") : L("NOT_ANALYZED");
             ui.SelectableText("sel:mods-analysis-none", line, x, y, Face.Regular, 13, t.Muted, w);
             return y + 30;
@@ -764,15 +776,26 @@ namespace OniMoono.Host.Launcher
         /// The mod the panel showed last frame.
         string? panelMod;
 
-        string Description(ModRow row)
+        /// The mod's description, as formatted text cut to 700 characters.
+        MarkedText Description(ModRow row) =>
+            Marked(Mods.LongDescription(row) is { Length: > 0 } full ? full : row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "", 700);
+
+        // Formatted texts by their source: a frame draws the same ones each time.
+        readonly Dictionary<(string, int), MarkedText> marked = new();
+
+        MarkedText Marked(string source, int length)
         {
-            var text = Mods.LongDescription(row) is { Length: > 0 } full ? full : row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "";
-            // The Workshop's BBCode as plain text.
-            text = System.Text.RegularExpressions.Regex.Replace(text, @"\[/?[a-zA-Z0-9]+(=[^\]]*)?\]", "");
-            text = System.Text.RegularExpressions.Regex.Replace(text.Replace("\r", ""), @"[ \t]+\n", "\n");
-            text = System.Text.RegularExpressions.Regex.Replace(text, @"\n[ \t]+", "\n");
-            text = System.Text.RegularExpressions.Regex.Replace(text, @"\n{3,}", "\n\n");
-            return text.Trim();
+            if (marked.TryGetValue((source, length), out var have)) return have;
+            if (marked.Count >= 200) marked.Clear();
+            return marked[(source, length)] = MarkedText.FromBBCode(source, rich: true).Cut(length);
+        }
+
+        /// Formatted text in the mod panel; a link's address shows under the pointer. Its height.
+        float Formatted(string id, MarkedText text, float x, float y, float w, float size = 13)
+        {
+            float h = ui.Formatted(id, text, x, y, size, g.T.Text2, w, Sdl.Open, out var link);
+            if (link is { } l) Tip(l.Id, l.Address);
+            return h;
         }
 
         (string, Rgba) Verdict(ModRow row)
