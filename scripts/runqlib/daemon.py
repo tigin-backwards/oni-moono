@@ -923,9 +923,7 @@ class Daemon:
         paths = []
         # A job's players run in scopes beside its unit (scripts/contain.sh, ONI_SCOPE): their
         # CPU is the job's, for the idle check and for what is busy outside runq.
-        # Only scopes in the test slice: a process elsewhere that carries a job's id (a terminal's
-        # session scope) is not the job's load.
-        scopes = {job_id: [f'/sys/fs/cgroup{path}' for path in found if f'/{self.slice}/' in path] for job_id, found in cleanup.job_scope_paths().items()}
+        scopes = {job_id: [f'/sys/fs/cgroup{path}' for path in found] for job_id, found in cleanup.job_scope_paths().items()}
         for job in self.store.by_state('running'):
             if not job['cgroup'] and job['unit']:
                 cg = self.unit_cgroup(job['unit'])

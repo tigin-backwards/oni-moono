@@ -444,12 +444,15 @@ class InProcess(unittest.TestCase):
         from runqlib import cleanup
 
         # Three processes carry the job's id: one in its unit, two players in a scope each; a
-        # fourth is another job's player, a fifth nobody's, a sixth a shell outside the test slice.
+        # fourth is another job's player, a fifth nobody's, a sixth a compiler
+        # server in a Claude session's scope, which a job's end must never stop.
         t = f'/u/{self.d.slice}/oni-test-'
         jobs = {1: 'j0000001', 2: 'j0000001', 3: 'j0000001', 4: 'j0000009', 5: None, 6: 'j0000001'}
-        cgroups = {1: None, 2: t + 'a.scope', 3: t + 'b.scope', 4: t + 'c.scope', 5: '/session-1.scope', 6: '/init.scope'}
+        cgroups = {1: None, 2: t + 'a.scope', 3: t + 'b.scope', 4: t + 'c.scope', 5: '/session-1.scope', 6: '/u/app.slice/homeroom-p371-1.scope'}
         found = cleanup.job_scope_paths([(pid, '') for pid in jobs], job_of=jobs.get, scope=cgroups.get)
-        self.assertEqual(found, {'j0000001': ['/init.scope', t + 'a.scope', t + 'b.scope'], 'j0000009': [t + 'c.scope']})
+        self.assertEqual(found, {'j0000001': [t + 'a.scope', t + 'b.scope'], 'j0000009': [t + 'c.scope']})
+        with mock.patch.object(cleanup, 'job_scope_paths', lambda procs: found):
+            self.assertEqual(cleanup.job_scopes('j0000001'), ['oni-test-a.scope', 'oni-test-b.scope'])
         job_id = self.queue(kind='e2e')
         unit = self.start(job_id)['unit']
         with mock.patch.object(cleanup, 'job_scope_paths', lambda: found):
