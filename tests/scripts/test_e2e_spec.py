@@ -1,6 +1,7 @@
 """e2e.py's spec parsing and validation, options, keys and expectations."""
 
-import json, os, struct, tempfile, unittest
+import json, os, struct, subprocess, tempfile, unittest
+from unittest import mock
 
 import helpers  # noqa: F401  (puts scripts/ on the path)
 import e2e
@@ -901,6 +902,78 @@ class SandboxDefault(unittest.TestCase):
         os.environ['E2E_SANDBOX'] = 'loose'
         with self.assertRaises(e2e.SpecFailure):
             e2e.sandbox_level({'path': 'mods/1-x.yaml'})
+
+
+class Prerequisites(unittest.TestCase):
+    """What the listed specs need is built, or refused, before the first player starts."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = temp.name
+        for name, value in (('ROOT', self.root), ('OUT', os.path.join(self.root, 'out', 'e2e'))):
+            patch = mock.patch.object(e2e, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        environ = mock.patch.dict(os.environ)
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop('CI', None)
+        self.source = self.file('tools/SelectCycleTestMod/Mod.cs')
+        self.dll = os.path.join(self.root, 'out/bin/SelectCycleTestMod/release/SelectCycleTestMod.dll')
+        self.specs = [dict(spec('from: main-menu\ntest_mods: [SelectCycleTestMod]\n'), steps=[], setup=[])]
+        self.built = []
+
+    def file(self, path):
+        path = os.path.join(self.root, path)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        open(path, 'w').close()
+        return path
+
+    def build(self, code=0, output=''):
+        def run(command, **_):
+            self.built.append(command[2])
+            if code == 0:
+                self.file(self.dll)
+            return subprocess.CompletedProcess(command, code, output, '')
+
+        with mock.patch.object(e2e.subprocess, 'run', run), mock.patch.object(e2e, 'say'):
+            return e2e.build_missing(self.specs, {})
+
+    def test_a_missing_or_old_test_mod_is_built_once(self):
+        self.assertIsNone(self.build())
+        self.assertIsNone(self.build())
+        self.assertEqual(self.built, ['tools/SelectCycleTestMod'])
+        later = os.path.getmtime(self.dll) + 5
+        os.utime(self.source, (later, later))
+        os.environ['CI'] = '1'  # its builds are downloaded: their times say nothing
+        self.assertIsNone(self.build())
+        self.assertEqual(len(self.built), 1)
+        del os.environ['CI']
+        self.assertIsNone(self.build())
+        self.assertEqual(len(self.built), 2)
+
+    def test_a_build_that_fails_says_why(self):
+        problem = self.build(1, 'Mod.cs(1,1): error CS1002: ; expected\n')
+        self.assertIn('could not build tools/SelectCycleTestMod', problem)
+        self.assertIn('error CS1002', problem)
+
+    def test_a_worktree_uses_the_main_checkouts_local_tools(self):
+        main, tree = os.path.join(self.root, 'main'), os.path.join(self.root, 'tree')
+        git = ['git', '-C', main, '-c', 'user.name=t', '-c', 'user.email=t@example.com']
+        subprocess.run(['git', 'init', '-q', main], check=True)
+        subprocess.run([*git, 'commit', '-q', '--allow-empty', '-m', 'x'], check=True)
+        subprocess.run([*git, 'worktree', 'add', '-q', '--detach', tree], check=True)
+        self.file('main/out/local-tools/qa.env')
+        e2e.link_local_tools(tree)
+        self.assertTrue(os.path.exists(os.path.join(tree, 'out/local-tools/qa.env')))
+        e2e.link_local_tools(main)
+        self.assertFalse(os.path.islink(os.path.join(main, 'out/local-tools')))
+
+    def test_nothing_to_run_with_is_a_failure(self):
+        with mock.patch.object(e2e, 'environment', dict), mock.patch('builtins.print') as said:
+            self.assertEqual(e2e.main(['early-base']), 2)
+        self.assertIn('nothing ran, needs QA_U57_GAME', said.call_args[0][0])
 
 
 if __name__ == '__main__':

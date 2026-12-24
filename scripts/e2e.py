@@ -94,6 +94,7 @@ def environment():
     """The settings from the environment, else from out/local-tools/qa.env (a bash file)."""
     names = ['QA_U57_GAME', 'QA_U57_STEAM', 'E2E_ONIMCP', 'E2E_ORIGINAL', 'E2E_DRIVER', 'GALLIUM_DRIVER', 'MESA_D3D12_DEFAULT_ADAPTER_NAME', 'E2E_ORIGINAL_ENV']
     env = {n: os.environ[n] for n in names if n in os.environ}
+    link_local_tools()
     qa_env = os.path.join(ROOT, 'out', 'local-tools', 'qa.env')
     if os.path.exists(qa_env):
         script = f'root={ROOT!r}; set -a; source {qa_env!r}; ' + '; '.join(f'echo "{n}=${{{n}:-}}"' for n in names)
@@ -102,10 +103,84 @@ def environment():
             if value and name not in env:
                 env[name] = value
     if not env.get('E2E_DRIVER'):
-        default = os.path.join(ROOT, 'out', 'bin', 'E2eDriver', 'release')
-        if os.path.isdir(default):
-            env['E2E_DRIVER'] = default
+        env['E2E_DRIVER'] = os.path.join(ROOT, 'out', 'bin', 'E2eDriver', 'release')  # build_missing builds it
     return env
+
+
+def host_missing():
+    """Why ours can't start at all: no release host where scripts/run.sh looks, else None. (The
+    macOS and Windows runners start their own.)"""
+    folder = os.environ.get('ONI_PLAYER_DIR') or os.path.join(ROOT, 'out', 'bin', 'OniMoono.Host', 'release')
+    if sys.platform != 'linux' or os.path.exists(os.path.join(folder, 'OniMoono')):
+        return None
+    return f'no OniMoono in {folder} (dotnet build src/OniMoono.Host -c Release)'
+
+
+def link_local_tools(root=None):
+    """A git worktree has no out/local-tools (gitignored) of its own: a link to the main
+    checkout's, so a run there has qa.env and what it names."""
+    root = root or ROOT
+    here = os.path.join(root, 'out', 'local-tools')
+    if os.path.lexists(here):
+        return
+    git = subprocess.run(['git', '-C', root, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True)
+    main = os.path.join(os.path.dirname(git.stdout.strip()), 'out', 'local-tools') if git.returncode == 0 else here
+    if main != here and os.path.isdir(main):
+        os.makedirs(os.path.dirname(here), exist_ok=True)
+        with contextlib.suppress(FileExistsError):  # another runner's, just now
+            os.symlink(main, here)
+
+
+def builds_needed(specs, env):
+    """The builds SPECS put in their players, as {project folder: its assembly}: E2eDriver (not
+    one E2E_DRIVER names elsewhere), their test mods, and the loader mod of a Moono item."""
+    out = os.path.join(ROOT, 'out', 'bin')
+    builds = {}
+    if env.get('E2E_DRIVER') == os.path.join(out, 'E2eDriver', 'release') and any(s['from'] != MAIN_MENU or needs_driver(s) for s in specs):
+        builds['tools/E2eDriver'] = os.path.join(out, 'E2eDriver', 'release', 'E2eDriver.dll')
+    for name in sorted({m for s in specs for m in s.get('test_mods') or ()}):
+        builds['tools/' + name] = os.path.join(out, name, 'release', name + '.dll')
+    if any(s.get('moono_item') for s in specs):
+        builds['src/MoonoLoader'] = os.path.join(out, 'MoonoLoader', 'release', 'MoonoLoader.dll')
+    return builds
+
+
+def out_of_date(project, dll):
+    """Whether DLL is missing or, outside CI (whose builds are downloaded, with no meaningful
+    times), older than a file of PROJECT's folder."""
+    if not os.path.exists(dll):
+        return True
+    if os.environ.get('CI'):
+        return False
+    built = os.path.getmtime(dll)
+    return any(os.path.getmtime(os.path.join(at, n)) > built for at, _, names in os.walk(project) for n in names)
+
+
+def build_missing(specs, env):
+    """Builds what SPECS need and the checkout lacks or has out of date, before the first player
+    starts (a spec would otherwise fail on it when its turn comes, or run an old build). Why one
+    can't be built, else None."""
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(OUT, '.builds.lock'), 'a+') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)  # one runner of the checkout at a time
+        for project, dll in builds_needed(specs, env).items():
+            if not out_of_date(os.path.join(ROOT, project), dll):
+                continue
+            say(f'== building {project}')
+            home = os.path.expanduser('~/.dotnet')
+            dotnet = os.path.join(home, 'dotnet')
+            command = [dotnet if os.path.exists(dotnet) else 'dotnet', 'build', project, '-c', 'Release', '-nologo', '-v', 'quiet']
+            try:
+                result = subprocess.run(
+                    command, cwd=ROOT, capture_output=True, text=True, env=dict(os.environ, **({'DOTNET_ROOT': home} if os.path.exists(dotnet) else {}))
+                )
+            except OSError as e:
+                return f'could not build {project}: {e}'
+            if result.returncode != 0 or not os.path.exists(dll):
+                errors = sorted({line.strip() for line in result.stdout.splitlines() if ' error ' in line}) or [(result.stdout + result.stderr).strip()[-600:]]
+                return f'could not build {project} (dotnet build {project} -c Release):\n  ' + '\n  '.join(errors[:5])
+            os.utime(dll)  # a build that changed nothing leaves the old time
+    return None
 
 
 def driver_missing(env):
@@ -6850,10 +6925,7 @@ def main(argv):
     needed = ['QA_U57_GAME', 'QA_U57_STEAM', 'E2E_ONIMCP'] + (['E2E_ORIGINAL'] if 'original' in kinds else [])
     missing = [n for n in needed if not env.get(n)]
     if missing:
-        print('e2e: skipped, needs ' + ', '.join(missing) + ' (out/local-tools/qa.env)')
-        return 0
-    if driver_missing(env) and any(spec['from'] != MAIN_MENU or needs_driver(spec) for spec in specs):
-        print(f'e2e: {driver_missing(env)}')
+        print('e2e: nothing ran, needs ' + ', '.join(missing) + ' (out/local-tools/qa.env)')
         return 2
     if 'original' in kinds and 'ours' in kinds:
         mismatch = install_mismatch(env['QA_U57_GAME'], os.path.dirname(os.path.abspath(env['E2E_ORIGINAL'])))
@@ -6867,6 +6939,14 @@ def main(argv):
     granted = runq_lanes()
     if os.environ.get('RUNQ_JOB'):
         opts['perf_wait'] = False
+    problem = build_missing(specs, env)
+    if not problem and any(spec['from'] != MAIN_MENU or needs_driver(spec) for spec in specs):
+        problem = driver_missing(env)
+    if not problem and 'ours' in kinds:
+        problem = host_missing()
+    if problem:
+        print(f'e2e: nothing ran, {problem}')
+        return 2
     ensure_fixtures(specs, log=say)
     # Its players and Xvfbs end with it, however it ends (see "leftovers").
     install_teardown()
@@ -7036,6 +7116,9 @@ def main(argv):
             saved = update_record(spec, records, opts['note'])
             say(f'== {spec["name"]}: {saved["verdict"]} ({saved["why"]}), in {os.path.relpath(os.path.join(RESULTS, spec["name"] + ".json"), ROOT)}')
     failures = sum(1 for r in records if r['verdict'] == 'fail')
+    skipped = sorted({f'{r["spec"]} ({r["reasons"][0]})' for r in records if r['verdict'] == 'skipped'})
+    if skipped:
+        say(f'== {len(skipped)} skipped: ' + '; '.join(skipped))
     say(f'== {failures} failure(s); results in {results_path}')
     return 1 if failures else 0
 
