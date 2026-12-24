@@ -67,6 +67,7 @@ namespace OniMoono.Desktop
         static class Linux
         {
             [NotNative(Abi)] public static delegate* unmanaged<nint, int*, int*, int> Start;
+            [NotNative(Abi)] public static delegate* unmanaged<int*, void> Layout;
             [NotNative(Abi)] public static delegate* unmanaged<nint> Why;
             [NotNative(Abi)] public static delegate* unmanaged<nint, void> Attach;
             [NotNative(Abi)] public static delegate* unmanaged<int*, int, int> Bindings;
@@ -85,7 +86,7 @@ namespace OniMoono.Desktop
             {
                 var exe = NativeLibrary.GetMainProgramHandle();
                 nint Get(string name) => NativeLibrary.TryGetExport(exe, "moono_camera_input_" + name, out var p) ? p : 0;
-                string[] names = ["start", "why", "attach", "bindings", "poll", "took", "taken", "report", "registrations"];
+                string[] names = ["start", "why", "attach", "bindings", "poll", "took", "taken", "report", "registrations", "layout"];
                 var found = new nint[names.Length];
                 for (int i = 0; i < names.Length; i++)
                     if ((found[i] = Get(names[i])) == 0) return "this OniMoono has no raw input (not Moono's own executable)";
@@ -99,6 +100,7 @@ namespace OniMoono.Desktop
                 Taken = (delegate* unmanaged<int>)found[6];
                 ReportCounts = (delegate* unmanaged<Report*, void>)found[7];
                 Registrations = (delegate* unmanaged<int*, int*, long*, void>)found[8];
+                Layout = (delegate* unmanaged<int*, void>)found[9];
                 TestPlay = (delegate* unmanaged<double, void>)Get("test_play");
                 TestWindow = (delegate* unmanaged<int*, int*, int*, double*, int>)Get("test_window");
                 return null;
@@ -107,6 +109,7 @@ namespace OniMoono.Desktop
 
         // The platform's calls: OniMoonoAsyncCamera.dll's on Windows, OniMoono's own on Linux.
         static int Start(IntPtr window, int* glfw, int* unity) => linux ? Linux.Start(window, glfw, unity) : camera_input_start(window, glfw, unity);
+        static void SetLayout(int* unity) { if (linux) Linux.Layout(unity); else camera_input_layout(unity); }
         static string? Why() => Marshal.PtrToStringUTF8(linux ? Linux.Why() : camera_input_why());
         static void Attach(IntPtr camera) { if (linux) Linux.Attach(camera); else camera_input_attach(camera); }
         static int Bindings(int* data, int length) => linux ? Linux.Bindings(data, length) : camera_input_bindings(data, length);
@@ -136,6 +139,7 @@ namespace OniMoono.Desktop
         }
 
         [NotNative(Abi), DllImport(Library)] static extern int camera_input_start(IntPtr game, int* glfwByScan, int* unityByScan);
+        [NotNative(Abi), DllImport(Library)] static extern void camera_input_layout(int* unityByScan);
         [NotNative(Abi), DllImport(Library)] static extern IntPtr camera_input_why();
         [NotNative(Abi), DllImport(Library)] static extern void camera_input_attach(IntPtr camera);
         [NotNative(Abi), DllImport(Library)] static extern int camera_input_bindings(int* data, int length);
@@ -171,7 +175,7 @@ namespace OniMoono.Desktop
                     return;
                 }
                 var glfw = new int[512];
-                var unity = new int[512];
+                var unity = new int[512]; // positions here; the game's thread reads the layout (ReadLayout)
                 foreach (GlfwKey key in Enum.GetValues<GlfwKey>())
                 {
                     if (key == GlfwKey.Unknown) continue;
@@ -179,6 +183,8 @@ namespace OniMoono.Desktop
                     if (code is <= 0 or >= 512 || glfw[code] != 0) continue;
                     (glfw[code], unity[code]) = ((int)key, (int)KeyMap.ToUnity(key));
                 }
+                glfwByScan = glfw;
+                unityByScan = unity;
                 try
                 {
                     fixed (int* g = glfw)
@@ -227,15 +233,49 @@ namespace OniMoono.Desktop
         {
             Gl.RemotePresent.InputSequence = (ushort)Taken();
             Gl.RemotePresent.InputTakenAt = now;
+            ReadLayout();
         }
 
-        /// The game's window brought key `key` (GLFW's action: 0 up, 1 down, 2 repeat): the raw
-        /// event's time, or `now` when the raw one has not come.
-        public static double TookKey(GlfwKey key, int action, double now)
+        // Unity's KeyCode for each scancode, as the raw input thread has it, and the layout it is
+        // of. Written before `running` is, then the game thread's.
+        static int[] glfwByScan = [], unityByScan = [];
+        static nint layout = -1;
+        static bool layoutAsked = true;
+
+        /// The raw input thread gets the keys of the layout active now, when it changed (game
+        /// thread, whose window has the layout). On Windows asking costs nothing. X11 answers over
+        /// its connection, so it is asked after what can have changed it: a key that types
+        /// nothing went up (a shortcut that switches layouts ends so), the window got the focus,
+        /// or a key was not what the thread has.
+        static void ReadLayout()
+        {
+            if (linux && !layoutAsked) return;
+            nint now = KeyboardLayout.Active();
+            if (now == layout && !layoutAsked) return;
+            bool first = layout == -1;
+            layout = now;
+            layoutAsked = false;
+            var unity = new int[512];
+            for (int code = 0; code < 512; code++)
+                if (glfwByScan[code] != 0) unity[code] = (int)KeyboardLayout.Of((GlfwKey)glfwByScan[code], code);
+            if (unity.AsSpan().SequenceEqual(unityByScan)) return;
+            unityByScan = unity;
+            fixed (int* u = unity) SetLayout(u);
+            if (!first) OniMoono.Engine.EngineLog.Engine("smooth camera: raw input: the keyboard layout changed");
+        }
+
+        /// The window got the focus: the layout may have changed meanwhile.
+        public static void AskLayout() => layoutAsked = true;
+
+        /// The game's window brought key `key`, which the game gets as `code` (GLFW's action: 0 up,
+        /// 1 down, 2 repeat): the raw event's time, or `now` when the raw one has not come.
+        public static double TookKey(GlfwKey key, int scancode, UnityEngine.KeyCode code, int action, double now)
         {
             double time = Took(KindKey, (int)key, action, now);
             if (action == 1) windowPresses++;
-            if (action != 2) Gl.RemotePresent.KeyAt((int)KeyMap.ToUnity(key), action == 1, time);
+            if (action != 2) Gl.RemotePresent.KeyAt((int)code, action == 1, time);
+            if (action == 0 ? !KeyboardLayout.IsPrintable(key) : action == 1 && (uint)scancode < glfwByScan.Length && glfwByScan[scancode] == (int)key && unityByScan[scancode] != (int)code)
+                layoutAsked = true;
             return time;
         }
 

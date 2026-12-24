@@ -788,6 +788,17 @@ static void input(void)
     CHECK(in.taken != 0 && in.dropped == 1);
     CHECK(input_y(&in, in.taken, 10.4) == 100);
 
+    /* The layout changed while W was held (the key types Z now): it goes up as the W it went
+     * down as, also after another key's up moved it in the list. */
+    input_setup(&in);
+    CHECK(!camera_input_key(&in, 81, 113, 1, 10.1));
+    CHECK(camera_input_key(&in, 87, 119, 1, 10.2));
+    CHECK(in.steer.up == 1);
+    camera_input_key(&in, 81, 97, 0, 10.25);
+    CHECK(camera_input_key(&in, 87, 122, 0, 10.3));
+    CHECK(in.steer.up == 0 && in.heldKeyCount == 0);
+    CHECK(!camera_input_key(&in, 87, 122, 1, 10.4)); /* and down again as Z, which pans nothing */
+
     /* A repeat does not steer; the window's repeat matches the source's. */
     input_setup(&in);
     CHECK(camera_input_key(&in, 87, 119, 1, 10.2));

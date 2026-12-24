@@ -669,7 +669,7 @@ namespace OniMoono.Host.Sandbox
                 case RemoteKind.Key:
                     // A pan key's up can count from the picture drawn last (CameraSteer.Key).
                     double at = now;
-                    steers = steer.Key((int)OniMoono.Desktop.KeyMap.ToUnity((Brutal.GlfwApi.GlfwKey)e.A), e.C, ref at, out ushort key, e.C == 0 ? DrawnFor() : 0);
+                    steers = steer.Key((int)(e.KeyCode ?? OniMoono.Desktop.KeyMap.ToUnity((Brutal.GlfwApi.GlfwKey)e.A)), e.C, ref at, out ushort key, e.C == 0 ? DrawnFor() : 0);
                     (e.X, e.Y) = (at, key);
                     break;
                 case RemoteKind.Button:

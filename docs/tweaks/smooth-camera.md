@@ -360,6 +360,11 @@ XWayland windows only (below). macOS is planned.
   counted, nothing more). When the window loses it, the keys and buttons held go up, as the
   game's do. It never takes the focus or moves the pointer. Registered without `RIDEV_NOLEGACY` or
   `RIDEV_NOHOTKEYS`, it leaves the game's window messages and the system's hotkeys as they were.
+- A raw key is a position on the keyboard, and the game's bindings are the characters the layout
+  puts there. The game's thread gives the raw input thread each key's KeyCode under the window's
+  layout, and again when the layout changes (on Linux it looks after a key that types nothing, a
+  focus change or a key that came as another). A key goes up as the KeyCode it went down as. In
+  the sandbox the launcher, whose window has the layout, sends the KeyCode with each key.
 - Raw input has one target per device and process. A keyboard or mouse registration another
   part of the process made first stays theirs, and that device is not steered
   (`smooth camera: raw input: ... registered by another raw input user`). One that takes ours
@@ -754,6 +759,8 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
   (`async_camera_input.h`) and the reading of Windows' raw events.
 - `scripts/raw-input-delivery.sh` (Windows) and `scripts/raw-input-linux.sh` (Linux): the
   window's events the same with raw input on and off.
+- [`tests/e2e/smooth-camera-layout.yaml`](../../tests/e2e/smooth-camera-layout.yaml): the pan keys
+  of a French layout, by what raw input steered.
 - [`tests/e2e/smooth-camera-unreviewed.yaml`](../../tests/e2e/smooth-camera-unreviewed.yaml) and
   [`smooth-camera-missing.yaml`](../../tests/e2e/smooth-camera-missing.yaml): off, with its row
   grayed out, when a body it follows changed or a member it needs is gone.

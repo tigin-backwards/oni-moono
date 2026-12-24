@@ -1446,9 +1446,7 @@ void releaseAll(double time)
     while (state.heldKeyCount > 0)
     {
         int key = state.heldKeys[state.heldKeyCount - 1];
-        int unity = 0;
-        for (int i = 0; i < 512; i++) if (glfwByScan[i] == key) { unity = unityByScan[i]; break; }
-        if (camera_input_key(&state, key, unity, 0, time)) steerAttached(time);
+        if (camera_input_key(&state, key, 0, 0, time)) steerAttached(time);
     }
     for (int b = 0; b < 8; b++)
         if (state.heldButtons & (1 << b) && camera_input_button(&state, b, 0, time, shownView())) steerAttached(time);
@@ -1609,6 +1607,12 @@ ENTRY int camera_input_start(HWND game, const int *glfwByScan, const int *unityB
         WaitForSingleObject(input::ready, 5000);
     }
     return input::started == 1;
+}
+// Unity's KeyCode for each scancode again: the keyboard layout changed (CameraInput).
+ENTRY void camera_input_layout(const int *unityByScan)
+{
+    std::lock_guard l(input::lock);
+    memcpy(input::unityByScan, unityByScan, sizeof input::unityByScan);
 }
 ENTRY const char *camera_input_why() { return input::why; }
 // Steer `c` (null: none) from here on; its next frames count the events from now.

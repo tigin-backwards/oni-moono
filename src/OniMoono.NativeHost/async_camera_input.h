@@ -431,6 +431,7 @@ typedef struct {
     unsigned short taken;
     double lastPoll;
     int heldKeys[STEER_MOST_KEYS], heldKeyCount; /* GLFW's keys held, by the source */
+    int heldAs[STEER_MOST_KEYS];                 /* Unity's KeyCode each went down as: it goes up as the same */
     int heldButtons;
     long long sourced, steered, raced, dropped;
 } CameraInput;
@@ -491,10 +492,15 @@ static inline int camera_input_key(CameraInput *in, int glfw, int unity, int dow
     int action;
     if (down) {
         action = at >= 0 ? 2 : 1;
-        if (at < 0 && in->heldKeyCount < STEER_MOST_KEYS) in->heldKeys[in->heldKeyCount++] = glfw;
+        if (at < 0 && in->heldKeyCount < STEER_MOST_KEYS) {
+            in->heldAs[in->heldKeyCount] = unity;
+            in->heldKeys[in->heldKeyCount++] = glfw;
+        }
     } else {
         if (at < 0) return 0;
+        unity = in->heldAs[at];
         in->heldKeys[at] = in->heldKeys[--in->heldKeyCount];
+        in->heldAs[at] = in->heldAs[in->heldKeyCount];
         action = 0;
     }
     int already = camera_input_ahead(in, INPUT_KEY, glfw, action);

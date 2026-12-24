@@ -407,8 +407,9 @@ namespace OniMoono.Desktop
                     TestInputTrace?.Invoke($"key {(int)key} scancode {scancode} action {(int)action} mods {(int)mods}");
                     if (OniMoono.Engine.PlayerLoop.FrameStats) OniMoono.Engine.EarlyFrameParts.Keys++;
                     // Raw input steered the view from this key already (CameraInput): its time.
-                    if (CameraInput.Steering) CameraInput.TookKey(key, (int)action, CameraInput.Now);
-                    KeyEvent(key, scancode, action, mods);
+                    var code = keysHeld.Of(key, scancode, action);
+                    if (CameraInput.Steering) CameraInput.TookKey(key, scancode, code, (int)action, CameraInput.Now);
+                    KeyEvent(key, code, action, mods);
                 };
                 // BRUTAL's own character thunk cuts the code point to 16 bits ((ushort)point), so
                 // characters above U+FFFF (emoji) arrived as others, or as a lone surrogate:
@@ -475,7 +476,7 @@ namespace OniMoono.Desktop
             // focus without an expose; that is unconfirmed (never observed), but a present
             // again costs little.
             window.OnRefresh += _ => ContentsDamaged?.Invoke();
-            window.OnFocus += (_, _) => ContentsDamaged?.Invoke();
+            window.OnFocus += (_, _) => { ContentsDamaged?.Invoke(); CameraInput.AskLayout(); };
             // DXGI's exclusive full screen losing the focus: the window goes windowed after this
             // poll (PollEvents), as the original's does (j0009185), not from inside the callback.
             window.OnFocus += (_, _) =>
@@ -1430,7 +1431,7 @@ namespace OniMoono.Desktop
         }
 
         /// GLFW's key callback (the window's, or the launcher's window's: RemotePresent).
-        void KeyEvent(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods)
+        void KeyEvent(GlfwKey key, KeyCode code, GlfwKeyAction action, GlfwModifier mods)
         {
             var step = OperatingSystem.IsWindows() ? altGr.Step(key, action, mods, ControlKeyDown()) : AltGrStep.None;
             if (step == AltGrStep.ControlRepeats) action = GlfwKeyAction.Repeat;
@@ -1442,7 +1443,7 @@ namespace OniMoono.Desktop
             // macOS: a key the input method took (MacContentView) is a key down without
             // IMGUI events, read as GLFW reports it.
             bool taken = OperatingSystem.IsMacOS() && MacContentView.KeyTakenByInputMethod;
-            Report(() => OnKey(key, scancode, action, mods, held, taken));
+            Report(() => OnKey(code, action, mods, held, taken));
         }
 
         /// PROTOTYPE (Gl.RemotePresent): the launcher's window's events, as its thread receives
@@ -1463,10 +1464,12 @@ namespace OniMoono.Desktop
             {
                 if (kind == CameraInput.KindKey)
                 {
-                    CameraInput.TookKey((GlfwKey)code, action, CameraInput.Now);
                     // The key's own scancode: the layout maps printable keys by it (scancode 0
                     // maps to no key, and the game then never saw the key held).
-                    KeyEvent((GlfwKey)code, Glfw.GetKeyScanCode(code), (GlfwKeyAction)action, 0);
+                    int scancode = Glfw.GetKeyScanCode(code);
+                    var reported = keysHeld.Of((GlfwKey)code, scancode, (GlfwKeyAction)action);
+                    CameraInput.TookKey((GlfwKey)code, scancode, reported, action, CameraInput.Now);
+                    KeyEvent((GlfwKey)code, reported, (GlfwKeyAction)action, 0);
                 }
                 else if (kind == CameraInput.KindScroll)
                 {
@@ -1489,10 +1492,11 @@ namespace OniMoono.Desktop
                         var key = (GlfwKey)e.A;
                         var action = (GlfwKeyAction)e.C;
                         Gl.RemotePresent.InputSequence = (ushort)e.Y;
-                        if (action != GlfwKeyAction.Repeat) Gl.RemotePresent.KeyAt((int)KeyMap.ToUnity(key), action == GlfwKeyAction.Press, e.X);
+                        var code = keysHeld.Of(key, e.B, action, OniMoono.Engine.Assets.ProjectSettings.UsePhysicalKeys ? null : e.KeyCode);
+                        if (action != GlfwKeyAction.Repeat) Gl.RemotePresent.KeyAt((int)code, action == GlfwKeyAction.Press, e.X);
                         if (action == GlfwKeyAction.Press) remoteKeys.Add(key);
                         else if (action == GlfwKeyAction.Release) remoteKeys.Remove(key);
-                        KeyEvent(key, e.B, action, (GlfwModifier)e.D);
+                        KeyEvent(key, code, action, (GlfwModifier)e.Modifiers);
                         break;
                     }
                     case Gl.RemoteKind.Char:
@@ -1563,8 +1567,9 @@ namespace OniMoono.Desktop
                             foreach (var key in remoteKeys.ToArray())
                             {
                                 remoteKeys.Remove(key);
-                                Gl.RemotePresent.KeyAt((int)KeyMap.ToUnity(key), false, Gl.RemotePresent.InputTakenAt);
-                                KeyEvent(key, 0, GlfwKeyAction.Release, 0);
+                                var code = keysHeld.Of(key, 0, GlfwKeyAction.Release);
+                                Gl.RemotePresent.KeyAt((int)code, false, Gl.RemotePresent.InputTakenAt);
+                                KeyEvent(key, code, GlfwKeyAction.Release, 0);
                             }
                         ContentsDamaged?.Invoke();
                         break;
@@ -1980,38 +1985,14 @@ namespace OniMoono.Desktop
         /// The Left Ctrl Windows sends with AltGr, which GLFW drops.
         AltGrControl altGr;
 
-        /// Left Ctrl's scancode on Windows (GLFW's: the scan code with the extended bit).
-        const int LeftControlScancode = 0x1D;
-
         void ReportAltGrControl(GlfwKeyAction action, GlfwModifier mods, EventModifiers held)
-            => Report(() => OnKey(GlfwKey.LeftControl, LeftControlScancode, action, mods, held));
+            => Report(() => OnKey(KeyCode.LeftControl, action, mods, held));
 
-        /// What each held key's press reported, by scancode: its release reports the same, even
-        /// when the layout changed in between.
-        readonly Dictionary<int, KeyCode> pressed = new();
+        /// The KeyCodes the window's keys report, by its layout.
+        readonly KeyboardLayout.Held keysHeld = new();
 
-        void OnKey(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods, EventModifiers held, bool takenByInputMethod = false)
+        void OnKey(KeyCode code, GlfwKeyAction action, GlfwModifier mods, EventModifiers held, bool takenByInputMethod = false)
         {
-            KeyCode code;
-            if (action == GlfwKeyAction.Release && pressed.Remove(scancode, out var down)) code = down;
-            else
-            {
-                code = KeyMap.ToUnity(key);
-                if (OperatingSystem.IsMacOS() && KeyMap.MacFunctionKey(scancode) is var function and not KeyCode.None) code = function;
-                // Printable keys follow the layout unless the build asks for positions (KeyboardLayout).
-                if (KeyboardLayout.IsPrintable(key) && !OniMoono.Engine.Assets.ProjectSettings.UsePhysicalKeys)
-                {
-                    long read = OniMoono.Engine.PlayerLoop.FrameStats ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
-                    var layoutCode = KeyboardLayout.Current(key, scancode);
-                    if (OniMoono.Engine.PlayerLoop.FrameStats)
-                    {
-                        OniMoono.Engine.EarlyFrameParts.Layouts++;
-                        OniMoono.Engine.EarlyFrameParts.LayoutTicks += System.Diagnostics.Stopwatch.GetTimestamp() - read;
-                    }
-                    if (layoutCode is { } layout) code = layout;
-                }
-                if (action == GlfwKeyAction.Press) pressed[scancode] = code;
-            }
             if (code == KeyCode.None || !KeyMap.Reported(code, OperatingSystem.IsMacOS())) return;
             var modifiers = held;
             if ((mods & GlfwModifier.CapsLock) != 0) modifiers |= EventModifiers.CapsLock;

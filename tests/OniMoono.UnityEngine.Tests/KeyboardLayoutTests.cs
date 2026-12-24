@@ -1,5 +1,6 @@
 using Brutal.GlfwApi;
 using OniMoono.Desktop;
+using OniMoono.Desktop.Gl;
 using UnityEngine;
 using Xunit;
 
@@ -125,5 +126,47 @@ namespace OniMoono.Tests
             Assert.False(KeyboardLayout.IsPrintable(GlfwKey.Left));
             Assert.False(KeyboardLayout.IsPrintable(GlfwKey.F1));
         }
+
+        // A key held while the layout changes goes up as the code it went down as.
+        [Fact]
+        public void AKeyGoesUpAsItWentDown()
+        {
+            var held = new KeyboardLayout.Held();
+            Assert.Equal(KeyCode.Z, held.Of(GlfwKey.W, 25, GlfwKeyAction.Press, KeyCode.Z));
+            Assert.Equal(KeyCode.A, held.Of(GlfwKey.Q, 24, GlfwKeyAction.Press, KeyCode.A));
+            Assert.Equal(KeyCode.Z, held.Of(GlfwKey.W, 25, GlfwKeyAction.Release, KeyCode.W));
+            // The launcher's window lost the focus: the ups come without a scancode or a code.
+            Assert.Equal(KeyCode.A, held.Of(GlfwKey.Q, 0, GlfwKeyAction.Release));
+            Assert.Equal(KeyCode.W, held.Of(GlfwKey.W, 25, GlfwKeyAction.Press, KeyCode.W));
+        }
+
+        [Fact]
+        public void KeysWithoutANameDifferByScancode()
+        {
+            var held = new KeyboardLayout.Held();
+            held.Of(GlfwKey.Unknown, 97, GlfwKeyAction.Press, KeyCode.F13);
+            held.Of(GlfwKey.Unknown, 98, GlfwKeyAction.Press, KeyCode.F14);
+            Assert.Equal(KeyCode.F13, held.Of(GlfwKey.Unknown, 97, GlfwKeyAction.Release, KeyCode.None));
+            Assert.Equal(KeyCode.F14, held.Of(GlfwKey.Unknown, 98, GlfwKeyAction.Release, KeyCode.None));
+        }
+
+        // The sandboxed game gets the launcher's KeyCode with the key.
+        [Theory]
+        [InlineData(KeyCode.Z, (GlfwModifier)0)]
+        [InlineData(KeyCode.Mouse6, GlfwModifier.Shift | GlfwModifier.CapsLock)]
+        [InlineData(KeyCode.None, GlfwModifier.Control)]
+        public void TheLauncherSendsAKeysCode(KeyCode code, GlfwModifier mods)
+        {
+            var bytes = new byte[RemoteInput.Size];
+            RemoteInput.Key(GlfwKey.W, 25, GlfwKeyAction.Press, mods, code).Write(bytes);
+            var got = RemoteInput.Read(bytes);
+            Assert.Equal((RemoteKind.Key, (int)GlfwKey.W, 25, (int)GlfwKeyAction.Press), (got.Kind, got.A, got.B, got.C));
+            Assert.Equal(code, got.KeyCode);
+            Assert.Equal((int)mods, got.Modifiers);
+        }
+
+        [Fact]
+        public void AnEventWithoutACodeSaysSo()
+            => Assert.Null(new RemoteInput { Kind = RemoteKind.Key, A = (int)GlfwKey.W, D = (int)GlfwModifier.Shift }.KeyCode);
     }
 }

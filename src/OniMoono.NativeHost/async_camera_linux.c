@@ -1771,9 +1771,8 @@ static void input_pointer(void)
 static void input_release_all(double time)
 {
     while (input.state.heldKeyCount > 0) {
-        int key = input.state.heldKeys[input.state.heldKeyCount - 1], unity = 0;
-        for (int i = 0; i < 512; i++) if (input.glfwByScan[i] == key) { unity = input.unityByScan[i]; break; }
-        if (camera_input_key(&input.state, key, unity, 0, time)) input_steer_attached(time);
+        int key = input.state.heldKeys[input.state.heldKeyCount - 1];
+        if (camera_input_key(&input.state, key, 0, 0, time)) input_steer_attached(time);
     }
     for (int b = 0; b < 8; b++)
         if ((input.state.heldButtons & (1 << b)) && camera_input_button(&input.state, b, 0, time, input_shown_view())) input_steer_attached(time);
@@ -2029,6 +2028,14 @@ EXPORT int moono_camera_input_start(uintptr_t window, const int *glfwByScan, con
         atomic_store(&input.started, ok ? 1 : -1);
     }
     return atomic_load(&input.started) == 1;
+}
+
+/* Unity's KeyCode for each scancode again: the keyboard layout changed (CameraInput). */
+EXPORT void moono_camera_input_layout(const int *unityByScan)
+{
+    pthread_mutex_lock(&input.lock);
+    memcpy(input.unityByScan, unityByScan, sizeof input.unityByScan);
+    pthread_mutex_unlock(&input.lock);
 }
 
 EXPORT const char *moono_camera_input_why(void) { return input.why; }

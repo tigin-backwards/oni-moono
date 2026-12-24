@@ -1,0 +1,19 @@
+# The smooth camera's raw input follows the keyboard layout (issue #232): on a French (AZERTY)
+# layout the key that types W, which is the US Z key, pans up as it comes. Nothing else steers here.
+# Ours only, on Vulkan, with the smooth camera on; --frame-stats logs what the raw input did
+# (a software Vulkan needs ONI_ASYNC_CAMERA_THREAD=1 for the display thread that raw input steers):
+#   ONI_ASYNC_CAMERA_THREAD=1 E2E_PLAYER_ARGS='--renderer vulkan --smooth-camera on --frame-stats' scripts/e2e.py --player ours smooth-camera-layout
+# With --sandbox standard the pan must still work, but the launcher steers and the log lines are missing.
+from: early-base
+keyboard: fr
+expect_log:
+  - 'smooth camera: raw input: keys, the wheel and pan buttons move the view as they come'
+  - 'smooth camera: raw input: [1-9]\d* events, [1-9]\d* steered'
+steps:
+  - run: {seconds: 5}
+  - driver: {camera.set: {cell: [121, 201], ortho: 8}}
+  - driver: {stopwatch: {hold: 10}}
+  - expect_state: {"CameraController.Instance.baseCamera.transform.position.y": {save_as: y0}}
+  - key: {code: w, down: true}
+  - wait_state: {state: {"CameraController.Instance.baseCamera.transform.position.y": ">= y0 + 2"}, seconds: 30}
+  - key: {code: w, up: true}

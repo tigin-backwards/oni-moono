@@ -7,7 +7,7 @@ shaderc_shared.dll and SPIRV-Tools-shared.dll (scripts/build-native-libs.sh) exp
 API that BRUTAL's packages' builds do (src/OniMoono.NativeLibs/*.exports); OniMoonoWer.dll, Windows Error Reporting's
 helper (src/OniMoono.NativeHost/wer_helper.c), is there with its three callbacks, importing
 KERNEL32.dll alone; OniMoonoAsyncCamera.dll, the async camera's display thread
-(src/OniMoono.NativeHost/async-camera.cpp), is there with its twenty-one exports (two more, the raw input test source's, with the test hooks).
+(src/OniMoono.NativeHost/async-camera.cpp), is there with its twenty-two exports (two more, the raw input test source's, with the test hooks).
 
     scripts/check-windows-natives.py out/win/host
 
@@ -81,6 +81,7 @@ def main():
             "camera_stats",
             "camera_motion",
             "camera_input_start",
+            "camera_input_layout",
             "camera_input_why",
             "camera_input_attach",
             "camera_input_bindings",

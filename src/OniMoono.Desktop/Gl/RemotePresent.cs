@@ -343,6 +343,20 @@ namespace OniMoono.Desktop.Gl
             }
         }
 
+        /// A key: its KeyCode under the launcher's window's layout goes in D above GLFW's
+        /// modifiers, with a bit that says it is there.
+        public static RemoteInput Key(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods, UnityEngine.KeyCode code) => new()
+        {
+            Kind = RemoteKind.Key, A = (int)key, B = scancode, C = (int)action, D = (int)mods & 0x7fff | HasKeyCode | (int)code << 16,
+        };
+
+        const int HasKeyCode = 0x8000;
+
+        public readonly int Modifiers => D & 0x7fff;
+
+        /// Null: not given (a test's event).
+        public readonly UnityEngine.KeyCode? KeyCode => (D & HasKeyCode) != 0 ? (UnityEngine.KeyCode)(D >> 16 & 0x7fff) : null;
+
         public const int Size = 40;
 
         public void Write(Span<byte> b)
@@ -460,6 +474,7 @@ namespace OniMoono.Desktop.Gl
         readonly Action<string> log;
         volatile bool closing;
         GlfwWindow window;
+        readonly KeyboardLayout.Held keysHeld = new();
         GlfwCursor customCursor;
         Win32Cursor win32Cursor;
         Win32Ime ime;
@@ -558,7 +573,7 @@ namespace OniMoono.Desktop.Gl
             Height = size.Y;
             window.OnKey += (_, key, scancode, action, mods) =>
             {
-                send(new RemoteInput { Kind = RemoteKind.Key, A = (int)key, B = scancode, C = (int)action, D = (int)mods });
+                send(RemoteInput.Key(key, scancode, action, mods, keysHeld.Of(key, scancode, action, KeyboardLayout.Of(key, scancode, positions: false))));
                 // Test hook: a key's way to the game timed (ONI_TEST_SANDBOX_PRESENT_PROBE).
                 if (Probe && key == GlfwKey.F12 && action == GlfwKeyAction.Press)
                     send(new RemoteInput { Kind = RemoteKind.Probe, A = ++probes, X = System.Diagnostics.Stopwatch.GetTimestamp() });
