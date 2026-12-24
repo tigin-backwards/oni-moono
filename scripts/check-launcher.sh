@@ -56,6 +56,11 @@ ended() {
     esac
 }
 player="${PLAYER:-${ONI_PLAYER_DIR:-$root/out/bin/OniMoono.Host/${ONI_CONFIG:-debug}}/OniMoono}"
+# A checkout that never built the screen-reader library: said now, not by the last checks failing.
+if [ -z "$mac" ] && [ ! -f "$(dirname "$player")/libaccesskit.so" ]; then
+    echo "check-launcher: nothing ran, no libaccesskit.so beside $player (scripts/build-accesskit.sh, then build src/OniMoono.Host)" >&2
+    exit 2
+fi
 if [ -n "$mac" ]; then
     # (A run still going after 120 s: the screen and its threads' stacks (sample, its children's
     # too) kept beside its log before it is stopped.)
