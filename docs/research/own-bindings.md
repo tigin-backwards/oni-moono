@@ -422,6 +422,9 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   - Compared again by the reviewer: the recordings (vk, glcore, gl, game) are the same; VMA's structs
     in the pinned header and in the older commit of our Windows build differ by two fields at the
     end, which we leave 0; a cut-short PNM or TGA fails the same way in both bindings.
+- 2026-12-24: stage 2's gate: `check.sh --full` passed at 9e963ff1e (every step but
+  `check-windows-host`, which needs a Windows build). Stage 3 is next, after recording push
+  descriptors' data and the shader modules' SHA-256 on BRUTAL.
 
 ## Open before a merge
 
