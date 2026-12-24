@@ -1286,6 +1286,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_OLD_COLONY_MEMORY.EFFECT"
 msgid "Loading a save no longer keeps the colony before it in memory."
 msgstr "Carregar um jogo salvo não mantém mais a colônia anterior na memória."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DESTROYED_ITEM_MEMORY.TITLE"
+msgid "Release what is gone"
+msgstr "Liberar o que não existe mais"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DESTROYED_ITEM_MEMORY.EFFECT"
+msgid "Items that were used up and critters that died no longer stay in memory."
+msgstr "Itens usados e criaturas mortas não ficam mais na memória."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicantes sem caixas vermelhas"

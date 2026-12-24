@@ -1,0 +1,15 @@
+# The fix-destroyed-item-memory game tweak (src/OniMoono.GameTweaks/DestroyedItemRelease.cs, on
+# by default; #228, docs/tweaks/fix-destroyed-item-memory.md): the world inventory's list of
+# reachable items holds the items there are. In the original it grows past them, by about 170 a
+# game minute here (5,191 for 4,300 after five). The original fails it
+# (periodic.txt runs it in ours only). e2e runs ours
+# with `exact`, which leaves the tweak out, so `game_tweaks` turns it on.
+from: 2minnow
+game_tweaks: [fix-destroyed-item-memory]
+allowed_signatures: ['.*']
+steps:
+  - run: {seconds: 300}
+  - expect_state:
+      'ClusterManager.Instance.activeWorld.worldInventory.GetPickupables("Pickupable",false).Count': [">= 4000", {save_as: items}]
+  - expect_state:
+      'ClusterManager.Instance.activeWorld.worldInventory.GetPickupables("Reachable",false).Count': [">= 0.95 * items", "<= 1.01 * items"]
