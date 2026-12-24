@@ -425,6 +425,11 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
 - 2026-12-24: stage 2's gate: `check.sh --full` passed at 9e963ff1e (every step but
   `check-windows-host`, which needs a Windows build). Stage 3 is next, after recording push
   descriptors' data and the shader modules' SHA-256 on BRUTAL.
+- 2026-12-24: **stage 3 begun**, nothing replaced yet. Rebased on master f35811394 (v2026.12.24.01).
+  `tools/LibraryCallTrace` has a Vulkan layer that writes down shader code (a 64-bit hash) and the
+  descriptors a push template reads. It compiles; it has recorded nothing yet. To resume: build the
+  Release host, record BRUTAL twice on each Vulkan route and once for `gl` and `game`
+  (`out/s3-record.sh`), compare each pair, then plant errors in both kinds of data.
 
 ## Open before a merge
 
