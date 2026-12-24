@@ -430,6 +430,12 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   descriptors a push template reads. It compiles; it has recorded nothing yet. To resume: build the
   Release host, record BRUTAL twice on each Vulkan route and once for `gl` and `game`
   (`out/s3-record.sh`), compare each pair, then plant errors in both kinds of data.
+- 2026-12-24: stage 3's recordings of BRUTAL are made (each Vulkan route twice; `gl` and `game`
+  once), and the new data layer has **caught two planted errors**: a changed word in shader code
+  (`VkPrograms`:
+  every module's hash differs, same sizes) and a wrong layout in a pushed image (`VkTextureSet`:
+  "layout 5" became "layout 1"). The call streams were the same for both, so only this layer sees
+  such errors. `tools/VkBindGen` writes the declarations; next is their header check, then the switch.
 
 ## Open before a merge
 
