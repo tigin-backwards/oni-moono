@@ -635,23 +635,7 @@ namespace OniMoono.Host.Launcher
                 y += byH + 2;
             }
             y += ui.SelectableText("sel:meta", Meta(row) + (row.WorkshopId != 0 ? $" · {row.WorkshopId}" : ""), x, y, Face.Regular, 13, t.Muted, w).H + 12;
-            float bx = x, fw = ui.Width(L("OPEN_FOLDER"), 112, 13), ww = Math.Min(w, ui.Width(L("WORKSHOP_PAGE"), 128, 13));
-            // Settings, for a mod whose settings the launcher can show (LauncherModSettings).
-            if (FormsOf(row) is { Count: > 0 } forms)
-            {
-                float mw = ui.Width(L("MOD_SETTINGS"), 88, 13);
-                if (ui.Button("mod-settings", new Box(bx, y, mw, 32), L("MOD_SETTINGS"), Ui.ButtonKind.Tonal, size: 13)) OpenModSettings(row, forms);
-                bx += mw + 8;
-                if (row.Folder != null && bx + fw > x + w) { bx = x; y += 40; }
-            }
-            if (row.Folder != null && ui.Button("open-folder", new Box(bx, y, fw, 32), L("OPEN_FOLDER"), Ui.ButtonKind.Tonal, size: 13))
-                Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri);
-            if (row.Folder != null) bx += fw + 8;
-            // (Under Open folder in a narrow panel.)
-            if (row.WorkshopId != 0 && Mods.Workshop && bx + ww > x + w && bx > x) { bx = x; y += 40; }
-            if (row.WorkshopId != 0 && Mods.Workshop && ui.Button("workshop-page", new Box(bx, y, ww, 32), L("WORKSHOP_PAGE"), Ui.ButtonKind.Tonal, size: 13))
-                Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}");
-            y += 46;
+            y = PanelButtons(row, x, y, w);
             // A Workshop mod's updates: its status, Update now, Pause or Resume updates.
             if (row.WorkshopId != 0 && Mods.Workshop && !row.Pending) y = UpdatesSection(row, x, y, w);
             // A local mod's GitHub version, and the copies kept (for Roll back).
@@ -680,6 +664,39 @@ namespace OniMoono.Host.Launcher
             // scroll position, so the scrollbar keeps its size while scrolling.
             panelHeights[row.Entry.Key] = y - top + 36;
             g.PopClip();
+        }
+
+        /// The mod's buttons: Settings (for a mod whose settings the launcher can show,
+        /// LauncherModSettings), Open folder and Workshop page. In one line where all three fit;
+        /// in a narrow panel they fill its width, two to a line with Settings on its own when
+        /// there are three, or each on its own when a label is too long for half a line.
+        /// The y under them.
+        float PanelButtons(ModRow row, float x, float y, float w)
+        {
+            const float gap = 8, line = 40;
+            var forms = FormsOf(row);
+            float settings = ui.Width(L("MOD_SETTINGS"), 88, 13), folder = ui.Width(L("OPEN_FOLDER"), 112, 13), page = ui.Width(L("WORKSHOP_PAGE"), 128, 13);
+            var buttons = new List<(string Id, string Label, float Width, Action Press)>(3);
+            if (forms is { Count: > 0 }) buttons.Add(("mod-settings", L("MOD_SETTINGS"), settings, () => OpenModSettings(row, forms)));
+            if (row.Folder != null)
+                buttons.Add(("open-folder", L("OPEN_FOLDER"), folder, () => Sdl.Open(new Uri(row.Folder.EndsWith(System.IO.Path.DirectorySeparatorChar) ? row.Folder : row.Folder + System.IO.Path.DirectorySeparatorChar).AbsoluteUri)));
+            if (row.WorkshopId != 0 && Mods.Workshop)
+                buttons.Add(("workshop-page", L("WORKSHOP_PAGE"), page, () => Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/?id={row.WorkshopId}")));
+            if (buttons.Count == 0) return y + 46;
+            bool wide = settings + folder + page + 2 * gap <= w;
+            float half = (w - gap) / 2;
+            bool pairs = Math.Max(settings, Math.Max(folder, page)) <= half;
+            float bx = x;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var (id, label, width, press) = buttons[i];
+                bool alone = !pairs || (buttons.Count == 3 && i == 0) || buttons.Count == 1;
+                float bw = wide ? width : alone ? w : half;
+                if (bx > x && bx + bw > x + w + 0.5f) { bx = x; y += line; }
+                if (ui.Button(id, new Box(bx, y, bw, 32), label, Ui.ButtonKind.Tonal, size: 13)) press();
+                bx += bw + gap;
+            }
+            return y + 46;
         }
 
         float ReleaseNotes(ModRow row, float x, float y, float w)
