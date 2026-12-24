@@ -294,8 +294,8 @@ namespace OniMoono.Desktop.Vulkan
         public long UploadedBatch = -1;
         /// Uploads into unchanged storage update it in place.
         public UnityEngine.TextureFormat StorageFormat = (UnityEngine.TextureFormat)(-1);
-        /// The texels last uploaded (partial updates, as GlTextures.UploadChanged).
-        public byte[] UploadedTexels;
+        /// The rows last uploaded (hashes, for partial updates, as GlTextures.UploadChanged).
+        public ulong[] UploadedRows;
         /// An uploaded texture's device format (BlockBytes 0: none, never evicted).
         public VkTextureFormat Texel;
         /// The batch its current storage was made in (VkDevice.Eviction).

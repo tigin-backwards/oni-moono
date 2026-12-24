@@ -27,7 +27,7 @@ namespace OniMoono.Desktop.Metal
         public TextureFormat StorageFormat = (TextureFormat)(-1);
         /// The sampler its settings select (owned by the device's cache).
         public nint Sampler;
-        public byte[] UploadedTexels;
+        public ulong[] UploadedRows;
         /// The serial of the last command buffer that used it (sampled it, drew into it, read it
         /// back): an upload while that one is being encoded comes at its point of the frame
         /// (MetalDevice.UploadEncoder).
@@ -390,7 +390,7 @@ namespace OniMoono.Desktop.Metal
             if (staging == 0)
             {
                 // No staging (MetalRefusals): the texture stays as it was.
-                pendingTexels = null;
+                pendingRows = null;
                 return;
             }
             try
@@ -416,7 +416,7 @@ namespace OniMoono.Desktop.Metal
                     var made = NewTexture(Type(target), f.Format, u.Width, u.Height, depth, levels, layers, 1, Mtl.UsageShaderRead);
                     if (made == 0)
                     {
-                        pendingTexels = null;
+                        pendingRows = null;
                         return;
                     }
                     Unbind(t);
@@ -436,10 +436,10 @@ namespace OniMoono.Desktop.Metal
                     t.Sampler = DefaultSamplerFor(f.Format);
                 }
                 var blit = UploadEncoder(t);
-                // No command buffer (MetalRefusals): the texels are not copied in, and none are
-                // kept to compare the next upload with.
-                t.UploadedTexels = blit != 0 ? pendingTexels : null;
-                pendingTexels = null;
+                // No command buffer (MetalRefusals): the texels are not copied in, and no rows
+                // are kept to compare the next upload with.
+                t.UploadedRows = blit != 0 ? pendingRows : null;
+                pendingRows = null;
                 if (blit == 0) return;
                 foreach (var p in places)
                     Mtl.CopyBufferToTexture(blit, staging, (nuint)(stagingOffset + p.Offset), (nuint)p.Pitch, (nuint)(target == TexTarget3D ? p.Image : 0),
@@ -451,34 +451,30 @@ namespace OniMoono.Desktop.Metal
             }
         }
 
-        const long UploadedTexelsLimit = 4 << 20;
-
         /// GlTextures.UploadChanged, as the Direct3D 11 device's: a re-upload into the same
         /// storage sends only the rows between the first and the last that changed, or none.
         bool UploadChanged(MetalTexture t, TexelUpload u, in MetalTextureFormat f, int levels)
         {
             long length = u.MipSize(0);
-            if (levels != 1 || f.Conversion != MetalConversion.None || f.BlockSize > 1 || length > UploadedTexelsLimit || length % u.Height != 0) return false;
+            if (levels != 1 || f.Conversion != MetalConversion.None || f.BlockSize > 1 || length > UploadedRows.Limit || length % u.Height != 0) return false;
             var now = new ReadOnlySpan<byte>(u.Memory.Pointer + u.Base, (int)length);
-            var before = t.UploadedTexels;
-            if (before == null || before.Length != length)
+            var before = t.UploadedRows;
+            if (before == null || before.Length != u.Height)
             {
                 // Kept after this upload (Upload clears it, so set it after).
-                pendingTexels = now.ToArray();
+                pendingRows = UploadedRows.Of(now, u.Height);
                 return false;
             }
-            int rowBytes = (int)(length / u.Height), first = 0, last = u.Height - 1;
-            while (first < u.Height && now.Slice(first * rowBytes, rowBytes).SequenceEqual(before.AsSpan(first * rowBytes, rowBytes))) first++;
-            if (first >= u.Height)
+            if (!UploadedRows.Changed(now, before, out int first, out int last))
             {
                 unchangedUploads++;
                 return true;
             }
-            while (now.Slice(last * rowBytes, rowBytes).SequenceEqual(before.AsSpan(last * rowBytes, rowBytes))) last--;
+            int rowBytes = (int)(length / u.Height);
             var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
             var (staging, offset, bytes, own) = this.staging.Take(changed.Length, encodingSerial);
-            // No staging (MetalRefusals): the texture keeps its texels, and the copy it is
-            // compared with stays theirs.
+            // No staging (MetalRefusals): the texture keeps its texels, and the rows it is
+            // compared with stay theirs.
             if (staging == 0) return true;
             changed.CopyTo(new Span<byte>((byte*)bytes, changed.Length));
             var blit = UploadEncoder(t);
@@ -486,12 +482,12 @@ namespace OniMoono.Desktop.Metal
                 Mtl.CopyBufferToTexture(blit, staging, (nuint)offset, (nuint)rowBytes, 0, new MTLSize((nuint)u.Width, (nuint)(last - first + 1), 1), t.Texture, 0, 0, new MTLOrigin(0, (nuint)first, 0));
             if (own) ObjC.Release(ref staging);
             if (blit == 0) return true;
-            changed.CopyTo(before.AsSpan(first * rowBytes));
+            UploadedRows.Keep(now, before, first, last);
             partialUploads++;
             return true;
         }
 
-        byte[] pendingTexels;
+        ulong[] pendingRows;
 
         /// Point: nearest; Bilinear: linear within a level, nearest level; Trilinear: linear
         /// across levels; anisotropy above 1 with a filter other than Point (as the Direct3D 11

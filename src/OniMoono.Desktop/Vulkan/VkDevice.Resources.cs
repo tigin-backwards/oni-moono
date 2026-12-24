@@ -362,7 +362,7 @@ namespace OniMoono.Desktop.Vulkan
                 vt.RenderTarget = vt.DepthOnly = false;
                 vt.Image = image = made;
                 vt.StorageFormat = u.Format;
-                vt.UploadedTexels = null;
+                vt.UploadedRows = null;
                 vt.LastUsedBatch = -1;
                 vt.Sampler = default;
             }
@@ -386,8 +386,8 @@ namespace OniMoono.Desktop.Vulkan
                     vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
                 }
                 image.ForSampling(cb);
-                // The texels UploadChanged compares with are no longer what the image holds.
-                vt.UploadedTexels = null;
+                // The rows UploadChanged compares with are no longer what the image holds.
+                vt.UploadedRows = null;
                 return;
             }
             bool keep = false;
@@ -426,11 +426,11 @@ namespace OniMoono.Desktop.Vulkan
             stagedBuffers.Clear();
             image.ForSampling(cb);
             // Kept once the copies are recorded: a failure while staging them (out of memory)
-            // must not leave texels the image never received to compare the next upload with.
+            // must not leave rows the image never received to compare the next upload with.
             if (keep)
             {
-                vt.UploadedTexels = new ReadOnlySpan<byte>(memory.Pointer + u.Base, (int)u.MipSize(0)).ToArray();
-                frames.KeptTexels(vt);
+                vt.UploadedRows = UploadedRows.Of(new ReadOnlySpan<byte>(memory.Pointer + u.Base, (int)u.MipSize(0)), u.Height);
+                frames.KeptRows(vt);
             }
         }
 
@@ -454,38 +454,33 @@ namespace OniMoono.Desktop.Vulkan
             };
         }
 
-        const long UploadedTexelsLimit = 4 << 20;
-
         /// GlTextures.UploadChanged: only the rows between the first and the last that differ
         /// from the previous upload, or none. False (a full upload) the first time, with `keep`
-        /// set: the full upload keeps its texels once its copies are recorded. The texels kept
-        /// stand for copies recorded in the open batch until it is submitted (VkFrames.KeptTexels):
+        /// set: the full upload keeps its rows once its copies are recorded. The rows kept
+        /// stand for copies recorded in the open batch until it is submitted (VkFrames.KeptRows):
         /// a batch that never reaches the GPU forgets them, and the next upload is whole (#122).
         bool UploadChanged(CommandBuffer cb, TexelUpload u, VkTexture vt, VkTextureFormat f, int levels, out bool keep)
         {
             keep = false;
             long length = u.MipSize(0);
-            if (levels != 1 || f.Conversion != TexelConversion.None || f.BlockSize > 1 || length > UploadedTexelsLimit || length % u.Height != 0) return false;
+            if (levels != 1 || f.Conversion != TexelConversion.None || f.BlockSize > 1 || length > UploadedRows.Limit || length % u.Height != 0) return false;
             var now = new ReadOnlySpan<byte>(u.Memory.Pointer + u.Base, (int)length);
-            var before = vt.UploadedTexels;
-            if (before == null || before.Length != length)
+            var before = vt.UploadedRows;
+            if (before == null || before.Length != u.Height)
             {
-                vt.UploadedTexels = null;
+                vt.UploadedRows = null;
                 keep = true;
                 return false;
             }
-            int rowBytes = (int)(length / u.Height), first = 0, last = u.Height - 1;
-            while (first < u.Height && now.Slice(first * rowBytes, rowBytes).SequenceEqual(before.AsSpan(first * rowBytes, rowBytes))) first++;
-            if (first >= u.Height)
+            if (!UploadedRows.Changed(now, before, out int first, out int last))
             {
                 unchangedUploads++;
                 return true;
             }
-            while (now.Slice(last * rowBytes, rowBytes).SequenceEqual(before.AsSpan(last * rowBytes, rowBytes))) last--;
-            int rows = last - first + 1;
+            int rowBytes = (int)(length / u.Height), rows = last - first + 1;
             var changed = now.Slice(first * rowBytes, rows * rowBytes);
             var (buffer, offset) = frames.Staging(changed, 16);
-            changed.CopyTo(before.AsSpan(first * rowBytes));
+            UploadedRows.Keep(now, before, first, last);
             textureUploads++;
             textureUploadBytes += changed.Length;
             vt.Image.ForTransferWrite(cb);
@@ -498,7 +493,7 @@ namespace OniMoono.Desktop.Vulkan
             };
             vk.Device.PInvoke.vkCmdCopyBufferToImage.Invoke(cb.Handle, buffer, vt.Image.Image, VkImageLayout.TransferDstOptimal, 1, &region);
             vt.Image.ForSampling(cb);
-            frames.KeptTexels(vt);
+            frames.KeptRows(vt);
             return true;
         }
 

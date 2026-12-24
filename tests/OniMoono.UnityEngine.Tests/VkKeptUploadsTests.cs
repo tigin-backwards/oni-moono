@@ -3,37 +3,37 @@ using Xunit;
 
 namespace OniMoono.Tests
 {
-    /// The texels a texture keeps for partial uploads (VkTexture.UploadedTexels) stand for
+    /// The rows a texture keeps for partial uploads (VkTexture.UploadedRows) stand for
     /// copies recorded in the open batch until it is submitted (KeptUploads, #122): a batch that
     /// never reaches the GPU leaves nothing for the next upload to skip rows against.
     public class VkKeptUploadsTests
     {
         [Fact]
-        public void ALostBatchForgetsTheTexelsItsCopiesKept()
+        public void ALostBatchForgetsTheRowsItsCopiesKept()
         {
             var kept = new KeptUploads();
-            var a = new VkTexture { UploadedTexels = new byte[] { 1, 2, 3, 4 } };
-            var b = new VkTexture { UploadedTexels = new byte[] { 5, 6, 7, 8 } };
+            var a = new VkTexture { UploadedRows = new ulong[] { 1, 2, 3, 4 } };
+            var b = new VkTexture { UploadedRows = new ulong[] { 5, 6, 7, 8 } };
             kept.Add(a);
             kept.Add(b);
             kept.Lost();
-            Assert.Null(a.UploadedTexels);
-            Assert.Null(b.UploadedTexels);
+            Assert.Null(a.UploadedRows);
+            Assert.Null(b.UploadedRows);
             Assert.Equal(0, kept.Count);
         }
 
         [Fact]
-        public void ASubmittedBatchsTexelsOutliveALaterLostOne()
+        public void ASubmittedBatchsRowsOutliveALaterLostOne()
         {
             var kept = new KeptUploads();
-            var a = new VkTexture { UploadedTexels = new byte[] { 1, 2, 3, 4 } };
-            var b = new VkTexture { UploadedTexels = new byte[] { 5, 6, 7, 8 } };
+            var a = new VkTexture { UploadedRows = new ulong[] { 1, 2, 3, 4 } };
+            var b = new VkTexture { UploadedRows = new ulong[] { 5, 6, 7, 8 } };
             kept.Add(a);
             kept.Submitted();
             kept.Add(b);
             kept.Lost();
-            Assert.Equal(new byte[] { 1, 2, 3, 4 }, a.UploadedTexels);
-            Assert.Null(b.UploadedTexels);
+            Assert.Equal(new ulong[] { 1, 2, 3, 4 }, a.UploadedRows);
+            Assert.Null(b.UploadedRows);
         }
 
         /// A texture kept by a submitted batch and changed again in a lost one forgets all it
@@ -42,13 +42,13 @@ namespace OniMoono.Tests
         public void ATextureChangedAgainInALostBatchIsForgotten()
         {
             var kept = new KeptUploads();
-            var a = new VkTexture { UploadedTexels = new byte[] { 1, 2, 3, 4 } };
+            var a = new VkTexture { UploadedRows = new ulong[] { 1, 2, 3, 4 } };
             kept.Add(a);
             kept.Submitted();
-            a.UploadedTexels[0] = 9;
+            a.UploadedRows[0] = 9;
             kept.Add(a);
             kept.Lost();
-            Assert.Null(a.UploadedTexels);
+            Assert.Null(a.UploadedRows);
         }
     }
 }

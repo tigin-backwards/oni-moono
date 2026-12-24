@@ -36,9 +36,9 @@ namespace OniMoono.Desktop.D3d11
         public TextureFormat StorageFormat = (TextureFormat)(-1);
         /// The sampler its settings select (owned by the device's cache).
         public ID3D11SamplerState* Sampler;
-        /// Level 0's texels as last uploaded, for uploads of only the rows that changed
+        /// Level 0's rows as last uploaded (hashes), for uploads of only the rows that changed
         /// (UploadChanged); null after the storage is made.
-        public byte[] UploadedTexels;
+        public ulong[] UploadedRows;
 
         public void Release()
         {
@@ -455,13 +455,13 @@ namespace OniMoono.Desktop.D3d11
                     }
                 if (same)
                 {
-                    // Levels without texels are zeroed (as a new texture's are), and the copy
+                    // Levels without texels are zeroed (as a new texture's are), and the rows
                     // UploadChanged compares with no longer what the texture holds.
                     if (u.Memory == null)
                     {
                         for (int i = 0; i < subresources; i++)
                             Ctx->lpVtbl->UpdateSubresource(Ctx, t.Resource, (uint)i, null, datas[i].pSysMem, datas[i].SysMemPitch, datas[i].SysMemSlicePitch);
-                        t.UploadedTexels = null;
+                        t.UploadedRows = null;
                     }
                     return;
                 }
@@ -516,7 +516,7 @@ namespace OniMoono.Desktop.D3d11
                 t.RenderTarget = t.DepthOnly = false;
                 t.StorageFormat = u.Format;
                 t.Sampler = defaultSampler;
-                t.UploadedTexels = null;
+                t.UploadedRows = null;
             }
             finally
             {
@@ -524,8 +524,6 @@ namespace OniMoono.Desktop.D3d11
                 if (zeros != null) NativeMemory.Free(zeros);
             }
         }
-
-        const long UploadedTexelsLimit = 4 << 20;
 
         /// GlTextures.UploadChanged, as VkDevice's: a re-upload into the same storage sends only
         /// the rows between the first and the last that differ from the previous upload, or
@@ -538,27 +536,25 @@ namespace OniMoono.Desktop.D3d11
         bool UploadChanged(D3d11Texture t, TexelUpload u, in D3d11TextureFormat f, int levels)
         {
             long length = u.MipSize(0);
-            if (levels != 1 || f.Conversion != Vulkan.TexelConversion.None || f.ArgbToRgba || f.BlockSize > 1 || length > UploadedTexelsLimit || length % u.Height != 0) return false;
+            if (levels != 1 || f.Conversion != Vulkan.TexelConversion.None || f.ArgbToRgba || f.BlockSize > 1 || length > UploadedRows.Limit || length % u.Height != 0) return false;
             var now = new ReadOnlySpan<byte>(u.Memory.Pointer + u.Base, (int)length);
-            var before = t.UploadedTexels;
-            if (before == null || before.Length != length)
+            var before = t.UploadedRows;
+            if (before == null || before.Length != u.Height)
             {
-                t.UploadedTexels = now.ToArray();
+                t.UploadedRows = UploadedRows.Of(now, u.Height);
                 return false;
             }
-            int rowBytes = (int)(length / u.Height), first = 0, last = u.Height - 1;
-            while (first < u.Height && now.Slice(first * rowBytes, rowBytes).SequenceEqual(before.AsSpan(first * rowBytes, rowBytes))) first++;
-            if (first >= u.Height)
+            if (!UploadedRows.Changed(now, before, out int first, out int last))
             {
                 unchangedUploads++;
                 return true;
             }
-            while (now.Slice(last * rowBytes, rowBytes).SequenceEqual(before.AsSpan(last * rowBytes, rowBytes))) last--;
+            int rowBytes = (int)(length / u.Height);
             var changed = now.Slice(first * rowBytes, (last - first + 1) * rowBytes);
             var box = new D3D11_BOX { left = 0, right = (uint)u.Width, top = (uint)first, bottom = (uint)(last + 1), front = 0, back = 1 };
             fixed (byte* rows = changed)
                 Ctx->lpVtbl->UpdateSubresource(Ctx, t.Resource, 0, &box, rows, (uint)rowBytes, (uint)changed.Length);
-            changed.CopyTo(before.AsSpan(first * rowBytes));
+            UploadedRows.Keep(now, before, first, last);
             partialUploads++;
             return true;
         }

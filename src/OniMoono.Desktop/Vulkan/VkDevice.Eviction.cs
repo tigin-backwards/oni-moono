@@ -298,8 +298,8 @@ namespace OniMoono.Desktop.Vulkan
                         vt.Image = null;
                         vt.Evicted = copy;
                         // The copy holds the same texels: the restore's storage is new, so the
-                        // next upload into it is whole and keeps them again.
-                        vt.UploadedTexels = null;
+                        // next upload into it is whole and keeps its rows again.
+                        vt.UploadedRows = null;
                         count++;
                     }
                 }
@@ -457,7 +457,7 @@ namespace OniMoono.Desktop.Vulkan
             vt.Evicted = e;
             vt.Texel = f;
             vt.StorageFormat = u.Format;
-            vt.UploadedTexels = null;
+            vt.UploadedRows = null;
             vt.MadeBatch = frames.Batch;
             vt.RestoreAfter = (int)frameAges.Presented + RestoreRetryFrames;
             keptAfterFailure++;
@@ -496,7 +496,7 @@ namespace OniMoono.Desktop.Vulkan
             int resident = 0;
             foreach (var vt in liveTextures)
             {
-                if (vt.UploadedTexels != null) kept += vt.UploadedTexels.Length;
+                if (vt.UploadedRows != null) kept += 8L * vt.UploadedRows.Length;
                 var image = vt.Image;
                 if (image == null || vt.RenderTarget || vt.Texel.BlockBytes == 0) continue;
                 resident++;
@@ -505,7 +505,7 @@ namespace OniMoono.Desktop.Vulkan
                 texelBytes += size;
             }
             return $"uploaded textures {resident}: {allocated >> 20} MiB allocated for {texelBytes >> 20} MiB of texels; evicted {VkEvictedTexels.Live} ({VkEvictedTexels.LiveBytes >> 20} MiB in CPU memory); "
-                   + $"texels kept for partial uploads {kept >> 20} MiB";
+                   + $"row hashes kept for partial uploads {kept >> 10} KiB";
         }
 
         void DestroyEviction()

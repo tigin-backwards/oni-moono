@@ -254,12 +254,12 @@ namespace OniMoono.Desktop.Vulkan
             Recycle(Current);
         }
 
-        /// Textures whose kept texels (VkTexture.UploadedTexels) name copies recorded in the
+        /// Textures whose kept rows (VkTexture.UploadedRows) name copies recorded in the
         /// open batch.
         internal readonly KeptUploads Kept = new();
 
         /// `vt` kept the texels of copies recorded in the open batch (VkDevice.UploadChanged).
-        public void KeptTexels(VkTexture vt) => Kept.Add(vt);
+        public void KeptRows(VkTexture vt) => Kept.Add(vt);
 
         void SubmitBatch(Slot s, bool endFrame, bool endUploads, bool endMain)
         {
@@ -602,10 +602,10 @@ namespace OniMoono.Desktop.Vulkan
         }
     }
 
-    /// The textures whose kept texels (VkTexture.UploadedTexels, which partial uploads compare
+    /// The textures whose kept rows (VkTexture.UploadedRows, which partial uploads compare
     /// with) name copies recorded in the batch being recorded. A batch whose submission fails
     /// (vkEndCommandBuffer or vkQueueSubmit2 out of memory) never runs those copies: the
-    /// textures forget their texels, so their next upload is whole rather than only the rows
+    /// textures forget their rows, so their next upload is whole rather than only the rows
     /// that differ from texels the image never received (#122).
     internal sealed class KeptUploads
     {
@@ -621,7 +621,7 @@ namespace OniMoono.Desktop.Vulkan
         /// The batch was dropped.
         public void Lost()
         {
-            foreach (var vt in textures) vt.UploadedTexels = null;
+            foreach (var vt in textures) vt.UploadedRows = null;
             textures.Clear();
         }
     }
