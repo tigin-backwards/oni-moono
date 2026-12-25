@@ -1,5 +1,5 @@
 using System;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -17,7 +17,7 @@ namespace OniMoono.Desktop.Vulkan
     /// neither; the program (the cache's owner) fixes the layout.
     internal static unsafe class VkTextureSet
     {
-        static VkSampler SamplerOf(VkTexture vt, VkSampler fallback) => vt == null || vt.Sampler.IsNull() ? fallback : vt.Sampler;
+        static VkSampler SamplerOf(VkTexture vt, VkSampler fallback) => vt == null || vt.Sampler.IsNull ? fallback : vt.Sampler;
 
         /// Two longs per slot (2n), without building any write.
         public static void Identities<T>(ref T source, VkBindingSlot[] slots, VkSampler defaultSampler, Span<long> ids) where T : struct, ITextureSlots
@@ -32,7 +32,7 @@ namespace OniMoono.Desktop.Vulkan
                 }
                 var vt = source.Texture(slot);
                 ids[2 * i] = slot.Type == VkDescriptorType.Sampler ? 0 : vt.Image.Serial;
-                ids[2 * i + 1] = slot.Type == VkDescriptorType.SampledImage ? 0 : (long)SamplerOf(vt, defaultSampler).VkHandle;
+                ids[2 * i + 1] = slot.Type == VkDescriptorType.SampledImage ? 0 : (long)SamplerOf(vt, defaultSampler).Value;
             }
         }
 
@@ -47,7 +47,7 @@ namespace OniMoono.Desktop.Vulkan
             for (int i = 0; i < slots.Length; i++)
             {
                 var slot = slots[i];
-                writes[i] = new VkWriteDescriptorSet { DstSet = dst, DstBinding = slot.Binding, DescriptorCount = 1, DescriptorType = slot.Type };
+                writes[i] = new VkWriteDescriptorSet { DstSet = dst, DstBinding = (uint)slot.Binding, DescriptorCount = 1, DescriptorType = slot.Type };
                 if (slot.Type == VkDescriptorType.StorageBuffer)
                 {
                     bufferInfos[i] = storage;
@@ -67,7 +67,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (withIds)
                 {
                     ids[2 * i] = slot.Type == VkDescriptorType.Sampler ? 0 : vt.Image.Serial;
-                    ids[2 * i + 1] = slot.Type == VkDescriptorType.SampledImage ? 0 : (long)sampler.VkHandle;
+                    ids[2 * i + 1] = slot.Type == VkDescriptorType.SampledImage ? 0 : (long)sampler.Value;
                 }
             }
         }
@@ -83,7 +83,7 @@ namespace OniMoono.Desktop.Vulkan
             for (int i = 0; i < slots.Length; i++)
                 entries[i] = new VkDescriptorUpdateTemplateEntry
                 {
-                    DstBinding = slots[i].Binding, DstArrayElement = 0, DescriptorCount = 1, DescriptorType = slots[i].Type,
+                    DstBinding = (uint)(slots[i].Binding), DstArrayElement = 0, DescriptorCount = 1, DescriptorType = slots[i].Type,
                     Offset = (nuint)(i * InfoStride), Stride = (nuint)InfoStride,
                 };
         }

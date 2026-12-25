@@ -1,5 +1,5 @@
 using System;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Engine.Rendering;
 using Area = OniMoono.Engine.Rendering.AsyncCamera.Area;
 
@@ -17,11 +17,11 @@ namespace OniMoono.Desktop.Vulkan
 
         static VkImageSubresourceLayers Layers => new() { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 };
 
-        void Clear(CommandBuffer cb, VkImage image)
+        void Clear(VulkanCommands cb, VkImage image)
         {
             var background = new VkClearColorValue();
             var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 };
-            vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, image, VkImageLayout.TransferDstOptimal, &background, 1, &range);
+            vk.Device.Fn.vkCmdClearColorImage(cb.Handle, image, VkImageLayout.TransferDstOptimal, &background, 1, &range);
         }
 
         static int Pixel(float fraction, int extent) => Math.Clamp((int)MathF.Round(fraction * extent), 0, extent);
@@ -44,19 +44,19 @@ namespace OniMoono.Desktop.Vulkan
                 blit.DstOffsets[0].X < blit.DstOffsets[1].X && blit.DstOffsets[0].Y < blit.DstOffsets[1].Y;
         }
 
-        static void Blit(CommandBuffer cb, VkImageResource from, Area source, VkImage to, Area dest, int width, int height)
+        static void Blit(VulkanCommands cb, VkImageResource from, Area source, VkImage to, Area dest, int width, int height)
         {
             if (Project(source, from.Width, from.Height, dest, width, height, out var region))
                 cb.BlitImage(from.Image, VkImageLayout.TransferSrcOptimal, to, VkImageLayout.TransferDstOptimal,
                     new ReadOnlySpan<VkImageBlit>(&region, 1), VkFilter.Linear);
         }
 
-        public void Draw(CommandBuffer cb, VkBackBuffer frame, VkImage target, int width, int height, Area view)
+        public void Draw(VulkanCommands cb, VkBackBuffer frame, VkImage target, int width, int height, Area view)
         {
             var detail = frame.Color;
             detail.ForTransferRead(cb);
             if (atlas == null)
-                atlas = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, Resolution, Resolution, 1, 1, 1,
+                atlas = VkImageResource.Create(vk, VkFormat.R8G8B8A8Unorm, VkImageViewType.Type2d, Resolution, Resolution, 1, 1, 1,
                     VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.TransferSrcBit, name: "smooth camera", kind: "presenter");
             var key = (frame.MapGeneration, frame.MapScene.Overlay);
             if (content != key)
@@ -87,7 +87,7 @@ namespace OniMoono.Desktop.Vulkan
             detail.ForAttachment(cb);
         }
 
-        static void OrderWrites(CommandBuffer cb, VkImage image) => VkPresenter.Barrier(cb, image,
+        static void OrderWrites(VulkanCommands cb, VkImage image) => VkPresenter.Barrier(cb, image,
             VkImageLayout.TransferDstOptimal, VkImageLayout.TransferDstOptimal, VkPipelineStageFlags2.AllTransferBit,
             VkAccessFlags2.TransferWriteBit, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
 

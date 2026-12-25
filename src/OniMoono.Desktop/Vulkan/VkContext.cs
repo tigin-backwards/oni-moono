@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Engine;
 using OniMoono.Desktop.D3d11;
 
@@ -15,7 +15,7 @@ namespace OniMoono.Desktop.Vulkan
 
     /// A physical device as the selection sees it.
     /// `Luid`: Windows' adapter LUID (0 when the driver gives none or off Windows).
-    internal sealed record VkCandidate(string Name, VkPhysicalDeviceType Type, int ApiVersion, string Missing, long Luid = 0, uint VendorId = 0, uint DeviceId = 0)
+    internal sealed record VkCandidate(string Name, VkPhysicalDeviceType Type, uint ApiVersion, string Missing, long Luid = 0, uint VendorId = 0, uint DeviceId = 0)
     {
         public bool Software => Type == VkPhysicalDeviceType.Cpu;
     }
@@ -29,11 +29,11 @@ namespace OniMoono.Desktop.Vulkan
     /// without S3TC), anisotropic filtering, mirror-clamp-to-edge, push descriptors.
     internal sealed unsafe class VkContext : IDisposable
     {
-        public Instance Instance;
-        public PhysicalDevice Physical;
-        public Device Device;
-        public Queue Queue;
-        public int QueueFamily;
+        public VulkanInstance Instance;
+        public VulkanGpu Physical;
+        public VulkanDevice Device;
+        public VulkanQueue Queue;
+        public uint QueueFamily;
         /// VMA's allocator (Vma), 0 before it is made.
         public nint Allocator;
         public VkPhysicalDeviceProperties Properties;
@@ -71,7 +71,7 @@ namespace OniMoono.Desktop.Vulkan
         /// Validation messages of error severity since start (diagnostics, tests).
         public static int ValidationErrors;
 
-        /// Whether the system has the Vulkan loader, looked for before Brutal.Vulkan's type
+        /// Whether the system has the Vulkan loader, looked for before VulkanLoader
         /// initializer, so a machine without one is told so by name: that initializer loads it
         /// itself (libvulkan.so.1 first on Linux, vulkan-1 on Windows) and otherwise throws
         /// DllNotFoundException, after which the type stays unusable for the process.
@@ -249,7 +249,7 @@ namespace OniMoono.Desktop.Vulkan
             _ => "other",
         };
 
-        public static readonly int RequiredApi = (1 << 22) | (3 << 12);
+        public const uint RequiredApi = (1 << 22) | (3 << 12);
 
         /// Tests of the fallback (ONI_VULKAN_FAIL=context|device|presenter): start-up fails at
         /// that step, after it has made what it makes, as a driver failing there would.
@@ -288,8 +288,7 @@ namespace OniMoono.Desktop.Vulkan
             // PROTOTYPE (Gl.RemotePresent, Linux): the launcher presents; the game makes no surface.
             bool remote = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On;
             if (!remote && !Glfw.VulkanSupported()) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
-            int instanceVersion = 0;
-            Brutal.VulkanApi.Vulkan.EnumerateInstanceVersion(&instanceVersion);
+            uint instanceVersion = VulkanLoader.Version();
             if (instanceVersion < RequiredApi) throw new VulkanUnavailableException($"the Vulkan loader is version {Version(instanceVersion)}; 1.3 is needed");
             var extensions = new HashSet<string>();
             if (!remote)
@@ -309,10 +308,10 @@ namespace OniMoono.Desktop.Vulkan
             bool extraValidation = false;
             if (Validation)
             {
-                if (LayerAvailable(VK.LAYER_KHRONOS_VALIDATION) || (AddLocalValidationLayer() && LayerAvailable(VK.LAYER_KHRONOS_VALIDATION)))
+                if (LayerAvailable("VK_LAYER_KHRONOS_validation") || (AddLocalValidationLayer() && LayerAvailable("VK_LAYER_KHRONOS_validation")))
                 {
-                    layers.Add(VK.LAYER_KHRONOS_VALIDATION);
-                    extensions.Add(VK.EXT_DEBUG_UTILS_EXTENSION_NAME);
+                    layers.Add("VK_LAYER_KHRONOS_validation");
+                    extensions.Add("VK_EXT_debug_utils");
                     if (validationSetting is "sync" or "best")
                     {
                         extensions.Add("VK_EXT_validation_features");
@@ -335,10 +334,7 @@ namespace OniMoono.Desktop.Vulkan
                 var app = new VkApplicationInfo { ApplicationName = appName, EngineName = engineName, ApiVersion = RequiredApi };
                 var syncFeature = validationSetting == "best" ? VkValidationFeatureEnableEXT.BestPracticesEXT : VkValidationFeatureEnableEXT.SynchronizationValidationEXT;
                 var validationFeatures = new VkValidationFeaturesEXT { EnabledValidationFeatureCount = 1, EnabledValidationFeatures = &syncFeature };
-                Instance = Brutal.VulkanApi.Vulkan.CreateInstance(new Instance.CreateInfo
-                {
-                    AppInfo = app, EnabledExtensions = extensions, EnabledLayers = layers, Next = extraValidation ? &validationFeatures : null,
-                });
+                Instance = VulkanLoader.CreateInstance(app, extensions, layers, extraValidation ? &validationFeatures : null);
             }
             if (Validation)
             {
@@ -348,29 +344,27 @@ namespace OniMoono.Desktop.Vulkan
                                       | (validationSetting == "info" ? VkDebugUtilsMessageSeverityFlagsEXT.InfoBitEXT : 0),
                     MessageType = VkDebugUtilsMessageTypeFlagsEXT.GeneralBitEXT | VkDebugUtilsMessageTypeFlagsEXT.ValidationBitEXT
                                   | VkDebugUtilsMessageTypeFlagsEXT.PerformanceBitEXT,
-                    PfnUserCallback = new PfnVkDebugUtilsMessengerCallbackEXT(&OnValidationMessage),
+                    PfnUserCallback = (nint)(delegate* unmanaged[Cdecl]<VkDebugUtilsMessageSeverityFlagsEXT, VkDebugUtilsMessageTypeFlagsEXT, VkDebugUtilsMessengerCallbackDataEXT*, void*, VkBool32>)&OnValidationMessage,
                 };
-                messenger = Instance.CreateDebugUtilsMessengerEXT(info, null);
+                messenger = Instance.CreateDebugUtilsMessengerEXT(info);
                 EngineLog.Engine(!extraValidation ? "vulkan: Khronos validation layer on"
                                  : validationSetting == "best" ? "vulkan: Khronos validation layer on, with its best-practices checks"
                                  : "vulkan: Khronos validation layer on, with synchronization validation");
             }
 
-            // The GPUs as the loader wraps them. BRUTAL's Instance lists them with a count call
-            // and a fill call and keeps neither the fill call's result nor its count. The loader
-            // wraps only the handles its chain of layers and drivers reports, and only when that
-            // answer is a success: an implicit layer that writes more GPUs than it reports, or
-            // reports an error after writing them, leaves a handle of its own in the list, and the
-            // loader ends the process (abort) on the first call given one: 0xC0000409 in
-            // vulkan-1.dll on hybrid laptops with AMD's and NVIDIA's layers installed
-            // (oni-moono-crashes#8, #31, #43). The list is read again here, and only the handles
-            // the loader wrapped are used.
+            // The GPUs as the loader wraps them. It wraps only the handles its chain of layers and
+            // drivers reports, and only when that answer is a success: an implicit layer that
+            // writes more GPUs than it reports, or reports an error after writing them, leaves a
+            // handle of its own in the list, and the loader ends the process (abort) on the first
+            // call given one: 0xC0000409 in vulkan-1.dll on hybrid laptops with AMD's and NVIDIA's
+            // layers installed (oni-moono-crashes#8, #31, #43). So the second answer's result and
+            // count are read, and only the handles the loader wrapped are used.
             var physical = LoaderPhysicalDevices();
             var candidates = new List<VkCandidate>();
             foreach (var pd in physical)
             {
                 var p = pd.GetProperties();
-                candidates.Add(new VkCandidate(Utf8(p.DeviceName, 256), p.DeviceType, p.ApiVersion, MissingRequirements(pd, p), OperatingSystem.IsWindows() ? LuidOf(pd, p) : 0, (uint)p.VendorID, (uint)p.DeviceID));
+                candidates.Add(new VkCandidate(Utf8(p.DeviceName, 256), p.DeviceType, p.ApiVersion, MissingRequirements(pd, p), OperatingSystem.IsWindows() ? LuidOf(pd, p) : 0, p.VendorID, p.DeviceID));
             }
             // With its Windows LUID, which DXGI's adapter lines (d3d11: adapters) also give: one
             // log then tells which GPU each API takes and whether it is integrated (the D3D11
@@ -390,9 +384,9 @@ namespace OniMoono.Desktop.Vulkan
             var f12 = new VkPhysicalDeviceVulkan12Features();
             var f13 = new VkPhysicalDeviceVulkan13Features();
             var fPriority = new VkPhysicalDeviceMemoryPriorityFeaturesEXT();
-            bool priorityExtension = Physical.SupportsExtension("VK_EXT_memory_priority"u8);
+            bool priorityExtension = Physical.SupportsExtension("VK_EXT_memory_priority");
             var fFault = new VkPhysicalDeviceFaultFeaturesEXT();
-            bool faultExtension = Physical.SupportsExtension("VK_EXT_device_fault"u8);
+            bool faultExtension = Physical.SupportsExtension("VK_EXT_device_fault");
             features.Next = &f12;
             f12.Next = &f13;
             if (priorityExtension) f13.Next = &fPriority;
@@ -405,23 +399,23 @@ namespace OniMoono.Desktop.Vulkan
             TextureCompressionBC = features.Features.TextureCompressionBC;
             SamplerAnisotropy = features.Features.SamplerAnisotropy;
             MirrorClampToEdge = f12.SamplerMirrorClampToEdge;
-            PushDescriptors = Physical.SupportsExtension("VK_KHR_push_descriptor"u8);
-            MemoryBudget = Physical.SupportsExtension("VK_EXT_memory_budget"u8);
+            PushDescriptors = Physical.SupportsExtension("VK_KHR_push_descriptor");
+            MemoryBudget = Physical.SupportsExtension("VK_EXT_memory_budget");
             MemoryPriority = priorityExtension && fPriority.MemoryPriority;
             DeviceFault = faultExtension && fFault.DeviceFault;
             // Windows, presenting through DXGI (VkDxgiTarget): a D3D11 texture imported as an
             // image, its keyed mutex taken and given back by the presenter's submissions.
             if (OperatingSystem.IsWindows())
             {
-                ExternalMemoryWin32 = Physical.SupportsExtension("VK_KHR_external_memory_win32"u8);
-                Win32KeyedMutex = Physical.SupportsExtension("VK_KHR_win32_keyed_mutex"u8);
-                ExternalSemaphoreWin32 = Physical.SupportsExtension("VK_KHR_external_semaphore_win32"u8);
+                ExternalMemoryWin32 = Physical.SupportsExtension("VK_KHR_external_memory_win32");
+                Win32KeyedMutex = Physical.SupportsExtension("VK_KHR_win32_keyed_mutex");
+                ExternalSemaphoreWin32 = Physical.SupportsExtension("VK_KHR_external_semaphore_win32");
             }
             // Linux: the sandbox launcher's image (VkRemoteTarget), or the async camera's handover
             // image, made by the display thread's own device (VkNativeCamera).
             ExternalFd = OperatingSystem.IsLinux() && (OniMoono.Desktop.Gl.RemotePresent.On || OniMoono.Engine.Rendering.AsyncCamera.Requested)
-                         && Physical.SupportsExtension("VK_KHR_external_memory_fd"u8);
-            ExternalSemaphoreFd = ExternalFd && OniMoono.Desktop.Gl.RemotePresent.On && Physical.SupportsExtension("VK_KHR_external_semaphore_fd"u8);
+                         && Physical.SupportsExtension("VK_KHR_external_memory_fd");
+            ExternalSemaphoreFd = ExternalFd && OniMoono.Desktop.Gl.RemotePresent.On && Physical.SupportsExtension("VK_KHR_external_semaphore_fd");
             DxgiInterop = OperatingSystem.IsWindows() && (OniMoono.Desktop.Gl.DxgiSwapChain.Enabled || OniMoono.Desktop.Gl.RemotePresent.On)
                           && VkDxgiSupport.MissingExtensions(ExternalMemoryWin32, Win32KeyedMutex) == null;
             DriverInfo = DriverDescription(out int driverId);
@@ -443,10 +437,11 @@ namespace OniMoono.Desktop.Vulkan
                 if (MemoryPriority) ePriority.Next = &eFault;
                 else e13.Next = &eFault;
             }
-            QueueFamily = Physical.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit);
+            // (Its GPU has one: MissingRequirements.)
+            QueueFamily = (uint)Physical.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit);
             float priority = 1f;
             var queueInfo = new VkDeviceQueueCreateInfo { QueueFamilyIndex = QueueFamily, QueueCount = 1, QueuePriorities = &priority };
-            var deviceExtensions = new HashSet<string> { VK.KHR_SWAPCHAIN_EXTENSION_NAME };
+            var deviceExtensions = new HashSet<string> { "VK_KHR_swapchain" };
             if (PushDescriptors) deviceExtensions.Add("VK_KHR_push_descriptor");
             if (MemoryBudget) deviceExtensions.Add("VK_EXT_memory_budget");
             if (MemoryPriority) deviceExtensions.Add("VK_EXT_memory_priority");
@@ -461,12 +456,7 @@ namespace OniMoono.Desktop.Vulkan
                 deviceExtensions.Add("VK_KHR_external_memory_win32");
                 deviceExtensions.Add("VK_KHR_win32_keyed_mutex");
             }
-            Device = Physical.CreateDevice(new Device.CreateInfo
-            {
-                Extensions = deviceExtensions,
-                QueueCreateInfos = new ReadOnlySpan<VkDeviceQueueCreateInfo>(&queueInfo, 1),
-                Next = new Brutal.Pointers.Ptr(&enable),
-            });
+            Device = Physical.CreateDevice(deviceExtensions, queueInfo, &enable);
             Queue = Device.GetQueue(QueueFamily, 0);
             // ONI_VULKAN_FAIL=heap-limit:MB (tests): VMA treats each device-local heap as at
             // most MB, as a small iGPU heap would be (#114: 1,879 MB).
@@ -477,23 +467,23 @@ namespace OniMoono.Desktop.Vulkan
             for (int i = 0; i < deviceLocalHeaps.Length; i++)
             {
                 deviceLocalHeaps[i] = (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0;
-                if (deviceLocalHeaps[i] && (textureHeap < 0 || memory.MemoryHeaps[i].Size.Value > memory.MemoryHeaps[textureHeap].Size.Value)) textureHeap = i;
+                if (deviceLocalHeaps[i] && (textureHeap < 0 || memory.MemoryHeaps[i].Size > memory.MemoryHeaps[textureHeap].Size)) textureHeap = i;
             }
             var limits = stackalloc ulong[Math.Max(1, (int)memory.MemoryHeapCount)];
             long heapLimit = (long)VkFault.Number("heap-limit") * 1_000_000;
             for (int i = 0; i < memory.MemoryHeapCount; i++)
-                limits[i] = HeapSizeLimit(heapLimit, (long)memory.MemoryHeaps[i].Size.Value, (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0);
+                limits[i] = HeapSizeLimit(heapLimit, (long)memory.MemoryHeaps[i].Size, (memory.MemoryHeaps[i].Flags & VkMemoryHeapFlags.DeviceLocalBit) != 0);
             var functions = new Vma.VulkanFunctions
             {
-                vkGetInstanceProcAddr = (nint)Brutal.VulkanApi.Vulkan.GetInstanceProcAddr.Invoke,
-                vkGetDeviceProcAddr = (nint)Device.PInvoke.vkGetDeviceProcAddr.Invoke,
+                vkGetInstanceProcAddr = (nint)VulkanLoader.GetInstanceProcAddr,
+                vkGetDeviceProcAddr = (nint)Device.Fn.vkGetDeviceProcAddr,
             };
             var allocator = new Vma.AllocatorCreateInfo
             {
-                instance = Instance.Handle.VkHandle,
-                physicalDevice = Physical.Handle.VkHandle,
-                device = Device.Handle.VkHandle,
-                vulkanApiVersion = (uint)RequiredApi,
+                instance = Instance.Handle.Value,
+                physicalDevice = Physical.Handle.Value,
+                device = Device.Handle.Value,
+                vulkanApiVersion = RequiredApi,
                 flags = (MemoryBudget ? Vma.AllocatorCreateExtMemoryBudgetBit : 0) | (MemoryPriority ? Vma.AllocatorCreateExtMemoryPriorityBit : 0),
                 pHeapSizeLimit = heapLimit > 0 ? limits : null,
                 pVulkanFunctions = &functions,
@@ -572,7 +562,7 @@ namespace OniMoono.Desktop.Vulkan
 
         string DriverDescription(out int driverId)
         {
-            var ids = new VkPhysicalDeviceIdProperties();
+            var ids = new VkPhysicalDeviceIDProperties();
             var driver = new VkPhysicalDeviceDriverProperties { Next = &ids };
             var push = new VkPhysicalDevicePushDescriptorProperties();
             var props = new VkPhysicalDeviceProperties2 { Next = &driver };
@@ -585,7 +575,7 @@ namespace OniMoono.Desktop.Vulkan
             Luid = ids.DeviceLUIDValid ? *(long*)ids.DeviceLUID : 0;
             DeviceUuid = new ReadOnlySpan<byte>(ids.DeviceUUID, 16).ToArray();
             DriverUuid = new ReadOnlySpan<byte>(ids.DriverUUID, 16).ToArray();
-            MaxPushDescriptors = PushDescriptors ? push.MaxPushDescriptors : 0;
+            MaxPushDescriptors = (int)(PushDescriptors ? push.MaxPushDescriptors : 0);
             DriverName = Utf8(driver.DriverName, 256);
             driverId = (int)driver.DriverID;
             var c = driver.ConformanceVersion;
@@ -605,10 +595,10 @@ namespace OniMoono.Desktop.Vulkan
         /// Windows' LUID for a physical device (0 when the driver gives none). Only asked of a
         /// Vulkan 1.1 device: vkGetPhysicalDeviceProperties2 is core from 1.1, and the GPUs this
         /// is about are old.
-        static long LuidOf(PhysicalDevice pd, VkPhysicalDeviceProperties p)
+        static long LuidOf(VulkanGpu pd, VkPhysicalDeviceProperties p)
         {
             if (p.ApiVersion < ((1 << 22) | (1 << 12))) return 0;
-            var ids = new VkPhysicalDeviceIdProperties();
+            var ids = new VkPhysicalDeviceIDProperties();
             var props = new VkPhysicalDeviceProperties2 { Next = &ids };
             pd.GetProperties2(ref props);
             return ids.DeviceLUIDValid ? *(long*)ids.DeviceLUID : 0;
@@ -630,7 +620,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// What a device lacks of this device's requirements (null: nothing).
-        static string MissingRequirements(PhysicalDevice pd, VkPhysicalDeviceProperties p)
+        static string MissingRequirements(VulkanGpu pd, VkPhysicalDeviceProperties p)
         {
             if (p.ApiVersion < RequiredApi) return $"Vulkan {Version(p.ApiVersion)}, 1.3 needed";
             var features = new VkPhysicalDeviceFeatures2();
@@ -642,12 +632,12 @@ namespace OniMoono.Desktop.Vulkan
             var missing = new List<string>();
             if (!f13.DynamicRendering) missing.Add("dynamic rendering");
             if (!f13.Synchronization2) missing.Add("synchronization2");
-            if (!pd.SupportsExtension(VK.KHR_SWAPCHAIN_EXTENSION_NAME)) missing.Add("swapchains");
+            if (!pd.SupportsExtension("VK_KHR_swapchain")) missing.Add("swapchains");
             if (pd.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit) < 0) missing.Add("a graphics queue");
             return missing.Count == 0 ? null : "lacks " + string.Join(", ", missing);
         }
 
-        public static string Version(int v) => $"{(v >> 22) & 0x7F}.{(v >> 12) & 0x3FF}.{v & 0xFFF}";
+        public static string Version(uint v) => $"{(v >> 22) & 0x7F}.{(v >> 12) & 0x3FF}.{v & 0xFFF}";
 
         /// A validation layer fetched by scripts/get-vulkan-validation.sh, when the system has none:
         /// `vulkan-validation/` beside the executable (a staged Windows player), else a checkout's
@@ -684,10 +674,8 @@ namespace OniMoono.Desktop.Vulkan
         /// The instance layers the loader lists (explicit and implicit alike).
         static List<string> LayerNames()
         {
-            int count = Brutal.VulkanApi.Vulkan.EnumerateInstanceLayerProperties_Count();
-            var layers = new VkLayerProperties[count];
-            Brutal.VulkanApi.Vulkan.EnumerateInstanceLayerProperties_Write(layers);
-            var names = new List<string>(count);
+            var layers = VulkanLoader.Layers();
+            var names = new List<string>(layers.Length);
             foreach (var l in layers)
             {
                 var copy = l;
@@ -711,33 +699,28 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The GPUs from a count call and a fill call of vkEnumeratePhysicalDevices, the
-        /// loader's wrapped handles only; BRUTAL's own PhysicalDevice objects where it has the same
-        /// handle (its Instance.PhysicalDevices).
-        PhysicalDevice[] LoaderPhysicalDevices()
+        /// loader's wrapped handles only.
+        VulkanGpu[] LoaderPhysicalDevices()
         {
-            var enumerate = Instance.PInvoke.vkEnumeratePhysicalDevices;
-            int count = 0;
-            var result = enumerate.Invoke(Instance.Handle, &count, null);
-            int written = 0;
-            var handles = new nint[result == VkResult.Success ? Math.Max(count, 0) : 0];
+            var enumerate = Instance.Fn.vkEnumeratePhysicalDevices;
+            uint count = 0;
+            var result = enumerate(Instance.Handle, &count, null);
+            uint written = 0;
+            var handles = new nint[result == VkResult.Success ? count : 0];
             if (handles.Length > 0)
             {
-                written = handles.Length;
-                fixed (nint* p = handles) result = enumerate.Invoke(Instance.Handle, &written, (VkPhysicalDevice*)p);
+                written = (uint)handles.Length;
+                fixed (nint* p = handles) result = enumerate(Instance.Handle, &written, (VkPhysicalDevice*)p);
             }
-            var wrapped = LoaderWrapped(result, written, handles);
+            var wrapped = LoaderWrapped(result, (int)Math.Min(written, (uint)handles.Length), handles);
             if (wrapped.Length != count || result is not (VkResult.Success or VkResult.Incomplete))
                 EngineLog.Engine($"vulkan: the loader counted {count} GPU(s) and then wrapped {wrapped.Length} (the second answer: {written}, {result}); a driver or layer changed its answer, and the GPUs wrapped are used");
             int beforeEmpty = wrapped.Length;
             wrapped = wrapped.Where(h => !LoaderWrappedNothing(h)).ToArray();
             if (wrapped.Length != beforeEmpty)
                 EngineLog.Engine($"vulkan: {beforeEmpty - wrapped.Length} of the {beforeEmpty} GPU(s) the loader wrapped hold no driver handle (a layer reported a GPU it never wrote); they are left out");
-            var listed = Instance.PhysicalDevices;
-            return wrapped.Select(h => listed.FirstOrDefault(pd => pd.VkHandle == h) ?? NewPhysicalDevice(Instance, new VkPhysicalDevice(h))).ToArray();
+            return wrapped.Select(h => new VulkanGpu(Instance, new VkPhysicalDevice(h))).ToArray();
         }
-
-        [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Constructor)]
-        static extern PhysicalDevice NewPhysicalDevice(Instance instance, VkPhysicalDevice handle);
 
         /// The handles of a vkEnumeratePhysicalDevices fill call that the loader wrapped: none
         /// unless it succeeded (VK_SUCCESS or VK_INCOMPLETE), and then the first `written`, the
@@ -767,7 +750,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-        static Brutal.Bool32 OnValidationMessage(VkDebugUtilsMessageSeverityFlagsEXT severity, VkDebugUtilsMessageTypeFlagsEXT type, VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
+        static VkBool32 OnValidationMessage(VkDebugUtilsMessageSeverityFlagsEXT severity, VkDebugUtilsMessageTypeFlagsEXT type, VkDebugUtilsMessengerCallbackDataEXT* data, void* user)
         {
             bool error = (severity & VkDebugUtilsMessageSeverityFlagsEXT.ErrorBitEXT) != 0;
             if (error) System.Threading.Interlocked.Increment(ref ValidationErrors);
@@ -817,7 +800,7 @@ namespace OniMoono.Desktop.Vulkan
                 var info = new VkPipelineCacheCreateInfo { InitialDataSize = (nuint)(data?.Length ?? 0), InitialData = p };
                 try
                 {
-                    return Device.CreatePipelineCache(info, null);
+                    return Device.CreatePipelineCache(info);
                 }
                 catch (VkResultError e) when (data != null)
                 {
@@ -826,7 +809,7 @@ namespace OniMoono.Desktop.Vulkan
                     // unknown: tried once more without the data, as a guard against a driver that
                     // fails on it anyway.
                     EngineLog.Engine($"vulkan: the pipeline cache was not made from its file ({e.Result}); starting empty");
-                    return Device.CreatePipelineCache(new VkPipelineCacheCreateInfo(), null);
+                    return Device.CreatePipelineCache(new VkPipelineCacheCreateInfo());
                 }
             }
         }
@@ -835,17 +818,18 @@ namespace OniMoono.Desktop.Vulkan
         /// it, so a launch that ends while writing leaves the last file whole.
         public void SavePipelineCache()
         {
-            if (pipelineCachePath == null || PipelineCache.IsNull()) return;
+            if (pipelineCachePath == null || PipelineCache.IsNull) return;
             try
             {
-                nuint size = Device.GetPipelineCacheData_Count(PipelineCache);
+                nuint size = 0;
+                VkCheck.Ok(Device.Fn.vkGetPipelineCacheData(Device.Handle, PipelineCache, &size, null), "vkGetPipelineCacheData");
                 var data = new byte[(int)size];
                 nuint written = size;
                 fixed (byte* p = data)
                 {
                     // VK_INCOMPLETE (the cache grew since its size was asked) is a success too:
                     // what was written is valid cache data (the specification).
-                    var r = Device.PInvoke.vkGetPipelineCacheData.Invoke(Device.Handle, PipelineCache, &written, p);
+                    var r = Device.Fn.vkGetPipelineCacheData(Device.Handle, PipelineCache, &written, p);
                     if (r is not (VkResult.Success or VkResult.Incomplete))
                     {
                         EngineLog.Engine($"vulkan: pipeline cache not saved (vkGetPipelineCacheData: {r})");
@@ -872,13 +856,13 @@ namespace OniMoono.Desktop.Vulkan
             if (Device != null)
             {
                 try { Device.WaitIdle(); } catch (VkResultError) { }
-                if (!PipelineCache.IsNull()) Device.DestroyPipelineCache(PipelineCache, null);
+                if (!PipelineCache.IsNull) Device.DestroyPipelineCache(PipelineCache);
                 if (Allocator != 0) Vma.vmaDestroyAllocator(Allocator);
                 Device.Dispose();
             }
             if (Instance != null)
             {
-                if (!messenger.IsNull()) Instance.DestroyDebugUtilsMessengerEXT(messenger, null);
+                if (!messenger.IsNull) Instance.DestroyDebugUtilsMessengerEXT(messenger);
                 Instance.Dispose();
             }
             Device = null;

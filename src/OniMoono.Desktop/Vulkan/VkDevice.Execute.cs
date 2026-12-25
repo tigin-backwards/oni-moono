@@ -1,6 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -64,7 +64,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The rendering command buffer outside any pass, for a copy that must come at this
         /// point of the frame.
-        CommandBuffer OutsideRendering()
+        VulkanCommands OutsideRendering()
         {
             if (rendering)
             {
@@ -172,7 +172,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var info = new VkRenderingInfo
                 {
-                    RenderArea = new VkRect2D(width, height), LayerCount = 1, ColorAttachmentCount = count, ColorAttachments = c,
+                    RenderArea = new VkRect2D(width, height), LayerCount = 1, ColorAttachmentCount = (uint)count, ColorAttachments = c,
                     DepthAttachment = depth != null ? &depthInfo : null, StencilAttachment = stencil ? &stencilInfo : null,
                 };
                 cb.BeginRendering(info);
@@ -188,7 +188,7 @@ namespace OniMoono.Desktop.Vulkan
         static VkRenderingAttachmentInfo Attachment(VkImageResource image, Color? clear)
         {
             var value = new VkClearValue();
-            if (clear is { } c) value.Color.Float32 = new Brutal.Numerics.float4(c.r, c.g, c.b, c.a);
+            if (clear is { } c) value.Color = Rgba(c.r, c.g, c.b, c.a);
             return new VkRenderingAttachmentInfo
             {
                 ImageView = image.AttachmentView, ImageLayout = VkImageLayout.ColorAttachmentOptimal,
@@ -255,8 +255,8 @@ namespace OniMoono.Desktop.Vulkan
                     for (int i = 0; i < targetFormats.Count; i++)
                     {
                         if (targetFormats.Color(i) == VkFormat.Undefined) continue;
-                        clears[n] = new VkClearAttachment { AspectMask = VkImageAspectFlags.ColorBit, ColorAttachment = i };
-                        clears[n++].ClearValue.Color.Float32 = new Brutal.Numerics.float4(background.r, background.g, background.b, background.a);
+                        clears[n] = new VkClearAttachment { AspectMask = VkImageAspectFlags.ColorBit, ColorAttachment = (uint)i };
+                        clears[n++].ClearValue.Color = Rgba(background.r, background.g, background.b, background.a);
                     }
                 if (depth && targetFormats.Depth != VkFormat.Undefined)
                 {
@@ -284,24 +284,24 @@ namespace OniMoono.Desktop.Vulkan
                     var cb = frames.Main;
                     var inputs = program.Inputs;
                     Span<VkBuffer> buffers = stackalloc VkBuffer[inputs.Length];
-                    Span<Brutal.ByteSize64> offsets = stackalloc Brutal.ByteSize64[inputs.Length];
+                    Span<ulong> offsets = stackalloc ulong[inputs.Length];
                     for (int i = 0; i < inputs.Length; i++)
                     {
                         int channel = inputs[i].Channel;
                         if (channel >= 0 && r.Layout.Components[channel] != 0)
                         {
                             buffers[i] = mesh.Buffer.Buffer;
-                            offsets[i] = (Brutal.ByteSize64)mesh.ChannelOffsets[channel];
+                            offsets[i] = (ulong)mesh.ChannelOffsets[channel];
                         }
                         else
                         {
                             buffers[i] = constants.Buffer;
-                            offsets[i] = (Brutal.ByteSize64)ConstantOffset(channel);
+                            offsets[i] = (ulong)ConstantOffset(channel);
                         }
                     }
                     BindVertexBuffers(cb, inputs, buffers, offsets);
-                    cb.BindIndexBuffer(mesh.Buffer.Buffer, (Brutal.ByteSize64)mesh.IndexOffset, VkIndexType.UInt32);
-                    cb.DrawIndexed(r.SubMesh.Count, 1, r.SubMesh.Offset, r.SubMesh.BaseVertex, 0);
+                    cb.BindIndexBuffer(mesh.Buffer.Buffer, (ulong)mesh.IndexOffset, VkIndexType.Uint32);
+                    cb.DrawIndexed((uint)r.SubMesh.Count, 1, (uint)r.SubMesh.Offset, r.SubMesh.BaseVertex, 0);
                     draws++;
                     if (toBackBuffer) presenter.Drew(clear: false);
                 }
@@ -322,12 +322,12 @@ namespace OniMoono.Desktop.Vulkan
 
         /// Binds each input's buffer at its binding (the input's index: VkPipelines.Create), all
         /// in one call.
-        void BindVertexBuffers(CommandBuffer cb, (int Location, int Channel, char Kind)[] inputs, Span<VkBuffer> buffers, Span<Brutal.ByteSize64> offsets)
+        void BindVertexBuffers(VulkanCommands cb, (int Location, int Channel, char Kind)[] inputs, Span<VkBuffer> buffers, Span<ulong> offsets)
         {
             if (inputs.Length == 0) return;
             fixed (VkBuffer* b = buffers)
-            fixed (Brutal.ByteSize64* o = offsets)
-                vk.Device.PInvoke.vkCmdBindVertexBuffers.Invoke(cb.Handle, 0, inputs.Length, b, o);
+            fixed (ulong* o = offsets)
+                vk.Device.Fn.vkCmdBindVertexBuffers(cb.Handle, 0, (uint)inputs.Length, b, o);
         }
 
         static VkPrimitiveTopology Topology(uint mode) => mode switch
@@ -448,9 +448,9 @@ namespace OniMoono.Desktop.Vulkan
             var key = new VkPipelineKey(program, r.State, layoutKey, topology, targetFormats);
             var pipeline = pipelines.Get(key, layout);
             if (VkDrawVerify.On) VerifyPipeline(program, key, pipeline);
-            if (pipeline.IsNull()) return false;
+            if (pipeline.IsNull) return false;
             var cb = frames.Main;
-            if (pipeline.VkHandle != boundPipeline.VkHandle)
+            if (pipeline.Value != boundPipeline.Value)
             {
                 cb.BindPipeline(VkPipelineBindPoint.Graphics, pipeline);
                 boundPipeline = pipeline;
@@ -481,7 +481,7 @@ namespace OniMoono.Desktop.Vulkan
         void VerifyPipeline(VkProgram program, in VkPipelineKey key, VkPipeline pipeline)
         {
             VkDrawVerify.Verified();
-            if (pipelines.Kept(key, out var kept) && kept.VkHandle != pipeline.VkHandle)
+            if (pipelines.Kept(key, out var kept) && kept.Value != pipeline.Value)
                 VkDrawVerify.Wrong(VkDrawVerify.Kind.Pipeline, program.Name, "the lookup gave another pipeline than the one kept for the key");
         }
 
@@ -533,10 +533,10 @@ namespace OniMoono.Desktop.Vulkan
                     var w = writes[i];
                     bool same = entries[i].DstBinding == w.DstBinding && entries[i].DescriptorType == w.DescriptorType && entries[i].DescriptorCount == w.DescriptorCount;
                     if (same && w.BufferInfo != null)
-                        same = ((VkDescriptorBufferInfo*)at)->Buffer.VkHandle == w.BufferInfo->Buffer.VkHandle && ((VkDescriptorBufferInfo*)at)->Offset == w.BufferInfo->Offset
+                        same = ((VkDescriptorBufferInfo*)at)->Buffer.Value == w.BufferInfo->Buffer.Value && ((VkDescriptorBufferInfo*)at)->Offset == w.BufferInfo->Offset
                                && ((VkDescriptorBufferInfo*)at)->Range == w.BufferInfo->Range;
                     else if (same)
-                        same = ((VkDescriptorImageInfo*)at)->Sampler.VkHandle == w.ImageInfo->Sampler.VkHandle && ((VkDescriptorImageInfo*)at)->ImageView.VkHandle == w.ImageInfo->ImageView.VkHandle
+                        same = ((VkDescriptorImageInfo*)at)->Sampler.Value == w.ImageInfo->Sampler.Value && ((VkDescriptorImageInfo*)at)->ImageView.Value == w.ImageInfo->ImageView.Value
                                && ((VkDescriptorImageInfo*)at)->ImageLayout == w.ImageInfo->ImageLayout;
                     if (!same)
                     {
@@ -560,7 +560,7 @@ namespace OniMoono.Desktop.Vulkan
                     }
                 return;
             }
-            if (!descriptorCache.Kept(program, fullIds, out var kept) || kept.VkHandle != used.VkHandle)
+            if (!descriptorCache.Kept(program, fullIds, out var kept) || kept.Value != used.Value)
                 VkDrawVerify.Wrong(VkDrawVerify.Kind.Set, program.Name, "the cache gave another set than the one kept for the full path's identities");
         }
 
@@ -568,29 +568,29 @@ namespace OniMoono.Desktop.Vulkan
         {
             if (a.DstBinding != b.DstBinding || a.DescriptorType != b.DescriptorType || a.DescriptorCount != b.DescriptorCount) return false;
             if ((a.ImageInfo == null) != (b.ImageInfo == null) || (a.BufferInfo == null) != (b.BufferInfo == null)) return false;
-            if (a.ImageInfo != null && (a.ImageInfo->Sampler.VkHandle != b.ImageInfo->Sampler.VkHandle || a.ImageInfo->ImageView.VkHandle != b.ImageInfo->ImageView.VkHandle
+            if (a.ImageInfo != null && (a.ImageInfo->Sampler.Value != b.ImageInfo->Sampler.Value || a.ImageInfo->ImageView.Value != b.ImageInfo->ImageView.Value
                                         || a.ImageInfo->ImageLayout != b.ImageInfo->ImageLayout)) return false;
-            return a.BufferInfo == null || a.BufferInfo->Buffer.VkHandle == b.BufferInfo->Buffer.VkHandle && a.BufferInfo->Offset == b.BufferInfo->Offset
+            return a.BufferInfo == null || a.BufferInfo->Buffer.Value == b.BufferInfo->Buffer.Value && a.BufferInfo->Offset == b.BufferInfo->Offset
                                            && a.BufferInfo->Range == b.BufferInfo->Range;
         }
 
         /// Set 0: each binding's texture, its sampler, or an empty storage buffer; pushed, or
         /// a set kept by the descriptor cache, given for BindUniforms to bind with set 1. False
         /// when the cache could give no set (no pool to be had).
-        bool BindTextures(ProgramInputs r, VkProgram program, CommandBuffer cb, out VkDescriptorSet set)
+        bool BindTextures(ProgramInputs r, VkProgram program, VulkanCommands cb, out VkDescriptorSet set)
         {
             set = default;
             var slots = program.Slots;
             int n = slots.Length;
             if (n == 0) return true;
             var source = new DrawTextures(this, r);
-            var storage = new VkDescriptorBufferInfo { Buffer = emptyStorage.Buffer, Offset = default, Range = (Brutal.ByteSize64)emptyStorage.Size };
+            var storage = new VkDescriptorBufferInfo { Buffer = emptyStorage.Buffer, Offset = default, Range = (ulong)emptyStorage.Size };
             if (program.Push && !VkDrawAlternation.Before(VkDrawAlternation.PushWrites))
             {
                 // One info per slot, laid out as the program's update template reads them.
                 var data = stackalloc byte[n * VkTextureSet.InfoStride];
                 VkTextureSet.Infos(ref source, slots, defaultSampler, storage, data);
-                vk.Device.PInvoke.vkCmdPushDescriptorSetWithTemplateKHR.Invoke(cb.Handle, program.PushTemplate, program.Layout, 0, data);
+                vk.Device.Fn.vkCmdPushDescriptorSetWithTemplateKHR(cb.Handle, program.PushTemplate, program.Layout, 0, data);
                 if (VkDrawVerify.On) VerifyTextureSet(r, program, default, storage, data);
                 return true;
             }
@@ -600,7 +600,7 @@ namespace OniMoono.Desktop.Vulkan
                 var bufferInfos = stackalloc VkDescriptorBufferInfo[n];
                 var imageInfos = stackalloc VkDescriptorImageInfo[n];
                 VkTextureSet.Writes(ref source, slots, defaultSampler, storage, default, writes, bufferInfos, imageInfos);
-                vk.Device.PInvoke.vkCmdPushDescriptorSetKHR.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, n, writes);
+                vk.Device.Fn.vkCmdPushDescriptorSetKHR(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, (uint)n, writes);
                 if (VkDrawVerify.On) VerifyTextureSet(r, program, default, storage);
                 return true;
             }
@@ -608,10 +608,10 @@ namespace OniMoono.Desktop.Vulkan
             set = VkDrawAlternation.Before(VkDrawAlternation.WritesFirst)
                 ? descriptorCache.SetForWritesFirst(program, ref source, defaultSampler, storage, presented)
                 : descriptorCache.SetFor(program, ref source, defaultSampler, storage, presented);
-            if (set.IsNull()) return false;
+            if (set.IsNull) return false;
             if (VkDrawVerify.On) VerifyTextureSet(r, program, set, storage);
             var bound = set;
-            if (program.Uniforms.Length == 0) vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, 1, &bound, 0, null);
+            if (program.Uniforms.Length == 0) vk.Device.Fn.vkCmdBindDescriptorSets(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, 0, 1, &bound, 0, null);
             return true;
         }
 
@@ -619,7 +619,7 @@ namespace OniMoono.Desktop.Vulkan
         /// bound by dynamic offsets into the program's set for that buffer; with set 0 in the
         /// same call when the descriptor cache gave one (`textureSet`). False when set 1 could
         /// not be had (no pool to be had).
-        bool BindUniforms(ProgramInputs r, VkProgram program, CommandBuffer cb, VkDescriptorSet textureSet)
+        bool BindUniforms(ProgramInputs r, VkProgram program, VulkanCommands cb, VkDescriptorSet textureSet)
         {
             var uniforms = program.Uniforms;
             int n = uniforms.Length;
@@ -643,21 +643,21 @@ namespace OniMoono.Desktop.Vulkan
             for (int i = 0; i < n; i++)
                 r.Blocks.AsSpan(blockStarts[uniforms[i].Block], uniforms[i].Size).CopyTo(new Span<byte>((byte*)pointer + starts[i], uniforms[i].Size));
             var sets = stackalloc VkDescriptorSet[2] { textureSet, default };
-            bool both = !textureSet.IsNull();
+            bool both = !textureSet.IsNull;
             if (program.DynamicUniforms)
             {
                 sets[1] = programs.UniformSet(program, buffer);
-                if (sets[1].IsNull()) return false;
+                if (sets[1].IsNull) return false;
                 var dynamicOffsets = stackalloc int[n];
                 for (int i = 0; i < n; i++) dynamicOffsets[i] = (int)(offset + starts[i]);
-                vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, both ? 0 : 1, both ? 2 : 1, both ? sets : sets + 1, n, dynamicOffsets);
+                vk.Device.Fn.vkCmdBindDescriptorSets(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, (uint)(both ? 0 : 1), (uint)(both ? 2 : 1), both ? sets : sets + 1, (uint)n, (uint*)dynamicOffsets);
             }
             else
             {
                 sets[1] = frames.AllocateSet(program.UniformSet);
-                if (sets[1].IsNull()) return false;
+                if (sets[1].IsNull) return false;
                 programs.Write(program, sets[1], buffer, offset, VkDescriptorType.UniformBuffer, starts);
-                vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, both ? 0 : 1, both ? 2 : 1, both ? sets : sets + 1, 0, null);
+                vk.Device.Fn.vkCmdBindDescriptorSets(cb.Handle, VkPipelineBindPoint.Graphics, program.Layout, (uint)(both ? 0 : 1), (uint)(both ? 2 : 1), both ? sets : sets + 1, 0, null);
             }
             return true;
         }
@@ -684,23 +684,23 @@ namespace OniMoono.Desktop.Vulkan
             ImmediateVertex.CopyFull(data.AsSpan(at), compact, count, new Span<float>((void*)pointer, count * ImmediateVertex.Floats));
             var inputs = program.Inputs;
             Span<VkBuffer> buffers = stackalloc VkBuffer[inputs.Length];
-            Span<Brutal.ByteSize64> offsets = stackalloc Brutal.ByteSize64[inputs.Length];
+            Span<ulong> offsets = stackalloc ulong[inputs.Length];
             for (int i = 0; i < inputs.Length; i++)
             {
                 int channel = inputs[i].Channel;
                 bool constant = channel < 0 || channel == (int)Channel.Normal || channel == (int)Channel.Tangent;
                 buffers[i] = constant ? constants.Buffer : vertices;
-                offsets[i] = (Brutal.ByteSize64)(constant ? ConstantOffset(channel)
+                offsets[i] = (ulong)(constant ? ConstantOffset(channel)
                     : start + (channel == (int)Channel.Position ? 0 : channel == (int)Channel.Color ? 12 : 28 + (channel - (int)Channel.Uv0) * 16));
             }
             BindVertexBuffers(cb, inputs, buffers, offsets);
             if (indices != null)
             {
                 var (indexBuffer, indexAt) = frames.Stream(MemoryMarshal.AsBytes(indices.AsSpan()), 4);
-                cb.BindIndexBuffer(indexBuffer, (Brutal.ByteSize64)indexAt, VkIndexType.UInt32);
-                cb.DrawIndexed(indices.Length, 1, 0, 0, 0);
+                cb.BindIndexBuffer(indexBuffer, (ulong)indexAt, VkIndexType.Uint32);
+                cb.DrawIndexed((uint)indices.Length, 1, 0, 0, 0);
             }
-            else cb.Draw(count, 1, 0, 0);
+            else cb.Draw((uint)count, 1, 0, 0);
             draws++;
             if (toBackBuffer) presenter.Drew(clear: false);
         }
@@ -723,12 +723,12 @@ namespace OniMoono.Desktop.Vulkan
             {
                 var vt = device.Vk;
                 if (vt?.Image == null || vt.DepthOnly) return true;
-                if (vt.Image.Format is not (VkFormat.R8G8B8A8UNorm or VkFormat.B8G8R8A8UNorm)) return false;
+                if (vt.Image.Format is not (VkFormat.R8G8B8A8Unorm or VkFormat.B8G8R8A8Unorm)) return false;
                 PrepareForSampling(cb, vt, autoMips);
                 image = vt.Image;
             }
             else image = presenter.ScreenImage(cb, fbWidth, fbHeight, frames);
-            if (image.Format is not (VkFormat.R8G8B8A8UNorm or VkFormat.B8G8R8A8UNorm)) return false;
+            if (image.Format is not (VkFormat.R8G8B8A8Unorm or VkFormat.B8G8R8A8Unorm)) return false;
             int x0 = Math.Max(0, x), y0 = Math.Max(0, y), x1 = Math.Min(image.Width, x + w), y1 = Math.Min(image.Height, y + h);
             if (x1 <= x0 || y1 <= y0) return true;
             int rw = x1 - x0, rh = y1 - y0;
@@ -744,13 +744,13 @@ namespace OniMoono.Desktop.Vulkan
                     ImageOffset = new VkOffset3D(x0, turned ? image.Height - y1 : y0, 0),
                     ImageExtent = new VkExtent3D(rw, rh, 1),
                 };
-                vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, 1, &region);
+                vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, 1, &region);
                 FlushStreams();
                 frames.Submit(endFrame: false);
                 vk.Queue.WaitIdle();
                 frames.ReuseFrame();
                 buffer.Invalidate(vk);
-                bool swap = image.Format == VkFormat.B8G8R8A8UNorm;
+                bool swap = image.Format == VkFormat.B8G8R8A8Unorm;
                 for (int row = 0; row < rh; row++)
                 {
                     int glRow = turned ? y1 - 1 - row : y0 + row;
@@ -804,7 +804,7 @@ namespace OniMoono.Desktop.Vulkan
                     ImageOffset = new VkOffset3D(x0, turned ? image.Height - y1 : y0, 0),
                     ImageExtent = new VkExtent3D(rw, rh, 1),
                 };
-                vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, 1, &region);
+                vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, 1, &region);
                 FlushStreams();
                 frames.Submit(endFrame: false);
                 vk.Queue.WaitIdle();

@@ -4,6 +4,43 @@ namespace OniMoono.Desktop.Vulkan
     /// (tools/VkBindGen), this file what the registry has no declaration for.
     internal static unsafe partial class Vk
     {
+        /// VK_QUEUE_FAMILY_IGNORED and VK_QUEUE_FAMILY_EXTERNAL.
+        public const uint QueueFamilyIgnored = ~0u, QueueFamilyExternal = ~1u;
+
+        /// A color as the clears take it.
+        public static VkClearColorValue Rgba(float r, float g, float b, float a)
+        {
+            VkClearColorValue c = default;
+            (c.Float32[0], c.Float32[1], c.Float32[2], c.Float32[3]) = (r, g, b, a);
+            return c;
+        }
+
+        // Sizes of ours are signed: never negative here.
+        public partial struct VkExtent2D
+        {
+            public VkExtent2D(int width, int height) => (Width, Height) = ((uint)width, (uint)height);
+        }
+
+        public partial struct VkExtent3D
+        {
+            public VkExtent3D(int width, int height, int depth) => (Width, Height, Depth) = ((uint)width, (uint)height, (uint)depth);
+        }
+
+        public partial struct VkOffset3D
+        {
+            public VkOffset3D(int x, int y, int z) => (X, Y, Z) = (x, y, z);
+        }
+
+        public partial struct VkOffset2D
+        {
+            public VkOffset2D(int x, int y) => (X, Y) = (x, y);
+        }
+
+        public partial struct VkRect2D
+        {
+            public VkRect2D(int width, int height) => Extent = new VkExtent2D(width, height);
+        }
+
         /// Vulkan's 32-bit boolean: 0 is false, anything else true; ours are 0 and 1.
         public readonly record struct VkBool32(uint Value)
         {

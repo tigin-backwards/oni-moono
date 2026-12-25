@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -14,7 +14,7 @@ namespace OniMoono.Desktop.Vulkan
     {
         /// Fills levels 1… from level 0 by halving blits (as glGenerateMipmap's box filter);
         /// leaves every level in TRANSFER_SRC_OPTIMAL.
-        public static void GenerateMips(CommandBuffer cb, VkImageResource image)
+        public static void GenerateMips(VulkanCommands cb, VkImageResource image)
         {
             image.ForTransferWrite(cb);
             for (int level = 1; level <= image.Levels; level++)
@@ -25,16 +25,16 @@ namespace OniMoono.Desktop.Vulkan
                     SrcStageMask = VkPipelineStageFlags2.AllTransferBit, SrcAccessMask = VkAccessFlags2.TransferWriteBit,
                     DstStageMask = VkPipelineStageFlags2.AllTransferBit, DstAccessMask = VkAccessFlags2.TransferReadBit,
                     OldLayout = VkImageLayout.TransferDstOptimal, NewLayout = VkImageLayout.TransferSrcOptimal,
-                    SrcQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED, DstQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                    SrcQueueFamilyIndex = QueueFamilyIgnored, DstQueueFamilyIndex = QueueFamilyIgnored,
                     Image = image.Image,
-                    SubresourceRange = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, BaseMipLevel = level - 1, LevelCount = 1, LayerCount = image.Layers },
+                    SubresourceRange = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, BaseMipLevel = (uint)(level - 1), LevelCount = 1, LayerCount = (uint)image.Layers },
                 };
                 cb.PipelineBarrier2(new VkDependencyInfo { ImageMemoryBarrierCount = 1, ImageMemoryBarriers = &barrier });
                 if (level == image.Levels) break;
                 var blit = new VkImageBlit
                 {
-                    SrcSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = level - 1, LayerCount = image.Layers },
-                    DstSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = level, LayerCount = image.Layers },
+                    SrcSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = (uint)(level - 1), LayerCount = (uint)image.Layers },
+                    DstSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = (uint)level, LayerCount = (uint)image.Layers },
                 };
                 blit.SrcOffsets[1] = new VkOffset3D(Math.Max(1, image.Width >> (level - 1)), Math.Max(1, image.Height >> (level - 1)), 1);
                 blit.DstOffsets[1] = new VkOffset3D(Math.Max(1, image.Width >> level), Math.Max(1, image.Height >> level), 1);
@@ -50,7 +50,7 @@ namespace OniMoono.Desktop.Vulkan
     /// programs, the work GlTextures, GlMeshes and GlDrawRecorder record (IResourceWork).
     internal sealed unsafe partial class VkDevice
     {
-        VkFormat depthFormat = VkFormat.D24UNormS8UInt;
+        VkFormat depthFormat = VkFormat.D24UnormS8Uint;
         float maxAnisotropy = 1f, maxLodBias;
         bool anisotropyAsTrilinear;
         readonly HashSet<VkTexture> liveTextures = new();
@@ -79,7 +79,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 MagFilter = VkFilter.Linear, MinFilter = VkFilter.Linear, MipmapMode = VkSamplerMipmapMode.Nearest,
                 AddressModeU = VkSamplerAddressMode.Repeat, AddressModeV = VkSamplerAddressMode.Repeat, AddressModeW = VkSamplerAddressMode.Repeat,
-            }, null);
+            });
             foreach (var (name, r, g, b, a) in DefaultTextures.Colors) MakeDefault(name, r, g, b, a);
         }
 
@@ -89,19 +89,19 @@ namespace OniMoono.Desktop.Vulkan
             var cb = frames.Uploads;
             void Make(string key, VkImageViewType type, int layers, uint glTarget)
             {
-                var image = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, type, 1, 1, 1, 1, layers, VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit, name: "default " + name, kind: "default textures");
+                var image = VkImageResource.Create(vk, VkFormat.R8G8B8A8Unorm, type, 1, 1, 1, 1, layers, VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit, name: "default " + name, kind: "default textures");
                 var vt = new VkTexture { Image = image, Sampler = defaultSampler };
                 image.ForTransferWrite(cb);
                 var color = new VkClearColorValue();
-                color.Float32 = new Brutal.Numerics.float4(r / 255f, g / 255f, b / 255f, a / 255f);
-                var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = layers };
-                vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
+                color = Rgba(r / 255f, g / 255f, b / 255f, a / 255f);
+                var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = (uint)layers };
+                vk.Device.Fn.vkCmdClearColorImage(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
                 image.ForSampling(cb);
                 defaults[key] = new DeviceTexture { Target = glTarget, RecordedTarget = glTarget, Width = 1, Height = 1, Vk = vt };
             }
-            Make(name, VkImageViewType._2D, 1, TexTarget2D);
-            Make("array:" + name, VkImageViewType._2DArray, 1, TexTarget2DArray);
-            Make("3d:" + name, VkImageViewType._3D, 1, TexTarget3D);
+            Make(name, VkImageViewType.Type2d, 1, TexTarget2D);
+            Make("array:" + name, VkImageViewType.Type2dArray, 1, TexTarget2DArray);
+            Make("3d:" + name, VkImageViewType.Type3d, 1, TexTarget3D);
             Make("cube:" + name, VkImageViewType.Cube, 6, TexTargetCubeMap);
         }
 
@@ -116,7 +116,7 @@ namespace OniMoono.Desktop.Vulkan
         {
             constants?.Destroy(vk);
             emptyStorage?.Destroy(vk);
-            if (!defaultSampler.IsNull()) vk.Device.DestroySampler(defaultSampler, null);
+            if (!defaultSampler.IsNull) vk.Device.DestroySampler(defaultSampler);
             defaultSampler = default;
         }
 
@@ -133,7 +133,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The command buffer an update of `vt` goes into: ahead of the batch's rendering when the
         /// batch has not used the texture yet, else at this point of the rendering.
-        CommandBuffer ForUpdate(VkTexture vt) => vt.LastUsedBatch == frames.Batch ? OutsideRendering() : frames.Uploads;
+        VulkanCommands ForUpdate(VkTexture vt) => vt.LastUsedBatch == frames.Batch ? OutsideRendering() : frames.Uploads;
 
         /// Mesh buffers kept as spares (VkMesh), in VideoMemoryLedger.
         const string SpareKind = "mesh spare buffers";
@@ -146,7 +146,7 @@ namespace OniMoono.Desktop.Vulkan
         {
             var key = (format, f.Format, type);
             if (!textureKinds.TryGetValue(key, out var kind))
-                textureKinds[key] = kind = (type == VkImageViewType._2DArray ? "texture array " : type == VkImageViewType._3D ? "texture 3D " : "texture ") + format
+                textureKinds[key] = kind = (type == VkImageViewType.Type2dArray ? "texture array " : type == VkImageViewType.Type3d ? "texture 3D " : "texture ") + format
                                            + (f.Conversion != TexelConversion.None ? " (converted to " + f.Format + ")" : "");
             return kind;
         }
@@ -180,7 +180,7 @@ namespace OniMoono.Desktop.Vulkan
             var cb = frames.Uploads;
             if (vt.DepthOnly)
             {
-                vt.Image = CreateImage(vt, VkFormat.D32SFloat, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
+                vt.Image = CreateImage(vt, VkFormat.D32Sfloat, VkImageViewType.Type2d, shape.Width, shape.Height, 1, 1, 1,
                     VkImageUsageFlags.DepthStencilAttachmentBit | VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit, name: name,
                     kind: GlTextures.RenderTargetKind(GraphicsFormat.None));
                 ClearDepth(cb, vt.Image);
@@ -188,13 +188,13 @@ namespace OniMoono.Desktop.Vulkan
             else
             {
                 var format = VkFormats.Color(shape.ColorFormat);
-                vt.Image = CreateImage(vt, format, VkImageViewType._2D, shape.Width, shape.Height, 1, shape.Levels, 1,
+                vt.Image = CreateImage(vt, format, VkImageViewType.Type2d, shape.Width, shape.Height, 1, shape.Levels, 1,
                     VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, name: name,
                     kind: GlTextures.RenderTargetKind(shape.ColorFormat));
                 ClearColor(cb, vt.Image);
                 if (samples > 1)
                 {
-                    vt.Multisampled = CreateImage(vt, format, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
+                    vt.Multisampled = CreateImage(vt, format, VkImageViewType.Type2d, shape.Width, shape.Height, 1, 1, 1,
                         VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit, samples, name: name + " (multisampled)",
                         kind: DeviceTexture.MultisampledKind);
                     ClearColor(cb, vt.Multisampled);
@@ -202,8 +202,8 @@ namespace OniMoono.Desktop.Vulkan
                 if (shape.DepthBits > 0)
                 {
                     // As OpenGL's depth renderbuffers (a multisampled one is 24-bit with stencil).
-                    var depthFormat = samples > 1 ? this.depthFormat : shape.DepthBits > 24 ? VkFormat.D32SFloatS8UInt : shape.DepthBits > 16 ? this.depthFormat : VkFormat.D16UNorm;
-                    vt.DepthStencil = CreateImage(vt, depthFormat, VkImageViewType._2D, shape.Width, shape.Height, 1, 1, 1,
+                    var depthFormat = samples > 1 ? this.depthFormat : shape.DepthBits > 24 ? VkFormat.D32SfloatS8Uint : shape.DepthBits > 16 ? this.depthFormat : VkFormat.D16Unorm;
+                    vt.DepthStencil = CreateImage(vt, depthFormat, VkImageViewType.Type2d, shape.Width, shape.Height, 1, 1, 1,
                         VkImageUsageFlags.DepthStencilAttachmentBit | VkImageUsageFlags.TransferDstBit, samples, name: name + " (depth)",
                         kind: DeviceTexture.DepthKind);
                     ClearDepth(cb, vt.DepthStencil);
@@ -214,26 +214,26 @@ namespace OniMoono.Desktop.Vulkan
 
         /// New render surfaces start cleared, as Unity's (and GlTextures.ClearNewSurfaces):
         /// color (0, 0, 0, 0), depth at the far plane, stencil 0.
-        void ClearColor(CommandBuffer cb, VkImageResource image)
+        void ClearColor(VulkanCommands cb, VkImageResource image)
         {
             image.ForTransferWrite(cb);
             var color = new VkClearColorValue();
-            var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = image.Levels, LayerCount = image.Layers };
-            vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
+            var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = (uint)image.Levels, LayerCount = (uint)image.Layers };
+            vk.Device.Fn.vkCmdClearColorImage(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
         }
 
-        void ClearDepth(CommandBuffer cb, VkImageResource image)
+        void ClearDepth(VulkanCommands cb, VkImageResource image)
         {
             image.ForTransferWrite(cb);
             // Reversed depth: far is 0 (as OpenGL's initial depth of 1).
             var value = new VkClearDepthStencilValue { Depth = 0f, Stencil = 0 };
             var range = new VkImageSubresourceRange { AspectMask = image.Aspect, LevelCount = 1, LayerCount = 1 };
-            vk.Device.PInvoke.vkCmdClearDepthStencilImage.Invoke(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &value, 1, &range);
+            vk.Device.Fn.vkCmdClearDepthStencilImage(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &value, 1, &range);
         }
 
         /// Before a render texture is read: resolve multisampling and rebuild mips (as
         /// GlTextures.PrepareForSampling).
-        void PrepareForSampling(CommandBuffer cb, VkTexture vt, bool autoGenerateMips)
+        void PrepareForSampling(VulkanCommands cb, VkTexture vt, bool autoGenerateMips)
         {
             if (!vt.Dirty) return;
             vt.Dirty = false;
@@ -247,7 +247,7 @@ namespace OniMoono.Desktop.Vulkan
                     DstSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 },
                     Extent = new VkExtent3D(vt.Image.Width, vt.Image.Height, 1),
                 };
-                vk.Device.PInvoke.vkCmdResolveImage.Invoke(cb.Handle, vt.Multisampled.Image, VkImageLayout.TransferSrcOptimal, vt.Image.Image, VkImageLayout.TransferDstOptimal, 1, &region);
+                vk.Device.Fn.vkCmdResolveImage(cb.Handle, vt.Multisampled.Image, VkImageLayout.TransferSrcOptimal, vt.Image.Image, VkImageLayout.TransferDstOptimal, 1, &region);
             }
             if (vt.Image.Levels > 1 && autoGenerateMips) VkTextureWork.GenerateMips(cb, vt.Image);
         }
@@ -321,8 +321,8 @@ namespace OniMoono.Desktop.Vulkan
             var f = VkFormats.Of(u.Format, vk.TextureCompressionBC);
             if (!VkFormats.Sampled(f.Format)) throw new NotSupportedException($"Texture format {u.Format} ({f.Format}) is not sampled by this Vulkan device.");
             int levels = Math.Max(1, u.MipCount);
-            var type = u.Target == TexTarget2DArray ? VkImageViewType._2DArray : u.Target == TexTarget3D ? VkImageViewType._3D : VkImageViewType._2D;
-            int layers = type == VkImageViewType._2DArray ? Math.Max(1, u.Depth) : 1, depth = type == VkImageViewType._3D ? Math.Max(1, u.Depth) : 1;
+            var type = u.Target == TexTarget2DArray ? VkImageViewType.Type2dArray : u.Target == TexTarget3D ? VkImageViewType.Type3d : VkImageViewType.Type2d;
+            int layers = type == VkImageViewType.Type2dArray ? Math.Max(1, u.Depth) : 1, depth = type == VkImageViewType.Type3d ? Math.Max(1, u.Depth) : 1;
             var vt = g.Vk ??= new VkTexture();
             liveTextures.Add(vt);
             var image = vt.Image;
@@ -367,7 +367,7 @@ namespace OniMoono.Desktop.Vulkan
                 vt.Sampler = default;
             }
             var memory = u.Memory;
-            CommandBuffer cb;
+            VulkanCommands cb;
             if (background != null) cb = background.Cb;
             else
             {
@@ -382,8 +382,8 @@ namespace OniMoono.Desktop.Vulkan
                 if (f.BlockSize == 1)
                 {
                     var color = new VkClearColorValue();
-                    var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = levels, LayerCount = layers };
-                    vk.Device.PInvoke.vkCmdClearColorImage.Invoke(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
+                    var range = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = (uint)levels, LayerCount = (uint)layers };
+                    vk.Device.Fn.vkCmdClearColorImage(cb.Handle, image.Image, VkImageLayout.TransferDstOptimal, &color, 1, &range);
                 }
                 image.ForSampling(cb);
                 // The rows UploadChanged compares with are no longer what the image holds.
@@ -391,7 +391,7 @@ namespace OniMoono.Desktop.Vulkan
                 return;
             }
             bool keep = false;
-            if (same && type == VkImageViewType._2D && UploadChanged(cb, u, vt, f, levels, out keep)) return;
+            if (same && type == VkImageViewType.Type2d && UploadChanged(cb, u, vt, f, levels, out keep)) return;
             textureUploads++;
             image.ForTransferWrite(cb);
             // Regions and their buffers pair up from here; a failure partway leaves none behind.
@@ -400,7 +400,7 @@ namespace OniMoono.Desktop.Vulkan
             for (int m = 0; m < levels; m++)
             {
                 int w = Math.Max(1, u.Width >> m), h = Math.Max(1, u.Height >> m);
-                if (type == VkImageViewType._2DArray)
+                if (type == VkImageViewType.Type2dArray)
                 {
                     long sliceSize = u.SliceBytes;
                     long mipOffset = u.MipOffset(m);
@@ -408,7 +408,7 @@ namespace OniMoono.Desktop.Vulkan
                     for (int s = 0; s < layers; s++)
                         regions.Add(Stage(memory.Pointer + s * sliceSize + mipOffset, mipSize, u.Format, f, w, h, 1, m, s, 0));
                 }
-                else if (type == VkImageViewType._3D)
+                else if (type == VkImageViewType.Type3d)
                 {
                     int d = Math.Max(1, u.Depth >> m);
                     long slice = TextureFormats.MipSize(u.Format, w, h);
@@ -421,7 +421,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 // All regions come from the frame's stream; each names its buffer.
                 for (int i = 0; i < array.Length; i++)
-                    vk.Device.PInvoke.vkCmdCopyBufferToImage.Invoke(cb.Handle, stagedBuffers[i], image.Image, VkImageLayout.TransferDstOptimal, 1, r + i);
+                    vk.Device.Fn.vkCmdCopyBufferToImage(cb.Handle, stagedBuffers[i], image.Image, VkImageLayout.TransferDstOptimal, 1, r + i);
             }
             stagedBuffers.Clear();
             image.ForSampling(cb);
@@ -447,8 +447,8 @@ namespace OniMoono.Desktop.Vulkan
             stagedBuffers.Add(buffer);
             return new VkBufferImageCopy
             {
-                BufferOffset = (Brutal.ByteSize64)offset,
-                ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = level, BaseArrayLayer = layer, LayerCount = 1 },
+                BufferOffset = (ulong)offset,
+                ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = (uint)level, BaseArrayLayer = (uint)layer, LayerCount = 1 },
                 ImageOffset = new VkOffset3D(0, 0, z),
                 ImageExtent = new VkExtent3D(w, h, d),
             };
@@ -459,7 +459,7 @@ namespace OniMoono.Desktop.Vulkan
         /// set: the full upload keeps its rows once its copies are recorded. The rows kept
         /// stand for copies recorded in the open batch until it is submitted (VkFrames.KeptRows):
         /// a batch that never reaches the GPU forgets them, and the next upload is whole (#122).
-        bool UploadChanged(CommandBuffer cb, TexelUpload u, VkTexture vt, VkTextureFormat f, int levels, out bool keep)
+        bool UploadChanged(VulkanCommands cb, TexelUpload u, VkTexture vt, VkTextureFormat f, int levels, out bool keep)
         {
             keep = false;
             long length = u.MipSize(0);
@@ -486,12 +486,12 @@ namespace OniMoono.Desktop.Vulkan
             vt.Image.ForTransferWrite(cb);
             var region = new VkBufferImageCopy
             {
-                BufferOffset = (Brutal.ByteSize64)offset,
+                BufferOffset = (ulong)offset,
                 ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 },
                 ImageOffset = new VkOffset3D(0, first, 0),
                 ImageExtent = new VkExtent3D(u.Width, rows, 1),
             };
-            vk.Device.PInvoke.vkCmdCopyBufferToImage.Invoke(cb.Handle, buffer, vt.Image.Image, VkImageLayout.TransferDstOptimal, 1, &region);
+            vk.Device.Fn.vkCmdCopyBufferToImage(cb.Handle, buffer, vt.Image.Image, VkImageLayout.TransferDstOptimal, 1, &region);
             vt.Image.ForSampling(cb);
             frames.KeptRows(vt);
             return true;
@@ -505,7 +505,7 @@ namespace OniMoono.Desktop.Vulkan
             // An evicted texture keeps its sampler for its restore.
             int levels = vt?.Image?.Levels ?? vt?.Evicted?.Levels ?? 0;
             if (levels == 0) return;
-            bool mips = levels > 1, volume = (vt.Image?.ViewType ?? vt.Evicted.ViewType) == VkImageViewType._3D;
+            bool mips = levels > 1, volume = (vt.Image?.ViewType ?? vt.Evicted.ViewType) == VkImageViewType.Type3d;
             var key = (s, mips, volume);
             if (!samplers.TryGetValue(key, out var sampler))
             {
@@ -519,7 +519,7 @@ namespace OniMoono.Desktop.Vulkan
                     // A texture without mips is read from its one level (OpenGL's non-mipmap
                     // minification filters).
                     MaxLod = mips ? 1000f : 0f,
-                }, null);
+                });
                 samplers[key] = sampler;
             }
             vt.Sampler = sampler;
@@ -642,8 +642,8 @@ namespace OniMoono.Desktop.Vulkan
             if (buffer.Mapped != null) buffer.Flush(vk, size);
             else
             {
-                var copy = new VkBufferCopy { SrcOffset = (Brutal.ByteSize64)stagingOffset, DstOffset = default, Size = (Brutal.ByteSize64)size };
-                vk.Device.PInvoke.vkCmdCopyBuffer.Invoke(frames.Uploads.Handle, staging, buffer.Buffer, 1, &copy);
+                var copy = new VkBufferCopy { SrcOffset = (ulong)stagingOffset, DstOffset = default, Size = (ulong)size };
+                vk.Device.Fn.vkCmdCopyBuffer(frames.Uploads.Handle, staging, buffer.Buffer, 1, &copy);
             }
             VkTimings.MeshUploads += System.Diagnostics.Stopwatch.GetTimestamp() - t;
         }
@@ -727,7 +727,7 @@ namespace OniMoono.Desktop.Vulkan
             if (retired.Count > 0 || released.Count > 0)
                 frames.Retire(() =>
                 {
-                    foreach (var pipeline in retired) vk.Device.DestroyPipeline(pipeline, null);
+                    foreach (var pipeline in retired) vk.Device.DestroyPipeline(pipeline);
                     foreach (var program in released) program.Destroy(vk);
                 });
             if (retired.Contains(boundPipeline)) boundPipeline = default;

@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Gl;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Host;
 using OniMoono.Host.GameTweaks;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {

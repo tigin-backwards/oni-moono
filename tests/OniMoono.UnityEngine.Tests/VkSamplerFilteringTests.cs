@@ -1,7 +1,7 @@
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Vulkan;
 using UnityEngine;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -10,8 +10,8 @@ namespace OniMoono.Tests
     /// trilinear (D3D11's ANISOTROPIC samples across levels too).
     public class VkSamplerFilteringTests
     {
-        const VkFilter Nearest = VkFilter.Nearest, Linear = VkFilter.Linear;
-        const VkSamplerMipmapMode MipNearest = VkSamplerMipmapMode.Nearest, MipLinear = VkSamplerMipmapMode.Linear;
+        const int Nearest = (int)VkFilter.Nearest, Linear = (int)VkFilter.Linear;
+        const int MipNearest = (int)VkSamplerMipmapMode.Nearest, MipLinear = (int)VkSamplerMipmapMode.Linear;
 
         [Theory]
         // Point: nearest, never anisotropic.
@@ -33,7 +33,7 @@ namespace OniMoono.Tests
         // Without mips there is one level to read.
         [InlineData(FilterMode.Bilinear, 4, false, 16f, true, Linear, MipNearest, 1f)]
         [InlineData(FilterMode.Trilinear, 1, false, 16f, false, Linear, MipNearest, 1f)]
-        public void Filters(FilterMode mode, int aniso, bool mips, float maxAnisotropy, bool nvidia, VkFilter filter, VkSamplerMipmapMode mipmapMode, float anisotropy)
-            => Assert.Equal((filter, mipmapMode, anisotropy), OniMoono.Desktop.Vulkan.VkDevice.Filtering(mode, aniso, mips, maxAnisotropy, nvidia));
+        public void Filters(FilterMode mode, int aniso, bool mips, float maxAnisotropy, bool nvidia, int filter, int mipmapMode, float anisotropy)
+            => Assert.Equal(((VkFilter)filter, (VkSamplerMipmapMode)mipmapMode, anisotropy), OniMoono.Desktop.Vulkan.VkDevice.Filtering(mode, aniso, mips, maxAnisotropy, nvidia));
     }
 }

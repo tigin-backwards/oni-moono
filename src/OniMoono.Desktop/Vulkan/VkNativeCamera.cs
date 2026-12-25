@@ -2,7 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.D3d11;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
@@ -222,8 +222,8 @@ namespace OniMoono.Desktop.Vulkan
             if (Sandboxed()) { why = "the sandbox runs it in the launcher, which does not present here"; return null; }
             var info = new StartInfo
             {
-                Size = sizeof(StartInfo), FrameSize = sizeof(NativeAsyncCamera.Frame), ViewSize = sizeof(View), QueueFamily = vk.QueueFamily,
-                Instance = vk.Instance.Handle.VkHandle, Physical = vk.Physical.VkHandle, Surface = (ulong)surface.VkHandle, X11Window = x11Window,
+                Size = sizeof(StartInfo), FrameSize = sizeof(NativeAsyncCamera.Frame), ViewSize = sizeof(View), QueueFamily = (int)vk.QueueFamily,
+                Instance = vk.Instance.Handle.Value, Physical = vk.Physical.Handle.Value, Surface = surface.Value, X11Window = x11Window,
             };
             nint h = a.Start(&info);
             if (h == 0) { why = Marshal.PtrToStringUTF8((nint)a.Why()); return null; }
@@ -248,7 +248,7 @@ namespace OniMoono.Desktop.Vulkan
         public bool Prepare(int w, int h, Action idle, out string why)
         {
             why = null;
-            if (w <= capacityWidth && h <= capacityHeight && !image.IsNull()) return true;
+            if (w <= capacityWidth && h <= capacityHeight && !image.IsNull) return true;
             idle();
             CameraTarget t;
             if (remote)
@@ -259,7 +259,7 @@ namespace OniMoono.Desktop.Vulkan
                 { if (t.Fd >= 0) CloseFd(t.Fd); remoteFailed = true; why = "the launcher's handover image is out of range"; return false; }
             }
             else if (api.Target(handle, Math.Max(w, capacityWidth), Math.Max(h, capacityHeight), &t) == 0) { why = "the native side's handover image"; return false; }
-            if (t.Fd < 0 && t.Serial == serial && !image.IsNull()) return true;
+            if (t.Fd < 0 && t.Serial == serial && !image.IsNull) return true;
             Release();
             try { return Import(t, out why); }
             finally { if (t.Fd >= 0) CloseFd(t.Fd); }
@@ -272,30 +272,30 @@ namespace OniMoono.Desktop.Vulkan
             var external = new VkExternalMemoryImageCreateInfo { HandleTypes = VkExternalMemoryHandleTypeFlags.OpaqueFdBit };
             var info = new VkImageCreateInfo
             {
-                Next = &external, ImageType = VkImageType._2D, Format = VkFormat.R8G8B8A8UNorm, Extent = new VkExtent3D(t.Width, t.Height, 1),
-                MipLevels = 1, ArrayLayers = 1, Samples = VkSampleCountFlags._1Bit, Tiling = VkImageTiling.Optimal,
+                Next = &external, ImageType = VkImageType.Type2d, Format = VkFormat.R8G8B8A8Unorm, Extent = new VkExtent3D(t.Width, t.Height, 1),
+                MipLevels = 1, ArrayLayers = 1, Samples = VkSampleCountFlags.Count1Bit, Tiling = VkImageTiling.Optimal,
                 Usage = VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.SampledBit,
                 SharingMode = VkSharingMode.Exclusive, InitialLayout = VkImageLayout.Undefined,
             };
             VkImage img;
-            var r = vk.Device.PInvoke.vkCreateImage.Invoke(device, &info, null, &img);
+            var r = vk.Device.Fn.vkCreateImage(device, &info, null, &img);
             if (r != VkResult.Success) { why = $"vkCreateImage (handover) failed ({r})"; return false; }
             image = img;
             var requirementsInfo = new VkImageMemoryRequirementsInfo2 { Image = image };
             var requirements = new VkMemoryRequirements2();
-            vk.Device.PInvoke.vkGetImageMemoryRequirements2.Invoke(device, &requirementsInfo, &requirements);
+            vk.Device.Fn.vkGetImageMemoryRequirements2(device, &requirementsInfo, &requirements);
             if (((uint)requirements.MemoryRequirements.MemoryTypeBits & (1u << t.MemoryType)) == 0 || t.AllocationSize < (ulong)(long)requirements.MemoryRequirements.Size)
             { why = $"the handover memory (type {t.MemoryType}, {t.AllocationSize} bytes) does not fit the image"; return false; }
             var dedicated = new VkMemoryDedicatedAllocateInfo { Image = image };
             var import = new VkImportMemoryFdInfoKHR { Next = &dedicated, HandleType = VkExternalMemoryHandleTypeFlags.OpaqueFdBit, Fd = t.Fd };
-            var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = (Brutal.ByteSize64)(long)t.AllocationSize, MemoryTypeIndex = t.MemoryType };
+            var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = (ulong)(long)t.AllocationSize, MemoryTypeIndex = (uint)t.MemoryType };
             VkDeviceMemory mem;
-            r = vk.Device.PInvoke.vkAllocateMemory.Invoke(device, &allocate, null, &mem);
+            r = vk.Device.Fn.vkAllocateMemory(device, &allocate, null, &mem);
             if (r != VkResult.Success) { why = $"vkAllocateMemory (import of the handover image) failed ({r})"; return false; }
             memory = mem;
             // Imported, the descriptor belongs to the driver now.
             t.Fd = -1;
-            r = vk.Device.PInvoke.vkBindImageMemory.Invoke(device, image, memory, default);
+            r = vk.Device.Fn.vkBindImageMemory(device, image, memory, default);
             if (r != VkResult.Success) { why = $"vkBindImageMemory (handover) failed ({r})"; return false; }
             capacityWidth = t.Width;
             capacityHeight = t.Height;
@@ -367,8 +367,8 @@ namespace OniMoono.Desktop.Vulkan
 
         void Release()
         {
-            if (!image.IsNull()) vk.Device.DestroyImage(image, null);
-            if (!memory.IsNull()) vk.Device.FreeMemory(memory, null);
+            if (!image.IsNull) vk.Device.DestroyImage(image);
+            if (!memory.IsNull) vk.Device.FreeMemory(memory);
             image = default;
             memory = default;
             capacityWidth = capacityHeight = 0;

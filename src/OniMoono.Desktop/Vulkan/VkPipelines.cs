@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 
 namespace OniMoono.Desktop.Vulkan
@@ -130,9 +130,9 @@ namespace OniMoono.Desktop.Vulkan
         public static (VkFormat Format, int Stride) ChannelFormat(MeshLayout layout, int c)
         {
             int components = layout.Components[c];
-            if (c == (int)Channel.Color && layout.ByteColors) return (VkFormat.R8G8B8A8UNorm, 4);
+            if (c == (int)Channel.Color && layout.ByteColors) return (VkFormat.R8G8B8A8Unorm, 4);
             int size = Math.Abs(components);
-            var format = size switch { 1 => VkFormat.R32SFloat, 2 => VkFormat.R32G32SFloat, 3 => VkFormat.R32G32B32SFloat, _ => VkFormat.R32G32B32A32SFloat };
+            var format = size switch { 1 => VkFormat.R32Sfloat, 2 => VkFormat.R32G32Sfloat, 3 => VkFormat.R32G32B32Sfloat, _ => VkFormat.R32G32B32A32Sfloat };
             return (format, components < 0 ? 16 : size * 4);
         }
 
@@ -153,19 +153,19 @@ namespace OniMoono.Desktop.Vulkan
                 {
                     bool constant = channel < 0 || channel == (int)Channel.Normal || channel == (int)Channel.Tangent;
                     (format, stride) = constant ? (ConstantFormat(kind), 0)
-                        : (channel == (int)Channel.Position ? VkFormat.R32G32B32SFloat : VkFormat.R32G32B32A32SFloat, ImmediateStride);
+                        : (channel == (int)Channel.Position ? VkFormat.R32G32B32Sfloat : VkFormat.R32G32B32A32Sfloat, ImmediateStride);
                 }
                 else if (channel >= 0 && layout.Components[channel] != 0) (format, stride) = ChannelFormat(layout, channel);
                 else (format, stride) = (ConstantFormat(kind), 0);
                 // Binding i feeds the i-th input (whatever its location), so a draw binds all
                 // its buffers in one call.
-                bindings[i] = new VkVertexInputBindingDescription { Binding = i, Stride = (Brutal.ByteSize32)stride, InputRate = VkVertexInputRate.Vertex };
-                attributes[i] = new VkVertexInputAttributeDescription { Location = location, Binding = i, Format = format, Offset = (Brutal.ByteSize32)0 };
+                bindings[i] = new VkVertexInputBindingDescription { Binding = (uint)i, Stride = (uint)stride, InputRate = VkVertexInputRate.Vertex };
+                attributes[i] = new VkVertexInputAttributeDescription { Location = (uint)location, Binding = (uint)i, Format = format, Offset = 0 };
             }
             var vertexInput = new VkPipelineVertexInputStateCreateInfo
             {
-                VertexBindingDescriptionCount = inputs, VertexBindingDescriptions = bindings,
-                VertexAttributeDescriptionCount = inputs, VertexAttributeDescriptions = attributes,
+                VertexBindingDescriptionCount = (uint)inputs, VertexBindingDescriptions = bindings,
+                VertexAttributeDescriptionCount = (uint)inputs, VertexAttributeDescriptions = attributes,
             };
             var inputAssembly = new VkPipelineInputAssemblyStateCreateInfo { Topology = key.Topology };
             var viewport = new VkPipelineViewportStateCreateInfo { ViewportCount = 1, ScissorCount = 1 };
@@ -223,12 +223,12 @@ namespace OniMoono.Desktop.Vulkan
                 attachments[i] = attachment;
                 formats[i] = t.Color(i);
             }
-            var colorBlend = new VkPipelineColorBlendStateCreateInfo { AttachmentCount = t.Count, Attachments = attachments };
+            var colorBlend = new VkPipelineColorBlendStateCreateInfo { AttachmentCount = (uint)t.Count, Attachments = attachments };
             var dynamicStates = stackalloc VkDynamicState[] { VkDynamicState.Viewport, VkDynamicState.Scissor };
             var dynamic = new VkPipelineDynamicStateCreateInfo { DynamicStateCount = 2, DynamicStates = dynamicStates };
             var rendering = new VkPipelineRenderingCreateInfo
             {
-                ColorAttachmentCount = t.Count, ColorAttachmentFormats = formats, DepthAttachmentFormat = t.Depth, StencilAttachmentFormat = t.Stencil,
+                ColorAttachmentCount = (uint)t.Count, ColorAttachmentFormats = formats, DepthAttachmentFormat = t.Depth, StencilAttachmentFormat = t.Stencil,
             };
             var stages = stackalloc VkPipelineShaderStageCreateInfo[2];
             fixed (byte* main = "main\0"u8)
@@ -244,16 +244,16 @@ namespace OniMoono.Desktop.Vulkan
                     ColorBlendState = &colorBlend, DynamicState = &dynamic, Layout = program.Layout,
                 };
                 VkPipeline pipeline = default;
-                VkCheck.Ok(vk.Device.PInvoke.vkCreateGraphicsPipelines.Invoke(vk.Device.Handle, vk.PipelineCache, 1, &info, null, &pipeline), $"vkCreateGraphicsPipelines ({program.Name})");
+                VkCheck.Ok(vk.Device.Fn.vkCreateGraphicsPipelines(vk.Device.Handle, vk.PipelineCache, 1, &info, null, &pipeline), $"vkCreateGraphicsPipelines ({program.Name})");
                 return pipeline;
             }
         }
 
         static VkFormat ConstantFormat(char kind) => kind switch
         {
-            'i' => VkFormat.R32G32B32A32SInt,
-            'u' => VkFormat.R32G32B32A32UInt,
-            _ => VkFormat.R32G32B32A32SFloat,
+            'i' => VkFormat.R32G32B32A32Sint,
+            'u' => VkFormat.R32G32B32A32Uint,
+            _ => VkFormat.R32G32B32A32Sfloat,
         };
 
         static VkStencilOpState StencilFace(int comp, int pass, int fail, int zFail, in ResolvedState s) => new()
@@ -262,9 +262,9 @@ namespace OniMoono.Desktop.Vulkan
             PassOp = StencilOp(pass),
             FailOp = StencilOp(fail),
             DepthFailOp = StencilOp(zFail),
-            CompareMask = s.ReadMask,
-            WriteMask = s.WriteMask,
-            Reference = s.StencilRef,
+            CompareMask = (uint)s.ReadMask,
+            WriteMask = (uint)s.WriteMask,
+            Reference = (uint)s.StencilRef,
         };
 
         /// Unity BlendMode → Vulkan blend factor.
@@ -339,7 +339,7 @@ namespace OniMoono.Desktop.Vulkan
         public void Dispose()
         {
             hasLast = false;
-            foreach (var p in pipelines.Values) vk.Device.DestroyPipeline(p, null);
+            foreach (var p in pipelines.Values) vk.Device.DestroyPipeline(p);
             pipelines.Clear();
         }
     }

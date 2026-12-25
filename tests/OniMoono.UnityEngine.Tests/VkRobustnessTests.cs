@@ -3,6 +3,7 @@ using System.Linq;
 using OniMoono.Desktop;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -47,14 +48,14 @@ namespace OniMoono.Tests
         public void OnlyGpuHandlesTheLoaderWrappedAreUsed()
         {
             nint[] listed = [0x1000, 0x2000, 0x3000, 0];
-            Assert.Equal([0x1000, 0x2000, 0x3000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 3, listed));
-            Assert.Equal([0x1000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 1, listed));
-            Assert.Equal([0x1000, 0x2000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Incomplete, 2, listed));
-            Assert.Equal([0x1000, 0x2000, 0x3000], VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 9, listed));
-            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.ErrorInitializationFailed, 3, listed));
-            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.ErrorDeviceLost, 3, listed));
-            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 0, listed));
-            Assert.Empty(VkContext.LoaderWrapped(Brutal.VulkanApi.VkResult.Success, 3, new nint[3]));
+            Assert.Equal([0x1000, 0x2000, 0x3000], VkContext.LoaderWrapped(VkResult.Success, 3, listed));
+            Assert.Equal([0x1000], VkContext.LoaderWrapped(VkResult.Success, 1, listed));
+            Assert.Equal([0x1000, 0x2000], VkContext.LoaderWrapped(VkResult.Incomplete, 2, listed));
+            Assert.Equal([0x1000, 0x2000, 0x3000], VkContext.LoaderWrapped(VkResult.Success, 9, listed));
+            Assert.Empty(VkContext.LoaderWrapped(VkResult.ErrorInitializationFailed, 3, listed));
+            Assert.Empty(VkContext.LoaderWrapped(VkResult.ErrorDeviceLost, 3, listed));
+            Assert.Empty(VkContext.LoaderWrapped(VkResult.Success, 0, listed));
+            Assert.Empty(VkContext.LoaderWrapped(VkResult.Success, 3, new nint[3]));
         }
 
         /// A GPU the loader wrapped around a null (a layer reported it without writing it) is

@@ -1,6 +1,6 @@
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -11,12 +11,12 @@ namespace OniMoono.Tests
         const VkImageUsageFlags Texture = VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit;
 
         [Theory]
-        [InlineData(VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit)]
-        [InlineData(VkImageUsageFlags.DepthStencilAttachmentBit | VkImageUsageFlags.TransferDstBit)]
-        [InlineData(VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit)]
-        public void RenderTargetsGetMemoryOfTheirOwnAtHighPriority(VkImageUsageFlags usage)
+        [InlineData((uint)(VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit))]
+        [InlineData((uint)(VkImageUsageFlags.DepthStencilAttachmentBit | VkImageUsageFlags.TransferDstBit))]
+        [InlineData((uint)(VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit))]
+        public void RenderTargetsGetMemoryOfTheirOwnAtHighPriority(uint usage)
         {
-            var a = VkImageResource.MemoryFor(usage, ownTargetMemory: true);
+            var a = VkImageResource.MemoryFor((VkImageUsageFlags)usage, ownTargetMemory: true);
             Assert.Equal(Vma.MemoryUsageAutoPreferDevice, a.usage);
             Assert.Equal(Vma.AllocationCreateDedicatedMemoryBit, a.flags);
             Assert.Equal(1f, a.priority);

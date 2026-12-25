@@ -4,10 +4,9 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Threading;
-using Brutal.VulkanApi;
-using Brutal.VulkanApi.Abstractions;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -18,19 +17,16 @@ namespace OniMoono.Tests
     public unsafe class BindingVulkanTests : IDisposable
     {
         const string Swapchain = "VK_KHR_swapchain";
-        readonly Instance instance;
-        readonly PhysicalDevice physical;
-        readonly Device device;
+        readonly VulkanInstance instance;
+        readonly VulkanGpu physical;
+        readonly VulkanDevice device;
         readonly int family;
 
         public BindingVulkanTests()
         {
             if (!VkContext.LoaderPresent(out var detail)) Assert.Skip("no Vulkan loader: " + detail);
-            instance = Vulkan.CreateInstance(new Instance.CreateInfo
-            {
-                AppInfo = new VkApplicationInfo { ApiVersion = VkContext.RequiredApi }, EnabledExtensions = [], EnabledLayers = [],
-            });
-            physical = instance.PhysicalDevices.FirstOrDefault(p => p.GetProperties().DeviceType == VkPhysicalDeviceType.Cpu);
+            instance = VulkanLoader.CreateInstance(new VkApplicationInfo { ApiVersion = VkContext.RequiredApi }, [], []);
+            physical = instance.Gpus().FirstOrDefault(p => p.GetProperties().DeviceType == VkPhysicalDeviceType.Cpu);
             if (physical == null)
             {
                 instance.Dispose();
@@ -40,11 +36,11 @@ namespace OniMoono.Tests
             device = NewDevice([Swapchain]);
         }
 
-        Device NewDevice(HashSet<string> extensions)
+        VulkanDevice NewDevice(HashSet<string> extensions)
         {
             float priority = 1f;
-            var queue = new VkDeviceQueueCreateInfo { QueueFamilyIndex = family, QueueCount = 1, QueuePriorities = &priority };
-            return physical.CreateDevice(new Device.CreateInfo { Extensions = extensions, QueueCreateInfos = new ReadOnlySpan<VkDeviceQueueCreateInfo>(&queue, 1) });
+            var queue = new VkDeviceQueueCreateInfo { QueueFamilyIndex = (uint)family, QueueCount = 1, QueuePriorities = &priority };
+            return physical.CreateDevice(extensions, queue);
         }
 
         public void Dispose()
@@ -52,6 +48,9 @@ namespace OniMoono.Tests
             device?.Dispose();
             if (physical != null) instance.Dispose();
         }
+
+        /// Functions of the test's in the device's table; 0: the driver's.
+        void Answer(Func<string, nint> ours) => device.Fn = new DeviceFunctions(name => ours(name) is var f and not 0 ? f : device.Lookup(name));
 
         // ----- The queue's lock -----
 
@@ -74,7 +73,7 @@ namespace OniMoono.Tests
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        static VkResult SlowSubmit(VkQueue queue, int count, VkSubmitInfo2* submits, VkFence fence) => Slowly();
+        static VkResult SlowSubmit(VkQueue queue, uint count, VkSubmitInfo2* submits, VkFence fence) => Slowly();
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         static VkResult SlowPresent(VkQueue queue, VkPresentInfoKHR* info) => Slowly();
@@ -87,9 +86,13 @@ namespace OniMoono.Tests
         [Fact]
         public void A_queue_lets_one_thread_in_at_a_time()
         {
-            device.PInvoke.vkQueueSubmit2 = new(&SlowSubmit);
-            device.PInvoke.vkQueuePresentKHR = new(&SlowPresent);
-            device.PInvoke.vkQueueWaitIdle = new(&SlowWait);
+            Answer(name => name switch
+            {
+                "vkQueueSubmit2" => (nint)(delegate* unmanaged[Cdecl]<VkQueue, uint, VkSubmitInfo2*, VkFence, VkResult>)&SlowSubmit,
+                "vkQueuePresentKHR" => (nint)(delegate* unmanaged[Cdecl]<VkQueue, VkPresentInfoKHR*, VkResult>)&SlowPresent,
+                "vkQueueWaitIdle" => (nint)(delegate* unmanaged[Cdecl]<VkQueue, VkResult>)&SlowWait,
+                _ => 0,
+            });
             inside = most = calls = 0;
             using var start = new Barrier(3);
             Action[] uses =
@@ -97,12 +100,12 @@ namespace OniMoono.Tests
                 () =>
                 {
                     var submit = new VkSubmitInfo2();
-                    device.GetQueue(family, 0).Submit2(new Span<VkSubmitInfo2>(ref submit), default);
+                    device.GetQueue((uint)family, 0).Submit2(new ReadOnlySpan<VkSubmitInfo2>(ref submit), default);
                 },
-                () => device.GetQueue(family, 0).PresentKHR(new VkPresentInfoKHR()),
-                () => device.GetQueue(family, 0).WaitIdle(),
+                () => device.GetQueue((uint)family, 0).PresentKHR(new VkPresentInfoKHR()),
+                () => device.GetQueue((uint)family, 0).WaitIdle(),
             ];
-            device.GetQueue(family, 0); // (made here: the lookup itself is not for several threads)
+            device.GetQueue((uint)family, 0); // (made here: the lookup itself is not for several threads)
             var threads = uses.Select(use => new Thread(() =>
             {
                 start.SignalAndWait();
@@ -115,7 +118,7 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void A_queue_is_one_object() => Assert.Same(device.GetQueue(family, 0), device.GetQueue(family, 0));
+        public void A_queue_is_one_object() => Assert.Same(device.GetQueue((uint)family, 0), device.GetQueue((uint)family, 0));
 
         // ----- Results -----
 
@@ -125,14 +128,14 @@ namespace OniMoono.Tests
         static VkResult AnswerPresent(VkQueue queue, VkPresentInfoKHR* info) => answer;
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
-        static VkResult AnswerFence(Brutal.VulkanApi.VkDevice handle, VkFenceCreateInfo* info, VkAllocationCallbacks* allocator, VkFence* fence) => answer;
+        static VkResult AnswerFence(OniMoono.Desktop.Vulkan.Vk.VkDevice handle, VkFenceCreateInfo* info, VkAllocationCallbacks* allocator, VkFence* fence) => answer;
 
         /// VkPresenter makes the swapchain again on OUT_OF_DATE (thrown) and SUBOPTIMAL (returned).
         [Fact]
         public void Errors_throw_with_their_code_and_other_results_are_returned()
         {
-            device.PInvoke.vkQueuePresentKHR = new(&AnswerPresent);
-            var queue = device.GetQueue(family, 0);
+            Answer(name => name == "vkQueuePresentKHR" ? (nint)(delegate* unmanaged[Cdecl]<VkQueue, VkPresentInfoKHR*, VkResult>)&AnswerPresent : 0);
+            var queue = device.GetQueue((uint)family, 0);
             foreach (var result in new[] { VkResult.Success, VkResult.SuboptimalKHR })
             {
                 answer = result;
@@ -153,14 +156,14 @@ namespace OniMoono.Tests
         [Fact]
         public void A_failed_create_throws()
         {
-            var real = device.PInvoke.vkCreateFence;
-            device.PInvoke.vkCreateFence = new(&AnswerFence);
+            var real = device.Fn;
+            Answer(name => name == "vkCreateFence" ? (nint)(delegate* unmanaged[Cdecl]<OniMoono.Desktop.Vulkan.Vk.VkDevice, VkFenceCreateInfo*, VkAllocationCallbacks*, VkFence*, VkResult>)&AnswerFence : 0);
             answer = VkResult.ErrorOutOfHostMemory;
-            Assert.Equal(answer, Assert.Throws<VkResultError>(() => { VkDeviceExtensions.CreateFence(device, new VkFenceCreateInfo(), null); }).Result);
-            device.PInvoke.vkCreateFence = real;
-            var fence = VkDeviceExtensions.CreateFence(device, new VkFenceCreateInfo(), null);
-            Assert.False(fence.IsNull());
-            VkDeviceExtensions.DestroyFence(device, fence, null);
+            Assert.Equal(answer, Assert.Throws<VkResultError>(() => { device.CreateFence(new VkFenceCreateInfo()); }).Result);
+            device.Fn = real;
+            var fence = device.CreateFence(new VkFenceCreateInfo());
+            Assert.False(fence.IsNull);
+            device.DestroyFence(fence);
         }
 
         // ----- Creation from names, enumeration -----
@@ -168,18 +171,14 @@ namespace OniMoono.Tests
         [Fact]
         public void Names_reach_the_loader_and_the_driver()
         {
-            var layer = Assert.Throws<VkResultError>(() => Vulkan.CreateInstance(new Instance.CreateInfo
-            {
-                AppInfo = new VkApplicationInfo { ApiVersion = VkContext.RequiredApi }, EnabledExtensions = [], EnabledLayers = ["VK_LAYER_MOONO_none"],
-            }));
+            var layer = Assert.Throws<VkResultError>(() => VulkanLoader.CreateInstance(new VkApplicationInfo { ApiVersion = VkContext.RequiredApi }, [], ["VK_LAYER_MOONO_none"]));
             Assert.Equal(VkResult.ErrorLayerNotPresent, layer.Result);
             var extension = Assert.Throws<VkResultError>(() => NewDevice(["VK_MOONO_none", Swapchain]));
             Assert.Equal(VkResult.ErrorExtensionNotPresent, extension.Result);
             // Several, of different lengths: each terminated, the last one as well.
             using var two = NewDevice([Swapchain, "VK_KHR_push_descriptor"]);
-            Assert.True(two.PInvoke.vkCreateSwapchainKHR.Invoke != null);
-            Assert.True(two.PInvoke.vkCmdPushDescriptorSetKHR.Invoke != null);
-            Assert.Equal([Swapchain, "VK_KHR_push_descriptor"], two.EnabledExtensions);
+            Assert.True(two.Fn.vkCreateSwapchainKHR != null);
+            Assert.True(two.Fn.vkCmdPushDescriptorSetKHR != null);
         }
 
         [Fact]
@@ -187,10 +186,9 @@ namespace OniMoono.Tests
         {
             string whole = Swapchain, part = Swapchain[..^1];
             Assert.True(physical.SupportsExtension(whole));
-            Assert.True(physical.SupportsExtension("VK_KHR_swapchain"u8));
             Assert.False(physical.SupportsExtension(part));
-            Assert.False(physical.SupportsExtension("VK_KHR_swapchai"u8));
-            Assert.False(physical.SupportsExtension("VK_KHR_swapchain_"u8));
+            Assert.False(physical.SupportsExtension("VK_KHR_swapchai"));
+            Assert.False(physical.SupportsExtension("VK_KHR_swapchain_"));
         }
 
         [Fact]
@@ -200,19 +198,34 @@ namespace OniMoono.Tests
             Assert.Equal(-1, physical.GetFirstQueueFamilyWithFlag((VkQueueFlags)0x40000000));
         }
 
-        /// Count, then write as many as the span holds, no more.
+        /// Count, then write as many as were counted: entries past a shorter second answer stay
+        /// zeroed, and a longer one is cut (VK_INCOMPLETE, no error).
         [Fact]
-        public void Enumeration_writes_what_fits_and_says_when_that_is_not_all()
+        public void A_list_that_changes_between_its_calls_keeps_its_first_length()
         {
-            int count = Vulkan.EnumerateInstanceExtensionProperties_Count(default);
-            Assert.True(count > 1);
-            var all = new VkExtensionProperties[count + 1];
-            all[count - 1].SpecVersion = all[count].SpecVersion = -7;
-            Assert.Equal(VkResult.Incomplete, Vulkan.EnumerateInstanceExtensionProperties_Write(default, all.AsSpan(0, count - 1)));
-            Assert.Equal(-7, all[count - 1].SpecVersion);
-            Assert.Equal(VkResult.Success, Vulkan.EnumerateInstanceExtensionProperties_Write(default, all.AsSpan(0, count)));
-            Assert.NotEqual(-7, all[count - 1].SpecVersion);
-            Assert.Equal(-7, all[count].SpecVersion);
+            instance.Fn = new InstanceFunctions(name => name == "vkGetPhysicalDeviceSurfacePresentModesKHR"
+                ? (nint)(delegate* unmanaged[Cdecl]<VkPhysicalDevice, VkSurfaceKHR, uint*, VkPresentModeKHR*, VkResult>)&Modes : VulkanLoader.Lookup(instance.Handle, name));
+            second = 1;
+            Assert.Equal([VkPresentModeKHR.FifoKHR, 0, 0], physical.GetSurfacePresentModesKHR(default));
+            second = 5;
+            Assert.Equal([VkPresentModeKHR.FifoKHR, VkPresentModeKHR.FifoKHR, VkPresentModeKHR.FifoKHR], physical.GetSurfacePresentModesKHR(default));
+        }
+
+        static uint second;
+
+        /// Three modes when counted, `second` when read.
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
+        static VkResult Modes(VkPhysicalDevice gpu, VkSurfaceKHR surface, uint* count, VkPresentModeKHR* modes)
+        {
+            if (modes == null)
+            {
+                *count = 3;
+                return VkResult.Success;
+            }
+            bool all = second <= *count;
+            *count = Math.Min(*count, second);
+            for (uint i = 0; i < *count; i++) modes[i] = VkPresentModeKHR.FifoKHR;
+            return all ? VkResult.Success : VkResult.Incomplete;
         }
 
         // ----- VMA -----
@@ -221,12 +234,12 @@ namespace OniMoono.Tests
         {
             var functions = new Vma.VulkanFunctions
             {
-                vkGetInstanceProcAddr = (nint)Vulkan.GetInstanceProcAddr.Invoke, vkGetDeviceProcAddr = (nint)device.PInvoke.vkGetDeviceProcAddr.Invoke,
+                vkGetInstanceProcAddr = (nint)VulkanLoader.GetInstanceProcAddr, vkGetDeviceProcAddr = (nint)device.Fn.vkGetDeviceProcAddr,
             };
             var info = new Vma.AllocatorCreateInfo
             {
-                instance = instance.Handle.VkHandle, physicalDevice = physical.Handle.VkHandle, device = device.Handle.VkHandle,
-                vulkanApiVersion = (uint)VkContext.RequiredApi, pHeapSizeLimit = limits, pVulkanFunctions = &functions,
+                instance = instance.Handle.Value, physicalDevice = physical.Handle.Value, device = device.Handle.Value,
+                vulkanApiVersion = VkContext.RequiredApi, pHeapSizeLimit = limits, pVulkanFunctions = &functions,
             };
             nint allocator;
             Assert.Equal(VkResult.Success, Vma.vmaCreateAllocator(&info, &allocator));
@@ -235,7 +248,7 @@ namespace OniMoono.Tests
 
         static VkResult Create(nint allocator, long size, uint flags, out VkBuffer buffer, out nint allocation, out Vma.AllocationInfo got)
         {
-            var info = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)size, Usage = VkBufferUsageFlags.TransferDstBit };
+            var info = new VkBufferCreateInfo { Size = (ulong)size, Usage = VkBufferUsageFlags.TransferDstBit };
             var use = new Vma.AllocationCreateInfo { usage = Vma.MemoryUsageAuto, flags = flags };
             fixed (VkBuffer* b = &buffer)
             fixed (nint* a = &allocation)
@@ -252,7 +265,7 @@ namespace OniMoono.Tests
             try
             {
                 Assert.Equal(VkResult.Success, Create(allocator, 4096, 0, out var buffer, out var allocation, out _));
-                Assert.False(buffer.IsNull());
+                Assert.False(buffer.IsNull);
                 Vma.vmaDestroyBuffer(allocator, buffer, allocation);
                 Assert.True(Create(allocator, 1L << 50, 0, out _, out _, out _) < 0);
             }
@@ -269,13 +282,13 @@ namespace OniMoono.Tests
         public void The_allocators_heap_limits_and_budgets_are_the_heaps()
         {
             var memory = physical.GetMemoryProperties();
-            var limits = stackalloc ulong[memory.MemoryHeapCount];
+            var limits = stackalloc ulong[(int)memory.MemoryHeapCount];
             for (int i = 0; i < memory.MemoryHeapCount; i++) limits[i] = 100_000_000ul * (ulong)(i + 1);
             var allocator = Allocator(limits);
             try
             {
                 Assert.Equal(VkResult.Success, Create(allocator, 1_000_000, Vma.AllocationCreateDedicatedMemoryBit, out var buffer, out var allocation, out var got));
-                int heap = memory.MemoryTypes[(int)got.memoryType].HeapIndex;
+                int heap = (int)memory.MemoryTypes[(int)got.memoryType].HeapIndex;
                 var budgets = new Vma.Budget[memory.MemoryHeapCount];
                 fixed (Vma.Budget* b = budgets) Vma.vmaGetHeapBudgets(allocator, b);
                 for (int i = 0; i < budgets.Length; i++)
@@ -312,16 +325,16 @@ namespace OniMoono.Tests
                 return block + page - size;
             }
             var functions = (Vma.VulkanFunctions*)AtEnd(sizeof(Vma.VulkanFunctions));
-            functions->vkGetInstanceProcAddr = (nint)Vulkan.GetInstanceProcAddr.Invoke;
-            functions->vkGetDeviceProcAddr = (nint)device.PInvoke.vkGetDeviceProcAddr.Invoke;
-            int heaps = physical.GetMemoryProperties().MemoryHeapCount;
+            functions->vkGetInstanceProcAddr = (nint)VulkanLoader.GetInstanceProcAddr;
+            functions->vkGetDeviceProcAddr = (nint)device.Fn.vkGetDeviceProcAddr;
+            int heaps = (int)physical.GetMemoryProperties().MemoryHeapCount;
             var limits = (ulong*)AtEnd(heaps * sizeof(ulong));
             new Span<ulong>(limits, heaps).Fill(ulong.MaxValue);
             var create = (Vma.AllocatorCreateInfo*)AtEnd(sizeof(Vma.AllocatorCreateInfo));
             *create = new()
             {
-                instance = instance.Handle.VkHandle, physicalDevice = physical.Handle.VkHandle, device = device.Handle.VkHandle,
-                vulkanApiVersion = (uint)VkContext.RequiredApi, pHeapSizeLimit = limits, pVulkanFunctions = functions,
+                instance = instance.Handle.Value, physicalDevice = physical.Handle.Value, device = device.Handle.Value,
+                vulkanApiVersion = VkContext.RequiredApi, pHeapSizeLimit = limits, pVulkanFunctions = functions,
             };
             nint allocator;
             Assert.Equal(VkResult.Success, Vma.vmaCreateAllocator(create, &allocator));
@@ -331,7 +344,7 @@ namespace OniMoono.Tests
             {
                 *use = new() { usage = Vma.MemoryUsageAuto, flags = flags, priority = 1 };
                 nint allocation;
-                var bufferInfo = new VkBufferCreateInfo { Size = (Brutal.ByteSize64)4096, Usage = VkBufferUsageFlags.TransferDstBit };
+                var bufferInfo = new VkBufferCreateInfo { Size = (ulong)4096, Usage = VkBufferUsageFlags.TransferDstBit };
                 VkBuffer buffer;
                 Assert.Equal(VkResult.Success, Vma.vmaCreateBuffer(allocator, &bufferInfo, use, &buffer, &allocation, got));
                 Assert.True(got->size >= 4096);
@@ -340,8 +353,8 @@ namespace OniMoono.Tests
                 if ((flags & Vma.AllocationCreateMappedBit) != 0) continue; // (an image of optimal tiling)
                 var imageInfo = new VkImageCreateInfo
                 {
-                    ImageType = VkImageType._2D, Format = VkFormat.R8G8B8A8UNorm, Extent = new VkExtent3D(16, 16, 1), MipLevels = 1, ArrayLayers = 1,
-                    Samples = VkSampleCountFlags._1Bit, Usage = VkImageUsageFlags.SampledBit,
+                    ImageType = VkImageType.Type2d, Format = VkFormat.R8G8B8A8Unorm, Extent = new VkExtent3D(16, 16, 1), MipLevels = 1, ArrayLayers = 1,
+                    Samples = VkSampleCountFlags.Count1Bit, Usage = VkImageUsageFlags.SampledBit,
                 };
                 VkImage image;
                 Assert.Equal(VkResult.Success, Vma.vmaCreateImage(allocator, &imageInfo, use, &image, &allocation, got));
@@ -382,16 +395,14 @@ namespace OniMoono.Tests
         public void New_structs_are_zero_but_for_their_type()
         {
             int typed = 0;
-            foreach (var type in typeof(VkSubmitInfo2).Assembly.GetTypes().Where(t => t.IsValueType && !t.IsEnum && !t.IsGenericType && !t.IsNested && t.Name.StartsWith("Vk", StringComparison.Ordinal)))
+            foreach (var type in typeof(OniMoono.Desktop.Vulkan.Vk).GetNestedTypes().Where(t => t.IsValueType && !t.IsEnum && t.GetConstructor(Type.EmptyTypes) != null))
             {
-                var sType = type.GetField("sType", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
-                if (type.GetConstructor(Type.EmptyTypes) == null) continue; // (none: zero as every struct is)
                 var bytes = (byte[])typeof(BindingVulkanTests).GetMethod(nameof(Bytes), System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
                     .MakeGenericMethod(type).Invoke(null, null)!;
-                if (sType != null) typed++;
-                Assert.True(bytes.AsSpan(sType != null ? 4 : 0).IndexOfAnyExcept((byte)0) < 0, $"new {type.Name}() has a value of its own");
+                if (type.GetField("SType") != null) typed++;
+                Assert.True(bytes.AsSpan(4).IndexOfAnyExcept((byte)0) < 0, $"new {type.Name}() has a value of its own");
             }
-            Assert.True(typed > 500, $"{typed} structs with a type");
+            Assert.True(typed > 70, $"{typed} structs with a type");
         }
 
         static byte[] Bytes<T>() where T : unmanaged

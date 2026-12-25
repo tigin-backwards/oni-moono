@@ -1,8 +1,8 @@
 using System;
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Vulkan;
 using UnityEngine;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -41,7 +41,7 @@ namespace OniMoono.Tests
             var alpha = VkFormats.Of(TextureFormat.Alpha8, true).Swizzle;
             Assert.Equal((VkComponentSwizzle.Zero, VkComponentSwizzle.Zero, VkComponentSwizzle.Zero, VkComponentSwizzle.R), (alpha.R, alpha.G, alpha.B, alpha.A));
             // DXT1 reads alpha 1, as OpenGL's COMPRESSED_RGB_S3TC_DXT1.
-            Assert.Equal(VkFormat.Bc1RGBUNormBlock, VkFormats.Of(TextureFormat.DXT1, true).Format);
+            Assert.Equal(VkFormat.Bc1RgbUnormBlock, VkFormats.Of(TextureFormat.DXT1, true).Format);
             // Without BC sampling, decoded as OpenGL's device decodes them.
             Assert.Equal(TexelConversion.Decode, VkFormats.Of(TextureFormat.DXT5, false).Conversion);
         }
@@ -50,11 +50,11 @@ namespace OniMoono.Tests
         public void ReadbacksAreOpenGLsFloats()
         {
             byte[] rgba = [255, 0, 51, 128];
-            fixed (byte* p = rgba) Assert.Equal(new Color(1f, 0f, 0.2f, 128 / 255f), VkFormats.ReadTexel(VkFormat.R8G8B8A8UNorm, p));
+            fixed (byte* p = rgba) Assert.Equal(new Color(1f, 0f, 0.2f, 128 / 255f), VkFormats.ReadTexel(VkFormat.R8G8B8A8Unorm, p));
             byte[] r = [51];
-            fixed (byte* p = r) Assert.Equal(new Color(0.2f, 0f, 0f, 1f), VkFormats.ReadTexel(VkFormat.R8UNorm, p));
+            fixed (byte* p = r) Assert.Equal(new Color(0.2f, 0f, 0f, 1f), VkFormats.ReadTexel(VkFormat.R8Unorm, p));
             var half = BitConverter.GetBytes(BitConverter.HalfToUInt16Bits((Half)0.5f));
-            fixed (byte* p = half) Assert.Equal(new Color(0.5f, 0f, 0f, 1f), VkFormats.ReadTexel(VkFormat.R16SFloat, p));
+            fixed (byte* p = half) Assert.Equal(new Color(0.5f, 0f, 0f, 1f), VkFormats.ReadTexel(VkFormat.R16Sfloat, p));
         }
     }
 }

@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 
 namespace OniMoono.Desktop.Vulkan
@@ -18,7 +18,7 @@ namespace OniMoono.Desktop.Vulkan
     {
         sealed class BackgroundBatch
         {
-            public CommandBuffer Cb;
+            public VulkanCommands Cb;
             public VkFence Fence;
             /// Staging chunks this upload's copies read, back to the free list once its fence has
             /// signaled.
@@ -50,7 +50,7 @@ namespace OniMoono.Desktop.Vulkan
             for (int i = 0; i < backgroundInFlight.Count; i++)
             {
                 var b = backgroundInFlight[i];
-                var r = vk.Device.PInvoke.vkGetFenceStatus.Invoke(vk.Device.Handle, b.Fence);
+                var r = vk.Device.Fn.vkGetFenceStatus(vk.Device.Handle, b.Fence);
                 if (r == VkResult.NotReady) continue;
                 // Done, or the device was lost (nothing more runs; what it held is released).
                 if (r != VkResult.Success && r != VkResult.ErrorDeviceLost) VkCheck.Ok(r, "vkGetFenceStatus");
@@ -72,7 +72,7 @@ namespace OniMoono.Desktop.Vulkan
             b.Chunks.Clear();
             b.ChunkUsed = 0;
             var fence = b.Fence;
-            vk.Device.PInvoke.vkResetFences.Invoke(vk.Device.Handle, 1, &fence);
+            vk.Device.Fn.vkResetFences(vk.Device.Handle, 1, &fence);
             backgroundFree.Push(b);
         }
 
@@ -82,7 +82,7 @@ namespace OniMoono.Desktop.Vulkan
             long t = System.Diagnostics.Stopwatch.GetTimestamp();
             var b = backgroundFree.Count > 0 ? backgroundFree.Pop() : NewBackgroundBatch();
             var begin = new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit };
-            VkCheck.Ok(vk.Device.PInvoke.vkBeginCommandBuffer.Invoke(b.Cb.Handle, &begin), "vkBeginCommandBuffer");
+            VkCheck.Ok(vk.Device.Fn.vkBeginCommandBuffer(b.Cb.Handle, &begin), "vkBeginCommandBuffer");
             bool submitted = false;
             var before = g.Vk?.Image;
             background = b;
@@ -90,7 +90,7 @@ namespace OniMoono.Desktop.Vulkan
             {
                 Upload(g, u);
                 ApplySampler(g, sampler);
-                VkCheck.Ok(vk.Device.PInvoke.vkEndCommandBuffer.Invoke(b.Cb.Handle), "vkEndCommandBuffer");
+                VkCheck.Ok(vk.Device.Fn.vkEndCommandBuffer(b.Cb.Handle), "vkEndCommandBuffer");
                 foreach (var c in b.Chunks) c.Flush(vk);
                 var info = new VkCommandBufferSubmitInfo { CommandBuffer = b.Cb.Handle };
                 var submit = new VkSubmitInfo2 { CommandBufferInfoCount = 1, CommandBufferInfos = &info };
@@ -114,7 +114,7 @@ namespace OniMoono.Desktop.Vulkan
                     // Nothing reached the queue: the buffer is reset for its next use, the storage
                     // it replaced goes with the frame, and storage it made holds nothing (its
                     // barriers never ran).
-                    vk.Device.PInvoke.vkResetCommandBuffer.Invoke(b.Cb.Handle, 0);
+                    vk.Device.Fn.vkResetCommandBuffer(b.Cb.Handle, 0);
                     if (g.Vk?.Image is { } made && made != before) (made.Layout, made.Stages, made.Access) = (VkImageLayout.Undefined, 0, 0);
                     foreach (var release in b.Retired) frames.RetireStorage(release);
                     b.Retired.Clear();
@@ -137,13 +137,12 @@ namespace OniMoono.Desktop.Vulkan
 
         BackgroundBatch NewBackgroundBatch()
         {
-            if (backgroundPool.IsNull())
-                backgroundPool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit }, null);
+            if (backgroundPool.IsNull)
+                backgroundPool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit });
             return new BackgroundBatch
             {
-                Cb = Brutal.VulkanApi.Abstractions.DeviceExtensions.AllocateCommandBuffer(vk.Device,
-                    new VkCommandBufferAllocateInfo { CommandPool = backgroundPool, Level = VkCommandBufferLevel.Primary }),
-                Fence = vk.Device.CreateFence(new VkFenceCreateInfo(), null),
+                Cb = vk.Device.AllocateCommandBuffer(backgroundPool),
+                Fence = vk.Device.CreateFence(new VkFenceCreateInfo()),
             };
         }
 
@@ -184,11 +183,11 @@ namespace OniMoono.Desktop.Vulkan
         {
             foreach (var b in backgroundInFlight) Recycle(b);
             backgroundInFlight.Clear();
-            foreach (var b in backgroundFree) vk.Device.DestroyFence(b.Fence, null);
+            foreach (var b in backgroundFree) vk.Device.DestroyFence(b.Fence);
             backgroundFree.Clear();
             foreach (var c in backgroundChunks) c.Destroy(vk);
             backgroundChunks.Clear();
-            if (!backgroundPool.IsNull()) vk.Device.DestroyCommandPool(backgroundPool, null);
+            if (!backgroundPool.IsNull) vk.Device.DestroyCommandPool(backgroundPool);
             backgroundPool = default;
         }
     }

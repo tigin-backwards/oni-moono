@@ -1,5 +1,5 @@
 using System;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -27,12 +27,12 @@ namespace OniMoono.Desktop.Vulkan
                 PrepareForSampling(cb, input, autoGenerateMips: false);
                 input.Image.ForSampling(cb);
                 target.ForAttachment(cb);
-                if (skyMaskPipeline.IsNull()) CreateSkyMaterial(target.Format);
+                if (skyMaskPipeline.IsNull) CreateSkyMaterial(target.Format);
 
                 var set = frames.AllocateSet(skyMaskSet);
                 var image = new VkDescriptorImageInfo
                 {
-                    Sampler = input.Sampler.IsNull() ? defaultSampler : input.Sampler,
+                    Sampler = input.Sampler.IsNull ? defaultSampler : input.Sampler,
                     ImageView = input.Image.View, ImageLayout = VkImageLayout.ShaderReadOnlyOptimal
                 };
                 var write = new VkWriteDescriptorSet
@@ -40,7 +40,7 @@ namespace OniMoono.Desktop.Vulkan
                     DstSet = set, DstBinding = 0, DescriptorCount = 1,
                     DescriptorType = VkDescriptorType.CombinedImageSampler, ImageInfo = &image
                 };
-                vk.Device.PInvoke.vkUpdateDescriptorSets.Invoke(vk.Device.Handle, 1, &write, 0, null);
+                vk.Device.Fn.vkUpdateDescriptorSets(vk.Device.Handle, 1, &write, 0, null);
 
                 var color = Attachment(target, null);
                 var rect = new VkRect2D(target.Width, target.Height);
@@ -50,8 +50,8 @@ namespace OniMoono.Desktop.Vulkan
                 cb.SetScissor(0, new ReadOnlySpan<VkRect2D>(&rect, 1));
                 cb.BindPipeline(VkPipelineBindPoint.Graphics, skyMaskPipeline);
                 int coverage = worldCoverage ? 1 : 0;
-                vk.Device.PInvoke.vkCmdPushConstants.Invoke(cb.Handle, skyMaskLayout, VkShaderStageFlags.FragmentBit, 0, 4, &coverage);
-                vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, skyMaskLayout, 0, 1, &set, 0, null);
+                vk.Device.Fn.vkCmdPushConstants(cb.Handle, skyMaskLayout, VkShaderStageFlags.FragmentBit, 0, 4, &coverage);
+                vk.Device.Fn.vkCmdBindDescriptorSets(cb.Handle, VkPipelineBindPoint.Graphics, skyMaskLayout, 0, 1, &set, 0, null);
                 cb.Draw(3, 1, 0, 0);
                 cb.EndRendering();
             });
@@ -64,12 +64,12 @@ namespace OniMoono.Desktop.Vulkan
                 Binding = 0, DescriptorType = VkDescriptorType.CombinedImageSampler,
                 DescriptorCount = 1, StageFlags = VkShaderStageFlags.FragmentBit
             };
-            var set = skyMaskSet = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo { BindingCount = 1, Bindings = &binding }, null);
-            var range = new VkPushConstantRange { StageFlags = VkShaderStageFlags.FragmentBit, Size = (Brutal.ByteSize32)4 };
+            var set = skyMaskSet = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo { BindingCount = 1, Bindings = &binding });
+            var range = new VkPushConstantRange { StageFlags = VkShaderStageFlags.FragmentBit, Size = 4 };
             skyMaskLayout = vk.Device.CreatePipelineLayout(new VkPipelineLayoutCreateInfo
             {
                 SetLayoutCount = 1, SetLayouts = &set, PushConstantRangeCount = 1, PushConstantRanges = &range
-            }, null);
+            });
             using var compiler = new VkShaderCompiler();
             VkShaderModule vertex = default, fragment = default;
             try
@@ -98,16 +98,16 @@ namespace OniMoono.Desktop.Vulkan
             }
             finally
             {
-                if (!fragment.IsNull()) vk.Device.DestroyShaderModule(fragment, null);
-                if (!vertex.IsNull()) vk.Device.DestroyShaderModule(vertex, null);
+                if (!fragment.IsNull) vk.Device.DestroyShaderModule(fragment);
+                if (!vertex.IsNull) vk.Device.DestroyShaderModule(vertex);
             }
         }
 
         void DestroySkyMaterial()
         {
-            if (!skyMaskPipeline.IsNull()) vk.Device.DestroyPipeline(skyMaskPipeline, null);
-            if (!skyMaskLayout.IsNull()) vk.Device.DestroyPipelineLayout(skyMaskLayout, null);
-            if (!skyMaskSet.IsNull()) vk.Device.DestroyDescriptorSetLayout(skyMaskSet, null);
+            if (!skyMaskPipeline.IsNull) vk.Device.DestroyPipeline(skyMaskPipeline);
+            if (!skyMaskLayout.IsNull) vk.Device.DestroyPipelineLayout(skyMaskLayout);
+            if (!skyMaskSet.IsNull) vk.Device.DestroyDescriptorSetLayout(skyMaskSet);
         }
     }
 }

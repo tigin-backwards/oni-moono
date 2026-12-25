@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -101,7 +101,7 @@ namespace OniMoono.Tests
         public unsafe void EvictedTexelsAreCountedWhileHeld()
         {
             long before = VkEvictedTexels.LiveBytes;
-            var copy = VkEvictedTexels.Make(VkImageViewType._2D, 16, 16, 1, 1, 1, 16, 1);
+            var copy = VkEvictedTexels.Make(VkImageViewType.Type2d, 16, 16, 1, 1, 1, 16, 1);
             Assert.Equal(4096, copy.Size);
             Assert.Equal((16, 16, 1), copy.Extent(0));
             Assert.Equal(before + 4096, VkEvictedTexels.LiveBytes);

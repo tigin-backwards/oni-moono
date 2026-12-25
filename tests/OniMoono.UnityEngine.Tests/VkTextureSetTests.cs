@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -29,13 +29,13 @@ namespace OniMoono.Tests
         }
 
         /// A written descriptor, with what its pointers name.
-        readonly record struct Written(int Type, nint Set, int Binding, int Count, VkDescriptorType Kind,
-                                       nint Sampler, nint View, VkImageLayout Layout, nint Buffer, Brutal.ByteSize64 Offset, Brutal.ByteSize64 Range);
+        readonly record struct Written(int Type, ulong Set, uint Binding, uint Count, VkDescriptorType Kind,
+                                       ulong Sampler, ulong View, VkImageLayout Layout, ulong Buffer, ulong Offset, ulong Range);
 
-        static Written Read(in VkWriteDescriptorSet w) => new(SType(w), (nint)w.DstSet.VkHandle, w.DstBinding, w.DescriptorCount, w.DescriptorType,
-            w.ImageInfo == null ? 0 : (nint)w.ImageInfo->Sampler.VkHandle, w.ImageInfo == null ? 0 : (nint)w.ImageInfo->ImageView.VkHandle,
+        static Written Read(in VkWriteDescriptorSet w) => new(SType(w), w.DstSet.Value, w.DstBinding, w.DescriptorCount, w.DescriptorType,
+            w.ImageInfo == null ? 0 : w.ImageInfo->Sampler.Value, w.ImageInfo == null ? 0 : w.ImageInfo->ImageView.Value,
             w.ImageInfo == null ? 0 : w.ImageInfo->ImageLayout,
-            w.BufferInfo == null ? 0 : (nint)w.BufferInfo->Buffer.VkHandle, w.BufferInfo == null ? default : w.BufferInfo->Offset, w.BufferInfo == null ? default : w.BufferInfo->Range);
+            w.BufferInfo == null ? 0 : w.BufferInfo->Buffer.Value, w.BufferInfo == null ? default : w.BufferInfo->Offset, w.BufferInfo == null ? default : w.BufferInfo->Range);
 
         /// The structure's type, its first member (private in the bindings).
         static int SType(in VkWriteDescriptorSet w) => System.Runtime.CompilerServices.Unsafe.As<VkWriteDescriptorSet, int>(ref System.Runtime.CompilerServices.Unsafe.AsRef(in w));
@@ -44,7 +44,7 @@ namespace OniMoono.Tests
         {
             long next = 1000;
             public readonly List<Written[]> Writes = new();
-            public readonly List<nint> Freed = new();
+            public readonly List<ulong> Freed = new();
             public int Allocated;
 
             /// Sets the pools hold before they are full (no new pool to be had); unlimited when
@@ -60,7 +60,7 @@ namespace OniMoono.Tests
                 }
                 if (Room > 0) Room--;
                 Allocated++;
-                made = (new VkDescriptorPool((nint)7), new VkDescriptorSet((nint)next++));
+                made = (new VkDescriptorPool(7), new VkDescriptorSet((ulong)next++));
                 return true;
             }
 
@@ -73,20 +73,20 @@ namespace OniMoono.Tests
 
             public void Free(VkDescriptorPool pool, VkDescriptorSet set)
             {
-                Freed.Add((nint)set.VkHandle);
+                Freed.Add(set.Value);
                 if (Room >= 0) Room++;
             }
 
             public void Dispose() { }
         }
 
-        static readonly VkSampler DefaultSampler = new((nint)0x5A);
-        static readonly VkDescriptorBufferInfo Storage = new() { Buffer = new VkBuffer((nint)0xB0), Offset = default, Range = (Brutal.ByteSize64)256 };
+        static readonly VkSampler DefaultSampler = new(0x5A);
+        static readonly VkDescriptorBufferInfo Storage = new() { Buffer = new VkBuffer(0xB0), Offset = default, Range = 256 };
         static long viewHandles = 0x10000;
 
-        static VkTexture Texture(nint sampler = 0) => new()
+        static VkTexture Texture(ulong sampler = 0) => new()
         {
-            Image = new VkImageResource { View = new VkImageView((nint)viewHandles++) },
+            Image = new VkImageResource { View = new VkImageView((ulong)viewHandles++) },
             Sampler = new VkSampler(sampler),
         };
 
@@ -95,7 +95,7 @@ namespace OniMoono.Tests
         static VkProgram Program() => new()
         {
             Name = "test",
-            TextureSet = new VkDescriptorSetLayout((nint)0x77),
+            TextureSet = new VkDescriptorSetLayout(0x77),
             Slots =
             [
                 new(0, VkDescriptorType.SampledImage, 0),
@@ -124,7 +124,7 @@ namespace OniMoono.Tests
             for (int i = 0; i < n; i++)
             {
                 var slot = slots[i];
-                writes[i] = new VkWriteDescriptorSet { DstBinding = slot.Binding, DescriptorCount = 1, DescriptorType = slot.Type };
+                writes[i] = new VkWriteDescriptorSet { DstBinding = (uint)slot.Binding, DescriptorCount = 1, DescriptorType = slot.Type };
                 if (slot.Type == VkDescriptorType.StorageBuffer)
                 {
                     bufferInfos[i] = new VkDescriptorBufferInfo { Buffer = Storage.Buffer, Offset = default, Range = Storage.Range };
@@ -133,7 +133,7 @@ namespace OniMoono.Tests
                     continue;
                 }
                 VkTexture vt = slot.Index >= 0 ? t.BySampler[slot.Index] : null;
-                var sampler = vt == null || vt.Sampler.IsNull() ? DefaultSampler : vt.Sampler;
+                var sampler = vt == null || vt.Sampler.IsNull ? DefaultSampler : vt.Sampler;
                 imageInfos[i] = slot.Type switch
                 {
                     VkDescriptorType.Sampler => new VkDescriptorImageInfo { Sampler = sampler },
@@ -142,7 +142,7 @@ namespace OniMoono.Tests
                 };
                 writes[i].ImageInfo = &imageInfos[i];
                 ids[2 * i] = slot.Type == VkDescriptorType.Sampler ? 0 : vt.Image.Serial;
-                ids[2 * i + 1] = slot.Type == VkDescriptorType.SampledImage ? 0 : (long)sampler.VkHandle;
+                ids[2 * i + 1] = slot.Type == VkDescriptorType.SampledImage ? 0 : (long)sampler.Value;
             }
             for (int i = 0; i < n; i++) writes[i].DstSet = set;
             var read = new Written[n];
@@ -170,7 +170,7 @@ namespace OniMoono.Tests
             int textureSlots = program.Slots.Count(s => s.Type != VkDescriptorType.StorageBuffer);
             Assert.Equal(2 * textureSlots, t.Lookups);
             t.Lookups = 0;
-            for (int frame = 1; frame < 5; frame++) Assert.Equal(first.VkHandle, SetFor(cache, program, t, frame).VkHandle);
+            for (int frame = 1; frame < 5; frame++) Assert.Equal(first.Value, SetFor(cache, program, t, frame).Value);
             Assert.Equal(1, sets.Allocated);
             Assert.Single(sets.Writes);
             Assert.Equal(4 * textureSlots, t.Lookups);
@@ -240,7 +240,7 @@ namespace OniMoono.Tests
             var sets = new FakeSets();
             var cache = new VkDescriptorCache(sets);
             var t = Draw();
-            var baseSet = SetFor(cache, program, t, 0).VkHandle;
+            var baseSet = SetFor(cache, program, t, 0).Value;
 
             Textures With(int index, VkTexture texture)
             {
@@ -254,20 +254,20 @@ namespace OniMoono.Tests
             {
                 int made = sets.Allocated;
                 var set = SetFor(cache, program, changed, 1);
-                Assert.True(set.VkHandle != baseSet, what);
+                Assert.True(set.Value != baseSet, what);
                 Assert.Equal(made + 1, sets.Allocated);
                 Assert.Equal(Before(program, changed, set).Writes, sets.Writes[^1]);
             }
 
-            void Same(Textures changed, string what) => Assert.True(SetFor(cache, program, changed, 1).VkHandle == baseSet, what);
+            void Same(Textures changed, string what) => Assert.True(SetFor(cache, program, changed, 1).Value == baseSet, what);
 
             for (int i = 0; i < t.BySampler.Length; i++)
             {
                 // Another image (a new serial) with the same sampler, at every texture.
-                var image = Texture(t.BySampler[i].Sampler.VkHandle);
+                var image = Texture(t.BySampler[i].Sampler.Value);
                 Differs(With(i, image), $"texture {i}'s image");
                 // The same image with another sampler: texture 3 is only sampled as an image.
-                var sampler = new VkTexture { Image = t.BySampler[i].Image, Sampler = new VkSampler((nint)(0x900 + i)) };
+                var sampler = new VkTexture { Image = t.BySampler[i].Image, Sampler = new VkSampler((ulong)(0x900 + i)) };
                 if (i == 3) Same(With(i, sampler), "texture 3 has no sampler binding");
                 else Differs(With(i, sampler), $"texture {i}'s sampler");
             }
@@ -278,10 +278,10 @@ namespace OniMoono.Tests
             // Another program (another layout) never shares a set.
             int before = sets.Allocated;
             var other = Program();
-            Assert.NotEqual(baseSet, SetFor(cache, other, t, 1).VkHandle);
+            Assert.NotEqual(baseSet, SetFor(cache, other, t, 1).Value);
             Assert.Equal(before + 1, sets.Allocated);
             // The storage buffer is the device's one empty buffer, written as given.
-            Assert.Contains(sets.Writes[0], w => w.Kind == VkDescriptorType.StorageBuffer && w.Buffer == (nint)Storage.Buffer.VkHandle && w.Range.Equals((Brutal.ByteSize64)256));
+            Assert.Contains(sets.Writes[0], w => w.Kind == VkDescriptorType.StorageBuffer && w.Buffer == Storage.Buffer.Value && w.Range.Equals((ulong)256));
         }
 
         /// #196: the pools full and no pool to be had (no room in video memory on a driver that
@@ -301,17 +301,17 @@ namespace OniMoono.Tests
             Assert.Equal(3, VkDescriptorCache.InFlightAge);
             int writes = sets.Writes.Count;
             var setC = SetFor(cache, program, c, 14);
-            Assert.False(setC.IsNull());
-            Assert.Equal([(nint)setA.VkHandle], sets.Freed);
+            Assert.False(setC.IsNull);
+            Assert.Equal([setA.Value], sets.Freed);
             Assert.Equal(1, cache.ReleasedEarly);
             Assert.Equal(writes + 1, sets.Writes.Count);
             // Every kept set used within InFlightAge frames: none to free, no set, no write.
             var setD = SetFor(cache, program, d, 15);
-            Assert.True(setD.IsNull());
+            Assert.True(setD.IsNull);
             Assert.Equal(writes + 1, sets.Writes.Count);
             Assert.Single(sets.Freed);
             // The draw is tried again later, the others' sets by then idle.
-            Assert.False(SetFor(cache, program, d, 30).IsNull());
+            Assert.False(SetFor(cache, program, d, 30).IsNull);
         }
 
         [Fact]
@@ -332,14 +332,14 @@ namespace OniMoono.Tests
             cache.Sweep(119);
             Assert.Empty(sets.Freed);
             cache.Sweep(120);
-            Assert.Equal([(nint)setA.VkHandle], sets.Freed);
+            Assert.Equal([setA.Value], sets.Freed);
             Assert.Equal(1, cache.Count);
             // A's draw makes and writes a new set; B's is still found.
             int writes = sets.Writes.Count;
             var again = SetFor(cache, program, a, 121);
-            Assert.NotEqual(setA.VkHandle, again.VkHandle);
+            Assert.NotEqual(setA.Value, again.Value);
             Assert.Equal(writes + 1, sets.Writes.Count);
-            Assert.Equal(setB.VkHandle, SetFor(cache, program, b, 121).VkHandle);
+            Assert.Equal(setB.Value, SetFor(cache, program, b, 121).Value);
             Assert.Equal(writes + 1, sets.Writes.Count);
         }
 
@@ -378,19 +378,19 @@ namespace OniMoono.Tests
                 var w = Read(writes[i]);
                 Assert.Equal(w.Binding, entries[i].DstBinding);
                 Assert.Equal(w.Kind, entries[i].DescriptorType);
-                Assert.Equal(1, entries[i].DescriptorCount);
+                Assert.Equal(1u, entries[i].DescriptorCount);
                 Assert.Equal((nuint)(i * 24), (nuint)entries[i].Offset);
                 Assert.Equal((nuint)24, (nuint)entries[i].Stride);
                 byte* at = data + i * 24;
                 if (slots[i].Type == VkDescriptorType.StorageBuffer)
                 {
                     var b = *(VkDescriptorBufferInfo*)at;
-                    Assert.Equal((w.Buffer, w.Offset, w.Range), ((nint)b.Buffer.VkHandle, b.Offset, b.Range));
+                    Assert.Equal((w.Buffer, w.Offset, w.Range), (b.Buffer.Value, b.Offset, b.Range));
                 }
                 else
                 {
                     var image = *(VkDescriptorImageInfo*)at;
-                    Assert.Equal((w.Sampler, w.View, w.Layout), ((nint)image.Sampler.VkHandle, (nint)image.ImageView.VkHandle, image.ImageLayout));
+                    Assert.Equal((w.Sampler, w.View, w.Layout), (image.Sampler.Value, image.ImageView.Value, image.ImageLayout));
                 }
             }
         }

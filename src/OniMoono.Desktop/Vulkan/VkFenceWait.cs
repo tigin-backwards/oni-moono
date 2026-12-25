@@ -1,5 +1,5 @@
 using System.Runtime.CompilerServices;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Engine;
 
 namespace OniMoono.Desktop.Vulkan
@@ -8,7 +8,7 @@ namespace OniMoono.Desktop.Vulkan
     /// wait still going after 10 s is logged and tagged (LongWait, as the GL fence waits are).
     internal static unsafe class VkFenceWait
     {
-        const nint SliceNanoseconds = 100_000_000;
+        const ulong SliceNanoseconds = 100_000_000;
 
         /// Waits for FENCE (SITE names the wait; SLOT, when not -1, the frame slot or presenter
         /// slot it belongs to) and returns the result that ended the wait. A STALLABLE wait never
@@ -23,7 +23,7 @@ namespace OniMoono.Desktop.Vulkan
                     wait.Slice(site, Describe(fence, slot) + ", stalled by the test hooks");
                 }
             VkResult r;
-            while ((r = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true, SliceNanoseconds)) == VkResult.Timeout)
+            while ((r = vk.Device.Fn.vkWaitForFences(vk.Device.Handle, 1, &fence, true, SliceNanoseconds)) == VkResult.Timeout)
                 wait.Slice(site, Describe(fence, slot));
             wait.End();
             return r;

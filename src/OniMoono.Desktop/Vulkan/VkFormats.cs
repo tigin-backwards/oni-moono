@@ -1,5 +1,5 @@
 using System;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -48,65 +48,65 @@ namespace OniMoono.Desktop.Vulkan
         {
             switch (f)
             {
-                case TextureFormat.Alpha8: return new(VkFormat.R8UNorm, AlphaOnly, TexelConversion.None, 1, 1);
-                case TextureFormat.R8: return new(VkFormat.R8UNorm, Identity, TexelConversion.None, 1, 1);
-                case TextureFormat.RG16: return new(VkFormat.R8G8UNorm, Identity, TexelConversion.None, 2, 1);
-                case TextureFormat.RGB24: return new(VkFormat.R8G8B8A8UNorm, Identity, TexelConversion.Rgb24ToRgba32, 4, 1);
-                case TextureFormat.RGBA32: return new(VkFormat.R8G8B8A8UNorm, Identity, TexelConversion.None, 4, 1);
-                case TextureFormat.ARGB32: return new(VkFormat.R8G8B8A8UNorm, ArgbBytes, TexelConversion.None, 4, 1);
-                case TextureFormat.BGRA32: return new(VkFormat.B8G8R8A8UNorm, Identity, TexelConversion.None, 4, 1);
-                case TextureFormat.ARGB4444: return new(VkFormat.R8G8B8A8UNorm, Identity, TexelConversion.Argb4444ToRgba32, 4, 1);
-                case TextureFormat.RGBA4444: return new(VkFormat.R8G8B8A8UNorm, Identity, TexelConversion.Rgba4444ToRgba32, 4, 1);
+                case TextureFormat.Alpha8: return new(VkFormat.R8Unorm, AlphaOnly, TexelConversion.None, 1, 1);
+                case TextureFormat.R8: return new(VkFormat.R8Unorm, Identity, TexelConversion.None, 1, 1);
+                case TextureFormat.RG16: return new(VkFormat.R8G8Unorm, Identity, TexelConversion.None, 2, 1);
+                case TextureFormat.RGB24: return new(VkFormat.R8G8B8A8Unorm, Identity, TexelConversion.Rgb24ToRgba32, 4, 1);
+                case TextureFormat.RGBA32: return new(VkFormat.R8G8B8A8Unorm, Identity, TexelConversion.None, 4, 1);
+                case TextureFormat.ARGB32: return new(VkFormat.R8G8B8A8Unorm, ArgbBytes, TexelConversion.None, 4, 1);
+                case TextureFormat.BGRA32: return new(VkFormat.B8G8R8A8Unorm, Identity, TexelConversion.None, 4, 1);
+                case TextureFormat.ARGB4444: return new(VkFormat.R8G8B8A8Unorm, Identity, TexelConversion.Argb4444ToRgba32, 4, 1);
+                case TextureFormat.RGBA4444: return new(VkFormat.R8G8B8A8Unorm, Identity, TexelConversion.Rgba4444ToRgba32, 4, 1);
                 // OpenGL's RGB / UNSIGNED_SHORT_5_6_5: red in the top bits, as Vulkan's R5G6B5.
-                case TextureFormat.RGB565: return new(VkFormat.R5G6B5UNormPack16, Identity, TexelConversion.None, 2, 1);
-                case TextureFormat.R16: return new(VkFormat.R16UNorm, Identity, TexelConversion.None, 2, 1);
-                case TextureFormat.RG32: return new(VkFormat.R16G16UNorm, Identity, TexelConversion.None, 4, 1);
-                case TextureFormat.RGB48: return new(VkFormat.R16G16B16A16UNorm, Identity, TexelConversion.Rgb48ToRgba64, 8, 1);
-                case TextureFormat.RGBA64: return new(VkFormat.R16G16B16A16UNorm, Identity, TexelConversion.None, 8, 1);
-                case TextureFormat.RHalf: return new(VkFormat.R16SFloat, Identity, TexelConversion.None, 2, 1);
-                case TextureFormat.RGHalf: return new(VkFormat.R16G16SFloat, Identity, TexelConversion.None, 4, 1);
-                case TextureFormat.RGBAHalf: return new(VkFormat.R16G16B16A16SFloat, Identity, TexelConversion.None, 8, 1);
-                case TextureFormat.RFloat: return new(VkFormat.R32SFloat, Identity, TexelConversion.None, 4, 1);
-                case TextureFormat.RGFloat: return new(VkFormat.R32G32SFloat, Identity, TexelConversion.None, 8, 1);
-                case TextureFormat.RGBAFloat: return new(VkFormat.R32G32B32A32SFloat, Identity, TexelConversion.None, 16, 1);
+                case TextureFormat.RGB565: return new(VkFormat.R5G6B5UnormPack16, Identity, TexelConversion.None, 2, 1);
+                case TextureFormat.R16: return new(VkFormat.R16Unorm, Identity, TexelConversion.None, 2, 1);
+                case TextureFormat.RG32: return new(VkFormat.R16G16Unorm, Identity, TexelConversion.None, 4, 1);
+                case TextureFormat.RGB48: return new(VkFormat.R16G16B16A16Unorm, Identity, TexelConversion.Rgb48ToRgba64, 8, 1);
+                case TextureFormat.RGBA64: return new(VkFormat.R16G16B16A16Unorm, Identity, TexelConversion.None, 8, 1);
+                case TextureFormat.RHalf: return new(VkFormat.R16Sfloat, Identity, TexelConversion.None, 2, 1);
+                case TextureFormat.RGHalf: return new(VkFormat.R16G16Sfloat, Identity, TexelConversion.None, 4, 1);
+                case TextureFormat.RGBAHalf: return new(VkFormat.R16G16B16A16Sfloat, Identity, TexelConversion.None, 8, 1);
+                case TextureFormat.RFloat: return new(VkFormat.R32Sfloat, Identity, TexelConversion.None, 4, 1);
+                case TextureFormat.RGFloat: return new(VkFormat.R32G32Sfloat, Identity, TexelConversion.None, 8, 1);
+                case TextureFormat.RGBAFloat: return new(VkFormat.R32G32B32A32Sfloat, Identity, TexelConversion.None, 16, 1);
             }
             if (bcSampled)
                 switch (f)
                 {
                     // OpenGL's COMPRESSED_RGB_S3TC_DXT1: alpha reads 1, as Vulkan's BC1 RGB.
-                    case TextureFormat.DXT1: return new(VkFormat.Bc1RGBUNormBlock, Identity, TexelConversion.None, 8, 4);
-                    case TextureFormat.DXT5: return new(VkFormat.Bc3UNormBlock, Identity, TexelConversion.None, 16, 4);
-                    case TextureFormat.BC4: return new(VkFormat.Bc4UNormBlock, Identity, TexelConversion.None, 8, 4);
-                    case TextureFormat.BC5: return new(VkFormat.Bc5UNormBlock, Identity, TexelConversion.None, 16, 4);
-                    case TextureFormat.BC6H: return new(VkFormat.Bc6HUfloatBlock, Identity, TexelConversion.None, 16, 4);
-                    case TextureFormat.BC7: return new(VkFormat.Bc7UNormBlock, Identity, TexelConversion.None, 16, 4);
+                    case TextureFormat.DXT1: return new(VkFormat.Bc1RgbUnormBlock, Identity, TexelConversion.None, 8, 4);
+                    case TextureFormat.DXT5: return new(VkFormat.Bc3UnormBlock, Identity, TexelConversion.None, 16, 4);
+                    case TextureFormat.BC4: return new(VkFormat.Bc4UnormBlock, Identity, TexelConversion.None, 8, 4);
+                    case TextureFormat.BC5: return new(VkFormat.Bc5UnormBlock, Identity, TexelConversion.None, 16, 4);
+                    case TextureFormat.BC6H: return new(VkFormat.Bc6hUfloatBlock, Identity, TexelConversion.None, 16, 4);
+                    case TextureFormat.BC7: return new(VkFormat.Bc7UnormBlock, Identity, TexelConversion.None, 16, 4);
                 }
             if (TextureFormats.IsBlockCompressed(f) && TextureFormats.CanDecode(f))
                 return f == TextureFormat.BC6H
-                    ? new(VkFormat.R16G16B16A16SFloat, Identity, TexelConversion.Decode, 8, 1)
-                    : new(VkFormat.R8G8B8A8UNorm, Identity, TexelConversion.Decode, 4, 1);
+                    ? new(VkFormat.R16G16B16A16Sfloat, Identity, TexelConversion.Decode, 8, 1)
+                    : new(VkFormat.R8G8B8A8Unorm, Identity, TexelConversion.Decode, 4, 1);
             throw new NotSupportedException($"Texture format {f} has no Vulkan equivalent in this device.");
         }
 
         /// Render texture color formats, as OpenGL's device has them (GlTextures.InternalOf).
         public static VkFormat Color(GraphicsFormat f) => f switch
         {
-            GraphicsFormat.R8G8B8A8_UNorm or GraphicsFormat.R8G8B8A8_SRGB or GraphicsFormat.B8G8R8A8_UNorm or GraphicsFormat.B8G8R8A8_SRGB => VkFormat.R8G8B8A8UNorm,
-            GraphicsFormat.R16G16B16A16_SFloat => VkFormat.R16G16B16A16SFloat,
-            GraphicsFormat.R32G32B32A32_SFloat => VkFormat.R32G32B32A32SFloat,
-            GraphicsFormat.R32G32_SFloat => VkFormat.R32G32SFloat,
-            GraphicsFormat.R16G16_SFloat => VkFormat.R16G16SFloat,
-            GraphicsFormat.R32_SFloat => VkFormat.R32SFloat,
-            GraphicsFormat.R16_SFloat => VkFormat.R16SFloat,
-            GraphicsFormat.R8_UNorm => VkFormat.R8UNorm,
-            GraphicsFormat.R8G8_UNorm => VkFormat.R8G8UNorm,
-            GraphicsFormat.R16_UNorm => VkFormat.R16UNorm,
-            GraphicsFormat.R16G16_UNorm => VkFormat.R16G16UNorm,
-            GraphicsFormat.R16G16B16A16_UNorm => VkFormat.R16G16B16A16UNorm,
-            GraphicsFormat.B5G6R5_UNormPack16 => VkFormat.R5G6B5UNormPack16,
-            GraphicsFormat.B4G4R4A4_UNormPack16 => VkFormat.R4G4B4A4UNormPack16,
-            GraphicsFormat.B5G5R5A1_UNormPack16 => VkFormat.R5G5B5A1UNormPack16,
-            GraphicsFormat.A2B10G10R10_UNormPack32 => VkFormat.A2B10G10R10UNormPack32,
+            GraphicsFormat.R8G8B8A8_UNorm or GraphicsFormat.R8G8B8A8_SRGB or GraphicsFormat.B8G8R8A8_UNorm or GraphicsFormat.B8G8R8A8_SRGB => VkFormat.R8G8B8A8Unorm,
+            GraphicsFormat.R16G16B16A16_SFloat => VkFormat.R16G16B16A16Sfloat,
+            GraphicsFormat.R32G32B32A32_SFloat => VkFormat.R32G32B32A32Sfloat,
+            GraphicsFormat.R32G32_SFloat => VkFormat.R32G32Sfloat,
+            GraphicsFormat.R16G16_SFloat => VkFormat.R16G16Sfloat,
+            GraphicsFormat.R32_SFloat => VkFormat.R32Sfloat,
+            GraphicsFormat.R16_SFloat => VkFormat.R16Sfloat,
+            GraphicsFormat.R8_UNorm => VkFormat.R8Unorm,
+            GraphicsFormat.R8G8_UNorm => VkFormat.R8G8Unorm,
+            GraphicsFormat.R16_UNorm => VkFormat.R16Unorm,
+            GraphicsFormat.R16G16_UNorm => VkFormat.R16G16Unorm,
+            GraphicsFormat.R16G16B16A16_UNorm => VkFormat.R16G16B16A16Unorm,
+            GraphicsFormat.B5G6R5_UNormPack16 => VkFormat.R5G6B5UnormPack16,
+            GraphicsFormat.B4G4R4A4_UNormPack16 => VkFormat.R4G4B4A4UnormPack16,
+            GraphicsFormat.B5G5R5A1_UNormPack16 => VkFormat.R5G5B5A1UnormPack16,
+            GraphicsFormat.A2B10G10R10_UNormPack32 => VkFormat.A2B10G10R10UnormPack32,
             GraphicsFormat.B10G11R11_UFloatPack32 => VkFormat.B10G11R11UfloatPack32,
             // Integer formats are not offered (as on OpenGL: no game target uses them).
             _ => throw new NotSupportedException($"Render texture format {f} has no Vulkan equivalent in this device."),
@@ -182,23 +182,23 @@ namespace OniMoono.Desktop.Vulkan
             static float H(ushort v) => (float)BitConverter.UInt16BitsToHalf(v);
             switch (format)
             {
-                case VkFormat.R8G8B8A8UNorm: return new(U8(p[0]), U8(p[1]), U8(p[2]), U8(p[3]));
-                case VkFormat.B8G8R8A8UNorm: return new(U8(p[2]), U8(p[1]), U8(p[0]), U8(p[3]));
-                case VkFormat.R8UNorm: return new(U8(p[0]), 0, 0, 1);
-                case VkFormat.R8G8UNorm: return new(U8(p[0]), U8(p[1]), 0, 1);
-                case VkFormat.R16UNorm: return new(U16(((ushort*)p)[0]), 0, 0, 1);
-                case VkFormat.R16G16UNorm: return new(U16(((ushort*)p)[0]), U16(((ushort*)p)[1]), 0, 1);
-                case VkFormat.R16G16B16A16UNorm: { var s = (ushort*)p; return new(U16(s[0]), U16(s[1]), U16(s[2]), U16(s[3])); }
-                case VkFormat.R16SFloat: return new(H(((ushort*)p)[0]), 0, 0, 1);
-                case VkFormat.R16G16SFloat: return new(H(((ushort*)p)[0]), H(((ushort*)p)[1]), 0, 1);
-                case VkFormat.R16G16B16A16SFloat: { var s = (ushort*)p; return new(H(s[0]), H(s[1]), H(s[2]), H(s[3])); }
-                case VkFormat.R32SFloat: return new(((float*)p)[0], 0, 0, 1);
-                case VkFormat.R32G32SFloat: return new(((float*)p)[0], ((float*)p)[1], 0, 1);
-                case VkFormat.R32G32B32A32SFloat: { var s = (float*)p; return new(s[0], s[1], s[2], s[3]); }
-                case VkFormat.R5G6B5UNormPack16: { int v = ((ushort*)p)[0]; return new((v >> 11) / 31f, (v >> 5 & 63) / 63f, (v & 31) / 31f, 1); }
-                case VkFormat.R4G4B4A4UNormPack16: { int v = ((ushort*)p)[0]; return new((v >> 12) / 15f, (v >> 8 & 15) / 15f, (v >> 4 & 15) / 15f, (v & 15) / 15f); }
-                case VkFormat.R5G5B5A1UNormPack16: { int v = ((ushort*)p)[0]; return new((v >> 11) / 31f, (v >> 6 & 31) / 31f, (v >> 1 & 31) / 31f, v & 1); }
-                case VkFormat.A2B10G10R10UNormPack32: { uint v = ((uint*)p)[0]; return new((v & 1023) / 1023f, (v >> 10 & 1023) / 1023f, (v >> 20 & 1023) / 1023f, (v >> 30) / 3f); }
+                case VkFormat.R8G8B8A8Unorm: return new(U8(p[0]), U8(p[1]), U8(p[2]), U8(p[3]));
+                case VkFormat.B8G8R8A8Unorm: return new(U8(p[2]), U8(p[1]), U8(p[0]), U8(p[3]));
+                case VkFormat.R8Unorm: return new(U8(p[0]), 0, 0, 1);
+                case VkFormat.R8G8Unorm: return new(U8(p[0]), U8(p[1]), 0, 1);
+                case VkFormat.R16Unorm: return new(U16(((ushort*)p)[0]), 0, 0, 1);
+                case VkFormat.R16G16Unorm: return new(U16(((ushort*)p)[0]), U16(((ushort*)p)[1]), 0, 1);
+                case VkFormat.R16G16B16A16Unorm: { var s = (ushort*)p; return new(U16(s[0]), U16(s[1]), U16(s[2]), U16(s[3])); }
+                case VkFormat.R16Sfloat: return new(H(((ushort*)p)[0]), 0, 0, 1);
+                case VkFormat.R16G16Sfloat: return new(H(((ushort*)p)[0]), H(((ushort*)p)[1]), 0, 1);
+                case VkFormat.R16G16B16A16Sfloat: { var s = (ushort*)p; return new(H(s[0]), H(s[1]), H(s[2]), H(s[3])); }
+                case VkFormat.R32Sfloat: return new(((float*)p)[0], 0, 0, 1);
+                case VkFormat.R32G32Sfloat: return new(((float*)p)[0], ((float*)p)[1], 0, 1);
+                case VkFormat.R32G32B32A32Sfloat: { var s = (float*)p; return new(s[0], s[1], s[2], s[3]); }
+                case VkFormat.R5G6B5UnormPack16: { int v = ((ushort*)p)[0]; return new((v >> 11) / 31f, (v >> 5 & 63) / 63f, (v & 31) / 31f, 1); }
+                case VkFormat.R4G4B4A4UnormPack16: { int v = ((ushort*)p)[0]; return new((v >> 12) / 15f, (v >> 8 & 15) / 15f, (v >> 4 & 15) / 15f, (v & 15) / 15f); }
+                case VkFormat.R5G5B5A1UnormPack16: { int v = ((ushort*)p)[0]; return new((v >> 11) / 31f, (v >> 6 & 31) / 31f, (v >> 1 & 31) / 31f, v & 1); }
+                case VkFormat.A2B10G10R10UnormPack32: { uint v = ((uint*)p)[0]; return new((v & 1023) / 1023f, (v >> 10 & 1023) / 1023f, (v >> 20 & 1023) / 1023f, (v >> 30) / 3f); }
                 case VkFormat.B10G11R11UfloatPack32:
                 {
                     uint v = ((uint*)p)[0];
@@ -220,10 +220,10 @@ namespace OniMoono.Desktop.Vulkan
         /// Bytes per texel of the formats render textures and readbacks use.
         public static int TexelBytes(VkFormat f) => f switch
         {
-            VkFormat.R8UNorm => 1,
-            VkFormat.R8G8UNorm or VkFormat.R16UNorm or VkFormat.R16SFloat or VkFormat.R5G6B5UNormPack16 or VkFormat.R4G4B4A4UNormPack16 or VkFormat.R5G5B5A1UNormPack16 => 2,
-            VkFormat.R16G16B16A16UNorm or VkFormat.R16G16B16A16SFloat or VkFormat.R32G32SFloat => 8,
-            VkFormat.R32G32B32A32SFloat => 16,
+            VkFormat.R8Unorm => 1,
+            VkFormat.R8G8Unorm or VkFormat.R16Unorm or VkFormat.R16Sfloat or VkFormat.R5G6B5UnormPack16 or VkFormat.R4G4B4A4UnormPack16 or VkFormat.R5G5B5A1UnormPack16 => 2,
+            VkFormat.R16G16B16A16Unorm or VkFormat.R16G16B16A16Sfloat or VkFormat.R32G32Sfloat => 8,
+            VkFormat.R32G32B32A32Sfloat => 16,
             _ => 4,
         };
     }

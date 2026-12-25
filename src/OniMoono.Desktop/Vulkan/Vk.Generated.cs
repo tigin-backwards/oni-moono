@@ -549,6 +549,9 @@ namespace OniMoono.Desktop.Vulkan
             DescriptorUpdateTemplateCreateInfo = 1000085000,
             MemoryDedicatedRequirements = 1000127000,
             MemoryDedicatedAllocateInfo = 1000127001,
+            DebugUtilsObjectNameInfoEXT = 1000128000,
+            DebugUtilsLabelEXT = 1000128002,
+            DebugUtilsMessengerCallbackDataEXT = 1000128003,
             DebugUtilsMessengerCreateInfoEXT = 1000128004,
             ImageMemoryRequirementsInfo2 = 1000146001,
             MemoryRequirements2 = 1000146003,
@@ -919,6 +922,32 @@ namespace OniMoono.Desktop.Vulkan
             public uint DescriptorCount;
         }
 
+        public struct VkDebugUtilsLabelEXT
+        {
+            public VkDebugUtilsLabelEXT() => SType = VkStructureType.DebugUtilsLabelEXT;
+            public VkStructureType SType;
+            public void* Next;
+            public byte* LabelName;
+            public fixed float Color[4];
+        }
+
+        public struct VkDebugUtilsMessengerCallbackDataEXT
+        {
+            public VkDebugUtilsMessengerCallbackDataEXT() => SType = VkStructureType.DebugUtilsMessengerCallbackDataEXT;
+            public VkStructureType SType;
+            public void* Next;
+            public uint Flags;
+            public byte* MessageIdName;
+            public int MessageIdNumber;
+            public byte* Message;
+            public uint QueueLabelCount;
+            public VkDebugUtilsLabelEXT* QueueLabels;
+            public uint CmdBufLabelCount;
+            public VkDebugUtilsLabelEXT* CmdBufLabels;
+            public uint ObjectCount;
+            public VkDebugUtilsObjectNameInfoEXT* Objects;
+        }
+
         public struct VkDebugUtilsMessengerCreateInfoEXT
         {
             public VkDebugUtilsMessengerCreateInfoEXT() => SType = VkStructureType.DebugUtilsMessengerCreateInfoEXT;
@@ -929,6 +958,16 @@ namespace OniMoono.Desktop.Vulkan
             public VkDebugUtilsMessageTypeFlagsEXT MessageType;
             public nint PfnUserCallback;
             public void* UserData;
+        }
+
+        public struct VkDebugUtilsObjectNameInfoEXT
+        {
+            public VkDebugUtilsObjectNameInfoEXT() => SType = VkStructureType.DebugUtilsObjectNameInfoEXT;
+            public VkStructureType SType;
+            public void* Next;
+            public int ObjectType;
+            public ulong ObjectHandle;
+            public byte* ObjectName;
         }
 
         public struct VkDependencyInfo
@@ -1113,13 +1152,13 @@ namespace OniMoono.Desktop.Vulkan
             public uint SpecVersion;
         }
 
-        public struct VkExtent2D
+        public partial struct VkExtent2D
         {
             public uint Width;
             public uint Height;
         }
 
-        public struct VkExtent3D
+        public partial struct VkExtent3D
         {
             public uint Width;
             public uint Height;
@@ -1439,13 +1478,13 @@ namespace OniMoono.Desktop.Vulkan
             public uint MemoryTypeBits;
         }
 
-        public struct VkOffset2D
+        public partial struct VkOffset2D
         {
             public int X;
             public int Y;
         }
 
-        public struct VkOffset3D
+        public partial struct VkOffset3D
         {
             public int X;
             public int Y;
@@ -2023,7 +2062,7 @@ namespace OniMoono.Desktop.Vulkan
             public VkExtent3D MinImageTransferGranularity;
         }
 
-        public struct VkRect2D
+        public partial struct VkRect2D
         {
             public VkOffset2D Offset;
             public VkExtent2D Extent;

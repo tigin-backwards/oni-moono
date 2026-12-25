@@ -73,6 +73,9 @@ def pascal(words):
 def flags_name(name):
     return name.replace('FlagBits', 'Flags')
 
+# Structs that Vk.cs gives constructors.
+CONSTRUCTED = {'VkExtent2D', 'VkExtent3D', 'VkOffset2D', 'VkOffset3D', 'VkRect2D'}
+
 
 class Registry:
     def __init__(self, root):
@@ -339,7 +342,7 @@ class Generator:
             union, lines = self.structs[name]
             if union:
                 add('        [StructLayout(LayoutKind.Explicit)]')
-            add(f'        public struct {name}')
+            add(f'        public {"partial " if name in CONSTRUCTED else ""}struct {name}')
             add('        {')
             out.extend('            ' + line for line in lines)
             add('        }')

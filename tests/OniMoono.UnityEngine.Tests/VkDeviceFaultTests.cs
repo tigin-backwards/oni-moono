@@ -1,7 +1,7 @@
 using System.Text;
-using Brutal.VulkanApi;
 using OniMoono.Desktop.Vulkan;
 using Xunit;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Tests
 {
@@ -21,14 +21,14 @@ namespace OniMoono.Tests
         {
             var info = new VkDeviceFaultInfoEXT();
             Put(info.Description, "page fault in shader");
-            VkDeviceFaultAddressInfoKHR[] addresses =
+            VkDeviceFaultAddressInfoEXT[] addresses =
             [
-                new() { AddressType = VkDeviceFaultAddressTypeKHR.ReadInvalidKHR, ReportedAddress = new VkDeviceAddress(0x1234_5678), AddressPrecision = new Brutal.ByteSize64(0x1000) },
-                new() { AddressType = VkDeviceFaultAddressTypeKHR.InstructionPointerFaultKHR, ReportedAddress = new VkDeviceAddress(0xABCD), AddressPrecision = default },
+                new() { AddressType = VkDeviceFaultAddressTypeEXT.ReadInvalidEXT, ReportedAddress = 0x1234_5678, AddressPrecision = 0x1000 },
+                new() { AddressType = VkDeviceFaultAddressTypeEXT.InstructionPointerFaultEXT, ReportedAddress = 0xABCD, AddressPrecision = default },
             ];
-            var vendor = new VkDeviceFaultVendorInfoKHR { VendorFaultCode = 0x2A, VendorFaultData = -1 };
+            var vendor = new VkDeviceFaultVendorInfoEXT { VendorFaultCode = 0x2A, VendorFaultData = ulong.MaxValue };
             Put(vendor.Description, "UTCL2 fault");
-            VkDeviceFaultVendorInfoKHR[] vendors = [vendor];
+            VkDeviceFaultVendorInfoEXT[] vendors = [vendor];
 
             Assert.Equal(
                 "\"page fault in shader\"; 2 address record(s), 1 vendor record(s)\n"

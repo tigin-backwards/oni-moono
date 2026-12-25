@@ -1,7 +1,6 @@
 using OniMoono.Engine.Rendering;
 using System;
-using Brutal.VulkanApi;
-using Brutal.VulkanApi.Win32;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
 
@@ -47,7 +46,7 @@ namespace OniMoono.Desktop.Vulkan
         public VkImage Image => image;
         public VkImageView View => view;
         public VkDeviceMemory Memory => memory;
-        public const VkFormat Format = VkFormat.R8G8B8A8UNorm;
+        public const VkFormat Format = VkFormat.R8G8B8A8Unorm;
         public int Width => remote ? remoteWidth : chain.Width;
         public int Height => remote ? remoteHeight : chain.Height;
         public long AdapterLuid => remote ? vk.Luid : chain?.AdapterLuid ?? 0;
@@ -121,12 +120,12 @@ namespace OniMoono.Desktop.Vulkan
         static VkImageCreateInfo ImageInfo(int width, int height, VkExternalMemoryImageCreateInfo* external) => new()
         {
             Next = external,
-            ImageType = VkImageType._2D,
+            ImageType = VkImageType.Type2d,
             Format = Format,
             Extent = new VkExtent3D(width, height, 1),
             MipLevels = 1,
             ArrayLayers = 1,
-            Samples = VkSampleCountFlags._1Bit,
+            Samples = VkSampleCountFlags.Count1Bit,
             Tiling = VkImageTiling.Optimal,
             Usage = VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit,
             SharingMode = VkSharingMode.Exclusive,
@@ -139,12 +138,12 @@ namespace OniMoono.Desktop.Vulkan
             var external = new VkPhysicalDeviceExternalImageFormatInfo { HandleType = VkDxgiSupport.HandleType };
             var info = new VkPhysicalDeviceImageFormatInfo2
             {
-                Next = &external, Format = Format, Type = VkImageType._2D, Tiling = VkImageTiling.Optimal,
+                Next = &external, Format = Format, Type = VkImageType.Type2d, Tiling = VkImageTiling.Optimal,
                 Usage = VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit,
             };
             var externalProps = new VkExternalImageFormatProperties();
             var props = new VkImageFormatProperties2 { Next = &externalProps };
-            var r = vk.Instance.PInvoke.vkGetPhysicalDeviceImageFormatProperties2.Invoke(vk.Physical.Handle, &info, &props);
+            var r = vk.Instance.Fn.vkGetPhysicalDeviceImageFormatProperties2(vk.Physical.Handle, &info, &props);
             externalMemory = externalProps.ExternalMemoryProperties;
             why = VkDxgiSupport.NotImportable(r, externalMemory);
             return why == null;
@@ -215,16 +214,16 @@ namespace OniMoono.Desktop.Vulkan
             var external = new VkExternalMemoryImageCreateInfo { HandleTypes = VkDxgiSupport.HandleType };
             var info = ImageInfo(capacityWidth, capacityHeight, &external);
             VkImage img;
-            var r = vk.Device.PInvoke.vkCreateImage.Invoke(device, &info, null, &img);
+            var r = vk.Device.Fn.vkCreateImage(device, &info, null, &img);
             if (r != VkResult.Success) return Fail($"vkCreateImage (shared texture) failed ({r})");
             image = img;
             var handleProps = new VkMemoryWin32HandlePropertiesKHR();
-            r = vk.Device.PInvoke.vkGetMemoryWin32HandlePropertiesKHR.Invoke(device, VkDxgiSupport.HandleType, handle, &handleProps);
+            r = vk.Device.Fn.vkGetMemoryWin32HandlePropertiesKHR(device, VkDxgiSupport.HandleType, handle, &handleProps);
             if (r != VkResult.Success) return Fail($"vkGetMemoryWin32HandlePropertiesKHR failed ({r})");
             var dedicatedNeeds = new VkMemoryDedicatedRequirements();
             var requirements2 = new VkMemoryRequirements2 { Next = &dedicatedNeeds };
             var requirementsInfo = new VkImageMemoryRequirementsInfo2 { Image = image };
-            vk.Device.PInvoke.vkGetImageMemoryRequirements2.Invoke(device, &requirementsInfo, &requirements2);
+            vk.Device.Fn.vkGetImageMemoryRequirements2(device, &requirementsInfo, &requirements2);
             var requirements = requirements2.MemoryRequirements;
             uint imageTypes = (uint)requirements.MemoryTypeBits, handleTypes = (uint)handleProps.MemoryTypeBits;
             var memoryProperties = vk.Physical.GetMemoryProperties();
@@ -241,12 +240,12 @@ namespace OniMoono.Desktop.Vulkan
             // Always dedicated: D3D11_TEXTURE imports may be DEDICATED_ONLY.
             var dedicated = new VkMemoryDedicatedAllocateInfo { Image = image };
             var import = new VkImportMemoryWin32HandleInfoKHR { Next = &dedicated, HandleType = VkDxgiSupport.HandleType, Handle = handle };
-            var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = requirements.Size, MemoryTypeIndex = type };
+            var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = requirements.Size, MemoryTypeIndex = (uint)type };
             VkDeviceMemory mem;
-            r = vk.Device.PInvoke.vkAllocateMemory.Invoke(device, &allocate, null, &mem);
+            r = vk.Device.Fn.vkAllocateMemory(device, &allocate, null, &mem);
             if (r != VkResult.Success) return Fail($"vkAllocateMemory (import of the shared texture) failed ({r})");
             memory = mem;
-            r = vk.Device.PInvoke.vkBindImageMemory.Invoke(device, image, memory, default);
+            r = vk.Device.Fn.vkBindImageMemory(device, image, memory, default);
             if (r != VkResult.Success) return Fail($"vkBindImageMemory (shared texture) failed ({r})");
             // In play too (the window outgrew the texture): a failure here, out of memory, say, is
             // DXGI's to recover from (a restart), not the game's end.
@@ -255,9 +254,9 @@ namespace OniMoono.Desktop.Vulkan
                 if (DxgiSwapChain.Faulty("importview", ++imports)) throw new VkResultError(VkResult.ErrorOutOfDeviceMemory, "--dxgi-fault importview");
                 view = vk.Device.CreateImageView(new VkImageViewCreateInfo
                 {
-                    Image = image, ViewType = VkImageViewType._2D, Format = Format,
+                    Image = image, ViewType = VkImageViewType.Type2d, Format = Format,
                     SubresourceRange = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 },
-                }, null);
+                });
             }
             catch (VkResultError e)
             {
@@ -269,9 +268,9 @@ namespace OniMoono.Desktop.Vulkan
 
         void ReleaseShared()
         {
-            if (!view.IsNull()) vk.Device.DestroyImageView(view, null);
-            if (!image.IsNull()) vk.Device.DestroyImage(image, null);
-            if (!memory.IsNull()) vk.Device.FreeMemory(memory, null);
+            if (!view.IsNull) vk.Device.DestroyImageView(view);
+            if (!image.IsNull) vk.Device.DestroyImage(image);
+            if (!memory.IsNull) vk.Device.FreeMemory(memory);
             view = default;
             image = default;
             memory = default;
@@ -428,12 +427,12 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The keyed mutex's part of the submission that fills the texture (acquire key 0,
         /// release key 1), written into `info` (kept alive by the caller until the submit).
-        public void MutexInfo(VkWin32KeyedMutexAcquireReleaseInfoKHR* info, VkDeviceMemory* memoryCell, nint* acquireKey, nint* releaseKey, int* timeout)
+        public void MutexInfo(VkWin32KeyedMutexAcquireReleaseInfoKHR* info, VkDeviceMemory* memoryCell, ulong* acquireKey, ulong* releaseKey, uint* timeout)
         {
             *memoryCell = memory;
             *acquireKey = 0;
             *releaseKey = 1;
-            *timeout = (int)MutexTimeoutMilliseconds;
+            *timeout = (uint)MutexTimeoutMilliseconds;
             *info = new VkWin32KeyedMutexAcquireReleaseInfoKHR
             {
                 AcquireCount = 1, AcquireSyncs = memoryCell, AcquireKeys = acquireKey, AcquireTimeouts = timeout,
@@ -552,8 +551,8 @@ namespace OniMoono.Desktop.Vulkan
         /// free to display the last frame while Vulkan is busy.
         VkResult WaitForSnapshot(VkFence fence)
         {
-            var ready = vk.Device.PInvoke.vkWaitForFences.Invoke(vk.Device.Handle, 1, &fence, true,
-                (nint)MutexTimeoutMilliseconds * 1_000_000);
+            var ready = vk.Device.Fn.vkWaitForFences(vk.Device.Handle, 1, &fence, true,
+                (ulong)MutexTimeoutMilliseconds * 1_000_000);
             if (ready != VkResult.Timeout) VkCheck.Ok(ready, "vkWaitForFences (smooth camera snapshot)");
             return ready;
         }

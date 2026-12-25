@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -50,7 +50,7 @@ namespace OniMoono.Desktop.Vulkan
                 ImageOffset = new VkOffset3D(0, 0, 0),
                 ImageExtent = new VkExtent3D(read.Width, read.Height, 1),
             };
-            vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, 1, &region);
+            vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, 1, &region);
             read.Buffer = buffer;
             read.ImageFormat = image.Format;
             read.TexelBytes = texel;
@@ -112,7 +112,7 @@ namespace OniMoono.Desktop.Vulkan
             Ready = true;
         }
 
-        /// Device thread, once the GPU has done the copy.
+        /// VulkanDevice thread, once the GPU has done the copy.
         public void GpuDone(VkContext vk)
         {
             if (Seen) return;
@@ -124,7 +124,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             Buffer.Invalidate(vk);
             var mapped = Buffer.Mapped;
-            if (format == TextureFormat.RGBA32 && ImageFormat == VkFormat.R8G8B8A8UNorm)
+            if (format == TextureFormat.RGBA32 && ImageFormat == VkFormat.R8G8B8A8Unorm)
             {
                 Data = mapped;
                 Size = Width * Height * 4;

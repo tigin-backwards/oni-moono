@@ -1,7 +1,6 @@
 using System;
 using System.Diagnostics;
-using Brutal.VulkanApi;
-using Brutal.VulkanApi.Abstractions;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
 
@@ -144,7 +143,7 @@ namespace OniMoono.Desktop.Vulkan
         /// Records this redraw's kanim tile into `target` (TransferDstOptimal, rows top first,
         /// `width` x `height`), after the frame's copy; counts the redraw. Returns the time into
         /// the run for the bar.
-        public double RecordKanim(CommandBuffer cb, VkImage target, int width, int height)
+        public double RecordKanim(VulkanCommands cb, VkImage target, int width, int height)
         {
             long now = clock.ElapsedTicks;
             double gap = (now - lastRedraw) * 1000.0 / Stopwatch.Frequency;
@@ -207,7 +206,7 @@ namespace OniMoono.Desktop.Vulkan
         /// Records the bar into `view` (in ColorAttachmentOptimal, rows top first): the start-up
         /// splash's track and fill, opaque, the fill's edge column part-covered (as SplashRain's
         /// bar), shown 0.15 s into the run.
-        public void RecordBar(CommandBuffer cb, VkImageView view, int width, int height, double t)
+        public void RecordBar(VulkanCommands cb, VkImageView view, int width, int height, double t)
         {
             if (t < 0.15 || width <= 0 || height <= 0) return;
             int barWidth = Math.Max(120, width * 2 / 5), barHeight = Math.Max(4, height / 160);
@@ -245,7 +244,7 @@ namespace OniMoono.Desktop.Vulkan
                 int iw = Math.Min(width - ix, rw - (ix - rx)), ih = Math.Min(height - iy, rh);
                 if (iw <= 0 || ih <= 0) return;
                 var clear = new VkClearAttachment { AspectMask = VkImageAspectFlags.ColorBit, ColorAttachment = 0 };
-                clear.ClearValue.Color.Float32 = new Brutal.Numerics.float4(c.R, c.G, c.B, 1f);
+                clear.ClearValue.Color = Rgba(c.R, c.G, c.B, 1f);
                 var rect = new VkClearRect { Rect = new VkRect2D { Offset = new VkOffset2D(ix, iy), Extent = new VkExtent2D(iw, ih) }, LayerCount = 1 };
                 cb.ClearAttachments(new ReadOnlySpan<VkClearAttachment>(&clear, 1), new ReadOnlySpan<VkClearRect>(&rect, 1));
             }
@@ -289,7 +288,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// Copies the frame's area (the target, after its copy) and the tile into host buffers;
         /// compared once the slot's fence has signaled (VerifyCompare).
-        void VerifyQueued(CommandBuffer cb, VkImage target, int x, int top, LoadingScreen.KanimFrames f, int sx, int sy)
+        void VerifyQueued(VulkanCommands cb, VkImage target, int x, int top, LoadingScreen.KanimFrames f, int sx, int sy)
         {
             int w = f.TileWidth, h = f.TileHeight;
             verifyW = w;
@@ -304,11 +303,11 @@ namespace OniMoono.Desktop.Vulkan
                 ImageOffset = new VkOffset3D(x, top, 0),
                 ImageExtent = new VkExtent3D(w, h, 1),
             };
-            vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, target, VkImageLayout.TransferSrcOptimal, verifyShown.Buffer, 1, &region);
+            vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, target, VkImageLayout.TransferSrcOptimal, verifyShown.Buffer, 1, &region);
             Barrier(cb, target, VkImageLayout.TransferSrcOptimal, VkImageLayout.TransferDstOptimal, VkAccessFlags2.TransferReadBit, VkAccessFlags2.TransferWriteBit);
             region.ImageOffset = new VkOffset3D(sx, TileTop(f, sy), 0);
             verifyBottomFirst = BottomFirst(f);
-            vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, strip.Image, VkImageLayout.TransferSrcOptimal, verifyTile.Buffer, 1, &region);
+            vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, strip.Image, VkImageLayout.TransferSrcOptimal, verifyTile.Buffer, 1, &region);
             // The whole strip, to say which frame the screen showed when it is not the start.
             verifyFrames = f;
             verifyStrip = VkBufferAlloc.Create(vk, (long)strip.Width * strip.Height * 4, VkBufferUsageFlags.TransferDstBit, hostWrite: false, readback: true, kind: "readback buffers");
@@ -317,7 +316,7 @@ namespace OniMoono.Desktop.Vulkan
                 ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, LayerCount = 1 },
                 ImageExtent = new VkExtent3D(strip.Width, strip.Height, 1),
             };
-            vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, strip.Image, VkImageLayout.TransferSrcOptimal, verifyStrip.Buffer, 1, &all);
+            vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, strip.Image, VkImageLayout.TransferSrcOptimal, verifyStrip.Buffer, 1, &all);
             verifyPending = true;
         }
 
@@ -327,7 +326,7 @@ namespace OniMoono.Desktop.Vulkan
         public bool VerifyPending => verifyPending;
 
         /// The target's format stores blue first (DXGI's and most Windows swapchains').
-        public void TargetFormat(VkFormat format) => verifyBgra = format is VkFormat.B8G8R8A8UNorm or VkFormat.B8G8R8A8SRGB;
+        public void TargetFormat(VkFormat format) => verifyBgra = format is VkFormat.B8G8R8A8Unorm or VkFormat.B8G8R8A8Srgb;
 
         /// After the slot holding the copies has completed (presenter thread): the comparison.
         public void VerifyCompare()
@@ -424,14 +423,14 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
-        static void Barrier(CommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags2 srcAccess, VkAccessFlags2 dstAccess)
+        static void Barrier(VulkanCommands cb, VkImage image, VkImageLayout from, VkImageLayout to, VkAccessFlags2 srcAccess, VkAccessFlags2 dstAccess)
         {
             var barrier = new VkImageMemoryBarrier2
             {
                 SrcStageMask = VkPipelineStageFlags2.AllTransferBit, SrcAccessMask = srcAccess,
                 DstStageMask = VkPipelineStageFlags2.AllTransferBit, DstAccessMask = dstAccess,
                 OldLayout = from, NewLayout = to,
-                SrcQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED, DstQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                SrcQueueFamilyIndex = QueueFamilyIgnored, DstQueueFamilyIndex = QueueFamilyIgnored,
                 Image = image,
                 SubresourceRange = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 },
             };

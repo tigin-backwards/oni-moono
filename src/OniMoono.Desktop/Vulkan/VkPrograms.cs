@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Assets.Shaders;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
@@ -41,7 +41,7 @@ namespace OniMoono.Desktop.Vulkan
         public (int Location, int Channel, char Kind)[] Inputs;
         /// Set 1 per uniform stream buffer the draws' constants were written to, with the pool
         /// it came from.
-        public readonly Dictionary<nint, (VkDescriptorPool Pool, VkDescriptorSet Set)> UniformSets = new();
+        public readonly Dictionary<ulong, (VkDescriptorPool Pool, VkDescriptorSet Set)> UniformSets = new();
         public string Name;
         public int Id;
 
@@ -50,16 +50,16 @@ namespace OniMoono.Desktop.Vulkan
             foreach (var (pool, set) in UniformSets.Values)
             {
                 var s = set;
-                vk.Device.PInvoke.vkFreeDescriptorSets.Invoke(vk.Device.Handle, pool, 1, &s);
+                vk.Device.Fn.vkFreeDescriptorSets(vk.Device.Handle, pool, 1, &s);
             }
             UniformSets.Clear();
-            if (!PushTemplate.IsNull()) vk.Device.DestroyDescriptorUpdateTemplate(PushTemplate, null);
+            if (!PushTemplate.IsNull) vk.Device.DestroyDescriptorUpdateTemplate(PushTemplate);
             PushTemplate = default;
-            if (!Layout.IsNull()) vk.Device.DestroyPipelineLayout(Layout, null);
-            if (!TextureSet.IsNull()) vk.Device.DestroyDescriptorSetLayout(TextureSet, null);
-            if (!UniformSet.IsNull()) vk.Device.DestroyDescriptorSetLayout(UniformSet, null);
-            if (!Vertex.IsNull()) vk.Device.DestroyShaderModule(Vertex, null);
-            if (!Fragment.IsNull()) vk.Device.DestroyShaderModule(Fragment, null);
+            if (!Layout.IsNull) vk.Device.DestroyPipelineLayout(Layout);
+            if (!TextureSet.IsNull) vk.Device.DestroyDescriptorSetLayout(TextureSet);
+            if (!UniformSet.IsNull) vk.Device.DestroyDescriptorSetLayout(UniformSet);
+            if (!Vertex.IsNull) vk.Device.DestroyShaderModule(Vertex);
+            if (!Fragment.IsNull) vk.Device.DestroyShaderModule(Fragment);
             Layout = default;
             TextureSet = UniformSet = default;
             Vertex = Fragment = default;
@@ -156,7 +156,7 @@ namespace OniMoono.Desktop.Vulkan
         /// driver whose vkCreateDescriptorPool aborts then (VkContext.PoolsAbortWithoutRoom).
         public VkDescriptorSet UniformSet(VkProgram p, VkBuffer buffer)
         {
-            if (p.UniformSets.TryGetValue(buffer.VkHandle, out var known)) return known.Set;
+            if (p.UniformSets.TryGetValue(buffer.Value, out var known)) return known.Set;
             var layout = p.UniformSet;
             VkDescriptorSet set = default;
             VkDescriptorPool pool = default;
@@ -177,16 +177,16 @@ namespace OniMoono.Desktop.Vulkan
                     uniformPools.Add(vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo
                     {
                         Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit, MaxSets = 2048, PoolSizeCount = 1, PoolSizes = &size,
-                    }, null));
+                    }));
                 }
                 pool = uniformPools[^1];
                 var info = new VkDescriptorSetAllocateInfo { DescriptorPool = pool, DescriptorSetCount = 1, SetLayouts = &layout };
-                var r = vk.Device.PInvoke.vkAllocateDescriptorSets.Invoke(vk.Device.Handle, &info, &set);
+                var r = vk.Device.Fn.vkAllocateDescriptorSets(vk.Device.Handle, &info, &set);
                 if (r == VkResult.Success) break;
                 if (r != VkResult.ErrorOutOfPoolMemory && r != VkResult.ErrorFragmentedPool) VkCheck.Ok(r, "vkAllocateDescriptorSets");
             }
             Write(p, set, buffer, 0, VkDescriptorType.UniformBufferDynamic);
-            p.UniformSets[buffer.VkHandle] = (pool, set);
+            p.UniformSets[buffer.Value] = (pool, set);
             return set;
         }
 
@@ -201,16 +201,16 @@ namespace OniMoono.Desktop.Vulkan
             {
                 infos[i] = new VkDescriptorBufferInfo
                 {
-                    Buffer = buffer, Offset = (Brutal.ByteSize64)(offset + (starts.IsEmpty ? 0 : starts[i])), Range = (Brutal.ByteSize64)p.Uniforms[i].Size,
+                    Buffer = buffer, Offset = (ulong)(offset + (starts.IsEmpty ? 0 : starts[i])), Range = (ulong)p.Uniforms[i].Size,
                 };
-                writes[i] = new VkWriteDescriptorSet { DstSet = set, DstBinding = p.Uniforms[i].Binding, DescriptorCount = 1, DescriptorType = type, BufferInfo = &infos[i] };
+                writes[i] = new VkWriteDescriptorSet { DstSet = set, DstBinding = (uint)(p.Uniforms[i].Binding), DescriptorCount = 1, DescriptorType = type, BufferInfo = &infos[i] };
             }
-            vk.Device.PInvoke.vkUpdateDescriptorSets.Invoke(vk.Device.Handle, n, writes, 0, null);
+            vk.Device.Fn.vkUpdateDescriptorSets(vk.Device.Handle, (uint)n, writes, 0, null);
         }
 
         public void Dispose()
         {
-            foreach (var pool in uniformPools) vk.Device.DestroyDescriptorPool(pool, null);
+            foreach (var pool in uniformPools) vk.Device.DestroyDescriptorPool(pool);
             uniformPools.Clear();
             compiler?.Dispose();
             compiler = null;
@@ -661,33 +661,33 @@ namespace OniMoono.Desktop.Vulkan
             var uniformType = p.DynamicUniforms ? VkDescriptorType.UniformBufferDynamic : VkDescriptorType.UniformBuffer;
             var textures = stackalloc VkDescriptorSetLayoutBinding[Math.Max(1, p.Slots.Length)];
             for (int i = 0; i < p.Slots.Length; i++)
-                textures[i] = new VkDescriptorSetLayoutBinding { Binding = p.Slots[i].Binding, DescriptorType = p.Slots[i].Type, DescriptorCount = 1, StageFlags = stages };
+                textures[i] = new VkDescriptorSetLayoutBinding { Binding = (uint)(p.Slots[i].Binding), DescriptorType = p.Slots[i].Type, DescriptorCount = 1, StageFlags = stages };
             p.TextureSet = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo
             {
-                BindingCount = p.Slots.Length, Bindings = textures, Flags = p.Push ? VkDescriptorSetLayoutCreateFlags.PushDescriptorBitKHR : 0,
-            }, null);
+                BindingCount = (uint)p.Slots.Length, Bindings = textures, Flags = p.Push ? VkDescriptorSetLayoutCreateFlags.PushDescriptorBit : 0,
+            });
             var uniforms = stackalloc VkDescriptorSetLayoutBinding[Math.Max(1, p.Uniforms.Length)];
             for (int i = 0; i < p.Uniforms.Length; i++)
-                uniforms[i] = new VkDescriptorSetLayoutBinding { Binding = p.Uniforms[i].Binding, DescriptorType = uniformType, DescriptorCount = 1, StageFlags = stages };
-            p.UniformSet = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo { BindingCount = p.Uniforms.Length, Bindings = uniforms }, null);
+                uniforms[i] = new VkDescriptorSetLayoutBinding { Binding = (uint)(p.Uniforms[i].Binding), DescriptorType = uniformType, DescriptorCount = 1, StageFlags = stages };
+            p.UniformSet = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo { BindingCount = (uint)p.Uniforms.Length, Bindings = uniforms });
             var sets = stackalloc VkDescriptorSetLayout[2] { p.TextureSet, p.UniformSet };
-            p.Layout = vk.Device.CreatePipelineLayout(new VkPipelineLayoutCreateInfo { SetLayoutCount = 2, SetLayouts = sets }, null);
+            p.Layout = vk.Device.CreatePipelineLayout(new VkPipelineLayoutCreateInfo { SetLayoutCount = 2, SetLayouts = sets });
             if (p.Push && p.Slots.Length > 0)
             {
                 var entries = stackalloc VkDescriptorUpdateTemplateEntry[p.Slots.Length];
                 VkTextureSet.TemplateEntries(p.Slots, entries);
                 p.PushTemplate = vk.Device.CreateDescriptorUpdateTemplate(new VkDescriptorUpdateTemplateCreateInfo
                 {
-                    DescriptorUpdateEntryCount = p.Slots.Length, DescriptorUpdateEntries = entries, TemplateType = VkDescriptorUpdateTemplateType.PushDescriptors,
+                    DescriptorUpdateEntryCount = (uint)p.Slots.Length, DescriptorUpdateEntries = entries, TemplateType = VkDescriptorUpdateTemplateType.PushDescriptors,
                     DescriptorSetLayout = p.TextureSet, PipelineBindPoint = VkPipelineBindPoint.Graphics, PipelineLayout = p.Layout, Set = 0,
-                }, null);
+                });
             }
         }
 
         public VkShaderModule Module(byte[] spirv)
         {
             fixed (byte* code = spirv)
-                return vk.Device.CreateShaderModule(new VkShaderModuleCreateInfo { CodeSize = (Brutal.ByteSize64)spirv.Length, Code = (int*)code }, null);
+                return vk.Device.CreateShaderModule(new VkShaderModuleCreateInfo { CodeSize = (nuint)spirv.Length, Code = (uint*)code });
         }
     }
 }

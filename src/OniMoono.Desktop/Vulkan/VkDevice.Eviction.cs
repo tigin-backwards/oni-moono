@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
@@ -29,7 +29,7 @@ namespace OniMoono.Desktop.Vulkan
 
         public static VkEvictedTexels Make(VkImageViewType type, int width, int height, int depth, int levels, int layers, int blockBytes, int blockSize)
         {
-            var offsets = VkTexelLayout.Offsets(width, height, depth, levels, layers, blockBytes, blockSize, type == VkImageViewType._3D, out long total);
+            var offsets = VkTexelLayout.Offsets(width, height, depth, levels, layers, blockBytes, blockSize, type == VkImageViewType.Type3d, out long total);
             var e = new VkEvictedTexels
             {
                 ViewType = type, Width = width, Height = height, Depth = depth, Levels = levels, Layers = layers, Offsets = offsets, Size = total,
@@ -51,7 +51,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The extent of level `level`.
         public (int W, int H, int D) Extent(int level)
-            => (Math.Max(1, Width >> level), Math.Max(1, Height >> level), ViewType == VkImageViewType._3D ? Math.Max(1, Depth >> level) : 1);
+            => (Math.Max(1, Width >> level), Math.Max(1, Height >> level), ViewType == VkImageViewType.Type3d ? Math.Max(1, Depth >> level) : 1);
     }
 
     /// Where each level of a texture goes in a tightly packed copy (VkEvictedTexels).
@@ -164,7 +164,7 @@ namespace OniMoono.Desktop.Vulkan
 
         readonly VkFrameAges frameAges = new(256);
         VkCommandPool evictionPool;
-        CommandBuffer evictionCb;
+        VulkanCommands evictionCb;
         bool evictionCbMade;
         long evictions, evictedTextures, evictedBytes, restoredTextures, skippedDraws, keptAfterFailure;
         int evictionLines;
@@ -338,14 +338,14 @@ namespace OniMoono.Desktop.Vulkan
                         var (w, h, d) = copy.Extent(m);
                         regions[m] = new VkBufferImageCopy
                         {
-                            BufferOffset = (Brutal.ByteSize64)(at + copy.Offsets[m]),
-                            ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = m, LayerCount = copy.Layers },
+                            BufferOffset = (ulong)(at + copy.Offsets[m]),
+                            ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = (uint)m, LayerCount = (uint)copy.Layers },
                             ImageExtent = new VkExtent3D(w, h, d),
                         };
                     }
-                    vk.Device.PInvoke.vkCmdCopyImageToBuffer.Invoke(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, copy.Levels, regions);
+                    vk.Device.Fn.vkCmdCopyImageToBuffer(cb.Handle, image.Image, VkImageLayout.TransferSrcOptimal, buffer.Buffer, (uint)copy.Levels, regions);
                 }
-                VkCheck.Ok(vk.Device.PInvoke.vkEndCommandBuffer.Invoke(cb.Handle), "vkEndCommandBuffer (eviction)");
+                VkCheck.Ok(vk.Device.Fn.vkEndCommandBuffer(cb.Handle), "vkEndCommandBuffer (eviction)");
                 var info = new VkCommandBufferSubmitInfo { CommandBuffer = cb.Handle };
                 var submit = new VkSubmitInfo2 { CommandBufferInfoCount = 1, CommandBufferInfos = &info };
                 vk.Queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), default);
@@ -359,18 +359,17 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
-        CommandBuffer BeginEviction()
+        VulkanCommands BeginEviction()
         {
             if (!evictionCbMade)
             {
-                evictionPool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit }, null);
-                evictionCb = Brutal.VulkanApi.Abstractions.DeviceExtensions.AllocateCommandBuffer(vk.Device,
-                    new VkCommandBufferAllocateInfo { CommandPool = evictionPool, Level = VkCommandBufferLevel.Primary });
+                evictionPool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit });
+                evictionCb = vk.Device.AllocateCommandBuffer(evictionPool);
                 evictionCbMade = true;
             }
-            else VkCheck.Ok(vk.Device.PInvoke.vkResetCommandBuffer.Invoke(evictionCb.Handle, 0), "vkResetCommandBuffer (eviction)");
+            else VkCheck.Ok(vk.Device.Fn.vkResetCommandBuffer(evictionCb.Handle, 0), "vkResetCommandBuffer (eviction)");
             var begin = new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit };
-            VkCheck.Ok(vk.Device.PInvoke.vkBeginCommandBuffer.Invoke(evictionCb.Handle, &begin), "vkBeginCommandBuffer (eviction)");
+            VkCheck.Ok(vk.Device.Fn.vkBeginCommandBuffer(evictionCb.Handle, &begin), "vkBeginCommandBuffer (eviction)");
             return evictionCb;
         }
 
@@ -404,12 +403,12 @@ namespace OniMoono.Desktop.Vulkan
                 var (w, h, d) = e.Extent(m);
                 regions[m] = new VkBufferImageCopy
                 {
-                    BufferOffset = (Brutal.ByteSize64)(offset + e.Offsets[m]),
-                    ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = m, LayerCount = e.Layers },
+                    BufferOffset = (ulong)(offset + e.Offsets[m]),
+                    ImageSubresource = new VkImageSubresourceLayers { AspectMask = VkImageAspectFlags.ColorBit, MipLevel = (uint)m, LayerCount = (uint)e.Layers },
                     ImageExtent = new VkExtent3D(w, h, d),
                 };
             }
-            vk.Device.PInvoke.vkCmdCopyBufferToImage.Invoke(cb.Handle, buffer, image.Image, VkImageLayout.TransferDstOptimal, e.Levels, regions);
+            vk.Device.Fn.vkCmdCopyBufferToImage(cb.Handle, buffer, image.Image, VkImageLayout.TransferDstOptimal, (uint)e.Levels, regions);
             image.ForSampling(cb);
             textureUploadBytes += e.Size;
             vt.Image = image;
@@ -435,12 +434,12 @@ namespace OniMoono.Desktop.Vulkan
                 {
                     int w = Math.Max(1, u.Width >> m), h = Math.Max(1, u.Height >> m);
                     long slice = VkTexelLayout.SliceBytes(w, h, f.BlockBytes, f.BlockSize);
-                    if (type == VkImageViewType._2DArray)
+                    if (type == VkImageViewType.Type2dArray)
                     {
                         long mipSize = TextureFormats.MipSize(u.Format, w, h);
                         for (int s = 0; s < layers; s++) Put(e, m, s * slice, slice, memory + s * u.SliceBytes + u.MipOffset(m), mipSize, u.Format, f, w, h);
                     }
-                    else if (type == VkImageViewType._3D)
+                    else if (type == VkImageViewType.Type3d)
                     {
                         int d = Math.Max(1, depth >> m);
                         long source = TextureFormats.MipSize(u.Format, w, h);
@@ -501,7 +500,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (image == null || vt.RenderTarget || vt.Texel.BlockBytes == 0) continue;
                 resident++;
                 allocated += image.Bytes;
-                VkTexelLayout.Offsets(image.Width, image.Height, image.Depth, image.Levels, image.Layers, vt.Texel.BlockBytes, vt.Texel.BlockSize, image.ViewType == VkImageViewType._3D, out long size);
+                VkTexelLayout.Offsets(image.Width, image.Height, image.Depth, image.Levels, image.Layers, vt.Texel.BlockBytes, vt.Texel.BlockSize, image.ViewType == VkImageViewType.Type3d, out long size);
                 texelBytes += size;
             }
             return $"uploaded textures {resident}: {allocated >> 20} MiB allocated for {texelBytes >> 20} MiB of texels; evicted {VkEvictedTexels.Live} ({VkEvictedTexels.LiveBytes >> 20} MiB in CPU memory); "
@@ -510,7 +509,7 @@ namespace OniMoono.Desktop.Vulkan
 
         void DestroyEviction()
         {
-            if (evictionCbMade) vk.Device.DestroyCommandPool(evictionPool, null);
+            if (evictionCbMade) vk.Device.DestroyCommandPool(evictionPool);
             evictionCbMade = false;
         }
     }

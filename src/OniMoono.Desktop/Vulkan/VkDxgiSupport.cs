@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
 {

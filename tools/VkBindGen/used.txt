@@ -345,6 +345,7 @@ VK_VERTEX_INPUT_RATE_VERTEX
 
 # Structs a pNext reaches
 struct VkBufferCreateInfo
+struct VkDebugUtilsMessengerCallbackDataEXT
 struct VkExportMemoryAllocateInfo
 struct VkExportSemaphoreCreateInfo
 struct VkExternalImageFormatProperties

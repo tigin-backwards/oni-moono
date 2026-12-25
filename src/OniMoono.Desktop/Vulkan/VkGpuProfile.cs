@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -38,21 +38,21 @@ namespace OniMoono.Desktop.Vulkan
             labels = new List<string>[slots];
             for (int i = 0; i < slots; i++)
             {
-                pools[i] = vk.Device.CreateQueryPool(new VkQueryPoolCreateInfo { QueryType = VkQueryType.Timestamp, QueryCount = Capacity }, null);
+                pools[i] = vk.Device.CreateQueryPool(new VkQueryPoolCreateInfo { QueryType = VkQueryType.Timestamp, QueryCount = Capacity });
                 labels[i] = new List<string>(128);
             }
         }
 
         /// The frame's first command (outside any pass): its queries reset and its start written.
-        public void BeginFrame(CommandBuffer cb, int slot)
+        public void BeginFrame(VulkanCommands cb, int slot)
         {
-            vk.Device.PInvoke.vkCmdResetQueryPool.Invoke(cb.Handle, pools[slot], 0, Capacity);
+            vk.Device.Fn.vkCmdResetQueryPool(cb.Handle, pools[slot], 0, Capacity);
             labels[slot].Clear();
             Mark(cb, slot, null);
         }
 
         /// Ends the segment since the last mark as `label` (outside any pass).
-        public void Mark(CommandBuffer cb, int slot, string label)
+        public void Mark(VulkanCommands cb, int slot, string label)
         {
             var l = labels[slot];
             if (l.Count >= Capacity)
@@ -60,7 +60,7 @@ namespace OniMoono.Desktop.Vulkan
                 overflows++;
                 return;
             }
-            vk.Device.PInvoke.vkCmdWriteTimestamp2.Invoke(cb.Handle, VkPipelineStageFlags2.AllCommandsBit, pools[slot], l.Count);
+            vk.Device.Fn.vkCmdWriteTimestamp2(cb.Handle, VkPipelineStageFlags2.AllCommandsBit, pools[slot], (uint)l.Count);
             l.Add(label);
         }
 
@@ -73,7 +73,7 @@ namespace OniMoono.Desktop.Vulkan
             var values = new ulong[n];
             fixed (ulong* v = values)
             {
-                var r = vk.Device.PInvoke.vkGetQueryPoolResults.Invoke(vk.Device.Handle, pools[slot], 0, n, (nuint)(n * 8), v, (Brutal.ByteSize64)8, VkQueryResultFlags._64Bit);
+                var r = vk.Device.Fn.vkGetQueryPoolResults(vk.Device.Handle, pools[slot], 0, (uint)n, (nuint)(n * 8), v, (ulong)8, VkQueryResultFlags.Result64Bit);
                 if (r != VkResult.Success) return;
             }
             for (int i = 1; i < n; i++)
@@ -108,7 +108,7 @@ namespace OniMoono.Desktop.Vulkan
         public void Dispose()
         {
             foreach (var p in pools)
-                if (!p.IsNull()) vk.Device.DestroyQueryPool(p, null);
+                if (!p.IsNull) vk.Device.DestroyQueryPool(p);
         }
     }
 }

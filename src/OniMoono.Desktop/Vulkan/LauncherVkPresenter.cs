@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Brutal.GlfwApi;
-using Brutal.VulkanApi;
-using Brutal.VulkanApi.Abstractions;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -19,11 +18,11 @@ namespace OniMoono.Desktop.Vulkan
     {
         const int Slots = 2;
 
-        Instance instance;
-        PhysicalDevice physical;
-        Device device;
-        Queue queue;
-        int family;
+        VulkanInstance instance;
+        VulkanGpu physical;
+        VulkanDevice device;
+        VulkanQueue queue;
+        uint family;
         VkSurfaceKHR surface;
         VkSwapchainKHR swapchain;
         VkImage[] images = [];
@@ -32,7 +31,7 @@ namespace OniMoono.Desktop.Vulkan
         VkFormat swapFormat;
         int swapInterval = -1;
         VkCommandPool pool;
-        readonly CommandBuffer[] commands = new CommandBuffer[Slots];
+        readonly VulkanCommands[] commands = new VulkanCommands[Slots];
         readonly VkFence[] fences = new VkFence[Slots];
         readonly VkSemaphore[] acquired = new VkSemaphore[Slots];
         readonly bool[] submitted = new bool[Slots];
@@ -56,19 +55,19 @@ namespace OniMoono.Desktop.Vulkan
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("DISPLAY")) && string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")))
                 return "no display for the launcher's window";
-            Instance probe = null;
+            VulkanInstance probe = null;
             try
             {
                 fixed (byte* appName = "Oxygen Not Included\0"u8)
                 fixed (byte* engineName = "Moono launcher\0"u8)
                 {
                     var app = new VkApplicationInfo { ApplicationName = appName, EngineName = engineName, ApiVersion = VkContext.RequiredApi };
-                    probe = Brutal.VulkanApi.Vulkan.CreateInstance(new Instance.CreateInfo { AppInfo = app, EnabledExtensions = new HashSet<string>(), EnabledLayers = new HashSet<string>() });
+                    probe = VulkanLoader.CreateInstance(app, [], []);
                 }
                 bool software = false;
-                foreach (var pd in probe.PhysicalDevices)
+                foreach (var pd in probe.Gpus())
                 {
-                    if (pd.VkHandle == 0 || !pd.SupportsExtension("VK_KHR_external_memory_fd"u8)) continue;
+                    if (!pd.SupportsExtension("VK_KHR_external_memory_fd")) continue;
                     if (pd.GetProperties().DeviceType == VkPhysicalDeviceType.Cpu && !softwareAllowed) { software = true; continue; }
                     return null;
                 }
@@ -113,12 +112,11 @@ namespace OniMoono.Desktop.Vulkan
             fixed (byte* engineName = "Moono launcher\0"u8)
             {
                 var app = new VkApplicationInfo { ApplicationName = appName, EngineName = engineName, ApiVersion = VkContext.RequiredApi };
-                instance = Brutal.VulkanApi.Vulkan.CreateInstance(new Instance.CreateInfo { AppInfo = app, EnabledExtensions = extensions, EnabledLayers = new HashSet<string>() });
+                instance = VulkanLoader.CreateInstance(app, extensions, []);
             }
-            foreach (var pd in instance.PhysicalDevices)
+            foreach (var pd in instance.Gpus())
             {
-                if (pd.VkHandle == 0) continue;
-                var ids = new VkPhysicalDeviceIdProperties();
+                var ids = new VkPhysicalDeviceIDProperties();
                 var props = new VkPhysicalDeviceProperties2 { Next = &ids };
                 pd.GetProperties2(ref props);
                 if (new ReadOnlySpan<byte>(ids.DeviceUUID, 16).SequenceEqual(deviceUuid) && new ReadOnlySpan<byte>(ids.DriverUUID, 16).SequenceEqual(driverUuid))
@@ -130,31 +128,27 @@ namespace OniMoono.Desktop.Vulkan
                 }
             }
             if (physical == null) return "no GPU here has the game's device and driver UUIDs";
-            if (!physical.SupportsExtension("VK_KHR_external_memory_fd"u8)) return "the GPU has no VK_KHR_external_memory_fd";
-            semaphoreFd = physical.SupportsExtension("VK_KHR_external_semaphore_fd"u8);
-            if (Glfw.CreateWindowSurface(instance.Handle.VkHandle, window, out ulong rawSurface) != 0) return "no Vulkan surface for the launcher's window";
-            surface = new VkSurfaceKHR((nint)rawSurface);
-            family = physical.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit);
-            if (family < 0 || !physical.GetSurfaceSupportKHR(family, surface)) return "the GPU's graphics queue cannot present to the launcher's window";
+            if (!physical.SupportsExtension("VK_KHR_external_memory_fd")) return "the GPU has no VK_KHR_external_memory_fd";
+            semaphoreFd = physical.SupportsExtension("VK_KHR_external_semaphore_fd");
+            if (Glfw.CreateWindowSurface(instance.Handle.Value, window, out ulong rawSurface) != 0) return "no Vulkan surface for the launcher's window";
+            surface = new VkSurfaceKHR(rawSurface);
+            int graphics = physical.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit);
+            family = (uint)graphics;
+            if (graphics < 0 || !physical.GetSurfaceSupportKHR(family, surface)) return "the GPU's graphics queue cannot present to the launcher's window";
             float priority = 1f;
             var queueInfo = new VkDeviceQueueCreateInfo { QueueFamilyIndex = family, QueueCount = 1, QueuePriorities = &priority };
             var enable13 = new VkPhysicalDeviceVulkan13Features { Synchronization2 = true };
             var enable = new VkPhysicalDeviceFeatures2 { Next = &enable13 };
-            device = physical.CreateDevice(new Device.CreateInfo
-            {
-                Extensions = semaphoreFd
-                    ? new HashSet<string> { VK.KHR_SWAPCHAIN_EXTENSION_NAME, "VK_KHR_external_memory_fd", "VK_KHR_external_semaphore_fd" }
-                    : new HashSet<string> { VK.KHR_SWAPCHAIN_EXTENSION_NAME, "VK_KHR_external_memory_fd" },
-                QueueCreateInfos = new ReadOnlySpan<VkDeviceQueueCreateInfo>(&queueInfo, 1),
-                Next = new Brutal.Pointers.Ptr(&enable),
-            });
+            device = physical.CreateDevice(semaphoreFd
+                ? ["VK_KHR_swapchain", "VK_KHR_external_memory_fd", "VK_KHR_external_semaphore_fd"]
+                : ["VK_KHR_swapchain", "VK_KHR_external_memory_fd"], queueInfo, &enable);
             queue = device.GetQueue(family, 0);
-            pool = device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = family, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit }, null);
+            pool = device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = family, Flags = VkCommandPoolCreateFlags.ResetCommandBufferBit });
             for (int i = 0; i < Slots; i++)
             {
-                commands[i] = DeviceExtensions.AllocateCommandBuffer(device, new VkCommandBufferAllocateInfo { CommandPool = pool, Level = VkCommandBufferLevel.Primary });
-                fences[i] = device.CreateFence(new VkFenceCreateInfo(), null);
-                acquired[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
+                commands[i] = device.AllocateCommandBuffer(pool);
+                fences[i] = device.CreateFence(new VkFenceCreateInfo());
+                acquired[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo());
             }
             return null;
         }
@@ -171,19 +165,19 @@ namespace OniMoono.Desktop.Vulkan
             var external = new VkExternalMemoryImageCreateInfo { HandleTypes = VkExternalMemoryHandleTypeFlags.OpaqueFdBit };
             var info = new VkImageCreateInfo
             {
-                Next = &external, ImageType = VkImageType._2D, Format = VkRemoteTarget.Format, Extent = new VkExtent3D(width, height, 1),
-                MipLevels = 1, ArrayLayers = 1, Samples = VkSampleCountFlags._1Bit, Tiling = VkImageTiling.Optimal, Usage = VkRemoteTarget.Usage,
+                Next = &external, ImageType = VkImageType.Type2d, Format = VkRemoteTarget.Format, Extent = new VkExtent3D(width, height, 1),
+                MipLevels = 1, ArrayLayers = 1, Samples = VkSampleCountFlags.Count1Bit, Tiling = VkImageTiling.Optimal, Usage = VkRemoteTarget.Usage,
                 SharingMode = VkSharingMode.Exclusive, InitialLayout = VkImageLayout.Undefined,
             };
             VkImage img;
-            var r = device.PInvoke.vkCreateImage.Invoke(device.Handle, &info, null, &img);
+            var r = device.Fn.vkCreateImage(device.Handle, &info, null, &img);
             if (r != VkResult.Success) return $"vkCreateImage failed ({r})";
             image = img;
             imageWidth = width;
             imageHeight = height;
             var requirements = new VkMemoryRequirements2();
             var requirementsInfo = new VkImageMemoryRequirementsInfo2 { Image = image };
-            device.PInvoke.vkGetImageMemoryRequirements2.Invoke(device.Handle, &requirementsInfo, &requirements);
+            device.Fn.vkGetImageMemoryRequirements2(device.Handle, &requirementsInfo, &requirements);
             var mp = physical.GetMemoryProperties();
             int type = -1;
             uint bits = (uint)requirements.MemoryRequirements.MemoryTypeBits;
@@ -194,16 +188,16 @@ namespace OniMoono.Desktop.Vulkan
             if (type < 0) return "no memory type for the image";
             var dedicated = new VkMemoryDedicatedAllocateInfo { Image = image };
             var export = new VkExportMemoryAllocateInfo { Next = &dedicated, HandleTypes = VkExternalMemoryHandleTypeFlags.OpaqueFdBit };
-            var allocate = new VkMemoryAllocateInfo { Next = &export, AllocationSize = requirements.MemoryRequirements.Size, MemoryTypeIndex = type };
+            var allocate = new VkMemoryAllocateInfo { Next = &export, AllocationSize = requirements.MemoryRequirements.Size, MemoryTypeIndex = (uint)type };
             VkDeviceMemory mem;
-            r = device.PInvoke.vkAllocateMemory.Invoke(device.Handle, &allocate, null, &mem);
+            r = device.Fn.vkAllocateMemory(device.Handle, &allocate, null, &mem);
             if (r != VkResult.Success) return $"vkAllocateMemory (exportable) failed ({r})";
             memory = mem;
-            r = device.PInvoke.vkBindImageMemory.Invoke(device.Handle, image, memory, default);
+            r = device.Fn.vkBindImageMemory(device.Handle, image, memory, default);
             if (r != VkResult.Success) return $"vkBindImageMemory failed ({r})";
             var getFd = new VkMemoryGetFdInfoKHR { Memory = memory, HandleType = VkExternalMemoryHandleTypeFlags.OpaqueFdBit };
             int fd;
-            r = device.PInvoke.vkGetMemoryFdKHR.Invoke(device.Handle, &getFd, &fd);
+            r = device.Fn.vkGetMemoryFdKHR(device.Handle, &getFd, &fd);
             if (r != VkResult.Success) return $"vkGetMemoryFdKHR failed ({r})";
             texture.MemoryFd = fd;
             texture.Size = (ulong)(long)requirements.MemoryRequirements.Size;
@@ -223,10 +217,10 @@ namespace OniMoono.Desktop.Vulkan
             fd = -1;
             var export = new VkExportSemaphoreCreateInfo { HandleTypes = VkExternalSemaphoreHandleTypeFlags.OpaqueFdBit };
             var info = new VkSemaphoreCreateInfo { Next = &export };
-            semaphore = device.CreateSemaphore(info, null);
+            semaphore = device.CreateSemaphore(info);
             var get = new VkSemaphoreGetFdInfoKHR { Semaphore = semaphore, HandleType = VkExternalSemaphoreHandleTypeFlags.OpaqueFdBit };
             int f;
-            var r = device.PInvoke.vkGetSemaphoreFdKHR.Invoke(device.Handle, &get, &f);
+            var r = device.Fn.vkGetSemaphoreFdKHR(device.Handle, &get, &f);
             if (r != VkResult.Success) return $"vkGetSemaphoreFdKHR failed ({r})";
             fd = f;
             return null;
@@ -236,36 +230,36 @@ namespace OniMoono.Desktop.Vulkan
         /// Null on success, else the reason.
         public string Show(int width, int height, int interval)
         {
-            if (image.IsNull()) return "no image";
+            if (image.IsNull) return "no image";
             var (ww, wh) = windowSize();
-            if (swapchain.IsNull() || interval != swapInterval || ww != extent.Width || wh != extent.Height) Recreate(ww, wh, interval);
+            if (swapchain.IsNull || interval != swapInterval || ww != extent.Width || wh != extent.Height) Recreate(ww, wh, interval);
             int s = slot;
             slot = (slot + 1) % Slots;
             var fence = fences[s];
             if (submitted[s])
             {
-                device.PInvoke.vkWaitForFences.Invoke(device.Handle, 1, &fence, true, -1);
-                device.PInvoke.vkResetFences.Invoke(device.Handle, 1, &fence);
+                device.Fn.vkWaitForFences(device.Handle, 1, &fence, true, ulong.MaxValue);
+                device.Fn.vkResetFences(device.Handle, 1, &fence);
                 submitted[s] = false;
             }
             int index = -1;
-            if (!swapchain.IsNull())
+            if (!swapchain.IsNull)
             {
-                var r = device.PInvoke.vkAcquireNextImageKHR.Invoke(device.Handle, swapchain, -1, acquired[s], default, &index);
+                var r = device.Fn.vkAcquireNextImageKHR(device.Handle, swapchain, ulong.MaxValue, acquired[s], default, (uint*)&index);
                 if (r == VkResult.ErrorOutOfDateKHR) { swapchain = Retire(swapchain); index = -1; }
                 else if (r != VkResult.Success && r != VkResult.SuboptimalKHR) return $"vkAcquireNextImageKHR failed ({r})";
             }
             var cb = commands[s];
-            device.PInvoke.vkResetCommandBuffer.Invoke(cb.Handle, 0);
+            device.Fn.vkResetCommandBuffer(cb.Handle, 0);
             var begin = new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit };
-            device.PInvoke.vkBeginCommandBuffer.Invoke(cb.Handle, &begin);
+            device.Fn.vkBeginCommandBuffer(cb.Handle, &begin);
             // The game's image, taken from it (EXTERNAL) as it left it (GENERAL), given back after.
-            Barrier(cb, image, VkImageLayout.General, VkImageLayout.TransferSrcOptimal, VK.QUEUE_FAMILY_EXTERNAL, family,
+            Barrier(cb, image, VkImageLayout.General, VkImageLayout.TransferSrcOptimal, QueueFamilyExternal, family,
                 VkPipelineStageFlags2.None, 0, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferReadBit);
             if (index >= 0)
             {
                 var target = images[index];
-                Barrier(cb, target, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal, VK.QUEUE_FAMILY_IGNORED, VK.QUEUE_FAMILY_IGNORED,
+                Barrier(cb, target, VkImageLayout.Undefined, VkImageLayout.TransferDstOptimal, QueueFamilyIgnored, QueueFamilyIgnored,
                     VkPipelineStageFlags2.AllTransferBit, 0, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
                 var blit = new VkImageBlit
                 {
@@ -275,18 +269,18 @@ namespace OniMoono.Desktop.Vulkan
                 blit.SrcOffsets[0] = new VkOffset3D(0, 0, 0);
                 blit.SrcOffsets[1] = new VkOffset3D(Math.Min(width, imageWidth), Math.Min(height, imageHeight), 1);
                 blit.DstOffsets[0] = new VkOffset3D(0, 0, 0);
-                blit.DstOffsets[1] = new VkOffset3D(extent.Width, extent.Height, 1);
+                blit.DstOffsets[1] = new VkOffset3D((int)extent.Width, (int)extent.Height, 1);
                 bool scaled = width != extent.Width || height != extent.Height;
                 cb.BlitImage(image, VkImageLayout.TransferSrcOptimal, target, VkImageLayout.TransferDstOptimal, new ReadOnlySpan<VkImageBlit>(&blit, 1), scaled ? VkFilter.Linear : VkFilter.Nearest);
-                Barrier(cb, target, VkImageLayout.TransferDstOptimal, VkImageLayout.PresentSrcKHR, VK.QUEUE_FAMILY_IGNORED, VK.QUEUE_FAMILY_IGNORED,
+                Barrier(cb, target, VkImageLayout.TransferDstOptimal, VkImageLayout.PresentSrcKHR, QueueFamilyIgnored, QueueFamilyIgnored,
                     VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit, VkPipelineStageFlags2.None, 0);
             }
-            Barrier(cb, image, VkImageLayout.TransferSrcOptimal, VkImageLayout.General, family, VK.QUEUE_FAMILY_EXTERNAL,
+            Barrier(cb, image, VkImageLayout.TransferSrcOptimal, VkImageLayout.General, family, QueueFamilyExternal,
                 VkPipelineStageFlags2.AllTransferBit, 0, VkPipelineStageFlags2.None, 0);
-            device.PInvoke.vkEndCommandBuffer.Invoke(cb.Handle);
+            device.Fn.vkEndCommandBuffer(cb.Handle);
             // Without shared semaphores the game's picture was complete before its request, and the
             // copy is waited for below before answering.
-            bool shared = !ready.IsNull();
+            bool shared = !ready.IsNull;
             var waits = stackalloc VkSemaphoreSubmitInfo[2];
             var signals = stackalloc VkSemaphoreSubmitInfo[2];
             int waitCount = 0, signalCount = 0;
@@ -303,18 +297,18 @@ namespace OniMoono.Desktop.Vulkan
             var buffer = new VkCommandBufferSubmitInfo { CommandBuffer = cb.Handle };
             var submit = new VkSubmitInfo2
             {
-                WaitSemaphoreInfoCount = waitCount, WaitSemaphoreInfos = waits,
+                WaitSemaphoreInfoCount = (uint)waitCount, WaitSemaphoreInfos = waits,
                 CommandBufferInfoCount = 1, CommandBufferInfos = &buffer,
-                SignalSemaphoreInfoCount = signalCount, SignalSemaphoreInfos = signals,
+                SignalSemaphoreInfoCount = (uint)signalCount, SignalSemaphoreInfos = signals,
             };
             queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), fence);
             submitted[s] = true;
-            if (!shared) device.PInvoke.vkWaitForFences.Invoke(device.Handle, 1, &fence, true, -1);
+            if (!shared) device.Fn.vkWaitForFences(device.Handle, 1, &fence, true, ulong.MaxValue);
             if (index < 0) return null;
             var sc = swapchain;
             var done = renderDone[index];
             uint ui = (uint)index;
-            var present = new VkPresentInfoKHR { WaitSemaphoreCount = 1, WaitSemaphores = &done, SwapchainCount = 1, Swapchains = &sc, ImageIndices = (int*)&ui };
+            var present = new VkPresentInfoKHR { WaitSemaphoreCount = 1, WaitSemaphores = &done, SwapchainCount = 1, Swapchains = &sc, ImageIndices = (uint*)&ui };
             try
             {
                 var r = queue.PresentKHR(present);
@@ -326,11 +320,11 @@ namespace OniMoono.Desktop.Vulkan
             }
             // With vsync, the copy done before answering: the game's next picture then waits as
             // for its own swapchain.
-            if (interval > 0) device.PInvoke.vkWaitForFences.Invoke(device.Handle, 1, &fence, true, -1);
+            if (interval > 0) device.Fn.vkWaitForFences(device.Handle, 1, &fence, true, ulong.MaxValue);
             return null;
         }
 
-        static void Barrier(CommandBuffer cb, VkImage image, VkImageLayout from, VkImageLayout to, int srcFamily, int dstFamily,
+        static void Barrier(VulkanCommands cb, VkImage image, VkImageLayout from, VkImageLayout to, uint srcFamily, uint dstFamily,
             VkPipelineStageFlags2 srcStage, VkAccessFlags2 srcAccess, VkPipelineStageFlags2 dstStage, VkAccessFlags2 dstAccess)
         {
             var barrier = new VkImageMemoryBarrier2
@@ -348,7 +342,7 @@ namespace OniMoono.Desktop.Vulkan
         public (nint Instance, nint Physical, ulong Surface, int Family) GiveSurface()
         {
             swapchain = Retire(swapchain);
-            return (instance.Handle.VkHandle, physical.VkHandle, (ulong)surface.VkHandle, family);
+            return (instance.Handle.Value, physical.Handle.Value, surface.Value, (int)family);
         }
 
         public void TakeSurface() => swapchain = Retire(swapchain);
@@ -356,58 +350,53 @@ namespace OniMoono.Desktop.Vulkan
         VkSwapchainKHR Retire(VkSwapchainKHR old)
         {
             queue.WaitIdle();
-            foreach (var d in renderDone) device.DestroySemaphore(d, null);
+            foreach (var d in renderDone) device.DestroySemaphore(d);
             renderDone = [];
             images = [];
-            if (!old.IsNull()) device.DestroySwapchainKHR(old, null);
+            if (!old.IsNull) device.DestroySwapchainKHR(old);
             return default;
         }
 
         void Recreate(int width, int height, int interval)
         {
             var caps = physical.GetSurfaceCapabilitiesKHR(surface);
-            var size = caps.CurrentExtent.Width != -1 ? caps.CurrentExtent : new VkExtent2D(Math.Max(1, width), Math.Max(1, height));
+            var size = caps.CurrentExtent.Width != uint.MaxValue ? caps.CurrentExtent : new VkExtent2D(Math.Max(1, width), Math.Max(1, height));
             swapchain = Retire(swapchain);
             swapInterval = interval;
             extent = size;
             if (size.Width == 0 || size.Height == 0) return;
-            int formatCount = physical.GetSurfaceFormatsKHR_Count(surface);
-            var formats = new VkSurfaceFormatKHR[formatCount];
-            physical.GetSurfaceFormatsKHR_Write(surface, formats);
+            var formats = physical.GetSurfaceFormatsKHR(surface);
             var chosen = formats[0];
             foreach (var f in formats)
-                if (f.ColorSpace == VkColorSpaceKHR.SRGBNonlinearKHR && f.Format is VkFormat.B8G8R8A8UNorm or VkFormat.R8G8B8A8UNorm) { chosen = f; break; }
-            int modeCount = physical.GetSurfacePresentModesKHR_Count(surface);
-            var modes = new VkPresentModeKHR[modeCount];
-            physical.GetSurfacePresentModesKHR_Write(surface, modes);
+                if (f.ColorSpace == VkColorSpaceKHR.SrgbNonlinearKHR && f.Format is VkFormat.B8G8R8A8Unorm or VkFormat.R8G8B8A8Unorm) { chosen = f; break; }
+            var modes = physical.GetSurfacePresentModesKHR(surface);
             var mode = interval > 0 ? VkPresentModeKHR.FifoKHR
                 : Array.IndexOf(modes, VkPresentModeKHR.ImmediateKHR) >= 0 ? VkPresentModeKHR.ImmediateKHR
                 : Array.IndexOf(modes, VkPresentModeKHR.MailboxKHR) >= 0 ? VkPresentModeKHR.MailboxKHR : VkPresentModeKHR.FifoKHR;
-            int count = Math.Max(caps.MinImageCount, 3);
-            if (caps.MaxImageCount > 0) count = Math.Min(count, caps.MaxImageCount);
+            int count = (int)Math.Max(caps.MinImageCount, 3);
+            if (caps.MaxImageCount > 0) count = (int)Math.Min(count, caps.MaxImageCount);
             var composite = (caps.SupportedCompositeAlpha & VkCompositeAlphaFlagsKHR.OpaqueBitKHR) != 0 ? VkCompositeAlphaFlagsKHR.OpaqueBitKHR
                 : (VkCompositeAlphaFlagsKHR)((int)caps.SupportedCompositeAlpha & -(int)caps.SupportedCompositeAlpha);
             swapchain = device.CreateSwapchainKHR(new VkSwapchainCreateInfoKHR
             {
-                Surface = surface, MinImageCount = count, ImageFormat = chosen.Format, ImageColorSpace = chosen.ColorSpace, ImageExtent = size,
+                Surface = surface, MinImageCount = (uint)count, ImageFormat = chosen.Format, ImageColorSpace = chosen.ColorSpace, ImageExtent = size,
                 ImageArrayLayers = 1, ImageUsage = VkImageUsageFlags.TransferDstBit, ImageSharingMode = VkSharingMode.Exclusive,
                 PreTransform = caps.CurrentTransform, CompositeAlpha = composite, PresentMode = mode, Clipped = true,
-            }, null);
+            });
             swapFormat = chosen.Format;
-            int n = device.GetSwapchainImagesKHR_Count(swapchain);
-            images = new VkImage[n];
-            device.GetSwapchainImagesKHR_Write(swapchain, images);
+            images = device.GetSwapchainImagesKHR(swapchain);
+            int n = images.Length;
             renderDone = new VkSemaphore[n];
-            for (int i = 0; i < n; i++) renderDone[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
+            for (int i = 0; i < n; i++) renderDone[i] = device.CreateSemaphore(new VkSemaphoreCreateInfo());
             Description = $"{Description.Split(';')[0]}; swapchain {size.Width}x{size.Height} {swapFormat}, {n} images, {mode}";
         }
 
         void ReleaseShared()
         {
-            if (!image.IsNull()) device.DestroyImage(image, null);
-            if (!memory.IsNull()) device.FreeMemory(memory, null);
-            if (!ready.IsNull()) device.DestroySemaphore(ready, null);
-            if (!free.IsNull()) device.DestroySemaphore(free, null);
+            if (!image.IsNull) device.DestroyImage(image);
+            if (!memory.IsNull) device.FreeMemory(memory);
+            if (!ready.IsNull) device.DestroySemaphore(ready);
+            if (!free.IsNull) device.DestroySemaphore(free);
             image = default;
             memory = default;
             ready = free = default;
@@ -422,14 +411,14 @@ namespace OniMoono.Desktop.Vulkan
                 swapchain = Retire(swapchain);
                 for (int i = 0; i < Slots; i++)
                 {
-                    if (!fences[i].IsNull()) device.DestroyFence(fences[i], null);
-                    if (!acquired[i].IsNull()) device.DestroySemaphore(acquired[i], null);
+                    if (!fences[i].IsNull) device.DestroyFence(fences[i]);
+                    if (!acquired[i].IsNull) device.DestroySemaphore(acquired[i]);
                 }
-                if (!pool.IsNull()) device.DestroyCommandPool(pool, null);
+                if (!pool.IsNull) device.DestroyCommandPool(pool);
                 device.Dispose();
                 device = null;
             }
-            if (!surface.IsNull()) instance.DestroySurfaceKHR(surface, null);
+            if (!surface.IsNull) instance.DestroySurfaceKHR(surface);
             instance?.Dispose();
             instance = null;
         }

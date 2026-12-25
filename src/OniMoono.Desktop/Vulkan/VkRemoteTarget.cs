@@ -1,5 +1,5 @@
 using System;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
 
@@ -20,7 +20,7 @@ namespace OniMoono.Desktop.Vulkan
     /// once when it makes them, so every signal has exactly one wait.
     internal sealed unsafe class VkRemoteTarget : IDisposable
     {
-        public const VkFormat Format = VkFormat.R8G8B8A8UNorm;
+        public const VkFormat Format = VkFormat.R8G8B8A8Unorm;
 
         /// Usage both sides make the image with (they must match).
         public const VkImageUsageFlags Usage = VkImageUsageFlags.TransferSrcBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.ColorAttachmentBit;
@@ -66,7 +66,7 @@ namespace OniMoono.Desktop.Vulkan
             if (reason == null)
             {
                 EngineLog.Engine($"present: the launcher presents the game's pictures (image {target.capacityWidth}x{target.capacityHeight} made by the launcher, imported by opaque descriptor, "
-                    + (target.ready.IsNull() ? "no semaphores: both sides wait for their GPU work on the CPU)" : "two semaphores)"));
+                    + (target.ready.IsNull ? "no semaphores: both sides wait for their GPU work on the CPU)" : "two semaphores)"));
                 return target;
             }
             target.Dispose();
@@ -82,12 +82,12 @@ namespace OniMoono.Desktop.Vulkan
         static VkImageCreateInfo ImageInfo(int width, int height, VkExternalMemoryImageCreateInfo* external) => new()
         {
             Next = external,
-            ImageType = VkImageType._2D,
+            ImageType = VkImageType.Type2d,
             Format = Format,
             Extent = new VkExtent3D(width, height, 1),
             MipLevels = 1,
             ArrayLayers = 1,
-            Samples = VkSampleCountFlags._1Bit,
+            Samples = VkSampleCountFlags.Count1Bit,
             Tiling = VkImageTiling.Optimal,
             Usage = Usage,
             SharingMode = VkSharingMode.Exclusive,
@@ -109,12 +109,12 @@ namespace OniMoono.Desktop.Vulkan
                 var external = new VkExternalMemoryImageCreateInfo { HandleTypes = VkExternalMemoryHandleTypeFlags.OpaqueFdBit };
                 var info = ImageInfo(capacityWidth, capacityHeight, &external);
                 VkImage img;
-                var r = vk.Device.PInvoke.vkCreateImage.Invoke(device, &info, null, &img);
+                var r = vk.Device.Fn.vkCreateImage(device, &info, null, &img);
                 if (r != VkResult.Success) return Fail($"vkCreateImage (shared) failed ({r})");
                 image = img;
                 var requirements = new VkMemoryRequirements2();
                 var requirementsInfo = new VkImageMemoryRequirementsInfo2 { Image = image };
-                vk.Device.PInvoke.vkGetImageMemoryRequirements2.Invoke(device, &requirementsInfo, &requirements);
+                vk.Device.Fn.vkGetImageMemoryRequirements2(device, &requirementsInfo, &requirements);
                 var memoryProperties = vk.Physical.GetMemoryProperties();
                 if (t.MemoryType < 0 || t.MemoryType >= memoryProperties.MemoryTypeCount || ((uint)requirements.MemoryRequirements.MemoryTypeBits & (1u << t.MemoryType)) == 0)
                     return Fail($"the launcher's memory type {t.MemoryType} is not one the image takes ({(uint)requirements.MemoryRequirements.MemoryTypeBits:X})");
@@ -123,19 +123,19 @@ namespace OniMoono.Desktop.Vulkan
                 var dedicated = new VkMemoryDedicatedAllocateInfo { Image = image };
                 // Imported, the descriptor belongs to the driver (it is not closed here).
                 var import = new VkImportMemoryFdInfoKHR { Next = &dedicated, HandleType = VkExternalMemoryHandleTypeFlags.OpaqueFdBit, Fd = t.MemoryFd };
-                var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = (Brutal.ByteSize64)(long)t.Size, MemoryTypeIndex = t.MemoryType };
+                var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = (ulong)(long)t.Size, MemoryTypeIndex = (uint)t.MemoryType };
                 VkDeviceMemory mem;
-                r = vk.Device.PInvoke.vkAllocateMemory.Invoke(device, &allocate, null, &mem);
+                r = vk.Device.Fn.vkAllocateMemory(device, &allocate, null, &mem);
                 if (r != VkResult.Success) return Fail($"vkAllocateMemory (import of the launcher's memory) failed ({r})");
                 t.MemoryFd = -1;
                 memory = mem;
-                r = vk.Device.PInvoke.vkBindImageMemory.Invoke(device, image, memory, default);
+                r = vk.Device.Fn.vkBindImageMemory(device, image, memory, default);
                 if (r != VkResult.Success) return Fail($"vkBindImageMemory (shared) failed ({r})");
                 view = vk.Device.CreateImageView(new VkImageViewCreateInfo
                 {
-                    Image = image, ViewType = VkImageViewType._2D, Format = Format,
+                    Image = image, ViewType = VkImageViewType.Type2d, Format = Format,
                     SubresourceRange = new VkImageSubresourceRange { AspectMask = VkImageAspectFlags.ColorBit, LevelCount = 1, LayerCount = 1 },
-                }, null);
+                });
                 if (t.ReadyFd >= 0 && t.FreeFd >= 0 && (!ImportSemaphore(ref t.ReadyFd, out ready) || !ImportSemaphore(ref t.FreeFd, out free))) return false;
                 return true;
             }
@@ -149,9 +149,9 @@ namespace OniMoono.Desktop.Vulkan
 
         bool ImportSemaphore(ref int fd, out VkSemaphore semaphore)
         {
-            semaphore = vk.Device.CreateSemaphore(new VkSemaphoreCreateInfo(), null);
+            semaphore = vk.Device.CreateSemaphore(new VkSemaphoreCreateInfo());
             var import = new VkImportSemaphoreFdInfoKHR { Semaphore = semaphore, HandleType = VkExternalSemaphoreHandleTypeFlags.OpaqueFdBit, Fd = fd };
-            var r = vk.Device.PInvoke.vkImportSemaphoreFdKHR.Invoke(vk.Device.Handle, &import);
+            var r = vk.Device.Fn.vkImportSemaphoreFdKHR(vk.Device.Handle, &import);
             if (r != VkResult.Success) return Fail($"vkImportSemaphoreFdKHR failed ({r})");
             fd = -1;
             return true;
@@ -191,11 +191,11 @@ namespace OniMoono.Desktop.Vulkan
 
         void Release()
         {
-            if (!view.IsNull()) vk.Device.DestroyImageView(view, null);
-            if (!image.IsNull()) vk.Device.DestroyImage(image, null);
-            if (!memory.IsNull()) vk.Device.FreeMemory(memory, null);
-            if (!ready.IsNull()) vk.Device.DestroySemaphore(ready, null);
-            if (!free.IsNull()) vk.Device.DestroySemaphore(free, null);
+            if (!view.IsNull) vk.Device.DestroyImageView(view);
+            if (!image.IsNull) vk.Device.DestroyImage(image);
+            if (!memory.IsNull) vk.Device.FreeMemory(memory);
+            if (!ready.IsNull) vk.Device.DestroySemaphore(ready);
+            if (!free.IsNull) vk.Device.DestroySemaphore(free);
             view = default;
             image = default;
             memory = default;

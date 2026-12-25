@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -49,7 +49,7 @@ namespace OniMoono.Desktop.Vulkan
         public static long Barriers, FromUndefined;
 
         /// Makes the image ready for a use: a barrier unless it is read as it was last read.
-        public void Use(CommandBuffer cb, VkImageLayout layout, VkPipelineStageFlags2 stages, VkAccessFlags2 access)
+        public void Use(VulkanCommands cb, VkImageLayout layout, VkPipelineStageFlags2 stages, VkAccessFlags2 access)
         {
             if (layout == Layout && (Access & Writes) == 0 && (access & Writes) == 0)
             {
@@ -65,10 +65,10 @@ namespace OniMoono.Desktop.Vulkan
                 DstAccessMask = access,
                 OldLayout = Layout,
                 NewLayout = layout,
-                SrcQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
-                DstQueueFamilyIndex = VK.QUEUE_FAMILY_IGNORED,
+                SrcQueueFamilyIndex = QueueFamilyIgnored,
+                DstQueueFamilyIndex = QueueFamilyIgnored,
                 Image = Image,
-                SubresourceRange = new VkImageSubresourceRange { AspectMask = Aspect, LevelCount = Levels, LayerCount = Layers },
+                SubresourceRange = new VkImageSubresourceRange { AspectMask = Aspect, LevelCount = (uint)Levels, LayerCount = (uint)Layers },
             };
             var dependency = new VkDependencyInfo { ImageMemoryBarrierCount = 1, ImageMemoryBarriers = &barrier };
             cb.PipelineBarrier2(dependency);
@@ -81,13 +81,13 @@ namespace OniMoono.Desktop.Vulkan
 
         public const VkPipelineStageFlags2 ShaderStages = VkPipelineStageFlags2.VertexShaderBit | VkPipelineStageFlags2.FragmentShaderBit;
 
-        public void ForSampling(CommandBuffer cb) => Use(cb, VkImageLayout.ShaderReadOnlyOptimal, ShaderStages, VkAccessFlags2.ShaderSampledReadBit);
+        public void ForSampling(VulkanCommands cb) => Use(cb, VkImageLayout.ShaderReadOnlyOptimal, ShaderStages, VkAccessFlags2.ShaderSampledReadBit);
 
-        public void ForTransferWrite(CommandBuffer cb) => Use(cb, VkImageLayout.TransferDstOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
+        public void ForTransferWrite(VulkanCommands cb) => Use(cb, VkImageLayout.TransferDstOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferWriteBit);
 
-        public void ForTransferRead(CommandBuffer cb) => Use(cb, VkImageLayout.TransferSrcOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferReadBit);
+        public void ForTransferRead(VulkanCommands cb) => Use(cb, VkImageLayout.TransferSrcOptimal, VkPipelineStageFlags2.AllTransferBit, VkAccessFlags2.TransferReadBit);
 
-        public void ForAttachment(CommandBuffer cb)
+        public void ForAttachment(VulkanCommands cb)
         {
             if ((Aspect & VkImageAspectFlags.DepthBit) != 0)
                 Use(cb, VkImageLayout.DepthStencilAttachmentOptimal, VkPipelineStageFlags2.EarlyFragmentTestsBit | VkPipelineStageFlags2.LateFragmentTestsBit,
@@ -114,9 +114,9 @@ namespace OniMoono.Desktop.Vulkan
             return alloc;
         }
 
-        public static bool IsDepth(VkFormat f) => f is VkFormat.D16UNorm or VkFormat.D24UNormS8UInt or VkFormat.D32SFloat or VkFormat.D32SFloatS8UInt;
+        public static bool IsDepth(VkFormat f) => f is VkFormat.D16Unorm or VkFormat.D24UnormS8Uint or VkFormat.D32Sfloat or VkFormat.D32SfloatS8Uint;
 
-        public static bool HasStencil(VkFormat f) => f is VkFormat.D24UNormS8UInt or VkFormat.D32SFloatS8UInt;
+        public static bool HasStencil(VkFormat f) => f is VkFormat.D24UnormS8Uint or VkFormat.D32SfloatS8Uint;
 
         /// A device-local image with a view of all its levels (and a level-0 view when it is an
         /// attachment).
@@ -131,11 +131,11 @@ namespace OniMoono.Desktop.Vulkan
             r.Aspect = IsDepth(format) ? VkImageAspectFlags.DepthBit | (HasStencil(format) ? VkImageAspectFlags.StencilBit : 0) : VkImageAspectFlags.ColorBit;
             var info = new VkImageCreateInfo
             {
-                ImageType = viewType == VkImageViewType._3D ? VkImageType._3D : VkImageType._2D,
+                ImageType = viewType == VkImageViewType.Type3d ? VkImageType.Type3d : VkImageType.Type2d,
                 Format = format,
                 Extent = new VkExtent3D(width, height, r.Depth),
-                MipLevels = r.Levels,
-                ArrayLayers = r.Layers,
+                MipLevels = (uint)r.Levels,
+                ArrayLayers = (uint)r.Layers,
                 Samples = (VkSampleCountFlags)samples,
                 Tiling = VkImageTiling.Optimal,
                 Usage = usage,
@@ -173,16 +173,16 @@ namespace OniMoono.Desktop.Vulkan
                         ViewType = viewType,
                         Format = format,
                         Components = swizzle ?? default,
-                        SubresourceRange = new VkImageSubresourceRange { AspectMask = viewAspect, LevelCount = r.Levels, LayerCount = r.Layers },
-                    }, null);
+                        SubresourceRange = new VkImageSubresourceRange { AspectMask = viewAspect, LevelCount = (uint)r.Levels, LayerCount = (uint)r.Layers },
+                    });
                 if ((usage & (VkImageUsageFlags.ColorAttachmentBit | VkImageUsageFlags.DepthStencilAttachmentBit)) != 0)
                     r.AttachmentView = vk.Device.CreateImageView(new VkImageViewCreateInfo
                     {
                         Image = r.Image,
-                        ViewType = VkImageViewType._2D,
+                        ViewType = VkImageViewType.Type2d,
                         Format = format,
                         SubresourceRange = new VkImageSubresourceRange { AspectMask = r.Aspect, LevelCount = 1, LayerCount = 1 },
-                    }, null);
+                    });
             }
             catch
             {
@@ -194,9 +194,9 @@ namespace OniMoono.Desktop.Vulkan
 
         public void Destroy(VkContext vk)
         {
-            if (!View.IsNull()) vk.Device.DestroyImageView(View, null);
-            if (!AttachmentView.IsNull()) vk.Device.DestroyImageView(AttachmentView, null);
-            if (!Image.IsNull())
+            if (!View.IsNull) vk.Device.DestroyImageView(View);
+            if (!AttachmentView.IsNull) vk.Device.DestroyImageView(AttachmentView);
+            if (!Image.IsNull)
             {
                 Vma.vmaDestroyImage(vk.Allocator, Image, Allocation);
                 OniMoono.Desktop.Gl.VideoMemoryLedger.Add(kind, -Bytes, -1);

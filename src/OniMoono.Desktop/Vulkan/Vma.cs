@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop.Vulkan

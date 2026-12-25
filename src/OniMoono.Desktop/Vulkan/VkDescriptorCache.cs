@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Numerics;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
 {
@@ -194,7 +194,7 @@ namespace OniMoono.Desktop.Vulkan
             VkTextureSet.Identities(ref source, slots, defaultSampler, ids);
             if (TryGet(program, ids, frame, out var set)) return set;
             set = Add(program, ids, frame);
-            if (set.IsNull()) return set;
+            if (set.IsNull) return set;
             var writes = stackalloc VkWriteDescriptorSet[n];
             var bufferInfos = stackalloc VkDescriptorBufferInfo[n];
             var imageInfos = stackalloc VkDescriptorImageInfo[n];
@@ -217,7 +217,7 @@ namespace OniMoono.Desktop.Vulkan
             VkTextureSet.Writes(ref source, slots, defaultSampler, storage, default, writes, bufferInfos, imageInfos, ids);
             if (TryGet(program, ids, frame, out var set)) return set;
             set = Add(program, ids, frame);
-            if (set.IsNull()) return set;
+            if (set.IsNull) return set;
             for (int i = 0; i < n; i++) writes[i].DstSet = set;
             sets.Write(writes, n);
             return set;
@@ -317,7 +317,7 @@ namespace OniMoono.Desktop.Vulkan
             }
             catch
             {
-                vk.Device.DestroyDescriptorPool(pools[0], null);
+                vk.Device.DestroyDescriptorPool(pools[0]);
                 throw;
             }
         }
@@ -334,8 +334,8 @@ namespace OniMoono.Desktop.Vulkan
             fixed (VkDescriptorPoolSize* p = sizes)
                 return vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo
                 {
-                    Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit, MaxSets = 1024, PoolSizeCount = sizes.Length, PoolSizes = p,
-                }, null);
+                    Flags = VkDescriptorPoolCreateFlags.FreeDescriptorSetBit, MaxSets = 1024, PoolSizeCount = (uint)sizes.Length, PoolSizes = p,
+                });
         }
 
         /// Spares taken since are made again while video memory has room (a frame's end).
@@ -362,7 +362,7 @@ namespace OniMoono.Desktop.Vulkan
                     pools.Add(pool);
                 }
                 var info = new VkDescriptorSetAllocateInfo { DescriptorPool = pools[^1], DescriptorSetCount = 1, SetLayouts = &layout };
-                var r = vk.Device.PInvoke.vkAllocateDescriptorSets.Invoke(vk.Device.Handle, &info, &set);
+                var r = vk.Device.Fn.vkAllocateDescriptorSets(vk.Device.Handle, &info, &set);
                 if (r == VkResult.Success) break;
                 if (r != VkResult.ErrorOutOfPoolMemory && r != VkResult.ErrorFragmentedPool) VkCheck.Ok(r, "vkAllocateDescriptorSets");
                 // Freed sets leave room in older pools: they are tried before a new one is made.
@@ -370,7 +370,7 @@ namespace OniMoono.Desktop.Vulkan
                 for (int i = pools.Count - 2; i >= 0 && !placed; i--)
                 {
                     info.DescriptorPool = pools[i];
-                    if (vk.Device.PInvoke.vkAllocateDescriptorSets.Invoke(vk.Device.Handle, &info, &set) == VkResult.Success)
+                    if (vk.Device.Fn.vkAllocateDescriptorSets(vk.Device.Handle, &info, &set) == VkResult.Success)
                     {
                         pools.Add(pools[i]);
                         pools.RemoveAt(i);
@@ -384,15 +384,15 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         public void Write(VkWriteDescriptorSet* writes, int count) =>
-            vk.Device.PInvoke.vkUpdateDescriptorSets.Invoke(vk.Device.Handle, count, writes, 0, null);
+            vk.Device.Fn.vkUpdateDescriptorSets(vk.Device.Handle, (uint)count, writes, 0, null);
 
         public void Free(VkDescriptorPool pool, VkDescriptorSet set) =>
-            vk.Device.PInvoke.vkFreeDescriptorSets.Invoke(vk.Device.Handle, pool, 1, &set);
+            vk.Device.Fn.vkFreeDescriptorSets(vk.Device.Handle, pool, 1, &set);
 
         public void Dispose()
         {
-            foreach (var p in pools) vk.Device.DestroyDescriptorPool(p, null);
-            foreach (var p in reserve.Drain()) vk.Device.DestroyDescriptorPool(p, null);
+            foreach (var p in pools) vk.Device.DestroyDescriptorPool(p);
+            foreach (var p in reserve.Drain()) vk.Device.DestroyDescriptorPool(p);
             pools.Clear();
         }
     }

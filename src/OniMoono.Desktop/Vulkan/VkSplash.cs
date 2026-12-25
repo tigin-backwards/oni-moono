@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using Brutal.VulkanApi;
+using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Engine.Rendering;
 
 namespace OniMoono.Desktop.Vulkan
@@ -80,18 +80,18 @@ namespace OniMoono.Desktop.Vulkan
         void Upload(SplashArt a)
         {
             int levels = TextureFormats.FullMipCount(a.Width, a.Height);
-            atlas = VkImageResource.Create(vk, VkFormat.R8G8B8A8UNorm, VkImageViewType._2D, a.Width, a.Height, 1, levels, 1,
+            atlas = VkImageResource.Create(vk, VkFormat.R8G8B8A8Unorm, VkImageViewType.Type2d, a.Width, a.Height, 1, levels, 1,
                 VkImageUsageFlags.SampledBit | VkImageUsageFlags.TransferDstBit | VkImageUsageFlags.TransferSrcBit, name: "splash atlas", kind: "splash");
             var texels = SplashRain.PremultipliedTexels(a);
             var staging = VkBufferAlloc.Create(vk, texels.Length, VkBufferUsageFlags.TransferSrcBit, hostWrite: true);
-            var pool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.TransientBit }, null);
-            var fence = vk.Device.CreateFence(new VkFenceCreateInfo(), null);
+            var pool = vk.Device.CreateCommandPool(new VkCommandPoolCreateInfo { QueueFamilyIndex = vk.QueueFamily, Flags = VkCommandPoolCreateFlags.TransientBit });
+            var fence = vk.Device.CreateFence(new VkFenceCreateInfo());
             try
             {
                 texels.CopyTo(new Span<byte>(staging.Mapped, texels.Length));
-                var cb = Brutal.VulkanApi.Abstractions.DeviceExtensions.AllocateCommandBuffer(vk.Device, new VkCommandBufferAllocateInfo { CommandPool = pool, Level = VkCommandBufferLevel.Primary });
+                var cb = vk.Device.AllocateCommandBuffer(pool);
                 var begin = new VkCommandBufferBeginInfo { Flags = VkCommandBufferUsageFlags.OneTimeSubmitBit };
-                VkCheck.Ok(vk.Device.PInvoke.vkBeginCommandBuffer.Invoke(cb.Handle, &begin), "vkBeginCommandBuffer (splash)");
+                VkCheck.Ok(vk.Device.Fn.vkBeginCommandBuffer(cb.Handle, &begin), "vkBeginCommandBuffer (splash)");
                 atlas.ForTransferWrite(cb);
                 var region = new VkBufferImageCopy
                 {
@@ -101,7 +101,7 @@ namespace OniMoono.Desktop.Vulkan
                 cb.CopyBufferToImage(staging.Buffer, atlas.Image, VkImageLayout.TransferDstOptimal, new ReadOnlySpan<VkBufferImageCopy>(&region, 1));
                 VkTextureWork.GenerateMips(cb, atlas);
                 atlas.ForSampling(cb);
-                VkCheck.Ok(vk.Device.PInvoke.vkEndCommandBuffer.Invoke(cb.Handle), "vkEndCommandBuffer (splash)");
+                VkCheck.Ok(vk.Device.Fn.vkEndCommandBuffer(cb.Handle), "vkEndCommandBuffer (splash)");
                 var info = new VkCommandBufferSubmitInfo { CommandBuffer = cb.Handle };
                 var submit = new VkSubmitInfo2 { CommandBufferInfoCount = 1, CommandBufferInfos = &info };
                 vk.Queue.Submit2(new Span<VkSubmitInfo2>(&submit, 1), fence);
@@ -109,8 +109,8 @@ namespace OniMoono.Desktop.Vulkan
             }
             finally
             {
-                vk.Device.DestroyFence(fence, null);
-                vk.Device.DestroyCommandPool(pool, null);
+                vk.Device.DestroyFence(fence);
+                vk.Device.DestroyCommandPool(pool);
                 staging.Destroy(vk);
             }
             sampler = vk.Device.CreateSampler(new VkSamplerCreateInfo
@@ -118,30 +118,30 @@ namespace OniMoono.Desktop.Vulkan
                 MagFilter = VkFilter.Linear, MinFilter = VkFilter.Linear, MipmapMode = VkSamplerMipmapMode.Linear,
                 AddressModeU = VkSamplerAddressMode.ClampToEdge, AddressModeV = VkSamplerAddressMode.ClampToEdge, AddressModeW = VkSamplerAddressMode.ClampToEdge,
                 MaxLod = levels,
-            }, null);
+            });
             var binding = new VkDescriptorSetLayoutBinding
             {
                 Binding = 0, DescriptorType = VkDescriptorType.CombinedImageSampler, DescriptorCount = 1, StageFlags = VkShaderStageFlags.FragmentBit,
             };
-            setLayout = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo { BindingCount = 1, Bindings = &binding }, null);
+            setLayout = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo { BindingCount = 1, Bindings = &binding });
             var size = new VkDescriptorPoolSize { Type = VkDescriptorType.CombinedImageSampler, DescriptorCount = 1 };
-            descriptorPool = vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo { MaxSets = 1, PoolSizeCount = 1, PoolSizes = &size }, null);
+            descriptorPool = vk.Device.CreateDescriptorPool(new VkDescriptorPoolCreateInfo { MaxSets = 1, PoolSizeCount = 1, PoolSizes = &size });
             var sl = setLayout;
             var allocate = new VkDescriptorSetAllocateInfo { DescriptorPool = descriptorPool, DescriptorSetCount = 1, SetLayouts = &sl };
             VkDescriptorSet s;
-            VkCheck.Ok(vk.Device.PInvoke.vkAllocateDescriptorSets.Invoke(vk.Device.Handle, &allocate, &s), "vkAllocateDescriptorSets (splash)");
+            VkCheck.Ok(vk.Device.Fn.vkAllocateDescriptorSets(vk.Device.Handle, &allocate, &s), "vkAllocateDescriptorSets (splash)");
             set = s;
             var image = new VkDescriptorImageInfo { Sampler = sampler, ImageView = atlas.View, ImageLayout = VkImageLayout.ShaderReadOnlyOptimal };
             var write = new VkWriteDescriptorSet { DstSet = set, DstBinding = 0, DescriptorCount = 1, DescriptorType = VkDescriptorType.CombinedImageSampler, ImageInfo = &image };
-            vk.Device.PInvoke.vkUpdateDescriptorSets.Invoke(vk.Device.Handle, 1, &write, 0, null);
-            var range = new VkPushConstantRange { StageFlags = VkShaderStageFlags.VertexBit, Size = (Brutal.ByteSize32)8 };
-            layout = vk.Device.CreatePipelineLayout(new VkPipelineLayoutCreateInfo { SetLayoutCount = 1, SetLayouts = &sl, PushConstantRangeCount = 1, PushConstantRanges = &range }, null);
+            vk.Device.Fn.vkUpdateDescriptorSets(vk.Device.Handle, 1, &write, 0, null);
+            var range = new VkPushConstantRange { StageFlags = VkShaderStageFlags.VertexBit, Size = 8 };
+            layout = vk.Device.CreatePipelineLayout(new VkPipelineLayoutCreateInfo { SetLayoutCount = 1, SetLayouts = &sl, PushConstantRangeCount = 1, PushConstantRanges = &range });
         }
 
         VkPipeline Pipeline(VkFormat format)
         {
-            if (!pipeline.IsNull() && pipelineFormat == format) return pipeline;
-            if (!pipeline.IsNull()) vk.Device.DestroyPipeline(pipeline, null);
+            if (!pipeline.IsNull && pipelineFormat == format) return pipeline;
+            if (!pipeline.IsNull) vk.Device.DestroyPipeline(pipeline);
             pipeline = TexturedPipeline(vk, format, layout, vertexShader, fragmentShader);
             pipelineFormat = format;
             return pipeline;
@@ -149,16 +149,16 @@ namespace OniMoono.Desktop.Vulkan
 
         internal static VkPipeline TexturedPipeline(VkContext vk, VkFormat format, VkPipelineLayout layout, VkShaderModule vertexShader, VkShaderModule fragmentShader, bool writeMask = false)
         {
-            var bindings = new VkVertexInputBindingDescription { Binding = 0, Stride = (Brutal.ByteSize32)20, InputRate = VkVertexInputRate.Vertex };
+            var bindings = new VkVertexInputBindingDescription { Binding = 0, Stride = 20, InputRate = VkVertexInputRate.Vertex };
             var attributes = stackalloc VkVertexInputAttributeDescription[2];
-            attributes[0] = new VkVertexInputAttributeDescription { Location = 0, Binding = 0, Format = VkFormat.R32G32SFloat, Offset = (Brutal.ByteSize32)0 };
-            attributes[1] = new VkVertexInputAttributeDescription { Location = 1, Binding = 0, Format = VkFormat.R32G32B32SFloat, Offset = (Brutal.ByteSize32)8 };
+            attributes[0] = new VkVertexInputAttributeDescription { Location = 0, Binding = 0, Format = VkFormat.R32G32Sfloat, Offset = 0 };
+            attributes[1] = new VkVertexInputAttributeDescription { Location = 1, Binding = 0, Format = VkFormat.R32G32B32Sfloat, Offset = 8 };
             var vertexInput = new VkPipelineVertexInputStateCreateInfo { VertexBindingDescriptionCount = 1, VertexBindingDescriptions = &bindings, VertexAttributeDescriptionCount = 2, VertexAttributeDescriptions = attributes };
             if (writeMask) vertexInput = new VkPipelineVertexInputStateCreateInfo();
             var inputAssembly = new VkPipelineInputAssemblyStateCreateInfo { Topology = VkPrimitiveTopology.TriangleList };
             var viewport = new VkPipelineViewportStateCreateInfo { ViewportCount = 1, ScissorCount = 1 };
             var raster = new VkPipelineRasterizationStateCreateInfo { PolygonMode = VkPolygonMode.Fill, CullMode = VkCullModeFlags.None, LineWidth = 1f };
-            var multisample = new VkPipelineMultisampleStateCreateInfo { RasterizationSamples = VkSampleCountFlags._1Bit };
+            var multisample = new VkPipelineMultisampleStateCreateInfo { RasterizationSamples = VkSampleCountFlags.Count1Bit };
             var depth = new VkPipelineDepthStencilStateCreateInfo();
             var blend = new VkPipelineColorBlendAttachmentState
             {
@@ -184,14 +184,14 @@ namespace OniMoono.Desktop.Vulkan
                     ColorBlendState = &colorBlend, DynamicState = &dynamic, Layout = layout,
                 };
                 VkPipeline p;
-                VkCheck.Ok(vk.Device.PInvoke.vkCreateGraphicsPipelines.Invoke(vk.Device.Handle, default, 1, &info, null, &p), "vkCreateGraphicsPipelines (splash)");
+                VkCheck.Ok(vk.Device.Fn.vkCreateGraphicsPipelines(vk.Device.Handle, default, 1, &info, null, &p), "vkCreateGraphicsPipelines (splash)");
                 return p;
             }
         }
 
         /// Draws into a swapchain image in color-attachment layout (presenter thread). `slot`
         /// is the presenter's frame in flight, whose vertex buffer it may overwrite.
-        public void Draw(CommandBuffer cb, VkImageView target, VkFormat format, int width, int height, int slot)
+        public void Draw(VulkanCommands cb, VkImageView target, VkFormat format, int width, int height, int slot)
         {
             if (!Ready() || !Active || width <= 0 || height <= 0) return;
             float fade = rain.Vertices(width, height, vertices);
@@ -208,7 +208,7 @@ namespace OniMoono.Desktop.Vulkan
                 int w = Math.Min(width - x, r.Width), h = Math.Min(height - y, r.Height);
                 if (w <= 0 || h <= 0) continue;
                 var clear = new VkClearAttachment { AspectMask = VkImageAspectFlags.ColorBit, ColorAttachment = 0 };
-                clear.ClearValue.Color.Float32 = new Brutal.Numerics.float4(r.R, r.G, r.B, 1f);
+                clear.ClearValue.Color = Rgba(r.R, r.G, r.B, 1f);
                 var rect = new VkClearRect { Rect = new VkRect2D { Offset = new VkOffset2D(x, y), Extent = new VkExtent2D(w, h) }, LayerCount = 1 };
                 cb.ClearAttachments(new ReadOnlySpan<VkClearAttachment>(&clear, 1), new ReadOnlySpan<VkClearRect>(&rect, 1));
             }
@@ -228,13 +228,13 @@ namespace OniMoono.Desktop.Vulkan
                 var scissor = new VkRect2D(width, height);
                 cb.SetScissor(0, new ReadOnlySpan<VkRect2D>(&scissor, 1));
                 var s = set;
-                vk.Device.PInvoke.vkCmdBindDescriptorSets.Invoke(cb.Handle, VkPipelineBindPoint.Graphics, layout, 0, 1, &s, 0, null);
+                vk.Device.Fn.vkCmdBindDescriptorSets(cb.Handle, VkPipelineBindPoint.Graphics, layout, 0, 1, &s, 0, null);
                 var size = stackalloc float[] { width, height };
-                vk.Device.PInvoke.vkCmdPushConstants.Invoke(cb.Handle, layout, VkShaderStageFlags.VertexBit, 0, 8, size);
+                vk.Device.Fn.vkCmdPushConstants(cb.Handle, layout, VkShaderStageFlags.VertexBit, 0, 8, size);
                 var buffer = vb.Buffer;
                 ulong offset = 0;
-                vk.Device.PInvoke.vkCmdBindVertexBuffers.Invoke(cb.Handle, 0, 1, &buffer, (Brutal.ByteSize64*)&offset);
-                cb.Draw(vertices.Count / 5, 1, 0, 0);
+                vk.Device.Fn.vkCmdBindVertexBuffers(cb.Handle, 0, 1, &buffer, (ulong*)&offset);
+                cb.Draw((uint)(vertices.Count / 5), 1, 0, 0);
             }
             cb.EndRendering();
         }
@@ -247,14 +247,14 @@ namespace OniMoono.Desktop.Vulkan
             if (disposed) return;
             disposed = true;
             foreach (var vb in vertexBuffers) vb?.Destroy(vk);
-            if (!pipeline.IsNull()) vk.Device.DestroyPipeline(pipeline, null);
-            if (!layout.IsNull()) vk.Device.DestroyPipelineLayout(layout, null);
-            if (!descriptorPool.IsNull()) vk.Device.DestroyDescriptorPool(descriptorPool, null);
-            if (!setLayout.IsNull()) vk.Device.DestroyDescriptorSetLayout(setLayout, null);
-            if (!sampler.IsNull()) vk.Device.DestroySampler(sampler, null);
+            if (!pipeline.IsNull) vk.Device.DestroyPipeline(pipeline);
+            if (!layout.IsNull) vk.Device.DestroyPipelineLayout(layout);
+            if (!descriptorPool.IsNull) vk.Device.DestroyDescriptorPool(descriptorPool);
+            if (!setLayout.IsNull) vk.Device.DestroyDescriptorSetLayout(setLayout);
+            if (!sampler.IsNull) vk.Device.DestroySampler(sampler);
             atlas?.Destroy(vk);
-            if (!vertexShader.IsNull()) vk.Device.DestroyShaderModule(vertexShader, null);
-            if (!fragmentShader.IsNull()) vk.Device.DestroyShaderModule(fragmentShader, null);
+            if (!vertexShader.IsNull) vk.Device.DestroyShaderModule(vertexShader);
+            if (!fragmentShader.IsNull) vk.Device.DestroyShaderModule(fragmentShader);
         }
     }
 }
