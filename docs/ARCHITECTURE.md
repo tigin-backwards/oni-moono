@@ -51,7 +51,7 @@ OniMoono.Host (exe OniMoono)             entry point; ALC setup; main loop; CLI 
  │     │                                  framebuffers; Unity shader-blob runtime. No engine types.
  │     ├─ OniMoono.Desktop.dll           GLFW window, GL context, input events, clipboard, cursors,
  │     │                                  display modes, timing.
- │     └─ BRUTAL packages                 Ahwoo.BRUTAL.{Core,Glfw,Vulkan,Numerics,…}
+ │     └─ BRUTAL packages                 native libraries (GLFW, FreeType, SDL, shaderc, VMA, stb)
  └─ game assemblies from Managed/ (unmodified on disk)
 ```
 
@@ -4189,15 +4189,16 @@ afresh too and logs any difference.
 
 ### 3.6 Platform
 
-`OniMoono.Desktop` wraps `Brutal.Glfw`:
+`OniMoono.Desktop` runs on GLFW, through its own binding (`Glfw/`: the declarations, checked
+against GLFW's headers by `scripts/c-header-check.sh`, and `GlfwWindow`, which keeps the window's
+state):
 
 - **Window:** one window, with a GL 4.5 core context or for a Vulkan surface (made again for
   OpenGL when Vulkan cannot start on it), vsync, resize, fullscreen/windowed modes
   (`Screen.*`), monitors/resolutions, DPI.
 - **Keyboard:** GLFW key → Unity `KeyCode`. Character keys go through the active layout, as the
   game's Input Manager has "Use Physical Keys" off (`KeyboardLayout`, measured on AZERTY).
-- **Text input:** whole code points through our own GLFW character callback, as BRUTAL's cuts
-  them to 16 bits.
+- **Text input:** whole code points from GLFW's character callback.
 - **Mouse:** buttons, position (bottom-left origin) and scroll, and hardware cursors from
   `Texture2D`.
 - **Clipboard and focus events.**

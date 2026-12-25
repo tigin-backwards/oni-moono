@@ -12,7 +12,7 @@ and the user has said to merge.
 | Part | Used |
 |---|---|
 | Vulkan | about 92 functions, 77 structs, 1,150 call sites |
-| GLFW | about 110 members, 410 call sites |
+| GLFW | about 110 members, 410 call sites: ours since stage 4, the library file is still the package's |
 | OpenGL | 144 functions, mostly behind `Gl/Gl.cs`: ours since stage 1 |
 | VMA, shaderc, stb | 28 functions: ours since stage 2, the library files are still the packages' |
 | Core, Numerics, Strings | the types BRUTAL's Vulkan and GLFW bindings take: `float4`, `ByteSize32` and `64`, `Ptr`, `Bool32` until stage 3; `int2` and `double2`, converted to our `Int2` and `Double2`, until stage 4 |
@@ -293,9 +293,30 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
 - shaderc is asked for as `shaderc_shared`; BRUTAL's binding asked for `shaderc_shared.1` on macOS. The
   package has both names of the same file there.
 
-Expected later, with the reasons in own-bindings-behavior.md: every negative Vulkan result throws
-(stage 3), characters above U+FFFF arrive whole and a second dispose of a window does nothing
-(stage 4).
+**Stage 3, Vulkan:**
+
+- Making the instance doesn't list the GPUs and read their properties; `VkContext` does so once
+  itself (`--expect gpus-listed-once`: eight queries at the start fewer).
+- Every negative result throws, whether or not the specification lists it for the command.
+- Counts and limits that Vulkan has unsigned are unsigned in ours ("Open before a merge").
+
+**Stage 4, GLFW** (`--expect glfw-unused`):
+
+- State of a window that nothing of ours reads isn't read as the window is made and refreshed:
+  title, opacity, user pointer, close flag, minimized.
+- Callbacks for events nothing of ours hears aren't set: dropped files, characters with modifiers,
+  and the fork's three for trackpads and scroll detail.
+- A character above U+FFFF arrives whole. BRUTAL's callback cut it to 16 bits. The game's window had
+  a callback of ours in its place already; the sandboxed launcher's window hadn't, so an emoji
+  reaches a sandboxed game now.
+- No joystick function is bound at all, so `InitWithoutJoysticks` and its hold on BRUTAL's private
+  state are gone.
+- A second `Dispose` of a window does nothing. BRUTAL's freed its callbacks' handles again.
+- An error's line in the log has GLFW's number (`GLFW 0x00010008: ...`), not BRUTAL's name for it.
+- `Brutal.Glfw`, `Brutal.Vulkan`, `Brutal.Vulkan.Abstractions`, `Brutal.Numerics`, `Brutal.Strings`,
+  `Brutal.Collections`, `Brutal.Memory`, `Brutal.Logging` and VulkanEx's library are no longer
+  shipped. `Brutal.Core`, `Brutal.FreeType` and `Brutal.ZLib` still come with FreeType's package
+  (stage 5).
 
 ## Log
 
@@ -468,6 +489,19 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   local-free`, player 6aabb0228): 3,000 frames shown by the launcher and 3,000 by the game itself,
   exit 0 and no error line in either. So the exported memory and semaphores work through ours. The
   validation layer couldn't load inside the sandbox (its folder isn't shared), so it checked neither.
+- 2026-12-25: stage 4's code: `Desktop/Glfw/`, about 75 functions as pointers and two small classes.
+  BRUTAL's library is GLFW 3.5.1 from RocketWerkz's public fork (branch `rocketwerkz`, d02a9def75dc),
+  eight commits over upstream's: trackpad and scroll-detail callbacks, and a display mode for macOS'
+  full screen. Its headers only add to upstream's.
+  - Declarations: the check has a `glfw` surface now, against the 3.5.1 headers: 1,144 constants,
+    188 structs (1,135 fields) and 470 functions in all match on Linux. Against BRUTAL, 176 values
+    and fields and 81 functions are equal.
+  - The recorder writes every call of GLFW with its parameters, in the scenes, the menu and a new
+    part that changes the window's size and mode 13 times. Two recordings of BRUTAL are equal.
+    Calls of every frame are left out, and in the menu and the new part so is what GLFW wrote to an
+    address: a size read right after a change is a race with the X server.
+  - Ours against BRUTAL, OpenGL and Vulkan: the same but for the list above, and one place that read
+    a monitor's position before its mode (`CenterToMonitor`), now in BRUTAL's order.
 
 ## Open before a merge
 

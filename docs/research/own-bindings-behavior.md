@@ -68,30 +68,33 @@ Ours since stage 2: `Vulkan/Vma.cs`. The library file is still the package's.
 
 ## GLFW
 
+Ours since stage 4: `Glfw/Glfw.cs` (declarations), `Glfw.Calls.cs` (start, errors, text, polling),
+`GlfwMonitor.cs` and `GlfwWindow.cs`. The tests ran on BRUTAL first. The table is what BRUTAL's
+classes did and ours do too.
+
 | Behavior | Where we need it | Test |
 |---|---|---|
-| **`Init` again is true and does nothing.** The first one also sets the monitor and joystick callbacks; `InitWithoutJoysticks` exists to leave the second out, and sets the binding's private state to match. | `GlfwPlatform.cs:124-181` | `Glfw.A_second_Init_changes_nothing`, `GlfwJoystickTests` |
-| **`Terminate` without a successful `Init` does nothing.** | `GlfwPlatform.cs:138-152` (a failed platform, then another), `1935` | `Glfw.Terminate_without_Init_does_nothing` |
-| **GLFW's errors reach the `ErrorCallback` event** from the first use of the class on, before `Init`. | `GlfwPlatform.cs:130` | `Glfw.Errors_reach_the_event_with_their_code_and_text` |
-| **A window that can't be made throws `InvalidOperationException`** with GLFW's text; it is never a null window. | `GlfwPlatform.cs:307`, `353`, `670`; `RemotePresent.cs` `Open`. See "Found on the way". | `Glfw.A_window_that_cannot_be_made_throws` |
-| **The window's state is a cache.** Position, size, framebuffer size, content scale, focus, maximized, iconified and the monitor are read as the window is made, then by GLFW's callbacks. A read makes no call. | `GlfwPlatform.cs:319`, `377`, `428`, `483`, `532`, `541`, `590`, `764`, `943`, `1261`, `1274-1359`, `1572-1609`, `1946`; `RemotePresent.cs` `Resized` | `Glfw.A_new_window_has_its_state_read`, `Glfw.State_is_what_the_last_callback_said_until_a_refresh` |
-| **The cache changes before the event is raised**, so a handler that reads the window sees the new state. | `GlfwPlatform.cs:428`, `483`, and every handler that calls `RefreshWindowState` | `Glfw.Handlers_see_the_state_their_event_brings` |
-| **`Refresh()` reads everything again, and GLFW's refresh callback does so too** before `OnRefresh`. X11 and Windows send it with most size changes, which hides a missed callback. | `GlfwPlatform.cs:1387` after a mode change | `Glfw.State_is_what_...` |
-| **Setting a position, size or visibility the cache already has makes no call.** Position and size setters leave the cache to the callback; `Visible` reads the state again. | `GlfwPlatform.cs:316-318`, `385`, `1358`, `1572`, `1575`, `1700`, `1913` | `Glfw.State_is_what_...`, `Glfw.Visible_makes_no_call_for_the_state_it_has` |
-| **`SetFullscreen` and `SetWindowed` read the window's monitor again themselves**: GLFW has no callback for it. | `GlfwPlatform.cs:532`, `923`, `1397` | `Glfw.SetFullscreen_and_SetWindowed_read_the_monitor_again` |
-| **A video mode that can't be read is 0x0 at 0 Hz**: `glfwGetVideoMode` returns NULL, and the binding gives an empty mode instead of reading through it. | `GlfwPlatform.cs:904`, `960` (the size asked for, or the last one known, takes its place), `RemotePresent.cs:113` | `Glfw.A_video_mode_that_cannot_be_read_is_zeros` |
-| **`PInvoke.MakeContextCurrent(null)` passes NULL**, which releases the thread's context. | `Gl/GlWorker.cs:110`, `118`; `Gl/GlPresenter.cs:434` | None of its own: the OpenGL recording has the `glXMakeCurrent` with no context |
-| **`CenterToMonitor` centers by the cached size**, on the monitor's position and current mode. | `GlfwPlatform.cs:317`, `763` | `Glfw.Windows_are_centered_by_the_size_the_cache_has` |
-| **`ShouldClose` turns true as the close callback comes, before `OnClose`**, and a handler can set it back. | `RemotePresent.cs` `Open` (the launcher asks the game) | `Glfw.The_close_button_sets_ShouldClose_...` |
-| **An exception in a handler is held and thrown by the next `PollEvents`**, inside an `Exception` that names the event (an `AggregateException` for several), once. It never crosses GLFW's native frames. `WaitEventsTimeout` does not throw it. | `GlfwPlatform.cs:888`, `1682`, `1740`. Most handlers catch their own through `Report` (`:1636`); `OnKey`'s, `OnRefresh`'s and `OnFocus`' (`:405`, `477-484`) rely on this. | `Glfw.A_handlers_exception_waits_for_PollEvents` |
-| **The callbacks given to GLFW live until the window is disposed.** | Every window | `Glfw.Callbacks_live_as_long_as_the_window` |
-| **Text is UTF-8 both ways**: titles, hints, the clipboard, key names. A key without a name, or an empty clipboard, is null; setting a null clipboard throws. | `GlfwPlatform.cs:251`, `1890`, `1899`; `KeyboardLayout.cs:173` | `Glfw.Text_is_UTF_8_both_ways` |
-| **Key events carry GLFW's four numbers unchanged**, unknown keys (-1) too. | `GlfwPlatform.cs:405` | `Glfw.Key_events_carry_what_GLFW_said` |
+| **`Init` again is true and does nothing.** | `GlfwPlatform.Initialize` | `Glfw.A_second_Init_changes_nothing` |
+| **`Terminate` without a successful `Init` does nothing.** | `GlfwPlatform.Initialize` (a failed platform, then another), `Dispose` | `Glfw.Terminate_without_Init_does_nothing` |
+| **GLFW's errors reach our handler** from before `Init` on. | `GlfwPlatform.Initialize` | `Glfw.Errors_reach_the_event_with_their_code_and_text` |
+| **A window that can't be made throws `InvalidOperationException`** with GLFW's text; it is never a null window. | `GlfwPlatform`'s constructor and `HiddenGlWindow`; `RemotePresent.cs` `Open`. See "Found on the way". | `Glfw.A_window_that_cannot_be_made_throws` |
+| **The window's state is a cache.** Position, size, framebuffer size, content scale, focus, maximized and the monitor are read as the window is made, then by GLFW's callbacks. A read makes no call. | All of `GlfwPlatform.cs`; `RemotePresent.cs` `Resized` | `Glfw.A_new_window_has_its_state_read`, `Glfw.State_is_what_the_last_callback_said_until_a_refresh` |
+| **The cache changes before the event is raised**, so a handler that reads the window sees the new state. | Every handler that calls `RefreshWindowState` | `Glfw.Handlers_see_the_state_their_event_brings` |
+| **`Refresh()` reads everything again, and GLFW's refresh callback does so too** before `OnRefresh`. X11 and Windows send it with most size changes, which hides a missed callback. | `GlfwPlatform.SetResolution` after a mode change | `Glfw.State_is_what_...` |
+| **Setting a position, size or visibility the cache already has makes no call.** Position and size setters leave the cache to the callback; `Visible` reads the state again. | `GlfwPlatform`'s constructor, `SetResolution`, `PollEvents`, `HideForQuit` | `Glfw.State_is_what_...`, `Glfw.Visible_makes_no_call_for_the_state_it_has` |
+| **`SetFullscreen` and `SetWindowed` read the window's monitor again themselves**: GLFW has no callback for it. | `GlfwPlatform.TakeMonitor`, `SetResolution` | `Glfw.SetFullscreen_and_SetWindowed_read_the_monitor_again` |
+| **A video mode that can't be read is 0x0 at 0 Hz**: `glfwGetVideoMode` returns NULL, and the binding gives an empty mode instead of reading through it. | `GlfwPlatform.cs` (the size asked for, or the last one known, takes its place), `RemotePresent.cs` | `Glfw.A_video_mode_that_cannot_be_read_is_zeros` |
+| **`CenterToMonitor` centers by the cached size**, on the monitor's position and current mode. | `GlfwPlatform`'s constructor, `MoveToMonitor` | `Glfw.Windows_are_centered_by_the_size_the_cache_has` |
+| **GLFW's close flag is set as the close callback comes, before `OnClose`**, and a handler can take it back. | `RemotePresent.cs` `Open` (the launcher asks the game) | `Glfw.A_close_handler_can_take_back_GLFWs_flag` |
+| **An exception in a handler is held and thrown by the next `PollEvents`**, inside an exception that names the event (an `AggregateException` for several), once. It never crosses GLFW's native frames. `glfwWaitEventsTimeout` does not throw it. | `GlfwPlatform.PumpEvents`, `PollEvents`, `StartMonitors`. Most handlers catch their own through `Report`; `OnKey`'s, `OnRefresh`'s and `OnFocus`' rely on this. | `Glfw.A_handlers_exception_waits_for_PollEvents` |
+| **The callbacks live until the window is disposed.** Ours are static functions, found by the window's address. | Every window | `Glfw.Callbacks_live_as_long_as_the_window` |
+| **Text is UTF-8 both ways**: titles, hints, the clipboard, key names. A key without a name, or an empty clipboard, is null; setting a null clipboard throws. | `GlfwPlatform.Clipboard`, `KeyboardLayout.Named` | `Glfw.Text_is_UTF_8_both_ways` |
+| **Key events carry GLFW's four numbers unchanged**, unknown keys (-1) too. | `GlfwPlatform`'s constructor | `Glfw.Key_events_carry_what_GLFW_said` |
 | **The library comes from the assembly's folder**: `glfw3` on Windows, `glfw` elsewhere. | The player's folder layout | None: stage 5's check that the shipped libraries load covers it |
 
-`GlfwWindow.OnChar` cuts a character to 16 bits. We don't rely on it: `GlfwPlatform.cs:414-417`
-puts a callback of ours in its place and keeps it alive. With our binding that workaround goes.
-The launcher's window (`RemotePresent.cs` `Open`) uses `OnChar`: see "Open questions".
+Different on purpose, with the reasons in own-bindings.md: characters arrive whole
+(`Glfw.Characters_arrive_whole`), no joystick function is bound at all
+(`GlfwJoystickTests.No_joystick_function_is_bound`), and a second `Dispose` does nothing.
 
 ## OpenGL
 
@@ -147,8 +150,5 @@ Ours since stage 2: `src/OniMoono.UnityEngine/Core/StbImage.cs` and `Vulkan/Shad
 ## Open questions
 
 - The launcher's window waits with `WaitEventsTimeout` and never calls `PollEvents`
-  (`RemotePresent.cs:519`, `MainDispatcher.cs:50`), so an exception in one of its handlers would be
+  (`RemotePresent.cs`, `MainDispatcher.cs`), so an exception in one of its handlers would be
   held and never seen. No input that makes one throw is known.
-- The launcher's window takes text from `OnChar`, which is cut to 16 bits, so a character above
-  U+FFFF (an emoji from an input method) would reach a sandboxed game as another one. On Windows
-  the input method's text goes another way (`Win32Ime`). Not tried on Linux or macOS.

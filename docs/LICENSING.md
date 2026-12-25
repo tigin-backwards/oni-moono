@@ -9,7 +9,7 @@ versions shipped with the game.
 
 | Unity component | Replacement |
 |---|---|
-| `UnityPlayer.so` (the native engine) | `OniMoono.Host`, `OniMoono.Desktop` (BRUTAL GLFW and Vulkan; our OpenGL binding) |
+| `UnityPlayer.so` (the native engine) | `OniMoono.Host`, `OniMoono.Desktop` (GLFW, Vulkan and OpenGL through our own bindings) |
 | `UnityEngine.dll`, the 77 `UnityEngine.*Module.dll` | `OniMoono.UnityEngine` and generated forwarding facades |
 | `Unity.InternalAPIEngineBridge.004.dll` | `src/Unity.InternalAPIEngineBridge.004` |
 | `UnityEngine.UI.dll`, `Unity.TextMeshPro.dll`, `Unity.Timeline.dll` | `src/UnityEngine.UI`, `src/Unity.TextMeshPro`, `src/Unity.Timeline` (clean-room, PLAN M9; below) |
@@ -117,6 +117,8 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   `Vma.cs`: the functions, structs and values we use of stb_image and stb_image_write (MIT or
   public domain), shaderc (Apache-2.0) and the Vulkan Memory Allocator (MIT), written out from
   their headers. The headers themselves are not in the repository.
+- `src/OniMoono.Desktop/Glfw/Glfw.cs`: the functions, structs and values we use of GLFW 3.5.1
+  (zlib license), written out from its headers, which are not in the repository.
 - Native libraries from BRUTAL's packages (GLFW, stb, FreeType with libpng and zlib, Vulkan
   Memory Allocator, and shaderc with glslang, SPIRV-Tools and SPIRV-Headers, which the Vulkan
   device uses to compile mods' GLCore shaders that carry no Vulkan programs U60 reads), under
