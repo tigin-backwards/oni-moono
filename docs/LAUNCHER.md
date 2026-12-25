@@ -20,9 +20,10 @@ the game's build.
 - **Play.** Play (the main menu; always the primary button, as on the game's menu, and Enter's),
   Continue (the colony the main menu's Resume would load, with its picture, cycle and when it was
   last played) and Load… (a colony picker). That colony's picture fills the page's top, without
-  the black around it, and fades into the page, where the colony's name stands; a click on it
-  continues. (In a contrast theme, or for a save without a picture, a card shows the colony
-  instead.) Then cards only for
+  the black around it, and fades into the page, where the colony's name stands. It does nothing
+  when clicked: Continue does. Its place is kept while the saves are read, so nothing jumps. (In
+  a contrast theme, or for a save without a picture, a card shows the colony instead, and a click
+  on it continues.) Then cards only for
   what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
   release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub. On a GitHub install, Versions beside it
@@ -1020,6 +1021,11 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   progress there; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
   previews or notes and never asks GitHub; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
+- `ONI_LAUNCHER_MOVES=1` logs `moved: ID by X,Y on PAGE` for each widget drawn somewhere else
+  than in the frame before on the same page, with the same mod, dialog and window size: something
+  that came late and pushed it. `ONI_LAUNCHER_SLOW=N` makes the background reads (the saves, the
+  mods' settings, the catalog, a kept data folder's size) take N ms longer, so that a page is
+  drawn before they end.
 - `ONI_LAUNCHER_TRACE=1` logs a line per frame: what woke it (an event or the wait's timeout)
   and after how long, the events taken, the frame's build and present in ms, the bytes
   allocated, the texts shaped (a page's first frame shapes its own), and the time from the

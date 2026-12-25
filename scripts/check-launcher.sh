@@ -361,6 +361,32 @@ click:ms:Count;key:ctrl+a;type:6;wait:3;tabto:ms:save;key:enter;wait:5;has:ms:sa
     # shellcheck disable=SC2016  # (expanded by the inner bash)
     check "a number out of range can't be saved, one in range can" bash -c '[ "$(grep -o "has ms:save: [a-z]*" "$1" | tr "\n" ,)" = "has ms:save: yes,has ms:save: no," ]' _ "$log"
     check "Save puts in only what changed" python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])) == {"Other": "kept", "Count": 6} else 1)' "$gs/mods/Local/RichMod/Sample.json"
+    # Nothing jumps when what a page waits for comes late (ONI_LAUNCHER_SLOW, ONI_LAUNCHER_MOVES):
+    # the saves on Play, a mod's settings, its author from the catalog, a kept data folder's size.
+    # (The verdict's text is aligned right: it moves by its own width.)
+    printf '{"cols":{"id":["3468585385"],"title":["Blueprints Expanded"],"creatorName":["Some Author"],"creatorId":["76561190000000001"],"analysis":[{"level":1,"reviewed":true,"version":"1.0.0"}]}}' > "$out/catalog.json"
+    datafolder="$(dirname "$sb")/data-folder.json"
+    [ ! -f "$datafolder" ] || cp "$datafolder" "$out/data-folder.kept"
+    mkdir -p "$out/old-data"
+    head -c 3000000 /dev/zero > "$out/old-data/big.bin"
+    printf '{"kept":[{"path":"%s","from":"%s","moved":"2026-12-01T00:00:00Z","kind":"moved"}]}' "$out/old-data" "$out/was" > "$datafolder"
+    # still NAME LOGGED SCRIPT: the page's late part came (LOGGED in the log), and nothing moved.
+    still() {
+        : > "$log"
+        run ONI_LAUNCHER_SLOW=400 ONI_LAUNCHER_MOVES=1 ONI_ONIMAXXING= ONI_ONIMAXXING_CATALOG="$out/catalog.json" ONI_LAUNCHER_SCRIPT="$3;quit"
+        grep "launcher: moved: " "$log" | grep -v "moved: sel:mods-analysis-verdict " | sort | uniq -c | head -5 || true
+        check "nothing moves: $1" bash -c 'grep -q "$2" "$1" && ! grep "launcher: moved: " "$1" | grep -qv "moved: sel:mods-analysis-verdict "' _ "$log" "$2"
+    }
+    still "Play, the saves read late" "the saves read" "page:play;wait:90"
+    newest="$(find "$gs/save_files" -name '*.sav' -exec ls -t {} + | head -1)"
+    cp "$(find "$out/pages" -name '*.png' | head -1)" "${newest%.sav}.png"
+    still "Play, a colony's picture read late" "the saves read" "page:play;wait:90;capture:$out/play-picture.png"
+    rm "${newest%.sav}.png"
+    still "Mods, a mod's settings read late" "has mod-settings: yes" "page:mods;wait:3;click:mod:0:RichMod;wait:120;has:mod-settings"
+    still "Mods, an author named late" "has author: yes" "page:mods;wait:3;click:mod:1:3468585385;wait:120;has:author"
+    still "System, a kept folder sized late" "has data-delete:.*: yes" "page:group:OPTIONS_SYSTEM;wait:90;has:data-delete:$out/old-data"
+    rm -r "$datafolder" "$out/old-data"
+    [ ! -f "$out/data-folder.kept" ] || mv "$out/data-folder.kept" "$datafolder"
     rm "$gs/mods/Local/RichMod/Sample.dll" "$gs/mods/Local/RichMod/Sample.json"
 else
     echo "skip mod settings: the unit tests aren't built ($sample)"

@@ -39,9 +39,11 @@ namespace OniMoono.Host.Launcher
             if (saves == null)
             {
                 uint build = m.GameBuild ?? 0;
+                newestPicture = Task.Run(() => SaveFiles.NewestHasPicture(m.C.GameSettings));
                 saves = Task.Run(() =>
                 {
                     var sw = System.Diagnostics.Stopwatch.StartNew();
+                    LauncherTrace.Slow();
                     var all = SaveFiles.All(m.C.GameSettings);
                     var dlc = SaveFiles.ActiveDlc(m.C.DataDir, m.C.GameSettings);
                     var load = new LoadList(all, dlc, build);
@@ -59,6 +61,11 @@ namespace OniMoono.Host.Launcher
             loadList ??= saves.Result.Load;
             return saves.Result.All;
         }
+
+        /// The saves are still being read, and a colony's picture will come with them (told from
+        /// the listing, some ms, begun with the read before the window shows).
+        bool PictureComing => Saves() == null && newestPicture is { } p && (!p.Wait(100) || p.Result);
+        Task<bool>? newestPicture;
 
         SaveInfo? ContinueSave() => Saves() is { } all ? SaveFiles.Continue(all, activeDlc!, m.GameBuild ?? 0) : null;
 
@@ -179,17 +186,14 @@ namespace OniMoono.Host.Launcher
         }
 
         /// Continue's colony as the page's picture: from the page's top, as wide as the page, fading
-        /// into it, with its name and its line on the faded part. A click on the picture continues.
+        /// into it, with its name and its line on the faded part. Only a picture: Continue is a button.
         /// The y under it.
         float ColonyHero(Box main, SaveInfo s, int cards)
         {
             var t = g.T;
-            // What the page keeps under the picture: Play's row, its cards and the version line. Room
-            // for two cards from the start, so the page stays put when a check's card comes.
-            float bottom = Math.Clamp(height - 156 - 74 * Math.Max(2, cards), 200, 720);
+            float bottom = HeroBottom(cards);
             var hero = new Box(main.X, Top, main.W, bottom - Top);
             float x = main.X + 36, right = main.Right - 36, nameY = bottom - 74;
-            bool click = ui.Clicked("continue-card", new Box(hero.X, hero.Y, hero.W, nameY - 12 - hero.Y), group: "cards", radius: 0);
             if (SavePicture(s, thumb: false) is { Texture: not 0 } p)
             {
                 g.PushClip(hero);
@@ -205,10 +209,13 @@ namespace OniMoono.Host.Launcher
             float tw = right - x;
             ui.SelectableText("sel:play-heading", g.Fit(ColonyName(s), Face.SemiBold, 34, tw), x, nameY, Face.SemiBold, 34, t.Text);
             ui.SelectableText("sel:play-save", g.Fit(SaveLine(s) + (s.AutoSave ? " · " + L("AUTOSAVE") : ""), Face.Regular, 14, tw), x, nameY + 44, Face.Regular, 14, t.Text2);
-            if (click) Continue(s);
             ForgetSavePictures();
             return bottom;
         }
+
+        /// The picture's bottom. What the page keeps under it: Play's row, its cards and the version
+        /// line. Room for two cards from the start, so the page stays put when a check's card comes.
+        float HeroBottom(int cards) => Math.Clamp(height - 156 - 74 * Math.Max(2, cards), 200, 720);
 
         /// The colony picture the page last drew (its fade-in runs once a picture).
         string? heroShown;

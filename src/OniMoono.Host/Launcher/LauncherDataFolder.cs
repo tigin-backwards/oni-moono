@@ -184,20 +184,21 @@ namespace OniMoono.Host.Launcher
                 y += 46;
             }
             // The kept old folders: name, size, path, Delete.
-            dataKeptTask ??= Task.Run(() =>
-            {
-                var mover = m.DataMove();
-                return mover.Kept().Select(k => (k, DataFolderMove.SizeOf(k.Path))).ToList();
-            });
-            if (dataKeptTask.IsCompleted) dataKept ??= dataKeptTask.IsCompletedSuccessfully ? dataKeptTask.Result : [];
-            foreach (var (kept, size) in dataKept ?? [])
+            // (Listed at once, their sizes when they are counted.)
+            dataKept ??= m.DataMove().Kept().Select(k => (k, -1L)).ToList();
+            var listed = dataKept;
+            dataKeptTask ??= Task.Run(() => listed.Select(e => { LauncherTrace.Slow(); return (e.Kept, DataFolderMove.SizeOf(e.Kept.Path)); }).ToList());
+            if (dataKeptTask.IsCompletedSuccessfully) dataKept = dataKeptTask.Result;
+            else if (!dataKeptTask.IsCompleted) ui.Animating = true;
+            foreach (var (kept, size) in dataKept)
             {
                 y += 4;
                 var b = new Box(x, y, w, KeptRowHeight);
                 g.Fill(new Box(b.X, b.Y, b.W, 1), t.Border);
                 float dw = ui.Width(L("DELETE"), 80, 13);
                 bool replaced = kept.Kind == "replaced";
-                var title = (replaced ? L("REPLACED_FOLDER", DataFolderMove.Size(size)) : L("KEPT_FOLDER", DataFolderMove.Size(size)))
+                string shownSize = size < 0 ? "…" : DataFolderMove.Size(size);
+                var title = (replaced ? L("REPLACED_FOLDER", shownSize) : L("KEPT_FOLDER", shownSize))
                     + (kept.Moved > DateTime.MinValue ? " · " + LauncherText.Date(kept.Moved) : "");
                 ui.SelectableText("sel:data-kept-name:" + kept.Path, g.Fit(title, Face.Medium, 14, w - dw - 16), b.X, b.Y + 9, Face.Medium, 14, t.Text);
                 ui.SelectableText("sel:data-kept-path:" + kept.Path, g.FitMiddle(Shown(kept.Path), Face.Mono, 12, w - dw - 16), b.X, b.Y + 31, Face.Mono, 12, t.Muted);

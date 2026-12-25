@@ -212,6 +212,7 @@ namespace OniMoono.Host.Launcher
 
         Outcome Loop()
         {
+            Saves(); // (read in the background, begun before the window shows)
             Sdl.ShowWindow(window);
             if (!m.C.Options.NoFocus) Sdl.RaiseWindow(window);
             var capture = Environment.GetEnvironmentVariable("ONI_LAUNCHER_CAPTURE");
@@ -247,7 +248,7 @@ namespace OniMoono.Host.Launcher
                 else if (scriptWait > 0) scriptWait--;
                 // (Held while a game data folder move runs, but for waits, a capture of its
                 // progress, its Cancel and the window's close: DataStepWhileBusy.)
-                else if (frames > 3 && script.Count > 0 && (!DataBusy || DataStepWhileBusy(script.Peek())) && (DataBusy || !Mods.Loading))
+                else if (frames > 3 && script.Count > 0 && (!DataBusy || DataStepWhileBusy(script.Peek())) && (DataBusy || !Mods.Loading || LauncherTrace.Slowed))
                     RunStep(script.Dequeue(), ref releaseNext);
                 Frame();
                 if (script.Count > 0 || releaseNext != null) ui.Animating = true;
@@ -678,6 +679,7 @@ namespace OniMoono.Host.Launcher
             LogTextProblems();
             // The tree's focus is the keyboard's (the window when nothing has it).
             string axFocus = ui.KeyFocus ?? ui.Focus ?? "";
+            LauncherTrace.Moves((page, selectedMod, dialog, width, height), ui.Boxes, m.C.Log);
             ui.EndFrame();
             g.EndFrame();
             if (ui.Ax is { } tree) access!.Publish(tree.Nodes, tree.Finish(axFocus), display);
@@ -851,9 +853,12 @@ namespace OniMoono.Host.Launcher
             var resume = ContinueSave();
             // The colony's own picture as the page, where it has one. A contrast theme or more
             // contrast asked for: the card, with no text over a picture.
-            bool hero = resume?.Picture != null && !t.HighContrast && themeOf.Contrast == default;
+            bool pictures = !t.HighContrast && themeOf.Contrast == default, hero = resume?.Picture != null && pictures;
             var cards = Cards().ToList();
             if (hero) y = ColonyHero(main, resume!, cards.Count) + 24;
+            // (The saves still being read: the picture's place kept, so Play doesn't move under
+            // the pointer when it comes.)
+            else if (pictures && PictureComing) y = HeroBottom(cards.Count) + 24;
             else
             {
                 Heading("sel:play-heading", x, y, "Oxygen Not Included");

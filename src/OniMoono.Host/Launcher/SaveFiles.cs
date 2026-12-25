@@ -62,6 +62,20 @@ namespace OniMoono.Host.Launcher
             return list;
         }
 
+        /// Whether the newest save has a colony picture beside it: from the listing alone, no
+        /// header read.
+        public static bool NewestHasPicture(string gameSettings)
+        {
+            try
+            {
+                var newest = SaveFolders(gameSettings).Where(Directory.Exists)
+                    .SelectMany(dir => new DirectoryInfo(dir).EnumerateFiles("*.sav", SearchOption.AllDirectories))
+                    .Where(f => !f.Name.StartsWith("._", StringComparison.Ordinal)).MaxBy(f => f.LastWriteTimeUtc);
+                return newest != null && File.Exists(System.IO.Path.ChangeExtension(newest.FullName, ".png"));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+
         /// save_files, and each cloud_save_files/USER (the signed-in user's is the one there).
         static IEnumerable<string> SaveFolders(string gameSettings)
         {

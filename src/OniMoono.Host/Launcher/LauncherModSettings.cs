@@ -60,6 +60,13 @@ namespace OniMoono.Host.Launcher
             return oldForms.TryGetValue(row.Entry.Key, out var old) && old.IsValueCreated ? old.Value : [];
         }
 
+        /// Whether it is known if the mod has a Settings button (its forms read, or those from before).
+        bool FormsKnown(ModRow row)
+        {
+            FormsOf(row);
+            return !modForms.TryGetValue(row.Entry.Key, out var forms) || forms.IsValueCreated || oldForms.TryGetValue(row.Entry.Key, out var old) && old.IsValueCreated;
+        }
+
         Lazy<List<ModForm>>? formsAsked;
 
         void ReadForms((List<ModRow> Rows, string Code, long Build) now)
@@ -76,6 +83,7 @@ namespace OniMoono.Host.Launcher
                 var name = row.Name;
                 modForms[row.Entry.Key] = new(() =>
                 {
+                    LauncherTrace.Slow();
                     try
                     {
                         // The version of the mod the game loads.

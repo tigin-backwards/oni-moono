@@ -201,7 +201,7 @@ namespace OniMoono.Host.Launcher
         {
             if (started) return;
             started = true;
-            if (m.GameBuild is { } b) reviewTask = Onimaxxing.Load(m.C.PersistentDataPath, b, m.C.Log);
+            if (m.GameBuild is { } b) reviewTask = Task.Run(() => { LauncherTrace.Slow(); return Onimaxxing.Load(m.C.PersistentDataPath, b, m.C.Log); });
             else Reviews = false;
             if (sample != null)
             {
@@ -609,6 +609,11 @@ namespace OniMoono.Host.Launcher
             authorNames ??= ReadNames();
             return authorNames.TryGetValue(d.Owner, out var name) ? new ModAuthor(ModAuthor.Drawable(name), d.Owner) : null;
         }
+
+        /// The mod has no author's name yet, and one may still come: from the catalog, Steam's
+        /// start, the mod's page details, or Steam's answer for its owner.
+        public bool AuthorComing(ModRow row) =>
+            row.WorkshopId != 0 && row.Author == null && (reviewTask != null || steamTask != null || DescriptionLoading(row) || row.Details is { Owner: not 0 } && Steam is { Started: true });
 
         Dictionary<ulong, string> ReadNames()
         {

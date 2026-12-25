@@ -16,6 +16,30 @@ namespace OniMoono.Host.Launcher
     {
         public static readonly LauncherTrace? On = Environment.GetEnvironmentVariable("ONI_LAUNCHER_TRACE") == "1" ? new() : null;
 
+        /// ONI_LAUNCHER_SLOW=N (tests): each background read a page waits for (the saves, a mod's
+        /// settings, the catalog, a kept folder's size) takes N ms longer.
+        static readonly int slow = int.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SLOW"), out var ms) ? ms : 0;
+        /// (The script doesn't wait for the catalog then: its steps see the page before it.)
+        public static bool Slowed => slow > 0;
+        public static void Slow() { if (slow > 0) System.Threading.Thread.Sleep(slow); }
+
+        /// ONI_LAUNCHER_MOVES=1 (tests): a log line for each widget drawn somewhere else than in
+        /// the frame before, on the same page with the same mod, dialog and window size: something
+        /// that came late and pushed it.
+        static readonly bool moves = Environment.GetEnvironmentVariable("ONI_LAUNCHER_MOVES") == "1";
+        static (string? Page, string? Mod, bool Dialog, float W, float H) place;
+        static System.Collections.Generic.Dictionary<string, Box> before = new();
+
+        public static void Moves((string? Page, string? Mod, bool Dialog, float W, float H) at, System.Collections.Generic.Dictionary<string, Box> boxes, Action<string> log)
+        {
+            if (!moves) return;
+            if (at == place)
+                foreach (var (id, b) in boxes)
+                    if (before.TryGetValue(id, out var was) && (Math.Abs(b.X - was.X) > 0.5f || Math.Abs(b.Y - was.Y) > 0.5f))
+                        log($"launcher: moved: {id} by {b.X - was.X:0.#},{b.Y - was.Y:0.#} on {at.Page}");
+            (place, before) = (at, new(boxes));
+        }
+
         long waitStart, woke, buildStart, built;
         long allocStart;
         int events, frames;

@@ -362,6 +362,7 @@ namespace OniMoono.Host.Launcher
             {
                 if (selectedMod != null) ui.ResetScroll("panel:" + selectedMod);
                 panelMod = selectedMod;
+                authorKept = null;
                 ui.ClearSelection();
                 ui.Animating = true;
             }
@@ -646,7 +647,16 @@ namespace OniMoono.Host.Launcher
                 if (by.Length > 1 && by[1].Length > 0) g.Text(by[1], x + byW + g.Measure(name, Face.Regular, 13).W, y, Face.Regular, 13, t.Muted);
                 y += byH + 2;
             }
+            // Its name still to come: the line is kept for it, so nothing under it moves.
+            else if (Mods.AuthorComing(row) || authorKept == row.Entry.Key)
+            {
+                authorKept = row.Entry.Key;
+                y += g.LineHeight(Face.Regular, 13) + 2;
+            }
             y += ui.SelectableText("sel:meta", Meta(row) + (row.WorkshopId != 0 ? $" · {row.WorkshopId}" : ""), x, y, Face.Regular, 13, t.Muted, w).H + 12;
+            // The rest once the mod's settings are read (some tens of ms, the first time): with a
+            // Settings button the buttons take another place.
+            if (!FormsKnown(row)) { g.PopClip(); return; }
             y = PanelButtons(row, x, y, w);
             // A Workshop mod's updates: its status, Update now, Pause or Resume updates.
             if (row.WorkshopId != 0 && Mods.Workshop && !row.Pending) y = UpdatesSection(row, x, y, w);
@@ -774,6 +784,8 @@ namespace OniMoono.Host.Launcher
         readonly Dictionary<string, float> panelHeights = new();
         /// The mod the panel showed last frame.
         string? panelMod;
+        /// The mod whose panel keeps a line for its author's name.
+        string? authorKept;
 
         /// The mod's description, as formatted text cut to 700 characters.
         MarkedText Description(ModRow row) =>
