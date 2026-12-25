@@ -2573,6 +2573,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_TITLE"
 msgid "Load a colony"
 msgstr "Tải thuộc địa"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_COLONY_NAMED"
+msgid "No colony is named like “{0}”."
+msgstr "Không có thuộc địa nào có tên giống “{0}”."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES_SHOWN"
 msgid "{0} of {1} colonies"
 msgstr "{0}/{1} thuộc địa"
@@ -2688,6 +2692,30 @@ msgstr "Trang phát hành"
 msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
 msgid "Copy download link"
 msgstr "Sao chép liên kết tải"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY"
+msgid "Copy"
+msgstr "Sao chép"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CUT"
+msgid "Cut"
+msgstr "Cắt"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PASTE"
+msgid "Paste"
+msgstr "Dán"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UNDO"
+msgid "Undo"
+msgstr "Hoàn tác"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SELECT_ALL"
+msgid "Select all"
+msgstr "Chọn tất cả"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_ADDRESS"
+msgid "Copy link"
+msgstr "Sao chép liên kết"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"

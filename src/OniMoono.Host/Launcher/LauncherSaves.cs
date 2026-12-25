@@ -31,8 +31,6 @@ namespace OniMoono.Host.Launcher
         List<LoadColony> loadShown = [];
         LoadList? loadShownOf;
         readonly HashSet<string> loadOpen = new();
-        /// The picker opens this frame: its search takes the typing.
-        bool loadOpening;
 
         List<SaveInfo>? Saves()
         {
@@ -207,8 +205,8 @@ namespace OniMoono.Host.Launcher
             var fade = new Box(hero.X, hero.Y + hero.H * 0.3f, hero.W, hero.H * 0.7f + 1);
             g.FadeDown(fade, t.Window, Math.Clamp((nameY - 8 - fade.Y) / fade.H, 0.1f, 1f));
             float tw = right - x;
-            ui.SelectableText("sel:play-heading", g.Fit(ColonyName(s), Face.SemiBold, 34, tw), x, nameY, Face.SemiBold, 34, t.Text);
-            ui.SelectableText("sel:play-save", g.Fit(SaveLine(s) + (s.AutoSave ? " · " + L("AUTOSAVE") : ""), Face.Regular, 14, tw), x, nameY + 44, Face.Regular, 14, t.Text2);
+            ui.CutText("sel:play-heading", ColonyName(s), tw, x, nameY, Face.SemiBold, 34, t.Text);
+            ui.CutText("sel:play-save", SaveLine(s) + (s.AutoSave ? " · " + L("AUTOSAVE") : ""), tw, x, nameY + 44, Face.Regular, 14, t.Text2);
             ForgetSavePictures();
             return bottom;
         }
@@ -250,7 +248,6 @@ namespace OniMoono.Host.Launcher
                 ui.SelectableText("sel:load-count", count, x + w - cw, y + 6, Face.Regular, 13, t.Muted);
             }
             y += 42;
-            if (loadOpening) { ui.FocusField("load-search"); loadOpening = false; }
             // Escape: the search's text first (as the Mods page's search clears it), then the dialog.
             bool clearsSearch = ui.Focus == "load-search" && loadSearch.Length > 0;
             ui.Field("load-search", new Box(x, y, w, 38), ref loadSearch, L("SEARCH_COLONIES"), out _, search: true);
@@ -291,7 +288,7 @@ namespace OniMoono.Host.Launcher
             }
             if (loadShown.Count == 0)
             {
-                ui.SelectableText("sel:load-none", $"No colony is named like “{q}”.", x, view.Y, Face.Regular, 14, t.Muted, w);
+                ui.SelectableText("sel:load-none", L("NO_COLONY_NAMED", q), x, view.Y, Face.Regular, 14, t.Muted, w);
                 return;
             }
             float content = 8;
@@ -301,6 +298,7 @@ namespace OniMoono.Host.Launcher
             g.PushClip(view);
             // A tree for screen readers: the colonies, their saves under them while open.
             ui.Group("load-tree", AxRole.Tree, view);
+            ui.Named("load", () => loadShown.Select(c => (c.Id, c.Name)));
             // The keyboard's row, when it is one of the picker's (drawn or not).
             (LoadColony C, int Save)? focus = ui.KeyFocus != null && list.Rows.TryGetValue(ui.KeyFocus, out var f) ? f : null;
             // The last focusable row above the view (registered before the first one drawn), and

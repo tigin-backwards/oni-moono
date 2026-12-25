@@ -33,7 +33,6 @@ namespace OniMoono.Host.Launcher
             /// The choice whose menu is open, its button's box and the menu's own first frames.
             public ModOption? Open;
             public Box At;
-            public bool Opening;
             public string? FocusBack;
 
             public bool Changed(ModOption o) => Now.TryGetValue(o, out var now) && !(Read.TryGetValue(o, out var read) && Equals(read, now));
@@ -117,7 +116,7 @@ namespace OniMoono.Host.Launcher
                 if (ModSettingsFile.Read(form.File, ModsFolder, out var problem) is not { } file)
                 {
                     m.C.Log($"launcher: {row.Name}: {form.File}: {problem}");
-                    Say(L("SETTINGS_UNREADABLE", problem ?? ""));
+                    SayProblem(L("SETTINGS_UNREADABLE", problem ?? ""));
                     return;
                 }
                 foreach (var o in form.Options)
@@ -130,7 +129,7 @@ namespace OniMoono.Host.Launcher
         /// Writes what was changed, each form its file; the dialog stays open when one can't be.
         void SaveModSettings(SettingsEditing s)
         {
-            if (ModsModel.GameRunning()) { Say(L("SETTINGS_GAME_RUNNING")); return; }
+            if (ModsModel.GameRunning()) { SayProblem(L("SETTINGS_GAME_RUNNING")); return; }
             foreach (var form in s.Forms)
             {
                 var changes = form.Options.Where(s.Changed).Select(o => (o, s.Now[o])).ToList();
@@ -138,7 +137,7 @@ namespace OniMoono.Host.Launcher
                 if (ModSettingsFile.Save(form, ModsFolder, changes) is { } problem)
                 {
                     m.C.Log($"launcher: {s.Row.Name}: could not write {form.File}: {problem}");
-                    Say(L("COULDNT_SAVE", problem));
+                    SayProblem(L("COULDNT_SAVE", problem));
                     return;
                 }
                 foreach (var (o, value) in changes) s.Read[o] = value;
@@ -155,7 +154,7 @@ namespace OniMoono.Host.Launcher
             if (modSettings is not { } s) return;
             var t = g.T;
             // (Escape leaves a field or closes a menu first.)
-            bool escape = ui.Key(Sdl.KeyEscape) && !ui.Editing && s.Open == null;
+            bool escape = ui.Key(Sdl.KeyEscape) && (!ui.Editing || ui.Focus == "ms:search" && s.Search.Length == 0) && s.Open == null;
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
             float dw = Math.Min(820, width - 80), dh = Math.Min(720, height - 64);
             var d = new Box(Math.Max(40, (width - dw) / 2 + SidebarWidth / 2 - 40), (height - dh) / 2, dw, dh);
@@ -165,7 +164,7 @@ namespace OniMoono.Host.Launcher
             int count = s.Forms.Sum(f => f.Options.Count);
             bool search = count > 12;
             float searchW = search ? 220 : 0;
-            ui.SelectableText("sel:mod-settings-heading", g.Fit(L("MOD_SETTINGS_TITLE", s.Row.Name), Face.SemiBold, 20, w - searchW - 16), x, y, Face.SemiBold, 20, t.Text);
+            ui.CutText("sel:mod-settings-heading", L("MOD_SETTINGS_TITLE", s.Row.Name), w - searchW - 16, x, y, Face.SemiBold, 20, t.Text);
             if (search && ui.Field("ms:search", new Box(d.Right - 24 - searchW, y - 4, searchW, 34), ref s.Search, L("SEARCH_SETTINGS"), out _, size: 13, search: true)) ui.ResetScroll("mod-settings");
             y += 46;
             g.Fill(new Box(d.X + 1, y, d.W - 2, 1), t.Border);
@@ -192,7 +191,7 @@ namespace OniMoono.Host.Launcher
                         if (section.Length > 0)
                         {
                             ry += any ? 18 : 10;
-                            ry += ui.SelectableText($"sel:ms-category:{section}", section, x, ry, Face.SemiBold, 15, t.Text, w, rich: true).H + 4;
+                            ry += ui.SelectableText($"sel:ms-category:{o.Id}", section, x, ry, Face.SemiBold, 15, t.Text, w, rich: true).H + 4;
                         }
                     }
                     any = true;
@@ -246,7 +245,7 @@ namespace OniMoono.Host.Launcher
             float h = Math.Max(12 + titleH + tipH + 12, wrong != null ? 70 : 54);
             float right = x + w;
             // Far from the view: a stop for the keyboard only, which brings it into the view.
-            if (y > view.Bottom + 200 || y + h < view.Y - 200)
+            if (!ui.Selecting && (y > view.Bottom + 200 || y + h < view.Y - 200))
             {
                 ui.Focusable(o.Kind switch { ModOptionKind.Choice when Segmented(o) => $"{id}/0", ModOptionKind.Switch when !known => $"{id}/0", _ => id }, new Box(right - controlW, y + 11, controlW, 32),
                     field: o.Kind is ModOptionKind.Integer or ModOptionKind.Number or ModOptionKind.Text);
@@ -286,7 +285,7 @@ namespace OniMoono.Host.Launcher
                 case ModOptionKind.Text:
                 {
                     var text = known ? value as string ?? "" : "";
-                    if (ui.Field(id, new Box(right - SettingsControlW, cy, SettingsControlW, 32), ref text, known ? "" : L("SET_BY_MOD"), out _, size: 13)) s.Now[o] = text;
+                    if (ui.Field(id, new Box(right - SettingsControlW, cy, SettingsControlW, 32), ref text, known ? "" : L("SET_BY_MOD"), out _, keep: true, size: 13)) s.Now[o] = text;
                     break;
                 }
                 default: NumberControl(s, o, id, right, cy, known ? value as double? : null, wrong); break;
@@ -321,7 +320,7 @@ namespace OniMoono.Host.Launcher
                 }
             }
             var text = s.Typed.TryGetValue(o, out var typed) ? typed : value is { } n ? Written(n) : "";
-            if (ui.Field(id, field, ref text, value == null && !o.Nullable ? L("SET_BY_MOD") : "", out _, size: 13))
+            if (ui.Field(id, field, ref text, value == null && !o.Nullable ? L("SET_BY_MOD") : "", out _, size: 13, keep: true))
             {
                 s.Typed[o] = text;
                 if (text.Trim().Length == 0 && !o.Nullable && !s.Read.ContainsKey(o)) { s.Typed.Remove(o); s.Now.Remove(o); }
@@ -364,7 +363,9 @@ namespace OniMoono.Host.Launcher
             bool open = s.Open == o;
             if (ui.Clicked(id, b))
             {
-                (s.Open, s.Opening) = open ? (null, false) : (o, true);
+                s.Open = open ? null : o;
+                // The keyboard goes to the choice in use, scrolled into the menu's view.
+                if (!open) ui.Wants = $"{id}#{Math.Max(0, o.Choices.FindIndex(c => c.Value == value))}";
                 ui.ResetScroll("ms-menu");
             }
             if (open) s.At = b;
@@ -428,17 +429,6 @@ namespace OniMoono.Host.Launcher
             }
             ui.EndGroup();
             g.PopClip();
-            // As it opens, the keyboard's focus on the current choice (its item drawn the frame
-            // before), which also brings it into the menu's view.
-            if (s.Opening)
-            {
-                var first = $"{id}#{Math.Max(0, o.Choices.FindIndex(c => c.Value == value))}";
-                bool keyboard = ui.KeyboardUsed;
-                ui.FocusTo(first);
-                ui.KeyboardUsed = keyboard;
-                if (ui.KeyFocus == first) s.Opening = false;
-                ui.Animating = true;
-            }
             // A choice, a press or the wheel outside it, or Escape closes it.
             bool outside = !menu.Contains(ui.MouseX, ui.MouseY) && !s.At.Contains(ui.MouseX, ui.MouseY) && (ui.Pressed || ui.Wheel != 0);
             if (!close && !outside && !ui.Key(Sdl.KeyEscape)) return;

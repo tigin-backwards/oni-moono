@@ -2574,6 +2574,10 @@ msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_TITLE"
 msgid "Load a colony"
 msgstr "Kolonie laden"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_COLONY_NAMED"
+msgid "No colony is named like “{0}”."
+msgstr "Keine Kolonie heißt so ähnlich wie „{0}“."
+
 msgctxt "STRINGS.MOONO.LAUNCHER.COLONIES_SHOWN"
 msgid "{0} of {1} colonies"
 msgstr "{0} von {1} Kolonien"
@@ -2689,6 +2693,30 @@ msgstr "Release-Seite"
 msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
 msgid "Copy download link"
 msgstr "Download-Link kopieren"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY"
+msgid "Copy"
+msgstr "Kopieren"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CUT"
+msgid "Cut"
+msgstr "Ausschneiden"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.PASTE"
+msgid "Paste"
+msgstr "Einfügen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.UNDO"
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SELECT_ALL"
+msgid "Select all"
+msgstr "Alles auswählen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_ADDRESS"
+msgid "Copy link"
+msgstr "Link kopieren"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"

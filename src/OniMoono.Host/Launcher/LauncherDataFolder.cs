@@ -153,7 +153,7 @@ namespace OniMoono.Host.Launcher
             ui.Mark("data-choice", label: heading, description: note);
             y += 42;
             // The folder in use, apart from the one chosen: a move canceled or failed leaves it.
-            ui.SelectableText("sel:data-now", g.FitMiddle(L("DATA_NOW_IN", Shown(m.C.GameSettings)), Face.Regular, 13, w), x, y, Face.Regular, 13, t.Text2);
+            ui.CutText("sel:data-now", L("DATA_NOW_IN", Shown(m.C.GameSettings)), w, x, y, Face.Regular, 13, t.Text2, middle: true);
             y += 22;
             bool unreadable = DataRecordProblem() != null;
             if (unreadable)
@@ -163,7 +163,7 @@ namespace OniMoono.Host.Launcher
             bool other = chosen != null && !DataFolder.Same(chosen, m.C.GameSettings);
             if (chosen != null && other)
             {
-                ui.SelectableText("sel:data-path", g.FitMiddle(L("DATA_CHOSEN", Shown(chosen)), Face.Regular, 13, w), x, y, Face.Regular, 13, t.Muted);
+                ui.CutText("sel:data-path", L("DATA_CHOSEN", Shown(chosen)), w, x, y, Face.Regular, 13, t.Muted, middle: true);
                 y += 22;
             }
             if (!isDefault) y += ui.SelectableText("sel:data-note", note, x, y, Face.Regular, 13, t.Text2, w).H + 6;
@@ -200,10 +200,10 @@ namespace OniMoono.Host.Launcher
                 string shownSize = size < 0 ? "…" : DataFolderMove.Size(size);
                 var title = (replaced ? L("REPLACED_FOLDER", shownSize) : L("KEPT_FOLDER", shownSize))
                     + (kept.Moved > DateTime.MinValue ? " · " + LauncherText.Date(kept.Moved) : "");
-                ui.SelectableText("sel:data-kept-name:" + kept.Path, g.Fit(title, Face.Medium, 14, w - dw - 16), b.X, b.Y + 9, Face.Medium, 14, t.Text);
-                ui.SelectableText("sel:data-kept-path:" + kept.Path, g.FitMiddle(Shown(kept.Path), Face.Mono, 12, w - dw - 16), b.X, b.Y + 31, Face.Mono, 12, t.Muted);
+                ui.CutText("sel:data-kept-name:" + kept.Path, title, w - dw - 16, b.X, b.Y + 9, Face.Medium, 14, t.Text);
+                ui.CutText("sel:data-kept-path:" + kept.Path, Shown(kept.Path), w - dw - 16, b.X, b.Y + 31, Face.Mono, 12, t.Muted, middle: true);
                 if (kept.From.Length > 0)
-                    ui.SelectableText("sel:data-kept-from:" + kept.Path, g.Fit(replaced ? L("REPLACED_FROM", Shown(kept.From)) : L("KEPT_FROM", Shown(kept.From)), Face.Regular, 12, w - dw - 16), b.X, b.Y + 51, Face.Regular, 12, t.Muted);
+                    ui.CutText("sel:data-kept-from:" + kept.Path, replaced ? L("REPLACED_FROM", Shown(kept.From)) : L("KEPT_FROM", Shown(kept.From)), w - dw - 16, b.X, b.Y + 51, Face.Regular, 12, t.Muted);
                 if (ui.Button("data-delete:" + kept.Path, new Box(b.Right - dw, b.Y + (b.H - 30) / 2, dw, 30), L("DELETE"), Ui.ButtonKind.Danger, enabled: !DataBusy, size: 13))
                 {
                     dataDeleting = kept.Path;
@@ -254,10 +254,10 @@ namespace OniMoono.Host.Launcher
 
         void StartDataCheck(string target, bool toDefault)
         {
-            if (ModsModel.GameRunning()) { Say(L("DATA_GAME_RUNNING")); return; }
+            if (ModsModel.GameRunning()) { SayProblem(L("DATA_GAME_RUNNING")); return; }
             // The mods' disk work (copies, the sync) ends first, and none starts during the move.
             mods?.WaitForFiles();
-            if (mods?.Updates is { Running: true }) { Say(L("WAIT_FOR_UPDATES")); return; }
+            if (mods?.Updates is { Running: true }) { SayProblem(L("WAIT_FOR_UPDATES")); return; }
             dataMove = m.DataMove();
             (dataSource, dataTarget, dataToDefault) = (m.C.GameSettings, target, toDefault);
             dataStep = "checking";
@@ -282,9 +282,9 @@ namespace OniMoono.Host.Launcher
         /// The record unreadable: the chosen folder used as it is, after a question (Use this folder).
         void StartDataUse(string target, bool toDefault)
         {
-            if (ModsModel.GameRunning()) { Say(L("DATA_GAME_RUNNING")); return; }
+            if (ModsModel.GameRunning()) { SayProblem(L("DATA_GAME_RUNNING")); return; }
             mods?.WaitForFiles();
-            if (mods?.Updates is { Running: true }) { Say(L("WAIT_FOR_UPDATES")); return; }
+            if (mods?.Updates is { Running: true }) { SayProblem(L("WAIT_FOR_UPDATES")); return; }
             dataMove = m.DataMove();
             (dataSource, dataTarget, dataToDefault) = (m.C.GameSettings, target, toDefault);
             dataCheck = new DataFolderMove.Check { Refused = dataMove.CheckUse(target) };
@@ -372,7 +372,7 @@ namespace OniMoono.Host.Launcher
             if (dataDeleteTask is { IsCompleted: true } deleted)
             {
                 var why = deleted.IsCompletedSuccessfully ? deleted.Result : deleted.Exception?.InnerException?.Message;
-                if (why != null) Say(L("COULDNT_DELETE", why));
+                if (why != null) SayProblem(L("COULDNT_DELETE", why));
                 (dataDeleteTask, dataDeleting, dataKeptTask, dataKept) = (null, null, null, null);
             }
             if (DataBusy) ui.Animating = true;
@@ -418,7 +418,7 @@ namespace OniMoono.Host.Launcher
 
         void StartDataMove(bool use)
         {
-            if (ModsModel.GameRunning()) { Say(L("DATA_GAME_RUNNING")); return; }
+            if (ModsModel.GameRunning()) { SayProblem(L("DATA_GAME_RUNNING")); return; }
             var (mover, check, source, target, toDefault) = (dataMove!, dataCheck!, dataSource, dataTarget, dataToDefault);
             dataProgress = new DataFolderMove.Progress();
             dataCancel = new CancellationTokenSource();
@@ -448,7 +448,7 @@ namespace OniMoono.Host.Launcher
                 {
                     case true:
                         dataStep = null;
-                        if (ModsModel.GameRunning()) { Say(L("DATA_GAME_RUNNING")); dataDeleting = null; break; }
+                        if (ModsModel.GameRunning()) { SayProblem(L("DATA_GAME_RUNNING")); dataDeleting = null; break; }
                         var (mover, kept, active) = (m.DataMove(), dataDeleting!, m.C.GameSettings);
                         dataDeleteTask = Task.Run(() => { var why = mover.DeleteKept(kept, active); Wake(); return why; });
                         break;

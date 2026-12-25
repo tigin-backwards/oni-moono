@@ -24,7 +24,6 @@ namespace OniMoono.Host.Launcher
         string[]? versionJob;
         (string Op, string? Version) versionAsked;
         long versionPolled;
-        string? versionsFocus;
 
         /// Whether Versions shows: an install the updater serves.
         static bool VersionsAvailable => GitHubUpdate.Available;
@@ -37,8 +36,6 @@ namespace OniMoono.Host.Launcher
             whatsNew = false;
             ReadVersions();
             versionChosen = versionRows.FirstOrDefault(r => r[2].Split(',').Contains("playing"))?[0] ?? versionRows.FirstOrDefault()?[0];
-            // Opened by the keyboard: its focus goes to the chosen row once it is drawn.
-            versionsFocus = versionChosen != null && ui.KeyboardUsed ? "version:" + versionChosen : null;
             m.C.Log($"launcher: Versions opened ({versionRows.Length} versions)");
         }
 
@@ -78,12 +75,6 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             PollVersions();
-            // (FocusTo needs the row drawn last frame: tried until it holds.)
-            if (versionsFocus != null)
-            {
-                if (ui.KeyFocus == versionsFocus) versionsFocus = null;
-                else ui.FocusTo(versionsFocus);
-            }
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
             float dw = Math.Min(780, width - 80), dh = Math.Min(600, height - 80);
             var d = new Box((width - dw) / 2 + SidebarWidth / 2 - 40, (height - dh) / 2, dw, dh);
@@ -133,7 +124,6 @@ namespace OniMoono.Host.Launcher
                 if (ui.Button("versions-close", new Box(useBox.X - 10 - cw, by, cw, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape))
                 {
                     versionsOpen = false;
-                    versionsFocus = null;
                     ui.ResetScroll("versions");
                 }
             }
@@ -237,7 +227,8 @@ namespace OniMoono.Host.Launcher
             }
             var (reason, again) = VersionsText.Failure(s[4]);
             ui.SelectableText("sel:versions-failed", reason, b.X, b.Y, Face.SemiBold, 14, t.Amber, b.W - 100);
-            if (s[5].Length > 0) ui.SelectableText("sel:versions-details", g.Fit(VersionsText.Details(s[5]), Face.Regular, 12, b.W - 100), b.X, b.Y + 24, Face.Regular, 12, t.Muted);
+            ui.Mark("sel:versions-failed", AxRole.Status, label: reason);
+            if (s[5].Length > 0) ui.CutText("sel:versions-details", VersionsText.Details(s[5]), b.W - 100, b.X, b.Y + 24, Face.Regular, 12, t.Muted);
             if (again)
             {
                 float rw = ui.Width(L("RETRY"), 80);

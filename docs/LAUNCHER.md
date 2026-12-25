@@ -674,8 +674,10 @@ Update available even though `label.version` is current.
 
 Add mod, beside Check for updates, opens a panel in the side panel's place:
 
-- **From a file:** a mod's zip or folder, chosen with the system's picker (a zip, or a folder's
-  `mod.yaml`) or dropped on the window.
+- **From a file:** a mod's zip or folder, chosen with the system's picker (zips, or a folder's
+  `mod.yaml`) or dropped on the window. Several at once open together, each mod with a check box,
+  and one Install adds the checked ones. A file that can't be opened is named above them; of
+  several versions of one mod only one can be checked, at first the newest.
 - **From GitHub:** a release or repository link. A release with an update manifest lists its
   mods, with a search; otherwise the release's zips (a repository link: its recent releases'
   zips). Picking one downloads it (checked against its SHA-256) and opens it.
@@ -738,7 +740,17 @@ never reaches the main menu can be switched from without the game.
   page's controls. A group is one Tab stop whose members the arrow keys move between: the
   sidebar, the Play page's cards, the filter chips, the mod list, the Load picker's rows, the
   level cards and a setting's choices. Enter or Space presses the focused control; on a mod's
-  row Enter selects it and Space turns it on or off. Escape closes the What's new and lower-level dialogs and
+  row Enter selects it and Space turns it on or off, and its own buttons (pause, Update) are
+  Tab's or Right's next stop. A key held down presses once. Ctrl+F (Cmd+F) goes to the search.
+  Page Down and Page Up go through a list a page at a time, Home and End to its first and last
+  row; elsewhere they scroll the page. In the mod list, the Load picker and Add mod's list,
+  typing goes to the next name that begins so (`NameTyping.cs`; Space still turns a mod on or off
+  unless the name goes on with one). The Menu key (Shift+F10) opens the right click's menu. A
+  dialog opens with the focus on its main button (Cancel when the main one deletes or lowers the
+  sandbox), an open menu on the choice in use; closed, they give it back to what had it before.
+  Where the focused control goes (a removed row's button), Tab goes on from the one before it. A
+  focused control shows its tooltip as the pointer's does.
+  Escape closes the What's new and lower-level dialogs and
   clears a field. Enter on the Play page plays when nothing else has the focus. The focus ring
   (the text color, 2 units outside the control, as the crash window draws it; 3 units wide with
   a contrast setting) shows only while
@@ -748,15 +760,27 @@ never reaches the main menu can be switched from without the game.
   elsewhere. Every control has a hover look (the crash window's accent), a pressed look and a
   disabled one; check boxes, switches, chips and links take presses in at least 32 units
   around them.
+- **Touchscreens.** A finger moved up or down scrolls what it is on, which runs on when the finger
+  lifts (not with reduced motion) and stops at the next touch (`TouchScroll.cs`); it then presses
+  nothing. A double tap selects a word, and a finger held still opens the right click's menu.
+- **Text size.** Windows' text size (Settings, Accessibility) makes the whole window larger, as a
+  browser's zoom does, as far as its pages still fit the display. A change shows at once.
 - **Selectable text.** Read-only text can be selected and copied, as on a web page: headings,
   descriptions, status lines, empty states, the mod panel, the Sandbox page and the dialogs'
   text. Text inside a control isn't, so a press there does what the control does: buttons,
   links, tabs, the sidebar's pages, menu items, the mod rows, the Play page's cards and the
   Load picker's rows. Tooltips aren't selectable either (they close when the pointer leaves
-  what they describe). Drag selects (past a panel's edge it scrolls), a double click selects a
-  word, a triple click a paragraph, Ctrl+C (Cmd+C) copies and Ctrl+A selects the block, as in
-  the crash window. The selection goes with another page or mod, or when a dialog opens or
+  what they describe). A drag selects (past a panel's edge it scrolls) and goes on into the
+  texts around it, in the order they are drawn, within the part of the window it began in (the
+  sidebar, the page, the side panel or the dialog; `TextSelection.cs`); Shift+click takes the
+  selection there. Texts are copied a line each, those side by side with a space between. A
+  double click selects a word and a triple click a paragraph, and dragged on from there it goes
+  by whole words or paragraphs; Ctrl+C (Cmd+C) copies and Ctrl+A
+  selects the text the selection began in. The selection goes with another page or mod, or when a dialog opens or
   closes.
+  Text cut with an ellipsis is copied whole, and whole in a tooltip. A right click's menu copies
+  (the paragraph under the pointer when nothing there is selected) or selects all of the text; on
+  a link that opens a web page, it copies the address.
 - **Text fields.** The searches, the site field and the mod sources' fields edit as each system's
   text boxes do. Windows and Linux: Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, Ctrl with the
   arrows moves by words and with Backspace or Delete deletes one, Ctrl+A, C, X and V (and
@@ -765,13 +789,21 @@ never reaches the main menu can be switched from without the game.
   the arrows for the line's start and end and with Backspace to delete to the start, Ctrl+A and
   Ctrl+E the line's start and end. Home, End and Shift extend the selection; typing or a paste
   replaces it, and a paste's line breaks become spaces. Typing is undone a word at a time; a
-  paste, a cut, a deleted word or selection and Escape's clear are a step each. A field keeps
+  paste, a cut, a deleted word or selection and Escape's clear are a step each. In a field whose
+  text is saved as it is typed (Download through, a mod's settings) Escape leaves it as it is. A field keeps
   its history until its text is replaced from outside (a site added). A click places the caret,
   Shift+click extends the selection, a drag selects (past the field's edges the text scrolls),
-  a double click selects a word, a triple click all of it, and Tab into a field selects its
+  a double click selects a word (dragged on, whole words), a triple click all of it, and Tab into a field selects its
   text. Text longer than the field scrolls to keep the caret in view. An input method's
-  composition shows underlined at the caret, its candidates under the field. There is no
-  context menu.
+  composition shows underlined at the caret, its candidates under the field. A right
+  click's menu has Undo, Cut, Copy, Paste and Select all.
+- **Undo.** Reset section and Turn all off become Undo until a row of the section changes.
+- **Messages.** A short message at the bottom stays 4 seconds; one that says what went wrong at
+  least 10, longer the longer it is, and for as long as the pointer is on it.
+- **The window's place.** It opens where it was closed, with the same size, and maximized if it
+  was (`launcher-state.json`, `WindowPlace.cs`): whole on its display, centered when that monitor
+  is gone, and smaller than its least size on a display that has no room for it. `-monitor N`
+  still picks the display.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
   outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette, the contrast
@@ -1008,7 +1040,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   `click:data-cancel`, `key:escape` and `close`):
   `page:`, `click:` a widget's id, `pick:` a folder (the Game data folder's picker), `hover:` one
   (no press),
-  `type:`, `drop:` a path (as if dropped on the window), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
+  `type:`, `drop:` a path or several with `|` between (as if dropped on the window), `touch:` a widget and `swipe:N`
+  (a finger held on it, moved N units down; `release` lifts it), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
   whether it has), `has:` (`*END` in place of an id: the widget whose id ends so), `visible:`
   (logs whether it was drawn inside the window),
@@ -1018,7 +1051,8 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   the theme; `ONI_LAUNCHER_CONTRAST=aquatic|desert|dusk|night-sky` draws as in that Windows 11
   contrast theme, `increase` as with Increase contrast, `off` as without (the system's setting
   is never changed for a capture); `ONI_LAUNCHER_PROGRESS=0.4|busy` holds the taskbar's
-  progress there; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units); `ONI_LAUNCHER_STEAM=off`
+  progress there; `ONI_LAUNCHER_SIZE=WxH` sizes the window (in units);
+  `ONI_LAUNCHER_TEXT_SIZE=150` draws as with Windows' text size at 150 %; `ONI_LAUNCHER_STEAM=off`
   leaves Steam alone; `ONI_LAUNCHER_OFFLINE=1` fetches no
   previews or notes and never asks GitHub; `ONI_ONIMAXXING_CATALOG=FILE` reads the catalog from a file.
 - `ONI_LAUNCHER_MOVES=1` logs `moved: ID by X,Y on PAGE` for each widget drawn somewhere else

@@ -43,7 +43,7 @@ namespace OniMoono.Host.Launcher
             // Before Play is the launcher's mod updating: the game's start-up sync of its Workshop
             // mods (WorkshopSync) runs at once.
             if (SettingsEditMods(s => ModHolds.SetMode(s, next), next == ModHolds.Mode.BeforePlay ? "Updates set to Before Play" : null) is { } problem)
-                Say(L("COULDNT_SAVE", problem));
+                SayProblem(L("COULDNT_SAVE", problem));
         }
 
         /// The question before leaving Manual with newer uploads waiting (exact words: "Switching
@@ -86,7 +86,8 @@ namespace OniMoono.Host.Launcher
             bool pause = !Mods.Paused.Contains(row.WorkshopId);
             var id = row.WorkshopId;
             var problem = SettingsEditMods(s => { if (pause) s.PausedMods.Add(id); else s.PausedMods.Remove(id); }, pause ? null : "updates resumed");
-            Say(problem != null ? L("COULDNT_SAVE", problem) : pause ? L("PAUSED_SAID", row.Name) : L("RESUMED_SAID", row.Name));
+            if (problem != null) SayProblem(L("COULDNT_SAVE", problem));
+            else Say(pause ? L("PAUSED_SAID", row.Name) : L("RESUMED_SAID", row.Name));
         }
 
         /// A Workshop row's pause button (outside Manual): pause bars, or the resume arrow while
@@ -120,7 +121,7 @@ namespace OniMoono.Host.Launcher
                 g.Fill(new Box(cx - 5, cy - 6, 3.5f, 12), c, 1);
                 g.Fill(new Box(cx + 1.5f, cy - 6, 3.5f, 12), c, 1);
             }
-            if (ui.Hot == id) Tip(id, paused ? L("RESUME_UPDATES") : L("PAUSE_UPDATES"));
+            if (ui.Pointed(id)) Tip(id, paused ? L("RESUME_UPDATES") : L("PAUSE_UPDATES"));
         }
 
         /// A paused row's second line: the newer upload that waits, else the copy it keeps.

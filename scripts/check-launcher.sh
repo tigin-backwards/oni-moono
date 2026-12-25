@@ -144,14 +144,17 @@ done
 # Enter, a widget on each reached by Tab, Space on a mod's row and a switch, Enter on a level
 # card, What's new opened by Enter and closed by Escape.
 : > "$log"
-run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;\
-tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
+run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;focus:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;focus:whats-new;\
+tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:nav:play;key:ctrl+f;wait:2;focus:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
 tabto:nav:play;arrowto:nav:sandbox;key:enter;wait:3;tabto:level:Off;key:right;key:right;focus:level:Standard;key:enter;wait:3;\
 has:sel:folder-missing:$home/docs;tabto:folder;type:$home/kb;key:enter;wait:3;tabto:access:$home/docs/0;key:right;key:space;wait:3;tabto:remove-folder:$home/kb;key:enter;wait:3;\
 tabto:nav:play;arrowto:nav:group:SIMULATION;key:enter;wait:3;tabto:switch:fast-jobs;key:space;wait:3;capture:$out/keyboard.png;quit"
 for target in play whats-new close-notes mod-search mod:1:3468585385 mod:0:MyLocalMod level:Off folder "access:$home/docs/0" "remove-folder:$home/kb" switch:fast-jobs nav:mods nav:sandbox nav:group:SIMULATION; do
     check "the keyboard reaches $target" grep -qE "(tabto|arrowto) $target: reached" "$log"
 done
+check "a closed dialog gives the focus back" grep -q "focus whats-new: yes" "$log"
+check "a dialog has the keyboard on its button" grep -q "focus close-notes: yes" "$log"
+check "Ctrl+F goes to the search" grep -q "focus mod-search: yes" "$log"
 check "Tab starts at the sidebar" grep -q "focus nav:play: yes" "$log"
 check "the arrows move along the level cards" grep -q "focus level:Standard: yes" "$log"
 check "Enter opens What's new, Escape closes it" grep -q "has close-notes: no" "$log"
@@ -187,13 +190,16 @@ run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_NO_
     ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:updates-mode/2;wait:3;has:pause:1:3468585385;capture:$out/mods-manual.png;page:play;wait:3;has:review-updates;capture:$out/play-manual.png;\
 click:review-updates;wait:3;has:filter:outdated;click:updates-mode/0;wait:3;has:leave-manual-yes;capture:$out/leave-manual.png;click:leave-manual-no;wait:3;\
 click:updates-mode/0;wait:3;click:leave-manual-yes;wait:3;has:leave-manual-yes;click:filter:all;click:mod:1:3468585385;hover:pause:1:3468585385;wait:20;capture:$out/pause-tip.png;click:pause:1:3468585385;wait:3;\
-has:filter:paused;has:sel:mods-updates-under;capture:$out/mods-paused.png;tabto:pause:1:3468585385;focus:pause:1:3468585385;key:space;wait:3;quit"
+has:filter:paused;has:sel:mods-updates-under;capture:$out/mods-paused.png;tabto:pause:1:3468585385;focus:pause:1:3468585385;key:space;wait:3;\
+key:left;focus:mod:1:3468585385;key:right;focus:pause:1:3468585385;key:left;arrowto:mod:0:MyLocalMod;quit"
 check "Manual is written to settings.json" grep -q "launcher: updates Manual, 0 paused" "$log"
 check "Manual: no pause buttons" grep -q "has pause:1:3468585385: no" "$log"
 check "Manual: the Play page's line and Review updates" grep -q "has review-updates: yes" "$log"
 check "leaving Manual with an upload waiting asks first" grep -q "has leave-manual-yes: yes" "$log"
 check "Switch leaves Manual" grep -q "has leave-manual-yes: no" "$log"
 check "a paused mod shows the Paused tab and its second line" grep -q "has sel:mods-updates-under: yes" "$log"
+check "Left and Right go between a row and its pause button" grep -q "focus mod:1:3468585385: yes" "$log"
+check "Down goes from row to row past the pause buttons" grep -qE "arrowto mod:0:MyLocalMod: reached" "$log"
 check "the pause button is reached by Tab" grep -qE "tabto pause:1:3468585385: reached" "$log"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "Space on the pause button resumes the mod" bash -c '[ "$(grep "launcher: updates " "$1" | tail -1 | grep -c "InGame, 0 paused")" = 1 ]' _ "$log"
@@ -236,6 +242,96 @@ check "and checks its files again" bash -c '[ "$(grep -c "(Workshop 3468585385):
 run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblclick:sel:title;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/selection.png;quit"
 check "a double click selects a word, Ctrl+C copies it" grep -q "script clipboard: Blueprints$" "$log"
 check "Ctrl+A selects the whole text" grep -q "script clipboard: Blueprints Expanded$" "$log"
+# A drag goes on from the title into the lines under it, up as well as down; Shift+click takes the
+# selection there.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;press:sel:title@0;wait:2;move:sel:meta@2000;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/selection-across.png;\
+press:sel:meta@2000;wait:2;move:sel:title@0;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;click:sel:title@0;wait:2;shiftclick:sel:meta@2000;wait:3;key:ctrl+c;wait:2;clipboard;quit"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "a selection goes on into the next text, dragged down or up or with Shift+click" bash -c '[ "$(grep -A1 "script clipboard: Blueprints Expanded$" "$1" | grep -c "3468585385$")" = 3 ]' _ "$log"
+# From a double click the drag goes on by words, in read-only text and in a text box.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblpress:sel:title@4;wait:2;move:sel:title@85;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;\
+click:mod-search;type:alpha beta gamma;wait:2;dblpress:mod-search@40;wait:2;move:mod-search@75;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;value:mod-search;quit"
+check "a double click dragged on selects by words" grep -q "script clipboard: Blueprints Expanded$" "$log"
+check "in a text box too" grep -q "script clipboard: alpha beta$" "$log"
+# The right click's menu: on text (its paragraph, or what is selected), in a text box (cut, undone,
+# pasted) and on a link; the Menu key and the arrows as well.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;rightclick:sel:title;wait:3;capture:$out/menu-text.png;click:menu:copy;wait:3;has:menu;clipboard;\
+click:mod-search;type:electro;wait:2;key:ctrl+a;rightclick:mod-search@50;wait:3;capture:$out/menu-field.png;click:menu:cut;wait:3;clipboard;value:mod-search;\
+rightclick:mod-search;wait:3;click:menu:undo;wait:3;value:mod-search;key:end;key:menu;wait:3;key:down;key:down;wait:2;key:enter;wait:3;value:mod-search;key:escape;\
+rightclick:version;wait:3;click:menu:copy-link;wait:3;clipboard;rightclick:version;wait:3;key:escape;wait:3;has:menu:copy-link;quit"
+check "right click, Copy copies a text" grep -q "script clipboard: Blueprints Expanded$" "$log"
+check "Copy closes the menu" grep -q "has menu: no" "$log"
+check "Cut in a text box" grep -q "script clipboard: electro$" "$log"
+check "Cut empties it" grep -qF "value mod-search: [] " "$log"
+check "Undo brings it back" grep -qF "value mod-search: [electro] " "$log"
+check "the Menu key, the arrows and Enter paste" grep -qF "value mod-search: [electroelectro] " "$log"
+check "Copy link copies a link's address" grep -q "script clipboard: https://github.com/tigin-backwards/oni-moono/releases" "$log"
+check "Escape closes the menu" grep -q "has menu:copy-link: no" "$log"
+# The sort's menu by the keyboard: the order in use has the focus, Enter chooses, the control has it back.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;tabto:sort;key:enter;wait:3;focus:sort:NameAscending;key:down;key:enter;wait:3;has:sort:Added;focus:sort;key:enter;wait:3;focus:sort:NameDescending;key:up;key:enter;wait:3;click:sort;wait:3;has:sort:Updated;click:sort;wait:3;has:sort:Enabled;quit"
+check "the sort menu takes the keyboard" grep -q "focus sort:NameAscending: yes" "$log"
+check "Enter chooses an order and closes the menu" grep -q "has sort:Added: no" "$log"
+check "its control has the keyboard back" grep -q "focus sort: yes" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "a click on the control opens the menu, another closes it" bash -c 'grep -q "has sort:Updated: yes" "$1" && grep -q "has sort:Enabled: no" "$1"' _ "$log"
+check "the order chosen is the one in use" grep -q "focus sort:NameDescending: yes" "$log"
+# Turn all off (Reset section) is its own Undo; Escape leaves a saved address as it is.
+: > "$log"
+cp "$settings" "$out/settings.kept"
+run ONI_LAUNCHER_SCRIPT="page:group:SIMULATION;wait:3;click:section-action;wait:3;click:section-action;wait:3;page:group:OPTIONS_SYSTEM;wait:3;tabto:mirror;type:https://example.org/;key:escape;wait:3;value:mirror;quit"
+check "Undo puts a section back" python3 -c 'import json, sys; a, b = (json.load(open(p)).get("gameTweaks", {}) for p in sys.argv[1:]); sys.exit(0 if a == b else 1)' "$out/settings.kept" "$settings"
+check "Escape keeps the Download through address" grep -qF "value mirror: [https://example.org/]" "$log"
+cp "$out/settings.kept" "$settings"
+# A long list by Page Down, End and Home, and a page of settings scrolled by them.
+cp "$gs/mods/mods.json" "$out/mods.json.kept"
+python3 -c 'import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["mods"] += [{**d["mods"][0], "label": {**d["mods"][0]["label"], "id": "Zz%02d" % i, "title": "Zz %02d" % i}, "staticID": "zz%02d" % i} for i in range(40)]
+json.dump(d, open(p, "w"))' "$gs/mods/mods.json"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;tabto:mod:1:3468585385;key:pagedown;wait:3;focus:paged;key:end;wait:3;focus:mod:0:Zz39;visible:mod:0:Zz39;key:pageup;wait:3;focus:paged-up;key:home;wait:3;focus:mod:1:3468585385;\
+page:group:SIMULATION;wait:5;key:end;wait:3;visible:switch:fast-jobs;key:home;wait:3;visible:switch:fast-jobs;quit"
+# The same list by typing a name (Space in it, too), and by a finger: a swipe scrolls and selects no
+# mod, a tap selects one, a finger held on a text opens its menu.
+cp "$log" "$out/paging.log"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;tabto:mod:1:3468585385;key:z;key:z;key:space;key:2;wait:3;focus:mod:0:Zz20;visible:mod:0:Zz20;wait:90;key:b;wait:3;focus:mod:1:3468585385;quit"
+check "typing goes to the mod of that name, in view" grep -q "visible mod:0:Zz20: yes" "$log"
+check "with the keyboard's focus" grep -q "focus mod:0:Zz20: yes" "$log"
+check "after a pause it starts over" grep -q "focus mod:1:3468585385: yes" "$log"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;touch:mod:0:Zz03;wait:2;swipe:-60;wait:2;swipe:-60;wait:2;swipe:-60;wait:2;visible:mod:1:3468585385;wait:20;release;wait:3;has:sel:title;touch:mod:0:Zz04;wait:2;release;wait:10;\
+dblclick:sel:title;wait:3;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;touch:sel:title;wait:60;has:menu:copy;release;wait:3;has:menu:select-all;capture:$out/touch.png;quit"
+cp "$out/mods.json.kept" "$gs/mods/mods.json"
+check "a swipe scrolls the list" grep -q "has mod:1:3468585385: no\|visible mod:1:3468585385: no" "$log"
+check "a tap selects a mod" grep -q "script clipboard: Zz 04$" "$log"
+check "a finger held still opens the menu" grep -q "has menu:copy: yes" "$log"
+check "which stays as it lifts" grep -q "has menu:select-all: yes" "$log"
+cat "$out/paging.log" >> "$log"
+check "Page Down goes a page down the list" grep -qE "focus paged: no \(mod:0:Zz0[4-9]|focus paged: no \(mod:0:Zz1" "$log"
+check "End goes to the list's last row, in view" grep -q "focus mod:0:Zz39: yes" "$log"
+check "the last row shows" grep -q "visible mod:0:Zz39: yes" "$log"
+check "Page Up goes a page back" grep -qE "focus paged-up: no \(mod:0:Zz[23]" "$log"
+check "Home goes to the first row" grep -q "focus mod:1:3468585385: yes" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "End and Home scroll a page" bash -c '[ "$(grep -o "visible switch:fast-jobs: .*" "$1" | tr "\n" " ")" = "visible switch:fast-jobs: no visible switch:fast-jobs: yes " ]' _ "$log"
+if [ -z "$mac" ]; then
+    # The window's place: a kept one from a monitor that is gone (and too large) comes back whole
+    # on this one; a kept one that fits stays.
+    place() { python3 -c 'import json, sys; w = json.load(open(sys.argv[1]))["window"]; print(w["x"], w["y"], round(w["w"]), round(w["h"]))' "$gs/oni-moono/launcher-state.json"; }
+    keep() { python3 -c 'import json, sys; json.dump({"modSort": "NameAscending", "window": dict(zip("xywh", map(int, sys.argv[2:])))}, open(sys.argv[1], "w"))' "$gs/oni-moono/launcher-state.json" "$@"; }
+    keep 60 90 1000 650
+    run ONI_LAUNCHER_SCRIPT="wait:40;quit"
+    check "the window opens where it was ($(place))" [ "$(place)" = "60 90 1000 650" ]
+    keep 5000 90 2000 1500
+    run ONI_LAUNCHER_SCRIPT="wait:40;quit"
+    read -r wx wy ww wh <<< "$(place)"
+    check "a window from a monitor that is gone fits this one ($wx $wy $ww $wh)" [ $((wx >= 0 && wy >= 0 && wx + ww <= 1400 && wy + wh <= 900)) = 1 ]
+fi
 # Read-only text outside the panel too: the Play page's heading.
 : > "$log"
 run ONI_LAUNCHER_SCRIPT="page:play;wait:10;dblclick:sel:play-heading;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;quit"
@@ -346,6 +442,26 @@ check "a replaced copy is kept" grep -q "has roll-back:0: yes" "$log"
 check "Delete asks before a kept copy goes" grep -q "has delete-kept-yes: yes" "$log"
 check "Roll back asks first" grep -q "has roll-back-yes: yes" "$log"
 check "Roll back puts the kept copy back" grep -q "version: 1.0.2" "$gs/mods/Local/me.added/mod_info.yaml"
+# Several dropped at once open together: both mods installed, of two versions the newer, and the file
+# that is no zip named.
+python3 - "$out/SecondMod.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], 'w') as z:
+    z.writestr('AddedMod/mod.yaml', 'title: Second Mod\nstaticID: me.second\n')
+    z.writestr('AddedMod/mod_info.yaml', 'version: 2.0.0\nminimumSupportedBuild: 1\n')
+PY
+echo no zip > "$out/broken.zip"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;drop:$out/AddedMod_1.0.3.zip|$out/broken.zip|$out/SecondMod.zip|$out/AddedMod_1.0.2.zip;wait:60;has:add-mod:2;has:add-mod:3;has:sel:add-problem;capture:$out/add-several.png;\
+click:add-install;wait:60;has:mod:0:me.second;quit"
+check "several zips dropped at once open together" grep -q "has add-mod:2: yes" "$log"
+check "and no more than their mods" grep -q "has add-mod:3: no" "$log"
+check "the one that can't be read is named" grep -q "has sel:add-problem: yes" "$log"
+check "one Install adds them all" test -f "$gs/mods/Local/me.second/mod.yaml"
+check "of two versions the newer" grep -q "version: 1.0.3" "$gs/mods/Local/me.added/mod_info.yaml"
+# Windows' text size: everything larger, and the pages still fit.
+run ONI_LAUNCHER_TEXT_SIZE=150 ONI_LAUNCHER_SCRIPT="page:mods;wait:20;capture:$out/text-150.png;page:sandbox;wait:5;capture:$out/text-150-sandbox.png;quit"
+check "Windows' text size makes the window larger" grep -q "text size is 150 %" "$log"
 # Mod settings (docs/LAUNCHER.md, "Mod settings"): the sample PLib settings in the unit tests' DLL,
 # changed by keyboard, saved with the file's other content kept, and Cancel writing nothing.
 sample="$root/out/bin/OniMoono.UnityEngine.Tests/debug/OniMoono.UnityEngine.Tests.dll"

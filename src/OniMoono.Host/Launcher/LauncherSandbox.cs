@@ -27,7 +27,7 @@ namespace OniMoono.Host.Launcher
             {
                 case true:
                     m.ChangesSeen();
-                    if (m.SetSandboxLevel(level) is { } problem) Say(L("COULDNT_SAVE", problem));
+                    if (m.SetSandboxLevel(level) is { } problem) SayProblem(L("COULDNT_SAVE", problem));
                     lowerTo = null;
                     break;
                 case false:
@@ -53,8 +53,11 @@ namespace OniMoono.Host.Launcher
             ui.SelectableText("sel:" + id + "-heading", heading, d.X + 24, d.Y + 22, Face.SemiBold, 18, t.Text, d.W - 48);
             if (text.Length > 0)
             {
-                g.PushClip(new Box(d.X, d.Y + 56, d.W, d.H - 120));
-                ui.SelectableText("sel:" + id + "-changes", text, d.X + 24, d.Y + 60, Face.Regular, 13, t.Text2, d.W - 48);
+                // (Longer than the window has room for: it scrolls.)
+                var body = new Box(d.X + 1, d.Y + 56, d.W - 2, d.H - 120);
+                float scroll = ui.Scroll("question:" + id, body, th + 12);
+                g.PushClip(body);
+                ui.SelectableText("sel:" + id + "-changes", text, d.X + 24, d.Y + 60 - scroll, Face.Regular, 13, t.Text2, d.W - 48);
                 g.PopClip();
             }
             no ??= L("CANCEL");
@@ -132,7 +135,7 @@ namespace OniMoono.Host.Launcher
                     // A looser level after sandboxed runs changed mods: the list first.
                     var changes = m.LooserChanges(level);
                     if (changes.Length > 0) (lowerTo, lowerChanges) = (level, changes);
-                    else if (m.SetSandboxLevel(level) is { } problem) Say(L("COULDNT_SAVE", problem));
+                    else if (m.SetSandboxLevel(level) is { } problem) SayProblem(L("COULDNT_SAVE", problem));
                 }
                 ui.Mark("level:" + name, AxRole.RadioButton, on: chosen, pos: i + 1, size: levels.Length);
                 var look = UiRules.LookFor(true, ui.Hot == "level:" + name, ui.Held("level:" + name));
@@ -178,13 +181,20 @@ namespace OniMoono.Host.Launcher
                 bool allowable = website || folder != null;
                 bool allowed = website ? m.Allows(r) : folder != null && m.Shares(folder);
                 float allowW = ui.Width(L("ALLOW"), 72), textW = row.W - 28 - (allowable ? allowW + 18 : 0);
-                ui.SelectableText("sel:sandbox-refused-who:" + i, g.Fit(RichText.Parse(r.Who), Face.Medium, 14, textW), row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
-                ui.SelectableText("sel:sandbox-refused-what:" + i, g.Fit(Tried(r), Face.Regular, 13, textW), row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
+                ui.CutText("sel:sandbox-refused-who:" + i, RichText.Parse(r.Who), textW, row.X + 14, row.Y + 8, Face.Medium, 14, t.Text);
+                ui.CutText("sel:sandbox-refused-what:" + i, Tried(r), textW, row.X + 14, row.Y + 28, Face.Regular, 13, t.Muted);
                 if (!allowable) continue;
                 if (allowed) ui.SelectableText("sel:sandbox-refused-allowed:" + i, L("ALLOWED"), row.Right - 14 - g.Measure(L("ALLOWED"), Face.Regular, 13).W, row.Y + 18, Face.Regular, 13, t.Muted);
-                else if (ui.Button("allow:" + i, new Box(row.Right - 12 - allowW, row.Y + 11, allowW, 30), L("ALLOW"))
-                         && (folder != null ? m.AllowFolder(folder) : m.Allow(Host(r.Target), open: r.Kind == "browser")) is { } problem)
-                    Say(L("COULDNT_SAVE", problem));
+                else
+                {
+                    bool allow = ui.Button("allow:" + i, new Box(row.Right - 12 - allowW, row.Y + 11, allowW, 30), L("ALLOW"));
+                    // What it allows: the row says only "a file" or "a folder".
+                    var what = folder ?? Host(r.Target);
+                    ui.Mark("allow:" + i, description: what);
+                    if (ui.Pointed("allow:" + i)) Tip("allow:" + i, what);
+                    if (allow && (folder != null ? m.AllowFolder(folder) : m.Allow(Host(r.Target), open: r.Kind == "browser")) is { } problem)
+                        SayProblem(L("COULDNT_SAVE", problem));
+                }
             }
             g.PopClip();
         }
@@ -230,9 +240,9 @@ namespace OniMoono.Host.Launcher
                 var row = new Box(b.X, y, b.W, 40);
                 g.Fill(new Box(row.X, row.Bottom - 1, row.W, 1), t.Border);
                 float removeW = ui.Width(L("REMOVE"), 80, 13);
-                ui.SelectableText("sel:site:" + site, g.Fit(site, Face.Regular, 14, row.W - removeW - 20), row.X, row.Y + 11, Face.Regular, 14, t.Text2);
+                ui.CutText("sel:site:" + site, site, row.W - removeW - 20, row.X, row.Y + 11, Face.Regular, 14, t.Text2);
                 if (ui.Button("remove:" + site, new Box(row.Right - removeW, row.Y + 5, removeW, 30), L("REMOVE"), Ui.ButtonKind.Quiet, size: 13) && m.Remove(site) is { } problem)
-                    Say(L("COULDNT_SAVE", problem));
+                    SayProblem(L("COULDNT_SAVE", problem));
                 y += 42;
             }
             return y;
@@ -280,19 +290,18 @@ namespace OniMoono.Host.Launcher
             float segW = Math.Min(b.W - removeW - 10, access.Sum(a => g.Measure(a, Face.Medium, 13).W + 22) + 6);
             foreach (var folder in folders)
             {
-                ui.SelectableText("sel:folder:" + folder.Path, FitEnd(folder.Path, b.W), b.X, y + 8, Face.Regular, 14, t.Text2);
-                ui.Mark("sel:folder:" + folder.Path, label: folder.Path);
+                ui.CutText("sel:folder:" + folder.Path, FitEnd(folder.Path, b.W), folder.Path, b.X, y + 8, Face.Regular, 14, t.Text2);
                 y += 32;
                 int index = folder.Write ? 1 : 0;
                 if (ui.Segments("access:" + folder.Path, new Box(b.X, y, segW, 30), access, ref index))
                 {
                     // Checked again for programs each time it is shared to write.
                     programChecks.Remove(folder.Path);
-                    if (m.SetFolderAccess(folder.Path, index == 1) is { } problem) Say(L("COULDNT_SAVE", problem));
+                    if (m.SetFolderAccess(folder.Path, index == 1) is { } problem) SayProblem(L("COULDNT_SAVE", problem));
                 }
                 ui.Mark("access:" + folder.Path, label: folder.Path);
                 if (ui.Button("remove-folder:" + folder.Path, new Box(b.Right - removeW, y, removeW, 30), L("REMOVE"), Ui.ButtonKind.Quiet, size: 13) && m.RemoveFolder(folder.Path) is { } removeProblem)
-                    Say(L("COULDNT_SAVE", removeProblem));
+                    SayProblem(L("COULDNT_SAVE", removeProblem));
                 y += 36;
                 if (!FolderExists(folder.Path))
                     y += ui.SelectableText("sel:folder-missing:" + folder.Path, L("FOLDER_MISSING"), b.X, y, Face.Regular, 13, t.Amber, b.W).H + 6;

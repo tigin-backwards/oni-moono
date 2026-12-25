@@ -3080,6 +3080,36 @@ msgctxt "STRINGS.MOONO.LAUNCHER.COPY_LINK"
 msgid "Copy download link"
 msgstr ""
 
+#. The right-click menu on selected text and in text boxes
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY"
+msgid "Copy"
+msgstr ""
+
+#. The right-click menu in a text box: removes the selected text and copies it
+msgctxt "STRINGS.MOONO.LAUNCHER.CUT"
+msgid "Cut"
+msgstr ""
+
+#. The right-click menu in a text box
+msgctxt "STRINGS.MOONO.LAUNCHER.PASTE"
+msgid "Paste"
+msgstr ""
+
+#. The right-click menu in a text box: takes the last change back
+msgctxt "STRINGS.MOONO.LAUNCHER.UNDO"
+msgid "Undo"
+msgstr ""
+
+#. The right-click menu on text and in text boxes
+msgctxt "STRINGS.MOONO.LAUNCHER.SELECT_ALL"
+msgid "Select all"
+msgstr ""
+
+#. The right-click menu on a link: copies its web address
+msgctxt "STRINGS.MOONO.LAUNCHER.COPY_ADDRESS"
+msgid "Copy link"
+msgstr ""
+
 #. A short message after Copy download link
 msgctxt "STRINGS.MOONO.LAUNCHER.LINK_COPIED"
 msgid "Download link copied"
@@ -4078,6 +4108,11 @@ msgstr ""
 #. The colony picker's title
 msgctxt "STRINGS.MOONO.LAUNCHER.LOAD_TITLE"
 msgid "Load a colony"
+msgstr ""
+
+#. In the Load picker when its search finds none; {0}: what was typed
+msgctxt "STRINGS.MOONO.LAUNCHER.NO_COLONY_NAMED"
+msgid "No colony is named like “{0}”."
 msgstr ""
 
 #. The picker's count while a search is typed; {0}: the colonies found, {1}: all

@@ -44,7 +44,7 @@ namespace OniMoono.Host.Launcher
             ui.SelectableText("sel:whatsnew-heading", L("WHATS_NEW"), x, y, Face.SemiBold, 20, t.Text);
             var all = L("ALL_RELEASES");
             var (aw, _) = g.Measure(all, Face.Regular, 13);
-            if (ui.Link("all-releases", d.Right - 24 - aw, y + 5, all, 13)) Sdl.Open("https://github.com/tigin-backwards/oni-moono/releases");
+            PageLink("all-releases", d.Right - 24 - aw, y + 5, all, "https://github.com/tigin-backwards/oni-moono/releases");
             y += 44;
             var footer = d.Bottom - 64;
             var view = new Box(d.X + 1, y, d.W - 2, footer - y);
@@ -63,7 +63,7 @@ namespace OniMoono.Host.Launcher
                 foreach (var r in shown)
                 {
                     float h = ReleaseHeight(r, wrap);
-                    if (ry + h > view.Y - 40 && ry < view.Bottom + 40) DrawRelease(r, x, ry, wrap);
+                    if (ui.Selecting || ry + h > view.Y - 40 && ry < view.Bottom + 40) DrawRelease(r, x, ry, wrap);
                     ry += h + 28;
                 }
                 g.PopClip();

@@ -9,7 +9,7 @@ namespace OniMoono.Host.Launcher
     /// AccessKit's roles the launcher uses (accesskit.h's accesskit_role values).
     internal enum AxRole : byte
     {
-        Unknown = 0, TextRun = 1, Label = 3, Link = 5, ListItem = 7, TreeItem = 9, CheckBox = 15, RadioButton = 16,
+        Unknown = 0, TextRun = 1, Label = 3, Link = 5, ListItem = 7, TreeItem = 9, MenuItem = 11, CheckBox = 15, RadioButton = 16,
         TextInput = 17, Button = 18, List = 24, Switch = 29, Menu = 30, Dialog = 66, Group = 78, Heading = 80,
         MenuItemRadio = 95, ProgressIndicator = 101, RadioGroup = 102, ScrollView = 108, Status = 116, Tab = 120,
         TabList = 121, Tree = 129, Window = 133,

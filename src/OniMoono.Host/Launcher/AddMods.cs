@@ -15,8 +15,12 @@ namespace OniMoono.Host.Launcher
         List<(GitHubRelease Release, ReleaseAsset Asset)> Zips, Dictionary<string, GitHubRelease> Tags);
 
     /// A zip or folder opened for adding: its mods, unpacked into a staging folder (Staged),
-    /// and where it came from (a GitHub release, or a file).
-    internal sealed record OpenedMods(string Staged, List<FoundMod> Mods, string Kind, GitHubRepo? Repo, ReleaseAsset? Asset, GitHubRelease? Release, string? Manifest, string? File);
+    /// and where it came from (a GitHub release, or files: all their mods as one bundle).
+    internal sealed record OpenedMods(string Staged, List<FoundMod> Mods, string Kind, GitHubRepo? Repo, ReleaseAsset? Asset, GitHubRelease? Release, string? Manifest)
+    {
+        /// The files that could not be opened with the others, a line each with why.
+        public string? Problem { get; init; }
+    }
 
     /// Add mod (docs/LAUNCHER.md, "Adding a mod"): a zip or a folder from the disk, or a mod from a
     /// GitHub link, installed into mods/Local with its source recorded, so Update and Versions
@@ -35,6 +39,8 @@ namespace OniMoono.Host.Launcher
         public readonly HashSet<string> Picked = new(StringComparer.Ordinal);
         public string? Problem;
         public GitHubException? GitHubProblem;
+        /// Files given while a step was running: opened when it ends.
+        List<string>? waiting;
         /// The installed mods' folders, after Install.
         public List<string>? Installed;
 
@@ -55,6 +61,7 @@ namespace OniMoono.Host.Launcher
             Problem = null;
             GitHubProblem = null;
             Installed = null;
+            waiting = null;
         }
 
         void ClearOpened()
@@ -103,7 +110,7 @@ namespace OniMoono.Host.Launcher
                 // (Its source recorded as a made-up release's zip.)
                 var release = new GitHubRelease("v" + entry.Version, entry.Version, DateTime.UtcNow, false, []);
                 var asset = new ReleaseAsset(entry.StaticId + ".zip", $"https://github.com/{found.Repo.Full}/releases/download/v{entry.Version}/{entry.StaticId}.zip", 1, new string('0', 64));
-                Opening = Task.Run(() => Stage(SampleMod(entry), InstalledMod.FromManifest, found.Repo, asset, release, found.ManifestUrl, null));
+                Opening = Task.Run(() => Stage(SampleMod(entry), InstalledMod.FromManifest, found.Repo, asset, release, found.ManifestUrl));
                 return;
             }
             if (entry.DownloadUrl == null || GitHubLinks.Asset(entry.DownloadUrl) is not { } at || !found.ManifestVerified)
@@ -138,7 +145,7 @@ namespace OniMoono.Host.Launcher
         {
             var zip = Path.Combine(staging, "downloads", (asset.Sha256 ?? "x") + ".zip");
             if (!File.Exists(zip)) await github.Api.Download(asset, zip, ModArchive.MaxZip, null, cancel);
-            var opened = Stage(zip, manifest != null ? InstalledMod.FromManifest : InstalledMod.FromGitHub, repo, asset, release, manifest, null);
+            var opened = Stage(zip, manifest != null ? InstalledMod.FromManifest : InstalledMod.FromGitHub, repo, asset, release, manifest);
             try { File.Delete(zip); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             // A manifest's mod: the one with its static ID.
             if (staticId != null && opened.Mods.Where(m => m.GameStaticId == staticId).ToList() is { Count: > 0 } mine) return opened with { Mods = mine };
@@ -168,22 +175,75 @@ namespace OniMoono.Host.Launcher
             return dir;
         }
 
-        /// A zip or a folder from the disk (Choose zip or folder, or dropped on the window).
-        public void OpenFile(string path)
+        /// Zips and folders from the disk (Choose zip or folder, or dropped on the window), their
+        /// mods opened together. One that can't be opened is named, and the others still open.
+        public void OpenFiles(IReadOnlyList<string> paths)
         {
-            if (Busy) return;
+            if (paths.Count == 0) return;
+            if (Busy) { (waiting ??= []).AddRange(paths); return; }
             Reset();
-            log($"launcher: adding a mod from {path}");
-            Opening = Task.Run(() => Stage(path, InstalledMod.FromFile, null, null, null, null, path));
+            foreach (var path in paths) log($"launcher: adding a mod from {path}");
+            Opening = Task.Run(() => paths.Count == 1 ? Stage(paths[0], InstalledMod.FromFile, null, null, null, null) : StageAll(paths));
         }
 
-        OpenedMods Stage(string source, string kind, GitHubRepo? repo, ReleaseAsset? asset, GitHubRelease? release, string? manifest, string? file)
+        OpenedMods StageAll(IReadOnlyList<string> paths)
+        {
+            var dir = NewStage();
+            var all = new List<FoundMod>();
+            var problems = new List<string>();
+            for (int i = 0; i < paths.Count; i++)
+            {
+                try
+                {
+                    var mods = ModArchive.Scan(paths[i]);
+                    if (mods.Count == 0) throw new InvalidDataException(LauncherText.T("NO_MOD_IN_ZIP"));
+                    // (Each file's mods in a folder of their own: two zips may have the same paths.)
+                    foreach (var mod in mods)
+                    {
+                        var root = i.ToString(CultureInfo.InvariantCulture) + "/" + mod.Root;
+                        ModArchive.Extract(paths[i], mod.Root, Path.Combine(dir, root.TrimEnd('/')));
+                        all.Add(mod with { Root = root });
+                    }
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    log($"launcher: add mod: {paths[i]}: {e.GetType().Name}: {e.Message}");
+                    problems.Add(Path.GetFileName(paths[i].TrimEnd('/', '\\')) + ": " + Why(e));
+                }
+            }
+            return new OpenedMods(dir, all, InstalledMod.FromFile, null, null, null, null) { Problem = problems.Count > 0 ? string.Join("\n", problems) : null };
+        }
+
+        string NewStage() => Path.Combine(staging, Guid.NewGuid().ToString("N")[..12]);
+
+        /// Whether another of the opened mods installs into the same folder (two versions of one
+        /// mod): only one of them can be picked.
+        public bool HasTwin(FoundMod mod) => Opened?.Mods.Any(o => o.Root != mod.Root && SameFolder(o, mod)) == true;
+
+        static bool SameFolder(FoundMod a, FoundMod b) => a.InstallFolder.Equals(b.InstallFolder, StringComparison.OrdinalIgnoreCase);
+
+        public void Pick(FoundMod mod)
+        {
+            foreach (var other in Opened!.Mods) if (SameFolder(other, mod)) Picked.Remove(other.Root);
+            Picked.Add(mod.Root);
+        }
+
+        /// All of them, and of several versions of a mod the newest (the last, when the versions
+        /// don't tell).
+        void PickAll(List<FoundMod> mods)
+        {
+            Picked.Clear();
+            foreach (var same in mods.GroupBy(m => m.InstallFolder, StringComparer.OrdinalIgnoreCase))
+                Picked.Add(same.Aggregate((a, b) => Version.TryParse(a.Version, out var va) && Version.TryParse(b.Version, out var vb) && va > vb ? a : b).Root);
+        }
+
+        OpenedMods Stage(string source, string kind, GitHubRepo? repo, ReleaseAsset? asset, GitHubRelease? release, string? manifest)
         {
             var mods = ModArchive.Scan(source);
             if (mods.Count == 0) throw new InvalidDataException(LauncherText.T("NO_MOD_IN_ZIP"));
-            var dir = Path.Combine(staging, Guid.NewGuid().ToString("N")[..12]);
+            var dir = NewStage();
             foreach (var mod in mods) ModArchive.Extract(source, mod.Root, Path.Combine(dir, mod.Root.TrimEnd('/')));
-            return new OpenedMods(dir, mods, kind, repo, asset, release, manifest, file);
+            return new OpenedMods(dir, mods, kind, repo, asset, release, manifest);
         }
 
         /// Install: each picked mod (a single mod: it) into mods/Local, its source recorded, off
@@ -226,6 +286,12 @@ namespace OniMoono.Host.Launcher
         public bool Tick(out bool reload)
         {
             reload = false;
+            if (!Busy && waiting is { } files)
+            {
+                waiting = null;
+                OpenFiles(files);
+                return true;
+            }
             if (Finding is { IsCompleted: true } f)
             {
                 Finding = null;
@@ -244,9 +310,9 @@ namespace OniMoono.Host.Launcher
                 Opening = null;
                 if (o.IsCompletedSuccessfully)
                 {
-                    Opened = o.Result;
-                    Picked.Clear();
-                    foreach (var m in Opened.Mods) Picked.Add(m.Root);
+                    Problem = o.Result.Problem;
+                    if (o.Result.Mods.Count > 0) PickAll((Opened = o.Result).Mods);
+                    else ModVersions.DeleteBestEffort(o.Result.Staged);
                 }
                 else Fail(o.Exception);
                 return true;
@@ -270,7 +336,12 @@ namespace OniMoono.Host.Launcher
         {
             var inner = e?.InnerException;
             GitHubProblem = inner as GitHubException;
-            Problem = inner switch
+            Problem = Why(inner);
+            log($"launcher: add mod: {inner?.GetType().Name}: {inner?.Message}");
+        }
+
+        static string Why(Exception? inner) =>
+            inner switch
             {
                 GitHubException { Kind: Launcher.GitHubProblem.RateLimited, Until: { } until } => LauncherText.T("GITHUB_LIMIT_UNTIL", until.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture)),
                 GitHubException { Kind: Launcher.GitHubProblem.RateLimited } => LauncherText.T("GITHUB_LIMIT"),
@@ -283,7 +354,5 @@ namespace OniMoono.Host.Launcher
                 null => "",
                 _ => inner.Message,
             };
-            log($"launcher: add mod: {inner?.GetType().Name}: {inner?.Message}");
-        }
     }
 }

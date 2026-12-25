@@ -177,6 +177,23 @@ namespace OniMoono.Host.Launcher
             run = Run.None;
         }
 
+        /// A drag after a double click on the word from `from` to `to`, now at `at`: whole words.
+        public void DragWords(int from, int to, int at)
+        {
+            (Anchor, Caret) = Words(Text, from, to, at);
+            run = Run.None;
+        }
+
+        /// The selection a drag by words makes: the word it began on, to the end of the one at
+        /// `at` after it, or back to the start of the one before it.
+        public static (int Anchor, int Caret) Words(string t, int from, int to, int at)
+        {
+            if (at >= from && at <= to) return (from, to);
+            var (start, end) = WordAt(t, at);
+            // (Past the last character before a word: not in it yet.)
+            return at > to ? (from, start == at ? at : end) : (to, start);
+        }
+
         /// A screen reader's (or the owner's) selection, clamped to the text.
         public void Select(int anchor, int caret)
         {
@@ -216,7 +233,8 @@ namespace OniMoono.Host.Launcher
         /// the arrows, Backspace or Delete for the line, Cmd+Shift+Z redo, Ctrl+A and Ctrl+E the
         /// line's start and end. Ctrl+Alt (AltGr) types characters, so it is no command. Enter
         /// submits; Escape clears the text, or with none leaves the field.
-        public Result Key(uint key, ushort mod, bool mac, Func<string?> clipboard, Action<string> copy)
+        /// `keep`: Escape only leaves the field (one whose text is saved as it is typed).
+        public Result Key(uint key, ushort mod, bool mac, Func<string?> clipboard, Action<string> copy, bool keep = false)
         {
             bool shift = (mod & ModShift) != 0, ctrl = (mod & ModCtrl) != 0, alt = (mod & ModAlt) != 0, gui = (mod & ModGui) != 0;
             bool command = mac ? gui && !ctrl : ctrl && !alt && !gui;
@@ -247,7 +265,7 @@ namespace OniMoono.Host.Launcher
                 case KeyY when command && !mac: Redo(); return Result.Handled;
                 case KeyReturn or KeyKpEnter: return Result.Submit;
                 case KeyEscape:
-                    if (Text.Length == 0) return Result.Leave;
+                    if (keep || Text.Length == 0) return Result.Leave;
                     SetText("");
                     return Result.Handled;
             }

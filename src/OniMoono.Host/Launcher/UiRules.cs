@@ -1,5 +1,7 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace OniMoono.Host.Launcher
 {
@@ -135,6 +137,44 @@ namespace OniMoono.Host.Launcher
     /// state, and the hit targets' smallest size.
     internal static class UiRules
     {
+        /// Where Tab (`back`: Shift+Tab) goes from the widget `at` (-1: none) in drawing order. A
+        /// group is one stop, entered at its first widget; from a list's row Tab goes through the
+        /// row's own buttons (`Row`: the row's id) before it leaves the list.
+        public static int TabTo(IReadOnlyList<(string Id, string Group, string Row)> order, int at, bool back)
+        {
+            int n = order.Count, step = back ? -1 : 1;
+            if (at < 0) return First(back ? n - 1 : 0);
+            int next = (at + step + n) % n;
+            var row = order[at].Row.Length > 0 ? order[at].Row : order[at].Id;
+            if (back ? order[at].Row.Length > 0 && (order[next].Row == row || order[next].Id == row) : order[next].Row == row) return next;
+            if (order[at].Group.Length > 0)
+                while (next != at && order[next].Group == order[at].Group) next = (next + step + n) % n;
+            return First(next);
+
+            int First(int i)
+            {
+                if (back && order[i].Group.Length > 0)
+                    while (i > 0 && order[i - 1].Group == order[i].Group) i--;
+                return i;
+            }
+        }
+
+        /// Where an arrow key goes from `at` within its group: from row to row, past the rows' own
+        /// buttons; Left and Right (`along`) go through a row and its buttons where the group's rows
+        /// have any. `at` when there is nowhere to go.
+        public static int ArrowTo(IReadOnlyList<(string Id, string Group, string Row)> order, int at, bool forward, bool along)
+        {
+            string group = order[at].Group;
+            var row = order[at].Row.Length > 0 ? order[at].Row : order[at].Id;
+            int step = forward ? 1 : -1;
+            bool In(int i) => i >= 0 && i < order.Count && order[i].Group == group;
+            if (along && order.Any(o => o.Group == group && o.Row.Length > 0))
+                return In(at + step) && (order[at + step].Row == row || order[at + step].Id == row) ? at + step : at;
+            for (int i = at + step; In(i); i += step)
+                if (order[i].Row.Length == 0 && order[i].Id != row) return i;
+            return at;
+        }
+
         /// SDL_SystemCursor's values.
         public const int SystemCursorDefault = 0, SystemCursorText = 1, SystemCursorPointer = 11;
 

@@ -51,7 +51,7 @@ namespace OniMoono.Host.Launcher
             if (DataPlayRefusal() is { } refused)
             {
                 m.C.Log("launcher: Play refused: " + refused);
-                Say(refused);
+                SayProblem(refused);
                 page = "group:" + GameTweaks.GameTweakNames.OptionsSystem.Key;
                 ui.ResetScroll("page");
                 dataScrollTo = true;
@@ -127,7 +127,8 @@ namespace OniMoono.Host.Launcher
                 PlayWaiting(x, y);
                 var line = ModUpdates.FailureLine(checkFailedOnPlay, mods.Steam is { Started: true, LoggedOn: false } ? L("STEAM_OFFLINE") : mods.Checking?.Why,
                     failed.Select(u => (u.Title, u.Failure ?? L("GAME_RUNNING"))).ToList());
-                ui.SelectableText("sel:failure", g.Fit(line, Face.SemiBold, 14, 520), px, y, Face.SemiBold, 14, t.Amber);
+                ui.CutText("sel:failure", line, 520, px, y, Face.SemiBold, 14, t.Amber);
+                ui.Mark("sel:failure", AxRole.Status, label: line);
                 // Enter retries (the keyboard's focus is on Retry), never plays without updating.
                 if (!failureShown) { failureShown = true; ui.KeyFocus = "play-retry"; }
                 float rw = ui.Width(L("RETRY"), 80, 13);
@@ -207,7 +208,7 @@ namespace OniMoono.Host.Launcher
                     ui.RefreshIcon(check.X + 18, check.Y + check.H / 2, iconColor);
                     var label = checking ? L("CHECKING") : checkLabel;
                     g.Text(label, check.X + 32, check.Y + (check.H - g.LineHeight(Face.Medium, 13)) / 2, Face.Medium, 13, iconColor);
-                    if (ui.Hot == "check-updates") Tip("check-updates", github ? L("CHECK_UPDATES_TIP_GITHUB") : L("CHECK_UPDATES_TIP"));
+                    if (ui.Pointed("check-updates")) Tip("check-updates", github ? L("CHECK_UPDATES_TIP_GITHUB") : L("CHECK_UPDATES_TIP"));
                 }
                 string? why = model.Workshop && model.CheckFailed ? L("CHECK_FAILED")
                     : model.GitHub.CheckProblem is { } gp ? L("GITHUB_CHECK_FAILED", gp.Kind switch
@@ -221,7 +222,8 @@ namespace OniMoono.Host.Launcher
                     var (fw, _) = g.Measure(why, Face.Regular, 13);
                     float fx = below ? x : x + hw + 24;
                     if (below) y += 40;
-                    ui.SelectableText("sel:mods-check-failed", g.Fit(why, Face.Regular, 13, Math.Max(120, below ? w - 60 : w - hw - 24 - actionsW - 60)), fx, y + 12, Face.Regular, 13, t.Amber);
+                    ui.CutText("sel:mods-check-failed", why, Math.Max(120, below ? w - 60 : w - hw - 24 - actionsW - 60), fx, y + 12, Face.Regular, 13, t.Amber);
+                    ui.Mark("sel:mods-check-failed", AxRole.Status, label: why);
                     if (model.Workshop && model.CheckFailed && ui.Link("check-retry", fx + Math.Min(fw, below ? w - 60 : fw) + 10, y + 12, L("RETRY"), 13, t.Text)) model.Check(force: true);
                 }
             }
@@ -294,7 +296,7 @@ namespace OniMoono.Host.Launcher
             }
             y += 44;
             // The table: On, Mod, Status.
-            ui.SelectableText("sel:mods-head-on", g.Fit(L("COLUMN_ON"), Face.Medium, 12, 36), x + 4, y, Face.Medium, 12, t.Muted);
+            ui.CutText("sel:mods-head-on", L("COLUMN_ON"), 36, x + 4, y, Face.Medium, 12, t.Muted);
             // The Mod column's header flips the name order (A–Z, Z–A), its arrow showing which.
             bool byName = model.Sort is ModsModel.ModSort.NameAscending or ModsModel.ModSort.NameDescending;
             string modHead = L("COLUMN_MOD") + (byName ? (model.Sort == ModsModel.ModSort.NameAscending ? " ↑" : " ↓") : "");
@@ -311,7 +313,12 @@ namespace OniMoono.Host.Launcher
             var (slw, slh) = g.Measure(sortLabel, Face.Medium, 12);
             var sortBox = new Box(x + w - slw - 30, y - 6, slw + 30, slh + 12);
             if (statusX + 60 < sortBox.X) ui.SelectableText("sel:mods-head-status", L("COLUMN_STATUS"), statusX, y, Face.Medium, 12, t.Muted);
-            if (ui.Clicked("sort", sortBox, radius: 6)) sortOpen = !sortOpen;
+            if (ui.Clicked("sort", sortBox, radius: 6))
+            {
+                sortOpen = !sortOpen;
+                // The keyboard goes to the order in use.
+                if (sortOpen) ui.Wants = "sort:" + model.Sort;
+            }
             ui.Mark("sort", expanded: sortOpen);
             var sortLook = UiRules.LookFor(true, ui.Hot == "sort", ui.Held("sort"));
             if (sortLook != UiRules.Look.Normal || sortOpen) g.Fill(sortBox, sortLook == UiRules.Look.Pressed || sortOpen ? t.Selected : t.Hover, 6);
@@ -336,10 +343,35 @@ namespace OniMoono.Host.Launcher
             float scroll = ui.Scroll("mods", view, listH);
             g.PushClip(view);
             ui.Group("mods-list", AxRole.List, view, L("MODS"));
+            ui.Named("mods", () => shown.Select(r => ("mod:" + r.Entry.Key, r.Name)));
             float ry = y - scroll;
+            // The keyboard's row keeps the focus scrolled out of view, its neighbors there for the
+            // arrow keys; gone from the list (turned off under On), the one in its place takes it.
+            // (Its own buttons, `pause:KEY` and `update:KEY`, as the row, `mod:KEY`.)
+            string? focusKey = ui.KeyFocus?.Split(':', 2) is ["mod" or "pause" or "update", var rowKey] ? rowKey : null;
+            int focusRow = focusKey == null ? -1 : shown.FindIndex(r => r.Entry.Key == focusKey);
+            if (focusRow < 0 && modsFocusRow >= 0 && shown.Count > 0 && ui.KeyFocus == modsFocus)
+            {
+                focusRow = Math.Min(modsFocusRow, shown.Count - 1);
+                ui.KeyFocus = "mod:" + shown[focusRow].Entry.Key;
+            }
+            (modsFocusRow, modsFocus) = (focusRow, focusRow < 0 ? null : ui.KeyFocus);
             for (int i = 0; i < shown.Count; i++)
             {
                 if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, rowW, rowH), shown[i], statusX, i + 1, shown.Count);
+                else if (focusRow >= 0 && Math.Abs(i - focusRow) <= 1)
+                {
+                    var (undrawn, rid) = (new Box(x, ry, rowW, rowH), "mod:" + shown[i].Entry.Key);
+                    ui.Focusable(rid, undrawn, "mods", radius: 8);
+                    ui.Mark(rid, AxRole.ListItem, label: shown[i].Name, pos: i + 1, size: shown.Count);
+                    if (i == focusRow && ui.KeyFocus is { } own && own != rid)
+                    {
+                        ui.Row = ("mods", rid);
+                        ui.Focusable(own, undrawn);
+                        ui.Mark(own, label: shown[i].Name);
+                        ui.Row = null;
+                    }
+                }
                 ry += rowH;
             }
             ui.EndGroup();
@@ -348,7 +380,7 @@ namespace OniMoono.Host.Launcher
                     : model.Rows.Count == 0 ? L("MODS_NONE") : L("MODS_NO_MATCH"),
                     x, y + 12, Face.Regular, 14, t.Muted, w);
             g.PopClip();
-            if (modsProblem != null) Say(modsProblem);
+            if (modsProblem != null) SayProblem(modsProblem);
             modsProblem = null;
             if (sortOpen)
             {
@@ -367,9 +399,15 @@ namespace OniMoono.Host.Launcher
                 ui.Animating = true;
             }
             // Add mod's panel takes the side panel's place.
+            ui.Part = "panel";
             if (addOpen) AddPanel(new Box(main.Right - panelW - 24, 28 + Lift, panelW, height - 52 - Lift));
             else if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28 + Lift, panelW, height - 52 - Lift), selected);
+            ui.Part = "page";
         }
+
+        /// The mod list's row with the keyboard's focus (-1: none) and its id, as last drawn.
+        int modsFocusRow = -1;
+        string? modsFocus;
 
         bool sortOpen;
         Box sortMenuAt;
@@ -419,7 +457,12 @@ namespace OniMoono.Host.Launcher
             ui.EndGroup();
             // A press outside the menu and its control closes it, as Escape does.
             bool pressedOutside = ui.Pressed && !menu.Contains(ui.MouseX, ui.MouseY) && !sortMenuAt.Contains(ui.MouseX, ui.MouseY);
-            if (chose || pressedOutside || ui.Key(Sdl.KeyEscape)) sortOpen = false;
+            // (So does the keyboard leaving it: Tab.)
+            // (Not a press on the control: its click closes the menu.)
+            bool left = ui.KeyFocus != "sort" && ui.KeyFocus?.StartsWith("sort:", StringComparison.Ordinal) != true;
+            if (!chose && !pressedOutside && !left && !ui.Key(Sdl.KeyEscape)) return;
+            sortOpen = false;
+            if (!pressedOutside && !left) ui.KeyFocus = "sort";
         }
 
         void ModRowView(Box b, ModRow row, float statusX, int pos, int count)
@@ -437,11 +480,13 @@ namespace OniMoono.Host.Launcher
             // (Over its controls the row registers for the keyboard only: the press is theirs.)
             var rid = "mod:" + row.Entry.Key;
             bool click = false;
-            if (overControls) ui.Focusable(rid, b, "mods", radius: 8);
+            if (overControls) click = ui.ClickedByKeys(rid, b, "mods", radius: 8);
             else click = ui.Clicked(rid, b, group: "mods", radius: 8);
             // Space on the row (the keyboard's) turns the mod on or off; Enter selects it.
             bool toggle = click && ui.ActivationKey == Sdl.KeySpace;
             if (toggle) click = false;
+            // The buttons below are the row's (Ui.Row).
+            ui.Row = ("mods", rid);
             // For screen readers: a list item named by the mod (its line and status describe it),
             // selected when the panel shows it, its check box and Update inside it.
             ui.Mark(rid, AxRole.ListItem, label: row.Name, selected: selected, pos: pos, size: count);
@@ -512,6 +557,7 @@ namespace OniMoono.Host.Launcher
                 string label = u is { Phase: UpdatePhase.Downloading, Total: > 0 } d ? L("PERCENT", Math.Min(100, 100 * d.Bytes / d.Total)) : busy ? L("UPDATING") : retry ? L("RETRY") : L("UPDATE");
                 if (ui.Button("update:" + row.Entry.Key, new Box(right - 84, b.Y + 12, 78, 32), g.Fit(label, Face.Medium, 13, 66), Ui.ButtonKind.Tonal, enabled: !busy, size: 13)) Mods.Update(row);
             }
+            ui.Row = null;
         }
 
         static string Initials(string title)
@@ -643,7 +689,7 @@ namespace OniMoono.Host.Launcher
                 var (byW, byH) = g.Measure(by[0], Face.Regular, 13);
                 g.Text(by[0], x, y, Face.Regular, 13, t.Muted);
                 var name = g.Fit(author.Name, Face.Regular, 13, w - byW - (by.Length > 1 ? g.Measure(by[1], Face.Regular, 13).W : 0));
-                if (ui.Link("author", x + byW, y, name, 13)) Sdl.Open(author.Page);
+                PageLink("author", x + byW, y, name, author.Page);
                 if (by.Length > 1 && by[1].Length > 0) g.Text(by[1], x + byW + g.Measure(name, Face.Regular, 13).W, y, Face.Regular, 13, t.Muted);
                 y += byH + 2;
             }
@@ -726,7 +772,7 @@ namespace OniMoono.Host.Launcher
             if (when.Length > 0)
             {
                 var (ww, _) = g.Measure(when, Face.Regular, 12);
-                ui.SelectableText("sel:mods-notes-when", g.Fit(when, Face.Regular, 12, w - 110), Math.Max(x + 110, x + w - ww), y + 2, Face.Regular, 12, t.Muted);
+                ui.CutText("sel:mods-notes-when", when, w - 110, Math.Max(x + 110, x + w - ww), y + 2, Face.Regular, 12, t.Muted);
             }
             y += 26;
             if (state == NotesState.Failed)
@@ -736,9 +782,9 @@ namespace OniMoono.Host.Launcher
                 var (fw, fh) = g.Measure(failed, Face.Regular, 13);
                 ui.SelectableText("sel:mods-notes-failed", failed, x, y, Face.Regular, 13, t.Text2);
                 if (ui.Link("notes-retry", x + fw + 8, y, L("RETRY"), 13, t.Text)) Mods.RetryNotes(row);
-                if (ui.Hot == "notes-retry" && why != null) Tip("notes-retry", why);
+                if (ui.Pointed("notes-retry") && why != null) Tip("notes-retry", why);
                 y += fh + 6;
-                if (ui.Link("all-notes", x, y, L("ALL_NOTES"), 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+                PageLink("all-notes", x, y, L("ALL_NOTES"), $"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
                 return y + 34;
             }
             if (!row.Local && notes is { Count: > 0 } && Marked(notes[0].Text, 600) is { Blocks.Count: > 0 } note)
@@ -748,7 +794,7 @@ namespace OniMoono.Host.Launcher
                 string body = row.Local ? L("NOTES_LOCAL") : notes == null ? L("LOADING") : notes.Count == 0 ? L("NOTES_NONE") : L("NOTES_EMPTY");
                 y += ui.SelectableText("sel:notes", body, x, y, Face.Regular, 13, t.Text2, w).H + 6;
             }
-            if (ui.Link("all-notes", x, y, L("ALL_NOTES"), 13)) Sdl.Open($"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
+            PageLink("all-notes", x, y, L("ALL_NOTES"), $"https://steamcommunity.com/sharedfiles/filedetails/changelog/{row.WorkshopId}");
             return y + 34;
         }
 
@@ -771,7 +817,7 @@ namespace OniMoono.Host.Launcher
                     y += Math.Max(Math.Max(ui.SelectableText("sel:analysis:" + id, v, x + 120, y, Face.Regular, 13, t.Text2, w - 120).H, kh), 18) + 6;
                 }
                 y += 4;
-                if (ui.Link("analysis", x, y, L("FULL_ANALYSIS"), 13)) Sdl.Open(Onimaxxing.Page(row.Entry.Id));
+                PageLink("analysis", x, y, L("FULL_ANALYSIS"), Onimaxxing.Page(row.Entry.Id));
                 return y + 30;
             }
             // (Its answer on its way: the verdict says so, and nothing is known yet.)

@@ -18,7 +18,7 @@ namespace OniMoono.Host.Launcher
         /// The manifest entry or release zip picked in the Add panel's list.
         string? addPicked;
         /// A path the file picker gave (from its thread), taken in by the next frame.
-        volatile string? pickedPath;
+        volatile List<string>? pickedPaths;
         /// Roll back's question: the mod and the kept copy.
         (ModRow Row, KeptVersion Kept)? rollBack;
         (ModRow Row, KeptVersion Kept)? deleteKept;
@@ -64,19 +64,19 @@ namespace OniMoono.Host.Launcher
             g.Stroke(can, 1.4f, c);
         }
 
-        /// A mod's zip or folder dropped on the window: Add mod's panel opens it.
-        void Dropped(string path)
+        /// Mods' zips and folders dropped on the window, all of one drop: Add mod's panel opens them.
+        void Dropped(IReadOnlyList<string> paths)
         {
             page = "mods";
             addOpen = true;
             addPicked = null;
-            Mods.Add.OpenFile(path);
+            Mods.Add.OpenFiles(paths);
         }
 
-        /// Choose zip or folder: the system's picker (a zip, or a folder's mod.yaml).
+        /// Choose zip or folder: the system's picker (zips, or a folder's mod.yaml).
         void ChooseFile()
         {
-            if (!Sdl.PickModFile(window, L("PICKER_FILTER"), path => { if (path != null) { pickedPath = path; Wake(); } })) Say(L("NO_PICKER"));
+            if (!Sdl.PickModFile(window, L("PICKER_FILTER"), paths => { if (paths.Count > 0) { pickedPaths = paths; Wake(); } })) SayProblem(L("NO_PICKER"));
         }
 
         /// The header's Add mod: Quiet, a plus before its label, as Check for updates.
@@ -168,7 +168,7 @@ namespace OniMoono.Host.Launcher
             float lx = x;
             if (page.Length > 0)
             {
-                if (ui.Link(id + "-page", lx, y, L("RELEASE_PAGE"), 13)) Sdl.Open(page);
+                PageLink(id + "-page", lx, y, L("RELEASE_PAGE"), page);
                 lx += g.Measure(L("RELEASE_PAGE"), Face.Regular, 13).W + 16;
             }
             if (download != null && ui.Link(id + "-copy", lx, y, L("COPY_LINK"), 13))
@@ -187,7 +187,7 @@ namespace OniMoono.Host.Launcher
             var history = row.History;
             var current = new Box(x - 8, y, w + 16, 44);
             g.Fill(current, t.Hover, 6);
-            ui.SelectableText("sel:mods-versions-current", g.Fit(row.Version ?? history?.Version ?? "?", Face.Medium, 14, w), x, y + 5, Face.Medium, 14, t.Text);
+            ui.CutText("sel:mods-versions-current", row.Version ?? history?.Version ?? "?", w, x, y + 5, Face.Medium, 14, t.Text);
             var installed = history != null && When(history.Installed) is { } d ? L("INSTALLED_ON", d) : L("VERSION_INSTALLED");
             ui.SelectableText("sel:mods-versions-current-when", installed, x, y + 24, Face.Regular, 12, t.Muted);
             y += 48;
@@ -199,7 +199,7 @@ namespace OniMoono.Host.Launcher
                 var label = L("ROLL_BACK");
                 float bw = ui.Width(label, 0, 13);
                 string version = kept.Version.Length > 0 ? kept.Version : kept.Sha256[..8];
-                ui.SelectableText("sel:mods-versions-kept:" + i, g.Fit(version, Face.Medium, 14, w - bw - 12 - 38), x, y + 5, Face.Medium, 14, t.Text);
+                ui.CutText("sel:mods-versions-kept:" + i, version, w - bw - 12 - 38, x, y + 5, Face.Medium, 14, t.Text);
                 ui.SelectableText("sel:mods-versions-kept-when:" + i, When(kept.Installed) is { } kd ? L("INSTALLED_ON", kd) : "", x, y + 24, Face.Regular, 12, t.Muted);
                 string id = "roll-back:" + i, delete = "delete-kept:" + i;
                 // Delete: an icon drawn while the pointer is in the row or the keyboard's focus is
@@ -253,7 +253,7 @@ namespace OniMoono.Host.Launcher
             var version = d.Kept.Version.Length > 0 ? d.Kept.Version : d.Kept.Sha256[..8];
             if (Question("delete-kept", L("DELETE_KEPT_COPY_Q", version), "", L("DELETE")) is not { } yes) return;
             deleteKept = null;
-            if (yes && Mods.GitHub.DeleteKept(d.Row, d.Kept) is { } problem) Say(problem);
+            if (yes && Mods.GitHub.DeleteKept(d.Row, d.Kept) is { } problem) SayProblem(problem);
         }
 
         /// A GitHub mod's security analysis: not reviewed (onimaxxing reviews Workshop uploads);
@@ -280,11 +280,11 @@ namespace OniMoono.Host.Launcher
         {
             var t = g.T;
             var add = Mods.Add;
-            if (pickedPath is { } picked)
+            if (pickedPaths is { } picked)
             {
-                pickedPath = null;
+                pickedPaths = null;
                 addPicked = null;
-                add.OpenFile(picked);
+                add.OpenFiles(picked);
             }
             if (add.Busy) ui.Animating = true;
             g.Frame(p, t.Border, t.Panel, 10);
@@ -348,6 +348,7 @@ namespace OniMoono.Host.Launcher
             if (add.Problem is { Length: > 0 } problem)
             {
                 y += ui.SelectableText("sel:add-problem", problem, x, y, Face.Regular, 13, t.Amber, w).H + 6;
+                ui.Mark("sel:add-problem", AxRole.Status, label: problem);
                 if (add.GitHubProblem != null && add.Found?.Repo is { } repo) y = PageLinks("add", repo.Page, null, x, y);
                 y += 6;
             }
@@ -407,13 +408,15 @@ namespace OniMoono.Host.Launcher
             return ListRows(found.Zips.Select(z => ("zip:" + z.Release.Tag + "/" + z.Asset.Name, z.Asset.Name, z.Release.Tag, (Action)(() => add.OpenZip(z.Release, z.Asset)))).ToList(), x, y, w);
         }
 
-        /// The Add panel's list: one group, its rows list items (the arrows move, Enter opens).
+        /// The Add panel's list: one group, its rows list items (the arrows move, letters go to a
+        /// name, Enter opens).
         float ListRows(List<(string Id, string Name, string Right, Action Open)> rows, float x, float y, float w)
         {
             var t = g.T;
             const float rh = 30;
             var box = new Box(x - 8, y, w + 16, Math.Max(rh, rows.Count * rh));
             ui.Group("add-list", AxRole.List, box, L("FROM_GITHUB"));
+            ui.Named("add-list", () => rows.Select(r => ("add-item:" + r.Id, RichText.Strip(r.Name))));
             for (int i = 0; i < rows.Count; i++)
             {
                 var (id, name, right, open) = rows[i];
@@ -451,8 +454,9 @@ namespace OniMoono.Host.Launcher
                 if (bundle)
                 {
                     bool on = add.Picked.Contains(mod.Root);
-                    if (ui.Check(id, x, y, ref on, size: 14, rich: g.Fit(RichText.Parse(mod.Title), Face.Regular, 14, w - 30)))
-                        if (on) add.Picked.Add(mod.Root); else add.Picked.Remove(mod.Root);
+                    var name = add.HasTwin(mod) ? mod.Title + " " + mod.Version : mod.Title;
+                    if (ui.Check(id, x, y, ref on, size: 14, rich: g.Fit(RichText.Parse(name), Face.Regular, 14, w - 30)))
+                        if (on) add.Pick(mod); else add.Picked.Remove(mod.Root);
                     y += 28;
                 }
                 else y += ui.SelectableText("sel:" + id + "-title", mod.Title, x, y, Face.SemiBold, 15, t.Text, w, rich: true).H + 8;
@@ -521,7 +525,7 @@ namespace OniMoono.Host.Launcher
             y += th + 2;
             y += ui.SelectableText("sel:mirror-line", L("DOWNLOAD_THROUGH_LINE"), x, y, Face.Regular, 13, t.Muted, textW).H + 2;
             var typed = mirrorTyped;
-            if (ui.Field("mirror", new Box(x + w - fieldW, top + 14, fieldW, 32), ref typed, L("DOWNLOAD_THROUGH_PLACEHOLDER"), out _, size: 13))
+            if (ui.Field("mirror", new Box(x + w - fieldW, top + 14, fieldW, 32), ref typed, L("DOWNLOAD_THROUGH_PLACEHOLDER"), out _, size: 13, keep: true))
             {
                 mirrorTyped = typed;
                 var next = SettingsEdit.Apply(m.Settings, GameTweaks.GameTweakNames.Rows, [], [], EffectiveOptions.DefaultSandbox, sandboxFromCommandLine: true);
@@ -531,7 +535,7 @@ namespace OniMoono.Host.Launcher
                     next.Write(m.C.SettingsPath);
                     m.Settings = next;
                 }
-                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Say(L("COULDNT_SAVE", e.Message)); }
+                catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { SayProblem(L("COULDNT_SAVE", e.Message)); }
             }
             ui.Mark("mirror", label: L("DOWNLOAD_THROUGH"));
             if (mirrorTyped.Trim().Length > 0 && GitHubLinks.MirrorPrefix(mirrorTyped) == null)

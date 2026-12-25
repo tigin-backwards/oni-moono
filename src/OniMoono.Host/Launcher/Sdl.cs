@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -14,7 +15,8 @@ namespace OniMoono.Host.Launcher
     internal static unsafe class Sdl
     {
         public const uint InitVideo = 0x20;
-        public const ulong WindowResizable = 0x20, WindowHidden = 0x8, WindowHighPixelDensity = 0x2000;
+        public const ulong WindowResizable = 0x20, WindowHidden = 0x8, WindowHighPixelDensity = 0x2000,
+            WindowFullscreen = 0x1, WindowMinimized = 0x40, WindowMaximized = 0x80;
         public const uint PixelFormatAbgr8888 = 0x16762004; // bytes R, G, B, A in memory
         public const int TextureAccessStatic = 0;
         public const uint BlendModeBlend = 1;
@@ -26,11 +28,12 @@ namespace OniMoono.Host.Launcher
             EventWindowResized = 0x206, EventWindowPixelSizeChanged = 0x207, EventWindowMouseLeave = 0x20d, EventWindowFocusGained = 0x20e,
             EventWindowFocusLost = 0x20f, EventWindowCloseRequested = 0x210, EventWindowDisplayScaleChanged = 0x214,
             EventKeyDown = 0x300, EventKeyUp = 0x301, EventTextEditing = 0x302, EventTextInput = 0x303,
-            EventMouseMotion = 0x400, EventMouseButtonDown = 0x401, EventMouseButtonUp = 0x402, EventMouseWheel = 0x403, EventDropFile = 0x1000, EventUser = 0x8000;
+            EventMouseMotion = 0x400, EventMouseButtonDown = 0x401, EventMouseButtonUp = 0x402, EventMouseWheel = 0x403, EventDropFile = 0x1000, EventDropComplete = 0x1003, EventUser = 0x8000;
 
         public const uint KeyReturn = 0xd, KeyEscape = 0x1b, KeyBackspace = 0x8, KeyTab = 0x9, KeyDelete = 0x7f, KeyLeft = 0x40000050,
             KeyRight = 0x4000004f, KeyUp = 0x40000052, KeyDown = 0x40000051, KeyHome = 0x4000004a, KeyEnd = 0x4000004d, KeyPageUp = 0x4000004b,
-            KeyPageDown = 0x4000004e, KeySpace = 0x20, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058;
+            KeyPageDown = 0x4000004e, KeySpace = 0x20, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058,
+            KeyZ = 0x7a, KeyMenu = 0x40000065, KeyF10 = 0x40000043;
         public const ushort ModShift = 0x3, ModCtrl = 0xc0, ModAlt = 0x300, ModGui = 0xc00;
 
         /// TTF_SubString: a cluster's (or a range's piece's) bytes and its box in the text.
@@ -100,6 +103,9 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<void*, nuint, nint> IOFromConstMem;
         public static delegate* unmanaged<int*, uint*> GetDisplays;
         public static delegate* unmanaged<uint, Rect*, byte> GetDisplayUsableBounds;
+        public static delegate* unmanaged<nint, uint> GetDisplayForWindow;
+        public static delegate* unmanaged<nint, ulong> GetWindowFlags;
+        public static delegate* unmanaged<nint, byte> MaximizeWindow;
         public static delegate* unmanaged<nint, uint> GetWindowProperties;
         public static delegate* unmanaged<uint, byte*, nint, nint> GetPointerProperty;
         public static delegate* unmanaged<nint, int*, int*, byte> GetWindowPosition;
@@ -203,6 +209,9 @@ namespace OniMoono.Host.Launcher
                 IOFromConstMem = (delegate* unmanaged<void*, nuint, nint>)S("SDL_IOFromConstMem");
                 GetDisplays = (delegate* unmanaged<int*, uint*>)S("SDL_GetDisplays");
                 GetDisplayUsableBounds = (delegate* unmanaged<uint, Rect*, byte>)S("SDL_GetDisplayUsableBounds");
+                GetDisplayForWindow = (delegate* unmanaged<nint, uint>)S("SDL_GetDisplayForWindow");
+                GetWindowFlags = (delegate* unmanaged<nint, ulong>)S("SDL_GetWindowFlags");
+                MaximizeWindow = (delegate* unmanaged<nint, byte>)S("SDL_MaximizeWindow");
                 GetWindowProperties = (delegate* unmanaged<nint, uint>)S("SDL_GetWindowProperties");
                 GetPointerProperty = (delegate* unmanaged<uint, byte*, nint, nint>)S("SDL_GetPointerProperty");
                 GetWindowPosition = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowPosition");
@@ -290,10 +299,10 @@ namespace OniMoono.Host.Launcher
             finally { Free(text); }
         }
 
-        /// The system's file picker for a mod (SDL_ShowOpenFileDialog): a zip, or a mod.yaml
-        /// for its folder. `picked` gets the path, or null when it was canceled or failed; it may
+        /// The system's file picker for a mod (SDL_ShowOpenFileDialog): zips, or a mod.yaml
+        /// for its folder. `picked` gets the paths, none when it was canceled or failed; it may
         /// run on another thread. False when this SDL has no dialogs.
-        public static bool PickModFile(nint window, string filterName, Action<string?> picked)
+        public static bool PickModFile(nint window, string filterName, Action<List<string>> picked)
         {
             if (ShowOpenFileDialog == null) return false;
             lock (pickers)
@@ -303,22 +312,23 @@ namespace OniMoono.Host.Launcher
                 fixed (byte* name = Utf8(filterName)) fixed (byte* pattern = Utf8("zip;yaml"))
                 {
                     var filter = new FileFilter { Name = name, Pattern = pattern };
-                    ShowOpenFileDialog(&Picked, 0, window, &filter, 1, null, 0);
+                    ShowOpenFileDialog(&Picked, 0, window, &filter, 1, null, 1);
                 }
             }
             return true;
         }
 
         static readonly object pickers = new();
-        static Action<string?>? pickerCallback;
+        static Action<List<string>>? pickerCallback;
 
         [UnmanagedCallersOnly]
         static void Picked(nint user, byte** files, int filter)
         {
-            string? path = files != null && files[0] != null ? Marshal.PtrToStringUTF8((nint)files[0]) : null;
-            Action<string?>? call;
+            var paths = new List<string>();
+            for (int i = 0; files != null && files[i] != null; i++) paths.Add(Marshal.PtrToStringUTF8((nint)files[i])!);
+            Action<List<string>>? call;
             lock (pickers) (call, pickerCallback) = (pickerCallback, null);
-            call?.Invoke(path);
+            call?.Invoke(paths);
         }
 
         /// The system's folder picker (SDL_ShowOpenFolderDialog): `picked` gets the folder (null
@@ -346,6 +356,9 @@ namespace OniMoono.Host.Launcher
             lock (pickers) (call, folderCallback) = (folderCallback, null);
             call?.Invoke(path, problem);
         }
+
+        /// `which` in a mouse event a finger made (SDL_TOUCH_MOUSEID).
+        public const uint TouchMouse = uint.MaxValue;
 
         /// A dropped file's or folder's path (SDL_DropEvent's data).
         public static string? DroppedPath(Event* e) => *(nint*)((byte*)e + 40) is var data and not 0 ? Marshal.PtrToStringUTF8(data) : null;

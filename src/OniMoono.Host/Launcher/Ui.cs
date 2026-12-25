@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 
@@ -49,18 +50,33 @@ namespace OniMoono.Host.Launcher
 
         /// The press's click count (2: a double click), from SDL's button event.
         public int Clicks;
-        /// The selected text: its block's id and text, and the byte range (anchor to caret).
-        string? selId, selText;
-        int selAnchor, selCaret;
+        readonly TextSelection selection = new();
+        /// This frame's texts and the last one's, in drawing order: where each can be seen, and the
+        /// byte of it under the pointer.
+        List<TextSelection.Piece> texts = new(), lastTexts = new();
+        List<(Box Seen, Func<int> Offset)> textSpots = new(), lastTextSpots = new();
         bool selDragging, selPressedElsewhere;
+        /// The part of the window being drawn: a selection stays in the one it began in.
+        public string Part = "page";
+        /// Whether a text has a selection (or its start): scrolled lists then draw all their texts,
+        /// for the ones it goes over to be known.
+        public bool Selecting => selection.Any;
         /// The scroll view the selection began in: dragging past its edge scrolls it.
         string? selScroll;
+        /// The word (a double click's) or paragraph (a triple click's) a drag goes on from, by
+        /// whole ones; null: a drag by characters.
+        (string Id, int From, int To, bool Word)? selUnit;
 
         /// Lets the selection go (another page, another mod).
-        public void ClearSelection() => (selId, selText, selDragging) = (null, null, false);
+        public void ClearSelection()
+        {
+            selection.Clear();
+            selDragging = false;
+        }
 
         /// Read-only text that can be selected and copied: drawn as G.Text draws it, with the
-        /// I-beam over it. Not in the Tab order; Ctrl+C (Cmd+C) copies, Ctrl+A selects the block.
+        /// I-beam over it. A drag goes on into the texts around it (TextSelection). Not in the Tab
+        /// order; Ctrl+C (Cmd+C) copies, Ctrl+A selects the block.
         /// `rich`: the text's rich-text tags drawn (RichText: a mod's title or description); its
         /// visible text is what is selected, copied and read.
         public (float W, float H) SelectableText(string id, string text, float x, float y, Face face, float size, Rgba color, float wrap = 0, bool rich = false) =>
@@ -69,9 +85,25 @@ namespace OniMoono.Host.Launcher
         public (float W, float H) SelectableText(string id, RichString text, float x, float y, Face face, float size, Rgba color, float wrap = 0) =>
             SelectableText(id, text, text.Plain, x, y, face, size, color, wrap);
 
-        (float W, float H) SelectableText(string id, RichString? styled, string text, float x, float y, Face face, float size, Rgba color, float wrap)
+        /// Text on one line, cut with an ellipsis when wider than `width` (`middle`: in its middle,
+        /// a path's way): copied and read whole, and shown whole in a tooltip (CutTip).
+        public (float W, float H) CutText(string id, string text, float width, float x, float y, Face face, float size, Rgba color, bool middle = false) =>
+            CutText(id, middle ? G.FitMiddle(text, face, size, width) : G.Fit(text, face, size, width), text, x, y, face, size, color);
+
+        public (float W, float H) CutText(string id, RichString text, float width, float x, float y, Face face, float size, Rgba color) =>
+            SelectableText(id, G.Fit(text, face, size, width), "", x, y, face, size, color, 0, text.Plain);
+
+        /// The same for a text cut already (`shown`).
+        public (float W, float H) CutText(string id, string shown, string full, float x, float y, Face face, float size, Rgba color) =>
+            SelectableText(id, null, shown, x, y, face, size, color, 0, full);
+
+        /// The cut text under the pointer this frame, whole (the window's tooltip).
+        public (string Id, string Text)? CutTip;
+
+        (float W, float H) SelectableText(string id, RichString? styled, string text, float x, float y, Face face, float size, Rgba color, float wrap, string? full = null)
         {
             if (styled != null) text = styled.Plain;
+            if (full == text) full = null;
             if (text.Length == 0) return G.Text(text, x, y, face, size, color, wrap);
             var (w, h) = G.Measure(text, face, size, wrap);
             var box = new Box(x, y, w, h);
@@ -80,20 +112,21 @@ namespace OniMoono.Host.Launcher
             // A label (a heading when large: a page's or a dialog's title) that reads its text.
             if (Node(id, size >= 20 ? AxRole.Heading : AxRole.Label, box) is { } n)
             {
-                if (n.Role == AxRole.Heading) { n.Label = text; n.Level = size >= 24 ? 1 : 2; }
-                else n.Value = text;
+                if (n.Role == AxRole.Heading) { n.Label = full ?? text; n.Level = size >= 24 ? 1 : 2; }
+                else n.Value = full ?? text;
             }
-            Select(id, text, Over(box), () => G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y));
-            if (selId == id && selCaret != selAnchor)
-                G.FillRange(text, face, size, wrap, Math.Min(selAnchor, selCaret), Math.Max(selAnchor, selCaret), x, y, T.Ring.With(0.5f));
+            Select(id, text, box, () => G.OffsetAt(text, face, size, wrap, MouseX - x, MouseY - y), full);
+            if (full != null && !Down && menu == null && Over(box)) CutTip = (id, full);
+            if (!selection.Empty && selection.Of(Part, id, Encoding.UTF8.GetByteCount(text)) is var (from, to))
+                G.FillRange(text, face, size, wrap, from, to, x, y, T.Ring.With(0.5f));
             Quiet(true);
             var drawn = styled != null ? G.Text(styled, x, y, face, size, color, wrap) : G.Text(text, x, y, face, size, color, wrap);
             Quiet(false);
             return drawn;
         }
 
-        /// Formatted text (MarkedText) from (x, y), `wrap` wide: its height. Selected and copied as one
-        /// text, as SelectableText's; its links are pressed as Link's are, by the keyboard too.
+        /// Formatted text (MarkedText) from (x, y), `wrap` wide: its height. Selected and copied as
+        /// SelectableText's; its links are pressed as Link's are, by the keyboard too.
         /// `link`: the address under the pointer this frame, if any (its id and address, for a
         /// tooltip); a pressed one goes to `open`.
         public float Formatted(string id, MarkedText text, float x, float y, float size, Rgba color, float wrap, Action<string> open, out (string Id, string Address)? link)
@@ -128,6 +161,7 @@ namespace OniMoono.Host.Launcher
                         pressed |= p == 0 ? Clicked(part, piece, radius: 4) : ClickedPart(part, piece);
                         lit |= Hot == part || p == 0 && Focused(part);
                         if (Hot == part) link = (part, address);
+                        if (Hot == part && TakeRight() || p == 0 && KeyFocus == part && TakeMenuKey()) LinkMenu(address, piece);
                     }
                     if (pieces.Count > 0 && Ax?.Find(name) is { } node) (node.Role, node.Label) = (AxRole.Link, plain[from..to]);
                     if (lit) underlined.AddRange(pieces);
@@ -142,9 +176,9 @@ namespace OniMoono.Host.Launcher
                 var (box, face, s, _) = placed[i];
                 return text.Starts[i] + (blocks[i].Text.Plain.Length == 0 ? 0 : G.OffsetAt(blocks[i].Text.Plain, face, s, box.W, MouseX - box.X, MouseY - box.Y));
             }
-            Select(id, text.Plain, Over(whole), Offset);
+            Select(id, text.Plain, whole, Offset);
 
-            int low = Math.Min(selAnchor, selCaret), high = Math.Max(selAnchor, selCaret);
+            var (low, high) = selection.Empty ? (0, 0) : selection.Of(Part, id, Encoding.UTF8.GetByteCount(text.Plain)) ?? (0, 0);
             for (int i = 0; i < blocks.Count; i++)
             {
                 var b = blocks[i];
@@ -163,7 +197,7 @@ namespace OniMoono.Host.Launcher
                     if (b.Kind == BlockKind.Heading) (node.Label, node.Level) = (b.Text.Plain, 2 + b.Level);
                     else node.Value = b.Marker.Length > 0 ? b.Marker + " " + b.Text.Plain : b.Text.Plain;
                 }
-                if (selId == id && low < high)
+                if (low < high)
                 {
                     int start = text.Starts[i], length = System.Text.Encoding.UTF8.GetByteCount(b.Text.Plain);
                     G.FillRange(b.Text.Plain, face, s, box.W, Math.Clamp(low - start, 0, length), Math.Clamp(high - start, 0, length), box.X, box.Y, T.Ring.With(0.5f));
@@ -220,35 +254,96 @@ namespace OniMoono.Host.Launcher
             return Released && Active == id && over;
         }
 
-        /// A selection's start, clicks and drag in the text `id`; `offset`: the byte under the pointer.
-        void Select(string id, string text, bool inside, Func<int> offset)
+        /// A selection's start and clicks in the text `id` drawn in `box`; `offset`: its byte under
+        /// the pointer (or the nearest to it).
+        void Select(string id, string text, Box box, Func<int> offset, string? full = null)
         {
-            bool over = inside && (Active == null || Active == id);
+            texts.Add(new(Part, id, text, box, full));
+            textSpots.Add((Shown(box), offset));
+            bool over = Over(box) && (Active == null || Active == id);
             if (over && Hot == null) Cursor = UiRules.CursorFor(UiRules.Element.Text);
-            if (over && Pressed && Active == null)
+            if (over && Hot == null && TakeRight())
             {
-                Active = id;
-                selPressedElsewhere = false;
-                int at = offset();
-                (selId, selText, selAnchor, selCaret, selDragging, selScroll) = (id, text, at, at, true, scrolling);
-                if (Clicks >= 2)
+                // On the selection: its menu. Elsewhere: the paragraph under the pointer selected.
+                int on = offset();
+                if (selection.Of(Part, id, Encoding.UTF8.GetByteCount(text)) is not var (low, high) || on < low || on > high)
                 {
-                    (selAnchor, selCaret) = Around(System.Text.Encoding.UTF8.GetBytes(text), at, word: Clicks == 2);
-                    selDragging = false;
+                    var (from, to) = Around(text, on, word: false);
+                    selection.Set(Part, id, from, to);
                 }
+                Focus = null;
+                TextMenu(MouseX, MouseY);
             }
-            else if (selDragging && selId == id && Down) selCaret = offset();
-            if (selId == id) selText = text;
+            // (A finger scrolls: it selects by a double tap, or by holding still for the menu.)
+            if (!over || !Pressed || Active != null || Touch && Clicks < 2) return;
+            Active = id;
+            selPressedElsewhere = false;
+            int at = offset();
+            selDragging = true;
+            selUnit = null;
+            selScroll = scrolling;
+            if (Clicks >= 2)
+            {
+                var (from, to) = Around(text, at, word: Clicks == 2);
+                selection.Set(Part, id, from, to);
+                selUnit = (id, from, to, Clicks == 2);
+            }
+            // Shift: from where the selection began to here.
+            else if ((PressMod & Sdl.ModShift) != 0 && selection.Any && selection.Part == Part) selection.To(id, at);
+            else selection.Set(Part, id, at, at);
         }
 
-        /// The word (or, with `word` false, the paragraph) around a byte offset.
-        static (int, int) Around(byte[] t, int at, bool word)
+        /// The part of a box its scrolled view shows.
+        Box Shown(Box b)
         {
-            bool Stop(byte c) => word ? c is (byte)' ' or (byte)'\n' or (byte)'\t' : c == (byte)'\n';
-            int from = Math.Clamp(at, 0, t.Length), to = from;
-            while (from > 0 && !Stop(t[from - 1])) from--;
-            while (to < t.Length && !Stop(t[to])) to++;
-            return (from, to);
+            if (G.Clip is not { } c) return b;
+            float x0 = Math.Max(b.X, c.X), y0 = Math.Max(b.Y, c.Y);
+            return new Box(x0, y0, Math.Min(b.Right, c.Right) - x0, Math.Min(b.Bottom, c.Bottom) - y0);
+        }
+
+        /// A held drag: the selection goes to the text the pointer is at, by where the last frame
+        /// drew them.
+        void DragSelection()
+        {
+            if (!selDragging || !Down || !selection.Any) return;
+            int at = selection.Nearest(lastTextSpots.ConvertAll(s => s.Seen), MouseX, MouseY);
+            if (at < 0) return;
+            var (id, text, offset) = (lastTexts[at].Id, lastTexts[at].Text, lastTextSpots[at].Offset());
+            if (selUnit is not { } unit) { selection.To(id, offset); return; }
+            // By words or paragraphs: the first one whole, to the end of the one the pointer is in
+            // (back to its start, before the first).
+            int first = lastTexts.FindIndex(p => p.Id == unit.Id && p.Part == selection.Part);
+            if (first < 0) return;
+            bool before = at < first || at == first && offset < unit.From, within = at == first && offset >= unit.From && offset <= unit.To;
+            var (from, to) = Around(text, offset, unit.Word);
+            selection.Set(selection.Part!, unit.Id, before ? unit.To : unit.From, before ? unit.From : unit.To);
+            // (At a word's very start: not in it yet.)
+            if (!within) selection.To(id, before ? from : from == offset ? offset : to);
+        }
+
+        /// The frame's texts are all drawn: the selection's order is theirs.
+        void KeepTexts()
+        {
+            if (!selection.Empty && !texts.ConvertAll(p => p.Id).SequenceEqual(lastTexts.ConvertAll(p => p.Id))) Animating = true;
+            (texts, lastTexts, textSpots, lastTextSpots) = (lastTexts, texts, lastTextSpots, textSpots);
+            texts.Clear();
+            textSpots.Clear();
+            selection.Drawn(lastTexts);
+        }
+
+        /// The word (as a text field's double click takes it) or, with `word` false, the paragraph
+        /// around a byte offset.
+        static (int, int) Around(string text, int at, bool word)
+        {
+            var bytes = Encoding.UTF8.GetBytes(text);
+            int i = Encoding.UTF8.GetCharCount(bytes, 0, Math.Clamp(at, 0, bytes.Length)), from = i, to = i;
+            if (word) (from, to) = TextEdit.WordAt(text, i);
+            else
+            {
+                while (from > 0 && text[from - 1] != '\n') from--;
+                while (to < text.Length && text[to] != '\n') to++;
+            }
+            return (Encoding.UTF8.GetByteCount(text.AsSpan(0, from)), Encoding.UTF8.GetByteCount(text.AsSpan(0, to)));
         }
 
         /// Copy and select-all for the selection, and a press elsewhere letting it go.
@@ -256,22 +351,22 @@ namespace OniMoono.Host.Launcher
         {
             if (Pressed) selPressedElsewhere = true;
             if (!Down) selDragging = false;
-            if (selId == null || selText == null || Focus != null) return;
+            DragSelection();
+            if (!selection.Any || Focus != null) return;
             for (int i = 0; i < Keys.Count; i++)
             {
                 var (key, mod) = Keys[i];
                 bool command = OperatingSystem.IsMacOS() ? (mod & Sdl.ModGui) != 0 : (mod & Sdl.ModCtrl) != 0;
                 if (!command) continue;
-                if (key == Sdl.KeyC && selCaret != selAnchor)
+                if (key == Sdl.KeyC && !selection.Empty)
                 {
-                    var bytes = System.Text.Encoding.UTF8.GetBytes(selText);
-                    int from = Math.Clamp(Math.Min(selAnchor, selCaret), 0, bytes.Length), to = Math.Clamp(Math.Max(selAnchor, selCaret), 0, bytes.Length);
-                    Sdl.SetClipboard(System.Text.Encoding.UTF8.GetString(bytes, from, to - from));
+                    Sdl.SetClipboard(selection.Copied());
                     Keys.RemoveAt(i--);
                 }
                 else if (key == Sdl.KeyA)
                 {
-                    (selAnchor, selCaret) = (0, System.Text.Encoding.UTF8.GetByteCount(selText));
+                    var id = selection.AnchorId!;
+                    selection.Set(selection.Part!, id, 0, Encoding.UTF8.GetByteCount(lastTexts.Find(p => p.Id == id).Text ?? ""));
                     Keys.RemoveAt(i--);
                 }
             }
@@ -290,8 +385,27 @@ namespace OniMoono.Host.Launcher
         string? activate;
         /// The key that pressed the widget this frame (Enter or Space; 0: the pointer).
         public uint ActivationKey;
-        readonly List<(string Id, string Group, bool Field)> order = new(), lastOrder = new();
+        readonly List<(string Id, string Group, bool Field, string Row)> order = new(), lastOrder = new();
+        /// The widget that takes the keyboard's focus as it is drawn: a dialog's main button, an
+        /// open menu's current item (`*`: the first one drawn). No ring until a key is used.
+        public string? Wants;
+        /// The groups that are lists in a scrolled view: Page Up and Page Down move through them,
+        /// Home and End to their ends, whether or not the rows there are drawn.
+        static readonly HashSet<string> lists = ["mods", "load", "versions", "add-list", "ms-menu"];
+        /// The scrolled view each focusable widget was last drawn in (or after).
+        readonly Dictionary<string, string> scrollOf = new();
+        /// The scrolled views drawn this frame and the last one.
+        List<(string Id, Box View, float Max)> views = new(), lastViews = new();
+        /// A list being moved through by Page Up, Page Down (`Edge` false), Home or End: which
+        /// row takes the focus is known once the list has scrolled (EndFrame).
+        (string Group, bool Forward, bool Edge, float Y, string Scroll, float From)? paging;
+        /// The list row being drawn (its group and id): the buttons drawn in it are its own. Up and
+        /// Down go from row to row past them, Right and Left through them, and Tab from the row to
+        /// them, then out of the list.
+        public (string Group, string Id)? Row;
         (Box B, Box? Clip, float Radius)? ring;
+        /// Where Tab goes on from while nothing has the focus (EndFrame).
+        string? tabFrom;
         /// A widget the keyboard moved to: scrolled into view where it shows.
         string? reveal;
         string? scrolling;
@@ -327,6 +441,8 @@ namespace OniMoono.Host.Launcher
         string? selectAllOn;
         /// The field a press is dragging a selection in.
         string? fieldDrag;
+        /// The word a double click began the drag with: it goes on by whole words.
+        (int From, int To)? fieldWord;
         readonly Dictionary<string, float> scrolls = new();
         /// Where each widget was drawn this frame (by id): the test script's clicks aim there.
         public readonly Dictionary<string, Box> Boxes = new();
@@ -359,16 +475,19 @@ namespace OniMoono.Host.Launcher
         {
             Cursor = Sdl.SystemCursorDefault;
             Hot = null;
-            Popup = null;
-            Boxes.Clear();
+            CutTip = null;
             Reach.Clear();
             Animating = false;
             ring = null;
             scrolling = null;
             TextArea = null;
-            if (Pressed) KeyboardUsed = false;
+            HoldForMenu();
+            Fingers();
+            Popup = null;
+            if (Pressed) { KeyboardUsed = false; tabFrom = null; }
             SelectionKeys();
             Navigate();
+            Boxes.Clear();
         }
 
         /// Tab, Shift+Tab, the arrows, Enter and Space, taken before the widgets see the keys.
@@ -377,24 +496,35 @@ namespace OniMoono.Host.Launcher
             for (int i = 0; i < Keys.Count; i++)
             {
                 var (key, mod) = Keys[i];
+                if (Letter(key, mod)) { Keys.RemoveAt(i--); continue; }
                 bool shift = (mod & Sdl.ModShift) != 0, taken = false;
-                int at = KeyFocus == null ? -1 : lastOrder.FindIndex(o => o.Id == KeyFocus);
+                // (Tab with the focused widget gone, a removed row's button: on from where it was.)
+                string? from = KeyFocus ?? (key == Sdl.KeyTab ? tabFrom : null);
+                int at = from == null ? -1 : lastOrder.FindIndex(o => o.Id == from);
                 if (key == Sdl.KeyTab && lastOrder.Count > 0 && (mod & (Sdl.ModCtrl | Sdl.ModAlt | Sdl.ModGui)) == 0)
                 {
-                    int next = at < 0 ? (shift ? lastOrder.Count - 1 : 0) : (at + (shift ? -1 : 1) + lastOrder.Count) % lastOrder.Count;
-                    // A group is one stop: Tab goes to its first (or chosen) member, past the rest.
-                    if (at >= 0 && lastOrder[at].Group.Length > 0)
-                        while (next != at && lastOrder[next].Group == lastOrder[at].Group) next = (next + (shift ? -1 : 1) + lastOrder.Count) % lastOrder.Count;
-                    if (shift && lastOrder[next].Group.Length > 0)
-                        while (next > 0 && lastOrder[next - 1].Group == lastOrder[next].Group) next--;
-                    MoveTo(lastOrder[next]);
+                    MoveTo(lastOrder[UiRules.TabTo(lastOrder.ConvertAll(o => (o.Id, o.Group, o.Row)), at, shift)]);
                     taken = true;
                 }
                 else if (Focus == null && at >= 0 && lastOrder[at].Group.Length > 0
                     && (key is Sdl.KeyUp or Sdl.KeyDown || key is Sdl.KeyLeft or Sdl.KeyRight && !TreeGroups.Contains(lastOrder[at].Group)))
                 {
-                    int step = key is Sdl.KeyUp or Sdl.KeyLeft ? -1 : 1, next = at + step;
-                    if (next >= 0 && next < lastOrder.Count && lastOrder[next].Group == lastOrder[at].Group) MoveTo(lastOrder[next]);
+                    int next = UiRules.ArrowTo(lastOrder.ConvertAll(o => (o.Id, o.Group, o.Row)), at, forward: key is Sdl.KeyDown or Sdl.KeyRight, along: key is Sdl.KeyLeft or Sdl.KeyRight);
+                    if (next != at) MoveTo(lastOrder[next]);
+                    taken = true;
+                }
+                else if (key is Sdl.KeyPageUp or Sdl.KeyPageDown || Focus == null && key is Sdl.KeyHome or Sdl.KeyEnd)
+                {
+                    taken = (mod & (Sdl.ModCtrl | Sdl.ModAlt | Sdl.ModGui | Sdl.ModShift)) == 0;
+                    if (taken) Page(at, forward: key is Sdl.KeyPageDown or Sdl.KeyEnd, edge: key is Sdl.KeyHome or Sdl.KeyEnd);
+                }
+                // The Menu key (Shift+F10): the right click's menu for what has the keyboard.
+                else if (key == Sdl.KeyMenu || key == Sdl.KeyF10 && shift) menuKey = taken = true;
+                // Ctrl+F (Cmd+F): the search box, a dialog's when one is open.
+                else if (key == Sdl.KeyF && (mod & (OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl)) != 0 && (mod & Sdl.ModAlt) == 0
+                    && lastOrder.FindLast(o => o.Field && o.Id.EndsWith("search", StringComparison.Ordinal)) is { Id: not null } search)
+                {
+                    MoveTo(search);
                     taken = true;
                 }
                 else if (Focus == null && KeyFocus != null && at >= 0 && key is Sdl.KeyReturn or Sdl.KeyKpEnter or Sdl.KeySpace)
@@ -406,6 +536,74 @@ namespace OniMoono.Host.Launcher
                 }
                 if (taken) Keys.RemoveAt(i--);
             }
+        }
+
+        /// The lists whose rows have names, all of them, drawn or not (Named).
+        readonly Dictionary<string, Func<IEnumerable<(string Id, string Name)>>> named = new();
+        readonly NameTyping typing = new();
+
+        /// A list's rows by name, in order: with the keyboard on one of them, typing goes to the
+        /// next whose name begins so. (A row not drawn is there for the focus once it has it.)
+        public void Named(string group, Func<IEnumerable<(string Id, string Name)>> rows) => named[group] = rows;
+
+        /// A character typed with the keyboard on a named list's row. (The keys' own letters: the
+        /// typed text comes only while a field has the keyboard.)
+        bool Letter(uint key, ushort mod)
+        {
+            if (Focus != null || KeyFocus == null || key is < 0x20 or 0x7f or > 0xffff || (mod & (Sdl.ModCtrl | Sdl.ModAlt | Sdl.ModGui)) != 0) return false;
+            var at = lastOrder.Find(o => o.Id == KeyFocus);
+            if (at.Id == null || !named.TryGetValue(at.Group, out var rows)) return false;
+            long now = Environment.TickCount64;
+            // (Space presses the row, unless a name being typed goes on with one.)
+            if (key == Sdl.KeySpace && !typing.Going(now)) return false;
+            var all = rows().ToList();
+            int to = typing.Next(all.ConvertAll(r => r.Name), all.FindIndex(r => r.Id == (at.Row.Length > 0 ? at.Row : at.Id)), (char)key, now);
+            if (to < 0 && key == Sdl.KeySpace) { typing.Clear(); return false; }
+            if (to < 0) return true;
+            (KeyFocus, reveal, KeyboardUsed, Animating) = (all[to].Id, all[to].Id, true, true);
+            return true;
+        }
+
+        /// Page Up, Page Down, Home and End from the widget `at` (-1: none): through its list, to
+        /// the first or last of its group, else the page itself scrolls.
+        void Page(int at, bool forward, bool edge)
+        {
+            var from = at >= 0 && Focus == null ? lastOrder[at] : default;
+            bool grouped = from.Id != null && from.Group.Length > 0, list = grouped && lists.Contains(from.Group);
+            if (grouped && !list && edge)
+            {
+                var row = lastOrder.Where(o => o.Group == from.Group && o.Row.Length == 0).ToList();
+                if (row.Count > 0) MoveTo(row[forward ? ^1 : 0]);
+                return;
+            }
+            string? own = KeyFocus != null ? scrollOf.GetValueOrDefault(KeyFocus) : null;
+            // The view the focus is in, else the one under the pointer, else the largest.
+            var able = lastViews.Where(v => v.Max > 0 || list && v.Id == own).ToList();
+            if (able.Count == 0) return;
+            var view = able.Find(v => v.Id == own) is { Id: not null } mine ? mine
+                : able.FindLast(v => v.View.Contains(MouseX, MouseY)) is { Id: not null } under ? under
+                : able.MaxBy(v => v.View.W * v.View.H);
+            scrollBy[view.Id] = (forward ? 1 : -1) * (edge ? view.Max : Math.Max(40, view.View.H - 56));
+            Animating = true;
+            if (!list || view.Id != own) return;
+            var box = Boxes.TryGetValue(from.Row.Length > 0 ? from.Row : from.Id!, out var b) ? b : view.View;
+            paging = (from.Group, forward, edge, Math.Clamp(box.Y, view.View.Y, view.View.Bottom), view.Id, scrolls.GetValueOrDefault(view.Id));
+            KeyboardUsed = true;
+        }
+
+        /// The list has scrolled: the row now where the focused one was takes the focus, or the
+        /// list's first or last when it could scroll no further.
+        void Paged()
+        {
+            if (paging is not { } p) return;
+            paging = null;
+            if (views.Find(v => v.Id == p.Scroll) is not { Id: not null } view) return;
+            var rows = order.Where(o => o.Group == p.Group && o.Row.Length == 0 && Boxes.TryGetValue(o.Id, out var b) && b.Bottom > view.View.Y && b.Y < view.View.Bottom).ToList();
+            if (rows.Count == 0) return;
+            float moved = Math.Abs(scrolls.GetValueOrDefault(p.Scroll) - p.From);
+            bool end = p.Edge || moved < Math.Max(40, view.View.H - 56) - 1;
+            MoveTo(end ? rows[p.Forward ? ^1 : 0] : rows.MinBy(o => Math.Abs(Boxes[o.Id].Y - p.Y)));
+            Animating = true;
         }
 
         /// Groups that are trees (the Load picker's colonies and their saves): Up and Down move,
@@ -426,7 +624,7 @@ namespace OniMoono.Host.Launcher
             CaretStart = Environment.TickCount64;
         }
 
-        void MoveTo((string Id, string Group, bool Field) to)
+        void MoveTo((string Id, string Group, bool Field, string Row) to)
         {
             KeyFocus = to.Id;
             KeyboardUsed = true;
@@ -440,7 +638,14 @@ namespace OniMoono.Host.Launcher
         public void Focusable(string id, Box b, string group = "", bool field = false, float radius = 6)
         {
             if (Inert) return;
-            order.Add((id, group, field));
+            order.Add(Row is { } row && group.Length == 0 ? (id, row.Group, field, row.Id) : (id, group, field, ""));
+            if (scrolling != null) scrollOf[id] = scrolling;
+            if (Wants != null && (Wants == id || Wants == "*"))
+            {
+                (Wants, reveal) = (null, id);
+                if (field) FocusField(id);
+                else (KeyFocus, Focus) = (id, null);
+            }
             if (KeyFocus == id && KeyboardUsed) ring = (b, G.Clip, radius);
             Reveal(id, b);
             if (Node(id, field ? AxRole.TextInput : AxRole.Button, b) is { } n) n.Focusable = true;
@@ -475,20 +680,35 @@ namespace OniMoono.Host.Launcher
                 G.Ring(r.B, T.Focus, r.Radius, T.FocusWidth);
                 if (r.Clip != null) G.PopClip();
             }
+            Paged();
+            if (menuKey && !selection.Empty && lastTexts.Find(p => p.Id == selection.CaretId && p.Part == selection.Part) is { Id: not null } on)
+                TextMenu(on.Box.X + 12, on.Box.Y + Math.Min(on.Box.H, 24));
+            menuKey = RightClicked = false;
+            (views, lastViews) = (lastViews, views);
+            views.Clear();
+            // The focused widget gone (a removed row's button, another page, a closed dialog):
+            // Tab goes on from the last one before it that is still there.
+            if (KeyFocus != null && !order.Exists(o => o.Id == KeyFocus))
+            {
+                int gone = lastOrder.FindIndex(o => o.Id == KeyFocus);
+                while (--gone >= 0 && !order.Exists(o => o.Id == lastOrder[gone].Id)) { }
+                (KeyFocus, tabFrom) = (null, gone >= 0 ? lastOrder[gone].Id : null);
+            }
             lastOrder.Clear();
             lastOrder.AddRange(order);
             order.Clear();
-            // The focus gone from the page (another page, a closed dialog): from the top again.
-            if (KeyFocus != null && !lastOrder.Exists(o => o.Id == KeyFocus)) KeyFocus = null;
             activate = null;
             ActivationKey = 0;
             // A press that no selectable text took (a button, empty space): the selection goes.
-            if (selPressedElsewhere && !(selDragging && Active == selId)) { selId = selText = null; }
+            if (selPressedElsewhere) ClearSelection();
             selPressedElsewhere = false;
+            KeepTexts();
             // Widgets not drawn this frame forget their animation (drawn again: no animation).
             if (animations.Count > 0)
                 foreach (var id in animations.Where(a => a.Value.Seen != frameNo).Select(a => a.Key).ToList()) animations.Remove(id);
             frameNo++;
+            // (A finger lifted: the pointer is nowhere.)
+            if (Touch && Released) MouseX = MouseY = -1;
             Pressed = Released = false;
             Wheel = 0;
             Keys.Clear();
@@ -534,6 +754,19 @@ namespace OniMoono.Host.Launcher
             }
             return (Released && Active == id && over) || Activated(id);
         }
+
+        /// A row whose press is its own controls' where the pointer is: Enter or Space with the
+        /// keyboard's focus on it (or a screen reader's press) still press it.
+        public bool ClickedByKeys(string id, Box b, string group, float radius)
+        {
+            Focusable(id, b, group, radius: radius);
+            Boxes[id] = b;
+            if (Node(id, AxRole.Button, b) is { } n) n.Clickable = true;
+            return Activated(id);
+        }
+
+        /// Under the pointer, or the keyboard's focus with the pointer on nothing: its tooltip shows.
+        public bool Pointed(string id) => Hot == id || Hot == null && Focused(id);
 
         /// Held down: pressed over it and not released yet (or activated by the keyboard).
         public bool Held(string id) => Active == id && Down && Hot == id;
@@ -733,12 +966,14 @@ namespace OniMoono.Host.Launcher
 
         /// Text that reads as a link (underlined when hovered or pressed); true when clicked. Its
         /// hit target is at least MinTarget high.
-        public bool Link(string id, float x, float y, string text, float size = 13, Rgba? color = null, Face face = Face.Regular)
+        /// `address`: the page it opens, for its Copy link.
+        public bool Link(string id, float x, float y, string text, float size = 13, Rgba? color = null, Face face = Face.Regular, string? address = null)
         {
             var (w, h) = G.Measure(text, face, size);
             var b = new Box(x, y, w, h);
             bool clicked = Clicked(id, UiRules.Target(b), radius: 4);
             if (Ax?.Find(id) is { } n) (n.Role, n.Label) = (AxRole.Link, text);
+            if (address != null && (Hot == id && TakeRight() || KeyFocus == id && TakeMenuKey())) LinkMenu(address, b);
             var look = UiRules.LookFor(true, Hot == id, Held(id));
             var c = color ?? T.Link;
             if (look != UiRules.Look.Normal && !T.HighContrast) c = T.Text;
@@ -894,7 +1129,8 @@ namespace OniMoono.Host.Launcher
         /// past the field's edges), a double click selecting a word, a triple click all of it; text
         /// longer than the field scrolls to keep the caret in view; an input method's composition
         /// shows at the caret, underlined.
-        public bool Field(string id, Box b, ref string text, string placeholder, out bool submitted, float size = 14, bool search = false)
+        /// `keep`: a saved setting, which Escape leaves as it is instead of clearing it.
+        public bool Field(string id, Box b, ref string text, string placeholder, out bool submitted, float size = 14, bool search = false, bool keep = false)
         {
             submitted = false;
             Focusable(id, b, field: true, radius: 7);
@@ -914,9 +1150,13 @@ namespace OniMoono.Host.Launcher
                 if (!focused) { Focus = id; focused = true; }
                 CaretStart = Environment.TickCount64;
                 int at = CaretAt(text, MouseX - (tx - scroll), size);
-                fieldDrag = null;
+                (fieldDrag, fieldWord) = (null, null);
                 if (Clicks >= 3) e.SelectAll();
-                else if (Clicks == 2) e.SelectWordAt(at);
+                else if (Clicks == 2)
+                {
+                    e.SelectWordAt(at);
+                    (fieldDrag, fieldWord) = (id, (e.SelStart, e.SelEnd));
+                }
                 else
                 {
                     e.ClickAt(at, was && (PressMod & Sdl.ModShift) != 0);
@@ -929,8 +1169,19 @@ namespace OniMoono.Host.Launcher
                 // Dragged past an edge: the text scrolls (up to 24 units a frame).
                 float x = Math.Clamp(MouseX, tx - 24, right + 24);
                 if (MouseX < tx || MouseX > right) Animating = true;
-                e.ClickAt(CaretAt(text, x - (tx - scroll), size), true);
+                int to = CaretAt(text, x - (tx - scroll), size);
+                if (fieldWord is { } word) e.DragWords(word.From, word.To, to);
+                else e.ClickAt(to, true);
             }
+            if (over && TakeRight())
+            {
+                (Focus, KeyFocus, focused) = (id, id, true);
+                int at = CaretAt(text, MouseX - (tx - scroll), size);
+                if (!e.HasSelection || at < e.SelStart || at > e.SelEnd) e.ClickAt(at, false);
+                CaretStart = Environment.TickCount64;
+                FieldMenu(e, MouseX, MouseY);
+            }
+            else if (focused && TakeMenuKey()) FieldMenu(e, tx + Math.Clamp(G.Advance(text, e.Caret, Face.Regular, size) - scroll, 0, right - tx), b.Bottom - 4);
             if (selectAllOn == id) { if (focused) e.SelectAll(); selectAllOn = null; }
             string before = text;
             // A screen reader's value for it (as if typed over the whole text).
@@ -954,7 +1205,7 @@ namespace OniMoono.Host.Launcher
                 // (While an input method composes, the keys are its own.)
                 if (Composition.Length == 0)
                     foreach (var (key, mod) in Keys)
-                        switch (e.Key(key, mod, OperatingSystem.IsMacOS(), Sdl.Clipboard, Sdl.SetClipboard))
+                        switch (e.Key(key, mod, OperatingSystem.IsMacOS(), Sdl.Clipboard, Sdl.SetClipboard, keep))
                         {
                             case TextEdit.Result.Submit: submitted = true; break;
                             case TextEdit.Result.Leave: Focus = null; break;
@@ -1109,7 +1360,8 @@ namespace OniMoono.Host.Launcher
                 {
                     Active = bar;
                     barGrab = MouseY >= barY && MouseY < barY + barH ? MouseY - barY : barH / 2;
-                    Pressed = false;
+                    // (Nor does it let a selection go.)
+                    Pressed = selPressedElsewhere = false;
                 }
                 if (Active == bar && Down && travel > 0)
                 {
@@ -1120,6 +1372,7 @@ namespace OniMoono.Host.Launcher
                 G.Fill(wide ? new Box(view.Right - 9, barY, 7, barH) : new Box(view.Right - 6, barY, 4, barH), T.Ring.With(wide ? 0.85f : 0.6f), wide ? 3.5f : 2);
             }
             scrolls[id] = y;
+            if (!Inert) views.Add((id, view, max));
             Ax?.Scroll(id, view, y, max);
             return y;
         }
@@ -1127,5 +1380,166 @@ namespace OniMoono.Host.Launcher
         float barGrab;
 
         public void ResetScroll(string id) => scrolls.Remove(id);
+
+        // ----- A touchscreen -----
+
+        /// The press is a finger's (SDL makes a finger the pointer): moved up or down it scrolls
+        /// what it is on instead of pressing it.
+        public bool Touch;
+        readonly TouchScroll touch = new();
+
+        /// A finger on a scrolled view moves it, and one lifted while moving lets it run on. A
+        /// finger held still opens the right click's menu where there is one.
+        void Fingers()
+        {
+            double now = Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
+            if (Pressed)
+            {
+                bool inMenu = Popup is { } p && p.Contains(MouseX, MouseY);
+                var view = Touch && !inMenu ? lastViews.FindLast(v => v.Max > 0 && v.View.Contains(MouseX, MouseY)) : default;
+                // (A finger on a view still running stops it, and presses nothing.)
+                if (touch.Press(view.Id, MouseX, MouseY, now) && Touch) (Pressed, Active) = (false, "touch");
+            }
+            else if (Touch && (Down || Released) && Active?.StartsWith("scrollbar:", StringComparison.Ordinal) != true)
+            {
+                if (touch.Move(MouseX, MouseY, now)) (Active, selDragging, fieldDrag) = ("touch", false, null);
+                else if (Down && touch.HeldStill(now)) RightClicked = true;
+            }
+            if (Released) touch.Lift(now, run: !Motion.Reduced);
+            if (Wheel != 0 || touch.Running && !lastViews.Exists(v => v.Id == touch.View)) touch.Stop();
+            if (touch.Step(now) is var by && by != 0 && touch.View is { } id) ScrollBy(id, by);
+            if (Touch && Down || touch.Running) Animating = true;
+        }
+
+        // ----- The right click's menu -----
+
+        /// The right button came up at the pointer this frame, or the Menu key was pressed: what is
+        /// there takes it (TakeRight, TakeMenuKey) and opens its menu.
+        public bool RightClicked;
+        bool menuKey;
+
+        sealed record MenuItem(string Id, string Label, bool Enabled, uint Key = 0, Action? Do = null);
+        sealed record OpenMenu(float X, float Y, List<MenuItem> Items) { public int At = -1; public bool Pressed; }
+        OpenMenu? menu;
+        /// A chosen item's key (Copy: Ctrl+C), for the next frame's widgets as if pressed.
+        uint menuChose;
+        (float X, float Y, bool Pressed, bool Released, float Wheel, List<uint> Keys)? menuInput;
+        /// Where the pointer last chose an item: the arrow keys' choice stays until it moves.
+        (float, float) menuPointer;
+
+        public void CloseMenu() => menu = null;
+        /// The item with the keyboard's focus in the open menu (a screen reader's focus).
+        public string? MenuFocus => menu is { At: >= 0 } m ? m.Items[m.At].Id : null;
+
+        bool TakeRight() => RightClicked && !(RightClicked = false);
+        bool TakeMenuKey() => menuKey && !(menuKey = false);
+
+        void ShowMenu(float x, float y, List<MenuItem> items)
+        {
+            menu = new(x, y, items);
+            // (A drag under way ends: the pointer is the menu's now.)
+            (selDragging, fieldDrag, Active) = (false, null, null);
+            Animating = true;
+        }
+
+        void TextMenu(float x, float y) => ShowMenu(x, y,
+            [new("menu:copy", LauncherText.T("COPY"), true, Sdl.KeyC), new("menu:select-all", LauncherText.T("SELECT_ALL"), true, Sdl.KeyA)]);
+
+        void LinkMenu(string address, Box at) => ShowMenu(at.Contains(MouseX, MouseY) ? MouseX : at.X + 8, at.Contains(MouseX, MouseY) ? MouseY : at.Bottom,
+            [new("menu:copy-link", LauncherText.T("COPY_ADDRESS"), true, Do: () => Sdl.SetClipboard(address))]);
+
+        void FieldMenu(TextEdit e, float x, float y) => ShowMenu(x, y,
+        [
+            new("menu:undo", LauncherText.T("UNDO"), e.CanUndo, Sdl.KeyZ),
+            new("menu:cut", LauncherText.T("CUT"), e.HasSelection, Sdl.KeyX),
+            new("menu:copy", LauncherText.T("COPY"), e.HasSelection, Sdl.KeyC),
+            new("menu:paste", LauncherText.T("PASTE"), !string.IsNullOrEmpty(Sdl.Clipboard()), Sdl.KeyV),
+            new("menu:select-all", LauncherText.T("SELECT_ALL"), e.Text.Length > 0, Sdl.KeyA),
+        ]);
+
+        /// The frame's start: a chosen item's key goes to the widgets; while a menu is open the
+        /// pointer and the keys are its own (another right click opens another one).
+        void HoldForMenu()
+        {
+            if (menuChose != 0) Keys.Add((menuChose, OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl));
+            menuChose = 0;
+            if (RightClicked) menu = null;
+            if (menu == null) return;
+            menuInput = (MouseX, MouseY, Pressed, Released, Wheel, Keys.ConvertAll(k => k.Key));
+            (MouseX, MouseY, Pressed, Released, Wheel) = (-1, -1, false, false, 0);
+            Keys.Clear();
+            Typed.Clear();
+        }
+
+        /// The open menu, drawn over everything (`width` × `height`: the window; `parent`: the
+        /// dialog it is in, for screen readers).
+        public void ContextMenu(float width, float height, string? parent)
+        {
+            var held = menuInput;
+            menuInput = null;
+            if (held is { } back) (MouseX, MouseY) = (back.X, back.Y);
+            // (Opened this frame: its input starts with the next one.)
+            if (menu is not { } m) return;
+            var input = held ?? (-1, -1, false, false, 0, []);
+            bool moved = (input.X, input.Y) != menuPointer;
+            // (The finger that opened it by holding still chooses nothing as it lifts.)
+            m.Pressed |= input.Pressed;
+            menuPointer = (input.X, input.Y);
+            const float itemH = 32;
+            float w = Math.Max(150, m.Items.Max(i => G.Measure(i.Label, Face.Regular, 13).W) + 32), h = m.Items.Count * itemH + 8;
+            var box = new Box(Math.Clamp(m.X, 4, Math.Max(4, width - w - 4)), Math.Clamp(m.Y + h > height - 4 ? m.Y - h : m.Y, 4, Math.Max(4, height - h - 4)), w, h);
+            foreach (var key in input.Keys)
+            {
+                int step = key is Sdl.KeyDown ? 1 : key is Sdl.KeyUp ? -1 : 0;
+                if (step != 0 || key is Sdl.KeyHome or Sdl.KeyEnd)
+                {
+                    int n = m.Items.Count, at = key == Sdl.KeyHome ? -1 : key == Sdl.KeyEnd ? 0 : m.At < 0 && step < 0 ? 0 : m.At;
+                    step = key == Sdl.KeyHome ? 1 : key == Sdl.KeyEnd ? -1 : step;
+                    for (int tries = 0; tries < n; tries++)
+                    {
+                        at = (at + step + n) % n;
+                        if (m.Items[at].Enabled) { m.At = at; break; }
+                    }
+                }
+                else if (key is Sdl.KeyReturn or Sdl.KeyKpEnter or Sdl.KeySpace && m.At >= 0) { Choose(m.Items[m.At]); return; }
+                else if (key is Sdl.KeyEscape or Sdl.KeyTab or Sdl.KeyMenu) { Close(); return; }
+            }
+            G.Fill(box.Inset(-1), T.Control.With(0.5f), 9);
+            G.Fill(box, T.Window, 8);
+            Boxes["menu"] = box;
+            Reaches(box);
+            Group("menu", AxRole.Menu, box);
+            if (parent != null) Mark("menu", parent: parent);
+            for (int i = 0; i < m.Items.Count; i++)
+            {
+                var item = m.Items[i];
+                var b = new Box(box.X + 4, box.Y + 4 + i * itemH, w - 8, itemH);
+                Boxes[item.Id] = b;
+                if (Node(item.Id, AxRole.MenuItem, b) is { } node) (node.Label, node.Clickable, node.Disabled) = (item.Label, item.Enabled, !item.Enabled);
+                bool over = b.Contains(input.X, input.Y);
+                if (moved && over && item.Enabled) m.At = i;
+                else if (moved && m.At == i && !over) m.At = -1;
+                if (m.At == i) G.Fill(b, over && Down ? T.Selected : T.Hover, 6);
+                Quiet(true);
+                G.Text(item.Label, b.X + 12, b.Y + (itemH - G.LineHeight(Face.Regular, 13)) / 2, Face.Regular, 13, item.Enabled ? T.Text : T.Muted);
+                Quiet(false);
+                if (item.Enabled && (over && input.Released && m.Pressed || Activated(item.Id))) Choose(item);
+            }
+            EndGroup();
+            if (menu == m && (input.Pressed && !box.Contains(input.X, input.Y) || input.Wheel != 0)) Close();
+            Cursor = Sdl.SystemCursorDefault;
+
+            void Choose(MenuItem item)
+            {
+                item.Do?.Invoke();
+                menuChose = item.Key;
+                Close();
+            }
+            void Close()
+            {
+                menu = null;
+                Animating = true;
+            }
+        }
     }
 }
