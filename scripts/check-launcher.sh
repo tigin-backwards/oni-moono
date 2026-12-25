@@ -375,6 +375,7 @@ click:ms:Count;key:ctrl+a;type:6;wait:3;tabto:ms:save;key:enter;wait:5;has:ms:sa
         : > "$log"
         run ONI_LAUNCHER_SLOW=400 ONI_LAUNCHER_MOVES=1 ONI_ONIMAXXING= ONI_ONIMAXXING_CATALOG="$out/catalog.json" ONI_LAUNCHER_SCRIPT="$3;quit"
         grep "launcher: moved: " "$log" | grep -v "moved: sel:mods-analysis-verdict " | sort | uniq -c | head -5 || true
+        # shellcheck disable=SC2016  # (expanded by the inner bash)
         check "nothing moves: $1" bash -c 'grep -q "$2" "$1" && ! grep "launcher: moved: " "$1" | grep -qv "moved: sel:mods-analysis-verdict "' _ "$log" "$2"
     }
     still "Play, the saves read late" "the saves read" "page:play;wait:90"
