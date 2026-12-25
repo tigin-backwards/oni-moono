@@ -99,6 +99,9 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
   the room updates, `OvercrowdingMonitor.UpdateRegion`, `RoomProber.UpdateRoom` and `ClearRoom`,
   `AssignmentManager.RemoveFromAllGroups`; the single room per joining critter also for patches of
   the room types' set-up or checks, or a mod's own room types, constraints or checks),
+  `fast-food-search` (the critters' food search, `SolidConsumerMonitor.FindFood`, for any patch
+  but a postfix; the scene partitioner's gather, remove and scan; `Diet.GetDietInfo`; also while
+  Fast Track, MoreTek or Multiplayer Mod is active),
   `fast-closest-items` (the Bionic Duplicants' closest-item scan,
   `ClosestPickupableSensor<T>.FindClosestPickupable`, and what it calls for an item:
   `FetchManager.IsFetchablePickup_Exclude`, `Workable.GetNavigationCost` and `GetOffsets`,
@@ -533,6 +536,7 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **Faster conveyor rebuilds** (`fast-conveyor-paths`): Building or removing conveyor rails doesn't stall the game. *Measured: no hitch on rail edits (was 0.05–0.5 s); a late-game Spaced Out colony with every DLC (cycle 17,000+), Linux under WSL2, 2026-10-25.*
 - **[Faster pipe network rebuilds](tweaks/fast-pipe-rebuilds.md)** (`fast-pipe-rebuilds`): Building or removing pipes doesn't stall the game. *Measured: each pipe network rebuild ~25 ms shorter on a colony with 27,000 pipes (~57 → ~32 ms); a late-game base-game colony with 27,000 pipes, Linux under WSL2, 2026-11-10.*
 - **Faster critter crowding checks** (`fast-crowding-checks`): Building or digging where many critters roam doesn't stall the game. When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result. *Measured: the hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s; a late-game Spaced Out colony with 5,000 critters in one open area, Linux under WSL2, 2026-12-13.*
+- **Faster critter meal searches** (`fast-food-search`): Hungry critters look only at the items they can eat. In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together.
 - **Faster Bionic supply searches** (`fast-closest-items`): Less work for Bionic Duplicants finding power banks and other supplies. *Measured: a Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants; a late-game Spaced Out colony with 2,300 power banks, Windows, 2026-12-16.*
 - **Faster auto-sweeper updates** (`fast-arm-batches`): Auto-sweepers' checks spread evenly over the CPU's cores. *Measured: the auto-sweepers' update once a game second ~14 → ~9 ms; a very late colony with 324 auto-sweepers beside large piles, Windows, 2026-12-16.*
 - **Compact navigation links** (`compact-nav-links`): Pathfinding data uses much less memory.
@@ -568,6 +572,7 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **[Simulation not tied to FPS](tweaks/sim-step-pace.md)** (`sim-step-pace`): Above 60 fps, frames don't wait for the simulation. Digging, building and other changes show up about 0.3 s later, as below 60 fps in the original. Off while another mod changes this. *Measured: 112 → 220 fps at normal speed on a large modded colony; a large modded Spaced Out colony, Windows, 2026-11-12.*
 - **[Accurate timing at low FPS](tweaks/low-fps-timing.md)** (`low-fps-timing`): At low frame rates or high speeds, timers and automation keep pace with the simulation. Covers automation signals, heat damage and work that waits on an animation. Each part turns off if a mod changes it.
 - **Cap critter and Duplicant brain updates** (`brain-rate`): Above 30 fps, critters and Duplicants decide what to do no more often than at 30 fps. Critters may act at slightly different moments than in the original.
+- **[More responsive critters](tweaks/more-critter-turns.md)** (`more-critter-turns`): Every critter gets a chance to act at least once every 15 game seconds, even with thousands of them. Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer.
 
 ### Bug fixes (off by default but where marked)
 

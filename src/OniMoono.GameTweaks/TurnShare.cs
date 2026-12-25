@@ -4,7 +4,7 @@ namespace OniMoono.GameTweaks
 {
     /// The share of a brain group's turns CritterNeedsFirst may ask for, over all its needs
     /// together: a credit that grows by one for every TurnsPerAsk of the group's turns and never
-    /// holds more than one, so asks take at most one in TurnsPerAsk (one of the game's 5 a
+    /// holds more than a frame's (one at least), so asks take at most one in TurnsPerAsk (one of the game's 5 a
     /// frame), however many critters wait; the rest are the round robin's and the game's own calls
     /// (a grooming station's, a critter's whose errand ended). The needs take the asks in rotation, so one with
     /// thousands waiting leaves the others theirs. Plain .NET: the unit tests compile it in.
@@ -16,20 +16,22 @@ namespace OniMoono.GameTweaks
         int first;
 
         /// One frame: `turns` is the group's turns this frame. Each of `needs` asks for the turn
-        /// of one critter that waits, or returns false when none does. Whether one asked.
-        public bool Serve(int turns, Func<bool>[] needs)
+        /// of one critter that waits, or returns false when none does. Returns the asks made.
+        public int Serve(int turns, Func<bool>[] needs)
         {
-            credit = Math.Min(credit + turns / TurnsPerAsk, 1f);
-            if (credit < 1f) return false;
-            for (int i = 0; i < needs.Length; i++)
+            float earned = turns / TurnsPerAsk;
+            credit = Math.Min(credit + earned, Math.Max(1f, earned));
+            int asks = 0;
+            for (int none = 0; credit >= 1f && none < needs.Length;)
             {
-                int need = (first + i) % needs.Length;
-                if (!needs[need]()) continue;
-                first = (need + 1) % needs.Length;
+                int need = first;
+                first = (first + 1) % needs.Length;
+                if (!needs[need]()) { none++; continue; }
+                none = 0;
                 credit -= 1f;
-                return true;
+                asks++;
             }
-            return false;
+            return asks;
         }
 
         public void Clear()

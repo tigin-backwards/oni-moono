@@ -213,6 +213,7 @@ namespace OniMoono.GameTweaks
             Add(LowFpsTiming.Name, LogicTicks.Guarded);
             Add(LowFpsTiming.Name, LeakTiming.Guarded, LeakTiming.KindsOf);
             Add(FastPartitionerEvents.Name, FastPartitionerEvents.Guarded);
+            Add(FastFoodSearch.Name, FastFoodSearch.Guarded, FastFoodSearch.KindsOf);
             Add(FastConduitSorts.Name, FastConduitSorts.Guarded);
             Add(FastOverlayRemovals.Name, FastOverlayRemovals.Guarded);
             Add(FastCrowdingChecks.Name, FastCrowdingChecks.Guarded);

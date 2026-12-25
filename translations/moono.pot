@@ -1205,6 +1205,21 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CROWDING"
 msgid "The hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s"
 msgstr ""
 
+#. Row title (fast-food-search)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.TITLE"
+msgid "Faster critter meal searches"
+msgstr ""
+
+#. The line under the title (fast-food-search)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.EFFECT"
+msgid "Hungry critters look only at the items they can eat."
+msgstr ""
+
+#. Tooltip: how it works (fast-food-search)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.DETAIL"
+msgid "In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together."
+msgstr ""
+
 #. Row title (fast-closest-items)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
 msgid "Faster Bionic supply searches"
@@ -1598,6 +1613,21 @@ msgstr ""
 #. Tooltip: how it works (brain-rate)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
 msgid "Critters may act at slightly different moments than in the original."
+msgstr ""
+
+#. Row title (more-critter-turns)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.TITLE"
+msgid "More responsive critters"
+msgstr ""
+
+#. The line under the title (more-critter-turns)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.EFFECT"
+msgid "Every critter gets a chance to act at least once every 15 game seconds, even with thousands of them."
+msgstr ""
+
+#. Tooltip: how it works (more-critter-turns)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.DETAIL"
+msgid "Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer."
 msgstr ""
 
 #. Section heading (shown in capitals)

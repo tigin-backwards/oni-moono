@@ -22,10 +22,12 @@ namespace OniMoono.GameTweaks
                 case OffWorldFallers.Name: OffWorldFallers.Install(harmony); return true;
                 case FastPartitionerCleanup.Name: FastPartitionerCleanup.Install(harmony); return true;
                 case FastPartitionerEvents.Name: FastPartitionerEvents.Install(harmony); return true;
+                case FastFoodSearch.Name: FastFoodSearch.Install(harmony); return true;
                 case FastConduitSorts.Name: FastConduitSorts.Install(harmony); return true;
                 case FastAnimBatches.Name: FastAnimBatches.Install(harmony); return true;
                 case FastConveyorPaths.Name: FastConveyorPaths.Install(harmony); return true;
                 case BrainRate.Name: BrainRate.Install(harmony); return true;
+                case MoreCritterTurns.Name: MoreCritterTurns.Install(harmony); return true;
                 case CritterNeedsFirst.Name: CritterNeedsFirst.Install(harmony); return true;
                 case SimStepPace.Name: SimStepPace.Install(harmony); return true;
                 case LowFpsTiming.Name: LowFpsTiming.Install(harmony); return true;

@@ -886,6 +886,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "タイルや建物がエリアを変えると、そこにいる生き物がそれぞれエリア内の生き物を数え直し、エリアの部屋を作り直すため、数千匹の群れでは長い停止が起きていました。各カウントは前回の続きから数え、部屋の作り直しも軽くなり、結果は同じです。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.TITLE"
+msgid "Faster critter meal searches"
+msgstr "生き物のエサ探しの高速化"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.EFFECT"
+msgid "Hungry critters look only at the items they can eat."
+msgstr "空腹の生き物は、食べられるものだけを調べます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.DETAIL"
+msgid "In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together."
+msgstr "オリジナルでは、他の生き物も含めて周囲のものをすべて調べます。数千匹が密集している場所では、その負荷が積み重なります。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
 msgid "Faster Bionic supply searches"
 msgstr "バイオニック用品の検索の高速化"
@@ -1209,6 +1221,18 @@ msgstr "30 fpsを超えても、動物と複製人間が行動を決める頻度
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
 msgid "Critters may act at slightly different moments than in the original."
 msgstr "動物がオリジナルとわずかに違うタイミングで行動することがあります。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.TITLE"
+msgid "More responsive critters"
+msgstr "動物の反応を良くする"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.EFFECT"
+msgid "Every critter gets a chance to act at least once every 15 game seconds, even with thousands of them."
+msgstr "動物が何千匹いても、どの動物もゲーム内時間で少なくとも15秒に1回は行動を決められます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.DETAIL"
+msgid "Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer."
+msgstr "牧場の生産量が元のゲームより増えることがあります。動物が多いほどCPUを使うため、特に大きなコロニーでは待ち時間が長くなることがあります。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.BUG_FIXES"
 msgid "Bug fixes"

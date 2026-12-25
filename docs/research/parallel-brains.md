@@ -311,6 +311,8 @@ millisecond off every frame at about +1.3 fps of 1% low on a launch at 32 fps of
 
 - `brain-rate` (shipped, opt-in): fewer brain updates a real second. It is the measured way to
   a lower brain cost (one-percent-lows.md).
+- `more-critter-turns` (opt-in, 2026-12-25): the other way, more critter turns a frame on the main
+  thread for colonies with thousands ([tweaks/more-critter-turns.md](../tweaks/more-critter-turns.md)).
 - Fast Track's PickupOpts and ChorePriorityMode: fetch updates on worker threads during
   `World.LateUpdate`, its own scheduler (perf-mods-inventory.md: not exact).
 

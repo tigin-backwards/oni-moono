@@ -885,6 +885,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Khi một ô hoặc công trình thay đổi một khu vực, mỗi sinh vật trong đó lại đếm lại các sinh vật của khu vực và tạo lại phòng của khu vực, nên một đàn hàng nghìn con gây ra một lần dừng dài. Giờ mỗi lần đếm tiếp nối lần trước và việc tạo phòng tốn ít công hơn, với cùng kết quả."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.TITLE"
+msgid "Faster critter meal searches"
+msgstr "Sinh vật tìm thức ăn nhanh hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.EFFECT"
+msgid "Hungry critters look only at the items they can eat."
+msgstr "Sinh vật đói chỉ xét những thứ chúng ăn được."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.DETAIL"
+msgid "In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together."
+msgstr "Trong bản gốc, mỗi con xét mọi thứ xung quanh, kể cả các sinh vật khác. Ở nơi hàng nghìn con sống sát nhau, việc đó cộng dồn lại."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
 msgid "Faster Bionic supply searches"
 msgstr "Tìm vật phẩm cho Bionic nhanh hơn"
@@ -1208,6 +1220,18 @@ msgstr "Khi trên 30 fps, sinh vật và Duplicant không đưa ra quyết đị
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
 msgid "Critters may act at slightly different moments than in the original."
 msgstr "Sinh vật có thể hành động lệch nhịp đôi chút so với bản gốc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.TITLE"
+msgid "More responsive critters"
+msgstr "Sinh vật phản ứng nhanh nhạy hơn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.EFFECT"
+msgid "Every critter gets a chance to act at least once every 15 game seconds, even with thousands of them."
+msgstr "Mỗi sinh vật có cơ hội hành động ít nhất một lần mỗi 15 giây trong game, kể cả khi có hàng nghìn con."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.DETAIL"
+msgid "Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer."
+msgstr "Trại chăn nuôi có thể cho nhiều sản phẩm hơn bản gốc. Càng nhiều sinh vật càng tốn CPU, nên ở những colony lớn nhất có thể vẫn phải chờ lâu hơn."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.BUG_FIXES"
 msgid "Bug fixes"

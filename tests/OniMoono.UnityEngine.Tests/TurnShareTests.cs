@@ -19,7 +19,7 @@ namespace OniMoono.Tests
             var asks = new int[3];
             bool third = false;
             Func<bool>[] needs = { () => { asks[0]++; return true; }, () => { asks[1]++; return true; }, () => { if (third) asks[2]++; return third; } };
-            for (int frame = 0; frame < 100; frame++) Assert.True(share.Serve(5, needs));
+            for (int frame = 0; frame < 100; frame++) Assert.Equal(1, share.Serve(5, needs));
             // The third has none waiting: the other two take its asks.
             Assert.Equal(new[] { 50, 50, 0 }, asks);
             third = true;
@@ -28,8 +28,12 @@ namespace OniMoono.Tests
             Assert.Equal(new[] { 100, 100, 100 }, asks);
             // brain-rate giving the group 1 turn a frame: one ask every 5 frames.
             int total = 0;
-            for (int frame = 0; frame < 100; frame++) total += share.Serve(1, needs) ? 1 : 0;
+            for (int frame = 0; frame < 100; frame++) total += share.Serve(1, needs);
             Assert.Equal(20, total);
+            // more-critter-turns giving it 40: 8 asks a frame, in rotation still.
+            Array.Clear(asks);
+            for (int frame = 0; frame < 30; frame++) Assert.Equal(8, share.Serve(40, needs));
+            Assert.Equal(new[] { 80, 80, 80 }, asks);
         }
 
         [Fact]
@@ -38,10 +42,10 @@ namespace OniMoono.Tests
             var share = new TurnShare();
             bool waits = false;
             Func<bool>[] needs = { () => waits };
-            for (int frame = 0; frame < 100; frame++) Assert.False(share.Serve(5, needs));
+            for (int frame = 0; frame < 100; frame++) Assert.Equal(0, share.Serve(5, needs));
             waits = true;
-            Assert.True(share.Serve(0, needs));
-            Assert.False(share.Serve(0, needs));
+            Assert.Equal(1, share.Serve(0, needs));
+            Assert.Equal(0, share.Serve(0, needs));
         }
 
         [Fact]

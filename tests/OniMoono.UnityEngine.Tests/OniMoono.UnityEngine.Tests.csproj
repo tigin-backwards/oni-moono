@@ -194,6 +194,8 @@
     <!-- The critter-needs-first game tweak's share of the turns and its waiting critters (TurnShareTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/TurnShare.cs" Link="GameTweaks/TurnShare.cs" />
     <Compile Include="../../src/OniMoono.GameTweaks/WaitingTurns.cs" Link="GameTweaks/WaitingTurns.cs" />
+    <!-- The more-critter-turns game tweak's count (CritterTurnCountTests). -->
+    <Compile Include="../../src/OniMoono.GameTweaks/CritterTurnCount.cs" Link="GameTweaks/CritterTurnCount.cs" />
     <!-- The off-world-fallers game tweak's passes against the game's gravity step (OffWorldFallersTests). -->
     <Compile Include="../../src/OniMoono.GameTweaks/OffWorldFallersCore.cs" Link="GameTweaks/OffWorldFallersCore.cs" />
     <!-- The sim-step-pace game tweak's frame against the game's SimEveryTick (SimStepPaceTests). -->

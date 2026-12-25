@@ -1,0 +1,15 @@
+# The more-critter-turns game tweak (#233): with 1,700 critters at a low frame rate, each must have
+# its brain turn within the tweak's round. Ours only (`--player ours`): the original has no such tweak.
+#
+# The rooms are issue-233-critter-crowd's (tools/CritterCrowdTestMod). The Hatches ask for nothing,
+# so their wait is the round's: 74 game seconds with the game's 5 turns a frame.
+from: early-base
+game_tweaks: [more-critter-turns]
+test_mods: [CritterCrowdTestMod]
+steps:
+  - wait_state: {state: {"type:CritterTurnsTestMod.Rooms::Ready": true}, seconds: 120}
+  - run: {seconds: 300}
+  - expect_state:
+      "type:CritterTurnsTestMod.Rooms::Failed": false
+      "type:CritterTurnsTestMod.Rooms::CritterBrains": ">= 1700"
+      "type:CritterTurnsTestMod.Rooms::HatchWaitSeconds": "<= 30"

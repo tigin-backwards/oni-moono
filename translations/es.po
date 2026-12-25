@@ -886,6 +886,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CROWDING_CHECKS.DETAIL"
 msgid "When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result."
 msgstr "Cuando una casilla o un edificio cambia una zona, cada criatura que hay en ella vuelve a contar las criaturas de la zona y rehace la sala de la zona, así que una manada de miles causaba una pausa larga. Ahora cada recuento sigue desde el anterior y las salas cuestan menos trabajo, con el mismo resultado."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.TITLE"
+msgid "Faster critter meal searches"
+msgstr "Búsqueda de comida más rápida para las criaturas"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.EFFECT"
+msgid "Hungry critters look only at the items they can eat."
+msgstr "Las criaturas hambrientas solo miran lo que pueden comer."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_FOOD_SEARCH.DETAIL"
+msgid "In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together."
+msgstr "En el original, cada una revisa todo lo que tiene alrededor, incluidas las demás criaturas. Eso se acumula donde viven miles muy juntas."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.TITLE"
 msgid "Faster Bionic supply searches"
 msgstr "Búsqueda más rápida de suministros biónicos"
@@ -1209,6 +1221,18 @@ msgstr "Por encima de 30 fps, las Criaturas y los Duplicantes deciden qué hacer
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BRAIN_RATE.DETAIL"
 msgid "Critters may act at slightly different moments than in the original."
 msgstr "Las Criaturas pueden actuar en momentos algo distintos que en el original."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.TITLE"
+msgid "More responsive critters"
+msgstr "Criaturas más atentas"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.EFFECT"
+msgid "Every critter gets a chance to act at least once every 15 game seconds, even with thousands of them."
+msgstr "Cada criatura puede actuar al menos una vez cada 15 segundos de juego, aunque haya miles."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MORE_CRITTER_TURNS.DETAIL"
+msgid "Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer."
+msgstr "Los ranchos pueden producir más que en el original. Usa más CPU cuantas más criaturas hay, así que en las colonias más grandes la espera puede ser mayor."
 
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.BUG_FIXES"
 msgid "Bug fixes"

@@ -159,11 +159,11 @@ namespace OniMoono.Tests
             int asks = 0;
             var share = new TurnShare();
             Func<bool>[] needs = { () => turns.Serve(1f, 1000f, ready, ask) };
-            for (int frame = 0; frame < 50; frame++) asks += share.Serve(5, needs) ? 1 : 0;
+            for (int frame = 0; frame < 50; frame++) asks += share.Serve(5, needs);
             Assert.Equal(50, asks);
             // brain-rate giving the group 1 turn a frame: one ask every 5 frames.
             asks = 0;
-            for (int frame = 0; frame < 50; frame++) asks += share.Serve(1, needs) ? 1 : 0;
+            for (int frame = 0; frame < 50; frame++) asks += share.Serve(1, needs);
             Assert.Equal(10, asks);
             // None ready: at most 4 tests a frame, and no ask.
             foreach (var c in critters) { c.Ready = false; c.Tests = 0; }
