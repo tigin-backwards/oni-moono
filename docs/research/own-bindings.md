@@ -464,6 +464,10 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   - Enum values went to the log as numbers, where BRUTAL's have names.
 - 2026-12-25: `check.sh` passes at 6aabb0228, the check plan's steps for this branch's changes. The
   colony (`vk-gate`) and the loading animation pass on Vulkan with the validation layer on.
+- 2026-12-25: the sandboxed game on Linux (`sandbox-present-proto-linux.sh launcher-vsync
+  local-free`, player 6aabb0228): 3,000 frames shown by the launcher and 3,000 by the game itself,
+  exit 0 and no error line in either. So the exported memory and semaphores work through ours. The
+  validation layer couldn't load inside the sandbox (its folder isn't shared), so it checked neither.
 
 ## Open before a merge
 
@@ -471,7 +475,7 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   each, on a quiet machine).
 - Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
   Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
-  (`scripts/sandbox-present-proto-linux.sh`) and a Windows run under validation would call them.
+  has run since, without validation. A Windows run under validation is left, and the rest by hand.
 - Stage 3: device limits are unsigned now. A limit of 0xFFFFFFFF read as -1 on BRUTAL, so on such a
   driver the Duplicants' atlases and dynamic uniform buffers would turn on for the first time. Which
   drivers report it is unproven (the reviewer thinks AMD's on Windows): one start on such a machine.
