@@ -30,6 +30,19 @@ sdl_sources=(
     # HarfBuzz 8.5.0, MIT: SDL_ttf 3.2.2's external/harfbuzz (libsdl-org's 8.5.0-SDL)
     "harfbuzz libsdl-org/harfbuzz 564bf9818a18709776856533829c0c04950773d6 a448dd6c22d8e1e1cf39438c662251c1f97f810b8780eed4a6d6ada948c99ddc"
 )
+# The player's window, image and font libraries, the versions BRUTAL's packages ship.
+player_sources=(
+    # GLFW 3.5.1, zlib: RocketWerkz's fork (branch rocketwerkz), whose macOS full screen we use
+    "glfw RocketWerkz/glfw d02a9def75dc5e03411d7f7fc5e0fbad506d2938 db3aff89cd743d6c7ea68f62f6e6845f711f6c183d9649243ac43de7a1763caf"
+    # stb_image 2.30 and stb_image_write 1.16, MIT or public domain
+    "stb nothings/stb f58f558c120e9b32c217290b80bad1a0729fbb2c be1a5dad9ac38f42ef8abf00bd7db776101661b77603f832fcc0bae843d82846"
+    # FreeType 2.14.3 (VER-2-14-3-55), FTL
+    "freetype2 freetype/freetype 7e0e56f84fd53cf38378d33c8fc8f92d12ab9ac6 655264de96587119c8709a8ece079470af352908efc4119d23e25bb2405032a7"
+    # libpng 1.8.0.git (v1.6.58-132), PNG Reference Library License 2 (FreeType's color bitmaps)
+    "libpng pnggroup/libpng 92c853c34e41570504baa48b8a8169e53b188324 bb981e0fb2c725c4591e147fe43fe7c6a06d6dd9c98bda187d54dff1efd2143f"
+    # zlib 1.3.2.1, zlib (libpng's, and FreeType's compressed fonts)
+    "zlib madler/zlib e3dc0a85b7032e98380dec011bc8f2c2ee0d8fca 33356dac6140d584347fe46bcf7083bd949dec49ac4b52417ae334ec70e3dbc3"
+)
 # AccessKit's C bindings, the Moono launcher's screen-reader support (scripts/build-accesskit.sh,
 # docs/LAUNCHER.md "Screen readers"), built for each platform with the Rust toolchain below; its
 # Cargo.lock pins the crates and their checksums (cargo build --locked).
