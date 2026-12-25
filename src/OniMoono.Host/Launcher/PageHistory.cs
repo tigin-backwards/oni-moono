@@ -9,8 +9,8 @@ namespace OniMoono.Host.Launcher
     internal sealed class PageHistory
     {
         /// A page and how it was: `Add`, Add mod's pane open beside the mods; the mod chosen and
-        /// the filter; how far it was scrolled.
-        internal sealed record Visit(string Page, bool Add, string? Mod, string Filter, float Scroll);
+        /// the filter; how far it was scrolled; the search's text.
+        internal sealed record Visit(string Page, bool Add, string? Mod, string Filter, float Scroll, string Query = "");
 
         const int Most = 100;
         readonly List<Visit> visits = new();
@@ -31,6 +31,14 @@ namespace OniMoono.Host.Launcher
             visits.Add(now);
             if (visits.Count > Most) visits.RemoveAt(0);
             at = visits.Count - 1;
+        }
+
+        /// The current visit forgotten: the one before it, now current, or null.
+        public Visit? Drop()
+        {
+            if (at < 1) return null;
+            visits.RemoveAt(at);
+            return visits[--at];
         }
 
         /// One back (-1) or forward (1): what to show, or null at the end.

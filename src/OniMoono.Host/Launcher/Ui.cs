@@ -520,11 +520,12 @@ namespace OniMoono.Host.Launcher
                 }
                 // The Menu key (Shift+F10): the right click's menu for what has the keyboard.
                 else if (key == Sdl.KeyMenu || key == Sdl.KeyF10 && shift) menuKey = taken = true;
-                // Ctrl+F (Cmd+F): the search box, a dialog's when one is open.
+                // Ctrl+F (Cmd+F): the search box, a dialog's when one is open, else the page's;
+                // from it, the sidebar's.
                 else if (key == Sdl.KeyF && (mod & (OperatingSystem.IsMacOS() ? Sdl.ModGui : Sdl.ModCtrl)) != 0 && (mod & Sdl.ModAlt) == 0
                     && lastOrder.FindLast(o => o.Field && o.Id.EndsWith("search", StringComparison.Ordinal)) is { Id: not null } search)
                 {
-                    MoveTo(search);
+                    MoveTo(Focus == search.Id ? lastOrder.Find(o => o.Field && o.Id.EndsWith("search", StringComparison.Ordinal)) : search);
                     taken = true;
                 }
                 else if (Focus == null && KeyFocus != null && at >= 0 && key is Sdl.KeyReturn or Sdl.KeyKpEnter or Sdl.KeySpace)
@@ -615,6 +616,9 @@ namespace OniMoono.Host.Launcher
         {
             if (lastOrder.Find(o => o.Id == id) is { Id: not null } to) MoveTo(to);
         }
+
+        /// The keyboard's focus on a row drawn from now on, scrolled into view where it shows.
+        public void RevealFocus(string id) => (KeyFocus, Focus, reveal) = (id, null, id);
 
         /// A field takes the typing (a dialog's search as it opens), its caret at its start.
         public void FocusField(string id)
@@ -1136,13 +1140,16 @@ namespace OniMoono.Host.Launcher
         {
             submitted = false;
             Focusable(id, b, field: true, radius: 7);
-            bool over = Hover(id, b);
+            // A search's clear button at its end, once it has text: the press there is its own.
+            Box? clear = search && text.Length > 0 ? new Box(b.Right - 32, b.Y, 32, b.H) : null;
+            Boxes[id] = b;
+            bool over = !(clear is { } end && Over(end)) && Hover(id, b);
             if (over) Cursor = UiRules.CursorFor(UiRules.Element.Text);
             bool focused = Focus == id;
             var e = Edit(id);
             // Text set from outside (the owner cleared or replaced it): its history goes.
             if (e.Text != text) e.Reset(text);
-            float tx = search ? b.X + 34 : b.X + 10, right = b.Right - 10, lh = G.LineHeight(Face.Regular, size), ty = b.Y + (b.H - lh) / 2;
+            float tx = search ? b.X + 34 : b.X + 10, right = b.Right - (clear != null ? 32 : 10), lh = G.LineHeight(Face.Regular, size), ty = b.Y + (b.H - lh) / 2;
             float scroll = focused ? fieldScroll.GetValueOrDefault(id) : 0;
             if (over && Pressed)
             {
@@ -1233,11 +1240,10 @@ namespace OniMoono.Host.Launcher
             float x0 = tx - scroll;
             if (search)
             {
-                // A filled search field: a lighter surface, no outline at rest; its boundary the
-                // underline (3:1); focused by the pointer a thin outline in the text color.
+                // A filled search field, its icon and text naming it: a hairline around it at rest
+                // (the full one in a contrast theme), focused an outline in the text color.
                 G.Fill(b, over && !focused ? T.Selected : T.Hover, 8);
-                if (focused) G.Outline(b, T.Text2, 8, 1.5f);
-                else G.Fill(new Box(b.X + 8, b.Bottom - 1, b.W - 16, 1), T.Control);
+                G.Outline(b, focused ? T.Text2 : T.HighContrast ? T.Control : T.Border, 8, focused ? 1.5f : 1);
                 SearchIcon(b.X + 18, b.Y + b.H / 2, T.Muted);
             }
             else G.Frame(b, focused ? T.Text2 : over ? T.Text2 : T.Control, T.Field, 7, focused ? 1.5f : 1f);
@@ -1271,6 +1277,25 @@ namespace OniMoono.Host.Launcher
             }
             G.PopClip();
             Quiet(false);
+            if (clear is { } cross)
+            {
+                string cid = id + ":clear";
+                bool cleared = Clicked(cid, cross, focusable: false);
+                Mark(cid, AxRole.Button, label: LauncherText.T("CLEAR_SEARCH"));
+                var (cx, cy) = (cross.X + cross.W / 2, cross.Y + cross.H / 2);
+                if (Hot == cid) G.Fill(new Box(cx - 10, cy - 10, 20, 20), T.Text.With(Held(cid) ? 0.2f : 0.1f), 10);
+                var c = Hot == cid ? T.Text : T.Muted;
+                Span<(float, float)> down = [(cx - 4, cy - 4), (cx + 4, cy + 4)], up = [(cx - 4, cy + 4), (cx + 4, cy - 4)];
+                G.Stroke(down, 1.5f, c);
+                G.Stroke(up, 1.5f, c);
+                if (cleared)
+                {
+                    text = "";
+                    KeyFocus = Focus = id;
+                    CaretStart = Environment.TickCount64;
+                    return true;
+                }
+            }
             return text != before;
         }
 

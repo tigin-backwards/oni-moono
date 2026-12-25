@@ -133,6 +133,41 @@ namespace OniMoono.UnityEngineTests
             Assert.Equal("mods", h.Go(-1)!.Page);
         }
 
+        [Fact]
+        public void ASearchEmptiedLeavesNoVisit()
+        {
+            var h = new PageHistory();
+            h.Shows(Page("play"));
+            Assert.Null(h.Drop());
+            h.Shows(Page("mods", "a", 40));
+            h.Shows(Page("search") with { Query = "c" });
+            h.Shows(Page("search") with { Query = "critter" });
+            Assert.Equal(Page("mods", "a", 40), h.Drop());
+            Assert.False(h.CanGo(1));
+            // Gone on from its results: Back has the last text.
+            h.Shows(Page("search") with { Query = "critter" });
+            h.Shows(Page("sandbox"));
+            Assert.Equal("critter", h.Go(-1)!.Query);
+        }
+
+        [Theory]
+        [InlineData("critter", 2)]
+        [InlineData("CRITTERS more", 2)]     // any case, any order
+        [InlineData("  critters\u3000think ", 1)] // one word in the title, one in the rest
+        [InlineData("think", 1)]
+        [InlineData("critters fly", 0)]      // every word has to be there
+        [InlineData("  ", 0)]
+        public void ASearchWantsEveryWord(string query, int rank) =>
+            Assert.Equal(rank, SearchMatch.Rank(query, "More responsive critters", "They think more often."));
+
+        [Fact]
+        public void ASearchMarksItsWords()
+        {
+            Assert.Equal([(7, 11), (12, 18)], SearchMatch.Marks("SEARCH food", "Faster food searches"));
+            // Overlapping words as one mark.
+            Assert.Equal([(0, 6)], SearchMatch.Marks("fast aster", "Faster food searches"));
+        }
+
         [Theory]
         [InlineData(6, 4, 7)]    // still in "two"
         [InlineData(9, 4, 13)]   // into "three": its end

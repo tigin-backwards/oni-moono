@@ -144,7 +144,7 @@ done
 # Enter, a widget on each reached by Tab, Space on a mod's row and a switch, Enter on a level
 # card, What's new opened by Enter and closed by Escape.
 : > "$log"
-run ONI_LAUNCHER_SCRIPT="key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;focus:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;focus:whats-new;\
+run ONI_LAUNCHER_SCRIPT="key:tab;focus:launcher-search;key:tab;focus:nav:play;key:enter;wait:3;tabto:play;tabto:whats-new;key:enter;wait:3;has:close-notes;focus:close-notes;tabto:close-notes;key:escape;wait:3;has:close-notes;focus:whats-new;\
 tabto:nav:play;arrowto:nav:mods;key:enter;wait:5;tabto:mod-search;tabto:nav:play;key:ctrl+f;wait:2;focus:mod-search;tabto:mod:1:3468585385;arrowto:mod:0:MyLocalMod;key:space;wait:3;\
 tabto:nav:play;arrowto:nav:sandbox;key:enter;wait:3;tabto:level:Off;key:right;key:right;focus:level:Standard;key:enter;wait:3;\
 has:sel:folder-missing:$home/docs;tabto:folder;type:$home/kb;key:enter;wait:3;tabto:access:$home/docs/0;key:right;key:space;wait:3;tabto:remove-folder:$home/kb;key:enter;wait:3;\
@@ -535,6 +535,27 @@ check "the search matches a title's visible text" grep -q "has mod:0:RichMod: ye
 check "the search leaves out the rest" grep -q "has mod:0:MyLocalMod: no" "$log"
 check "a copy of a title is its visible text" grep -q "script clipboard: Universal Electrolyzer Plus$" "$log"
 check "the log names a mod by its visible text" grep -qE "launcher: Universal Electrolyzer Plus (on|off)" "$log"
+# The sidebar's search (docs/LAUNCHER.md, "Search"): a tweak's switch among the results writes the
+# settings, Down goes to the first result, Enter opens it, a mod found is chosen on the Mods page,
+# the × and Escape bring the page back, Back brings the search back.
+rm -f "$settings"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:sandbox;wait:3;key:ctrl+f;wait:2;focus:launcher-search;type:crowding critter;wait:5;has:switch:fast-crowding-checks;has:switch:fast-jobs;capture:$out/search.png;key:down;wait:3;key:space;wait:3;\
+click:launcher-search:clear;wait:3;focus:launcher-search;has:level:Strict;has:launcher-search:clear;type:allowed folders;wait:3;key:enter;wait:3;has:folder;focus:folder;back;wait:3;has:go:allowed-folders;value:launcher-search;\
+click:launcher-search;key:ctrl+a;type:electrolyzer;wait:5;click:mod:0:RichMod;wait:5;has:sel:title;focus:mod:0:RichMod;key:ctrl+f;wait:2;focus:mod-search;key:ctrl+f;wait:2;focus:launcher-search;\
+type:qqqq;wait:3;has:sel:search-none;key:escape;wait:3;has:sel:mods-heading;quit"
+check "Ctrl+F goes to the sidebar's search, and from a page's own to it" [ "$(grep -c "focus launcher-search: yes" "$log")" = 3 ]
+check "a page's own search comes first" grep -q "focus mod-search: yes" "$log"
+check "the search finds a tweak by its words in any order" grep -q "has switch:fast-crowding-checks: yes" "$log"
+check "the search leaves out the other tweaks" grep -q "has switch:fast-jobs: no" "$log"
+check "Down, then Space turns the first result off" grep -q '"fast-crowding-checks": false' "$settings"
+check "the clear button brings the page back" grep -q "has level:Strict: yes" "$log"
+check "no clear button without text" grep -q "has launcher-search:clear: no" "$log"
+check "Enter opens the first result, at its place" grep -q "focus folder: yes" "$log"
+check "Back brings the results back" grep -q "has go:allowed-folders: yes" "$log"
+check "a mod found is chosen on the Mods page" grep -q "focus mod:0:RichMod: yes" "$log"
+check "a search that finds nothing says so" grep -q "has sel:search-none: yes" "$log"
+check "Escape brings the Mods page back" grep -q "has sel:mods-heading: yes" "$log"
 # Formatted text (docs/LAUNCHER.md, "Formatted text"): a description's BBCode drawn, its link a
 # link the keyboard reaches, the whole of it copied as one text.
 cp "$gs/mods/Local/RichMod/mod.yaml" "$out/rich-mod.yaml"

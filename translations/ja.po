@@ -1582,6 +1582,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
 msgid "Game build {0}"
 msgstr "ゲームビルド {0}"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH"
+msgid "Search"
+msgstr "検索"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLEAR_SEARCH"
+msgid "Clear search"
+msgstr "検索をクリア"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_NONE"
+msgid "Nothing matches “{0}”."
+msgstr "「{0}」に一致するものはありません。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_GO_TO"
+msgid "Go to"
+msgstr "移動先"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SHOW_ALL"
+msgid "Show all {0}"
+msgstr "{0} 件すべてを表示"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
 msgid "Couldn't save: {0}"
 msgstr "保存できませんでした：{0}"

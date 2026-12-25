@@ -1582,6 +1582,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
 msgid "Game build {0}"
 msgstr "Spiel-Build {0}"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH"
+msgid "Search"
+msgstr "Suchen"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLEAR_SEARCH"
+msgid "Clear search"
+msgstr "Suche leeren"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_NONE"
+msgid "Nothing matches “{0}”."
+msgstr "Keine Treffer für „{0}“."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_GO_TO"
+msgid "Go to"
+msgstr "Gehe zu"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SHOW_ALL"
+msgid "Show all {0}"
+msgstr "Alle {0} anzeigen"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
 msgid "Couldn't save: {0}"
 msgstr "Speichern fehlgeschlagen: {0}"

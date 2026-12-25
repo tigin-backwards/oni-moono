@@ -1582,6 +1582,26 @@ msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
 msgid "Game build {0}"
 msgstr "游戏版本 {0}"
 
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH"
+msgid "Search"
+msgstr "搜索"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.CLEAR_SEARCH"
+msgid "Clear search"
+msgstr "清除搜索"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_NONE"
+msgid "Nothing matches “{0}”."
+msgstr "没有与“{0}”匹配的内容。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_GO_TO"
+msgid "Go to"
+msgstr "前往"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SHOW_ALL"
+msgid "Show all {0}"
+msgstr "显示全部 {0} 个"
+
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
 msgid "Couldn't save: {0}"
 msgstr "无法保存：{0}"

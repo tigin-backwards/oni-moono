@@ -824,6 +824,8 @@ namespace OniMoono.Host.Launcher
                 ui.Ax?.Begin(width, height, display);
             }
             StepHistory();
+            // (Gone to another page from anywhere: the search is over.)
+            if (page != "search") search = "";
             ui.BeginFrame();
             ui.ReachTop = Top;
             if (chrome == Chrome.Mac) MacTitleBar.Keep();
@@ -861,6 +863,7 @@ namespace OniMoono.Host.Launcher
             if (page == "play") PlayPage(main);
             else if (page == "mods") ModsPage(main);
             else if (page == "sandbox") SandboxPage(main);
+            else if (page == "search") SearchPage(main);
             else if (page.StartsWith("group:", StringComparison.Ordinal)) GroupPage(main, page[6..]);
             g.PopClip();
             ui.Inert = false;
@@ -983,8 +986,9 @@ namespace OniMoono.Host.Launcher
                 if (logo != 0) g.Picture(logo, new Box(18, 18, 40, 40));
                 var (_, th) = g.Measure("Moono", Face.SemiBold, 22);
                 ui.SelectableText("sel:sidebar-name", "Moono", 66, 18 + (40 - th) / 2, Face.SemiBold, 22, t.Text);
-                y = 76;
+                y = 72;
             }
+            y = SearchBox(y);
             // The pages as tabs for screen readers (the options' and the tweaks' sections).
             ui.Group("nav", AxRole.TabList, new Box(0, y, SidebarWidth, height - y - 60));
             y = Item(y, "play", L("PLAY"), null, 15, 36);
@@ -1016,7 +1020,7 @@ namespace OniMoono.Host.Launcher
         {
             var b = new Box(12, y, SidebarWidth - 24, h);
             bool selected = page == id;
-            if (ui.Clicked("nav:" + id, b, group: "nav")) { page = id; ui.ResetScroll("page"); }
+            if (ui.Clicked("nav:" + id, b, group: "nav")) Go(id);
             ui.Mark("nav:" + id, AxRole.Tab, label: label, selected: selected);
             var look = UiRules.LookFor(true, ui.Hot == "nav:" + id, ui.Held("nav:" + id));
             if (selected || look == UiRules.Look.Pressed) g.Fill(b, g.T.Selected, 6);
@@ -1152,10 +1156,7 @@ namespace OniMoono.Host.Launcher
             float ly = height - 44, lw = 0;
             if (VersionLine() is { } line) lw = ui.SelectableText("sel:play-version", line + " · ", x, ly, Face.Regular, 13, t.Muted).W;
             if (ui.Link("whats-new", x + lw, ly, L("WHATS_NEW"), 13, t.Text2))
-            {
-                whatsNew = true;
-                notes ??= LoadNotes();
-            }
+                OpenNotes();
             // Versions, on an install the updater serves: Update, and a switch to another version.
             if (VersionsAvailable)
             {
@@ -1163,6 +1164,12 @@ namespace OniMoono.Host.Launcher
                 var (dotW, _) = ui.SelectableText("sel:play-versions-dot", " · ", x + lw + ww, ly, Face.Regular, 13, t.Muted);
                 if (ui.Link("versions", x + lw + ww + dotW, ly, L("VERSIONS"), 13, t.Text2)) OpenVersions();
             }
+        }
+
+        void OpenNotes()
+        {
+            whatsNew = true;
+            notes ??= LoadNotes();
         }
 
         string? VersionLine()
@@ -1315,6 +1322,7 @@ namespace OniMoono.Host.Launcher
             g.Fill(new Box(b.X, b.Bottom - 1, b.W, 1), t.Border);
             float y = b.Y + 14;
             var title = TitleOf(row);
+            MarkWords(title, b.X, y, Face.Medium, 15, textWidth);
             var (tw, th) = ui.SelectableText("sel:tweak-title:" + row.Id, title, b.X, y, Face.Medium, 15, locked ? t.Muted : t.Text, textWidth);
             if (!locked && value != byDefault)
             {
@@ -1329,6 +1337,8 @@ namespace OniMoono.Host.Launcher
                 ui.SelectableText("sel:tweak-changed:" + row.Id, changedLabel, chip.X + 6, chip.Y + 2, Face.Medium, 11, t.Text2);
             }
             y += th + 2;
+            // (The line under it only when the title isn't why it was found.)
+            if (marking != null && SearchMatch.Rank(marking, title) == 0) MarkWords(EffectOf(row), b.X, y, Face.Regular, 13, textWidth);
             y += ui.SelectableText("sel:effect:" + row.Id, EffectOf(row), b.X, y, Face.Regular, 13, t.Muted, textWidth).H + 2;
             if (GainOf(row) is { } gain) ui.SelectableText("sel:tweak-gain:" + row.Id, gain, b.X, y, Face.Regular, 12, t.Green, textWidth);
             if (locked && why.Length > 0)

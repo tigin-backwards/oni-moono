@@ -75,6 +75,25 @@ the game's build.
 
 Changes apply when you press Play.
 
+## Search
+
+The field at the sidebar's top searches the whole launcher (`LauncherSearch.cs`). While it has
+text, the results take the page's place, under their headings:
+
+- **Go to.** The pages and parts of them (Load a colony, Allowed folders, Game data folder, each
+  folder…). A press goes there, with the keyboard on that part.
+- **Mods.** By name or author, the first 6, each with its check box and Update. A press opens the
+  mod on the Mods page; the heading and Show all open the Mods page with the same search.
+- **The options and tweaks**, under their sections, each with its switch or choices, which work
+  there as on the section's page. The heading opens the section.
+
+Every word has to match, in any order and whatever the case (`SearchMatch.cs`), as in the in-game
+Moono Tweaks screen. A tweak is searched by its title, line, tooltip, choices, launch option and
+English title. What matches in the title comes first. The words found are marked. Down goes to
+the first result, and Enter opens it (on a tweak it goes to the switch, and changes nothing).
+Escape or × empties the field and brings back the page as it was. Back returns to a search left
+through one of its results.
+
 ## The game data folder
 
 The game keeps its data in one folder: saves, mods and `mods.json`, `kplayerprefs.yaml`, key
@@ -744,7 +763,8 @@ never reaches the main menu can be switched from without the game.
   sidebar, the Play page's cards, the filter chips, the mod list, the Load picker's rows, the
   level cards and a setting's choices. Enter or Space presses the focused control; on a mod's
   row Enter selects it and Space turns it on or off, and its own buttons (pause, Update) are
-  Tab's or Right's next stop. A key held down presses once. Ctrl+F (Cmd+F) goes to the search.
+  Tab's or Right's next stop. A key held down presses once. Ctrl+F (Cmd+F) goes to the page's search, else
+  the sidebar's; pressed again there, the sidebar's.
   Page Down and Page Up go through a list a page at a time, Home and End to its first and last
   row; elsewhere they scroll the page. In the mod list, the Load picker and Add mod's list,
   typing goes to the next name that begins so (`NameTyping.cs`; Space still turns a mod on or off

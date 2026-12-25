@@ -157,6 +157,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/TextSelection.cs" Link="Host/Launcher/TextSelection.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/TouchScroll.cs" Link="Host/Launcher/TouchScroll.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/PageHistory.cs" Link="Host/Launcher/PageHistory.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/SearchMatch.cs" Link="Host/Launcher/SearchMatch.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/NameTyping.cs" Link="Host/Launcher/NameTyping.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/WindowPlace.cs" Link="Host/Launcher/WindowPlace.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/RichText.cs" Link="Host/Launcher/RichText.cs" />

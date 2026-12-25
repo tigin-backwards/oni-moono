@@ -47,12 +47,16 @@ namespace OniMoono.Host.Launcher
                 }
                 return;
             }
-            if (history.Go(step) is not { } to) return;
-            page = to.Page;
+            if (history.Go(step) is { } to) Show(to);
+        }
+
+        void Show(PageHistory.Visit to)
+        {
+            (page, search) = (to.Page, to.Query);
             if (page == "mods") (addOpen, selectedMod, modFilter) = (to.Add, to.Mod, to.Filter);
             ui.SetScroll("page", to.Scroll);
         }
 
-        void KeepHistory() => history.Shows(new(page, page == "mods" && addOpen, selectedMod, modFilter, ui.ScrollOf("page")));
+        void KeepHistory() => history.Shows(new(page, page == "mods" && addOpen, selectedMod, modFilter, ui.ScrollOf("page"), page == "search" ? search : ""));
     }
 }

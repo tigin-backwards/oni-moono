@@ -2085,6 +2085,31 @@ msgctxt "STRINGS.MOONO.LAUNCHER.GAME_BUILD"
 msgid "Game build {0}"
 msgstr ""
 
+#. The sidebar's search field's placeholder: searches the launcher's pages, tweaks and mods
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH"
+msgid "Search"
+msgstr ""
+
+#. A search field's × button, as screen readers name it
+msgctxt "STRINGS.MOONO.LAUNCHER.CLEAR_SEARCH"
+msgid "Clear search"
+msgstr ""
+
+#. The search's page when nothing is found; {0}: the search field's text
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_NONE"
+msgid "Nothing matches “{0}”."
+msgstr ""
+
+#. The search's heading above the pages and parts of pages it found; a press on one goes there
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_GO_TO"
+msgid "Go to"
+msgstr ""
+
+#. The search's link under the first mods it found; {0}: how many mods match
+msgctxt "STRINGS.MOONO.LAUNCHER.SEARCH_SHOW_ALL"
+msgid "Show all {0}"
+msgstr ""
+
 #. A short message at the window's bottom; {0}: the error, in English
 msgctxt "STRINGS.MOONO.LAUNCHER.COULDNT_SAVE"
 msgid "Couldn't save: {0}"

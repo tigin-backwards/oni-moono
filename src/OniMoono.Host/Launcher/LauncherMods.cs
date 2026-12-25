@@ -329,8 +329,7 @@ namespace OniMoono.Host.Launcher
             y += 22;
             g.Fill(new Box(x, y - 4, w, 1), t.Border);
             var shown = model.Rows.Where(r => filter switch { "on" => r.On, "outdated" => HasUpdate(r), "paused" => model.ShowsPaused(r), "attention" => r.Broken || r.FilesMissing != null, _ => true })
-                .Where(r => modSearch.Trim().Length == 0 || r.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)
-                    || r.Author?.Name.Contains(modSearch.Trim(), StringComparison.CurrentCultureIgnoreCase) == true).ToList();
+                .Where(r => modSearch.Trim().Length == 0 || SearchMatch.Rank(modSearch, r.Name, r.Author?.Name ?? "") > 0).ToList();
             if (selectedMod == null || !model.Rows.Any(r => r.Entry.Key == selectedMod)) selectedMod = shown.FirstOrDefault()?.Entry.Key;
             // The list's scrollbar inside its own column (its right edge meets the panel), the
             // rows 10 units narrower for it when the list overflows.
@@ -468,7 +467,7 @@ namespace OniMoono.Host.Launcher
         void ModRowView(Box b, ModRow row, int pos, int count)
         {
             var t = g.T;
-            bool selected = row.Entry.Key == selectedMod;
+            bool selected = page == "mods" && row.Entry.Key == selectedMod;
             // The row selects the mod, but where its check box and Update button are (they take
             // the press themselves).
             // (The pause button's column, at the row's end, outside Manual: the Update button left of it.)
@@ -501,6 +500,7 @@ namespace OniMoono.Host.Launcher
             if (toggle && !row.Pending) (on, changed) = (!on, true);
             if (changed)
                 modsProblem = Mods.SetOn(row, on) is { } p ? L("COULDNT_CHANGE", p) : null;
+            else if (click && page == "search") OpenMod(row);
             else if (click)
             {
                 selectedMod = row.Entry.Key;
@@ -532,6 +532,7 @@ namespace OniMoono.Host.Launcher
             string shownStatus = g.Fit(status, Face.Regular, 13, most), shownUnder = under == null ? "" : g.Fit(under, Face.Regular, 12, most);
             float statusW = g.Measure(shownStatus, Face.Regular, 13).W, underW = g.Measure(shownUnder, Face.Regular, 12).W;
             float widest = Math.Max(statusW, underW), nameW = end - (widest > 0 ? widest + 16 : 0) - (b.X + 88);
+            if (row.Title == row.Name) MarkWords(g.Fit(row.Name, Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, nameW);
             g.Text(g.Fit(RichText.Parse(row.Title), Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);
             // "9.4.1 · Workshop · by Sgt_Imalas": the author's name is cut first, so the version shows.
             var meta = Meta(row);
