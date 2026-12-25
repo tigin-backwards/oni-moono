@@ -618,17 +618,42 @@ EXPECTED = {
         ('calls/0.txt', '-', r'glGetIntegerv\(pname = GL_NUM_EXTENSIONS, params = &\d+\)', 1, "glad's list of extensions, which nothing of ours reads"),
         ('calls/0.txt', '-', r'glGetStringi\(name = GL_EXTENSIONS, index = \d+\) = ".*"', 236, 'the same'),
     ],
+    # Stage 3. BRUTAL's instance object lists the GPUs itself, and reads each one's properties, before
+    # our VkContext does. Ours lists them where VkContext asks.
+    'gpus-listed-once': [
+        ('calls/0.txt', 'repeat', ['vkEnumeratePhysicalDevices', 'vkEnumeratePhysicalDevices', 'vkGetPhysicalDeviceProperties', 'vkGetPhysicalDeviceProperties2'] * 2,
+         None, 'the same questions, asked a second time in a row'),
+    ],
 }
+
+
+def without_repeat(one, two, calls):
+    """`one` without the run of lines that `two` lacks, if the run says again what is right before it
+    and is of these calls; else None."""
+    size = len(one) - len(two)
+    at = next((i for i, (a, b) in enumerate(zip(one, two)) if a != b), len(two))
+    run = one[at:at + size]
+    # (Where a repeat's first lines are also what follows it, the first difference is further on.)
+    while size > 0 and at > 0 and one[at - 1] == run[-1] and [r.split('(')[0] for r in run if r.startswith('vk')] != calls:
+        at -= 1
+        run = one[at:at + size]
+    if size <= 0 or [r.split('(')[0] for r in run if r.startswith('vk')] != calls or run != one[max(0, at - size):at]:
+        return None
+    return one[:at] + one[at + size:]
 
 
 def compare_text(name, a, b, expected=(), most=12):
     """Two files' lines: equal but for what is expected, or how many differ, and the first ones."""
     with open(a, encoding='utf-8') as f, open(b, encoding='utf-8') as g:
         one, two = f.read().splitlines(), g.read().splitlines()
-    changes = [d for d in difflib.unified_diff(one, two, lineterm='', n=0) if d[:1] in '+-' and d[:3] not in ('+++', '---')]
     same = True
+    for part, kind, calls, _, why in [e for e in expected if e[0] == name and e[1] == 'repeat']:
+        once = without_repeat(one, two, calls)
+        print(f'{name}: {"" if once else "NOT THERE: "}{len(calls)} calls fewer ({why})')
+        one, same = once or one, same and once is not None
+    changes = [d for d in difflib.unified_diff(one, two, lineterm='', n=0) if d[:1] in '+-' and d[:3] not in ('+++', '---')]
     for part, sign, line, count, why in expected:
-        if part != name:
+        if part != name or sign == 'repeat':
             continue
         missing = []
         if isinstance(count, str):
