@@ -151,6 +151,8 @@ namespace OniMoono.Host.GameTweaks
             {
                 var cause = e is TargetInvocationException { InnerException: { } inner } ? inner : e;
                 problem = $"its install failed: {cause.GetType().Name}: {cause.Message}";
+                // (Where it came from: a rare one no rerun shows is told by the log alone.)
+                EngineLog.Engine($"{Label(name)}: {cause}");
             }
             if (problem == null)
             {
