@@ -622,7 +622,7 @@ msgstr ""
 
 #. Tooltip: how it works (smooth-camera)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
+msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
 msgstr ""
 
 #. Row title (smooth-camera-margin)
@@ -637,7 +637,7 @@ msgstr ""
 
 #. Tooltip: how it works (smooth-camera-margin)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Needs a restart."
 msgstr ""
 
 #. A choice on the row's button (shown in capitals) and in its tooltip (smooth-camera-margin)
@@ -662,7 +662,7 @@ msgstr ""
 
 #. The line under the title (auto-hdr)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
-msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Needs a restart."
 msgstr ""
 
 #. Tooltip: how it works (auto-hdr)
@@ -2170,9 +2170,9 @@ msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_OUT"
 msgid "Moono {0} is out"
 msgstr ""
 
-#. The Play page's bottom line; {0}: Moono and its version
+#. The Play page's bottom line when no newer Moono is out
 msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_CURRENT"
-msgid "{0} is up to date"
+msgid "Up to date"
 msgstr ""
 
 #. A card on the Play page; under it the mod's name
@@ -2540,11 +2540,6 @@ msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_MOD"
 msgid "Mod"
 msgstr ""
 
-#. The mods table's column header
-msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_STATUS"
-msgid "Status"
-msgstr ""
-
 #. The mods table's sort control; {0}: the order (SORT_…)
 msgctxt "STRINGS.MOONO.LAUNCHER.SORT"
 msgid "Sort: {0}"
@@ -2703,11 +2698,6 @@ msgstr ""
 #. A mod's status
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_AVAILABLE"
 msgid "Update available"
-msgstr ""
-
-#. A mod's status: from the game's mods folder, not the Workshop
-msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOCAL"
-msgid "Local"
 msgstr ""
 
 #. A mod's status: when the Workshop last updated it; {0}: TODAY, YESTERDAY, DAYS_AGO or a date

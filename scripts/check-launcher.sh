@@ -251,7 +251,7 @@ press:sel:meta@2000;wait:2;move:sel:title@0;wait:3;release;wait:2;key:ctrl+c;wai
 check "a selection goes on into the next text, dragged down or up or with Shift+click" bash -c '[ "$(grep -A1 "script clipboard: Blueprints Expanded$" "$1" | grep -c "3468585385$")" = 3 ]' _ "$log"
 # From a double click the drag goes on by words, in read-only text and in a text box.
 : > "$log"
-run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblpress:sel:title@4;wait:2;move:sel:title@85;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;\
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblpress:sel:title@4;wait:2;move:sel:title@130;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;\
 click:mod-search;type:alpha beta gamma;wait:2;dblpress:mod-search@40;wait:2;move:mod-search@75;wait:3;release;wait:2;key:ctrl+c;wait:2;clipboard;value:mod-search;quit"
 check "a double click dragged on selects by words" grep -q "script clipboard: Blueprints Expanded$" "$log"
 check "in a text box too" grep -q "script clipboard: alpha beta$" "$log"
@@ -331,6 +331,7 @@ if [ -z "$mac" ]; then
     run ONI_LAUNCHER_SCRIPT="wait:40;quit"
     read -r wx wy ww wh <<< "$(place)"
     check "a window from a monitor that is gone fits this one ($wx $wy $ww $wh)" [ $((wx >= 0 && wy >= 0 && wx + ww <= 1400 && wy + wh <= 900)) = 1 ]
+    keep 140 100 1120 700
 fi
 # Read-only text outside the panel too: the Play page's heading.
 : > "$log"
@@ -459,9 +460,15 @@ check "and no more than their mods" grep -q "has add-mod:3: no" "$log"
 check "the one that can't be read is named" grep -q "has sel:add-problem: yes" "$log"
 check "one Install adds them all" test -f "$gs/mods/Local/me.second/mod.yaml"
 check "of two versions the newer" grep -q "version: 1.0.3" "$gs/mods/Local/me.added/mod_info.yaml"
+rm -r "$gs/mods/Local/me.second"
+python3 -c 'import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["mods"] = [m for m in d["mods"] if m["label"]["id"] != "me.second"]
+json.dump(d, open(p, "w"))' "$gs/mods/mods.json"
 # Windows' text size: everything larger, and the pages still fit.
 run ONI_LAUNCHER_TEXT_SIZE=150 ONI_LAUNCHER_SCRIPT="page:mods;wait:20;capture:$out/text-150.png;page:sandbox;wait:5;capture:$out/text-150-sandbox.png;quit"
 check "Windows' text size makes the window larger" grep -q "text size is 150 %" "$log"
+[ -n "$mac" ] || keep 140 100 1120 700
 # Mod settings (docs/LAUNCHER.md, "Mod settings"): the sample PLib settings in the unit tests' DLL,
 # changed by keyboard, saved with the file's other content kept, and Cancel writing nothing.
 sample="$root/out/bin/OniMoono.UnityEngine.Tests/debug/OniMoono.UnityEngine.Tests.dll"

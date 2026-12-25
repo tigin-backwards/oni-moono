@@ -21,9 +21,6 @@ namespace OniMoono.Host.Launcher
         /// The pages' first line: 32 below the window's top, or 12 below the strip.
         float PageTop => Top > 0 ? Top + 12 : 32;
 
-        /// What the pages' layout moves down for the strip.
-        float Lift => PageTop - 32;
-
         /// The window's title bar made the launcher's, before the window shows.
         static Chrome TakeTitleBar(nint window)
         {

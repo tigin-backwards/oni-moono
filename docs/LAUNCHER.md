@@ -803,7 +803,7 @@ never reaches the main menu can be switched from without the game.
 - **The window's place.** It opens where it was closed, with the same size, and maximized if it
   was (`launcher-state.json`, `WindowPlace.cs`): whole on its display, centered when that monitor
   is gone, and smaller than its least size on a display that has no room for it. `-monitor N`
-  still picks the display.
+  still picks the display, and the window keeps its place when it was on that one.
 - **Contrast.** All text, muted and disabled included, is at least 4.5:1 on every surface it
   sits on (the window, the sidebar, panels, a hovered or selected row, a field), the controls'
   outlines and the focus ring at least 3:1 (`LauncherUiTests` checks the palette, the contrast

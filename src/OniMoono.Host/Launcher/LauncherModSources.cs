@@ -200,13 +200,14 @@ namespace OniMoono.Host.Launcher
                 float bw = ui.Width(label, 0, 13);
                 string version = kept.Version.Length > 0 ? kept.Version : kept.Sha256[..8];
                 ui.CutText("sel:mods-versions-kept:" + i, version, w - bw - 12 - 38, x, y + 5, Face.Medium, 14, t.Text);
-                ui.SelectableText("sel:mods-versions-kept-when:" + i, When(kept.Installed) is { } kd ? L("INSTALLED_ON", kd) : "", x, y + 24, Face.Regular, 12, t.Muted);
                 string id = "roll-back:" + i, delete = "delete-kept:" + i;
                 // Delete: an icon drawn while the pointer is in the row or the keyboard's focus is
                 // on one of its buttons (always there for Tab and screen readers).
                 var bin = new Box(x + w - bw - 38, y + 6, 32, 32);
                 bool shown = !busy && (ui.Over(new Box(x - 8, y, w + 16, 44)) || ui.Focused(delete) || ui.Focused(id));
                 if (!busy && ui.Clicked(delete, bin)) deleteKept = (row, kept);
+                // (When it was installed: the date alone, which fits beside the buttons.)
+                ui.CutText("sel:mods-versions-kept-when:" + i, When(kept.Installed) ?? "", w - bw - (shown ? 50 : 12), x, y + 24, Face.Regular, 12, t.Muted);
                 if (shown)
                 {
                     bool hot = ui.Hot == delete;
@@ -287,9 +288,8 @@ namespace OniMoono.Host.Launcher
                 add.OpenFiles(picked);
             }
             if (add.Busy) ui.Animating = true;
-            g.Frame(p, t.Border, t.Panel, 10);
-            float x = p.X + 18, w = p.W - 36;
-            var inner = new Box(p.X + 1, p.Y + 1, p.W - 2, p.H - 2);
+            float x = p.X + PanePad, w = p.W - 2 * PanePad, first = PageTop - p.Y;
+            var inner = p with { X = p.X + 1, W = p.W - 1 };
             // The pinned part's heights as last drawn: the details' content, the action's row.
             var opened = add.Opened;
             // Another mod opened: its details from their top.
@@ -307,7 +307,7 @@ namespace OniMoono.Host.Launcher
             var view = inner with { H = viewH };
             float scroll = ui.Scroll("panel:add", view, upperH);
             g.PushClip(view);
-            float y = p.Y + 18 - scroll, top = y;
+            float y = p.Y + first - scroll, top = y;
             bool fromGitHub = add.Found != null || add.Opened?.Repo != null;
             var title = fromGitHub ? L("ADD_GITHUB_TITLE") : L("ADD_LOCAL_TITLE");
             var close = L("CLOSE");
@@ -361,7 +361,7 @@ namespace OniMoono.Host.Launcher
             y += ui.SelectableText("sel:add-trust", sandboxed ? L("TRUST") : L("TRUST") + " " + L("TRUST_SANDBOX"), x, y, Face.Regular, 13, t.Text2, w).H + 6;
             if (!sandboxed && ui.Link("add-sandbox", x, y, L("SANDBOX_SETTINGS"), 13)) { page = "sandbox"; ui.ResetScroll("page"); }
             y += 28;
-            Measured("add", y - top + 18);
+            Measured("add", first + y - top);
             g.PopClip();
             if (opened == null) return;
             // The opened mod: its details (scrolling in their own view when capped), a line above

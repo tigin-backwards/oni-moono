@@ -37,8 +37,7 @@ namespace OniMoono.Host.Launcher
             var t = g.T;
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
             float dw = Math.Min(660, width - 80), dh = Math.Min(560, height - 80);
-            var d = new Box((width - dw) / 2 + SidebarWidth / 2 - 40, (height - dh) / 2, dw, dh);
-            if (d.X < 40) d = d with { X = 40 };
+            var d = new Box((width - dw) / 2, (height - dh) / 2, dw, dh);
             g.Frame(d, t.Border, t.Window, 12);
             float x = d.X + 24, y = d.Y + 22;
             ui.SelectableText("sel:whatsnew-heading", L("WHATS_NEW"), x, y, Face.SemiBold, 20, t.Text);

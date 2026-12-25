@@ -69,6 +69,13 @@ namespace OniMoono.Host.Launcher
             Hwnd = 0;
         }
 
+        /// The client area's top left corner on the desktop.
+        public static (int X, int Y)? Corner()
+        {
+            Point at = default;
+            return Hwnd != 0 && ClientToScreen(Hwnd, &at) != 0 ? (at.X, at.Y) : null;
+        }
+
         public static bool Maximized => Hwnd != 0 && IsZoomed(Hwnd) != 0;
 
         /// A caption button's command, as its click or the system menu gives it.
@@ -257,6 +264,8 @@ namespace OniMoono.Host.Launcher
         static extern int GetSystemMetricsForDpi(int index, uint dpi);
         [DllImport("user32.dll", ExactSpelling = true)]
         static extern int ScreenToClient(nint hwnd, Point* point);
+        [DllImport("user32.dll", ExactSpelling = true)]
+        static extern int ClientToScreen(nint hwnd, Point* point);
         [DllImport("user32.dll", ExactSpelling = true)]
         static extern int GetClientRect(nint hwnd, Rect* rect);
         [DllImport("user32.dll", ExactSpelling = true)]

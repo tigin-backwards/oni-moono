@@ -157,8 +157,7 @@ namespace OniMoono.Host.Launcher
             bool escape = ui.Key(Sdl.KeyEscape) && (!ui.Editing || ui.Focus == "ms:search" && s.Search.Length == 0) && s.Open == null;
             g.Fill(new Box(0, 0, width, height), Rgba.Hex(0x000000, t.Dark ? 0.55f : 0.35f));
             float dw = Math.Min(820, width - 80), dh = Math.Min(720, height - 64);
-            var d = new Box(Math.Max(40, (width - dw) / 2 + SidebarWidth / 2 - 40), (height - dh) / 2, dw, dh);
-            if (d.Right > width - 24) d = d with { X = width - 24 - dw };
+            var d = new Box((width - dw) / 2, (height - dh) / 2, dw, dh);
             g.Frame(d, t.Border, t.Window, 12);
             float x = d.X + 24, w = d.W - 48, y = d.Y + 22;
             int count = s.Forms.Sum(f => f.Options.Count);

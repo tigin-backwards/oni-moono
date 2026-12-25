@@ -130,12 +130,12 @@ namespace OniMoono.Host.Launcher
                 float grow = Grow(window);
                 // Where it was when last closed, on a display it fits.
                 LauncherState.Read(model.C.PersistentDataPath);
-                var skew = Place(window, LauncherState.Window, model.C.Options.Monitor, extra, grow);
+                var skew = Place(window, LauncherState.Window, model.C.Options.Monitor, extra, grow, out var at);
                 renderer = Sdl.CreateRenderer(window, null);
                 if (renderer == 0) throw new InvalidOperationException("no renderer: " + Sdl.Error());
                 Sdl.SetRenderVSync(renderer, 1);
                 model.C.Log($"launcher: window open ({Marshal.PtrToStringUTF8((nint)Sdl.GetRendererName(renderer))})");
-                using var launcher = new LauncherWindow(model, window, renderer, chrome) { placeSkew = skew };
+                using var launcher = new LauncherWindow(model, window, renderer, chrome) { placeSkew = skew, placeAt = at };
                 return launcher.Loop();
             }
             catch (Exception e) when (e is not OutOfMemoryException)
@@ -169,17 +169,18 @@ namespace OniMoono.Host.Launcher
         const float FirstW = 1120, FirstH = 700, LeastW = 900, LeastH = 600;
 
         /// The window's size and place before it shows: as last time when that monitor is still
-        /// there (`-monitor N`, Unity's: on that display, 1 the first), else centered, and always
-        /// whole on its display, smaller than the least size where the display is.
-        static WindowPlace.Skew Place(nint window, WindowPlace? last, int monitor, int extra, float grow)
+        /// there (`-monitor N`, Unity's, 1 the first: when it was on that one), else centered, and
+        /// always whole on its display, smaller than the least size where the display is.
+        static WindowPlace.Skew Place(nint window, WindowPlace? last, int monitor, int extra, float grow, out (int X, int Y)? placed)
         {
+            placed = null;
             // ONI_LAUNCHER_SIZE=WxH (captures at a size, the smallest one included): that size.
             (int W, int H)? asked = Environment.GetEnvironmentVariable("ONI_LAUNCHER_SIZE") is { } size && size.Split('x') is [var sw, var sh]
                 && int.TryParse(sw, out var w0) && int.TryParse(sh, out var h0) ? (w0, h0) : null;
             if (asked != null) last = null;
             var areas = Displays(out var ids);
-            int on = monitor > 0 && monitor <= areas.Length ? monitor - 1 : last != null ? WindowPlace.DisplayOf(areas, last.X, last.Y, 200) : -1;
-            bool there = last != null && on >= 0 && monitor <= 0;
+            int was = last != null ? WindowPlace.DisplayOf(areas, last.X, last.Y, 200) : -1, on = monitor > 0 && monitor <= areas.Length ? monitor - 1 : was;
+            bool there = was >= 0 && was == on;
             if (on < 0) on = Array.IndexOf(ids, Sdl.GetDisplayForWindow(window));
             if (on < 0 && areas.Length > 0) on = 0;
             // (There first: a display of another scale changes how large the window is.)
@@ -205,7 +206,9 @@ namespace OniMoono.Host.Launcher
                 var ask = new WindowPlace.Area(areas[on].X + 40, areas[on].Y + 40, (int)(LeastW * grow), (int)(LeastH * grow));
                 Sdl.SetWindowSize(window, ask.W, ask.H);
                 Sdl.SetWindowPosition(window, ask.X, ask.Y);
+                // (Its corner from Windows: SDL's stays the one asked for until the window shows.)
                 var got = Shown(window);
+                if (WinTitleBar.Corner() is var (cx, cy)) got = got with { X = cx, Y = cy };
                 skew = new(got.X - ask.X, got.Y - ask.Y, got.W - ask.W, got.H - ask.H);
             }
             var at = WindowPlace.Fit(areas[on], skew.Around(new(top, left, bottom, right)), there ? last!.X : null, there ? last!.Y : null, w, h);
@@ -215,6 +218,7 @@ namespace OniMoono.Host.Launcher
                 Sdl.SetWindowSize(window, at.W, at.H);
             }
             Sdl.SetWindowPosition(window, at.X, at.Y);
+            placed = (at.X, at.Y);
             if (last is { Maximized: true }) Sdl.MaximizeWindow(window);
             return skew;
         }
@@ -261,6 +265,8 @@ namespace OniMoono.Host.Launcher
         }
 
         WindowPlace.Skew placeSkew;
+        /// Where Place put the window.
+        (int X, int Y)? placeAt;
         WindowPlace? place, placeSettled;
         long placeSince;
 
@@ -320,6 +326,8 @@ namespace OniMoono.Host.Launcher
         {
             Saves(); // (read in the background, begun before the window shows)
             Sdl.ShowWindow(window);
+            // (X11 shows a window where it was made, whatever it was told since.)
+            if (OperatingSystem.IsLinux() && placeAt is var (px, py) && (Sdl.GetWindowFlags(window) & Sdl.WindowMaximized) == 0) Sdl.SetWindowPosition(window, px, py);
             if (!m.C.Options.NoFocus) Sdl.RaiseWindow(window);
             var capture = Environment.GetEnvironmentVariable("ONI_LAUNCHER_CAPTURE");
             if (m.Effective.UpdateCheck) UpdateCheck.Start(m.C.PersistentDataPath, GameVersionCheck.ThisIsBeta, m.C.Log, Install.VersionedStart.UpdatesFrom);
@@ -1127,10 +1135,10 @@ namespace OniMoono.Host.Launcher
                 y += 74;
             }
             y = ManualLine(x, y + 4);
-            // The version line, quiet, at the bottom.
-            float ly = height - 44;
-            var line = VersionLine();
-            var (lw, _) = ui.SelectableText("sel:play-version", line + " · ", x, ly, Face.Regular, 13, t.Muted);
+            // An update or that there is none, What's new and Versions, quiet, at the bottom. (The
+            // version is in the sidebar.)
+            float ly = height - 44, lw = 0;
+            if (VersionLine() is { } line) lw = ui.SelectableText("sel:play-version", line + " · ", x, ly, Face.Regular, 13, t.Muted).W;
             if (ui.Link("whats-new", x + lw, ly, L("WHATS_NEW"), 13, t.Text2))
             {
                 whatsNew = true;
@@ -1145,11 +1153,11 @@ namespace OniMoono.Host.Launcher
             }
         }
 
-        string VersionLine()
+        string? VersionLine()
         {
             if (UpdateCheck.Done && UpdateCheck.Result is { } found) return L("VERSION_OUT", UpdateCheck.Version(found.Tag) ?? found.Tag);
-            if (m.Tag != null && UpdateCheck.Done && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return L("VERSION_CURRENT", m.VersionLabel);
-            return m.VersionLabel;
+            if (m.Tag != null && UpdateCheck.Done && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return L("VERSION_CURRENT");
+            return null;
         }
 
         record Card(string Title, string Detail, string Page, bool Warn);

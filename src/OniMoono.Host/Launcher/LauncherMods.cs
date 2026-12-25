@@ -295,7 +295,7 @@ namespace OniMoono.Host.Launcher
                 }
             }
             y += 44;
-            // The table: On, Mod, Status.
+            // The table: On, Mod, and what a mod's status says at its row's right end.
             ui.CutText("sel:mods-head-on", L("COLUMN_ON"), 36, x + 4, y, Face.Medium, 12, t.Muted);
             // The Mod column's header flips the name order (A–Z, Z–A), its arrow showing which.
             bool byName = model.Sort is ModsModel.ModSort.NameAscending or ModsModel.ModSort.NameDescending;
@@ -305,14 +305,11 @@ namespace OniMoono.Host.Launcher
             if (ui.Clicked("sort-name", modHeader, radius: 4))
                 model.SetSort(model.Sort == ModsModel.ModSort.NameAscending ? ModsModel.ModSort.NameDescending : ModsModel.ModSort.NameAscending);
             g.Text(modHead, x + 44, y, Face.Medium, 12, ui.Hot == "sort-name" ? t.Text : t.Muted);
-            // (Left by the pause buttons' column, so a status keeps its room beside Update.)
-            float statusX = x + w - Math.Min(230, w * 0.42f) - (PauseColumn ? PauseW : 0);
-            // The sort control at the row's right; Status left of it when there is room.
+            // The sort control at the row's right.
             // (Its caret drawn, not a glyph: Windows' fallback fonts have no ▾.)
             string sortLabel = L("SORT", SortName(model.Sort));
             var (slw, slh) = g.Measure(sortLabel, Face.Medium, 12);
             var sortBox = new Box(x + w - slw - 30, y - 6, slw + 30, slh + 12);
-            if (statusX + 60 < sortBox.X) ui.SelectableText("sel:mods-head-status", L("COLUMN_STATUS"), statusX, y, Face.Medium, 12, t.Muted);
             if (ui.Clicked("sort", sortBox, radius: 6))
             {
                 sortOpen = !sortOpen;
@@ -358,7 +355,7 @@ namespace OniMoono.Host.Launcher
             (modsFocusRow, modsFocus) = (focusRow, focusRow < 0 ? null : ui.KeyFocus);
             for (int i = 0; i < shown.Count; i++)
             {
-                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, rowW, rowH), shown[i], statusX, i + 1, shown.Count);
+                if (ry + rowH >= view.Y && ry <= view.Bottom) ModRowView(new Box(x, ry, rowW, rowH), shown[i], i + 1, shown.Count);
                 else if (focusRow >= 0 && Math.Abs(i - focusRow) <= 1)
                 {
                     var (undrawn, rid) = (new Box(x, ry, rowW, rowH), "mod:" + shown[i].Entry.Key);
@@ -398,10 +395,13 @@ namespace OniMoono.Host.Launcher
                 ui.ClearSelection();
                 ui.Animating = true;
             }
-            // Add mod's panel takes the side panel's place.
+            // The side pane, a line between it and the list, to the window's edges. Add mod's
+            // takes its place.
             ui.Part = "panel";
-            if (addOpen) AddPanel(new Box(main.Right - panelW - 24, 28 + Lift, panelW, height - 52 - Lift));
-            else if (selected != null) ModPanel(new Box(main.Right - panelW - 24, 28 + Lift, panelW, height - 52 - Lift), selected);
+            var pane = new Box(main.Right - panelW - 24, Top, panelW + 24, height - Top);
+            if (addOpen || selected != null) g.Fill(new Box(pane.X, pane.Y, 1, pane.H), t.Border);
+            if (addOpen) AddPanel(pane);
+            else if (selected != null) ModPanel(pane, selected);
             ui.Part = "page";
         }
 
@@ -465,7 +465,7 @@ namespace OniMoono.Host.Launcher
             if (!pressedOutside && !left) ui.KeyFocus = "sort";
         }
 
-        void ModRowView(Box b, ModRow row, float statusX, int pos, int count)
+        void ModRowView(Box b, ModRow row, int pos, int count)
         {
             var t = g.T;
             bool selected = row.Entry.Key == selectedMod;
@@ -524,7 +524,14 @@ namespace OniMoono.Host.Launcher
                 g.Text(initials, thumb.X + (36 - iw) / 2, thumb.Y + (36 - ih) / 2, Face.SemiBold, 12, t.Muted);
                 ui.Quiet(false);
             }
-            float nameW = statusX - (b.X + 88) - 12;
+            // The status at the right end, when there is one: the name has the rest of the row.
+            // A paused mod's second line: the newer upload that waits, else the copy it keeps.
+            var (status, color) = Status(row, listed: true);
+            var under = StatusUnder(row);
+            float end = right - (HasButton(row) ? 94 : 10), most = Math.Min(230, b.W * 0.42f);
+            string shownStatus = g.Fit(status, Face.Regular, 13, most), shownUnder = under == null ? "" : g.Fit(under, Face.Regular, 12, most);
+            float statusW = g.Measure(shownStatus, Face.Regular, 13).W, underW = g.Measure(shownUnder, Face.Regular, 12).W;
+            float widest = Math.Max(statusW, underW), nameW = end - (widest > 0 ? widest + 16 : 0) - (b.X + 88);
             g.Text(g.Fit(RichText.Parse(row.Title), Face.Medium, 15, nameW), b.X + 88, b.Y + 9, Face.Medium, 15, t.Text);
             // "9.4.1 · Workshop · by Sgt_Imalas": the author's name is cut first, so the version shows.
             var meta = Meta(row);
@@ -535,12 +542,8 @@ namespace OniMoono.Host.Launcher
                 var by = g.Fit(" · " + L("BY", author.Name), Face.Regular, 12, nameW - metaW);
                 if (by.Length > 7) g.Text(by, b.X + 88 + metaW, b.Y + 30, Face.Regular, 12, t.Muted);
             }
-            var (status, color) = Status(row);
-            float statusW = right - statusX - (HasButton(row) ? 90 : 8);
-            // A paused mod's second line: the newer upload that waits, else the copy it keeps.
-            var under = StatusUnder(row);
-            if (status.Length > 0) g.Text(g.Fit(status, Face.Regular, 13, statusW), statusX, b.Y + (under != null ? 10 : 19), Face.Regular, 13, color);
-            if (under != null) g.Text(g.Fit(under, Face.Regular, 12, statusW), statusX, b.Y + 30, Face.Regular, 12, t.Muted);
+            if (statusW > 0) g.Text(shownStatus, end - statusW, b.Y + (under != null ? 10 : 19), Face.Regular, 13, color);
+            if (underW > 0) g.Text(shownUnder, end - underW, b.Y + 30, Face.Regular, 12, t.Muted);
             if (canPause) PauseButton(new Box(right + 4, b.Y + 13, 30, 30), row);
             if (GitHubOffered(row) && !row.Outdated)
             {
@@ -575,9 +578,10 @@ namespace OniMoono.Host.Launcher
             return string.Join(" · ", parts);
         }
 
-        /// The status column's text and color: an update (neutral), broken (amber), a local mod,
-        /// or onimaxxing's review not done yet (gray).
-        (string, Rgba) Status(ModRow row)
+        /// A mod's status and its color: a problem (amber), an update (neutral), or when the
+        /// Workshop last updated it (gray). `listed`: in the list, which shows that last one only
+        /// while it is sorted by it.
+        (string, Rgba) Status(ModRow row, bool listed = false)
         {
             var t = g.T;
             // Problems first: flagged, broken, removed, an update running or failed, one waiting.
@@ -613,8 +617,8 @@ namespace OniMoono.Host.Launcher
             if (Mods.ShowsPaused(row)) return (L("STATUS_PAUSED"), t.Text2);
             if (HasUpdate(row)) return (L("STATUS_UPDATE_AVAILABLE"), t.Text);
             if (row.Source != null && Mods.GitHub.StateOf(row) is { Kind: RemoteKind.Lost }) return (L("STATUS_LOST"), t.Amber);
-            // (On a copy without the Workshop every mod is local: no need to say so.)
-            if (row.Local) return (Mods.Store == GameStore.Steam ? L("STATUS_LOCAL") : "", t.Muted);
+            // (Its line under the name says it is local.)
+            if (row.Local || listed && Mods.Sort != ModsModel.ModSort.Updated) return ("", t.Muted);
             // Healthy: when the Workshop last updated it (empty while the details load): "today",
             // "yesterday", "3 days ago" up to 30 days, then the date.
             return (row.Details is { Updated: > 0 } d ? L("STATUS_UPDATED_WHEN", LauncherText.DaysAgo(DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime)) : "", t.Muted);
@@ -641,21 +645,23 @@ namespace OniMoono.Host.Launcher
             return new Box(b.X + (b.W - w * scale) / 2, b.Y + (b.H - h * scale) / 2, w * scale, h * scale);
         }
 
+        /// The side pane's text from its edges.
+        const float PanePad = 24;
+
         void ModPanel(Box p, ModRow row)
         {
             var t = g.T;
-            g.Frame(p, t.Border, t.Panel, 10);
-            float x = p.X + 18, w = p.W - 36;
-            var view = new Box(p.X + 1, p.Y + 1, p.W - 2, p.H - 2);
+            float x = p.X + PanePad, w = p.W - 2 * PanePad, first = PageTop - p.Y;
+            var view = p with { X = p.X + 1, W = p.W - 1 };
             // The content's height as last drawn for this mod (the first frame: the view's).
             float scroll = ui.Scroll("panel:" + row.Entry.Key, view, panelHeights.GetValueOrDefault(row.Entry.Key, view.H));
             g.PushClip(view);
-            float y = p.Y + 18 - scroll, top = y;
+            float y = p.Y + first - scroll, top = y;
             var picBox = new Box(x, y, w, w * 9 / 16);
             var preview = Picture(row, thumb: false);
             // (A local mod has no picture to wait for: no empty box.)
             bool pictured = preview is { Texture: not 0 } || Mods.PictureLoading(row) || !row.Local && Mods.Workshop;
-            if (pictured) g.Fill(picBox, t.Window, 8);
+            if (pictured) g.Fill(picBox, t.Panel, 8);
             if (preview is { Texture: not 0 } pic)
             {
                 g.PushClip(picBox);
@@ -721,9 +727,9 @@ namespace OniMoono.Host.Launcher
             // A mod without the Workshop (local, or Steam not answering) has none to show.
             if (row.WorkshopId != 0 && Mods.Workshop) y = ReleaseNotes(row, x, y, w);
             y = Analysis(row, x, y, w);
-            // From the panel's top (18 above `top`) to 18 under the last line: the same at any
+            // From the pane's top (`first` above `top`) to 24 under the last line: the same at any
             // scroll position, so the scrollbar keeps its size while scrolling.
-            panelHeights[row.Entry.Key] = y - top + 36;
+            panelHeights[row.Entry.Key] = first + y - top + 24;
             g.PopClip();
         }
 
@@ -752,7 +758,7 @@ namespace OniMoono.Host.Launcher
             {
                 var (id, label, width, press) = buttons[i];
                 bool alone = !pairs || (buttons.Count == 3 && i == 0) || buttons.Count == 1;
-                float bw = wide ? width : alone ? w : half;
+                float bw = wide || buttons.Count == 1 ? Math.Min(width, w) : alone ? w : half;
                 if (bx > x && bx + bw > x + w + 0.5f) { bx = x; y += line; }
                 if (ui.Button(id, new Box(bx, y, bw, 32), label, Ui.ButtonKind.Tonal, size: 13)) press();
                 bx += bw + gap;

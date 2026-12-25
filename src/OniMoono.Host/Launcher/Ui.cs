@@ -185,7 +185,7 @@ namespace OniMoono.Host.Launcher
                 var (box, face, s, c) = placed[i];
                 Boxes[$"{id}:{i}"] = box;
                 if (b.Kind == BlockKind.Rule) { G.Fill(box, T.Border); continue; }
-                if (b.Kind == BlockKind.Code) G.Fill(new Box(x, box.Y - 8, wrap, box.H + 16), T.Window, 6);
+                if (b.Kind == BlockKind.Code) G.Fill(new Box(x, box.Y - 8, wrap, box.H + 16), T.Panel, 6);
                 if (b.Kind == BlockKind.Quote)
                 {
                     // (Quotes one after another: one bar.)
@@ -1057,8 +1057,10 @@ namespace OniMoono.Host.Launcher
             var offTrack = look == UiRules.Look.Disabled ? T.Border : look == UiRules.Look.Normal ? T.Control : T.Text2;
             // The knob and the track's color ease to the new state (the state itself is `on`).
             float p = Animate(id, on ? 1 : 0);
-            G.Fill(b, UiRules.Mix(offTrack, onTrack, p), 10);
-            G.Fill(new Box(x + 2 + 16 * p, y + 2, 16, 16), UiRules.Mix(T.Window, T.PrimaryText, p), 8);
+            // Off: an outline and a small knob; on: filled, the knob larger.
+            float knob = 10 + 6 * p, middle = x + 10 + 16 * p;
+            G.Frame(b, UiRules.Mix(offTrack, onTrack, p), UiRules.Mix(T.Window, onTrack, p), 10, 1.5f);
+            G.Fill(new Box(middle - knob / 2, y + 10 - knob / 2, knob, knob), UiRules.Mix(offTrack, T.PrimaryText, p), knob / 2);
             return clicked;
         }
 

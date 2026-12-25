@@ -82,13 +82,13 @@ cp "$log" "$out/launcher.log" 2> /dev/null || true
 end
 wait "$launcher" 2> /dev/null || true
 # The window opens where it was closed, start after start (docs/LAUNCHER.md, "The window's place"):
-# the run above left it on the second monitor; two more without `-monitor` find it there.
+# the run above left it on the second monitor, and two more find it there.
 state="$(find "$home" -name launcher-state.json -print -quit)"
 place() { python3 -c 'import json, sys; w = json.load(open(sys.argv[1]))["window"]; print(w["x"], w["y"], round(w["w"]), round(w["h"]))' "$state"; }
 if [ -n "$state" ] && first="$(place)"; then
     export ONI_LAUNCHER_SCRIPT="wait:60;quit" WSLENV="$WSLENV:ONI_LAUNCHER_SCRIPT"
     for n in 2 3; do
-        ONI_WIN_MONITOR=0 timeout 120 "$root/scripts/run-windows.sh" --launcher on > "$out/stdout-$n.txt" 2>&1 || true
+        timeout 120 "$root/scripts/run-windows.sh" --launcher on > "$out/stdout-$n.txt" 2>&1 || true
         cp "$(dirname "$state")/launcher.log" "$out/launcher-$n.log" 2> /dev/null || true
         if grep -q "launcher: Quit" "$out/launcher-$n.log" && [ "$(place)" = "$first" ]; then echo "ok   start $n opens where it was closed ($first)"
         else echo "FAIL start $n opens at $(place), closed at $first"; rc=1; fi

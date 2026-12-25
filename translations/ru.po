@@ -527,8 +527,8 @@ msgid "Auto HDR"
 msgstr "Автоматический HDR"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
-msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
-msgstr "Позволяет автоматическому HDR Windows сделать игру ярче на HDR-экране. Действует со следующего запуска."
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Needs a restart."
+msgstr "Позволяет автоматическому HDR Windows сделать игру ярче на HDR-экране. Нужен перезапуск."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
 msgid "Windows (default) follows the Auto HDR switch in Windows' display settings."
@@ -1651,8 +1651,8 @@ msgid "Moono {0} is out"
 msgstr "Вышла Moono {0}"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_CURRENT"
-msgid "{0} is up to date"
-msgstr "{0}: последняя версия"
+msgid "Up to date"
+msgstr "Последняя версия"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_ONE"
 msgid "1 mod broken on this game version"
@@ -1930,10 +1930,6 @@ msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_MOD"
 msgid "Mod"
 msgstr "Мод"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_STATUS"
-msgid "Status"
-msgstr "Состояние"
-
 msgctxt "STRINGS.MOONO.LAUNCHER.SORT"
 msgid "Sort: {0}"
 msgstr "Порядок: {0}"
@@ -2061,10 +2057,6 @@ msgstr "Не удалось обновить: {0}"
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_AVAILABLE"
 msgid "Update available"
 msgstr "Есть обновление"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOCAL"
-msgid "Local"
-msgstr "Локальный"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED_WHEN"
 msgid "Updated {0}"
@@ -2923,8 +2915,8 @@ msgid "Experimental. The camera moves apart from the game's frame rate, so it co
 msgstr "Экспериментально. Камера движется независимо от частоты кадров игры и неизменно ощущается плавной."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
-msgstr "Использует больше видеопамяти. Использует Vulkan. В Windows включите вывод через Direct3D. Вступает в силу после перезапуска. Счётчики FPS, например в Steam, показывают частоту дисплея, а не игры."
+msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "Использует больше видеопамяти. Использует Vulkan. В Windows включите вывод через Direct3D. Нужен перезапуск. Счётчики FPS, например в Steam, показывают частоту дисплея, а не игры."
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"
@@ -2951,8 +2943,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "Насколько далеко за краем экрана рисовать, чтобы при быстрой прокрутке картинка оставалась чёткой."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
-msgstr "«Обычный» рисует 1,2 экрана и добавляет около 1 мс на кадр игры; «Широкий» рисует 1,4 экрана и чуть больше. С «обычным» при быстрой прокрутке края могут быть размытыми; «Выкл.» размывает сильнее всего. Вступает в силу после перезапуска."
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Needs a restart."
+msgstr "«Обычный» рисует 1,2 экрана и добавляет около 1 мс на кадр игры; «Широкий» рисует 1,4 экрана и чуть больше. С «обычным» при быстрой прокрутке края могут быть размытыми; «Выкл.» размывает сильнее всего. Нужен перезапуск."
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"

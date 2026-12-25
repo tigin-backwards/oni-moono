@@ -527,8 +527,8 @@ msgid "Auto HDR"
 msgstr "自動 HDR"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.EFFECT"
-msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start."
-msgstr "Windowsの自動 HDRで、HDRディスプレイ上のゲームを明るくします。次回の起動から有効です。"
+msgid "Lets Windows' Auto HDR brighten the game on an HDR display. Needs a restart."
+msgstr "Windowsの自動 HDRで、HDRディスプレイ上のゲームを明るくします。再起動が必要です。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.AUTO_HDR.DETAIL"
 msgid "Windows (default) follows the Auto HDR switch in Windows' display settings."
@@ -1651,8 +1651,8 @@ msgid "Moono {0} is out"
 msgstr "Moono {0} が公開されました"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.VERSION_CURRENT"
-msgid "{0} is up to date"
-msgstr "{0} は最新です"
+msgid "Up to date"
+msgstr "最新です"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.CARD_BROKEN_ONE"
 msgid "1 mod broken on this game version"
@@ -1930,10 +1930,6 @@ msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_MOD"
 msgid "Mod"
 msgstr "Mod"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.COLUMN_STATUS"
-msgid "Status"
-msgstr "状態"
-
 msgctxt "STRINGS.MOONO.LAUNCHER.SORT"
 msgid "Sort: {0}"
 msgstr "並べ替え：{0}"
@@ -2061,10 +2057,6 @@ msgstr "アップデートできませんでした：{0}"
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATE_AVAILABLE"
 msgid "Update available"
 msgstr "アップデートあり"
-
-msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_LOCAL"
-msgid "Local"
-msgstr "ローカル"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.STATUS_UPDATED_WHEN"
 msgid "Updated {0}"
@@ -2923,8 +2915,8 @@ msgid "Experimental. The camera moves apart from the game's frame rate, so it co
 msgstr "実験的機能です。カメラがゲームのフレームレートとは別に動くため、一貫して滑らかに感じられます。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Applies from the next start. FPS counters such as Steam's show the display's rate, not the game's."
-msgstr "ビデオメモリをより多く使います。Vulkan を使用します。Windows では Direct3D による画面出力を有効にしてください。次回の起動時に適用されます。Steam などの FPS 表示は、ゲームではなくディスプレイのレートを示します。"
+msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "ビデオメモリをより多く使います。Vulkan を使用します。Windows では Direct3D による画面出力を有効にしてください。再起動が必要です。Steam などの FPS 表示は、ゲームではなくディスプレイのレートを示します。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"
@@ -2951,8 +2943,8 @@ msgid "How far past the screen's edge to draw, so fast pans stay sharp."
 msgstr "速くスクロールしても鮮明に見えるよう、画面の端の外側をどこまで描画するか。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA_MARGIN.DETAIL"
-msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Applies from the next start."
-msgstr "標準は画面の1.2倍を描画し、ゲームの各フレームに約1 ms加わります。広いは1.4倍を描画し、少し多くかかります。標準では速くスクロールすると端がぼやけることがあり、オフが最もぼやけます。次回の起動から有効です。"
+msgid "Normal draws 1.2 times the screen and adds about 1 ms per game frame; Wide draws 1.4 times and a bit more. With Normal, fast pans may show blurry edges; Off blurs them most. Needs a restart."
+msgstr "標準は画面の1.2倍を描画し、ゲームの各フレームに約1 ms加わります。広いは1.4倍を描画し、少し多くかかります。標準では速くスクロールすると端がぼやけることがあり、オフが最もぼやけます。再起動が必要です。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.SMOOTH_CAMERA_MARGIN.OFF"
 msgid "off"
