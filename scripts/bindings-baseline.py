@@ -310,6 +310,24 @@ def traced(args):
     return os.path.join(copy, os.path.basename(args.player)), calls, stand_ins
 
 
+def validation():
+    """The folder of the Khronos validation layer that get-vulkan-validation.sh keeps."""
+    folders = [os.path.join(r, 'out', 'local-tools', 'vulkan-validation', 'linux') for r in (ROOT, main_checkout())]
+    folder = next((f for f in folders if os.path.exists(os.path.join(f, 'libVkLayer_khronos_validation.so'))), None)
+    return folder or sys.exit('bindings-baseline: no validation layer: run scripts/get-vulkan-validation.sh linux')
+
+
+def validation_messages(log):
+    """What the validation layer said in a log: each message once, without handles, addresses and
+    the frame. The log has to say that the layer is on."""
+    with open(log, encoding='utf-8', errors='replace') as f:
+        text = f.read()
+    if 'vulkan: Khronos validation layer on' not in text:
+        sys.exit(f'bindings-baseline: the validation layer was not on ({log})')
+    found = re.findall(r'^(?:\[engine\] )?vulkan validation (\w+) \(frame -?\d+, #\d+\): (.*)$', text, re.M)
+    return sorted({f'{kind}: ' + re.sub(r'0x[0-9a-fA-F]+', '#', message) for kind, message in found})
+
+
 def scenes(args, display):
     os.makedirs(os.path.join(args.out, 'raw'))
     raw = os.path.join(args.out, 'raw', 'calls.trace' if args.renderer == 'opengl' else 'calls.txt')
@@ -342,7 +360,7 @@ def scenes(args, display):
     player, recorder['LIBRARY_CALL_TRACE'], stand_ins = traced(args)
     if args.renderer == 'vulkan':
         # What api_dump leaves out: shader code and the data of pushed descriptors.
-        recorder['VK_ADD_LAYER_PATH'] += ':' + stand_ins
+        recorder['VK_ADD_LAYER_PATH'] += ':' + stand_ins + (':' + validation() if args.validation else '')
         recorder['VK_INSTANCE_LAYERS'] += ':VK_LAYER_ONIMOONO_vulkan_data'
     code = start(args, home, log, ['--device-scenes', pictures, '--call-scenes', '--gl-debug'], environment(display, home, **recorder), player).wait(600)
     with open(log + '.stdout', encoding='utf-8', errors='replace') as f:
@@ -461,6 +479,8 @@ def game(args, display):
     log = os.path.join(args.out, 'game.log')
     picture = os.path.join(args.out, 'menu.png')
     env = environment(display, home, ONI_TEST_INPUT_TRACE='1', ONI_PRESENT_TRACE='1', ONI_NO_CONTENT='0')
+    if args.validation:
+        env['VK_ADD_LAYER_PATH'] = validation()
     profile = os.path.join(home, 'config', 'unity3d', 'Klei', 'Oxygen Not Included')
     os.makedirs(os.path.join(profile, 'Agreements', 'OxygenNotIncluded'))
     with open(os.path.join(profile, 'Agreements', 'OxygenNotIncluded', 'kprivacyprefs.yaml'), 'w') as f:
@@ -571,6 +591,8 @@ def incomplete(folder):
     wanted = []
     if 'scenes' in r['parts']:
         wanted += ['calls/*.txt', 'library-calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else ['library-calls/vulkan-data-*.txt'])
+    if r.get('validation'):
+        wanted.append('validation.txt')
     if 'game' in r['parts']:
         wanted += ['menu.png', 'input.txt', 'window.txt']
     missing = [] if wanted else ['no parts']
@@ -593,9 +615,14 @@ def run(args):
             (scenes if part == 'scenes' else game)(args, server.name)
     finally:
         server.stop()
+    if args.validation:
+        messages = [f'{p} {m}' for p in parts for m in validation_messages(os.path.join(args.out, p + '.log'))]
+        with open(os.path.join(args.out, 'validation.txt'), 'w', encoding='utf-8') as f:
+            f.write(''.join(m + '\n' for m in ['the layer was on', *messages]))
+        print(f'validation: {len(messages)} messages')
     built = build(args.player, [os.path.join(args.out, p + '.log') for p in parts])
     with open(os.path.join(args.out, 'recording.json'), 'w', encoding='utf-8') as f:
-        json.dump({'parts': parts, 'renderer': args.renderer, 'env': args.env, **built}, f, indent=1)
+        json.dump({'parts': parts, 'renderer': args.renderer, 'env': args.env, 'validation': args.validation, **built}, f, indent=1)
     if missing := incomplete(args.out):
         sys.exit(f'bindings-baseline: the recording is not whole: {", ".join(missing)}')
     print('recorded: ' + describe(recording(args.out)))
@@ -734,6 +761,7 @@ def main():
     r.add_argument('--renderer', choices=['opengl', 'vulkan'], default='opengl')
     r.add_argument('--only', choices=['scenes', 'game'])
     r.add_argument('--player', default=os.path.join(ROOT, 'out', 'bin', 'OniMoono.Host', 'release', 'OniMoono'))
+    r.add_argument('--validation', action='store_true', help="with Vulkan's validation layer; its messages go to validation.txt")
     r.add_argument('--env', action='append', default=[], metavar='NAME=VALUE')
     p = commands.add_parser('perf')
     p.add_argument('out')
@@ -769,6 +797,10 @@ def main():
         args.steam = args.steam or setting('QA_U57_STEAM')
         if args.command == 'run':
             args.env = dict(e.split('=', 1) for e in args.env)
+            if args.validation:
+                if args.renderer != 'vulkan':
+                    sys.exit('bindings-baseline: --validation is for --renderer vulkan')
+                os.environ['ONI_VULKAN_VALIDATION'] = '1'
         (perf if args.command == 'perf' else run)(args)
 
 
