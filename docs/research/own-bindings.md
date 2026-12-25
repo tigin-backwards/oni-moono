@@ -512,24 +512,35 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
 - 2026-12-25: stage 4's independent review, by reading (its test job got no turn): no defect a player
   would see. `--check-natives` had lost GLFW with its P/Invokes and has it again, by the functions the
   binding looks up. Also fixed: the disconnected monitor (list above) and a lock on held exceptions.
+  Given another library in GLFW's place, the check fails with 78 functions missing.
+- 2026-12-25: stage 4 passes `check.sh` (aa53aa864). Its unit tests, and 77 of 77 GLFW functions
+  in the arm64 library for macOS, and every planted error above is caught, the two missed ones and
+  the one for the monitors after a change to the tests.
+- 2026-12-25: stage 4's windows.
+  - Linux, the sandboxed game (`sandbox-present-proto-linux.sh launcher-free`): 900 frames in the
+    launcher's window, exit 0.
+  - Windows (GeForce RTX 3090, unfocused, second monitor), with eight changes between window sizes
+    and borderless full screen: BRUTAL's and ours twice each on Vulkan give the same 41 window
+    events and the same three kinds of validation warnings, all of shader outputs that nothing
+    reads. On OpenGL, one run each with two maximized steps as well, the same 93 events. BRUTAL's
+    was the build of 2026-12-22 (master's `out/win`).
 
 ## Open before a merge
 
-- Stage 4 on Windows and macOS: only read so far. One start on each, with window modes, the
-  launcher's sandboxed window, and text input.
+- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), typing, and
+  the sandboxed launcher's window. On macOS: a start, window modes, typing and the sandbox.
 
 - Stage 3's CPU time and allocations against BRUTAL (`bindings-baseline.py perf`, five launches
   each, on a quiet machine).
 - Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
   Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
-  has run since, without validation. A Windows run under validation is left, and the rest by hand.
+  has run since, without validation. Windows has run under validation since (stage 4's log). The rest is left
+  to check by hand.
 - Stage 3: device limits are unsigned now. A limit of 0xFFFFFFFF read as -1 on BRUTAL, so on such a
   driver the Duplicants' atlases and dynamic uniform buffers would turn on for the first time. Which
   drivers report it is unproven (the reviewer thinks AMD's on Windows): one start on such a machine.
 
 - Stage 2's launches on Vulkan, up to five of each, for the running windows.
-- One OpenGL start on Windows with our loader: `wglGetProcAddress` has none of OpenGL 1.1's
-  functions, and no run has shown the way round that with ours.
 - Stage 2 on Windows: `vma.dll` and `shaderc_shared.dll` are our builds there, not BRUTAL's.
   `vma.dll` is of the older commit; the fields it doesn't know are at the structs' ends and 0. One
   Vulkan start there from the published layout, with textures and a compiled program, and one in the

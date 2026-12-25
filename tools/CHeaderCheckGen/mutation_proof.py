@@ -162,7 +162,7 @@ MUTATIONS = [
             (
                 'src/OniMoono.Desktop/Vulkan/VkImages.cs',
                 'Vma.vmaDestroyImage(vk.Allocator, Image,',
-                'Vma.vmaDestroyImage(vk.Allocator, new VkBuffer(Image.VkHandle),',
+                'Vma.vmaDestroyImage(vk.Allocator, new VkBuffer(Image.Value),',
             ),
         ],
         'signature of vmaDestroyImage',

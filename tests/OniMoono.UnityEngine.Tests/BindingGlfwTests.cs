@@ -171,6 +171,8 @@ namespace OniMoono.Tests
             window.SetFullscreen(PrimaryMonitor, new Int2(640, 480), 60);
             Assert.False(window.Monitor.IsNull);
             // As GLFW does for a monitor that goes: the window's callbacks don't say it.
+            // (The Null platform sends the refresh callback with it, which reads everything.)
+            glfwSetWindowRefreshCallback(Handle, null);
             glfwSetWindowMonitor(Handle, 0, 0, 0, 640, 480, 0);
             var connected = glfwSetMonitorCallback(null);
             bool? seen = null;
