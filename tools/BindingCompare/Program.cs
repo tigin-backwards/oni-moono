@@ -1,5 +1,5 @@
-// dotnet run -c Release --project tools/BindingCompare: BRUTAL's bindings of stb, shaderc and VMA
-// and ours, both loaded. Fails when a struct's size or an offset, a constant, the arguments of a
+// dotnet run -c Release --project tools/BindingCompare: BRUTAL's bindings of stb, shaderc, VMA
+// and Vulkan and ours, both loaded. Fails when a struct's size or an offset, a constant, the arguments of a
 // function, or the arithmetic of Int2 differs.
 // Then the time and the bytes allocated of a decode and of a small compilation, each in turn.
 using System;
@@ -37,6 +37,7 @@ static unsafe class Program
     static int Main()
     {
         Structs();
+        VulkanTypes();
         Constants();
         Functions(typeof(StbImage), typeof(Stb));
         Functions(typeof(Shaderc), typeof(ShaderC));
@@ -80,6 +81,54 @@ static unsafe class Program
                 string at = g == null ? "missing" : $"{OffsetOf(g)}, {SizeOf(g.FieldType)} bytes", here = $"{OffsetOf(f)}, {SizeOf(f.FieldType)} bytes";
                 Check($"{ours.Name}.{f.Name} at {here}, BRUTAL's {at}", at == here);
             }
+        }
+    }
+
+    /// Vulkan's structs and enum values against BRUTAL's of the same C type. The names of fields and
+    /// values are compared without case, underscores and a pointer's p.
+    static void VulkanTypes()
+    {
+        static string Plain(string name) => name.Replace("_", "").ToLowerInvariant();
+        var brutal = typeof(Brutal.VulkanApi.VkPhysicalDeviceLimits).Assembly;
+        int structs = 0, fields = 0, values = 0;
+        var alone = new List<string>();
+        foreach (var ours in typeof(Vk).GetNestedTypes(BindingFlags.Public).Where(t => t.IsValueType && !t.IsDefined(typeof(InlineArrayAttribute))))
+        {
+            if (brutal.GetType("Brutal.VulkanApi." + ours.Name) is not { } theirs) { alone.Add(ours.Name); continue; }
+            Check($"{ours.Name}: {SizeOf(ours)} bytes, BRUTAL's {SizeOf(theirs)}", SizeOf(ours) == SizeOf(theirs));
+            if (ours.IsEnum)
+            {
+                var known = new Dictionary<string, long>();
+                foreach (var f in theirs.GetFields(BindingFlags.Static | BindingFlags.Public)) known[Plain(f.Name)] = Bits(f);
+                foreach (var f in ours.GetFields(BindingFlags.Static | BindingFlags.Public))
+                {
+                    // (BRUTAL leaves the C name's digit-first values an underscore, ours keep a word.)
+                    var match = known.Where(k => k.Key == Plain(f.Name) || k.Key.Length > 1 && char.IsDigit(k.Key[0]) && Plain(f.Name).EndsWith(k.Key, StringComparison.Ordinal)).ToArray();
+                    if (match.Length != 1) { alone.Add($"{ours.Name}.{f.Name}"); continue; }
+                    Check($"{ours.Name}.{f.Name} = {Bits(f)}, BRUTAL's {match[0].Value}", Bits(f) == match[0].Value);
+                    values++;
+                }
+                continue;
+            }
+            structs++;
+            if (ours.GetFields(All) is [{ Name: "<Value>k__BackingField" }]) continue;
+            static bool Instance(FieldInfo f) => !f.IsStatic;
+            var mine = ours.GetFields(All).Where(Instance).OrderBy(OffsetOf).ToArray();
+            var other = theirs.GetFields(All).Where(Instance).OrderBy(OffsetOf).ToArray();
+            Check($"{ours.Name}: {mine.Length} fields, BRUTAL's {other.Length}", mine.Length == other.Length);
+            foreach (var (f, g) in mine.Zip(other))
+            {
+                Check($"{ours.Name}.{f.Name} at {OffsetOf(f)}, {SizeOf(f.FieldType)} bytes; BRUTAL's {g.Name} at {OffsetOf(g)}, {SizeOf(g.FieldType)}",
+                    OffsetOf(f) == OffsetOf(g) && SizeOf(f.FieldType) == SizeOf(g.FieldType));
+                fields++;
+            }
+        }
+        Console.WriteLine($"Vulkan: {structs} structs, {fields} fields and {values} values compared; {alone.Count} that BRUTAL has under no such name: {string.Join(" ", alone)}");
+
+        static long Bits(FieldInfo f)
+        {
+            object v = f.GetRawConstantValue()!;
+            return v is ulong u ? unchecked((long)u) : Convert.ToInt64(v);
         }
     }
 

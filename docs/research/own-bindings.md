@@ -436,6 +436,12 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   every module's hash differs, same sizes) and a wrong layout in a pushed image (`VkTextureSet`:
   "layout 5" became "layout 1"). The call streams were the same for both, so only this layer sees
   such errors. `tools/VkBindGen` writes the declarations; next is their header check, then the switch.
+- 2026-12-25: stage 3's **declarations pass their checks**; the Vulkan code still uses BRUTAL. The
+  official header's check names all six planted errors (a value, a handle, a type, an order, an
+  array, a signature), and as generated all match it (661 constants, 182 structs with 1,101 fields,
+  386 functions; with stb, shaderc and VMA). Against BRUTAL, 152 structs, 901 fields and 307 values
+  are equal; 8 types BRUTAL has under no such name are checked against the header only. Next: the
+  switch of the 31 files that use `Brutal.VulkanApi`.
 
 ## Open before a merge
 

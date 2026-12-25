@@ -34,6 +34,13 @@ sealed class Surface
     /// comment.
     /// The check fails when one stops differing.
     public HashSet<string> Differs = [];
+    /// Nested classes that hold function pointers under their C names.
+    public HashSet<string> Tables = [];
+    /// Constants declared by their type only: nested structs of one number standing for a C type of
+    /// the same name (a handle, a boolean), whose size is checked.
+    public bool Wrappers;
+    /// C++ before the headers: what they expect to have been included.
+    public string Prelude;
 }
 
 static class Surfaces
@@ -273,5 +280,34 @@ static class Surfaces
         return "SDL_" + Upper(name);
     }
 
-    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, stb, shaderc, vma, sdl];
+    static readonly Surface vulkan = new()
+    {
+        Assembly = "OniMoono.Desktop",
+        Type = "OniMoono.Desktop.Vulkan.Vk",
+        Headers = ["vulkan/vulkan_core.h", "vulkan/vulkan_win32.h"],
+        // Types and functions have their C names; the generator lists the other names.
+        Rule = (kind, name) => kind is Kind.Type or Kind.Function ? name : throw new DeclarationException($"Vk's {name} is not in tools/VkBindGen/names.txt"),
+        Names = VulkanNames(),
+        Tables = ["GlobalFunctions", "InstanceFunctions", "DeviceFunctions"],
+        Wrappers = true,
+        // vulkan_win32.h wants Windows' types: these are their sizes there, on every system.
+        Prelude = """
+            typedef void* HANDLE;
+            typedef void* HINSTANCE;
+            typedef void* HWND;
+            typedef void* HMONITOR;
+            typedef const char16_t* LPCWSTR;
+            typedef uint32_t DWORD;
+            struct SECURITY_ATTRIBUTES;
+
+            """,
+    };
+
+    static Dictionary<string, string> VulkanNames()
+    {
+        using var reader = new StreamReader(typeof(Surfaces).Assembly.GetManifestResourceStream("vulkan-names")!);
+        return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' ')).ToDictionary(p => p[0], p => p[1]);
+    }
+
+    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, stb, shaderc, vulkan, vma, sdl];
 }

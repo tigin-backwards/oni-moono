@@ -55,6 +55,7 @@ sealed class Generator
     readonly StringBuilder body = new();
     readonly SortedSet<string> headers = new(StringComparer.Ordinal), differences = new(StringComparer.Ordinal);
     readonly HashSet<Type> foreign = [];
+    readonly StringBuilder prelude = new();
     int constants, structs, fields, functions;
     Surface surface;
     HashSet<string> used;
@@ -66,6 +67,7 @@ sealed class Generator
         surface = s;
         used = [];
         headers.UnionWith(s.Headers);
+        prelude.Append(s.Prelude);
         var type = assembly.GetType(s.Type) ?? throw new DeclarationException($"{s.Assembly} has no {s.Type}");
         body.Append($"\n// ----- {s.Type} -----\n\n");
         foreach (var f in type.GetFields(Declared))
@@ -79,7 +81,13 @@ sealed class Generator
         foreach (var t in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
         {
             if (t.IsDefined(typeof(CompilerGeneratedAttribute))) continue;
-            if (t.IsEnum) Enumerators(t);
+            if (In(s.Tables, t.Name))
+            {
+                foreach (var f in t.GetFields(Declared))
+                    Function(f.Name, Where(f), f.FieldType.GetFunctionPointerReturnType(), f.FieldType.GetFunctionPointerParameterTypes());
+            }
+            else if (t.IsDefined(typeof(InlineArrayAttribute))) continue; // checked where a field has it
+            else if (t.IsEnum) Enumerators(t);
             else if (t.IsValueType) Struct(t);
             // (A class would hold declarations nothing here reads.)
             else if (!In(s.Skip, t.Name)) throw new DeclarationException($"{t.FullName}: a nested class, which the check does not read");
@@ -91,7 +99,7 @@ sealed class Generator
                     if (m.GetCustomAttribute<DllImportAttribute>() is { } import && import.Value == s.Library)
                         throw new DeclarationException($"{Where(m)}: imports {s.Library} outside {s.Type}, where the check does not read it");
         // A stale entry in a table would hide the next mistake of that name.
-        foreach (var key in s.Names.Keys.Concat(s.Skip).Concat(s.Prefixes).Concat(s.Opaque).Concat(s.Differs).Where(k => !used.Contains(k)))
+        foreach (var key in s.Names.Keys.Concat(s.Skip).Concat(s.Prefixes).Concat(s.Opaque).Concat(s.Differs).Concat(s.Tables).Where(k => !used.Contains(k)))
             throw new DeclarationException($"{s.Type}: the surface's entry {key} names nothing");
     }
 
@@ -166,11 +174,17 @@ sealed class Generator
         if (In(surface.Prefixes, t.Name)) Assert($"sizeof({c}) >= {size}", $"{where}: {size} bytes, the start of {c}");
         else Assert($"sizeof({c}) == {size}", $"{where}: {size} bytes, the size of {c}");
         structs++;
+        if (Wrapper(t))
+        {
+            // (A handle is a pointer, a boolean a number: its one field is their size.)
+            Assert($"std::is_pointer_v<{c}> || std::is_integral_v<{c}>", $"{where}: {c} is one value");
+            return;
+        }
         foreach (var f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
         {
             string key = $"{t.Name}.{f.Name}";
             if (In(surface.Skip, key)) continue;
-            string cf = CName(key, Kind.Field), ours = CType(f.FieldType, Where(f));
+            string cf = CName(key, Kind.Field), ours = FieldCType(f);
             int offset = OffsetOf(t, f);
             Assert($"offsetof({c}, {cf}) == {offset}", $"{Where(f)}: offset {offset} of {c}::{cf}");
             string member = $"decltype((({c}*)0)->{cf})";
@@ -216,6 +230,16 @@ sealed class Generator
     string CFunction(Type returned, Type[] parameters, string where)
         => $"{CType(returned, where)}({string.Join(", ", parameters.Select(p => CType(p, where)))})";
 
+    bool Wrapper(Type t) => surface.Wrappers && t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) is [{ Name: "<Value>k__BackingField" }];
+
+    string FieldCType(FieldInfo f)
+    {
+        if (f.GetCustomAttribute<FixedBufferAttribute>() is { } buffer) return $"{CType(buffer.ElementType, Where(f))}[{buffer.Length}]";
+        if (f.FieldType.GetCustomAttribute<InlineArrayAttribute>() is { } array)
+            return $"{CType(f.FieldType.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Single().FieldType, Where(f))}[{array.Length}]";
+        return CType(f.FieldType, Where(f));
+    }
+
     /// The C type a C# type stands for: fixed by the C# type, so a wrong C# type gives a wrong C
     /// type and fails the assertion.
     string CType(Type t, string where)
@@ -228,6 +252,7 @@ sealed class Generator
         if (t == typeof(CULong)) return "unsigned long";
         if (t == typeof(byte)) return "uint8_t";
         if (t == typeof(sbyte)) return "int8_t";
+        if (t == typeof(char)) return "char16_t";
         if (t == typeof(short)) return "int16_t";
         if (t == typeof(ushort)) return "uint16_t";
         if (t == typeof(int)) return "int32_t";
@@ -243,7 +268,7 @@ sealed class Generator
             if (foreign.Add(t)) Assert($"sizeof({t.Name}) == {SizeOf(t)}", $"{t.FullName}: {SizeOf(t)} bytes, the size of {t.Name}");
             return t.Name;
         }
-        // (bool and char are marshaled, string and classes are not C types.)
+        // (bool is marshaled, string and classes are not C types.)
         throw new DeclarationException($"{where}: {t} has no C type");
     }
 
@@ -253,6 +278,7 @@ sealed class Generator
         o.Append($"// Generated by tools/CHeaderCheckGen: do not edit.\n// {Summary}\n");
         foreach (var d in differences) o.Append($"// known difference: {d}\n");
         o.Append("#include <stddef.h>\n#include <stdint.h>\n#include <type_traits>\n");
+        o.Append(prelude);
         foreach (var h in headers) o.Append($"#include <{h}>\n");
         o.Append("""
 
@@ -276,6 +302,8 @@ sealed class Generator
                 using N = std::remove_cv_t<N0>;
                 using O = std::remove_cv_t<O0>;
                 if constexpr (std::is_same_v<N, O>) return true;
+                else if constexpr (std::is_array_v<N> && std::is_array_v<O>)
+                    return std::extent_v<N> == std::extent_v<O> && same<std::remove_extent_t<N>, std::remove_extent_t<O>, Sign>();
                 else if constexpr (std::is_same_v<O, native_int>)
                 {
                     using P = std::remove_pointer_t<N>;
