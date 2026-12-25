@@ -45,6 +45,7 @@ mkdir -p "$home/docs" "$home/shared" "$home/kb"
 : > "$home/shared/run.sh"
 printf '{"kind":"file","target":"%s","mod":"Notes Mod","time":"%s"}\n' "$home/docs/notes.txt" \
     "$(python3 -c 'import datetime; print((datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))')" >> "$sb/blocked.jsonl"
+# ONI_LAUNCHER_NO_GAME: a game another job runs doesn't stop the mods from changing here.
 # Each launcher run ends after 120 s (coreutils' timeout; on macOS, which lacks it, a wait here):
 # a run that hangs is a FAIL and the checks go on. Its log is kept in logs/ (the launcher writes
 # launcher.log anew each start). ended STATUS: the run's status, a timeout reported.
@@ -65,7 +66,7 @@ if [ -n "$mac" ]; then
     # (A run still going after 120 s: the screen and its threads' stacks (sample, its children's
     # too) kept beside its log before it is stopped.)
     launch() {
-        env ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
+        env ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
             "$player" --game "$game" --run-home "$home" --launcher on >> "$out/stdout.txt" 2>&1 &
         local pid=$! tenths=0
         while kill -0 "$pid" 2> /dev/null && [ "$tenths" -lt 1200 ]; do sleep 0.1; tenths=$((tenths + 1)); done
@@ -87,7 +88,7 @@ else
     sleep 1
     launch() {
         env DISPLAY="$disp" XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" XDG_CACHE_HOME="$home/cache" \
-            ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
+            ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_STEAM=off ONI_ONIMAXXING=off ONI_LAUNCHER_OFFLINE=1 ONI_UPDATE_RELEASES_URL=none ONI_MOONO_ALLOW_MULTIPLE=1 "$@" \
             timeout 120 "$root/scripts/contain.sh" "$player" --game "$game" --launcher on >> "$out/stdout.txt" 2>&1 || ended $?
     }
 fi
@@ -519,6 +520,7 @@ click:ms:Count;key:ctrl+a;type:6;wait:3;tabto:ms:save;key:enter;wait:5;has:ms:sa
     rm "${newest%.sav}.png"
     still "Mods, a mod's settings read late" "has mod-settings: yes" "page:mods;wait:3;click:mod:0:RichMod;wait:120;has:mod-settings"
     still "Mods, an author named late" "has author: yes" "page:mods;wait:3;click:mod:1:3468585385;wait:120;has:author"
+    ONI_LAUNCHER_SLOW_PREVIEWS=400 still "Mods, a local mod without a picture" "has mod-settings: " "page:mods;wait:60;has:mod-settings"
     still "System, a kept folder sized late" "has data-delete:.*: yes" "page:group:OPTIONS_SYSTEM;wait:90;has:data-delete:$out/old-data"
     rm -r "$datafolder" "$out/old-data"
     [ ! -f "$out/data-folder.kept" ] || mv "$out/data-folder.kept" "$datafolder"

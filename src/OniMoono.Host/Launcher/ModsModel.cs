@@ -972,7 +972,9 @@ namespace OniMoono.Host.Launcher
                 var url = row.Details?.PreviewUrl;
                 var local = ModFolder.Preview(row.Folder);
                 var cache = row.WorkshopId != 0 ? Path.Combine(m.C.PersistentDataPath, "oni-moono", "previews", row.WorkshopId + ".img") : null;
-                pictures[key] = task = Task.Run(async () => DecodedPicture.From(await Bytes()));
+                // (Nothing to read: known at once, so its panel never keeps a place for a picture.)
+                pictures[key] = task = cache == null && url == null && local == null ? Task.FromResult<DecodedPicture?>(null)
+                    : Task.Run(async () => DecodedPicture.From(await Bytes()));
                 async Task<byte[]?> Bytes()
                 {
                     // ONI_LAUNCHER_SLOW_PREVIEWS=MS (captures of the loading state): each preview later.
