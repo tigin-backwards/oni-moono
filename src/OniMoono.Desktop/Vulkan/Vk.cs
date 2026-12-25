@@ -2,6 +2,7 @@ namespace OniMoono.Desktop.Vulkan
 {
     /// Vulkan, declared by us: Vk.Generated.cs has the functions, structs and enum values we use
     /// (tools/VkBindGen), this file what the registry has no declaration for.
+    [OniMoono.Desktop.D3d11.NotNative("the check compiles against the Windows SDK, which has no Vulkan; scripts/c-header-check.sh checks each against vulkan.h")]
     internal static unsafe partial class Vk
     {
         /// A color as the clears take it.

@@ -74,6 +74,7 @@ def pascal(words):
 def flags_name(name):
     return name.replace('FlagBits', 'Flags')
 
+
 # Structs that Vk.cs gives constructors.
 CONSTRUCTED = {'VkExtent2D', 'VkExtent3D', 'VkOffset2D', 'VkOffset3D', 'VkRect2D'}
 
@@ -360,6 +361,7 @@ class Generator:
             add('')
         for level, of in (('Global', 'the loader, before there is an instance'), ('Instance', 'one instance'), ('Device', 'one device')):
             add(f'        /// The functions of {of}. One that the driver lacks is null.')
+            add('        [OniMoono.Desktop.D3d11.NotNative("as Vk")]')
             add(f'        public sealed class {level}Functions')
             add('        {')
             mine = [f for f in functions if f[0] == level]

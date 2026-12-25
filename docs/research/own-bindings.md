@@ -101,14 +101,14 @@ Everything runs on Linux and queues through runq.
 ### Declarations against the C headers
 
 `scripts/c-header-check.sh` (part of `check.sh`) reads our declarations out of the built player and
-has g++ compare them with the pinned official headers: 352 constants, 23 structs (170 fields) and
-276 functions of OpenGL, FreeType, SDL, stb, shaderc and VMA. Nested enums are checked like other
+has g++ compare them with the pinned official headers: 977 constants, 186 structs (1,126
+fields) and 389 functions of OpenGL, Vulkan, FreeType, SDL, stb, shaderc and VMA. Nested enums are checked like other
 constants, and a nested class is refused. `python3 tools/CHeaderCheckGen/mutation_proof.py` plants
 25 mistakes (values, offsets, widths, a struct's size, parameters, a function pointer's type, a
 nested enum's value, a nested class; eleven of them in stb's, shaderc's and VMA's) and wants each
 named. A new binding adds its surface in `tools/CHeaderCheckGen/Surfaces.cs`.
 
-BRUTAL's Vulkan structs that VMA's functions take are compared by size only, until stage 3. The
+VMA's functions take our Vulkan structs, compared by field since stage 3. The
 functions of SPIRV-Tools that `SpirvTools.cs` looks up itself aren't in the check.
 
 It checks Linux x64 layouts. The OpenGL part was also compiled once by MSVC with `<windows.h>`
@@ -442,8 +442,37 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
   386 functions; with stb, shaderc and VMA). Against BRUTAL, 152 structs, 901 fields and 307 values
   are equal; 8 types BRUTAL has under no such name are checked against the header only. Next: the
   switch of the 31 files that use `Brutal.VulkanApi`.
+- 2026-12-25: stage 3's **switch**: the renderer runs on our own Vulkan objects (cd30cf6e3 to
+  5f27c4ee8).
+  Every number below is of 5f27c4ee8 unless it says otherwise.
+  - Declarations: 977 constants, 186 structs (1,126 fields) and 389 functions match the official
+    headers on Linux, and seven planted errors were each named. Against BRUTAL, 155 structs, 922
+    fields and 604 values are equal.
+  - Call streams (`vk`, `glcore`): the same but for eight queries at the start, which BRUTAL's
+    instance asks twice (`--expect gpus-listed-once`, "Deliberate differences"). That exception
+    fails on a changed value, a dropped call and a removed query. Shader code, descriptors, VMA,
+    shaderc and the 29 pictures are equal. OpenGL calls, input and window events are equal (at
+    cd30cf6e3).
+  - Validation (`--validation`, which fails when the layer wasn't loaded): 7 messages in the scenes
+    and 3 in the menu, the same as BRUTAL's. A planted wrong image layout was reported.
+  - 146 unit tests of the Vulkan code pass.
+  - `check.sh` failed on three things around the code: two Python files' format, no rule for
+    `tools/VkBindGen` in `check-plan.py`, and `com-check`, which wants every native declaration
+    marked. Marked `[NotNative]`, as VMA's, since the Windows SDK has no Vulkan header.
+- 2026-12-25: stage 3's independent review: two confirmed defects, both fixed with a test.
+  - A loader of Vulkan 1.0 has no `vkEnumerateInstanceVersion`, and the start called it: a crash.
+  - Enum values went to the log as numbers, where BRUTAL's have names.
 
 ## Open before a merge
+
+- Stage 3's CPU time and allocations against BRUTAL (`bindings-baseline.py perf`, five launches
+  each, on a quiet machine), and its colony and loading-animation tests under validation.
+- Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
+  Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
+  (`scripts/sandbox-present-proto-linux.sh`) and a Windows run under validation would call them.
+- Stage 3: device limits are unsigned now. A limit of 0xFFFFFFFF read as -1 on BRUTAL, so on such a
+  driver the Duplicants' atlases and dynamic uniform buffers would turn on for the first time. Which
+  drivers report it is unproven (the reviewer thinks AMD's on Windows): one start on such a machine.
 
 - Stage 2's launches on Vulkan, up to five of each, for the running windows.
 - One OpenGL start on Windows with our loader: `wglGetProcAddress` has none of OpenGL 1.1's

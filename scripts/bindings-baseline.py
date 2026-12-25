@@ -590,7 +590,9 @@ def incomplete(folder):
     r = recording(folder)
     wanted = []
     if 'scenes' in r['parts']:
-        wanted += ['calls/*.txt', 'library-calls/*.txt', 'scenes/*.png'] + (['lookups.txt'] if r['renderer'] == 'opengl' else ['library-calls/vulkan-data-*.txt'])
+        wanted += ['calls/*.txt', 'library-calls/*.txt', 'scenes/*.png'] + (
+            ['lookups.txt'] if r['renderer'] == 'opengl' else ['library-calls/vulkan-data-*.txt']
+        )
     if r.get('validation'):
         wanted.append('validation.txt')
     if 'game' in r['parts']:
@@ -648,8 +650,13 @@ EXPECTED = {
     # Stage 3. BRUTAL's instance object lists the GPUs itself, and reads each one's properties, before
     # our VkContext does. Ours lists them where VkContext asks.
     'gpus-listed-once': [
-        ('calls/0.txt', 'repeat', ['vkEnumeratePhysicalDevices', 'vkEnumeratePhysicalDevices', 'vkGetPhysicalDeviceProperties', 'vkGetPhysicalDeviceProperties2'] * 2,
-         None, 'the same questions, asked a second time in a row'),
+        (
+            'calls/0.txt',
+            'repeat',
+            ['vkEnumeratePhysicalDevices', 'vkEnumeratePhysicalDevices', 'vkGetPhysicalDeviceProperties', 'vkGetPhysicalDeviceProperties2'] * 2,
+            None,
+            'the same questions, asked a second time in a row',
+        ),
     ],
 }
 
@@ -659,14 +666,14 @@ def without_repeat(one, two, calls):
     and is of these calls; else None."""
     size = len(one) - len(two)
     at = next((i for i, (a, b) in enumerate(zip(one, two)) if a != b), len(two))
-    run = one[at:at + size]
+    run = one[at : at + size]
     # (Where a repeat's first lines are also what follows it, the first difference is further on.)
     while size > 0 and at > 0 and one[at - 1] == run[-1] and [r.split('(')[0] for r in run if r.startswith('vk')] != calls:
         at -= 1
-        run = one[at:at + size]
-    if size <= 0 or [r.split('(')[0] for r in run if r.startswith('vk')] != calls or run != one[max(0, at - size):at]:
+        run = one[at : at + size]
+    if size <= 0 or [r.split('(')[0] for r in run if r.startswith('vk')] != calls or run != one[max(0, at - size) : at]:
         return None
-    return one[:at] + one[at + size:]
+    return one[:at] + one[at + size :]
 
 
 def compare_text(name, a, b, expected=(), most=12):

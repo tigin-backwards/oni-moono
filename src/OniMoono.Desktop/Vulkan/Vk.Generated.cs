@@ -2610,6 +2610,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The functions of the loader, before there is an instance. One that the driver lacks is null.
+        [OniMoono.Desktop.D3d11.NotNative("as Vk")]
         public sealed class GlobalFunctions
         {
             /// pCreateInfo, pAllocator, pInstance
@@ -2628,6 +2629,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The functions of one instance. One that the driver lacks is null.
+        [OniMoono.Desktop.D3d11.NotNative("as Vk")]
         public sealed class InstanceFunctions
         {
             /// instance, pCreateInfo, pAllocator, pMessenger
@@ -2694,6 +2696,7 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The functions of one device. One that the driver lacks is null.
+        [OniMoono.Desktop.D3d11.NotNative("as Vk")]
         public sealed class DeviceFunctions
         {
             /// device, swapchain, timeout, semaphore, fence, pImageIndex

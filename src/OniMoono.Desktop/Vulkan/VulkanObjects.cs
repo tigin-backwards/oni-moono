@@ -266,6 +266,7 @@ namespace OniMoono.Desktop.Vulkan
     internal sealed unsafe class VulkanDevice : IDisposable
     {
         public readonly Vk.VkDevice Handle;
+        [OniMoono.Desktop.D3d11.NotNative("Vulkan's own lookup, vkGetDeviceProcAddr's type; the check compiles against the Windows SDK, which has no Vulkan")]
         public readonly delegate* unmanaged<Vk.VkDevice, byte*, nint> GetDeviceProcAddr;
         /// (Set by tests: a driver's rare answers.)
         public DeviceFunctions Fn;

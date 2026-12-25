@@ -131,6 +131,7 @@ RULES = [
     (['tools/ApiCheck/*'], {'dotnet-build', 'lint', 'apicheck', 'build-packages'}),
     (['tools/FacadeGen/*'], {'dotnet-build', 'lint', 'build-engine', 'apicheck', 'build-packages', 'publish-osx'}),
     (['tools/ComCheckGen/*'], {'dotnet-build', 'lint', 'com-check', 'scripts-tests'}),
+    (['tools/VkBindGen/*'], {'dotnet-build', 'lint', 'c-header-check', 'scripts-tests'}),
     (['tools/CHeaderCheckGen/*'], {'dotnet-build', 'lint', 'c-header-check', 'scripts-tests'}),
     (['tools/LibraryCallTrace/*'], {'lint', 'c-header-check'}),
     (['tools/SteamBroker/*'], {'dotnet-build', 'lint', 'check-steam', 'scripts-tests'}),
