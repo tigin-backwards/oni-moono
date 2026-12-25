@@ -1,39 +1,42 @@
-using Brutal.GlfwApi;
+using System;
+using System.Runtime.InteropServices;
 using OniMoono.Desktop;
 using Xunit;
+using static OniMoono.Desktop.Glfw;
 
 namespace OniMoono.Tests
 {
-    /// GLFW starts without its joystick support (crash 2026-12-06-f4239431): the binding's
-    /// Glfw.Init sets a joystick callback, which starts it, and on Windows every HID device's
-    /// arrival then lists DirectInput devices on the main thread. glfwSetJoystickCallback returns
-    /// the callback it replaces: none after our init, the binding's after Glfw.Init. GLFW's Null
-    /// platform needs no display.
-    public class GlfwJoystickTests
+    /// GLFW starts without its joystick support (crash 2026-12-06-f4239431): with it, on Windows
+    /// every HID device's arrival lists DirectInput devices on the main thread. Any of GLFW's
+    /// joystick functions starts it, and we bind none; glfwSetJoystickCallback, asked for here
+    /// alone, returns the callback it replaces. GLFW's Null platform needs no display.
+    public unsafe class GlfwJoystickTests
     {
         [Fact]
         public void InitSetsNoJoystickCallback()
         {
-            Glfw.SetInitHint(GlfwInitHint.Platform, (int)Brutal.GlfwApi.GlfwPlatform.Null);
+            glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_NULL);
             try
             {
-                Assert.True(OniMoono.Desktop.GlfwPlatform.InitWithoutJoysticks());
-                Assert.Null(Glfw.PInvoke.SetJoystickCallback(null));
-                // The monitor callback is the binding's, as after Glfw.Init.
-                var monitorCallback = Glfw.PInvoke.SetMonitorCallback(null);
-                Assert.NotNull(monitorCallback);
-                Glfw.PInvoke.SetMonitorCallback(monitorCallback);
-                // The binding knows GLFW is initialized: its Terminate ends it.
-                Glfw.Terminate();
-                Assert.Equal(0, (int)Glfw.PInvoke.GetPlatform());
                 Assert.True(Glfw.Init());
-                Assert.NotNull(Glfw.PInvoke.SetJoystickCallback(null));
+                Assert.True(NoCallback());
+                Assert.True(glfwSetMonitorCallback(null) != null);
             }
             finally
             {
                 Glfw.Terminate();
-                Glfw.SetInitHint(GlfwInitHint.Platform, 0x00060000); // GLFW_ANY_PLATFORM
+                glfwInitHint(GLFW_PLATFORM, GLFW_ANY_PLATFORM);
             }
         }
+
+        [Fact]
+        public void No_joystick_function_is_bound()
+            => Assert.DoesNotContain(typeof(Glfw).GetFields((System.Reflection.BindingFlags)(-1)), f => f.Name.Contains("Joystick", StringComparison.Ordinal) || f.Name.Contains("Gamepad", StringComparison.Ordinal));
+
+        internal static bool NoCallback() => ((delegate* unmanaged[Cdecl]<nint, nint>)Export("glfwSetJoystickCallback"))(0) == 0;
+
+        /// A function of GLFW's that the player doesn't use.
+        internal static nint Export(string name)
+            => NativeLibrary.GetExport(NativeLibrary.Load(OperatingSystem.IsWindows() ? "glfw3" : "glfw", typeof(Glfw).Assembly, null), name);
     }
 }

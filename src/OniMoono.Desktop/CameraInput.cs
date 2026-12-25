@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using OniMoono.Desktop.D3d11;
 using OniMoono.Engine.Rendering;
 
@@ -179,7 +179,7 @@ namespace OniMoono.Desktop
                 foreach (GlfwKey key in Enum.GetValues<GlfwKey>())
                 {
                     if (key == GlfwKey.Unknown) continue;
-                    int code = Glfw.GetKeyScanCode((int)key);
+                    int code = glfwGetKeyScancode((int)key);
                     if (code is <= 0 or >= 512 || glfw[code] != 0) continue;
                     (glfw[code], unity[code]) = ((int)key, (int)KeyMap.ToUnity(key));
                 }

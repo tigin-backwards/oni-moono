@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using static OniMoono.Desktop.Vulkan.Vk;
 
 namespace OniMoono.Desktop.Vulkan
@@ -105,7 +105,8 @@ namespace OniMoono.Desktop.Vulkan
         string Start(GlfwWindow window, byte[] deviceUuid, byte[] driverUuid)
         {
             var extensions = new HashSet<string>();
-            byte** required = Glfw.GetRequiredInstanceExtensions(out uint count);
+            uint count;
+            byte** required = glfwGetRequiredInstanceExtensions(&count);
             if (required == null) return "GLFW names no surface extensions";
             for (int i = 0; i < count; i++) extensions.Add(Marshal.PtrToStringUTF8((nint)required[i]));
             fixed (byte* appName = "Oxygen Not Included\0"u8)
@@ -130,8 +131,9 @@ namespace OniMoono.Desktop.Vulkan
             if (physical == null) return "no GPU here has the game's device and driver UUIDs";
             if (!physical.SupportsExtension("VK_KHR_external_memory_fd")) return "the GPU has no VK_KHR_external_memory_fd";
             semaphoreFd = physical.SupportsExtension("VK_KHR_external_semaphore_fd");
-            if (Glfw.CreateWindowSurface(instance.Handle.Value, window, out ulong rawSurface) != 0) return "no Vulkan surface for the launcher's window";
-            surface = new VkSurfaceKHR(rawSurface);
+            VkSurfaceKHR made;
+            if (glfwCreateWindowSurface(instance.Handle, window.Handle, null, &made) != VkResult.Success) return "no Vulkan surface for the launcher's window";
+            surface = made;
             int graphics = physical.GetFirstQueueFamilyWithFlag(VkQueueFlags.GraphicsBit);
             family = (uint)graphics;
             if (graphics < 0 || !physical.GetSurfaceSupportKHR(family, surface)) return "the GPU's graphics queue cannot present to the launcher's window";

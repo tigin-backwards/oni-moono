@@ -21,6 +21,10 @@ header_files=(
     # VMA 3.4.0. BRUTAL's notice names commit e722e57c, but its library reads the fields of
     # VmaVulkanFunctions and VmaAllocationCreateInfo that VMA had after it (BindingVulkanTests).
     "vk_mem_alloc.h GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator 3aa921224c154a0d2c43912bc88e1c42ce1f7607 include/vk_mem_alloc.h 8487b7995ad3b263eb73bc5b9a77d71aa69b6bef5d58a715c02d2663afd81f1a"
+    # GLFW 3.5.1, the release BRUTAL's library is made from. It is RocketWerkz's fork, which adds
+    # trackpad and scroll callbacks to glfw3.h and changes nothing that was there.
+    "GLFW/glfw3.h glfw/glfw d9d6f0f1f967807ffade6598ea9a631ebaf37a56 include/GLFW/glfw3.h 95ecc16e4875bca18cff863232d5dbb623f3457b05f07efd26fe8bc8a06345b6"
+    "GLFW/glfw3native.h glfw/glfw d9d6f0f1f967807ffade6598ea9a631ebaf37a56 include/GLFW/glfw3native.h d301085c2a998345c0f80127d8e67d4394f1c7b12ca9c2cf3b73b7fa15c804ae"
 )
 header_paths=(-isystem registry -isystem freetype/include -isystem sdl/include -isystem sdl-ttf/include -isystem shaderc/libshaderc/include
     -isystem vulkan-headers/include)
@@ -52,4 +56,6 @@ unpack_headers() { # unpack_headers DIR
         mkdir -p "$1/registry/$(dirname "$path")"
         cp "$fetched" "$1/registry/$path"
     done
+    # Every function glfw3.h declares, for tools/LibraryCallTrace.
+    grep -oE '^GLFWAPI .*\bglfw[A-Z][A-Za-z0-9]*\(' "$1/registry/GLFW/glfw3.h" | grep -oE 'glfw[A-Z][A-Za-z0-9]*' | sed 's/.*/FUNCTION(&)/' > "$1/registry/glfw-functions.inc"
 }

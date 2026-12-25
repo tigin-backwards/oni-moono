@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Brutal.GlfwApi;
-using Brutal.GlfwApi.Win32;
-using Brutal.GlfwApi.X11;
+using static OniMoono.Desktop.Glfw;
 using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
@@ -200,8 +198,8 @@ namespace OniMoono.Desktop.Vulkan
             this.surface = surface;
             this.splash = splash;
             this.depthFormat = depthFormat;
-            if (OperatingSystem.IsLinux() && Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11)
-                x11Window = window.GetX11Window();
+            if (OperatingSystem.IsLinux() && glfwGetPlatform() == GLFW_PLATFORM_X11)
+                x11Window = glfwGetX11Window(window.Handle);
             loading = new VkLoadAnimation(vk);
             windowWidth = Math.Max(1, width);
             windowHeight = Math.Max(1, height);
@@ -230,7 +228,7 @@ namespace OniMoono.Desktop.Vulkan
                 // starts; one log line says which, and why not DXGI.
                 if (OperatingSystem.IsWindows() && (DxgiSwapChain.Enabled || Gl.RemotePresent.On))
                 {
-                    dxgiWindow = (IntPtr)window.GetWin32Window();
+                    dxgiWindow = glfwGetWin32Window(window.Handle);
                     dxgi = VkDxgiTarget.Create(vk, dxgiWindow, windowWidth, windowHeight, out string reason, out bool windowTouched);
                     if (dxgi == null)
                     {

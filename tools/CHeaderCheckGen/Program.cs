@@ -117,7 +117,9 @@ sealed class Generator
             used.Add(key);
             return name;
         }
-        return surface.Rule(kind, key[(key.LastIndexOf('.') + 1)..]);
+        int dot = key.LastIndexOf('.');
+        if (kind == Kind.Constant && dot > 0 && surface.EnumRule != null) return surface.EnumRule(key[..dot], key[(dot + 1)..]);
+        return surface.Rule(kind, key[(dot + 1)..]);
     }
 
     static string Where(MemberInfo m) => $"{m.DeclaringType!.FullName}.{m.Name}";

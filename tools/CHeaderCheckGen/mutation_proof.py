@@ -17,6 +17,7 @@ sdl = 'src/OniMoono.Host/Launcher/Sdl.cs'
 stb = 'src/OniMoono.UnityEngine/Core/StbImage.cs'
 shaderc = 'src/OniMoono.Desktop/Vulkan/Shaderc.cs'
 vma = 'src/OniMoono.Desktop/Vulkan/Vma.cs'
+glfw = 'src/OniMoono.Desktop/Glfw/Glfw.cs'
 # (what, [(file, old, new)], text the failing assertion must have)
 MUTATIONS = [
     ('constant: wrong value', [(gl, 'DepthAttachment = 0x8D00', 'DepthAttachment = 0x8D20')], 'GlConst.DepthAttachment = 36128'),
@@ -165,6 +166,40 @@ MUTATIONS = [
             ),
         ],
         'signature of vmaDestroyImage',
+    ),
+    ('glfw constant: another hint', [(glfw, 'GLFW_FOCUS_ON_SHOW = 0x0002000C', 'GLFW_FOCUS_ON_SHOW = 0x0002000B')], 'Glfw.GLFW_FOCUS_ON_SHOW'),
+    ('glfw key: two swapped', [(glfw, 'Up = 265, PageUp = 266', 'Up = 266, PageUp = 265')], 'GlfwKey.PageUp'),
+    ('glfw modifier: wrong bit', [(glfw, 'Alt = 0x04, Super = 0x08', 'Alt = 0x08, Super = 0x04')], 'GlfwModifier.Super'),
+    (
+        'glfw struct: a field left out',
+        [(glfw, 'RedBits, GreenBits, BlueBits, RefreshRate', 'RedBits, GreenBits, RefreshRate')],
+        'GlfwVidMode.RefreshRate: offset',
+    ),
+    (
+        'glfw callback: a parameter short',
+        [
+            (
+                glfw,
+                'nint, int, int, int, int, void>, delegate* unmanaged[Cdecl]<nint, int, int, int, int, void>> glfwSetKeyCallback;',
+                'nint, int, int, int, int, void>, delegate* unmanaged[Cdecl]<nint, int, int, int, void>> glfwSetKeyCallback;',
+            ),
+            (
+                glfw,
+                'nint, int, int, int, int, void>, delegate* unmanaged[Cdecl]<nint, int, int, int, int, void>>)Export("glfwSetKeyCallback")',
+                'nint, int, int, int, int, void>, delegate* unmanaged[Cdecl]<nint, int, int, int, void>>)Export("glfwSetKeyCallback")',
+            ),
+        ],
+        'signature of glfwSetKeyCallback',
+    ),
+    (
+        'glfw function: a float for a double',
+        [
+            (glfw, '<double, void> glfwWaitEventsTimeout;', '<float, void> glfwWaitEventsTimeout;'),
+            (glfw, '<double, void>)Export("glfwWaitEventsTimeout")', '<float, void>)Export("glfwWaitEventsTimeout")'),
+            ('src/OniMoono.Desktop/Gl/RemotePresent.cs', 'glfwWaitEventsTimeout(0.1);', 'glfwWaitEventsTimeout(0.1f);'),
+            ('src/OniMoono.Desktop/Gl/MainDispatcher.cs', 'glfwWaitEventsTimeout(0.05);', 'glfwWaitEventsTimeout(0.05f);'),
+        ],
+        'signature of glfwWaitEventsTimeout',
     ),
 ]
 

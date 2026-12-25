@@ -39,7 +39,7 @@ namespace OniMoono.Desktop.Metal
                     p.queue = Send(p.device, S.newCommandQueue);
                     window.OnWindowThread(() =>
                     {
-                        var cocoaView = (nint)Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaView(window.Native);
+                        var cocoaView = Glfw.glfwGetCocoaView(window.Native.Handle);
                         p.layer = Retain(Send(Class("CAMetalLayer"), S.layer));
                         Call(p.layer, S.setDevice, p.device);
                         Call(p.layer, S.setPixelFormat, Mtl.BGRA8Unorm);

@@ -1,8 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
-using Brutal.GlfwApi.Win32;
-using Brutal.GlfwApi.X11;
+using static OniMoono.Desktop.Glfw;
 using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop
@@ -22,7 +20,7 @@ namespace OniMoono.Desktop
 
         internal static float ReadWindows(GlfwWindow window, GlfwMonitor monitor)
         {
-            var hwnd = (IntPtr)window.GetWin32Window();
+            var hwnd = glfwGetWin32Window(window.Handle);
             uint windowDpi = 0, monitorDpi = 0;
             try
             {
@@ -37,7 +35,7 @@ namespace OniMoono.Desktop
                 }
                 catch (Exception e) when (e is DllNotFoundException or EntryPointNotFoundException) { }
                 // GLFW's content scale is the same effective DPI over 96.
-                if (monitorDpi == 0) monitorDpi = (uint)MathF.Round(monitor.ContentScale.X * 96f);
+                if (monitorDpi == 0) monitorDpi = (uint)MathF.Round(monitor.ContentScale * 96f);
             }
             return Windows(windowDpi, monitorDpi);
         }
@@ -71,8 +69,8 @@ namespace OniMoono.Desktop
         /// 0 by default and with -dpi 72, 120, 144 and 200).
         internal static float ReadX11(GlfwMonitor monitor)
         {
-            var display = X11Extensions.GetX11Display();
-            var output = monitor.GetX11Monitor();
+            var display = glfwGetX11Display();
+            var output = glfwGetX11Monitor(monitor.Handle);
             if (display == 0 || output == 0) return 0f;
             var resources = XRRGetScreenResourcesCurrent(display, XDefaultRootWindow(display));
             if (resources == 0) return 0f;

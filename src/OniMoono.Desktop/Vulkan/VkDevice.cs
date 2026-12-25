@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Desktop.Gl;
 using OniMoono.Engine;
@@ -114,9 +114,10 @@ namespace OniMoono.Desktop.Vulkan
                 // PROTOTYPE (Gl.RemotePresent, Linux): the launcher presents; the game has no surface.
                 if (!(OperatingSystem.IsLinux() && Gl.RemotePresent.On))
                 {
-                    if (Glfw.CreateWindowSurface(vk.Instance.Handle.Value, platform.Window, out ulong rawSurface) != 0)
+                    VkSurfaceKHR made;
+                    if (glfwCreateWindowSurface(vk.Instance.Handle, platform.Window.Handle, null, &made) != VkResult.Success)
                         throw new VulkanUnavailableException("no Vulkan surface for the window");
-                    surface = new VkSurfaceKHR(rawSurface);
+                    surface = made;
                 }
                 FillCaps();
                 // Before any program is built: the probe edits the Duplicants' programs and checks

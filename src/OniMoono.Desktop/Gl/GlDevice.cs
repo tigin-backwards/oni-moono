@@ -2,7 +2,7 @@ using System.Linq;
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using OniMoono.Engine;
 using OniMoono.Engine.Rendering;
 using UnityEngine;
@@ -111,7 +111,7 @@ namespace OniMoono.Desktop.Gl
         public GlDevice(GlfwPlatform platform)
         {
             this.platform = platform;
-            platform.RenderWindow.MakeContextCurrent();
+            glfwMakeContextCurrent(platform.RenderWindow.Handle);
             if (!GlNative.Load(Glfw.GetProcAddress)) throw new InvalidOperationException("OpenGL entry points could not be loaded.");
             caps.Name = GlApi.GetString(RendererName);
             caps.Vendor = GlApi.GetString(Vendor);

@@ -5,10 +5,7 @@ using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 using System.Threading;
-using Brutal.GlfwApi;
-using Brutal.GlfwApi.Win32;
-using Brutal.GlfwApi.X11;
-using static Brutal.GlfwApi.Glfw.Constants;
+using static OniMoono.Desktop.Glfw;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -98,7 +95,7 @@ namespace OniMoono.Desktop.Gl
 
     /// The launcher's primary monitor, the one its window takes in full screen
     /// (LauncherWindow.Geometry): its desktop mode, DPI and video modes, in pixels.
-    internal sealed record RemoteDisplay(int Width, int Height, int Refresh, float Dpi, (int Width, int Height, int Refresh)[] Modes)
+    internal sealed unsafe record RemoteDisplay(int Width, int Height, int Refresh, float Dpi, (int Width, int Height, int Refresh)[] Modes)
     {
         /// The most video modes sent.
         public const int MostModes = 512;
@@ -108,7 +105,7 @@ namespace OniMoono.Desktop.Gl
         {
             GlfwPlatform.Initialize();
             var monitor = Glfw.PrimaryMonitor;
-            if (monitor.IsNull()) return null;
+            if (monitor.IsNull) return null;
             var mode = monitor.VideoMode;
             if (mode.Width <= 0 || mode.Height <= 0) return null;
             // macOS: GLFW gives the monitor's sizes in points; the game's are pixels (its null
@@ -119,7 +116,7 @@ namespace OniMoono.Desktop.Gl
             var desktop = GlfwPlatform.PointsToPixels(new Int2(mode.Width, mode.Height), scale);
             var modes = new List<(int, int, int)>();
             if (OperatingSystem.IsMacOS()
-                && MacDisplayModes.Read(Brutal.GlfwApi.Cocoa.CocoaExtensions.GetCocoaMonitor(monitor), new(desktop.X, desktop.Y, (uint)mode.RefreshRate, 1)) is { Length: > 0 } mac)
+                && MacDisplayModes.Read(glfwGetCocoaMonitor(monitor.Handle), new(desktop.X, desktop.Y, (uint)mode.RefreshRate, 1)) is { Length: > 0 } mac)
             {
                 foreach (var m in mac)
                     if (modes.Count < MostModes) modes.Add((m.Width, m.Height, (int)m.RefreshNumerator));
@@ -344,7 +341,7 @@ namespace OniMoono.Desktop.Gl
 
         /// A key: its KeyCode under the launcher's window's layout goes in D above GLFW's
         /// modifiers, with a bit that says it is there.
-        public static RemoteInput Key(GlfwKey key, int scancode, GlfwKeyAction action, GlfwModifier mods, UnityEngine.KeyCode code) => new()
+        public static RemoteInput Key(GlfwKey key, int scancode, GlfwAction action, GlfwModifier mods, UnityEngine.KeyCode code) => new()
         {
             Kind = RemoteKind.Key, A = (int)key, B = scancode, C = (int)action, D = (int)mods & 0x7fff | HasKeyCode | (int)code << 16,
         };
@@ -464,7 +461,7 @@ namespace OniMoono.Desktop.Gl
     /// PROTOTYPE, the launcher's side: the visible window (GLFW, no client API), on a thread of
     /// its own that makes it and pumps its events, each handed to `send` as it comes. The game's
     /// requests (Post) are applied on that thread.
-    internal sealed class LauncherWindow
+    internal sealed unsafe class LauncherWindow
     {
         readonly Thread thread;
         readonly ManualResetEventSlim made = new();
@@ -474,7 +471,7 @@ namespace OniMoono.Desktop.Gl
         volatile bool closing;
         GlfwWindow window;
         readonly KeyboardLayout.Held keysHeld = new();
-        GlfwCursor customCursor;
+        nint customCursor;
         Win32Cursor win32Cursor;
         Win32Ime ime;
         bool imeWanted, cursorShown = true;
@@ -486,7 +483,7 @@ namespace OniMoono.Desktop.Gl
         /// The window itself (the Linux presenter makes its surface on it).
         public GlfwWindow Native => window;
         /// Linux: the window's X11 id (0 on another window system), for the async camera's thread.
-        public ulong X11Window => OperatingSystem.IsLinux() && Glfw.GetPlatform() == Brutal.GlfwApi.GlfwPlatform.X11 ? window.GetX11Window() : 0;
+        public ulong X11Window => OperatingSystem.IsLinux() && glfwGetPlatform() == GLFW_PLATFORM_X11 ? glfwGetX11Window(window.Handle) : 0;
         /// The window's size as the game takes it: in pixels (macOS: its points at `scale`).
         public int Width { get; private set; }
         public int Height { get; private set; }
@@ -530,7 +527,7 @@ namespace OniMoono.Desktop.Gl
                 if (failure != null) return;
                 while (!closing)
                 {
-                    Glfw.WaitEventsTimeout(0.1);
+                    glfwWaitEventsTimeout(0.1);
                     Apply();
                 }
                 win32Cursor?.Dispose();
@@ -546,17 +543,17 @@ namespace OniMoono.Desktop.Gl
         void Open(int x, int y, int width, int height, int flags, string title, bool noFocus)
         {
             GlfwPlatform.Initialize();
-            Glfw.DefaultWindowHints();
-            Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_NO_API);
-            Glfw.WindowHint(GlfwWindowHint.Visible, GLFW_FALSE);
-            Glfw.WindowHint(GlfwWindowHint.FocusOnShow, noFocus ? GLFW_FALSE : GLFW_TRUE);
-            Glfw.WindowHint(GlfwWindowHint.PositionX, x);
-            Glfw.WindowHint(GlfwWindowHint.PositionY, y);
-            window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = title, Size = new Int2(width, height), Monitor = GlfwMonitor.Null });
+            glfwDefaultWindowHints();
+            glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
+            glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+            glfwWindowHint(GLFW_FOCUS_ON_SHOW, noFocus ? GLFW_FALSE : GLFW_TRUE);
+            glfwWindowHint(GLFW_POSITION_X, x);
+            glfwWindowHint(GLFW_POSITION_Y, y);
+            window = new GlfwWindow(title, new Int2(width, height));
             GlfwPlatform.SetIconOf(window);
             if (OperatingSystem.IsWindows())
             {
-                Hwnd = (IntPtr)window.GetWin32Window();
+                Hwnd = glfwGetWin32Window(window.Handle);
                 Win32TitleBar.Apply(Hwnd);
                 ime = new Win32Ime(Hwnd, () => imeWanted, () => imeCaret,
                     text => send(RemoteInput.Composition(text)),
@@ -566,48 +563,48 @@ namespace OniMoono.Desktop.Gl
                     },
                     e => log?.Invoke($"sandbox: the launcher's IME: {e.Message}"));
             }
-            if (OperatingSystem.IsMacOS()) scale = ScaleOf(window.ContentScale.X);
+            if (OperatingSystem.IsMacOS()) scale = ScaleOf(window.ContentScale);
             Geometry(x, y, width, height, flags);
             var size = GlfwPlatform.PointsToPixels(window.Size, scale);
             Width = size.X;
             Height = size.Y;
-            window.OnKey += (_, key, scancode, action, mods) =>
+            window.OnKey += (key, scancode, action, mods) =>
             {
                 send(RemoteInput.Key(key, scancode, action, mods, keysHeld.Of(key, scancode, action, KeyboardLayout.Of(key, scancode, positions: false))));
                 // Test hook: a key's way to the game timed (ONI_TEST_SANDBOX_PRESENT_PROBE).
-                if (Probe && key == GlfwKey.F12 && action == GlfwKeyAction.Press)
+                if (Probe && key == GlfwKey.F12 && action == GlfwAction.Press)
                     send(new RemoteInput { Kind = RemoteKind.Probe, A = ++probes, X = System.Diagnostics.Stopwatch.GetTimestamp() });
             };
-            window.OnChar += (_, codepoint) => send(new RemoteInput { Kind = RemoteKind.Char, A = (int)codepoint });
-            window.OnMouseButton += (_, button, action, mods) => send(new RemoteInput { Kind = RemoteKind.Button, A = (int)button, B = (int)action, D = (int)mods });
-            window.OnCursorPos += (_, pos) => send(new RemoteInput { Kind = RemoteKind.CursorPos, X = pos.X * scale, Y = pos.Y * scale });
-            window.OnScroll += (_, offset) => send(new RemoteInput { Kind = RemoteKind.Scroll, X = offset.X, Y = offset.Y });
-            window.OnFocus += (_, focused) => send(new RemoteInput { Kind = RemoteKind.Focus, A = focused == GlfwFocusEvent.GainFocus ? 1 : 0 });
-            window.OnSize += (_, s) => Resized(s);
+            window.OnChar += codepoint => send(new RemoteInput { Kind = RemoteKind.Char, A = (int)codepoint });
+            window.OnMouseButton += (button, action, mods) => send(new RemoteInput { Kind = RemoteKind.Button, A = button, B = (int)action, D = (int)mods });
+            window.OnCursorPos += pos => send(new RemoteInput { Kind = RemoteKind.CursorPos, X = pos.X * scale, Y = pos.Y * scale });
+            window.OnScroll += offset => send(new RemoteInput { Kind = RemoteKind.Scroll, X = offset.X, Y = offset.Y });
+            window.OnFocus += focused => send(new RemoteInput { Kind = RemoteKind.Focus, A = focused ? 1 : 0 });
+            window.OnSize += s => Resized(s);
             // macOS: moved to a screen of another backing scale, the same points are other pixels.
             if (OperatingSystem.IsMacOS())
-                window.OnContentScale += (w, s) =>
+                window.OnContentScale += s =>
                 {
-                    float now = ScaleOf(s.X);
+                    float now = ScaleOf(s);
                     if (now == scale) return;
                     scale = now;
-                    Resized(w.Size);
+                    Resized(window.Size);
                 };
-            window.OnPosition += (_, p) => send(new RemoteInput { Kind = RemoteKind.Position, A = p.X, B = p.Y });
-            window.OnMaximize += (_, m) =>
+            window.OnPosition += p => send(new RemoteInput { Kind = RemoteKind.Position, A = p.X, B = p.Y });
+            window.OnMaximize += _ =>
             {
-                bool maximized = window.IsMaximised;
+                bool maximized = window.IsMaximized;
                 send(new RemoteInput { Kind = RemoteKind.Maximize, A = maximized ? 1 : 0 });
                 // Windows says where the window went before it says it is no longer maximized, and
                 // the game takes no position while it is.
                 if (!maximized) send(new RemoteInput { Kind = RemoteKind.Position, A = window.Position.X, B = window.Position.Y });
             };
-            window.OnIconify += (_, iconified) => send(new RemoteInput { Kind = RemoteKind.Iconify, A = iconified == GlfwIconifyEvent.Restored ? 0 : 1 });
-            window.OnClose += w =>
+            window.OnIconify += iconified => send(new RemoteInput { Kind = RemoteKind.Iconify, A = iconified ? 1 : 0 });
+            window.OnClose += () =>
             {
                 // The game decides (Application.wantsToQuit): the window stays until it ends,
                 // unless the game no longer answers Windows (CloseHung).
-                w.ShouldClose = false;
+                glfwSetWindowShouldClose(window.Handle, GLFW_FALSE);
                 if (CloseHung?.Invoke() != true) send(new RemoteInput { Kind = RemoteKind.Close });
             };
             window.Visible = true;
@@ -638,7 +635,7 @@ namespace OniMoono.Desktop.Gl
         {
             var read = new TaskCompletionSourceLite();
             clipboardReads.Enqueue(read);
-            Glfw.PostEmptyEvent();
+            glfwPostEmptyEvent();
             return read.Done.Wait(2000) ? read.Text ?? "" : "";
         }
 
@@ -646,7 +643,7 @@ namespace OniMoono.Desktop.Gl
         public void Post(RemoteControl control, byte[] payload)
         {
             controls.Enqueue((control, payload));
-            Glfw.PostEmptyEvent();
+            glfwPostEmptyEvent();
         }
 
         void Apply()
@@ -678,9 +675,9 @@ namespace OniMoono.Desktop.Gl
             {
                 case RemoteControlKind.CursorMode:
                 {
-                    var mode = c.A switch { 1 => GlfwCursorMode.Hidden, 2 => GlfwCursorMode.Disabled, 3 => GlfwCursorMode.Captured, _ => GlfwCursorMode.Normal };
-                    window.SetInputMode(GlfwInputMode.Cursor, (int)mode);
-                    cursorShown = mode is GlfwCursorMode.Normal or GlfwCursorMode.Captured;
+                    var mode = c.A switch { 1 => GLFW_CURSOR_HIDDEN, 2 => GLFW_CURSOR_DISABLED, 3 => GLFW_CURSOR_CAPTURED, _ => GLFW_CURSOR_NORMAL };
+                    window.SetCursorMode(mode);
+                    cursorShown = mode is GLFW_CURSOR_NORMAL or GLFW_CURSOR_CAPTURED;
                     if (win32Cursor != null) win32Cursor.Shown = cursorShown;
                     break;
                 }
@@ -690,9 +687,9 @@ namespace OniMoono.Desktop.Gl
                     break;
                 case RemoteControlKind.CursorDefault:
                     win32Cursor?.Clear();
-                    window.SetCursor(default);
-                    if (!customCursor.IsNull()) customCursor.Dispose();
-                    customCursor = default;
+                    glfwSetCursor(window.Handle, 0);
+                    if (customCursor != 0) glfwDestroyCursor(customCursor);
+                    customCursor = 0;
                     break;
                 case RemoteControlKind.Ime:
                     if (imeWanted != (c.A == 1) && imeChanges++ < 20)
@@ -714,10 +711,10 @@ namespace OniMoono.Desktop.Gl
                     log?.Invoke("sandbox: the launcher's window shows the restarted game");
                     break;
                 case RemoteControlKind.Title:
-                    window.Title = BlockText(System.Text.Encoding.UTF8.GetString(payload));
+                    window.SetTitle(BlockText(System.Text.Encoding.UTF8.GetString(payload)));
                     break;
                 case RemoteControlKind.ClipboardSet:
-                    Glfw.SetClipboard(System.Text.Encoding.UTF8.GetString(payload));
+                    Glfw.Clipboard = System.Text.Encoding.UTF8.GetString(payload);
                     break;
             }
         }
@@ -734,26 +731,19 @@ namespace OniMoono.Desktop.Gl
             if (OperatingSystem.IsWindows())
             {
                 win32Cursor ??= new Win32Cursor(Hwnd) { Shown = cursorShown };
-                if (!customCursor.IsNull())
+                if (customCursor != 0)
                 {
-                    window.SetCursor(default);
-                    customCursor.Dispose();
-                    customCursor = default;
+                    glfwSetCursor(window.Handle, 0);
+                    glfwDestroyCursor(customCursor);
+                    customCursor = 0;
                 }
                 if (win32Cursor.Set(rgba, width, height, hotX, hotY)) return;
                 win32Cursor.Clear();
             }
-            fixed (byte* p = rgba)
-            {
-                var cursor = Glfw.CreateCursor(new GlfwCursor.CreateInfo
-                {
-                    Image = new GlfwImage { Width = width, Height = height, Pixels = p },
-                    Hot = new Int2(hotX, hotY),
-                });
-                window.SetCursor(cursor);
-                if (!customCursor.IsNull()) customCursor.Dispose();
-                customCursor = cursor;
-            }
+            var cursor = Glfw.CreateCursor(rgba, width, height, hotX, hotY);
+            glfwSetCursor(window.Handle, cursor);
+            if (customCursor != 0) glfwDestroyCursor(customCursor);
+            customCursor = cursor;
         }
 
         /// The game's hidden window's place, size and mode, taken by this one (its client area
@@ -765,9 +755,9 @@ namespace OniMoono.Desktop.Gl
             // Linux and macOS: the game has no display (GLFW's null platform), so its place and
             // its monitor are made up; the window keeps the size asked for within the launcher's
             // own monitor's work area, centered there, or the whole monitor when full screen.
-            if (!OperatingSystem.IsWindows() && Glfw.PrimaryMonitor is var monitor && !monitor.IsNull())
+            if (!OperatingSystem.IsWindows() && Glfw.PrimaryMonitor is var monitor && !monitor.IsNull)
             {
-                monitor.GetMonitorWorkArea(out var areaAt, out var area);
+                var (areaAt, area) = monitor.WorkArea;
                 if (fullscreen)
                 {
                     var mode = monitor.VideoMode;
@@ -784,8 +774,8 @@ namespace OniMoono.Desktop.Gl
                     y = areaAt.Y + (area.Y - height) / 2;
                 }
             }
-            if (window.IsMaximised && (f & GeometryFlags.Maximized) == 0) window.Restore();
-            window.SetAttribute(GlfwWindowAttribute.Decorated, (f & GeometryFlags.Decorated) != 0 && !fullscreen ? GLFW_TRUE : GLFW_FALSE);
+            if (window.IsMaximized && (f & GeometryFlags.Maximized) == 0) window.Restore();
+            window.SetAttribute(GLFW_DECORATED, (f & GeometryFlags.Decorated) != 0 && !fullscreen ? GLFW_TRUE : GLFW_FALSE);
             // Not floating (GLFW's topmost): the game's own fullscreen window isn't either, and a
             // topmost one stayed over the window Alt+Tab switched to.
             if ((f & GeometryFlags.Maximized) != 0) window.Maximize();
@@ -806,7 +796,7 @@ namespace OniMoono.Desktop.Gl
                 });
                 return;
             }
-            Glfw.PostEmptyEvent();
+            glfwPostEmptyEvent();
             thread.Join(2000);
         }
 
@@ -824,7 +814,7 @@ namespace OniMoono.Desktop.Gl
                     catch (Exception e) { failure = e; }
                     finally { done.Set(); }
                 });
-                Glfw.PostEmptyEvent();
+                glfwPostEmptyEvent();
                 done.Wait();
                 if (failure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
             }
@@ -854,19 +844,19 @@ namespace OniMoono.Desktop.Gl
                 try
                 {
                     GlfwPlatform.Initialize();
-                    Glfw.DefaultWindowHints();
-                    Glfw.WindowHint(GlfwWindowHint.ClientApi, GLFW_OPENGL_API);
-                    Glfw.WindowHint(GlfwWindowHint.ContextVersionMajor, 3);
-                    Glfw.WindowHint(GlfwWindowHint.ContextVersionMinor, 3);
-                    Glfw.WindowHint(GlfwWindowHint.FocusOnShow, GLFW_TRUE);
-                    var window = Glfw.CreateWindow(new GlfwWindow.CreateInfo { Title = "Oxygen Not Included (launcher probe)", Size = new Int2(width, height), Monitor = GlfwMonitor.Null });
+                    glfwDefaultWindowHints();
+                    glfwWindowHint(GLFW_CLIENT_API, GLFW_OPENGL_API);
+                    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+                    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+                    glfwWindowHint(GLFW_FOCUS_ON_SHOW, GLFW_TRUE);
+                    var window = new GlfwWindow("Oxygen Not Included (launcher probe)", new Int2(width, height));
                     window.Position = new Int2(0, 0);
-                    window.MakeContextCurrent();
-                    Glfw.SwapInterval(1);
+                    glfwMakeContextCurrent(window.Handle);
+                    glfwSwapInterval(1);
                     var clearColor = (delegate* unmanaged<float, float, float, float, void>)Glfw.GetProcAddress("glClearColor"u8);
                     var clear = (delegate* unmanaged<uint, void>)Glfw.GetProcAddress("glClear"u8);
-                    window.OnKey += (_, key, scancode, action, mods) => log($"sandbox: probe window: key {key} {action} mods {mods}");
-                    window.OnFocus += (_, focused) => log($"sandbox: probe window: focus {focused}");
+                    window.OnKey += (key, scancode, action, mods) => log($"sandbox: probe window: key {key} {action} mods {mods}");
+                    window.OnFocus += focused => log($"sandbox: probe window: focus {focused}");
                     log($"sandbox: probe window {width}x{height} (OpenGL, launcher process {Environment.ProcessId}); LD_PRELOAD={Environment.GetEnvironmentVariable("LD_PRELOAD")}");
                     long frames = 0;
                     var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -883,7 +873,7 @@ namespace OniMoono.Desktop.Gl
                         int second = (int)(clock.ElapsedMilliseconds / 1000);
                         clearColor((second % 3) == 0 ? 0.8f : 0.1f, (second % 3) == 1 ? 0.8f : 0.1f, (second % 3) == 2 ? 0.8f : 0.1f, 1f);
                         clear(0x4000);
-                        window.SwapBuffers();
+                        glfwSwapBuffers(window.Handle);
                         Glfw.PollEvents();
                         if (++frames % 600 == 0) log($"sandbox: probe window: {frames} swaps, {frames / clock.Elapsed.TotalSeconds:F1} a second");
                     }

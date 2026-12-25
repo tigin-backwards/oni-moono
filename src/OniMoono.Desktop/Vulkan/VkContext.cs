@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using static OniMoono.Desktop.Vulkan.Vk;
 using OniMoono.Engine;
 using OniMoono.Desktop.D3d11;
@@ -284,13 +284,14 @@ namespace OniMoono.Desktop.Vulkan
             GlfwPlatform.Initialize();
             // PROTOTYPE (Gl.RemotePresent, Linux): the launcher presents; the game makes no surface.
             bool remote = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On;
-            if (!remote && !Glfw.VulkanSupported()) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
+            if (!remote && !(glfwVulkanSupported() != 0)) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
             uint instanceVersion = VulkanLoader.Version();
             if (instanceVersion < RequiredApi) throw new VulkanUnavailableException($"the Vulkan loader is version {Version(instanceVersion)}; 1.3 is needed");
             var extensions = new HashSet<string>();
             if (!remote)
             {
-                byte** required = Glfw.GetRequiredInstanceExtensions(out uint count);
+                uint count;
+                byte** required = glfwGetRequiredInstanceExtensions(&count);
                 if (required == null) throw new VulkanUnavailableException("GLFW names no surface extensions");
                 for (int i = 0; i < count; i++) extensions.Add(Marshal.PtrToStringUTF8((nint)required[i]));
             }

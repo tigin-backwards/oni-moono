@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using OniMoono.Engine;
 using static OniMoono.Desktop.Gl.GlConst;
 using N = OniMoono.Desktop.Gl.GlNative;

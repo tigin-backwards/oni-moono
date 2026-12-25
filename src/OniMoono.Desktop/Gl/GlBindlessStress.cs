@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using OniMoono.Engine;
 using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;

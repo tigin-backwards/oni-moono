@@ -1,7 +1,7 @@
-using Brutal.GlfwApi;
 using OniMoono.Desktop;
 using UnityEngine;
 using Xunit;
+using static OniMoono.Desktop.Glfw;
 
 namespace OniMoono.Tests
 {

@@ -1,5 +1,5 @@
 using System;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using N = OniMoono.Desktop.Gl.GlNative;
 
 namespace OniMoono.Desktop.Gl
@@ -43,7 +43,7 @@ namespace OniMoono.Desktop.Gl
     /// Through GLFW on the window whose context the presenter uses, or on Windows, for a window
     /// made without a context (GlfwPlatform.ContextFreeWindow), through WGL with that context
     /// put on the visible window (Win32GlWindow).
-    internal sealed class GlSwapTarget : IWindowTarget
+    internal sealed unsafe class GlSwapTarget : IWindowTarget
     {
         const uint SyncGpuCommandsComplete = 0x9117, TimeoutExpired = 0x911B;
         const ulong WaitSliceNanoseconds = 100_000_000;
@@ -57,7 +57,7 @@ namespace OniMoono.Desktop.Gl
             if (OperatingSystem.IsWindows() && !loggedFormat)
             {
                 loggedFormat = true;
-                OniMoono.Engine.EngineLog.Engine($"present: SwapBuffers on the window: {Win32GlWindow.DescribeWindow((IntPtr)Brutal.GlfwApi.Win32.Win32Extensions.GetWin32Window(window))}");
+                OniMoono.Engine.EngineLog.Engine($"present: SwapBuffers on the window: {Win32GlWindow.DescribeWindow(glfwGetWin32Window(window.Handle))}");
             }
         }
 
@@ -87,12 +87,12 @@ namespace OniMoono.Desktop.Gl
             if (!again && interval != swapInterval)
             {
                 if (win32 != null) win32.SwapInterval(interval);
-                else Glfw.SwapInterval(interval);
+                else glfwSwapInterval(interval);
                 swapInterval = interval;
             }
             OniMoono.Engine.Breadcrumbs.Device(DeviceCrumbs.GlSwap);
             if (win32 != null) win32.SwapBuffers(again ? 0 : interval);
-            else window.SwapBuffers();
+            else glfwSwapBuffers(window.Handle);
             if (!again && interval > 0)
             {
                 // With vsync, a fence after the swap, waited for so that the frame counts as

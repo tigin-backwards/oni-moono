@@ -31,7 +31,7 @@ namespace OniMoono.Host
             // through Xlib, ScreenDpi the monitor's size through XRandR).
             if (name is "libx11.so.6" or "libxrandr.so.2") return "X11 client library";
             if (name.EndsWith(".dll") || name is "kernel32" or "kernelbase" or "advapi32" or "gdi32" or "gdiplus" or "user32" or "ole32" or "shell32" or "ntdll" or "powrprof") return "Windows library";
-            if (name is "glfw" or "freetype" or "stb" or "vma" or "shaderc" or "shaderc_shared") return "BRUTAL native (its package's)";
+            if (name is "freetype" or "stb" or "vma" or "shaderc" or "shaderc_shared") return "BRUTAL native (its package's)";
             // The Vulkan loader is the system's (VkContext.LoaderPresent; without it, OpenGL).
             if (name is "vulkan" or "vulkan-1") return "Vulkan loader (the system's)";
             return null;
@@ -77,7 +77,7 @@ namespace OniMoono.Host
         };
 
         /// The natives of BRUTAL's packages, which load from the host's folder.
-        static readonly HashSet<string> brutalNatives = new(StringComparer.Ordinal) { "glfw", "freetype", "stb" };
+        static readonly HashSet<string> brutalNatives = new(StringComparer.Ordinal) { "freetype", "stb" };
 
         /// Checks for a process of CPU type `cpu` (NativeExports.X8664 or Arm64): Mach-O files are
         /// read at that slice, and a library without it fails. Plugins resolve as the host resolves
@@ -151,11 +151,6 @@ namespace OniMoono.Host
                 var exports = NativeExports.Read(bytes, cpu);
                 var absent = entries.Keys.Where(e => !exports.Contains(e)).ToList();
                 var (known, knownWhy) = absentEntries.TryGetValue(module, out var k) ? (k.Entries, k.Why) : ([], "");
-                // Brutal.Glfw binds the native-access functions of every windowing system; a
-                // platform's GLFW build has its own only (the engine calls the running one's).
-                if (module == "glfw")
-                    (known, knownWhy) = (absent.Where(e => System.Text.RegularExpressions.Regex.IsMatch(e, "^glfw[GS]et(GLX|WGL|EGL|OSMesa|NSGL|Cocoa|Wayland|Win32|X11)")).ToArray(),
-                        "not exported, another windowing system's native access:");
                 var links = NativeExports.Dependencies(bytes, cpu).Select(d => Linked(d, file)).ToList();
                 string linked = links.Count > 0 ? $"; links {string.Join(" ", links)}" : "";
                 Console.WriteLine($"  {module}: {entries.Count - absent.Count} of {entries.Count} entry points exported by {by}{shown} ({format}{slices}, {exports.Count} exports{linked}; {importers})");

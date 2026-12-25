@@ -1,5 +1,5 @@
-// dotnet run -c Release --project tools/BindingCompare: BRUTAL's bindings of stb, shaderc, VMA
-// and Vulkan and ours, both loaded. Fails when a struct's size or an offset, a constant, the arguments of a
+// dotnet run -c Release --project tools/BindingCompare: BRUTAL's bindings of stb, shaderc, VMA,
+// Vulkan and GLFW and ours, both loaded. Fails when a struct's size or an offset, a constant, the arguments of a
 // function, or the arithmetic of Int2 differs.
 // Then the time and the bytes allocated of a decode and of a small compilation, each in turn.
 using System;
@@ -19,6 +19,8 @@ using OniMoono.Desktop;
 using OniMoono.Desktop.Vulkan;
 using OniMoono.Engine;
 using OurVma = OniMoono.Desktop.Vulkan.Vma;
+using OurGlfw = OniMoono.Desktop.Glfw;
+using TheirGlfw = Brutal.GlfwApi.Glfw;
 
 static unsafe class Program
 {
@@ -42,6 +44,7 @@ static unsafe class Program
         Functions(typeof(StbImage), typeof(Stb));
         Functions(typeof(Shaderc), typeof(ShaderC));
         Functions(typeof(OurVma), typeof(Brutal.VulkanApi.Vma.Vma));
+        GlfwTypes();
         Arithmetic();
         Console.WriteLine($"{checks} checks, {wrong} wrong");
         Cost();
@@ -180,8 +183,55 @@ static unsafe class Program
         }
     }
 
-    static string Shape(MethodInfo m)
-        => string.Join(" ", m.GetParameters().Select(p => p.ParameterType).Append(m.ReturnType).Select(t =>
+    /// GLFW's structs, enums, constants and functions: ours against BRUTAL's of the same C name.
+    static void GlfwTypes()
+    {
+        var brutal = typeof(TheirGlfw).Assembly;
+        int values = 0, functions = 0;
+        var alone = new List<string>();
+        foreach (var ours in typeof(OurGlfw).GetNestedTypes(BindingFlags.Public))
+        {
+            var theirs = brutal.GetType("Brutal.GlfwApi." + (ours.Name == "GlfwAction" ? "GlfwKeyAction" : ours.Name), true)!;
+            Check($"{ours.Name}: {SizeOf(ours)} bytes, BRUTAL's {SizeOf(theirs)}", SizeOf(ours) == SizeOf(theirs));
+            foreach (var f in ours.GetFields(All).Where(f => ours.IsEnum ? f.IsStatic : true))
+            {
+                var g = theirs.GetFields(All).SingleOrDefault(x => string.Equals(x.Name, f.Name, StringComparison.OrdinalIgnoreCase));
+                if (g == null) alone.Add($"{ours.Name}.{f.Name}");
+                else if (ours.IsEnum) Check($"{ours.Name}.{f.Name}", Convert.ToInt64(f.GetRawConstantValue()) == Convert.ToInt64(g.GetRawConstantValue()));
+                else Check($"{ours.Name}.{f.Name}", OffsetOf(f) == OffsetOf(g) && SizeOf(f.FieldType) == SizeOf(g.FieldType));
+                if (g != null) values++;
+            }
+        }
+        // Its constants are in Glfw.Constants under C names, or in an enum for each use.
+        var known = brutal.GetTypes().SelectMany(t => t.GetFields(All).Where(f => f.IsLiteral && f.FieldType != typeof(string)))
+            .Where(f => !f.DeclaringType!.IsEnum).GroupBy(f => f.Name).ToDictionary(g => g.Key, g => g.Select(f => unchecked((uint)Convert.ToInt64(f.GetRawConstantValue()))).ToArray());
+        var enums = brutal.GetTypes().Where(t => t.IsEnum).SelectMany(t => t.GetFields(BindingFlags.Static | BindingFlags.Public)).ToLookup(f => f.Name.ToLowerInvariant(), f => unchecked((uint)Convert.ToInt64(f.GetRawConstantValue())));
+        foreach (var f in typeof(OurGlfw).GetFields(All).Where(f => f.IsLiteral))
+        {
+            uint value = unchecked((uint)Convert.ToInt64(f.GetRawConstantValue()));
+            string plain = f.Name["GLFW_".Length..].Replace("_", "").ToLowerInvariant();
+            var theirs = known.TryGetValue(f.Name, out var named) ? named : enums[plain].Concat(plain.StartsWith("cursor", StringComparison.Ordinal) ? enums[plain["cursor".Length..]] : []).Concat(plain.StartsWith("platform", StringComparison.Ordinal) ? enums[plain["platform".Length..]] : []).ToArray();
+            if (theirs.Length == 0) { alone.Add(f.Name); continue; }
+            Check($"{f.Name} = 0x{value:x}, BRUTAL's {string.Join(" or ", theirs.Select(t => "0x" + t.ToString("x")))}", theirs.Contains(value));
+            values++;
+        }
+        var imports = brutal.GetTypes().SelectMany(t => t.GetMethods(All)).Where(m => m.GetCustomAttribute<DllImportAttribute>() != null)
+            .ToLookup(m => m.GetCustomAttribute<DllImportAttribute>()!.EntryPoint ?? m.Name);
+        foreach (var f in typeof(OurGlfw).GetFields(All).Where(f => f.FieldType.IsFunctionPointer))
+        {
+            string shape = Shape(f.FieldType.GetFunctionPointerParameterTypes(), f.FieldType.GetFunctionPointerReturnType());
+            var same = imports[f.Name].Select(Shape).ToArray();
+            if (same.Length == 0) { alone.Add(f.Name); continue; }
+            Check($"{f.Name}({shape}), BRUTAL's {string.Join(" or ", same)}", same.Contains(shape));
+            functions++;
+        }
+        Console.WriteLine($"GLFW: {values} fields and values and {functions} functions compared; {alone.Count} that BRUTAL has under no such name: {string.Join(" ", alone)}");
+    }
+
+    static string Shape(MethodInfo m) => Shape(m.GetParameters().Select(p => p.ParameterType), m.ReturnType);
+
+    static string Shape(IEnumerable<Type> parameters, Type returned)
+        => string.Join(" ", parameters.Append(returned).Select(t =>
             t == typeof(void) ? "-" : t == typeof(float) || t == typeof(double) ? t.Name : t.IsPointer || t.IsByRef || t.IsFunctionPointer || !t.IsValueType ? "8" : SizeOf(t).ToString()));
 
     static void Arithmetic()
@@ -193,12 +243,12 @@ static unsafe class Program
                 {
                     var (p, q) = (new int2(a, b), new int2(b, c));
                     var (r, s) = (new Int2(a, b), new Int2(b, c));
-                    bool same = (int2)(r + s) == p + q && (int2)(r - s) == p - q && (r == s) == (p == q) && (Int2)p == r;
-                    if (c != 0 && !(c == -1 && (a == int.MinValue || b == int.MinValue))) same &= (int2)(r / c) == p / c;
+                    static bool Same(Int2 ours, int2 theirs) => ours.X == theirs.X && ours.Y == theirs.Y;
+                    bool same = Same(r + s, p + q) && Same(r - s, p - q) && (r == s) == (p == q);
+                    if (c != 0 && !(c == -1 && (a == int.MinValue || b == int.MinValue))) same &= Same(r / c, p / c);
                     if (!same) Check($"arithmetic of {a}, {b}, {c}", false);
                 }
         Check("arithmetic", true);
-        Check("Double2", (Double2)new double2(1.5, -2.25) == new Double2(1.5, -2.25));
     }
 
     // ----- Cost -----

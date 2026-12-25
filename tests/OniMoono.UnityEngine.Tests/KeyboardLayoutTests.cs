@@ -1,8 +1,8 @@
-using Brutal.GlfwApi;
 using OniMoono.Desktop;
 using OniMoono.Desktop.Gl;
 using UnityEngine;
 using Xunit;
+using static OniMoono.Desktop.Glfw;
 
 namespace OniMoono.Tests
 {
@@ -46,36 +46,36 @@ namespace OniMoono.Tests
 
         // On a US layout the mapping gives what the positional table gave before.
         [Theory]
-        [InlineData(GlfwKey.GraveAccent, '`', '~')]
-        [InlineData(GlfwKey.Number1, '1', '!')]
-        [InlineData(GlfwKey.Number0, '0', ')')]
-        [InlineData(GlfwKey.Minus, '-', '_')]
-        [InlineData(GlfwKey.Equal, '=', '+')]
-        [InlineData(GlfwKey.Q, 'q', 'Q')]
-        [InlineData(GlfwKey.LeftBracket, '[', '{')]
-        [InlineData(GlfwKey.RightBracket, ']', '}')]
-        [InlineData(GlfwKey.Backslash, '\\', '|')]
-        [InlineData(GlfwKey.Semicolon, ';', ':')]
-        [InlineData(GlfwKey.Apostrophe, '\'', '"')]
-        [InlineData(GlfwKey.Comma, ',', '<')]
-        [InlineData(GlfwKey.Period, '.', '>')]
-        [InlineData(GlfwKey.Slash, '/', '?')]
-        [InlineData(GlfwKey.M, 'm', 'M')]
-        public void UsLayoutKeepsThePositions(GlfwKey key, int level1, int level2)
-            => Assert.Equal(KeyMap.ToUnity(key), KeyboardLayout.FromCharacters(level1, level2));
+        [InlineData((int)GlfwKey.GraveAccent, '`', '~')]
+        [InlineData((int)GlfwKey.Number1, '1', '!')]
+        [InlineData((int)GlfwKey.Number0, '0', ')')]
+        [InlineData((int)GlfwKey.Minus, '-', '_')]
+        [InlineData((int)GlfwKey.Equal, '=', '+')]
+        [InlineData((int)GlfwKey.Q, 'q', 'Q')]
+        [InlineData((int)GlfwKey.LeftBracket, '[', '{')]
+        [InlineData((int)GlfwKey.RightBracket, ']', '}')]
+        [InlineData((int)GlfwKey.Backslash, '\\', '|')]
+        [InlineData((int)GlfwKey.Semicolon, ';', ':')]
+        [InlineData((int)GlfwKey.Apostrophe, '\'', '"')]
+        [InlineData((int)GlfwKey.Comma, ',', '<')]
+        [InlineData((int)GlfwKey.Period, '.', '>')]
+        [InlineData((int)GlfwKey.Slash, '/', '?')]
+        [InlineData((int)GlfwKey.M, 'm', 'M')]
+        public void UsLayoutKeepsThePositions(int key, int level1, int level2)
+            => Assert.Equal(KeyMap.ToUnity((GlfwKey)key), KeyboardLayout.FromCharacters(level1, level2));
 
         // Cmd is the Command key on a Mac (KeyCode 310, LeftCommand = LeftApple = LeftMeta, as
         // Unity's Mac player reports it); GLFW's Super keys elsewhere are the Windows keys (311).
         [Theory]
-        [InlineData(GlfwKey.LeftSuper, true, KeyCode.LeftCommand)]
-        [InlineData(GlfwKey.RightSuper, true, KeyCode.RightCommand)]
-        [InlineData(GlfwKey.LeftSuper, false, KeyCode.LeftWindows)]
-        [InlineData(GlfwKey.RightSuper, false, KeyCode.RightWindows)]
-        [InlineData(GlfwKey.LeftControl, true, KeyCode.LeftControl)]
-        [InlineData(GlfwKey.LeftAlt, true, KeyCode.LeftAlt)]
-        [InlineData(GlfwKey.RightAlt, true, KeyCode.RightAlt)]
-        public void SuperKeysAreCommandKeysOnAMac(GlfwKey key, bool mac, KeyCode expected)
-            => Assert.Equal(expected, KeyMap.ToUnity(key, mac));
+        [InlineData((int)GlfwKey.LeftSuper, true, KeyCode.LeftCommand)]
+        [InlineData((int)GlfwKey.RightSuper, true, KeyCode.RightCommand)]
+        [InlineData((int)GlfwKey.LeftSuper, false, KeyCode.LeftWindows)]
+        [InlineData((int)GlfwKey.RightSuper, false, KeyCode.RightWindows)]
+        [InlineData((int)GlfwKey.LeftControl, true, KeyCode.LeftControl)]
+        [InlineData((int)GlfwKey.LeftAlt, true, KeyCode.LeftAlt)]
+        [InlineData((int)GlfwKey.RightAlt, true, KeyCode.RightAlt)]
+        public void SuperKeysAreCommandKeysOnAMac(int key, bool mac, KeyCode expected)
+            => Assert.Equal(expected, KeyMap.ToUnity((GlfwKey)key, mac));
 
         [Theory]
         [InlineData(0x69, KeyCode.F13)]      // kVK_F13, which GLFW reports as Print Screen
@@ -132,37 +132,37 @@ namespace OniMoono.Tests
         public void AKeyGoesUpAsItWentDown()
         {
             var held = new KeyboardLayout.Held();
-            Assert.Equal(KeyCode.Z, held.Of(GlfwKey.W, 25, GlfwKeyAction.Press, KeyCode.Z));
-            Assert.Equal(KeyCode.A, held.Of(GlfwKey.Q, 24, GlfwKeyAction.Press, KeyCode.A));
-            Assert.Equal(KeyCode.Z, held.Of(GlfwKey.W, 25, GlfwKeyAction.Release, KeyCode.W));
+            Assert.Equal(KeyCode.Z, held.Of(GlfwKey.W, 25, GlfwAction.Press, KeyCode.Z));
+            Assert.Equal(KeyCode.A, held.Of(GlfwKey.Q, 24, GlfwAction.Press, KeyCode.A));
+            Assert.Equal(KeyCode.Z, held.Of(GlfwKey.W, 25, GlfwAction.Release, KeyCode.W));
             // The launcher's window lost the focus: the ups come without a scancode or a code.
-            Assert.Equal(KeyCode.A, held.Of(GlfwKey.Q, 0, GlfwKeyAction.Release));
-            Assert.Equal(KeyCode.W, held.Of(GlfwKey.W, 25, GlfwKeyAction.Press, KeyCode.W));
+            Assert.Equal(KeyCode.A, held.Of(GlfwKey.Q, 0, GlfwAction.Release));
+            Assert.Equal(KeyCode.W, held.Of(GlfwKey.W, 25, GlfwAction.Press, KeyCode.W));
         }
 
         [Fact]
         public void KeysWithoutANameDifferByScancode()
         {
             var held = new KeyboardLayout.Held();
-            held.Of(GlfwKey.Unknown, 97, GlfwKeyAction.Press, KeyCode.F13);
-            held.Of(GlfwKey.Unknown, 98, GlfwKeyAction.Press, KeyCode.F14);
-            Assert.Equal(KeyCode.F13, held.Of(GlfwKey.Unknown, 97, GlfwKeyAction.Release, KeyCode.None));
-            Assert.Equal(KeyCode.F14, held.Of(GlfwKey.Unknown, 98, GlfwKeyAction.Release, KeyCode.None));
+            held.Of(GlfwKey.Unknown, 97, GlfwAction.Press, KeyCode.F13);
+            held.Of(GlfwKey.Unknown, 98, GlfwAction.Press, KeyCode.F14);
+            Assert.Equal(KeyCode.F13, held.Of(GlfwKey.Unknown, 97, GlfwAction.Release, KeyCode.None));
+            Assert.Equal(KeyCode.F14, held.Of(GlfwKey.Unknown, 98, GlfwAction.Release, KeyCode.None));
         }
 
         // The sandboxed game gets the launcher's KeyCode with the key.
         [Theory]
-        [InlineData(KeyCode.Z, (GlfwModifier)0)]
-        [InlineData(KeyCode.Mouse6, GlfwModifier.Shift | GlfwModifier.CapsLock)]
-        [InlineData(KeyCode.None, GlfwModifier.Control)]
-        public void TheLauncherSendsAKeysCode(KeyCode code, GlfwModifier mods)
+        [InlineData(KeyCode.Z, 0)]
+        [InlineData(KeyCode.Mouse6, (int)(GlfwModifier.Shift | GlfwModifier.CapsLock))]
+        [InlineData(KeyCode.None, (int)GlfwModifier.Control)]
+        public void TheLauncherSendsAKeysCode(KeyCode code, int mods)
         {
             var bytes = new byte[RemoteInput.Size];
-            RemoteInput.Key(GlfwKey.W, 25, GlfwKeyAction.Press, mods, code).Write(bytes);
+            RemoteInput.Key(GlfwKey.W, 25, GlfwAction.Press, (GlfwModifier)mods, code).Write(bytes);
             var got = RemoteInput.Read(bytes);
-            Assert.Equal((RemoteKind.Key, (int)GlfwKey.W, 25, (int)GlfwKeyAction.Press), (got.Kind, got.A, got.B, got.C));
+            Assert.Equal((RemoteKind.Key, (int)GlfwKey.W, 25, (int)GlfwAction.Press), (got.Kind, got.A, got.B, got.C));
             Assert.Equal(code, got.KeyCode);
-            Assert.Equal((int)mods, got.Modifiers);
+            Assert.Equal(mods, got.Modifiers);
         }
 
         [Fact]

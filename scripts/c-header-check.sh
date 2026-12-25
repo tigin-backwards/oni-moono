@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The check of our bindings of C libraries (OpenGL, stb, shaderc, VMA, FreeType, SDL) against their official headers:
+# The check of our bindings of C libraries (OpenGL, Vulkan, GLFW, stb, shaderc, VMA, FreeType, SDL) against their official headers:
 # tools/CHeaderCheckGen writes c_header_check.cpp from a built player's assemblies, and a C++17
 # compiler checks it (nothing is run). Any difference from the headers fails the compile.
 # The stand-ins that record the libraries' calls (tools/LibraryCallTrace) are compiled too.
@@ -29,7 +29,7 @@ if ! log=$(cd "$stage" && "${compile[@]}" "${flags[@]}" c_header_check.cpp 2>&1)
     exit 1
 fi
 cp "$root/tools/LibraryCallTrace/trace.cpp" "$stage/"
-for library in STB SHADERC VMA; do
+for library in STB SHADERC VMA GLFW; do
     (cd "$stage" && "${compile[@]}" -std=c++17 -Wall -Werror -fsyntax-only "${header_paths[@]}" "-D$library" '-DLIBRARY="checked"' trace.cpp)
 done
 echo "c-header-check: every declaration matches (${generated##*CHeaderCheckGen: })"

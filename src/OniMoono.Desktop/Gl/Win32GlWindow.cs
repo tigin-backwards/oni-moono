@@ -45,7 +45,7 @@ namespace OniMoono.Desktop.Gl
             this.hwnd = hwnd;
             context = wglGetCurrentContext();
             hiddenDc = wglGetCurrentDC();
-            swapIntervalExt = (delegate* unmanaged<int, int>)Brutal.GlfwApi.Glfw.GetProcAddress("wglSwapIntervalEXT"u8);
+            swapIntervalExt = (delegate* unmanaged<int, int>)Glfw.GetProcAddress("wglSwapIntervalEXT"u8);
             if (!onWindow) return;
             windowDc = GetDC(hwnd);
             string failure = Bind();
@@ -126,7 +126,7 @@ namespace OniMoono.Desktop.Gl
         /// it), sharing its objects (WGL_ARB_create_context).
         string MakeOwnContext()
         {
-            var create = (delegate* unmanaged<IntPtr, IntPtr, int*, IntPtr>)Brutal.GlfwApi.Glfw.GetProcAddress("wglCreateContextAttribsARB"u8);
+            var create = (delegate* unmanaged<IntPtr, IntPtr, int*, IntPtr>)Glfw.GetProcAddress("wglCreateContextAttribsARB"u8);
             if (create == null) return "no wglCreateContextAttribsARB";
             int major = 0, minor = 0, profile = 0, flags = 0;
             glGetIntegerv(0x821B, &major); // GL_MAJOR_VERSION

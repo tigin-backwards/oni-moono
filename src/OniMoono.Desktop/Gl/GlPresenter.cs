@@ -1,7 +1,6 @@
 using System;
 using System.Threading;
-using Brutal.GlfwApi;
-using Brutal.GlfwApi.Win32;
+using static OniMoono.Desktop.Glfw;
 using OniMoono.Engine;
 using static OniMoono.Desktop.Gl.GlConst;
 using N = OniMoono.Desktop.Gl.GlNative;
@@ -103,7 +102,7 @@ namespace OniMoono.Desktop.Gl
             this.splash = splash;
             windowWidth = width;
             windowHeight = height;
-            if (OperatingSystem.IsWindows()) windowHandle = (IntPtr)window.GetWin32Window();
+            if (OperatingSystem.IsWindows()) windowHandle = glfwGetWin32Window(window.Handle);
             if (DxgiSwapChain.Enabled) dxgiWindow = windowHandle;
             thread = new Thread(Run) { Name = "Presenter", IsBackground = true };
             thread.Start();
@@ -325,7 +324,7 @@ namespace OniMoono.Desktop.Gl
         {
             try
             {
-                contextWindow.MakeContextCurrent();
+                glfwMakeContextCurrent(contextWindow.Handle);
                 target = StartTarget();
                 while (true)
                 {
@@ -430,7 +429,7 @@ namespace OniMoono.Desktop.Gl
                 Presented.Stop();
                 if (!quitting) target?.Dispose();
                 target = null;
-                Glfw.PInvoke.MakeContextCurrent(null!);
+                glfwMakeContextCurrent(0);
             }
         }
 

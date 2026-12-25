@@ -12,9 +12,7 @@
     <ProjectReference Include="../OniMoono.Analyzers/OniMoono.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Ahwoo.BRUTAL.Glfw" />
-    <PackageReference Include="Ahwoo.BRUTAL.Vulkan" />
-    <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Abstractions" />
+    <PackageReference Include="Ahwoo.BRUTAL.Glfw.Native" />
     <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Vma.Native" />
     <!-- shaderc (native only, as VMA): GLCore programs compiled to SPIR-V for shaders without U60's Vulkan programs. -->
     <PackageReference Include="Ahwoo.BRUTAL.ShaderC.Native" />

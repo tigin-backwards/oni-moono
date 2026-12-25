@@ -2,7 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 
 namespace OniMoono.Desktop.Gl
 {
@@ -11,7 +11,7 @@ namespace OniMoono.Desktop.Gl
     /// launcher presents the sandboxed game's pictures, the launch runs on another thread and the
     /// main thread runs this loop: actions posted to it, then the pumps (the launcher's window's
     /// events), until the launch ends.
-    internal static class MainDispatcher
+    internal static unsafe class MainDispatcher
     {
         static readonly ConcurrentQueue<Action> actions = new();
         static readonly List<Action> pumps = new();
@@ -47,7 +47,7 @@ namespace OniMoono.Desktop.Gl
                 Action[] now;
                 lock (pumps) now = pumps.ToArray();
                 foreach (var p in now) p();
-                if (glfw) Glfw.WaitEventsTimeout(0.05);
+                if (glfw) glfwWaitEventsTimeout(0.05);
                 else wake.WaitOne(50);
             }
             while (actions.TryDequeue(out var a)) a();
@@ -58,7 +58,7 @@ namespace OniMoono.Desktop.Gl
 
         static void Wake()
         {
-            if (glfw) Glfw.PostEmptyEvent();
+            if (glfw) glfwPostEmptyEvent();
             wake.Set();
         }
 

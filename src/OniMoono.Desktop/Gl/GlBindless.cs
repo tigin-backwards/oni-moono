@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
-using Brutal.GlfwApi;
+using static OniMoono.Desktop.Glfw;
 using N = OniMoono.Desktop.Gl.GlNative;
 using static OniMoono.Desktop.Gl.GlConst;
 using OniMoono.Desktop.D3d11;

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.RegularExpressions;
 
 enum Kind
 {
@@ -19,6 +20,8 @@ sealed class Surface
     public string Library;
     /// The C name of one of our names, unless Names has it.
     public Func<Kind, string, string> Rule;
+    /// The C name of an enum's member, by the enum's name and its own; null: Rule's for the member.
+    public Func<string, string, string> EnumRule;
     /// Our name (Struct.field for a field) to the C one, where the rule does not give it.
     public Dictionary<string, string> Names = [];
     /// Names that are not the library's.
@@ -236,6 +239,38 @@ static class Surfaces
         Foreign = "OniMoono.Desktop.Vulkan.Vk",
     };
 
+    static readonly Surface glfw = new()
+    {
+        Assembly = "OniMoono.Desktop",
+        Type = "OniMoono.Desktop.Glfw",
+        Headers = ["GLFW/glfw3.h", "GLFW/glfw3native.h"],
+        // Every system's window functions, with the types they name declared here instead of by
+        // that system's headers (GLFW_NATIVE_INCLUDE_NONE): their widths are Linux's. HWND is
+        // Vulkan's surface's, below.
+        Prelude = """
+            #define GLFW_INCLUDE_VULKAN
+            #define GLFW_EXPOSE_NATIVE_WIN32
+            #define GLFW_EXPOSE_NATIVE_COCOA
+            #define GLFW_EXPOSE_NATIVE_X11
+            #define GLFW_NATIVE_INCLUDE_NONE
+            typedef uint32_t CGDirectDisplayID;
+            typedef struct objc_object* id;
+            typedef struct _XDisplay Display;
+            typedef unsigned long RRCrtc, RROutput, Window;
+
+            """,
+        Rule = (kind, name) => kind == Kind.Field ? char.ToLowerInvariant(name[0]) + name[1..] : name,
+        EnumRule = (type, name) => type switch
+        {
+            // Number0 and Kp0 are GLFW_KEY_0 and GLFW_KEY_KP_0; F1 is GLFW_KEY_F1.
+            "GlfwKey" => "GLFW_KEY_" + Upper(Regex.Replace(Regex.Replace(name, "(?<=[a-z])([0-9])$", "_$1"), "^Number_", "")),
+            "GlfwModifier" => "GLFW_MOD_" + Upper(name),
+            _ => "GLFW_" + Upper(name),
+        },
+        Names = new() { ["GlfwVidMode"] = "GLFWvidmode", ["GlfwImage"] = "GLFWimage" },
+        Foreign = "OniMoono.Desktop.Vulkan.Vk",
+    };
+
     static readonly Surface sdl = new()
     {
         Assembly = "OniMoono",
@@ -315,5 +350,5 @@ static class Surfaces
         return reader.ReadToEnd().Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' ')).ToDictionary(p => p[0], p => p[1]);
     }
 
-    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, stb, shaderc, vulkan, vma, sdl];
+    public static readonly Surface[] All = [glConst, glNative, glBindless, freeType, stb, shaderc, vulkan, vma, glfw, sdl];
 }

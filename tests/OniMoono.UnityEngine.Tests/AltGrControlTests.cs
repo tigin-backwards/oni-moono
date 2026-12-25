@@ -1,6 +1,6 @@
-using Brutal.GlfwApi;
 using OniMoono.Desktop;
 using Xunit;
+using static OniMoono.Desktop.Glfw;
 
 namespace OniMoono.Tests
 {
@@ -13,14 +13,14 @@ namespace OniMoono.Tests
         public void AltGrPressesAndReleasesLeftControlAroundRightAlt()
         {
             var altGr = new AltGrControl();
-            Assert.Equal(AltGrStep.PressControlFirst, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false));
+            Assert.Equal(AltGrStep.PressControlFirst, altGr.Step(GlfwKey.RightAlt, GlfwAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false));
             Assert.True(altGr.Held);
             // Windows repeats the pair while AltGr is held; Left Ctrl is down already.
-            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Repeat, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false));
+            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwAction.Repeat, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false));
             // A key typed with AltGr changes nothing.
-            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.Q, GlfwKeyAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false));
+            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.Q, GlfwAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false));
             Assert.True(altGr.Held);
-            Assert.Equal(AltGrStep.ReleaseControlFirst, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Release, 0, controlKeyDown: false));
+            Assert.Equal(AltGrStep.ReleaseControlFirst, altGr.Step(GlfwKey.RightAlt, GlfwAction.Release, 0, controlKeyDown: false));
             Assert.False(altGr.Held);
         }
 
@@ -28,16 +28,16 @@ namespace OniMoono.Tests
         public void RightAltWithoutAltGrStaysAlt()
         {
             var altGr = new AltGrControl();
-            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Press, GlfwModifier.Alt, controlKeyDown: false));
+            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwAction.Press, GlfwModifier.Alt, controlKeyDown: false));
             Assert.False(altGr.Held);
-            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Release, 0, controlKeyDown: false));
+            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwAction.Release, 0, controlKeyDown: false));
         }
 
         [Fact]
         public void RightAltWithARealControlKeyAddsNone()
         {
             var altGr = new AltGrControl();
-            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: true));
+            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: true));
             Assert.False(altGr.Held);
         }
 
@@ -45,11 +45,11 @@ namespace OniMoono.Tests
         public void RealLeftControlTakesOverAltGrs()
         {
             var altGr = new AltGrControl();
-            altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false);
-            Assert.Equal(AltGrStep.ControlRepeats, altGr.Step(GlfwKey.LeftControl, GlfwKeyAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: true));
+            altGr.Step(GlfwKey.RightAlt, GlfwAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: false);
+            Assert.Equal(AltGrStep.ControlRepeats, altGr.Step(GlfwKey.LeftControl, GlfwAction.Press, GlfwModifier.Control | GlfwModifier.Alt, controlKeyDown: true));
             Assert.False(altGr.Held);
             // Left Ctrl's release is GLFW's own from then on.
-            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwKeyAction.Release, GlfwModifier.Control, controlKeyDown: true));
+            Assert.Equal(AltGrStep.None, altGr.Step(GlfwKey.RightAlt, GlfwAction.Release, GlfwModifier.Control, controlKeyDown: true));
         }
     }
 }
