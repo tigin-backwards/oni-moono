@@ -71,7 +71,11 @@ namespace OniMoono.Desktop
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
         static void MonitorConnected(nint monitor, int change)
         {
-            try { MonitorsChanged?.Invoke(); }
+            try
+            {
+                GlfwWindow.RefreshMonitors();
+                MonitorsChanged?.Invoke();
+            }
             catch (Exception e) { Hold(e, "monitor"); }
         }
 
@@ -86,20 +90,42 @@ namespace OniMoono.Desktop
 
         // ----- Events -----
 
-        /// What handlers threw since the last PollEvents.
+        /// What handlers threw since the last PollEvents. Locked: GLFW's errors come on the thread
+        /// that made the call.
         static readonly List<Exception> held = new();
 
-        internal static void Hold(Exception e, string callback) => held.Add(new InvalidOperationException($"A handler of GLFW's {callback} callback failed: {e.Message}", e));
+        internal static void Hold(Exception e, string callback)
+        {
+            lock (held) held.Add(new InvalidOperationException($"A handler of GLFW's {callback} callback failed: {e.Message}", e));
+        }
 
         /// Delivers the events waiting, then throws what handlers threw since the last time
         /// (during other calls too: glfwSetWindowPos calls back from inside).
         public static void PollEvents()
         {
             glfwPollEvents();
-            if (held.Count == 0) return;
-            var failures = held.ToArray();
-            held.Clear();
+            Exception[] failures;
+            lock (held)
+            {
+                if (held.Count == 0) return;
+                failures = held.ToArray();
+                held.Clear();
+            }
             throw failures.Length == 1 ? failures[0] : new AggregateException(failures);
+        }
+
+        // ----- Checks -----
+
+        /// The functions the constructor looks up on the system whose native access is `system`
+        /// ("Win32", "Cocoa" or "X11"), without loading the library.
+        internal static IEnumerable<string> FunctionNames(string system)
+        {
+            foreach (var field in typeof(Glfw).GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+            {
+                if (!field.FieldType.IsFunctionPointer) continue;
+                bool native = field.Name.Contains("Win32") || field.Name.Contains("Cocoa") || field.Name.Contains("X11");
+                if (!native || field.Name.Contains(system)) yield return field.Name;
+            }
         }
 
         // ----- Text -----

@@ -31,7 +31,7 @@ namespace OniMoono.Host
             // through Xlib, ScreenDpi the monitor's size through XRandR).
             if (name is "libx11.so.6" or "libxrandr.so.2") return "X11 client library";
             if (name.EndsWith(".dll") || name is "kernel32" or "kernelbase" or "advapi32" or "gdi32" or "gdiplus" or "user32" or "ole32" or "shell32" or "ntdll" or "powrprof") return "Windows library";
-            if (name is "freetype" or "stb" or "vma" or "shaderc" or "shaderc_shared") return "BRUTAL native (its package's)";
+            if (name is "glfw" or "freetype" or "stb" or "vma" or "shaderc" or "shaderc_shared") return "BRUTAL native (its package's)";
             // The Vulkan loader is the system's (VkContext.LoaderPresent; without it, OpenGL).
             if (name is "vulkan" or "vulkan-1") return "Vulkan loader (the system's)";
             return null;
@@ -77,7 +77,7 @@ namespace OniMoono.Host
         };
 
         /// The natives of BRUTAL's packages, which load from the host's folder.
-        static readonly HashSet<string> brutalNatives = new(StringComparer.Ordinal) { "freetype", "stb" };
+        static readonly HashSet<string> brutalNatives = new(StringComparer.Ordinal) { "glfw", "freetype", "stb" };
 
         /// Checks for a process of CPU type `cpu` (NativeExports.X8664 or Arm64): Mach-O files are
         /// read at that slice, and a library without it fails. Plugins resolve as the host resolves
@@ -105,6 +105,11 @@ namespace OniMoono.Host
                     from.Add(Path.GetFileName(path));
                 }
             }
+            // GLFW's functions are looked up by name (Glfw's constructor), all of the system's at once:
+            // one that is missing would leave no window.
+            var glfw = imports["glfw"] = new(StringComparer.Ordinal);
+            foreach (var name in Desktop.Glfw.FunctionNames(layout.IsMacBundle ? "Cocoa" : OperatingSystem.IsWindows() ? "Win32" : "X11"))
+                glfw[name] = new(StringComparer.Ordinal) { "OniMoono.Desktop.dll" };
             string arch = NativeExports.ArchName(cpu);
             string replacements = Path.Combine(hostDir ?? AppContext.BaseDirectory, GameLayout.ReplacementsFolderName);
             Console.WriteLine($"{assemblies.Count} assemblies, {imports.Count} libraries, {imports.Values.Sum(e => e.Count)} entry points ({(layout.IsMacBundle ? "macOS bundle " + layout.App : layout.DataDir)}; {arch}{(hostDir != null ? "; host natives " + hostDir : "")})");

@@ -92,7 +92,8 @@ classes did and ours do too.
 | **Key events carry GLFW's four numbers unchanged**, unknown keys (-1) too. | `GlfwPlatform`'s constructor | `Glfw.Key_events_carry_what_GLFW_said` |
 | **The library comes from the assembly's folder**: `glfw3` on Windows, `glfw` elsewhere. | The player's folder layout | None: stage 5's check that the shipped libraries load covers it |
 
-Different on purpose, with the reasons in own-bindings.md: characters arrive whole
+Different on purpose, with the reasons in own-bindings.md: the monitors are read again when one is
+connected or disconnected (`Glfw.A_disconnected_monitor_is_no_windows_monitor`), characters arrive whole
 (`Glfw.Characters_arrive_whole`), no joystick function is bound at all
 (`GlfwJoystickTests.No_joystick_function_is_bound`), and a second `Dispose` does nothing.
 

@@ -309,6 +309,9 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
 - A character above U+FFFF arrives whole. BRUTAL's callback cut it to 16 bits. The game's window had
   a callback of ours in its place already; the sandboxed launcher's window hadn't, so an emoji
   reaches a sandboxed game now.
+- As a monitor is connected or disconnected, each window's monitor is read again. GLFW ends full
+  screen on a monitor that goes and frees it, and tells the window nothing: the cache kept the freed
+  monitor's address, on BRUTAL too, until the next refresh.
 - No joystick function is bound at all, so `InitWithoutJoysticks` and its hold on BRUTAL's private
   state are gone.
 - A second `Dispose` of a window does nothing. BRUTAL's freed its callbacks' handles again.
@@ -502,8 +505,18 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
     address: a size read right after a change is a race with the X server.
   - Ours against BRUTAL, OpenGL and Vulkan: the same but for the list above, and one place that read
     a monitor's position before its mode (`CenterToMonitor`), now in BRUTAL's order.
+  - Planted errors: six in the declarations, each named by the header check; nine in a recording, each
+    found by the comparison; 18 in the window class. The tests missed two of those. A size that isn't
+    cached was hidden by the Null platform's refresh callback: the test takes that callback off now.
+    A second destroy gets a handle of 0, which GLFW ignores: no fault.
+- 2026-12-25: stage 4's independent review, by reading (its test job got no turn): no defect a player
+  would see. `--check-natives` had lost GLFW with its P/Invokes and has it again, by the functions the
+  binding looks up. Also fixed: the disconnected monitor (list above) and a lock on held exceptions.
 
 ## Open before a merge
+
+- Stage 4 on Windows and macOS: only read so far. One start on each, with window modes, the
+  launcher's sandboxed window, and text input.
 
 - Stage 3's CPU time and allocations against BRUTAL (`bindings-baseline.py perf`, five launches
   each, on a quiet machine).

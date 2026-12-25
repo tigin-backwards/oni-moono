@@ -284,7 +284,7 @@ namespace OniMoono.Desktop.Vulkan
             GlfwPlatform.Initialize();
             // PROTOTYPE (Gl.RemotePresent, Linux): the launcher presents; the game makes no surface.
             bool remote = OperatingSystem.IsLinux() && OniMoono.Desktop.Gl.RemotePresent.On;
-            if (!remote && !(glfwVulkanSupported() != 0)) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
+            if (!remote && glfwVulkanSupported() == 0) throw new VulkanUnavailableException("GLFW finds no Vulkan support for windows");
             uint instanceVersion = VulkanLoader.Version();
             if (instanceVersion < RequiredApi) throw new VulkanUnavailableException($"the Vulkan loader is version {Version(instanceVersion)}; 1.3 is needed");
             var extensions = new HashSet<string>();

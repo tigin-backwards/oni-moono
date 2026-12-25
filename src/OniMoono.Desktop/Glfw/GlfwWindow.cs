@@ -124,6 +124,13 @@ namespace OniMoono.Desktop
             IsFocused = glfwGetWindowAttrib(Handle, GLFW_FOCUSED) != 0;
         }
 
+        /// Reads every window's monitor: GLFW ends full screen on a monitor that is disconnected,
+        /// without a callback of the window's, and frees the monitor.
+        internal static void RefreshMonitors()
+        {
+            foreach (var w in windows.Values) w.Monitor = new(glfwGetWindowMonitor(w.Handle));
+        }
+
         // ----- Changes -----
 
         /// Full screen on `monitor`, which GLFW sets to its mode nearest to this.
@@ -183,9 +190,7 @@ namespace OniMoono.Desktop
         public void SetCursorMode(int mode) => glfwSetInputMode(Handle, GLFW_CURSOR, mode);
 
         /// Whether the key was down at the last event.
-        public bool IsDown(GlfwKey key) => glfwGetKey(Handle, (int)key) == GLFW_PRESS;
-
-        const int GLFW_PRESS = (int)GlfwAction.Press;
+        public bool IsDown(GlfwKey key) => glfwGetKey(Handle, (int)key) == (int)GlfwAction.Press;
 
         // ----- Events -----
 

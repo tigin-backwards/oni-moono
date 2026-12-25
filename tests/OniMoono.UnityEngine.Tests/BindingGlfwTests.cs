@@ -166,8 +166,27 @@ namespace OniMoono.Tests
         }
 
         [Fact]
+        public void A_disconnected_monitor_is_no_windows_monitor()
+        {
+            window.SetFullscreen(PrimaryMonitor, new Int2(640, 480), 60);
+            Assert.False(window.Monitor.IsNull);
+            // As GLFW does for a monitor that goes: the window's callbacks don't say it.
+            glfwSetWindowMonitor(Handle, 0, 0, 0, 640, 480, 0);
+            var connected = glfwSetMonitorCallback(null);
+            bool? seen = null;
+            Action changed = () => seen = window.Monitor.IsNull;
+            Glfw.MonitorsChanged += changed;
+            connected(PrimaryMonitor.Handle, 0x00040002); // GLFW_DISCONNECTED
+            Glfw.MonitorsChanged -= changed;
+            glfwSetMonitorCallback(connected);
+            Assert.True(seen);
+        }
+
+        [Fact]
         public void Handlers_see_the_state_their_event_brings()
         {
+            // (The Null platform sends it with a new size, and it reads everything.)
+            glfwSetWindowRefreshCallback(Handle, null);
             var seen = new List<object>();
             window.OnPosition += p => seen.Add((p, window.Position));
             window.OnSize += s => seen.Add((s, window.Size));

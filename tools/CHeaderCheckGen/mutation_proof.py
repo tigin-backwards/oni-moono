@@ -157,7 +157,7 @@ MUTATIONS = [
             (
                 'src/OniMoono.Desktop/Vulkan/VkImages.cs',
                 'Vma.vmaDestroyImage(vk.Allocator, r.Image,',
-                'Vma.vmaDestroyImage(vk.Allocator, new VkBuffer(r.Image.VkHandle),',
+                'Vma.vmaDestroyImage(vk.Allocator, new VkBuffer(r.Image.Value),',
             ),
             (
                 'src/OniMoono.Desktop/Vulkan/VkImages.cs',
