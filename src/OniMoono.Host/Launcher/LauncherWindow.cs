@@ -483,9 +483,12 @@ namespace OniMoono.Host.Launcher
                     }
                     else m.C.Log($"launcher: script: no widget {arg} on this page");
                     break;
+                case "back": historyStep = -1; break;
+                case "forward": historyStep = 1; break;
                 case "swipe": ui.MouseY += float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out var by) ? by : 0; break;
                 case "key":
-                    if (ScriptKey(arg) is { } k) ui.Keys.Add(k);
+                    if (ScriptKey(arg) is { } k && HistoryKey(k.Item1, k.Item2) is var go and not 0) historyStep = go;
+                    else if (ScriptKey(arg) is { } key) ui.Keys.Add(key);
                     else m.C.Log($"launcher: script: no key {arg}");
                     break;
                 case "hover":
@@ -649,6 +652,8 @@ namespace OniMoono.Host.Launcher
                             (ui.MouseX, ui.MouseY) = (*(float*)(b + 28) * pointScale, *(float*)(b + 32) * pointScale);
                             ui.RightClicked = true;
                         }
+                        // (The side buttons, as they come up: Back and Forward.)
+                        if (b[24] is 4 or 5 && b[25] == 0 && !ui.Down) historyStep = b[24] == 4 ? -1 : 1;
                         if (b[24] != 1) break;
                         ui.MouseX = *(float*)(b + 28) * pointScale;
                         ui.MouseY = *(float*)(b + 32) * pointScale;
@@ -681,6 +686,11 @@ namespace OniMoono.Host.Launcher
                         // (A key held down presses once: a switch doesn't flip on and off, and the
                         // Enter that closed a dialog doesn't press Play.)
                         uint pressedKey = *(uint*)(b + 28);
+                        if (HistoryKey(pressedKey, *(ushort*)(b + 32)) is var step and not 0)
+                        {
+                            historyStep = step;
+                            break;
+                        }
                         if (b[37] == 0 || pressedKey is not (Sdl.KeyReturn or Sdl.KeyKpEnter or Sdl.KeySpace or Sdl.KeyEscape or Sdl.KeyMenu or Sdl.KeyF10)) ui.Keys.Add((pressedKey, *(ushort*)(b + 32)));
                     }
                     break;
@@ -813,6 +823,7 @@ namespace OniMoono.Host.Launcher
                 }
                 ui.Ax?.Begin(width, height, display);
             }
+            StepHistory();
             ui.BeginFrame();
             ui.ReachTop = Top;
             if (chrome == Chrome.Mac) MacTitleBar.Keep();
@@ -896,6 +907,7 @@ namespace OniMoono.Host.Launcher
             }
             SetCursor(ui.Cursor);
             LogTextProblems();
+            KeepHistory();
             // The tree's focus is the keyboard's (the window when nothing has it).
             string axFocus = ui.MenuFocus ?? ui.KeyFocus ?? ui.Focus ?? "";
             LauncherTrace.Moves((page, selectedMod, dialog, width, height), ui.Boxes, m.C.Log);

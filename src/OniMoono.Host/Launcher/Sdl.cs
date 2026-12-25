@@ -30,6 +30,7 @@ namespace OniMoono.Host.Launcher
             EventKeyDown = 0x300, EventKeyUp = 0x301, EventTextEditing = 0x302, EventTextInput = 0x303,
             EventMouseMotion = 0x400, EventMouseButtonDown = 0x401, EventMouseButtonUp = 0x402, EventMouseWheel = 0x403, EventDropFile = 0x1000, EventDropComplete = 0x1003, EventUser = 0x8000;
 
+        public const uint KeyBack = 0x4000011a, KeyForward = 0x4000011b, KeyLeftBracket = 0x5b, KeyRightBracket = 0x5d;
         public const uint KeyReturn = 0xd, KeyEscape = 0x1b, KeyBackspace = 0x8, KeyTab = 0x9, KeyDelete = 0x7f, KeyLeft = 0x40000050,
             KeyRight = 0x4000004f, KeyUp = 0x40000052, KeyDown = 0x40000051, KeyHome = 0x4000004a, KeyEnd = 0x4000004d, KeyPageUp = 0x4000004b,
             KeyPageDown = 0x4000004e, KeySpace = 0x20, KeyA = 0x61, KeyC = 0x63, KeyF = 0x66, KeyV = 0x76, KeyX = 0x78, KeyKpEnter = 0x40000058,

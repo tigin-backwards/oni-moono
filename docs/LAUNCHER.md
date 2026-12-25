@@ -24,18 +24,21 @@ the game's build.
   when clicked: Continue does. Its place is kept while the saves are read, so nothing jumps. (In
   a contrast theme, or for a save without a picture, a card shows the colony instead, and a click
   on it continues.) Then cards only for
-  what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, Moono's version and What's new: the
-  release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
+  what needs you: mods broken on this game version, mod updates, websites the sandbox refused. Below, whether a
+  newer Moono is out (its version is in the sidebar) and What's new: the release notes, newest first (the Workshop item's notes file when Steam brings Moono, else
   GitHub's releases list), with All releases on GitHub. On a GitHub install, Versions beside it
   ([Versions](#versions)).
 - **Mods.** Every installed mod, Workshop and local: its preview, name, version, source, author
   (a Workshop mod's: the name onimaxxing's catalog gives for the mod or another of its uploader's,
-  else the uploader's Steam name, kept in `oni-moono/authors.json`), on or off, and status: a problem first (Flagged by onimaxxing, Broken on this game version, Removed
-  from the Workshop, an update running or failed, Files may be missing, Paused, Update available), else Local, else when the
-  Workshop last updated it ("Updated 3 days ago", a date after 30 days). Filters, a search (names and authors), a sort (name A–Z or
+  else the uploader's Steam name, kept in `oni-moono/authors.json`), on or off, and at the row's right end its status when it has one:
+  a problem first (Flagged by onimaxxing, Broken on this game version, Removed from the Workshop,
+  an update running or failed, Files may be missing, Paused, Update available), else, while the
+  list is sorted by it, when the Workshop last updated it ("Updated 3 days ago", a date after 30
+  days; the mod's panel always has it). Filters, a search (names and authors), a sort (name A–Z or
   Z–A, date added, recently updated, enabled first; the Mod column's header flips A–Z and Z–A), Update for one mod, Update all, and
   a pause button at a Workshop row's end. Check for updates and Add mod beside the page's title, and under it Updates: In game,
-  Before Play or Manual ([Paused mods and Manual](#paused-mods-and-manual)). The selected mod's panel: its preview, its author
+  Before Play or Manual ([Paused mods and Manual](#paused-mods-and-manual)). The selected mod's panel, right of a line down
+  the page and scrolled apart from the list: its preview, its author
   (a link to their Workshop page), Open folder, its Workshop page, a Workshop mod's Updates (its status, Update now, Pause or
   Resume updates), its description, its newest release notes, and onimaxxing's security analysis.
 - **Sandbox.** The level (Off, Relaxed, Standard, Strict), what the sandbox refused in the last
@@ -756,6 +759,10 @@ never reaches the main menu can be switched from without the game.
   a contrast setting) shows only while
   the keyboard is used: a press of the pointer hides it, as the crash window's
   `keyboard_used`. A control the keyboard reaches in a scrolled list is scrolled into view.
+- **Back and forward.** The mouse's side buttons, Alt+Left and Alt+Right (Cmd+[ and Cmd+] on
+  macOS) or a keyboard's own keys go through the pages as a browser does, each as it was left: its
+  scroll, the chosen mod and filter, Add mod's pane (`PageHistory.cs`). Back closes an open menu
+  or dialog first, but not a mod's settings or work under way.
 - **Pointer.** A hand over everything that clicks, a text beam over fields, the arrow
   elsewhere. Every control has a hover look (the crash window's accent), a pressed look and a
   disabled one; check boxes, switches, chips and links take presses in at least 32 units
@@ -1041,7 +1048,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   `page:`, `click:` a widget's id, `pick:` a folder (the Game data folder's picker), `hover:` one
   (no press),
   `type:`, `drop:` a path or several with `|` between (as if dropped on the window), `touch:` a widget and `swipe:N`
-  (a finger held on it, moved N units down; `release` lifts it), `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
+  (a finger held on it, moved N units down; `release` lifts it), `back` and `forward`, `key:enter|escape|tab|shift+tab|space|up|down|left|right`, `wheel:N` (notches, negative
   down), `tabto:` and `arrowto:` a widget (Tab or Down until it has the focus), `focus:` (logs
   whether it has), `has:` (`*END` in place of an id: the widget whose id ends so), `visible:`
   (logs whether it was drawn inside the window),

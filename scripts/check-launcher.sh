@@ -279,6 +279,17 @@ check "its control has the keyboard back" grep -q "focus sort: yes" "$log"
 # shellcheck disable=SC2016  # (expanded by the inner bash)
 check "a click on the control opens the menu, another closes it" bash -c 'grep -q "has sort:Updated: yes" "$1" && grep -q "has sort:Enabled: no" "$1"' _ "$log"
 check "the order chosen is the one in use" grep -q "focus sort:NameDescending: yes" "$log"
+# Back and forward: the pages as they were left, a dialog closed first, a page's own way forward dropped.
+: > "$log"
+altleft="key:alt+left"
+[ -z "$mac" ] || altleft=back
+run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:0:RichMod;wait:5;click:add-mod;wait:5;click:nav:group:SIMULATION;wait:5;hover:switch:fast-jobs;wheel:-40;wait:10;visible:switch:fast-jobs;click:nav:sandbox;wait:5;$altleft;wait:5;visible:switch:fast-jobs;visible:switch:direct-rail-bridges;\
+back;wait:5;has:add-choose;back;wait:5;has:mod-settings;has:open-folder;click:nav:play;wait:5;click:whats-new;wait:5;back;wait:5;has:close-notes;has:whats-new;forward;wait:5;has:whats-new;back;wait:5;has:mod-search;capture:$out/back.png;quit"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Alt+Left goes back to a page scrolled as it was" bash -c 'grep -q "visible switch:fast-jobs: no" "$1" && grep -q "visible switch:direct-rail-bridges: yes" "$1"' _ "$log"
+check "Back closes a dialog and stays on its page" grep -q "has close-notes: no" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "then goes to the page before" bash -c '[ "$(grep -c "has whats-new: yes" "$1")" = 2 ] && grep -q "has mod-search: yes" "$1"' _ "$log"
 # Turn all off (Reset section) is its own Undo; Escape leaves a saved address as it is.
 : > "$log"
 cp "$settings" "$out/settings.kept"

@@ -1382,6 +1382,8 @@ namespace OniMoono.Host.Launcher
         float barGrab;
 
         public void ResetScroll(string id) => scrolls.Remove(id);
+        public float ScrollOf(string id) => scrolls.GetValueOrDefault(id);
+        public void SetScroll(string id, float to) => scrolls[id] = to;
 
         // ----- A touchscreen -----
 
@@ -1430,6 +1432,7 @@ namespace OniMoono.Host.Launcher
         (float, float) menuPointer;
 
         public void CloseMenu() => menu = null;
+        public bool MenuOpen => menu != null;
         /// The item with the keyboard's focus in the open menu (a screen reader's focus).
         public string? MenuFocus => menu is { At: >= 0 } m ? m.Items[m.At].Id : null;
 

@@ -110,6 +110,29 @@ namespace OniMoono.UnityEngineTests
             Assert.False(t.HeldStill(0.7));
         }
 
+        static PageHistory.Visit Page(string page, string? mod = null, float scroll = 0, bool add = false) => new(page, add, mod, "all", scroll);
+
+        [Fact]
+        public void BackAndForwardGoThroughThePagesAsTheyWereLeft()
+        {
+            var h = new PageHistory();
+            h.Shows(Page("play"));
+            Assert.Null(h.Go(-1));
+            h.Shows(Page("mods", "a"));
+            h.Shows(Page("mods", "b", 40));
+            h.Shows(Page("mods", "b", 40, add: true));
+            h.Shows(Page("sandbox"));
+            Assert.True(h.Go(-1)!.Add);
+            Assert.Equal(Page("mods", "b", 40), h.Go(-1));
+            Assert.Equal("play", h.Go(-1)!.Page);
+            Assert.False(h.CanGo(-1));
+            Assert.Equal("mods", h.Go(1)!.Page);
+            // Another page from here: the ones ahead go.
+            h.Shows(Page("group:SYSTEM"));
+            Assert.False(h.CanGo(1));
+            Assert.Equal("mods", h.Go(-1)!.Page);
+        }
+
         [Theory]
         [InlineData(6, 4, 7)]    // still in "two"
         [InlineData(9, 4, 13)]   // into "three": its end
