@@ -233,7 +233,7 @@ namespace OniMoono.Desktop.Vulkan
                 vk.Device.Fn.vkCmdPushConstants(cb.Handle, layout, VkShaderStageFlags.VertexBit, 0, 8, size);
                 var buffer = vb.Buffer;
                 ulong offset = 0;
-                vk.Device.Fn.vkCmdBindVertexBuffers(cb.Handle, 0, 1, &buffer, (ulong*)&offset);
+                vk.Device.Fn.vkCmdBindVertexBuffers(cb.Handle, 0, 1, &buffer, &offset);
                 cb.Draw((uint)(vertices.Count / 5), 1, 0, 0);
             }
             cb.EndRendering();

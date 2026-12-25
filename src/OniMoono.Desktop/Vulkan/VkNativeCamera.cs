@@ -284,11 +284,11 @@ namespace OniMoono.Desktop.Vulkan
             var requirementsInfo = new VkImageMemoryRequirementsInfo2 { Image = image };
             var requirements = new VkMemoryRequirements2();
             vk.Device.Fn.vkGetImageMemoryRequirements2(device, &requirementsInfo, &requirements);
-            if (((uint)requirements.MemoryRequirements.MemoryTypeBits & (1u << t.MemoryType)) == 0 || t.AllocationSize < (ulong)(long)requirements.MemoryRequirements.Size)
+            if (((uint)requirements.MemoryRequirements.MemoryTypeBits & (1u << t.MemoryType)) == 0 || t.AllocationSize < requirements.MemoryRequirements.Size)
             { why = $"the handover memory (type {t.MemoryType}, {t.AllocationSize} bytes) does not fit the image"; return false; }
             var dedicated = new VkMemoryDedicatedAllocateInfo { Image = image };
             var import = new VkImportMemoryFdInfoKHR { Next = &dedicated, HandleType = VkExternalMemoryHandleTypeFlags.OpaqueFdBit, Fd = t.Fd };
-            var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = (ulong)(long)t.AllocationSize, MemoryTypeIndex = (uint)t.MemoryType };
+            var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = t.AllocationSize, MemoryTypeIndex = (uint)t.MemoryType };
             VkDeviceMemory mem;
             r = vk.Device.Fn.vkAllocateMemory(device, &allocate, null, &mem);
             if (r != VkResult.Success) { why = $"vkAllocateMemory (import of the handover image) failed ({r})"; return false; }

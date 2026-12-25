@@ -42,6 +42,7 @@ namespace OniMoono.Host.Launcher
 
         /// SDL_Vertex: a position, a color and a texture coordinate.
         [StructLayout(LayoutKind.Sequential)] public struct Vertex { public float X, Y, R, G, B, A, U, V; }
+        [StructLayout(LayoutKind.Sequential)] public struct Color { public byte R, G, B, A; }
         [StructLayout(LayoutKind.Sequential)] public struct FRect { public float X, Y, W, H; public FRect(float x, float y, float w, float h) { X = x; Y = y; W = w; H = h; } }
         [StructLayout(LayoutKind.Sequential)] public struct Rect { public int X, Y, W, H; }
         [StructLayout(LayoutKind.Explicit, Size = 128)] public struct Event { [FieldOffset(0)] public uint Type; }
@@ -131,7 +132,7 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, nint> TtfCreateRendererTextEngine;
         public static delegate* unmanaged<nint, void> TtfDestroyRendererTextEngine;
         /// (Its color is SDL_Color, four bytes by value.)
-        public static delegate* unmanaged<nint, byte*, nuint, uint, nint> TtfRenderTextBlended;
+        public static delegate* unmanaged<nint, byte*, nuint, Color, nint> TtfRenderTextBlended;
         public static delegate* unmanaged<nint, nint, byte*, nuint, nint> TtfCreateText;
         public static delegate* unmanaged<nint, void> TtfDestroyText;
         public static delegate* unmanaged<nint, int, byte> TtfSetTextWrapWidth;
@@ -236,7 +237,7 @@ namespace OniMoono.Host.Launcher
                 TtfSetFontHinting = (delegate* unmanaged<nint, int, void>)T("TTF_SetFontHinting");
                 TtfCreateRendererTextEngine = (delegate* unmanaged<nint, nint>)T("TTF_CreateRendererTextEngine");
                 TtfDestroyRendererTextEngine = (delegate* unmanaged<nint, void>)T("TTF_DestroyRendererTextEngine");
-                TtfRenderTextBlended = (delegate* unmanaged<nint, byte*, nuint, uint, nint>)T("TTF_RenderText_Blended");
+                TtfRenderTextBlended = (delegate* unmanaged<nint, byte*, nuint, Color, nint>)T("TTF_RenderText_Blended");
                 TtfCreateText = (delegate* unmanaged<nint, nint, byte*, nuint, nint>)T("TTF_CreateText");
                 TtfDestroyText = (delegate* unmanaged<nint, void>)T("TTF_DestroyText");
                 TtfSetTextWrapWidth = (delegate* unmanaged<nint, int, byte>)T("TTF_SetTextWrapWidth");

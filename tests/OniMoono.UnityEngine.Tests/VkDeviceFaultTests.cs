@@ -25,15 +25,17 @@ namespace OniMoono.Tests
             [
                 new() { AddressType = VkDeviceFaultAddressTypeEXT.ReadInvalidEXT, ReportedAddress = 0x1234_5678, AddressPrecision = 0x1000 },
                 new() { AddressType = VkDeviceFaultAddressTypeEXT.InstructionPointerFaultEXT, ReportedAddress = 0xABCD, AddressPrecision = default },
+                new() { AddressType = VkDeviceFaultAddressTypeEXT.WriteInvalidEXT, ReportedAddress = 0x2000, AddressPrecision = 0x1000 },
             ];
             var vendor = new VkDeviceFaultVendorInfoEXT { VendorFaultCode = 0x2A, VendorFaultData = ulong.MaxValue };
             Put(vendor.Description, "UTCL2 fault");
             VkDeviceFaultVendorInfoEXT[] vendors = [vendor];
 
             Assert.Equal(
-                "\"page fault in shader\"; 2 address record(s), 1 vendor record(s)\n"
+                "\"page fault in shader\"; 3 address record(s), 1 vendor record(s)\n"
                 + "  address ReadInvalid 0x0000000012345678 (0x0000000012345000-0x0000000012345FFF)\n"
                 + "  address InstructionPointerFault 0x000000000000ABCD (0x000000000000ABCD-0x000000000000ABCD)\n"
+                + "  address WriteInvalid 0x0000000000002000 (0x0000000000002000-0x0000000000002FFF)\n"
                 + "  vendor \"UTCL2 fault\" code 0x000000000000002A data 0xFFFFFFFFFFFFFFFF",
                 VkDeviceFault.Describe(info, addresses, vendors));
         }

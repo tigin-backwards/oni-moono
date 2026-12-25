@@ -14,14 +14,25 @@ namespace OniMoono.Desktop.Vulkan
         public VkResult Result { get; } = result;
     }
 
-    /// The Vulkan loader and what it answers before there is an instance. Used first, it finds the
-    /// library; a machine without one throws from there on (VkContext.LoaderPresent asks before).
+    /// The Vulkan loader and what it answers before there is an instance. The first use finds the
+    /// library, or throws DllNotFoundException, each time (VkContext.LoaderPresent asks before).
     internal static unsafe class VulkanLoader
     {
         /// The loader's vkGetInstanceProcAddr, for libraries that look up their own functions (VMA).
-        public static readonly delegate* unmanaged<VkInstance, byte*, nint> GetInstanceProcAddr =
-            (delegate* unmanaged<VkInstance, byte*, nint>)NativeLibrary.GetExport(Load(), "vkGetInstanceProcAddr");
-        public static readonly GlobalFunctions Fn = new(name => Lookup(default, name));
+        public static delegate* unmanaged<VkInstance, byte*, nint> GetInstanceProcAddr
+        {
+            get
+            {
+                if (getInstanceProcAddr == 0) getInstanceProcAddr = NativeLibrary.GetExport(Load(), "vkGetInstanceProcAddr");
+                return (delegate* unmanaged<VkInstance, byte*, nint>)getInstanceProcAddr;
+            }
+        }
+
+        public static GlobalFunctions Fn => functions ??= new(name => Lookup(default, name));
+
+        // (Not in a static constructor, whose failure is another exception; two threads get the same.)
+        static nint getInstanceProcAddr;
+        static GlobalFunctions? functions;
 
         static nint Load()
         {
@@ -40,10 +51,14 @@ namespace OniMoono.Desktop.Vulkan
 
         internal static byte[] Terminated(string s) => Encoding.UTF8.GetBytes(s + "\0");
 
-        public static uint Version()
+        public static uint Version() => Version(Fn);
+
+        /// The loader's version; one of Vulkan 1.0 lacks the function to ask.
+        internal static uint Version(GlobalFunctions fn)
         {
+            if (fn.vkEnumerateInstanceVersion == null) return 1u << 22;
             uint version = 0;
-            VkCheck.Ok(Fn.vkEnumerateInstanceVersion(&version), "vkEnumerateInstanceVersion");
+            VkCheck.Ok(fn.vkEnumerateInstanceVersion(&version), "vkEnumerateInstanceVersion");
             return version;
         }
 

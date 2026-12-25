@@ -83,7 +83,7 @@ namespace OniMoono.Desktop.Vulkan
             float* unit = stackalloc float[] { 1, 1 };
             vk.Device.Fn.vkCmdPushConstants(cb.Handle, layout, VkShaderStageFlags.VertexBit, 0, 8, unit);
             var buffer = quad.Buffer;
-            ulong offset = (ulong)0;
+            ulong offset = 0;
             vk.Device.Fn.vkCmdBindVertexBuffers(cb.Handle, 0, 1, &buffer, &offset);
             cb.Draw(3, 1, 0, 0);
             cb.EndRendering();

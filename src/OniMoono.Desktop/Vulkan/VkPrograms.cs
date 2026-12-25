@@ -661,7 +661,7 @@ namespace OniMoono.Desktop.Vulkan
             var uniformType = p.DynamicUniforms ? VkDescriptorType.UniformBufferDynamic : VkDescriptorType.UniformBuffer;
             var textures = stackalloc VkDescriptorSetLayoutBinding[Math.Max(1, p.Slots.Length)];
             for (int i = 0; i < p.Slots.Length; i++)
-                textures[i] = new VkDescriptorSetLayoutBinding { Binding = (uint)(p.Slots[i].Binding), DescriptorType = p.Slots[i].Type, DescriptorCount = 1, StageFlags = stages };
+                textures[i] = new VkDescriptorSetLayoutBinding { Binding = (uint)p.Slots[i].Binding, DescriptorType = p.Slots[i].Type, DescriptorCount = 1, StageFlags = stages };
             p.TextureSet = vk.Device.CreateDescriptorSetLayout(new VkDescriptorSetLayoutCreateInfo
             {
                 BindingCount = (uint)p.Slots.Length, Bindings = textures, Flags = p.Push ? VkDescriptorSetLayoutCreateFlags.PushDescriptorBit : 0,

@@ -118,12 +118,12 @@ namespace OniMoono.Desktop.Vulkan
                 var memoryProperties = vk.Physical.GetMemoryProperties();
                 if (t.MemoryType < 0 || t.MemoryType >= memoryProperties.MemoryTypeCount || ((uint)requirements.MemoryRequirements.MemoryTypeBits & (1u << t.MemoryType)) == 0)
                     return Fail($"the launcher's memory type {t.MemoryType} is not one the image takes ({(uint)requirements.MemoryRequirements.MemoryTypeBits:X})");
-                if (t.Size < (ulong)(long)requirements.MemoryRequirements.Size)
+                if (t.Size < requirements.MemoryRequirements.Size)
                     return Fail($"the launcher's memory ({t.Size} bytes) is smaller than the image needs ({requirements.MemoryRequirements.Size})");
                 var dedicated = new VkMemoryDedicatedAllocateInfo { Image = image };
                 // Imported, the descriptor belongs to the driver (it is not closed here).
                 var import = new VkImportMemoryFdInfoKHR { Next = &dedicated, HandleType = VkExternalMemoryHandleTypeFlags.OpaqueFdBit, Fd = t.MemoryFd };
-                var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = (ulong)(long)t.Size, MemoryTypeIndex = (uint)t.MemoryType };
+                var allocate = new VkMemoryAllocateInfo { Next = &import, AllocationSize = t.Size, MemoryTypeIndex = (uint)t.MemoryType };
                 VkDeviceMemory mem;
                 r = vk.Device.Fn.vkAllocateMemory(device, &allocate, null, &mem);
                 if (r != VkResult.Success) return Fail($"vkAllocateMemory (import of the launcher's memory) failed ({r})");

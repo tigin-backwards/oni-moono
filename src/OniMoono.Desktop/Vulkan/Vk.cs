@@ -4,9 +4,6 @@ namespace OniMoono.Desktop.Vulkan
     /// (tools/VkBindGen), this file what the registry has no declaration for.
     internal static unsafe partial class Vk
     {
-        /// VK_QUEUE_FAMILY_IGNORED and VK_QUEUE_FAMILY_EXTERNAL.
-        public const uint QueueFamilyIgnored = ~0u, QueueFamilyExternal = ~1u;
-
         /// A color as the clears take it.
         public static VkClearColorValue Rgba(float r, float g, float b, float a)
         {

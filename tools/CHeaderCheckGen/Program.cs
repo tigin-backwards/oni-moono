@@ -263,7 +263,7 @@ sealed class Generator
         if (t == typeof(double)) return "double";
         if (t.IsEnum) return CType(Enum.GetUnderlyingType(t), where);
         if (t.IsValueType && t.DeclaringType?.FullName == surface.Type) return CName(t.Name, Kind.Type);
-        if (t.IsValueType && surface.Foreign != null && t.Namespace == surface.Foreign)
+        if (t.IsValueType && surface.Foreign != null && t.DeclaringType?.FullName == surface.Foreign)
         {
             if (foreign.Add(t)) Assert($"sizeof({t.Name}) == {SizeOf(t)}", $"{t.FullName}: {SizeOf(t)} bytes, the size of {t.Name}");
             return t.Name;

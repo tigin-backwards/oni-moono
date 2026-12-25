@@ -375,6 +375,23 @@ namespace OniMoono.Tests
         static uint SType<T>(T value) where T : unmanaged => *(uint*)&value;
 
         /// Values from the Vulkan specification (VkStructureType).
+        /// A loader of Vulkan 1.0 has no function to ask its version, and a call of a null one
+        /// would end the process: VkContext refuses 1.0, and the next renderer starts.
+        [Fact]
+        public void A_loader_without_the_version_function_is_1_0()
+            => Assert.Equal(1u << 22, VulkanLoader.Version(new GlobalFunctions(_ => 0)));
+
+        /// What drivers answer is written to logs by name, whether or not our code asks for it.
+        [Fact]
+        public void Values_written_to_logs_have_names()
+        {
+            Assert.Equal("DeviceLocalBit, HostVisibleBit, HostCoherentBit", ((VkMemoryPropertyFlags)7).ToString());
+            Assert.Equal("ErrorIncompatibleDriver", ((VkResult)(-9)).ToString());
+            Assert.Equal("ErrorInvalidExternalHandle", ((VkResult)(-1000072003)).ToString());
+            Assert.Equal("R16G16B16A16Sfloat", ((VkFormat)97).ToString());
+            Assert.Equal("FifoRelaxedKHR", ((VkPresentModeKHR)3).ToString());
+        }
+
         [Fact]
         public void New_structs_name_their_type()
         {

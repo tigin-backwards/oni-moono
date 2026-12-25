@@ -200,7 +200,7 @@ namespace OniMoono.Desktop.Vulkan
             r = device.Fn.vkGetMemoryFdKHR(device.Handle, &getFd, &fd);
             if (r != VkResult.Success) return $"vkGetMemoryFdKHR failed ({r})";
             texture.MemoryFd = fd;
-            texture.Size = (ulong)(long)requirements.MemoryRequirements.Size;
+            texture.Size = requirements.MemoryRequirements.Size;
             texture.MemoryType = type;
             if (!semaphores || !semaphoreFd) return null;
             string why = ExportSemaphore(out ready, out texture.ReadyFd) ?? ExportSemaphore(out free, out texture.FreeFd);

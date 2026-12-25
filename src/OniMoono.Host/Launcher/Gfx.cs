@@ -471,7 +471,7 @@ namespace OniMoono.Host.Launcher
             {
                 nint surface;
                 var bytes = Sdl.Utf8(text);
-                fixed (byte* b = bytes) surface = Sdl.TtfRenderTextBlended(font, b, (nuint)(bytes.Length - 1), 0xFFFFFFFF);
+                fixed (byte* b = bytes) surface = Sdl.TtfRenderTextBlended(font, b, (nuint)(bytes.Length - 1), new Sdl.Color { R = 255, G = 255, B = 255, A = 255 });
                 p = new SlantedText();
                 if (surface != 0)
                 {

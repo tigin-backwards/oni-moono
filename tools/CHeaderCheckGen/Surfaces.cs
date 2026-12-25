@@ -232,8 +232,8 @@ static class Surfaces
         },
         // Pointers to Vulkan's and VMA's structs and flags that are always null.
         Opaque = ["AllocatorCreateInfo.pTypeExternalMemoryHandleTypes", "AllocationInfo.pName"],
-        // BRUTAL's structs, whose fields stage 3's check reads: only the size here.
-        Foreign = "Brutal.VulkanApi",
+        // Vulkan's own, whose fields its surface checks: only the size here.
+        Foreign = "OniMoono.Desktop.Vulkan.Vk",
     };
 
     static readonly Surface sdl = new()
@@ -246,6 +246,12 @@ static class Surfaces
         {
             ["EventThemeChanged"] = "SDL_EVENT_SYSTEM_THEME_CHANGED",
             ["KeyKpEnter"] = "SDLK_KP_ENTER",
+            ["KeyBack"] = "SDLK_AC_BACK",
+            ["KeyForward"] = "SDLK_AC_FORWARD",
+            // The key that opens a context menu; SDLK_MENU is another.
+            ["KeyMenu"] = "SDLK_APPLICATION",
+            ["TouchMouse"] = "SDL_TOUCH_MOUSEID",
+            ["TtfRenderTextBlended"] = "TTF_RenderText_Blended",
             ["Free"] = "SDL_free",
             ["SubString"] = "TTF_SubString",
             ["FileFilter"] = "SDL_DialogFileFilter",

@@ -104,8 +104,8 @@ probing, as in Unity's player.
   loading: D59's messages).
 - **BRUTAL** installs its own per-assembly resolvers. We never call `SetDllImportResolver` on
   BRUTAL assemblies.
-- **Vulkan.** Brutal.Vulkan loads the system's loader itself: `libvulkan.so.1` first on Linux
-  (then `vulkan`, the -dev package's `libvulkan.so`), `vulkan-1` on Windows.
+- **Vulkan.** `VulkanLoader` loads the system's loader itself: `libvulkan.so.1` first on Linux
+  (then the -dev package's `libvulkan.so`), System32's `vulkan-1.dll` on Windows.
   `VkContext.LoaderPresent` looks for it first, so a machine without one falls back to OpenGL
   with the loader named in the log.
 

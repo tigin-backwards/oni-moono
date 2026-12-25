@@ -112,7 +112,7 @@ namespace OniMoono.Desktop.Vulkan
             Ready = true;
         }
 
-        /// VulkanDevice thread, once the GPU has done the copy.
+        /// Device thread, once the GPU has done the copy.
         public void GpuDone(VkContext vk)
         {
             if (Seen) return;

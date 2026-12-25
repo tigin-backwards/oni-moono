@@ -71,10 +71,6 @@ namespace OniMoono.Desktop.Vulkan
         /// Validation messages of error severity since start (diagnostics, tests).
         public static int ValidationErrors;
 
-        /// Whether the system has the Vulkan loader, looked for before VulkanLoader
-        /// initializer, so a machine without one is told so by name: that initializer loads it
-        /// itself (libvulkan.so.1 first on Linux, vulkan-1 on Windows) and otherwise throws
-        /// DllNotFoundException, after which the type stays unusable for the process.
         /// The Vulkan loader's file version on Windows (System32's vulkan-1.dll, which drivers'
         /// installers update), as the instance's start-up guard keys it; "unknown" elsewhere or
         /// when unread.
@@ -92,6 +88,7 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
+        /// Whether the system has the Vulkan loader: a machine without one is told so by name.
         public static bool LoaderPresent(out string detail)
         {
             string name = OperatingSystem.IsWindows() ? "vulkan-1.dll" : OperatingSystem.IsMacOS() ? "libvulkan.1.dylib" : "libvulkan.so.1";

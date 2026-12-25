@@ -29,6 +29,11 @@ The table is what BRUTAL's objects did; meant to differ in ours:
 - Every negative result throws, whether or not the command lists it (as `VkCheck.Ok` did already).
 - Making the instance doesn't list the GPUs and read their properties; `VkContext` does so itself.
   Eight calls fewer at start-up, each asked again right after with the same answer.
+- A device's limits are unsigned, as in the C header. BRUTAL's were signed, so a driver's "no limit"
+  (0xFFFFFFFF) read as -1: `VkPrograms` then refused the Duplicant atlases and did without dynamic
+  uniform buffers. Ours takes both. No recording is of such a driver.
+- Enum values are named as the registry has them, in our capitals (`B8G8R8A8Unorm`), and a memory
+  heap or type without flags is `0` in the log, not `None`.
 
 Lists keep the length of the first answer, as our callers made them before: a longer second answer
 is cut (`INCOMPLETE` isn't handed on; nothing read it), a shorter one ends in zeroed entries.
@@ -44,7 +49,7 @@ is cut (`INCOMPLETE` isn't handed on; nothing read it), a shorter one ends in ze
 | **`SupportsExtension` compares whole names** against a list read once per physical device. | `VkContext.cs:393-416`, `LauncherVkPresenter.cs:71`, `133` | `Vulkan.Extensions_are_found_by_their_whole_name` |
 | **`GetFirstQueueFamilyWithFlag` is -1 when no family has the flag.** | `VkContext.cs:447`, `LauncherVkPresenter.cs:137` | `Vulkan.A_queue_family_nobody_has_is_minus_one` |
 | **Each device has its own function table**, loaded with `vkGetDeviceProcAddr`; a function of an extension that is not enabled is null. | Raw calls through `Device.PInvoke`, e.g. `LauncherVkPresenter.cs:179-286`; push descriptors | `Vulkan.Names_reach_the_loader_...` (the enabled ones are there) |
-| **The loader is looked up as the class is first used**: `vulkan-1` in System32, `libvulkan.so.1` then `vulkan`, `libvulkan.1.dylib` and Homebrew's folders. A miss leaves the class unusable for the process. | `VkContext.LoaderPresent` (`VkContext.cs:95`) asks first for that reason, by the first name | None: the class is loaded once per process, and a machine without a loader is needed. `LoaderPresent` stays our check. |
+| **The loader is looked up as the class is first used**: `vulkan-1` in System32, `libvulkan.so.1` then `vulkan`, `libvulkan.1.dylib` and Homebrew's folders. A miss left BRUTAL's class unusable for the process; ours throws `DllNotFoundException` each time. | `VkContext.LoaderPresent` (`VkContext.cs:95`) asks first for that reason, by the first name | None: the class is loaded once per process, and a machine without a loader is needed. `LoaderPresent` stays our check. |
 | **Enumerated GPUs are `PhysicalDevice` objects we can also make** from a handle (through its internal constructor). | `VkContext.cs:723` | None: `VulkanGpu` takes a handle |
 
 Not locked: `Device.WaitIdle`, which needs every queue synchronized. Ours are called once the other

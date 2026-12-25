@@ -8,7 +8,8 @@ src/OniMoono.NativeLibs/sources.sh pins).
 
 used.txt has a name a line, as the registry spells it: a function, or an enum value. The structs,
 handles and enums they need follow from them; `struct NAME` adds one that is only reached through a
-pNext. A pointer to a struct that nothing lists is a void*.
+pNext, `enum NAME` all of an enum's values (for one that is written to a log), and `constant NAME`
+a (~0U) or the like. A pointer to a struct that nothing lists is a void*.
 
 Names: a type keeps its C name, but FlagBits is Flags. A field loses its Hungarian p or pp and
 begins with a capital (pNext: Next, sType: SType). An enum value loses its enum's words and is in
@@ -131,10 +132,15 @@ class Registry:
 class Generator:
     def __init__(self, reg, used):
         self.reg = reg
-        self.functions, self.wanted, self.values = [], [], {}
+        self.functions, self.wanted, self.values, self.constants = [], [], {}, []
         for line in used:
             if line.startswith('struct '):
                 self.wanted.append(line.split()[1])
+            elif line.startswith('enum '):
+                enum = line.split()[1]
+                self.values.setdefault(enum, []).extend(v for v, (e, value) in reg.values.items() if e == enum and not isinstance(value, str))
+            elif line.startswith('constant '):
+                self.constants.append(line.split()[1])
             elif line in reg.commands:
                 self.functions.append(line)
             elif line in reg.values:
@@ -312,6 +318,11 @@ class Generator:
             '    {',
         ]
         add = out.append
+        for constant in self.constants:
+            name, value = pascal(constant.split('_')[1:]), re.fullmatch(r'\(~(\d)U\)', self.reg.constants[constant])
+            self.names.append(f'{name} {constant}')
+            add(f'        public const uint {name} = {hex(0xFFFFFFFF - int(value.group(1)))};')
+        add('')
         for enum in sorted(self.enums):
             base = self.enums[enum]
             if 'FlagBits' in enum:
