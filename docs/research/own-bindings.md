@@ -462,11 +462,13 @@ Expected later, with the reasons in own-bindings-behavior.md: every negative Vul
 - 2026-12-25: stage 3's independent review: two confirmed defects, both fixed with a test.
   - A loader of Vulkan 1.0 has no `vkEnumerateInstanceVersion`, and the start called it: a crash.
   - Enum values went to the log as numbers, where BRUTAL's have names.
+- 2026-12-25: `check.sh` passes at 6aabb0228, the check plan's steps for this branch's changes. The
+  colony (`vk-gate`) and the loading animation pass on Vulkan with the validation layer on.
 
 ## Open before a merge
 
 - Stage 3's CPU time and allocations against BRUTAL (`bindings-baseline.py perf`, five launches
-  each, on a quiet machine), and its colony and loading-animation tests under validation.
+  each, on a quiet machine).
 - Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
   Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
   (`scripts/sandbox-present-proto-linux.sh`) and a Windows run under validation would call them.
