@@ -7,15 +7,19 @@ software renderers, on an Xvfb of its own.
         The call recorders, pinned, into out/local-tools/call-recorders (nothing is installed):
         apitrace for OpenGL; for Vulkan LunarG's api_dump layer, out of the SDK archive
         scripts/get-vulkan-validation.sh keeps.
-    scripts/bindings-baseline.py run OUT [--renderer opengl|vulkan] [--only scenes|game] [--player EXE] [--env NAME=VALUE]... [--game DIR] [--steam LIB]
+    scripts/bindings-baseline.py run OUT [--renderer opengl|vulkan] [--only scenes|game|modes] [--player EXE] [--env NAME=VALUE]... [--game DIR] [--steam LIB]
         One recording of the release build (E2E's game and Steam double from out/local-tools/qa.env):
         - scenes: the host's --device-scenes (src/OniMoono.Host/DeviceScenes.cs) with every call
           recorded: OUT/scenes/*.png and OUT/calls/THREAD.txt, addresses and handles numbered
-          in the order each thread first names them; and every call of stb, shaderc and VMA
+          in the order each thread first names them; and every call of stb, shaderc, VMA and GLFW
           (tools/LibraryCallTrace), OUT/library-calls/LIBRARY-THREAD.txt;
         - game: the main menu at a fixed frame (OUT/menu.png; the game's clocks advance 1/60 s a
           frame), then keys, text, buttons, wheel and pointer from XTEST and the window moved and
-          resized by the X server: OUT/input.txt and OUT/window.txt, what the window's handlers got.
+          resized by the X server: OUT/input.txt and OUT/window.txt, what the window's handlers got,
+          and OUT/glfw-calls/game-THREAD.txt, the calls of GLFW but for those of every frame;
+        - modes: the main menu under a window manager (scripts/e2e-wm.py), its window taken through
+          each full-screen mode and size by the game's own way of asking, then quit:
+          OUT/window-modes.txt and OUT/glfw-calls/modes-THREAD.txt.
         --env sets a variable of the player's for the scenes (ONI_VULKAN_ROUTE=glcore: every
         program compiled by shaderc).
     scripts/bindings-baseline.py perf OUT [--label A] [--renderer opengl|vulkan] [--save SAVE] [--game DIR] [--steam LIB]
@@ -31,6 +35,7 @@ software renderers, on an Xvfb of its own.
 import argparse
 import ctypes
 import difflib
+import fnmatch
 import glob
 import hashlib
 import io
@@ -285,9 +290,9 @@ def start(args, home, log, extra, env, player=None):
         return subprocess.Popen(command, env=env, stdout=sink, stderr=subprocess.STDOUT)
 
 
-def traced(args):
-    """A copy of the player (hard links) whose stb, shaderc and VMA are the stand-ins that write
-    each call down, the libraries themselves beside them; and the folder they write to."""
+def traced(args, calls, libraries=('libstb', 'libshaderc_shared', 'libvma', 'libglfw')):
+    """A copy of the player (hard links) in which these libraries are the stand-ins that write each
+    call down in `calls`, the libraries themselves beside them."""
     sources = [
         'tools/LibraryCallTrace/trace.cpp',
         'tools/CHeaderCheckGen/headers.sh',
@@ -302,12 +307,11 @@ def traced(args):
     folder = os.path.dirname(os.path.realpath(args.player))
     subprocess.run(['cp', '-al', folder, copy], check=True)
     natives = os.path.join(copy, 'runtimes', 'linux-x64', 'native')
-    for library in ('libstb', 'libshaderc_shared', 'libvma'):
+    for library in libraries:
         os.rename(os.path.join(natives, library + '.so'), os.path.join(natives, library + '.real.so'))
         shutil.copy(os.path.join(stand_ins, library + '.so'), natives)
-    calls = os.path.join(args.out, 'library-calls')
     os.makedirs(calls)
-    return os.path.join(copy, os.path.basename(args.player)), calls, stand_ins
+    return os.path.join(copy, os.path.basename(args.player)), stand_ins
 
 
 def validation():
@@ -357,7 +361,8 @@ def scenes(args, display):
     # Work made ahead runs whenever the device's thread is idle: no two runs' order.
     recorder['ONI_AHEAD_OF_USE'] = '0'
     recorder.update(args.env)
-    player, recorder['LIBRARY_CALL_TRACE'], stand_ins = traced(args)
+    recorder['LIBRARY_CALL_TRACE'] = os.path.join(args.out, 'library-calls')
+    player, stand_ins = traced(args, recorder['LIBRARY_CALL_TRACE'])
     if args.renderer == 'vulkan':
         # What api_dump leaves out: shader code and the data of pushed descriptors.
         recorder['VK_ADD_LAYER_PATH'] += ':' + stand_ins + (':' + validation() if args.validation else '')
@@ -391,6 +396,10 @@ def scenes(args, display):
         with open(raw, encoding='utf-8', errors='replace') as f:
             threads = vulkan_calls(f)
     shutil.rmtree(os.path.join(args.out, 'player'))
+    for path in glob.glob(os.path.join(glob.escape(recorder['LIBRARY_CALL_TRACE']), 'glfw-*.txt')):
+        calls = glfw_kept(path, written=True)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.writelines(c + '\n' for c in calls)
     folder = os.path.join(args.out, 'calls')
     os.makedirs(folder)
     for n, calls in enumerate(threads):
@@ -474,11 +483,18 @@ def vulkan_calls(lines):
     return list(threads.values())
 
 
-def game(args, display):
-    home = os.path.join(args.out, 'game-home')
-    log = os.path.join(args.out, 'game.log')
-    picture = os.path.join(args.out, 'menu.png')
-    env = environment(display, home, ONI_TEST_INPUT_TRACE='1', ONI_PRESENT_TRACE='1', ONI_NO_CONTENT='0')
+# What the player asks of GLFW every frame, however many there are.
+EVERY_FRAME = ('glfwPollEvents', 'glfwSwapBuffers', 'glfwGetCursorPos')
+
+
+def menu(args, display, part, extra):
+    """The game with GLFW's calls recorded, started up to its main menu's picture at MENU_FRAME."""
+    home = os.path.join(args.out, part + '-home')
+    log = os.path.join(args.out, part + '.log')
+    raw = os.path.join(args.out, 'raw', part)
+    # (The driver's memory: as in `scenes`.)
+    more = {'MESA_EXTENSION_OVERRIDE': '-GL_NVX_gpu_memory_info'} if args.renderer == 'opengl' else {}
+    env = environment(display, home, **more, ONI_TEST_INPUT_TRACE='1', ONI_PRESENT_TRACE='1', ONI_NO_CONTENT='0', LIBRARY_CALL_TRACE=raw)
     if args.validation:
         env['VK_ADD_LAYER_PATH'] = validation()
     profile = os.path.join(home, 'config', 'unity3d', 'Klei', 'Oxygen Not Included')
@@ -488,7 +504,49 @@ def game(args, display):
     with open(os.path.join(profile, 'kplayerprefs.yaml'), 'w') as f:
         f.write('strings: {}\nints:\n  ResolutionWidth: 960\n  ResolutionHeight: 540\n  FullScreen: 0\nfloats:\n  Volume_Master: 0\n')
     size = ['-screen-width', '960', '-screen-height', '540', '-screen-fullscreen', '0']
-    player = start(args, home, log, ['--no-tweaks-menu', '--capture', f'{MENU_FRAME}:{picture}', *size], env)
+    player, _ = traced(args, raw, ['libglfw'])
+    return start(args, home, log, ['--no-tweaks-menu', *extra, *size], env, player), log
+
+
+def events(args, log, first, parts):
+    """The log's events from line `first` on, each kind in its file: {file: (mark, pattern)}."""
+    with open(log, encoding='utf-8', errors='replace') as f:
+        lines = f.read().splitlines()[first:]
+    for name, mark in parts.items():
+        found = [line.split(mark, 1)[1] for line in lines if mark in line]
+        if name.startswith('window'):
+            # The window's own events, without the frame each came in.
+            found = [m.group(1) for e in found if (m := re.match(r'frame \d+: (window .*)', e))]
+        with open(os.path.join(args.out, name + '.txt'), 'w', encoding='utf-8') as f:
+            f.write(''.join(e + '\n' for e in found))
+        print(f'{name}: {len(found)} events')
+
+
+def glfw_kept(path, written):
+    """The calls of GLFW in a file but for those of every frame; `written`: with what GLFW wrote
+    to the addresses given."""
+    with open(path, encoding='utf-8', errors='replace') as f:
+        calls = [line.rstrip('\n') for line in f if line.strip().split('(')[0] not in EVERY_FRAME]
+    return [c if written else c.split(' gave ')[0] for c in calls]
+
+
+def glfw_calls(args, part):
+    """GLFW's calls of a part, but for those of every frame, and without what GLFW wrote to the
+    addresses given: a size read right after a change is the X server's old one or its new one."""
+    shutil.rmtree(os.path.join(args.out, 'player'))
+    folder = os.path.join(args.out, 'glfw-calls')
+    os.makedirs(folder, exist_ok=True)
+    for path in sorted(glob.glob(os.path.join(glob.escape(args.out), 'raw', part, 'glfw-*.txt'))):
+        calls = glfw_kept(path, written=False)
+        number = os.path.basename(path)[len('glfw-') :]
+        with open(os.path.join(folder, f'{part}-{number}'), 'w', encoding='utf-8') as f:
+            f.writelines(c + '\n' for c in calls)
+        print(f'{part}: {len(calls)} calls of GLFW on thread {number[:-4]}')
+
+
+def game(args, display):
+    picture = os.path.join(args.out, 'menu.png')
+    player, log = menu(args, display, 'game', ['--capture', f'{MENU_FRAME}:{picture}'])
     try:
         deadline = time.monotonic() + 420
         while not (os.path.exists(picture) and os.path.getsize(picture)):
@@ -508,16 +566,49 @@ def game(args, display):
             except subprocess.TimeoutExpired:
                 player.kill()
                 player.wait()
-    with open(log, encoding='utf-8', errors='replace') as f:
-        lines = f.read().splitlines()[before:]
-    for name, mark in (('input', 'input trace: '), ('window', 'present trace: ')):
-        events = [line.split(mark, 1)[1] for line in lines if mark in line]
-        if name == 'window':
-            # The window's own events, without the frame each came in.
-            events = [m.group(1) for e in events if (m := re.match(r'frame \d+: (window .*)', e))]
-        with open(os.path.join(args.out, name + '.txt'), 'w', encoding='utf-8') as f:
-            f.write(''.join(e + '\n' for e in events))
-        print(f'{name}: {len(events)} events')
+    events(args, log, before, {'input': 'input trace: ', 'window': 'present trace: '})
+    glfw_calls(args, 'game')
+
+
+# The window's sizes and modes, one after the other (`--input FRAME:resize:...`, MODE_FRAMES apart).
+MODES = [
+    '1000,600',
+    '1280,720,borderless',
+    '900,500',
+    '1280,720,exclusive',
+    '800,600,exclusive',
+    '960,540',
+    '960,540,maximized',
+    '1024,576',
+    '1280,720,borderless',
+    '1280,720,exclusive',
+    '1280,720,maximized',
+    '1280,720,borderless',
+    '640,480',
+]
+MODE_FRAMES = 60
+
+
+def modes(args, display):
+    manager_log = os.path.join(args.out, 'wm.txt')
+    manager = subprocess.Popen([sys.executable, '-I', os.path.join(ROOT, 'scripts', 'e2e-wm.py'), display, manager_log])
+    try:
+        deadline = time.monotonic() + 20
+        while not (os.path.exists(manager_log) and os.path.getsize(manager_log)):
+            if manager.poll() is not None or time.monotonic() > deadline:
+                sys.exit('bindings-baseline: the window manager did not start')
+            time.sleep(0.1)
+        steps = [a for n, m in enumerate(MODES) for a in ('--input', f'{MENU_FRAME + n * MODE_FRAMES}:resize:{m}')]
+        player, log = menu(args, display, 'modes', [*steps, '--frames', str(MENU_FRAME + len(MODES) * MODE_FRAMES)])
+        code = player.wait(600)
+        if code:
+            sys.exit(f'bindings-baseline: the game ended with {code} ({log})')
+    finally:
+        manager.terminate()
+        manager.wait()
+    os.rename(manager_log, os.path.join(args.out, 'wm.log'))
+    events(args, log, 0, {'window-modes': 'present trace: '})
+    glfw_calls(args, 'modes')
 
 
 def perf(args):
@@ -596,7 +687,9 @@ def incomplete(folder):
     if r.get('validation'):
         wanted.append('validation.txt')
     if 'game' in r['parts']:
-        wanted += ['menu.png', 'input.txt', 'window.txt']
+        wanted += ['menu.png', 'input.txt', 'window.txt', 'glfw-calls/game-*.txt']
+    if 'modes' in r['parts']:
+        wanted += ['window-modes.txt', 'glfw-calls/modes-*.txt']
     missing = [] if wanted else ['no parts']
     for pattern in wanted:
         paths = glob.glob(os.path.join(glob.escape(folder), pattern))
@@ -610,11 +703,11 @@ def run(args):
     args.out = os.path.abspath(args.out)
     shutil.rmtree(args.out, ignore_errors=True)
     os.makedirs(args.out)
-    parts = [p for p in ('scenes', 'game') if args.only in (None, p)]
+    parts = [p for p in ('scenes', 'game', 'modes') if args.only in (None, p)]
     server = Xvfb(args.out)
     try:
         for part in parts:
-            (scenes if part == 'scenes' else game)(args, server.name)
+            {'scenes': scenes, 'game': game, 'modes': modes}[part](args, server.name)
     finally:
         server.stop()
     if args.validation:
@@ -633,10 +726,14 @@ def run(args):
 # ---- compare ----
 
 
+GLFW_PARTS = 'library-calls/glfw-*.txt', 'glfw-calls/*.txt'
+
 # What a change to the bindings is meant to change, by the name given to `compare --expect`: the
 # part, the sign (- for a line only A has, + for one only B has), what the line is, how many (a
 # name: that file beside this one lists the names, one a line, that the {} of the line stands for),
 # and why. Each must be there exactly as often as it says; any other difference fails.
+# 'gone' instead of a sign: calls of which A has any number, in the parts the pattern names, and B
+# none at all.
 EXPECTED = {
     # Stage 1 of docs/research/own-bindings.md. glad loads twice, natively and from C#: 699 names
     # each time. Our loader asks for the 142 functions we call, once.
@@ -657,6 +754,18 @@ EXPECTED = {
             None,
             'the same questions, asked a second time in a row',
         ),
+    ],
+    # Stage 4. BRUTAL's window reads and hears of more than we use.
+    'glfw-unused': [
+        (part, 'gone', line, None, why)
+        for part in GLFW_PARTS
+        for line, why in (
+            (r'glfwGetWindow(Title|Opacity|UserPointer)\(#[\d.]+\) = .*', 'state of a window that nothing of ours reads'),
+            (r'glfwWindowShouldClose\(#[\d.]+\) = .*', 'the same'),
+            (r'glfwGetWindowAttrib\(#[\d.]+, 131074\) = .*', 'the same (GLFW_ICONIFIED)'),
+            (r'glfwSet(ScrollDetail|TrackpadZoom|TrackpadRotate|Drop|CharMods)Callback\(#[\d.]+, set\) = null', 'events nothing of ours hears'),
+            (r'glfwSetCharCallback\(#[\d.]+, set\) = set', "our own character callback in the place of BRUTAL's, which cut characters to 16 bits"),
+        )
     ],
 }
 
@@ -685,9 +794,14 @@ def compare_text(name, a, b, expected=(), most=12):
         once = without_repeat(one, two, calls)
         print(f'{name}: {"" if once else "NOT THERE: "}{len(calls)} calls fewer ({why})')
         one, same = once or one, same and once is not None
+    for part, kind, call, _, why in [e for e in expected if e[1] == 'gone' and fnmatch.fnmatch(name, e[0])]:
+        left = [c for c in one if not re.fullmatch(call, c.strip())]
+        still = sum(1 for c in two if re.fullmatch(call, c.strip()))
+        print(f'{name}: {len(one) - len(left)} gone, {still} still there: {call} ({why})')
+        one, same = left, same and not still
     changes = [d for d in difflib.unified_diff(one, two, lineterm='', n=0) if d[:1] in '+-' and d[:3] not in ('+++', '---')]
     for part, sign, line, count, why in expected:
-        if part != name or sign == 'repeat':
+        if part != name or sign in ('repeat', 'gone'):
             continue
         missing = []
         if isinstance(count, str):
@@ -741,7 +855,7 @@ def compare(a, b, expect):
 
     def files(folder):
         found = []
-        for sub in ('calls', 'library-calls', 'scenes', '.'):
+        for sub in ('calls', 'library-calls', 'glfw-calls', 'scenes', '.'):
             path = os.path.join(folder, sub)
             if os.path.isdir(path):
                 found += [os.path.normpath(os.path.join(sub, f)) for f in sorted(os.listdir(path)) if f.endswith(('.txt', '.png')) and f != 'menu.png']
@@ -766,7 +880,7 @@ def main():
     r = commands.add_parser('run')
     r.add_argument('out')
     r.add_argument('--renderer', choices=['opengl', 'vulkan'], default='opengl')
-    r.add_argument('--only', choices=['scenes', 'game'])
+    r.add_argument('--only', choices=['scenes', 'game', 'modes'])
     r.add_argument('--player', default=os.path.join(ROOT, 'out', 'bin', 'OniMoono.Host', 'release', 'OniMoono'))
     r.add_argument('--validation', action='store_true', help="with Vulkan's validation layer; its messages go to validation.txt")
     r.add_argument('--env', action='append', default=[], metavar='NAME=VALUE')

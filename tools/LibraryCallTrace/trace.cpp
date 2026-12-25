@@ -1,8 +1,8 @@
-// A stand-in for libstb, libshaderc_shared or libvma that writes down each call with what went in
+// A stand-in for libstb, libshaderc_shared, libvma or libglfw that writes down each call with what went in
 // and what came out, and passes it on to the library itself, NAME.real.so beside it. For
 // scripts/bindings-baseline.py: it sees what a binding hands over, whichever binding that is.
 // One file a thread, $LIBRARY_CALL_TRACE/N.txt, numbered in the order the threads first call.
-// Compiled against the libraries' official headers, once each: -DSTB, -DSHADERC, -DVMA (and
+// Compiled against the libraries' official headers, once each: -DSTB, -DSHADERC, -DVMA, -DGLFW (and
 // -DVULKAN_DATA, a Vulkan layer, at the end). A function
 // left out here is one the player doesn't call; a call of it fails to bind, which shows.
 // - Handles are named by the thread that got them and their number there; an address is only null
@@ -212,6 +212,103 @@ EXPORT const char* shaderc_result_get_bytes(const shaderc_compilation_result_t r
     line("shaderc_result_get_bytes(" + handle(r) + ") = " + bytes(b, length(r)));
     return b;
 }
+#endif
+
+#ifdef GLFW
+#include <type_traits>
+#define GLFW_INCLUDE_VULKAN
+#include <GLFW/glfw3.h>
+
+// glfw3native.h's of X11, without Xlib's headers. (Its others are left out: a call of one shows.)
+extern "C"
+{
+    GLFWAPI void* glfwGetX11Display(void);
+    GLFWAPI unsigned long glfwGetX11Adapter(GLFWmonitor*);
+    GLFWAPI unsigned long glfwGetX11Monitor(GLFWmonitor*);
+    GLFWAPI unsigned long glfwGetX11Window(GLFWwindow*);
+    // RocketWerkz's fork's, which GLFW's own header doesn't have.
+    GLFWAPI void* glfwSetScrollDetailCallback(GLFWwindow*, void*);
+    GLFWAPI void* glfwSetTrackpadZoomCallback(GLFWwindow*, void*);
+    GLFWAPI void* glfwSetTrackpadRotateCallback(GLFWwindow*, void*);
+}
+
+static std::string quoted(const char* s) { return s ? "\"" + std::string(s) + "\"" : "null"; }
+
+template <class T> static std::string value(T v)
+{
+    if constexpr (std::is_same_v<T, const char*>) return quoted(v);
+    else if constexpr (std::is_same_v<T, GLFWwindow*> || std::is_same_v<T, GLFWmonitor*> || std::is_same_v<T, GLFWcursor*>) return handle(v);
+    else if constexpr (std::is_same_v<T, const GLFWimage*>) return v ? format("{%dx%d, ", v->width, v->height) + bytes(v->pixels, (size_t)v->width * v->height * 4) + "}" : "null";
+    else if constexpr (std::is_same_v<T, const GLFWvidmode*>)
+        return v ? format("{%dx%d, bits %d %d %d, %d Hz}", v->width, v->height, v->redBits, v->greenBits, v->blueBits, v->refreshRate) : "null";
+    else if constexpr (std::is_pointer_v<T>) return set((const void*)v);
+    else if constexpr (std::is_floating_point_v<T>) return format("%.9g", (double)v);
+    else return format("%lld", (long long)v);
+}
+
+// What a pointer to a number was given.
+template <class T> static std::string given(T v)
+{
+    if constexpr (std::is_same_v<T, int*> || std::is_same_v<T, float*> || std::is_same_v<T, double*> || std::is_same_v<T, uint32_t*>)
+        return v ? ", " + value(*v) : "";
+    else return "";
+}
+
+static thread_local int depth;
+
+// Any function of GLFW's: its arguments, what it returned, what it wrote. A call made from inside
+// another (from a callback) is indented, before the line of the one it was made in.
+template <class Name, class F> struct Call;
+template <class Name, class R, class... A> struct Call<Name, R(A...)>
+{
+    static R call(A... a)
+    {
+        static auto next = (R(*)(A...))real(Name::text);
+        std::string in;
+        ((in += (in.empty() ? "" : ", ") + value(a)), ...);
+        in = std::string(Name::text) + "(" + in + ")";
+        std::string indent(2 * depth, ' ');
+        depth++;
+        if constexpr (std::is_void_v<R>)
+        {
+            next(a...);
+            depth--;
+            line(indent + in + written(a...));
+        }
+        else
+        {
+            R r = next(a...);
+            depth--;
+            constexpr bool made = std::is_same_v<R, GLFWwindow*> || std::is_same_v<R, GLFWcursor*>;
+            std::string result;
+            if constexpr (made) result = handle(r, true);
+            else result = value(r);
+            line(indent + in + " = " + result + written(a...));
+            return r;
+        }
+    }
+
+    static std::string written(A... a)
+    {
+        std::string out;
+        ((out += given(a)), ...);
+        return out.empty() ? "" : " gave" + out.substr(1);
+    }
+};
+
+// Each under its own name (an ifunc: the wrapper has the signature of glfw3.h's declaration).
+#define FUNCTION(name) \
+    struct name_##name { static constexpr const char* text = #name; }; \
+    extern "C" { static decltype(&name) resolve_##name() { return Call<name_##name, decltype(name)>::call; } } \
+    extern "C" __attribute__((visibility("default"), ifunc("resolve_" #name))) decltype(name) name;
+#include <glfw-functions.inc> // headers.sh
+FUNCTION(glfwGetX11Display)
+FUNCTION(glfwGetX11Adapter)
+FUNCTION(glfwGetX11Monitor)
+FUNCTION(glfwGetX11Window)
+FUNCTION(glfwSetScrollDetailCallback)
+FUNCTION(glfwSetTrackpadZoomCallback)
+FUNCTION(glfwSetTrackpadRotateCallback)
 #endif
 
 #ifdef VMA
