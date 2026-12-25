@@ -74,7 +74,7 @@ namespace OniMoono.Tests
             new(@"\[engine\\?\] game tweak ([a-z0-9][a-z0-9-]*)"),
         ];
 
-        static readonly string[] Modes = ["exact", "all", "none"];
+        static readonly string[] Modes = ["exact", "performance", "all", "none"];
 
         [Fact]
         public void SpecsNameRowsTheCatalogHas()

@@ -428,10 +428,13 @@ launch options:
   `fix-load-screen-clicks`, `fix-sound-piles`, `fix-table-scroll`,
   `partitioner-slot-quarantine`, `fix-old-colony-memory`, `fix-destroyed-item-memory` and
   `fix-duplicant-atlases`, which are on by default).
-- `--game-tweak all`: every tweak.
+- `--game-tweak performance`: every tweak except those that cost speed, today only
+  `more-critter-turns`. Gameplay changes and bug fixes are included. `--game-tweak all`, its older
+  name, does the same.
 - `--game-tweak none`: no tweaks.
 - Tweaks by name: `--game-tweak exact --game-tweak brain-rate`. `--game-tweak -NAME` leaves
-  one out of `exact` or `all`.
+  one out of `exact` or `performance`. A tweak that costs speed needs its name:
+  `--game-tweak performance --game-tweak more-critter-turns`.
 - `--splash moo|none`: the loading splash.
 - `--frame-stats`: where each frame's time went, in the log every 60 frames, and every 600 frames
   the game's speed and update, the waits and the machine's state

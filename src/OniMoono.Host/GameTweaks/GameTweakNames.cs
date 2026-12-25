@@ -31,6 +31,8 @@ namespace OniMoono.Host.GameTweaks
     /// but is on by default all the same (the player's choice: path-probe-repair,
     /// fix-load-screen-clicks, fix-sound-piles, fix-timelapse-snapshots, fix-table-scroll, fix-crash-blame,
     /// partitioner-slot-quarantine).
+    /// `CostsSpeed`: a tweak that spends frame time on something other than speed (left out of
+    /// `performance` and `all`, which players use for the highest frame rate).
     /// `WindowsOnly`: a player's option the screen shows on Windows only (Auto HDR); its strings
     /// are in the catalog on every OS. `OnlyOn`: the systems ("windows", "macos", "linux") whose
     /// screen shows the row, in place of WindowsOnly (the sandbox). `Requires`: the row (a toggle)
@@ -40,7 +42,7 @@ namespace OniMoono.Host.GameTweaks
     /// `RequiresChoice`: where the required row has choices (garbage collection, for the GC
     /// thread pinning), the one this row needs: grayed out while that row shows another.
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
-        string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false,
+        string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false, bool CostsSpeed = false,
         string[]? OnlyOn = null, string? Requires = null, string? RequiresChoice = null)
     {
         /// The game's files can take the row away (TweakChecks): a tweak, or the smooth camera,
@@ -279,7 +281,7 @@ namespace OniMoono.Host.GameTweaks
             new("brain-rate", ChangesGameplay, "Cap critter and Duplicant brain updates", "Above 30 fps, critters and Duplicants decide what to do no more often than at 30 fps.",
                 "Critters may act at slightly different moments than in the original."),
             new("more-critter-turns", ChangesGameplay, "More responsive critters", "Every critter gets a chance to act at least once every 15 game seconds, even with thousands of them.",
-                "Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer."),
+                "Ranches may produce more than in the original. Uses more CPU the more critters there are, so the largest colonies may still wait longer.", CostsSpeed: true),
             new("critter-needs-first", BugFixes, "Hungry critters get the next turn", "In big colonies at low frame rates, Slicksters and Pufts keep excreting and Beetas still attack.",
                 "Other critters wait slightly longer for their turn."),
             new("off-world-fallers", BugFixes, "Land items lost below a world", "Items that fall out of a world, such as from a rocket's chute, land instead of falling forever."),
@@ -361,6 +363,9 @@ namespace OniMoono.Host.GameTweaks
         /// default all the same (OnByDefault).
         public static readonly string[] OffByDefault = Rows.Where(r => r.IsTweak && (r.Group.ChangesGameplay || r.ChangesBehaviour) && !r.OnByDefault).Select(r => r.Id).ToArray();
 
+        /// The tweaks that cost speed: on only by name or on the screen, never by `performance` or `all`.
+        public static readonly string[] CostingSpeed = Rows.Where(r => r.IsTweak && r.CostsSpeed).Select(r => r.Id).ToArray();
+
         /// Tweaks this build no longer has, and the tweak that took each one's place (null: none, the
         /// game fixes it now). A launch option naming one names its replacement instead, or is
         /// ignored, with a line on stderr (Options); a settings file's entry is ignored and kept, as
@@ -396,10 +401,11 @@ namespace OniMoono.Host.GameTweaks
             return false;
         }
 
-        /// A `--game-tweak` value: a tweak's name, `-NAME` (left out of `all` or `exact`, for
-        /// measuring one against the rest), `all`, `exact` (all but ChangingBehaviour) or `none`
+        /// A `--game-tweak` value: a tweak's name, `-NAME` (left out of a set, for measuring one
+        /// against the rest), `performance` (all but CostingSpeed), `all` (its older name, kept
+        /// for launch options that have it), `exact` (all but ChangingBehaviour) or `none`
         /// (no tweak unless one is named, whatever the settings file says: test runs).
-        public static bool IsKnown(string name) => name is "all" or "exact" or "none" || Array.IndexOf(All, name.StartsWith('-') ? name.Substring(1) : name) >= 0;
+        public static bool IsKnown(string name) => name is "performance" or "all" or "exact" or "none" || Array.IndexOf(All, name.StartsWith('-') ? name.Substring(1) : name) >= 0;
 
         /// A row's gain as its tooltip shows it (the screen styles it), with the gain it comes
         /// from: the row's own, capitalized, or its group's ("Saving together: ..."); null for none.

@@ -64,8 +64,8 @@ The player's options come from three places, in this order:
 1. Built-in defaults.
 2. The settings file `<persistentDataPath>/oni-moono/settings.json`, which the main menu's Moono
    Tweaks screen writes.
-3. The command line: `--game-tweak exact|all|none|NAME|-NAME` (repeatable; any of them sets the
-   whole set), `--splash moo|none`, `--frame-stats` and `--log-paths hidden|full`.
+3. The command line: `--game-tweak performance|exact|none|NAME|-NAME` (repeatable; any of them
+   sets the whole set; `all` is `performance`'s older name), `--splash moo|none`, `--frame-stats` and `--log-paths hidden|full`.
 
 `--no-tweaks-menu` leaves the Moono Tweaks button off the main menu, as in the original.
 

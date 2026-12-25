@@ -92,6 +92,21 @@ namespace OniMoono.Tests
             Assert.All(All, n => Assert.Equal(OptionSource.CommandLine, Resolve(file, ["fast-b"]).Tweaks[n].Source));
         }
 
+        /// `performance`, and `all` in older launch options, leave out a tweak that costs speed;
+        /// naming it as well turns it on.
+        [Fact]
+        public void PerformanceAndAllLeaveOutWhatCostsSpeed()
+        {
+            string[] On(params string[] values) => EffectiveOptions.Resolve(All, Changing, values, null, false, new PlayerSettings(), costingSpeed: ["off-d"]).EnabledTweaks.ToArray();
+            Assert.Equal(["fast-a", "fast-b", "slow-c"], On("performance"));
+            Assert.Equal(["fast-a", "fast-b", "slow-c"], On("all"));
+            Assert.Equal(["fast-a", "fast-b", "slow-c", "off-d"], On("all", "off-d"));
+            Assert.Equal(["fast-b", "slow-c"], On("performance", "-fast-a"));
+            Assert.Equal(["off-d"], On("off-d"));
+            Assert.Equal(["more-critter-turns"], GameTweakNames.CostingSpeed);
+            Assert.True(GameTweakNames.IsKnown("performance"));
+        }
+
         [Fact]
         public void NoneMeansNoTweaksWhateverTheFileAndDefaultsSay()
         {

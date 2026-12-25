@@ -373,25 +373,27 @@ namespace OniMoono.Host
         /// those that change what the game does, but the few on by default all the same).
         public static bool DefaultOn(string name, IReadOnlyCollection<string> offByDefault) => !offByDefault.Contains(name);
 
-        /// A tweak as the command line's `--game-tweak` values have it: on when named, or by `all`,
-        /// or by `exact` unless it changes behavior; `-NAME` leaves it out of `all` or `exact`;
+        /// A tweak as the command line's `--game-tweak` values have it: on when named, or by
+        /// `performance` or `all` unless it costs speed, or by `exact` unless it changes behavior
+        /// or costs speed; `-NAME` leaves it out of any of them;
         /// `none` turns on nothing (alone, it asks for the game without tweaks).
-        public static bool OnByCommandLine(IReadOnlyCollection<string> values, string name, IReadOnlyCollection<string> changing)
-            => !values.Contains("-" + name) && (values.Contains(name) || values.Contains("all") || values.Contains("exact") && !changing.Contains(name));
+        public static bool OnByCommandLine(IReadOnlyCollection<string> values, string name, IReadOnlyCollection<string> changing, IReadOnlyCollection<string>? costingSpeed = null)
+            => !values.Contains("-" + name) && (values.Contains(name)
+                || costingSpeed?.Contains(name) != true && (values.Contains("performance") || values.Contains("all") || values.Contains("exact") && !changing.Contains(name)));
 
         /// `changing`: the tweaks `exact` leaves out; `offByDefault`: those off without a choice
-        /// (null: `changing`).
+        /// (null: `changing`); `costingSpeed`: those `performance`, `all` and `exact` leave out.
         public static EffectiveOptions Resolve(IReadOnlyList<string> allTweaks, IReadOnlyCollection<string> changing,
             IReadOnlyList<string> commandLineTweaks, string? commandLineSplash, bool commandLineFrameStats, PlayerSettings file,
             string? commandLineLogPaths = null, string? commandLineGpu = null, string? commandLineRenderer = null, bool? commandLineDxgi = null,
             IReadOnlyCollection<string>? offByDefault = null, string? commandLineGc = null, bool? commandLineStallRepeats = null,
             string? commandLineAutoHdr = null, string? commandLineSandbox = null, bool? commandLineLauncher = null, bool? commandLineAsyncCamera = null,
-            string? commandLineSmoothCameraMargin = null, string? commandLineGcPinning = null, bool? commandLineLargePages = null)
+            string? commandLineSmoothCameraMargin = null, string? commandLineGcPinning = null, bool? commandLineLargePages = null, IReadOnlyCollection<string>? costingSpeed = null)
         {
             var options = new EffectiveOptions(allTweaks, commandLineTweaks);
             foreach (var name in allTweaks)
             {
-                if (commandLineTweaks.Count > 0) options.Tweaks[name] = (OnByCommandLine(commandLineTweaks, name, changing), OptionSource.CommandLine);
+                if (commandLineTweaks.Count > 0) options.Tweaks[name] = (OnByCommandLine(commandLineTweaks, name, changing, costingSpeed), OptionSource.CommandLine);
                 else if (file.GameTweaks.TryGetValue(name, out bool on)) options.Tweaks[name] = (on, OptionSource.SettingsFile);
                 else options.Tweaks[name] = (DefaultOn(name, offByDefault ?? changing), OptionSource.Default);
             }
