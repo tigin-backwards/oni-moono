@@ -256,25 +256,11 @@ namespace OniMoono.Host.Launcher
             if (Steam is { Started: true } s && Checking is not { Ended: false })
             {
                 var ids = rows.Where(r => r.WorkshopId != 0).Select(r => r.WorkshopId).ToList();
-                Checking = new WorkshopCheck(s, ids, maxAge, false, now, m.C.Log);
+                Checking = new WorkshopCheck(s, ids, maxAge, now, m.C.Log);
                 CheckFailed = false;
             }
             if (reload) Reload();
             return true;
-        }
-
-        readonly Dictionary<ulong, WorkshopCheck> descriptions = new();
-        readonly Dictionary<ulong, string> longDescriptions = new();
-
-        /// A Workshop mod's full description, asked for once when its panel shows (the checks
-        /// leave it out); null until it came.
-        public string? LongDescription(ModRow row)
-        {
-            if (row.WorkshopId == 0 || Steam is not { Started: true } s) return null;
-            if (longDescriptions.TryGetValue(row.WorkshopId, out var text)) return text;
-            if (!descriptions.ContainsKey(row.WorkshopId))
-                descriptions[row.WorkshopId] = new WorkshopCheck(s, [row.WorkshopId], 3600, true, Environment.TickCount64, m.C.Log);
-            return null;
         }
 
         /// The list read again, on the window's thread.
@@ -515,7 +501,7 @@ namespace OniMoono.Host.Launcher
             }
             if (newDetails == null && detailsWanted.Count > 0)
             {
-                newDetails = new WorkshopCheck(s, detailsWanted.ToList(), 0, false, now, m.C.Log);
+                newDetails = new WorkshopCheck(s, detailsWanted.ToList(), 0, now, m.C.Log);
                 detailsWanted.Clear();
             }
             if (newDetails is { } check && (check.Tick(now) || check.Ended))
@@ -702,13 +688,6 @@ namespace OniMoono.Host.Launcher
                 Sync("details");
                 changed = true;
             }
-            foreach (var (id, c) in descriptions.ToList())
-                if (c.Tick(now) || c.Ended)
-                {
-                    descriptions.Remove(id);
-                    longDescriptions[id] = c.Found.TryGetValue(id, out var d) ? d.Description : "";
-                    changed = true;
-                }
             if (GitHub.Tick(out bool filesChanged) | Add.Tick(out bool added)) changed = true;
             if (filesChanged || added) Reload();
             if (Updates is { } updates && Source is { } steam)
@@ -1019,8 +998,10 @@ namespace OniMoono.Host.Launcher
         /// The mod's preview is still being fetched or read.
         public bool PictureLoading(ModRow row) => pictures.TryGetValue(row.Entry.Key, out var task) && !task.IsCompleted;
 
-        /// The mod's full description is still being asked for (LongDescription).
-        public bool DescriptionLoading(ModRow row) => row.WorkshopId != 0 && descriptions.ContainsKey(row.WorkshopId);
+        /// The mod's page details, its description among them, are still to come (the launcher's
+        /// first moments, or a mod subscribed to just now).
+        public bool DescriptionLoading(ModRow row) =>
+            row.WorkshopId != 0 && row.Details == null && (steamTask != null || Checking is { Ended: false } || newDetails != null || detailsWanted.Contains(row.WorkshopId));
 
         ReleaseNotesStore? notesStore;
         ReleaseNotesStore NotesStore => notesStore ??= new ReleaseNotesStore(ReleaseNotesStore.DefaultHandler(), Path.Combine(m.C.PersistentDataPath, "oni-moono", "notes"), m.C.Log);
@@ -1115,7 +1096,7 @@ namespace OniMoono.Host.Launcher
         readonly Dictionary<ulong, DetailsAnswer> answers = new();
         ulong calls;
 
-        public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription)
+        public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge)
         {
             answers[++calls] = new DetailsAnswer(1, ids.Select(id => new WorkshopDetails(id, "", "", Updated, null, 1, id, (long)Bytes)).ToList());
             return calls;

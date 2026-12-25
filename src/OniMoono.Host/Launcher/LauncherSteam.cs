@@ -43,8 +43,8 @@ namespace OniMoono.Host.Launcher
         /// The DownloadItemResult_t callbacks since the last call: the item and its EResult.
         List<(ulong Id, int Result)> TakeDownloadResults();
         /// Sends a details query for up to 50 items, answered from Steam's cache when it is at most
-        /// `maxAge` seconds old (0: the Workshop); the call (0: not sent).
-        ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription);
+        /// `maxAge` seconds old (0: the Workshop), with their full descriptions; the call (0: not sent).
+        ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge);
         /// A query's answer once it came (taken once), else null.
         DetailsAnswer? TakeDetails(ulong call);
         /// Starts downloading an upload's file (ISteamRemoteStorage::UGCDownloadToLocation, the
@@ -323,14 +323,15 @@ namespace OniMoono.Host.Launcher
         readonly Dictionary<ulong, ulong> detailQueries = new();
         readonly Dictionary<ulong, DetailsAnswer> detailAnswers = new();
 
-        public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription)
+        public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge)
         {
             if (!Started || ids.Count == 0) return 0;
             var batch = ids.ToArray();
             ulong query;
             fixed (ulong* p = batch) query = ((delegate* unmanaged<nint, ulong*, uint, ulong>)F("SteamAPI_ISteamUGC_CreateQueryUGCDetailsRequest"))(ugc, p, (uint)batch.Length);
             if (query == ulong.MaxValue) return 0;
-            if (longDescription) ((delegate* unmanaged<nint, ulong, byte, byte>)F("SteamAPI_ISteamUGC_SetReturnLongDescription"))(ugc, query, 1);
+            // (The short ones are cut at 255 characters, often inside their formatting.)
+            ((delegate* unmanaged<nint, ulong, byte, byte>)F("SteamAPI_ISteamUGC_SetReturnLongDescription"))(ugc, query, 1);
             ((delegate* unmanaged<nint, ulong, uint, byte>)F("SteamAPI_ISteamUGC_SetAllowCachedResponse"))(ugc, query, maxAge);
             ulong call = ((delegate* unmanaged<nint, ulong, ulong>)F("SteamAPI_ISteamUGC_SendQueryUGCRequest"))(ugc, query);
             if (call == 0)

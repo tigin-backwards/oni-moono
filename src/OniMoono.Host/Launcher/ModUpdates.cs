@@ -136,7 +136,6 @@ namespace OniMoono.Host.Launcher
         readonly IWorkshop steam;
         readonly Action<string> log;
         readonly List<ulong[]> batches = new();
-        readonly bool longDescription;
         readonly long startedAt;
         int next, attempt;
         ulong call;
@@ -148,11 +147,10 @@ namespace OniMoono.Host.Launcher
         public string? Why;
         public int Batches => batches.Count;
 
-        public WorkshopCheck(IWorkshop steam, IReadOnlyList<ulong> ids, uint maxAge, bool longDescription, long now, Action<string> log)
+        public WorkshopCheck(IWorkshop steam, IReadOnlyList<ulong> ids, uint maxAge, long now, Action<string> log)
         {
             this.steam = steam;
             this.log = log;
-            this.longDescription = longDescription;
             MaxAge = maxAge;
             startedAt = retryAt = now;
             for (int i = 0; i < ids.Count; i += Batch) batches.Add(ids.Skip(i).Take(Batch).ToArray());
@@ -168,7 +166,7 @@ namespace OniMoono.Host.Launcher
             if (call == 0)
             {
                 if (now < retryAt) return false;
-                call = steam.QueryDetails(batches[next], MaxAge, longDescription);
+                call = steam.QueryDetails(batches[next], MaxAge);
                 sentAt = now;
                 if (call == 0) return Retry(now, "not sent");
             }
@@ -353,7 +351,7 @@ namespace OniMoono.Host.Launcher
             all.Add(u);
             log($"launcher: {(isNew ? "adding" : "updating")} {title} ({id})");
             if (!steam.LoggedOn) return Fail(u, "offline");
-            u.Details = new WorkshopCheck(steam, [id], 0, false, now, log);
+            u.Details = new WorkshopCheck(steam, [id], 0, now, log);
             Tick(now);
             return u;
         }

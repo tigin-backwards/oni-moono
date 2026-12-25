@@ -298,7 +298,7 @@ namespace OniMoono.Tests
             public (ulong Done, ulong Total) Progress(ulong id) => (0, 0);
             public bool Download(ulong id) => true;
             public List<(ulong Id, int Result)> TakeDownloadResults() => [];
-            public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription) => 0;
+            public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge) => 0;
             public DetailsAnswer? TakeDetails(ulong call) => null;
             public bool DownloadFile(ulong file, string path) => false;
             public (ulong Done, ulong Total) FileProgress(ulong file) => (0, 0);

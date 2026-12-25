@@ -403,9 +403,9 @@ often does). And the game copies a mod into `mods/Steam/ID` only when `label.ver
 so a stale copy there can outlive a fixed Steam install. An update (`ModUpdates`) therefore runs
 these steps, each logged with Steam's EResult to `oni-moono/launcher.log`:
 
-The Workshop's details come in queries of 50 mods (7 for 320), one at a time, without the long
-descriptions (the selected mod's panel asks for its own, once), from the Workshop itself, not
-Steam's cache: when the launcher opens, kept for its session, and again on Check for updates
+The Workshop's details come in queries of 50 mods (7 for 320), one at a time, with the full
+descriptions (so the panel's text doesn't change after a mod is selected), from the Workshop
+itself, not Steam's cache: when the launcher opens, kept for its session, and again on Check for updates
 (once a minute at most). Busy, Limit Exceeded or no answer in 10 seconds asks again after 2, 5 and 15
 seconds, then the page says Couldn't check for updates, with Retry; the rows keep what they last
 knew. The log has each check's query count and time.

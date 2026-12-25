@@ -654,9 +654,8 @@ namespace OniMoono.Host.Launcher
             if (row.Source != null) y = VersionSection(row, x, y, w);
             if (row.Entry.Platform != ModsFile.Dev && (row.Source != null || row.History is { Kept.Count: > 0 })) y = VersionsSection(row, x, y, w);
             var description = Description(row);
-            // The full description on its way and no short one yet: say so (this mod's own text
-            // shows the moment it comes; the last mod's never does).
-            if (description.Blocks.Count == 0 && Mods.DescriptionLoading(row))
+            // The description on its way: say so (not its mod.yaml text, replaced a moment later).
+            if (Mods.DescriptionLoading(row))
             {
                 y += ui.SelectableText("sel:mods-description-loading", L("LOADING_DESCRIPTION"), x, y, Face.Regular, 13, t.Muted, w).H + 18;
                 ui.Animating = true;
@@ -778,7 +777,9 @@ namespace OniMoono.Host.Launcher
 
         /// The mod's description, as formatted text cut to 700 characters.
         MarkedText Description(ModRow row) =>
-            Marked(Mods.LongDescription(row) is { Length: > 0 } full ? full : row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "", 700);
+            Mods.DescriptionLoading(row) ? NoText : Marked(row.Details?.Description is { Length: > 0 } d ? d : ModFolder.Description(row.Folder) ?? "", 700);
+
+        static readonly MarkedText NoText = MarkedText.FromBBCode("", rich: true);
 
         // Formatted texts by their source: a frame draws the same ones each time.
         readonly Dictionary<(string, int), MarkedText> marked = new();

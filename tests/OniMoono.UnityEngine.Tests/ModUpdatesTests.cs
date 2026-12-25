@@ -572,18 +572,18 @@ namespace OniMoono.Tests
         {
             updates.Start(Id, "Mod", now);
             Assert.Equal(new[] { Id }, steam.Queries[0].Ids);
-            Assert.Equal((0U, false), (steam.Queries[0].MaxAge, steam.Queries[0].Long));
+            Assert.Equal(0U, steam.Queries[0].MaxAge);
         }
 
         [Fact]
         public void ACheckOf320ModsIsSevenQueries()
         {
             var ids = Enumerable.Range(1, 320).Select(i => (ulong)i).ToList();
-            var check = new WorkshopCheck(steam, ids, 300, false, now, log.Add);
+            var check = new WorkshopCheck(steam, ids, 300, now, log.Add);
             while (!check.Ended) { now += 100; check.Tick(now); }
             Assert.True(check.Done);
             Assert.Equal(7, steam.Queries.Count);
-            Assert.All(steam.Queries, q => Assert.Equal((300U, false), (q.MaxAge, q.Long)));
+            Assert.All(steam.Queries, q => Assert.Equal(300U, q.MaxAge));
             Assert.Equal(320, check.Found.Count);
             Assert.Equal(20, steam.Queries[6].Ids.Length);
             Assert.Contains(log, l => l.Contains("7 queries"));
@@ -594,7 +594,7 @@ namespace OniMoono.Tests
         {
             var ids = Enumerable.Range(1, 60).Select(i => (ulong)i).ToList();
             foreach (var r in new[] { 1, 25, 10, 25, 25 }) steam.QueryResults.Enqueue(r);
-            var check = new WorkshopCheck(steam, ids, 0, false, now, log.Add);
+            var check = new WorkshopCheck(steam, ids, 0, now, log.Add);
             var sentAt = new List<long>();
             int sent = 0;
             while (!check.Ended)
@@ -912,16 +912,16 @@ namespace OniMoono.Tests
                 return true;
             }
             public List<(ulong Id, int Result)> TakeDownloadResults() => Take(DownloadResults);
-            /// Each query's ids, cache age and long description; the EResults to answer with
+            /// Each query's ids and cache age; the EResults to answer with
             /// (then OK); Silent: no answer.
-            public readonly List<(ulong[] Ids, uint MaxAge, bool Long)> Queries = new();
+            public readonly List<(ulong[] Ids, uint MaxAge)> Queries = new();
             public readonly Queue<int> QueryResults = new();
             public bool Silent;
             readonly Dictionary<ulong, DetailsAnswer> answers = new();
 
-            public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge, bool longDescription)
+            public ulong QueryDetails(IReadOnlyList<ulong> ids, uint maxAge)
             {
-                Queries.Add((ids.ToArray(), maxAge, longDescription));
+                Queries.Add((ids.ToArray(), maxAge));
                 int result = QueryResults.Count > 0 ? QueryResults.Dequeue() : 1;
                 if (!Silent)
                     answers[(ulong)Queries.Count] = new DetailsAnswer(result, result != 1 ? [] : ids.Select(id => id == Id && Details != null ? Details : new WorkshopDetails(id, "", "", Upload, null)).ToList());
