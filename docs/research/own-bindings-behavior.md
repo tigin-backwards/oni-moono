@@ -22,19 +22,30 @@ A test's name is given as `Class.Name` with the class shortened to `Glfw`, `Vulk
 
 ## Vulkan
 
+Ours since stage 3: `Vulkan/Vk.Generated.cs` and `Vk.cs` (declarations), `Vulkan/VulkanObjects.cs`
+(`VulkanLoader`, `VulkanInstance`, `VulkanGpu`, `VulkanDevice`, `VulkanQueue`, `VulkanCommands`).
+The table is what BRUTAL's objects did; meant to differ in ours:
+
+- Every negative result throws, whether or not the command lists it (as `VkCheck.Ok` did already).
+- Making the instance doesn't list the GPUs and read their properties; `VkContext` does so itself.
+  Eight calls fewer at start-up, each asked again right after with the same answer.
+
+Lists keep the length of the first answer, as our callers made them before: a longer second answer
+is cut (`INCOMPLETE` isn't handed on; nothing read it), a shorter one ends in zeroed entries.
+
 | Behavior | Where we need it | Test |
 |---|---|---|
 | **A `Queue` lets one thread in at a time.** `Submit2`, `PresentKHR` and `WaitIdle` each hold one lock per queue object, `WaitIdle` for the whole wait. Vulkan requires the host's access to a queue to be externally synchronized, and we leave that to this lock. | One queue (`Vulkan/VkContext.cs:470`) used by the render thread (`VkFrames.cs:288`, `VkDevice.Background.cs:97`, `VkDevice.Eviction.cs:351`, `VkSplash.cs:107`) and the presenter's (`VkPresenter.cs:988`, `996`, `1059`, `1163`, `1374`). `VkLoadAnimation.cs:19-23` says so. | `Vulkan.A_queue_lets_one_thread_in_at_a_time` |
 | **`GetQueue` gives one object per family and index**, so there is one lock. The lookup itself is not locked. | `VkContext.cs:470`, `LauncherVkPresenter.cs:151` (each once, kept) | `Vulkan.A_queue_is_one_object` |
 | **An error result throws `VkResultError` with its code; other results are returned.** `PresentKHR` returns `SUBOPTIMAL` and throws `OUT_OF_DATE`. The lock is given back when it throws. | `VkPresenter.cs:996-999`, `1540`; `VkContext.cs:691`, `806`, `844`, `858`; `VkDevice.cs:232`, `286`, `960`; `VkFault.cs:78`; `VkSplash.cs:70`; `VkDxgiTarget.cs:84`, `262`; `VkRemoteTarget.cs:61`; `LauncherVkPresenter.cs:78`, `97`, `323`, `420`. Our `VkCheck.Ok` throws the same type for raw calls. | `Vulkan.Errors_throw_with_their_code_...`, `Vulkan.A_failed_create_throws` |
-| **Lists are read by count, then written** into a span of ours: never more than the span holds, and `INCOMPLETE` (returned, not thrown) when there was more. | `VkContext.cs:671`, `825`; `VkPresenter.cs:221`, `1596`, `1634`; `LauncherVkPresenter.cs:374`, `380`, `397` | `Vulkan.Enumeration_writes_what_fits_...` |
+| **Lists are read by count, then written** into a span of ours: never more than the span holds, and `INCOMPLETE` (returned, not thrown) when there was more. | `VkContext.cs:671`, `825`; `VkPresenter.cs:221`, `1596`, `1634`; `LauncherVkPresenter.cs:374`, `380`, `397` | `Vulkan.A_list_that_changes_between_its_calls_...` (was `Enumeration_writes_what_fits_...`) |
 | **`new T()` sets `sType`; every other field is zero.** The field is not public, so nothing of ours sets it, and `default(T)` has none. | Every `new Vk...Info { ... }`: about 77 struct types | `Vulkan.New_structs_name_their_type`, `Vulkan.New_structs_are_zero_but_for_their_type` |
 | **Extension and layer names go in as strings**, each made NUL-terminated UTF-8 for the call. Order is the set's. | `VkContext.cs:338`, `463`; `LauncherVkPresenter.cs:66`, `116` | `Vulkan.Names_reach_the_loader_and_the_driver` |
 | **`SupportsExtension` compares whole names** against a list read once per physical device. | `VkContext.cs:393-416`, `LauncherVkPresenter.cs:71`, `133` | `Vulkan.Extensions_are_found_by_their_whole_name` |
 | **`GetFirstQueueFamilyWithFlag` is -1 when no family has the flag.** | `VkContext.cs:447`, `LauncherVkPresenter.cs:137` | `Vulkan.A_queue_family_nobody_has_is_minus_one` |
 | **Each device has its own function table**, loaded with `vkGetDeviceProcAddr`; a function of an extension that is not enabled is null. | Raw calls through `Device.PInvoke`, e.g. `LauncherVkPresenter.cs:179-286`; push descriptors | `Vulkan.Names_reach_the_loader_...` (the enabled ones are there) |
 | **The loader is looked up as the class is first used**: `vulkan-1` in System32, `libvulkan.so.1` then `vulkan`, `libvulkan.1.dylib` and Homebrew's folders. A miss leaves the class unusable for the process. | `VkContext.LoaderPresent` (`VkContext.cs:95`) asks first for that reason, by the first name | None: the class is loaded once per process, and a machine without a loader is needed. `LoaderPresent` stays our check. |
-| **Enumerated GPUs are `PhysicalDevice` objects we can also make** from a handle (through its internal constructor). | `VkContext.cs:723` | None: the need goes when the type is ours |
+| **Enumerated GPUs are `PhysicalDevice` objects we can also make** from a handle (through its internal constructor). | `VkContext.cs:723` | None: `VulkanGpu` takes a handle |
 
 Not locked: `Device.WaitIdle`, which needs every queue synchronized. Ours are called once the other
 threads that submit have ended (`VkContext.cs:858`, `VkDevice.cs:958`, `978`, `999`).
@@ -113,8 +124,7 @@ Ours since stage 2: `src/OniMoono.UnityEngine/Core/StbImage.cs` and `Vulkan/Shad
   proven by a run).
 - **An error code the wrapper doesn't know is taken as success.** Each Vulkan wrapper throws only
   for the codes its command listed when BRUTAL generated it. The specification allows a newer
-  driver no others, so nothing reachable is known. Ours throws for every negative result, as
-  `VkCheck.Ok` does: a deliberate difference, to be listed when it lands.
+  driver no others, so nothing reachable is known. Ours throws for every negative result.
 - Logging of every GLFW call and of undisposed objects: nothing of ours reads it.
 
 ## Found on the way
