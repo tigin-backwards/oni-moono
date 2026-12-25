@@ -1,0 +1,41 @@
+using System;
+
+namespace OniMoono.GameTweaks
+{
+    /// The share of a brain group's turns CritterNeedsFirst may ask for, over all its needs
+    /// together: a credit that grows by one for every TurnsPerAsk of the group's turns and never
+    /// holds more than one, so asks take at most one in TurnsPerAsk (one of the game's 5 a
+    /// frame), however many critters wait; the rest are the round robin's and the game's own calls
+    /// (a grooming station's, a critter's whose errand ended). The needs take the asks in rotation, so one with
+    /// thousands waiting leaves the others theirs. Plain .NET: the unit tests compile it in.
+    public sealed class TurnShare
+    {
+        public const float TurnsPerAsk = 5f;
+
+        float credit;
+        int first;
+
+        /// One frame: `turns` is the group's turns this frame. Each of `needs` asks for the turn
+        /// of one critter that waits, or returns false when none does. Whether one asked.
+        public bool Serve(int turns, Func<bool>[] needs)
+        {
+            credit = Math.Min(credit + turns / TurnsPerAsk, 1f);
+            if (credit < 1f) return false;
+            for (int i = 0; i < needs.Length; i++)
+            {
+                int need = (first + i) % needs.Length;
+                if (!needs[need]()) continue;
+                first = (need + 1) % needs.Length;
+                credit -= 1f;
+                return true;
+            }
+            return false;
+        }
+
+        public void Clear()
+        {
+            credit = 0f;
+            first = 0;
+        }
+    }
+}

@@ -13,18 +13,15 @@ namespace OniMoono.GameTweaks
     /// Serve then costs a few queue steps a frame, and allocates nothing once the queue and
     /// table have grown to the critters tracked.
     ///
-    /// Bounds, each frame: at most ChecksPerFrame critters tested, and asks paid from a credit
-    /// that grows by one for every TurnsPerAsk of the group's turns and never holds more than
-    /// one. So threat turns take at most one in TurnsPerAsk of the group's turns (one of the
-    /// game's 5 a frame), however many critters are due, and the round robin keeps the rest. A
-    /// critter asked for or tested is not tested again before a gap has passed.
+    /// Bounds: at most ChecksPerFrame critters tested and one asked for a call, and TurnShare
+    /// decides when a call is made. A critter asked for or tested is not tested again before a
+    /// gap has passed.
     ///
     /// A critter whose `ready` test throws is dropped (counted, the exception kept): a bad key
     /// costs one test, not an exception every frame (#93).
     public sealed class ThreatTurns<T> where T : class
     {
         public const int ChecksPerFrame = 4;
-        public const float TurnsPerAsk = 5f;
 
         struct Entry
         {
@@ -42,7 +39,6 @@ namespace OniMoono.GameTweaks
         readonly Queue<Entry> queue = new Queue<Entry>();
         readonly Dictionary<T, Slot> slots = new Dictionary<T, Slot>();
         int stamps;
-        float credit;
 
         /// The critters tracked.
         public int Count => slots.Count;
@@ -79,19 +75,15 @@ namespace OniMoono.GameTweaks
         {
             queue.Clear();
             slots.Clear();
-            credit = 0f;
             Dropped = 0;
             LastError = null;
         }
 
-        /// One frame: `turns` is the group's turns this frame. Tests the critters due at `now`, in
-        /// order, until one is `ready` (then `ask` for its turn) or the frame's checks are
-        /// spent. A critter tested is due again `gap` later. `ready` may Remove its key. Returns
-        /// the asks made (0 or 1).
-        public int Serve(float now, float gap, int turns, Func<T, bool> ready, Action<T> ask)
+        /// Tests the critters due at `now`, in order, until one is `ready` (then `ask` for its
+        /// turn) or the call's checks are spent. A critter tested is due again `gap` later.
+        /// `ready` may Remove its key. Returns whether it asked.
+        public bool Serve(float now, float gap, Func<T, bool> ready, Action<T> ask)
         {
-            credit = Math.Min(credit + turns / TurnsPerAsk, 1f);
-            if (credit < 1f) return 0;
             int checks = 0;
             // Each place is visited at most once a call: one moved to the back is not reached again.
             for (int visits = queue.Count; visits > 0 && queue.Count > 0; visits--)
@@ -132,11 +124,10 @@ namespace OniMoono.GameTweaks
                 if (isReady)
                 {
                     ask(entry.Key);
-                    credit -= 1f;
-                    return 1;
+                    return true;
                 }
             }
-            return 0;
+            return false;
         }
     }
 }

@@ -287,6 +287,7 @@ TEST_MODS = (
     'RailLoopTestMod',
     'RailHeatTestMod',
     'CritterTurnsTestMod',
+    'CritterCrowdTestMod',
     'BeetaTurnsTestMod',
     'TimelapseProbeTestMod',
     'TimelapseTimingTestMod',

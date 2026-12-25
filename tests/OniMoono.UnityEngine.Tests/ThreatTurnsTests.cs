@@ -7,7 +7,7 @@ namespace OniMoono.Tests
 {
     /// The critter-needs-first game tweak's threat turns (src/OniMoono.GameTweaks/ThreatTurns.cs,
     /// compiled in here): a critter looking for a target is tested once its last turn is a gap
-    /// old, at most one is asked for in 5 of the group's turns, and nothing is allocated a frame.
+    /// old, at most one is asked for in 5 of the group's turns (TurnShare), and nothing is allocated a frame.
     public class ThreatTurnsTests
     {
         sealed class Critter
@@ -27,17 +27,17 @@ namespace OniMoono.Tests
             var turns = new ThreatTurns<Critter>();
             var a = new Critter { Name = "a" };
             turns.Track(a, 10f);
-            Assert.Equal(0, turns.Serve(9.9f, 10f, 5, ready, ask));
+            Assert.False(turns.Serve(9.9f, 10f, ready, ask));
             Assert.Equal(0, a.Tests);
-            Assert.Equal(1, turns.Serve(10f, 10f, 5, ready, ask));
+            Assert.True(turns.Serve(10f, 10f, ready, ask));
             Assert.Equal(1, a.Asks);
             // Asked: not again before a gap has passed.
-            Assert.Equal(0, turns.Serve(19.9f, 10f, 5, ready, ask));
+            Assert.False(turns.Serve(19.9f, 10f, ready, ask));
             // A turn of its own at 15 moves it to 25.
             turns.Turned(a, 25f);
-            Assert.Equal(0, turns.Serve(20f, 10f, 5, ready, ask));
-            Assert.Equal(0, turns.Serve(24.9f, 10f, 5, ready, ask));
-            Assert.Equal(1, turns.Serve(25f, 10f, 5, ready, ask));
+            Assert.False(turns.Serve(20f, 10f, ready, ask));
+            Assert.False(turns.Serve(24.9f, 10f, ready, ask));
+            Assert.True(turns.Serve(25f, 10f, ready, ask));
             Assert.Equal(2, a.Asks);
             Assert.Equal(2, a.Tests);
         }
@@ -53,7 +53,7 @@ namespace OniMoono.Tests
             for (int frame = 0; frame < 3000; frame++, now += 1f / 30f)
             {
                 if (frame % 90 == 0) turns.Turned(a, now + gap);
-                turns.Serve(now, gap, 5, ready, ask);
+                turns.Serve(now, gap, ready, ask);
             }
             Assert.Equal(0, a.Tests);
         }
@@ -64,7 +64,7 @@ namespace OniMoono.Tests
             var turns = new ThreatTurns<Critter>();
             var a = new Critter { Name = "a", Ready = false };
             turns.Track(a, 1f);
-            for (float now = 0f; now < 10.05f; now += 0.1f) turns.Serve(now, 2f, 5, ready, ask);
+            for (float now = 0f; now < 10.05f; now += 0.1f) turns.Serve(now, 2f, ready, ask);
             // At 1, 3, 5, 7 and 9.
             Assert.Equal(5, a.Tests);
             Assert.Equal(0, a.Asks);
@@ -80,19 +80,19 @@ namespace OniMoono.Tests
             Assert.Equal(0, turns.Count);
             turns.Track(b, 1f);
             turns.Remove(b);
-            Assert.Equal(0, turns.Serve(5f, 1f, 5, ready, ask));
+            Assert.False(turns.Serve(5f, 1f, ready, ask));
             Assert.Equal(0, a.Tests + b.Tests);
             // Tracked again later: a place of its own, the old one dropped.
             turns.Track(b, 6f);
-            Assert.Equal(1, turns.Serve(6f, 1f, 5, ready, ask));
+            Assert.True(turns.Serve(6f, 1f, ready, ask));
             Assert.Equal(1, b.Tests);
             // `ready` may drop the key (a critter whose monitor stopped).
             var c = new Critter { Name = "c" };
             var other = new ThreatTurns<Critter>();
             other.Track(c, 7f);
-            Assert.Equal(0, other.Serve(7f, 1f, 5, x => { other.Remove(x); return false; }, ask));
+            Assert.False(other.Serve(7f, 1f, x => { other.Remove(x); return false; }, ask));
             Assert.Equal(0, other.Count);
-            Assert.Equal(0, other.Serve(100f, 1f, 5, ready, ask));
+            Assert.False(other.Serve(100f, 1f, ready, ask));
         }
 
         [Fact]
@@ -116,7 +116,7 @@ namespace OniMoono.Tests
                 if (c.Name.StartsWith("old")) throw new NullReferenceException();
                 return c.Ready;
             };
-            for (int frame = 0; frame < 20; frame++) turns.Serve(1f + frame, 1f, 5, test, ask);
+            for (int frame = 0; frame < 20; frame++) turns.Serve(1f + frame, 1f, test, ask);
             Assert.All(freed, c => Assert.Equal(1, c.Tests));
             Assert.Equal(10, turns.Dropped);
             Assert.IsType<NullReferenceException>(turns.LastError);
@@ -131,18 +131,18 @@ namespace OniMoono.Tests
             var turns = new ThreatTurns<Critter>();
             var a = new Critter { Name = "a" };
             turns.Track(a, 0f);
-            turns.Serve(1f, 10f, 5, c => throw new InvalidOperationException(), ask);
+            turns.Serve(1f, 10f, c => throw new InvalidOperationException(), ask);
             var b = new Critter { Name = "b" };
             turns.Track(b, 0f);
             turns.Clear();
             Assert.Equal(0, turns.Count);
             Assert.Equal(0, turns.Dropped);
             Assert.Null(turns.LastError);
-            Assert.Equal(0, turns.Serve(100f, 10f, 5, ready, ask));
+            Assert.False(turns.Serve(100f, 10f, ready, ask));
             Assert.Equal(0, b.Tests);
             // Tracked again in the new game: a place of its own.
             turns.Track(b, 101f);
-            Assert.Equal(1, turns.Serve(101f, 10f, 5, ready, ask));
+            Assert.True(turns.Serve(101f, 10f, ready, ask));
             Assert.Equal(1, b.Asks);
         }
 
@@ -157,17 +157,19 @@ namespace OniMoono.Tests
                 turns.Track(critters[i], 0f);
             }
             int asks = 0;
-            for (int frame = 0; frame < 50; frame++) asks += turns.Serve(1f, 1000f, 5, ready, ask);
+            var share = new TurnShare();
+            Func<bool>[] needs = { () => turns.Serve(1f, 1000f, ready, ask) };
+            for (int frame = 0; frame < 50; frame++) asks += share.Serve(5, needs) ? 1 : 0;
             Assert.Equal(50, asks);
             // brain-rate giving the group 1 turn a frame: one ask every 5 frames.
             asks = 0;
-            for (int frame = 0; frame < 50; frame++) asks += turns.Serve(1f, 1000f, 1, ready, ask);
+            for (int frame = 0; frame < 50; frame++) asks += share.Serve(1, needs) ? 1 : 0;
             Assert.Equal(10, asks);
             // None ready: at most 4 tests a frame, and no ask.
             foreach (var c in critters) { c.Ready = false; c.Tests = 0; }
             var idle = new ThreatTurns<Critter>();
             foreach (var c in critters) idle.Track(c, 0f);
-            for (int frame = 0; frame < 10; frame++) Assert.Equal(0, idle.Serve(1f, 1000f, 5, ready, ask));
+            for (int frame = 0; frame < 10; frame++) Assert.False(idle.Serve(1f, 1000f, ready, ask));
             int tests = 0;
             foreach (var c in critters) tests += c.Tests;
             Assert.Equal(40, tests);
@@ -193,8 +195,10 @@ namespace OniMoono.Tests
             }
             var priority = new Queue<Critter>();
             Action<Critter> enqueue = c => { if (!priority.Contains(c)) priority.Enqueue(c); };
-            int next = 0, worstOther = 0, seekerTurns = 0, otherTurns = 0, extra = 0;
+            var share = new TurnShare();
             float now = 0f;
+            Func<bool>[] needs = { () => turns.Serve(now, Gap, ready, enqueue) };
+            int next = 0, worstOther = 0, seekerTurns = 0, otherTurns = 0, extra = 0;
             const int Frames = 5000;
             for (int frame = 1; frame <= Frames; frame++, now += Dt)
             {
@@ -212,7 +216,7 @@ namespace OniMoono.Tests
                     last[i] = frame;
                     if (i % 2 == 0) turns.Turned(c, now + Gap);
                 }
-                turns.Serve(now, Gap, PerFrame, ready, enqueue);
+                share.Serve(PerFrame, needs);
             }
             // At most one priority turn a frame: the round robin gets at least 4 of 5, so a round
             // of 200 takes at most 50 frames (and one more for where it falls in a frame).
@@ -238,7 +242,7 @@ namespace OniMoono.Tests
                 for (int frame = 0; frame < count; frame++, now += 0.2f)
                 {
                     for (int t = 0; t < 5; t++) turns.Turned(critters[(frame * 5 + t) % critters.Length], now + 3.3f);
-                    turns.Serve(now, 3.3f, 5, ready, ask);
+                    turns.Serve(now, 3.3f, ready, ask);
                 }
             }
             Frames(2000);

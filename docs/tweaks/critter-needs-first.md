@@ -25,9 +25,17 @@ game serves before the fixed order. No turn is added; the others wait that much 
   often anyway, none is asked for. The target test is the game's own (`GatherThreats`); since
   U60 766087 it leaves out defeated targets, as the game does.
 
-At most 4 such critters are tested a frame, and at most one is asked for in every 5 of the
-critter group's turns, so the fixed order keeps at least 4 in 5 of them. A test reads the
+At most one critter is asked for in every 5 of the critter group's turns, for all needs
+together, and none while the game's own queue still holds a call. Eating, excreting and
+attacking share those asks in rotation. The game also queues a critter whose errand has ended,
+so critters that eat more often take some more turns than those asked for. The critters that wait for one leave the queue when their
+own turn comes first. At most 4 critters a frame are tested for a target; a test reads the
 partitioner and the path cache, up to 50 entries, and allocates nothing.
+
+Until 2026-12-24 only the turns to attack had that bound. In a colony with thousands of critters
+that inhale their food, those took every turn: the others got almost none, and a critter called
+to a grooming station waited behind them, as the game serves its calls from the same queue
+(#233).
 
 The critters it follows belong to one colony: each new game forgets them before its critters
 start. Leaving a colony frees the critters' state machines without them leaving their states,

@@ -1,0 +1,26 @@
+# Issue #233: with the critter-needs-first game tweak, thousands of hungry gas eaters must leave the
+# other critters their brain turns. Ours only (`--player ours`): the original has no such tweak.
+#
+# The game gives 5 critters a turn a frame, and serves the critters called for (by a grooming
+# station, and by the tweak) before the fixed order. The tweak called every critter ready to eat, so
+# with enough of them no turn was left: a critter called for grooming waited behind them all.
+#
+# Our test mod (tools/CritterCrowdTestMod) builds issue-85's rooms with the 1,300 Slicksters tame,
+# in carbon dioxide and hungry, and a room of 400 Hatches, which ask for nothing. It calls a Hatch
+# every 10 game seconds as a grooming station does.
+#
+# Measured on Linux, tweak off: a Hatch's turn every 74 game seconds, a called one's after 0.1;
+# on, before the fix: every 196-456, after 3.4-5.0; with it: every 75-107, after 0.1-0.3. (A meal takes two
+# turns: the one asked for, and one the game itself gives a critter whose errand has ended.)
+from: early-base
+game_tweaks: [critter-needs-first]
+test_mods: [CritterCrowdTestMod]
+steps:
+  - wait_state: {state: {"type:CritterTurnsTestMod.Rooms::Ready": true}, seconds: 120}
+  - run: {seconds: 300}
+  - expect_state:
+      "type:CritterTurnsTestMod.Rooms::Failed": false
+      "type:CritterTurnsTestMod.Rooms::CritterBrains": ">= 1700"
+      "type:CritterTurnsTestMod.Rooms::HatchWaitSeconds": "<= 120"
+      "type:CritterTurnsTestMod.Rooms::CallWaitSeconds": "<= 1"
+      "type:OniMoono.GameTweaks.CritterNeedsFirst::ToInhale": ">= 100"

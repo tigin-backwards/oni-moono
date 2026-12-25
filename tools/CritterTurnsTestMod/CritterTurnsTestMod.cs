@@ -24,6 +24,13 @@ namespace CritterTurnsTestMod
     ///
     /// It counts the 16's excretions by kind (CreatureCalorieMonitor.Instance.Poop), and how many
     /// of each kind have excreted at all, and logs them every 150 game seconds.
+    ///
+    /// Built with CROWD (tools/CritterCrowdTestMod, issue #233, issue-233-critter-crowd.yaml):
+    /// the 1,300 are tame and in carbon dioxide, so all of them have meals to ask turns for, and
+    /// a fourth room has 400 wild Hatches, which ask for none. `HatchWaitSeconds` is the game
+    /// seconds between a Hatch's turns. Every 10 game seconds a Hatch is put in the game's queue
+    /// for the next turn, as a grooming station does with its next critter, and
+    /// `CallWaitSeconds` is how long its turn took to come, on average.
     public sealed class Mod : UserMod2
     {
         public override void OnLoad(Harmony harmony)
@@ -32,6 +39,9 @@ namespace CritterTurnsTestMod
             harmony.Patch(
                 AccessTools.Method(typeof(CreatureCalorieMonitor.Instance), nameof(CreatureCalorieMonitor.Instance.Poop), new[] { typeof(PoopData) }),
                 prefix: new HarmonyMethod(typeof(Mod), nameof(Excreted)));
+#if CROWD
+            harmony.Patch(AccessTools.Method(typeof(Brain), nameof(Brain.UpdateBrain)), postfix: new HarmonyMethod(typeof(Rooms), nameof(Rooms.Turn)));
+#endif
             global::Debug.Log("[CritterTurnsTestMod] loaded");
         }
 
@@ -77,6 +87,51 @@ namespace CritterTurnsTestMod
         // Each test critter's excretions, by instance id.
         internal static readonly Dictionary<int, int> SlicksterIds = new Dictionary<int, int>(), PuftIds = new Dictionary<int, int>();
 
+#if CROWD
+        const int Hatches = 400;
+        const SimHashes OthersGas = SimHashes.CarbonDioxide;
+        const float OthersKg = 500f;
+        static readonly Dictionary<int, int> OthersIds = new Dictionary<int, int>();
+        public static float HatchWaitSeconds, CallWaitSeconds;
+        static readonly HashSet<Brain> hatches = new HashSet<Brain>();
+        static readonly List<Brain> hatchList = new List<Brain>();
+        static long hatchTurns;
+        static Brain called;
+        static float calledAt, callWaits, now;
+        static int calls;
+
+        internal static void Turn(Brain __instance)
+        {
+            if (!hatches.Contains(__instance)) return;
+            hatchTurns++;
+            if (__instance != called) return;
+            called = null;
+            callWaits += now - calledAt;
+            CallWaitSeconds = callWaits / calls;
+        }
+
+        /// Counted from 60 game seconds on, once the Slicksters' first meals are asked for.
+        void Crowd()
+        {
+            now = played;
+            if (played < 60f) { hatchTurns = 0; return; }
+            HatchWaitSeconds = Hatches * (played - 60f) / Math.Max(1, hatchTurns);
+            // (A call still waiting counts as long as it has waited.)
+            if (called != null) CallWaitSeconds = Math.Max(CallWaitSeconds, (callWaits + played - calledAt) / calls);
+            else if (played - calledAt >= 10f)
+            {
+                called = hatchList[calls * 7 % Hatches];
+                calledAt = played;
+                calls++;
+                Game.BrainScheduler.PrioritizeBrain(called);
+            }
+        }
+#else
+        const SimHashes OthersGas = SimHashes.Oxygen;
+        const float OthersKg = 2f;
+        const Dictionary<int, int> OthersIds = null;
+#endif
+
         readonly List<int[]> rooms = new List<int[]>();
         int stage, waited;
         long frames;
@@ -89,6 +144,14 @@ namespace CritterTurnsTestMod
             RoundSeconds = 0f;
             SlicksterIds.Clear();
             PuftIds.Clear();
+#if CROWD
+            OthersIds.Clear();
+            hatches.Clear();
+            hatchList.Clear();
+            called = null;
+            HatchWaitSeconds = CallWaitSeconds = calledAt = callWaits = now = 0f;
+            hatchTurns = calls = 0;
+#endif
         }
 
         void Update()
@@ -112,7 +175,10 @@ namespace CritterTurnsTestMod
                     // The rooms: blocks of natural rock become obsidian shells around a gas.
                     Room(SimHashes.CarbonDioxide, 200f, 420f);
                     Room(SimHashes.ContaminatedOxygen, 20f, 300f);
-                    Room(SimHashes.Oxygen, 2f, 420f);
+                    Room(OthersGas, OthersKg, 420f);
+#if CROWD
+                    Room(SimHashes.Oxygen, 2f, 300f);
+#endif
                     stage = 1;
                     break;
                 case 1:
@@ -122,7 +188,11 @@ namespace CritterTurnsTestMod
                         if (Grid.Solid[Grid.XYToCell(room[0] + 1, room[1] + 1)] || Grid.Solid[Grid.XYToCell(room[0] + W - 2, room[1] + H - 2)]) return;
                     Spawn(rooms[0], Slickster, Slicksters, SlicksterIds);
                     Spawn(rooms[1], Puft, Pufts, PuftIds);
-                    Spawn(rooms[2], Slickster, Others, null);
+                    Spawn(rooms[2], Slickster, Others, OthersIds);
+#if CROWD
+                    Spawn(rooms[3], "Hatch", Hatches, null, hatchList);
+                    hatches.UnionWith(hatchList);
+#endif
                     stage = 2;
                     break;
                 case 2:
@@ -138,6 +208,10 @@ namespace CritterTurnsTestMod
                     played += Mathf.Min(Time.deltaTime, 0.2f);
                     CritterBrains = Brains();
                     RoundSeconds = CritterBrains * played / (5f * frames);
+#if CROWD
+                    Crowd();
+                    if (played >= nextLog) global::Debug.Log($"[CritterTurnsTestMod] a Hatch's turn every {HatchWaitSeconds:F1} game seconds, a called one's after {CallWaitSeconds:F1}");
+#endif
                     if (played < nextLog) break;
                     nextLog += 150f;
                     global::Debug.Log($"[CritterTurnsTestMod] {played:F0} game seconds, {frames} frames, {CritterBrains} critter brains, a round every {RoundSeconds:F1} game seconds; excretions: Slicksters {string.Join(" ", SlicksterIds.Values)}, Pufts {string.Join(" ", PuftIds.Values)}");
@@ -197,7 +271,7 @@ namespace CritterTurnsTestMod
         }
 
         /// COUNT critters spread over the room's inside; those with `ids` tame and groomed.
-        static void Spawn(int[] room, string prefabId, int count, Dictionary<int, int> ids)
+        static void Spawn(int[] room, string prefabId, int count, Dictionary<int, int> ids, List<Brain> brains = null)
         {
             var prefab = Assets.GetPrefab(prefabId);
             for (int i = 0; i < count; i++)
@@ -205,6 +279,7 @@ namespace CritterTurnsTestMod
                 int cell = Grid.XYToCell(room[0] + 1 + i % (W - 2), room[1] + 1 + i / (W - 2) % (H - 2));
                 var critter = GameUtil.KInstantiate(prefab, Grid.CellToPosCBC(cell, Grid.SceneLayer.Creatures), Grid.SceneLayer.Creatures);
                 critter.SetActive(true);
+                brains?.Add(critter.GetComponent<Brain>());
                 if (ids == null) continue;
                 ids[critter.GetInstanceID()] = 0;
                 Db.Get().Amounts.Wildness.Lookup(critter).value = 0f;

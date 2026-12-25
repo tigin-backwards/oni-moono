@@ -25,10 +25,20 @@ namespace OniMoono.GameTweaks
     /// game serves before the round robin, within the frame's count) for a critter's turn:
     /// - when its inhaling monitor's wait after a meal is over and it is hungry (the monitor
     ///   enters its `looking` state): the turn finds a cell and starts the meal. Once per wait:
-    ///   a critter with nothing to inhale in reach stays in that state and is not asked again;
+    ///   a critter with nothing to inhale in reach stays in that state after its turn and is not
+    ///   asked for again;
     /// - when its excrete condition can first hold: its stomach holds enough, and the game's
     ///   minimum time since its last meal or excretion has passed (checked once, that long after
     ///   each meal, each excretion and its start).
+    /// These wait in a queue for each need (WaitingTurns), and one whose own turn came first
+    /// leaves it. TurnShare bounds the asks: at most one for every 5 of the group's turns over
+    /// all needs, attacking included (below), and none while the game's queue still holds calls,
+    /// so a groomer's call waits behind one ask at most. The game itself also queues a critter
+    /// whose errand ended (ChoreDriver.EndChore), so a critter that eats more often takes more
+    /// turns than those asked for: with 1,300 hungry Slicksters among 1,719 critters the round
+    /// robin's round grew by about half, not by a quarter. Until
+    /// 2026-12-24 only attacking was bounded: with 1,300 hungry Slicksters every turn went to
+    /// them, and a groomer's call, which waits in the same priority queue, came after theirs (#233).
     /// No turn is added: the others' turns come that much later (with 16 such critters among
     /// 2,400 at 30 fps, every 49.3 game seconds instead of 48.4). Critters that eat solids take a
     /// stomach's worth a meal and are asked for only to excrete.
@@ -42,8 +52,8 @@ namespace OniMoono.GameTweaks
     /// (ThreatTurnTarget, the search's tests read only), or in `threatened.creature` (its turn
     /// picks the fight or the flight), once its last turn is older than the round the game takes
     /// at speed 1 and 30 fps (critter brains / 150 game seconds). Where turns come that often
-    /// already, none is ever due. ThreatTurns bounds it: at most 4 critters tested a frame, and
-    /// at most one ask for every 5 of the group's turns, so the round robin keeps 4 in 5 of them.
+    /// already, none is ever due. ThreatTurns tests at most 4 critters a frame, and its asks are
+    /// part of the one share.
     /// A test visits that box's partitioner entries up to the first target or the 50th entry,
     /// with a CanReach read each; nothing is allocated a frame. Measured (12 Beetas, a Pip
     /// visiting 8 game seconds at a time, 500 other critters): docs/research/brain-probes.md.
@@ -77,6 +87,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Mirrors, "System.Void ThreatMonitor/Instance::GatherThreats()", "df132b7b087bdaf0 linux-744825 win-744825", "7ddd76b19bb8f283 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "4534b15a68168dc9 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961", "c07c5fefbeb3d52b linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Uses, "System.Int32 BrainScheduler/BrainGroup::get_BrainCount()")]
     [GameMember(GameUse.Uses, "System.Int32 BrainScheduler/BrainGroup::InitialProbeCount()")]
+    [GameMember(GameUse.Uses, "System.Collections.Generic.Queue`1<Brain> BrainScheduler/BrainGroup::priorityBrains")]
     [GameMember(GameUse.Postfix, "System.Void BrainScheduler::RenderEveryTick(System.Single)")]
     [GameMember(GameUse.Uses, "System.Void BrainScheduler::PrioritizeBrain(Brain)")]
     // Verify mode's count of the turns that followed.
@@ -89,7 +100,15 @@ namespace OniMoono.GameTweaks
 
         static readonly bool verify = Environment.GetEnvironmentVariable("ONI_TWEAK_VERIFY") == "1";
         static readonly DueChecks<CreatureCalorieMonitor.Instance> excreteChecks = new DueChecks<CreatureCalorieMonitor.Instance>();
+        static readonly WaitingTurns<GasAndLiquidConsumerMonitor.Instance> inhaleTurns = new WaitingTurns<GasAndLiquidConsumerMonitor.Instance>();
+        static readonly WaitingTurns<CreatureCalorieMonitor.Instance> excreteTurns = new WaitingTurns<CreatureCalorieMonitor.Instance>();
         static readonly ThreatTurns<ThreatMonitor.Instance> threatTurns = new ThreatTurns<ThreatMonitor.Instance>();
+        static readonly TurnShare share = new TurnShare();
+        static readonly Func<bool>[] needs = { ServeInhale, ServeExcrete, ServeThreat };
+        static readonly Func<GasAndLiquidConsumerMonitor.Instance, bool> inhaleReady = InhaleReady;
+        static readonly Action<GasAndLiquidConsumerMonitor.Instance> inhaleAsk = InhaleAsk;
+        static readonly Func<CreatureCalorieMonitor.Instance, bool> excreteReady = ExcreteReady;
+        static readonly Action<CreatureCalorieMonitor.Instance> excreteAsk = ExcreteAsk;
         static readonly Func<ThreatMonitor.Instance, bool> threatReady = ThreatReady;
         static readonly Action<ThreatMonitor.Instance> threatAsk = ThreatAsk;
         static Func<BrainScheduler.BrainGroup, int> probeCount;
@@ -128,6 +147,9 @@ namespace OniMoono.GameTweaks
         static void NewGame()
         {
             excreteChecks.Clear();
+            inhaleTurns.Clear();
+            excreteTurns.Clear();
+            share.Clear();
             threatTurns.Clear();
             asked.Clear();
             critters = null;
@@ -136,13 +158,21 @@ namespace OniMoono.GameTweaks
         }
 
         /// GasAndLiquidConsumerMonitor.InitializeStates: entering `looking` (hungry, the wait
-        /// after a meal over) asks for the critter's turn.
+        /// after a meal over) waits for a turn, until the critter has one or leaves the state.
         static void InhalerStates(GasAndLiquidConsumerMonitor __instance)
         {
-            __instance.looking.Enter("CritterNeedsFirst", smi =>
-            {
-                if (Ask(smi.GetComponent<Brain>())) ToInhale++;
-            });
+            __instance.looking.Enter("CritterNeedsFirst", inhaleTurns.Add)
+                .PreBrainUpdate(inhaleTurns.Remove).Exit("CritterNeedsFirst", inhaleTurns.Remove);
+        }
+
+        static bool ServeInhale() => inhaleTurns.Serve(inhaleReady, inhaleAsk);
+
+        static bool InhaleReady(GasAndLiquidConsumerMonitor.Instance smi) =>
+            smi.GetStateMachine() != null && smi.IsRunning() && smi.IsInsideState(smi.sm.looking);
+
+        static void InhaleAsk(GasAndLiquidConsumerMonitor.Instance smi)
+        {
+            if (Ask(smi.GetComponent<Brain>())) ToInhale++;
         }
 
         /// ThreatMonitor.InitializeStates: a critter looking for a target or under threat is
@@ -196,6 +226,8 @@ namespace OniMoono.GameTweaks
             return smi.IsInsideState(smi.sm.threatened) || ThreatTurnTarget(smi);
         }
 
+        static bool ServeThreat() => threatTurns.Count > 0 && threatTurns.Serve(Time.time, Gap(), threatReady, threatAsk);
+
         static void ThreatAsk(ThreatMonitor.Instance smi)
         {
             if (Ask(smi.GetComponent<Brain>())) ToAttack++;
@@ -241,28 +273,34 @@ namespace OniMoono.GameTweaks
             excreteChecks.Set(__instance, __instance.lastMealOrPoopTime + __instance.def.minimumTimeBeforePooping);
         }
 
-        /// After the frame's brain turns: the excrete checks that have come due.
+        static bool ServeExcrete() => excreteTurns.Serve(excreteReady, excreteAsk);
+
+        /// CreatureCalorieMonitor.ReadyToPoop, as the game tests it on the critter's turn.
+        static bool ExcreteReady(CreatureCalorieMonitor.Instance smi) =>
+            smi.GetStateMachine() != null && smi.IsRunning() && smi.stomach.IsReadyToPoop()
+            && Time.time - smi.lastMealOrPoopTime >= smi.def.minimumTimeBeforePooping && !smi.IsInsideState(smi.sm.pause);
+
+        static void ExcreteAsk(CreatureCalorieMonitor.Instance smi)
+        {
+            if (Ask(smi.GetComponent<Brain>())) ToExcrete++;
+        }
+
+        /// After the frame's brain turns: the excrete checks that have come due, and the one
+        /// critter the share allows a turn, if any waits.
         static void Frame()
         {
-            float now = Time.time;
-            if (threatTurns.Count > 0 && CritterGroup() is { } critterGroup)
+            if (excreteChecks.Count > 0)
+                foreach (var smi in excreteChecks.Take(Time.time))
+                    if (ExcreteReady(smi)) excreteTurns.Add(smi);
+            if (inhaleTurns.Count + excreteTurns.Count + threatTurns.Count > 0 && CritterGroup() is { } critterGroup && critterGroup.priorityBrains.Count == 0)
             {
                 // The group's turns this frame: brain-rate's cap when it ran the group, else the game's count.
-                int turns = BrainRate.CritterTurnsFrame == Time.frameCount ? BrainRate.CritterTurns : probeCount(critterGroup);
-                threatTurns.Serve(now, critterGroup.BrainCount / (float)BrainRate.CritterRate, turns, threatReady, threatAsk);
+                share.Serve(BrainRate.CritterTurnsFrame == Time.frameCount ? BrainRate.CritterTurns : probeCount(critterGroup), needs);
                 if (threatTurns.LastError is { } error && !dropLogged)
                 {
                     dropLogged = true;
                     global::Debug.LogWarning($"{Name}: a critter's threat turn test threw, so it is no longer tracked ({threatTurns.Dropped} so far this game): {error}");
                 }
-            }
-            if (excreteChecks.Count == 0) return;
-            foreach (var smi in excreteChecks.Take(now))
-            {
-                // CreatureCalorieMonitor.ReadyToPoop, as the game tests it on the critter's turn.
-                if (smi.GetStateMachine() == null || !smi.IsRunning() || !smi.stomach.IsReadyToPoop()) continue;
-                if (now - smi.lastMealOrPoopTime < smi.def.minimumTimeBeforePooping || smi.IsInsideState(smi.sm.pause)) continue;
-                if (Ask(smi.GetComponent<Brain>())) ToExcrete++;
             }
             if (verify && GameClock.Instance != null && GameClock.Instance.GetTime() >= nextLog)
             {
