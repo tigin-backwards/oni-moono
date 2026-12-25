@@ -34,6 +34,7 @@ namespace OniMoono.Host
                 GameTweakNames.SandboxRow => (Math.Max(0, Array.IndexOf(row.Choices!, effective.Sandbox)), true, Array.IndexOf(row.Choices!, EffectiveOptions.DefaultSandbox)),
                 // The sandbox needs the launcher: on and locked while the game runs in it.
                 GameTweakNames.LauncherRow => (Flag(effective.Launcher || SandboxOn(effective)), effective.LauncherSource == OptionSource.CommandLine || SandboxOn(effective), Flag(EffectiveOptions.DefaultLauncher)),
+                GameTweakNames.DarkTitleBarRow => (Flag(effective.DarkTitleBar), false, Flag(EffectiveOptions.DefaultDarkTitleBar)),
                 GameTweakNames.AutoHdrRow => Choice(row, effective.AutoHdr, effective.AutoHdrSource == OptionSource.CommandLine, file.AutoHdr, EffectiveOptions.DefaultAutoHdr),
                 var name => (Flag(effective.Tweaks[name].On), effective.Tweaks[name].Source == OptionSource.CommandLine,
                     Flag(EffectiveOptions.DefaultOn(name, GameTweakNames.OffByDefault))),

@@ -51,10 +51,10 @@ namespace OniMoono.Host.GameTweaks
         public bool ShownHere => (OnlyOn != null ? OnlyOn.Any(OperatingSystem.IsOSPlatform) : !WindowsOnly || OperatingSystem.IsWindows())
             && (Requires == null || GameTweakNames.Rows.First(r => r.Id == Requires).ShownHere);
 
-        /// The launch option that sets this row (shown in its tooltip); "" for none (update checks, Mod Safe Mode).
+        /// The launch option that sets this row (shown in its tooltip); "" for none (update checks, Mod Safe Mode, the title bar).
         public string LaunchOption => Id switch
         {
-            GameTweakNames.UpdateCheckRow or GameTweakNames.ModSafeModeRow => "",
+            GameTweakNames.UpdateCheckRow or GameTweakNames.ModSafeModeRow or GameTweakNames.DarkTitleBarRow => "",
             GameTweakNames.SplashRow => "--splash moo",
             GameTweakNames.FrameStatsRow => "--frame-stats",
             GameTweakNames.LogPathsRow => "--log-paths hidden",
@@ -82,7 +82,7 @@ namespace OniMoono.Host.GameTweaks
     internal static class GameTweakNames
     {
         public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
-            UpdateCheckRow = "update-check", ModSafeModeRow = "mod-safe-mode", GcRow = "gc", GcPinningRow = "gc-pinning", LargePagesRow = "large-pages", AutoHdrRow = "auto-hdr", SandboxRow = "sandbox", LauncherRow = "launcher";
+            UpdateCheckRow = "update-check", ModSafeModeRow = "mod-safe-mode", GcRow = "gc", GcPinningRow = "gc-pinning", LargePagesRow = "large-pages", AutoHdrRow = "auto-hdr", DarkTitleBarRow = "dark-title-bar", SandboxRow = "sandbox", LauncherRow = "launcher";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", OldColonyMemory = "fix-old-colony-memory", DestroyedItemMemory = "fix-destroyed-item-memory", DuplicantAtlases = "fix-duplicant-atlases", LazyTableRefresh = "lazy-table-refresh",
@@ -174,6 +174,8 @@ namespace OniMoono.Host.GameTweaks
                 IsTweak: false, Choices: ["off", "normal", "wide"], OnlyOn: ["linux", "windows"], Requires: AsyncCameraRow),
             new(AutoHdrRow, OptionsGraphics, "Auto HDR", "Lets Windows' Auto HDR brighten the game on an HDR display. Applies from the next start.",
                 "Windows (default) follows the Auto HDR switch in Windows' display settings.", IsTweak: false, Choices: [OniMoono.Host.AutoHdr.Follow, OniMoono.Host.AutoHdr.On, OniMoono.Host.AutoHdr.Off], WindowsOnly: true),
+            new(DarkTitleBarRow, OptionsGraphics, "Dark title bar", "The game window's title bar matches the game's dark colors.",
+                "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original.", IsTweak: false, WindowsOnly: true),
             new(LauncherRow, OptionsSystem, "Use the Moono launcher", "A window before the game for mods, updates and the sandbox.",
                 "Play in it starts the game. The sandbox needs it.", IsTweak: false),
             new(SandboxRow, OptionsSystem, "Run in a sandbox ({0})", "Stops mods from downloading and running programs or reading your files outside the game's folders.",

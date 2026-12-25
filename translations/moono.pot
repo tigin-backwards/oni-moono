@@ -685,6 +685,21 @@ msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.AUTO_HDR.OFF"
 msgid "off"
 msgstr ""
 
+#. Row title (dark-title-bar)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.TITLE"
+msgid "Dark title bar"
+msgstr ""
+
+#. The line under the title (dark-title-bar)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.EFFECT"
+msgid "The game window's title bar matches the game's dark colors."
+msgstr ""
+
+#. Tooltip: how it works (dark-title-bar)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
+msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
+msgstr ""
+
 #. Section heading (shown in capitals)
 msgctxt "STRINGS.MOONO.TWEAKS.GROUPS.OPTIONS_SYSTEM"
 msgid "System"

@@ -3305,3 +3305,15 @@ msgstr "Moono {0} 早于游戏数据文件夹设置，不会使用 {1}。将改�
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
 msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
 msgstr "Moono {0} 是此游戏更新对应的版本，但它早于游戏数据文件夹设置，不会使用 {1}，因此游戏不会启动。请在 Steam 中将游戏切回当前更新，在 Moono 启动器的“系统”页面将游戏数据文件夹改回默认，然后再切换回来。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.TITLE"
+msgid "Dark title bar"
+msgstr "深色标题栏"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.EFFECT"
+msgid "The game window's title bar matches the game's dark colors."
+msgstr "游戏窗口的标题栏与游戏的深色界面一致。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
+msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
+msgstr "仅限 Windows，且游戏以窗口模式运行时。关闭：使用 Windows 自带的标题栏，与原版相同。"

@@ -558,6 +558,7 @@ namespace OniMoono.Desktop.Gl
             if (OperatingSystem.IsWindows())
             {
                 Hwnd = (IntPtr)window.GetWin32Window();
+                Win32TitleBar.Apply(Hwnd);
                 ime = new Win32Ime(Hwnd, () => imeWanted, () => imeCaret,
                     text => send(RemoteInput.Composition(text)),
                     text =>

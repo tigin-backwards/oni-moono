@@ -122,6 +122,10 @@ namespace OniMoono.Host
         /// frame comes (OniMoono.Desktop.Gl.StallRepeats), over the Moono Tweaks settings; null
         /// when not given (then the effective value).
         public bool? StallRepeats;
+
+        /// Windows: the game window's title bar dark (OniMoono.Desktop.Win32TitleBar), from the
+        /// Moono Tweaks settings; no launch option.
+        public bool DarkTitleBar = EffectiveOptions.DefaultDarkTitleBar;
         /// --gc fast|low-memory: the garbage collection (GcMode), over the Moono Tweaks settings;
         /// null when not given. OniMoono.exe reads it too, before the runtime starts.
         public string? Gc;

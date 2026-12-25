@@ -21,7 +21,7 @@ namespace OniMoono.Host
     ///
     ///     { "gameTweaks": { "brain-rate": true, "fast-jobs": false }, "splash": "moo", "frameStats": true, "logPaths": "full", "gpu": "discrete", "renderer": "opengl",
     ///       "dxgi": false, "stallRepeats": false, "updateCheck": false, "modSafeMode": false, "gc": "low-memory",
-    ///       "gcPinning": "off", "autoHdr": "on", "sandbox": "strict", "modUpdates": "manual",
+    ///       "gcPinning": "off", "autoHdr": "on", "darkTitleBar": false, "sandbox": "strict", "modUpdates": "manual",
     ///       "pausedMods": ["1234567890"] }
     ///
     /// Tweaks no longer known (one removed in an update) are ignored and kept.
@@ -51,6 +51,8 @@ namespace OniMoono.Host
         public bool? UpdateCheck;
         /// The game's mod safe mode (OniMoono.GameTweaks.NoModSafeMode when off); null when not chosen.
         public bool? ModSafeMode;
+        /// Windows: the game window's title bar dark (OniMoono.Desktop.Win32TitleBar); null when not chosen.
+        public bool? DarkTitleBar;
         /// "fast" or "low-memory" (GcMode); null when not chosen. OniMoono.exe reads it too.
         public string? Gc;
         /// "on", "auto" or "off" (GcMode.PinningChoices); null when not chosen. OniMoono.exe reads it too.
@@ -166,6 +168,7 @@ namespace OniMoono.Host
             // v2026.12.23.01 had it as the tweak no-mod-safe-mode.
             if (settings.GameTweaks.Remove("no-mod-safe-mode", out var always) && always) settings.ModSafeMode = false;
             if (root["modSafeMode"] is JsonNode modSafeMode) settings.ModSafeMode = modSafeMode.GetValue<bool>();
+            if (root["darkTitleBar"] is JsonNode darkTitleBar) settings.DarkTitleBar = darkTitleBar.GetValue<bool>();
             if (root["gc"] is JsonNode gc)
             {
                 var value = gc.GetValue<string>();
@@ -231,6 +234,7 @@ namespace OniMoono.Host
             if (StallRepeats != null) root["stallRepeats"] = StallRepeats;
             if (UpdateCheck != null) root["updateCheck"] = UpdateCheck;
             if (ModSafeMode != null) root["modSafeMode"] = ModSafeMode;
+            if (DarkTitleBar != null) root["darkTitleBar"] = DarkTitleBar;
             if (Gc != null) root["gc"] = Gc;
             if (GcPinning != null) root["gcPinning"] = GcPinning;
             if (LargePages != null) root["largePages"] = LargePages;
@@ -322,6 +326,9 @@ namespace OniMoono.Host
         public const bool DefaultModSafeMode = true;
         public bool ModSafeMode = DefaultModSafeMode;
         public OptionSource ModSafeModeSource;
+        public const bool DefaultDarkTitleBar = true;
+        public bool DarkTitleBar = DefaultDarkTitleBar;
+        public OptionSource DarkTitleBarSource;
         /// The garbage collection (GcMode) without a settings file or command line saying
         /// otherwise: fast (Server GC with DATAS).
         public const string DefaultGc = GcMode.Default;
@@ -410,6 +417,7 @@ namespace OniMoono.Host
             else if (file.StallRepeats != null) (options.StallRepeats, options.StallRepeatsSource) = (file.StallRepeats.Value, OptionSource.SettingsFile);
             if (file.UpdateCheck != null) (options.UpdateCheck, options.UpdateCheckSource) = (file.UpdateCheck.Value, OptionSource.SettingsFile);
             if (file.ModSafeMode != null) (options.ModSafeMode, options.ModSafeModeSource) = (file.ModSafeMode.Value, OptionSource.SettingsFile);
+            if (file.DarkTitleBar != null) (options.DarkTitleBar, options.DarkTitleBarSource) = (file.DarkTitleBar.Value, OptionSource.SettingsFile);
             if (commandLineGc != null) (options.Gc, options.GcSource) = (commandLineGc, OptionSource.CommandLine);
             else if (file.Gc != null) (options.Gc, options.GcSource) = (file.Gc, OptionSource.SettingsFile);
             if (commandLineGcPinning != null) (options.GcPinning, options.GcPinningSource) = (commandLineGcPinning, OptionSource.CommandLine);
@@ -434,12 +442,12 @@ namespace OniMoono.Host
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
             bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
             string runningSandbox = DefaultSandbox, bool? launcher = null, bool? asyncCamera = null, string? smoothCameraMargin = null, string? gcPinning = null,
-            bool? largePages = null, bool? modSafeMode = null)
+            bool? largePages = null, bool? modSafeMode = null, bool? darkTitleBar = null)
         {
             var result = new PlayerSettings
             {
                 Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
-                AsyncCamera = file.AsyncCamera, SmoothCameraMargin = file.SmoothCameraMargin, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, ModSafeMode = file.ModSafeMode, Gc = file.Gc, GcPinning = file.GcPinning, LargePages = file.LargePages, AutoHdr = file.AutoHdr,
+                AsyncCamera = file.AsyncCamera, SmoothCameraMargin = file.SmoothCameraMargin, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, ModSafeMode = file.ModSafeMode, DarkTitleBar = file.DarkTitleBar, Gc = file.Gc, GcPinning = file.GcPinning, LargePages = file.LargePages, AutoHdr = file.AutoHdr,
                 Sandbox = file.Sandbox, Launcher = file.Launcher, UpdateModsBeforePlay = file.UpdateModsBeforePlay,
                 GitHubMirror = file.GitHubMirror, ModUpdates = file.ModUpdates,
             };
@@ -461,6 +469,7 @@ namespace OniMoono.Host
             if (stallRepeats != null) result.StallRepeats = stallRepeats == DefaultStallRepeats ? null : stallRepeats;
             if (updateCheck != null) result.UpdateCheck = updateCheck == DefaultUpdateCheck ? null : updateCheck;
             if (modSafeMode != null) result.ModSafeMode = modSafeMode == DefaultModSafeMode ? null : modSafeMode;
+            if (darkTitleBar != null) result.DarkTitleBar = darkTitleBar == DefaultDarkTitleBar ? null : darkTitleBar;
             if (gc != null) result.Gc = gc == DefaultGc ? null : gc;
             if (gcPinning != null) result.GcPinning = gcPinning == DefaultGcPinning ? null : gcPinning;
             if (largePages != null) result.LargePages = largePages == DefaultLargePages ? null : largePages;
@@ -508,6 +517,7 @@ namespace OniMoono.Host
             yield return $"gc pinning {GcPinning} ({From(GcPinningSource)})";
             if (OperatingSystem.IsLinux()) yield return $"large pages {(LargePages ? "on" : "off")} ({From(LargePagesSource)})";
             yield return $"auto hdr {AutoHdr} ({From(AutoHdrSource)})";
+            if (OperatingSystem.IsWindows()) yield return $"dark title bar {(DarkTitleBar ? "on" : "off")} ({From(DarkTitleBarSource)})";
             if (OperatingSystem.IsWindows()) yield return $"sandbox {Sandbox} ({From(SandboxSource)})";
             yield return $"launcher {(Launcher ? "on" : "off")} ({From(LauncherSource)})";
         }

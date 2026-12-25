@@ -3305,3 +3305,15 @@ msgstr "Moono {0} はゲームデータフォルダーの設定より古く、{1
 msgctxt "STRINGS.MOONO.START.DATA_FOLDER_NO_VERSION"
 msgid "Moono {0}, the version for this game update, is older than the game data folder setting and would not use {1}, so the game doesn't start. Switch the game back to its current update in Steam, set the game data folder back to Default on the Moono launcher's System page, then switch again."
 msgstr "このゲームアップデート用のバージョンである Moono {0} はゲームデータフォルダーの設定より古く、{1} を使わないため、ゲームを起動しません。Steam でゲームを現在のアップデートに戻し、Moono ランチャーの「システム」ページでゲームデータフォルダーを既定に戻してから、もう一度切り替えてください。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.TITLE"
+msgid "Dark title bar"
+msgstr "暗いタイトルバー"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.EFFECT"
+msgid "The game window's title bar matches the game's dark colors."
+msgstr "ゲームウィンドウのタイトルバーをゲームの暗い色に合わせます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
+msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
+msgstr "Windows のみ、ウィンドウ表示のとき。オフ：オリジナルと同じ Windows 標準のタイトルバー。"

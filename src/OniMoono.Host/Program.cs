@@ -362,6 +362,7 @@ namespace OniMoono.Host
             options.Gpu = effective.Gpu;
             options.Dxgi = effective.Dxgi;
             options.StallRepeats = effective.StallRepeats;
+            options.DarkTitleBar = effective.DarkTitleBar;
             string? cameraUnavailable = effective.AsyncCamera
                 ? TweakRowState.AsyncCameraUnavailable(OperatingSystem.IsMacOS(), Environment.GetEnvironmentVariable("ONI_METAL_SMOOTH_CAMERA")) : null;
             if (cameraUnavailable != null) EngineLog.Engine($"smooth camera: off ({cameraUnavailable})");

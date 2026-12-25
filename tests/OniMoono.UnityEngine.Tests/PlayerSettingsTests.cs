@@ -274,12 +274,12 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
+                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "dark title bar on (default)", "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
                            "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)",
-                           "update check off (the settings file)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
+                           "update check off (the settings file)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "dark title bar on (default)", "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
         }
 
@@ -398,6 +398,16 @@ namespace OniMoono.Tests
             Assert.False(PlayerSettings.Parse(saved.ToJson()).StallRepeats);
             Assert.Null(EffectiveOptions.Apply(saved, Changing, none, null, null, stallRepeats: true).StallRepeats);
             Assert.False(EffectiveOptions.Apply(saved, Changing, none, true, null).StallRepeats);
+        }
+
+        [Fact]
+        public void TheDarkTitleBarIsOnUnlessTurnedOff()
+        {
+            Assert.Equal((true, OptionSource.Default), (Resolve(new PlayerSettings()).DarkTitleBar, Resolve(new PlayerSettings()).DarkTitleBarSource));
+            var off = SettingsEdit.Apply(new PlayerSettings(), GameTweakNames.Rows, [GameTweakNames.DarkTitleBarRow], [0], EffectiveOptions.DefaultSandbox);
+            Assert.Equal("{\"darkTitleBar\":false}", off.ToJson(indented: false));
+            Assert.Equal((false, OptionSource.SettingsFile), (Resolve(PlayerSettings.Parse(off.ToJson())).DarkTitleBar, Resolve(off).DarkTitleBarSource));
+            Assert.Null(SettingsEdit.Apply(off, GameTweakNames.Rows, [GameTweakNames.DarkTitleBarRow], [1], EffectiveOptions.DefaultSandbox).DarkTitleBar);
         }
 
         [Fact]

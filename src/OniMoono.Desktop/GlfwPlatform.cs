@@ -359,6 +359,7 @@ namespace OniMoono.Desktop
                     });
                 renderWindow.MakeContextCurrent();
             }
+            if (OperatingSystem.IsWindows()) Win32TitleBar.Apply((IntPtr)window.GetWin32Window());
             // Before the window is shown, so that the focus it takes as it shows applies the mode.
             // (Gl.RemotePresent: the launcher's window has the IME, as the game asks: RemoteIme.)
             if (OperatingSystem.IsWindows() && !Gl.RemotePresent.On) ime = new Win32Ime((IntPtr)window.GetWin32Window(), OnImeResult, e => callbackFailure ??= e);

@@ -46,6 +46,7 @@ namespace OniMoono.Host
                 if (options.NoUiReorder) OniMoono.Engine.UI.CanvasSystem.Reorder = false;
                 OniMoono.Desktop.Gl.GlBindless.Forced = options.Bindless;
                 OniMoono.Desktop.Gl.DxgiSwapChain.Enabled = options.Dxgi != false;
+                OniMoono.Desktop.Win32TitleBar.Dark = options.DarkTitleBar;
                 OniMoono.Desktop.Gl.DxgiSwapChain.Repeats = options.StallRepeats != false;
                 OniMoono.Engine.Rendering.RenderDevice device;
                 try

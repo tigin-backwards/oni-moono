@@ -428,6 +428,7 @@ namespace OniMoono.Host.Sandbox
                 }
                 else
                 {
+                    OniMoono.Desktop.Win32TitleBar.Dark = c.Settings.DarkTitleBar ?? EffectiveOptions.DefaultDarkTitleBar;
                     server.Present = present = new SandboxPresentServer(o.NoFocus, line => { lock (launcherLog) if (launcherLog.Count < 500) launcherLog.Add(line); });
                     lines.Add("sandbox: the launcher presents the game's pictures in its own window, where Steam's overlay draws (--sandbox-present-game: the game presents them itself)");
                     Environment.SetEnvironmentVariable(SandboxPresent.Variable, "launcher");

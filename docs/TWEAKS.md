@@ -25,6 +25,7 @@ The player's options come first, in two sections:
     integrated; default does what the original does).
   - On Windows, presenting through Direct3D as the original does (on by default).
   - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
+  - On Windows, a [dark title bar](#dark-title-bar) for the game in a window (on by default).
 - **System**:
   - Using the [Moono launcher](LAUNCHER.md) (off by default).
   - [Running in a sandbox](#the-sandbox), shown here and chosen in the launcher.
@@ -293,6 +294,15 @@ raise the frame rate on large colonies. It applies from the next start.
 
 Nothing about the game or its saves changes. Measurements are in
 [research/large-pages.md](research/large-pages.md).
+
+## Dark title bar
+
+**Dark title bar** (Windows only, on by default) gives the game window's title bar the dark slate
+of the game's own panels, whatever Windows' light or dark mode is. It is still Windows' title bar,
+with its buttons, menu and snap layouts; only its colors are set. Windows 10 has a dark gray bar
+instead. Off (`"darkTitleBar": false` in the settings file), the bar is Windows' own, as in the
+original. Under a contrast theme the bar is always Windows' own. It applies from the next start,
+which the Moono Tweaks screen's restart does.
 
 ## Auto HDR
 
