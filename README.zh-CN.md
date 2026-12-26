@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
+<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -7,9 +7,11 @@
 
 <p align="center"><img src="docs/images/moo-comet.webp" alt="一只释气海牛像彗星一样坠落" height="240"></p>
 
-我做这个主要是为了好玩，想看看《缺氧》在现代 .NET 运行时（CoreCLR）上的性能究竟能走多远。这个念头我已经有一阵子了，但现有的 C# 渲染器没有一个能让我怦然心动。[BRUTAL](https://github.com/ahwootech/BRUTAL) 开源后，这正好成了尝试一个性感新玩具的好借口。
+我做这个主要是为了好玩，想看看《缺氧》在现代 .NET 运行时（CoreCLR）上的性能究竟能走多远。
 
 Moono 运行 Klei 原版的 DLL，并在加载时针对 Mono 与 .NET 的[差异](docs/ARCHITECTURE.md)打补丁。这些 DLL 需要从 Unity 获得的一切，都在这里重新实现了。
+
+除了性能之外，Moono 还增加了原版没有的平台功能：可选的安全沙盒（限制模组能访问的文件、程序和网站）、专属启动器，以及集成的模组管理器。
 
 ## 安装
 

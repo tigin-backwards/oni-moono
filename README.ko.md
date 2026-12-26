@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
+<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -10,12 +10,13 @@ Claude가 한 땀 한 땀 장인 정신으로 빚었습니다. 후반부 콜로�
 <p align="center"><img src="docs/images/moo-comet.webp" alt="혜성이 되어 떨어지는 가스질 음메" height="240"></p>
 
 대부분 재미로 했습니다. 최신 .NET 런타임(CoreCLR)에서 Oxygen Not Included의 성능이 어디까지
-갈 수 있는지 보고 싶었거든요. 한동안 생각만 하던 아이디어였지만, 기존 C# 렌더러 중 어느 것도
-설레지 않았습니다. 그러다 [BRUTAL](https://github.com/ahwootech/BRUTAL)이 오픈 소스가 되면서,
-섹시한 새 장난감을 써 볼 좋은 핑계가 생겼습니다.
+갈 수 있는지 보고 싶었거든요.
 
 Moono는 Klei의 원본 DLL을 그대로 실행하고, Mono와 .NET이 [다른](docs/ARCHITECTURE.md) 부분만
 로드할 때 패치합니다. 이 DLL들이 Unity에 기대는 것은 모두 여기서 새로 구현했습니다.
+
+성능 말고도 Moono는 원본에 없는 플랫폼 기능을 더합니다. 모드가 접근할 수 있는 파일, 프로그램,
+웹사이트를 제한하는 보안 샌드박스(선택 사항), 전용 런처, 통합 모드 관리자입니다.
 
 ## 설치
 

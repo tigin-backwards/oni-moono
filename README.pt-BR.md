@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
+<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -10,12 +10,14 @@ quadros do original ([Desempenho](#desempenho)).
 <p align="center"><img src="docs/images/moo-comet.webp" alt="Um Muu Gasoso caindo como cometa" height="240"></p>
 
 Fiz isto mais por diversão, para ver até onde o desempenho do Oxygen Not Included pode ir num
-runtime .NET moderno (CoreCLR). Eu tinha essa ideia havia um tempo, mas nenhum dos renderizadores
-em C# que existiam me trazia alegria. Quando o [BRUTAL](https://github.com/ahwootech/BRUTAL) virou
-código aberto, pareceu uma boa desculpa para testar um brinquedo novo e sexy.
+runtime .NET moderno (CoreCLR).
 
 O Moono roda as DLLs originais da Klei, corrigidas no carregamento onde o Mono e o .NET
 [diferem](docs/ARCHITECTURE.md). Tudo o que elas precisam da Unity foi reimplementado aqui.
+
+Além do desempenho, o Moono traz recursos de plataforma que o original não tem: uma sandbox de
+segurança opcional que limita quais arquivos, programas e sites os mods podem acessar, um launcher
+próprio e um gerenciador de mods integrado.
 
 ## Instalação
 

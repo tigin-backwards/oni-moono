@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
+<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -10,12 +10,14 @@
 <p align="center"><img src="docs/images/moo-comet.webp" alt="Газовая му-му падает в виде метеора" height="240"></p>
 
 Я сделал это в основном ради интереса: хотелось посмотреть, насколько можно разогнать Oxygen Not
-Included на современном рантайме .NET (CoreCLR). Идея крутилась у меня давно, но ни один из
-существующих рендереров на C# не приносил радости. Когда [BRUTAL](https://github.com/ahwootech/BRUTAL)
-стал open source, это показалось хорошим поводом опробовать новую секси-игрушку.
+Included на современном рантайме .NET (CoreCLR).
 
 Moono запускает оригинальные DLL от Klei и патчит их при загрузке там, где Mono и .NET
 [различаются](docs/ARCHITECTURE.md). Все, что им нужно от Unity, реализовано здесь заново.
+
+Помимо производительности, Moono добавляет возможности платформы, которых нет в оригинале:
+необязательную защитную песочницу, которая ограничивает доступ модов к файлам, программам и сайтам,
+собственный лаунчер и встроенный менеджер модов.
 
 ## Установка
 

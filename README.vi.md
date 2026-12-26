@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
+<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -7,9 +7,11 @@ Bản thay thế không chính thức cho tầng Unity của *Oxygen Not Include
 
 <p align="center"><img src="docs/images/moo-comet.webp" alt="Một chú bò bay rơi xuống như sao chổi" height="240"></p>
 
-Mình làm dự án này chủ yếu cho vui, để thử xem *Oxygen Not Included* có thể chạy mượt tới mức nào khi đưa lên .NET runtime hiện đại (CoreCLR). Ý tưởng này ấp ủ cũng lâu rồi, nhưng trước giờ mấy bộ render bằng C# sẵn có chẳng cái nào làm mình thấy ưng bụng. Đúng lúc [BRUTAL](https://github.com/ahwootech/BRUTAL) mở mã nguồn, thế là có cớ để lôi món đồ chơi mới này ra vọc.
+Mình làm dự án này chủ yếu cho vui, để thử xem *Oxygen Not Included* có thể chạy mượt tới mức nào khi đưa lên .NET runtime hiện đại (CoreCLR).
 
 Moono chạy thẳng các file DLL gốc của Klei, chỉ can thiệp patch lúc nạp vào bộ nhớ ở những điểm mà Mono và .NET [khác nhau](docs/ARCHITECTURE.md). Toàn bộ những gì các DLL này gọi từ Unity đều được viết lại trong dự án này.
+
+Ngoài hiệu năng, Moono còn bổ sung những tính năng nền tảng mà bản gốc không có: một sandbox bảo mật tùy chọn để giới hạn những file, chương trình và trang web mà mod có thể truy cập, một launcher riêng và trình quản lý mod tích hợp.
 
 ## Cài đặt
 

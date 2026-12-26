@@ -9,12 +9,14 @@ frame rate ([Performance](#performance)).
 <p align="center"><img src="docs/images/moo-comet.webp" alt="A Gassy Moo falling as a comet" height="240"></p>
 
 I did this mostly for fun, to see how far Oxygen Not Included's performance can go on a modern
-.NET runtime (CoreCLR). I've had the idea for a while, but none of the existing C# renderers
-sparked joy. When [BRUTAL](https://github.com/ahwootech/BRUTAL) went open source, it seemed like
-a good excuse to try a sexy new toy.
+.NET runtime (CoreCLR).
 
 Moono runs Klei's original DLLs, patched at load where Mono and .NET
 [differ](docs/ARCHITECTURE.md). Everything they need from Unity is reimplemented here.
+
+Beyond performance, Moono adds platform features that the original doesn't have: an optional
+security sandbox that limits which files, programs and websites mods can reach, a custom
+launcher, and an integrated mod manager.
 
 ## Setup
 

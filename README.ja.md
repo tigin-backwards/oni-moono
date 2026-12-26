@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 24ce310bb5dfc69225d5ff64de1d9d3f57457319 -->
+<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -7,9 +7,11 @@ Oxygen Not IncludedのUnityレイヤーを置き換える、非公式で、め�
 
 <p align="center"><img src="docs/images/moo-comet.webp" alt="彗星になって落ちてくるぷすぷす モー" height="240"></p>
 
-これは主に遊びで作りました。Oxygen Not Includedのパフォーマンスが、最新の.NETランタイム（CoreCLR）でどこまで伸びるのかを見てみたかったんです。前々から考えていたものの、既存のC#レンダラーはどれもときめきませんでした。[BRUTAL](https://github.com/ahwootech/BRUTAL)がオープンソースになったので、イケてる新しいオモチャを試すいい口実になりました。
+これは主に遊びで作りました。Oxygen Not Includedのパフォーマンスが、最新の.NETランタイム（CoreCLR）でどこまで伸びるのかを見てみたかったんです。
 
 MoonoはKleiのオリジナルのDLLをそのまま動かし、Monoと.NETの[違い](docs/ARCHITECTURE.md)がある部分はロード時にパッチを当てます。DLLがUnityに求めるものは、すべてここで作り直しています。
+
+パフォーマンスだけでなく、Moonoはオリジナルにはないプラットフォーム機能も備えています。MODがアクセスできるファイル、プログラム、ウェブサイトを制限するセキュリティサンドボックス（任意）、専用ランチャー、統合されたMODマネージャーです。
 
 ## セットアップ
 
