@@ -6,7 +6,8 @@ entry that runs player/OniMoono beside itself (its Exec read as the Desktop Entr
 says, with %k its own path) without a terminal (docs/INSTALL-MODES.md, Linux launcher); and
 player/OniMoono is Moono's own executable (src/OniMoono.NativeHost, scripts/build-native-host-linux.sh),
 not the SDK's apphost, with SDL 3 and SDL3_ttf beside it for its crash window, and the launcher's
-AccessKit (libaccesskit.so, scripts/build-accesskit.sh).
+AccessKit (libaccesskit.so, scripts/build-accesskit.sh); and the engine's native libraries are the
+ones scripts/build-native-libs-linux.sh builds, beside it, with no package's in player/runtimes.
 
     scripts/check-linux-archive.py out/release/oni-moono-VERSION-linux-x64.zip
 
@@ -20,7 +21,11 @@ import zipfile
 
 TOP = 'oni-moono'
 EXECUTABLE = ('setup.sh', 'oni-moono.desktop', 'player/OniMoono', 'player/Restarter')
-PRESENT = ('player/Moo.png', 'README.md', 'NOTICE.txt', 'player/libSDL3.so.0', 'player/libSDL3_ttf.so.0', 'player/libaccesskit.so')
+LIBRARIES = tuple(
+    f'player/{n}'
+    for n in ('libglfw.so', 'libstb.so', 'libfreetype.so', 'libvma.so', 'libshaderc_shared.so', 'libSPIRV-Tools-shared.so', 'libSDL3.so.0', 'libSDL3_ttf.so.0')
+)
+PRESENT = ('player/Moo.png', 'README.md', 'NOTICE.txt', 'player/libaccesskit.so', *LIBRARIES)
 
 
 def desktop_entry(text):
@@ -135,6 +140,7 @@ def check(path):
                 problems.append(f'{TOP}/{name} missing')
             elif name in EXECUTABLE and unix_mode(member) & 0o111 != 0o111:
                 problems.append(f'{TOP}/{name} is not executable (mode {unix_mode(member) & 0o7777:o})')
+        problems += [f"{n}: a package's native library" for n in sorted(members) if n.startswith(f'{TOP}/player/runtimes/')]
         host = members.get(f'{TOP}/player/OniMoono')
         if host is not None and is_file(host) and b'moono_crash_install\0' not in archive.read(host):
             problems.append(f"{TOP}/player/OniMoono is the .NET SDK's apphost, not Moono's own executable")

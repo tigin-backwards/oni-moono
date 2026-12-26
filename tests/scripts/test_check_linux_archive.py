@@ -56,6 +56,13 @@ class ArchiveTest(unittest.TestCase):
         archive(self.path, skip=('oni-moono.desktop', 'player/Moo.png'))
         self.assertEqual(check.check(self.path), ['oni-moono/oni-moono.desktop missing', 'oni-moono/player/Moo.png missing'])
 
+    def test_a_missing_library_and_a_package_library_fail(self):
+        archive(self.path, skip=('player/libvma.so',))
+        with zipfile.ZipFile(self.path, 'a') as z:
+            z.writestr('oni-moono/player/runtimes/linux-x64/native/libvma.so', b'x')
+        problems = check.check(self.path)
+        self.assertEqual(problems, ['oni-moono/player/libvma.so missing', "oni-moono/player/runtimes/linux-x64/native/libvma.so: a package's native library"])
+
     def test_the_sdk_apphost_as_player_fails(self):
         archive(self.path, host=b'\x7fELF apphost')
         self.assertEqual(check.check(self.path), ["oni-moono/player/OniMoono is the .NET SDK's apphost, not Moono's own executable"])

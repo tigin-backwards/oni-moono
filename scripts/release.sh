@@ -107,8 +107,8 @@ if [ -n "${MOONO_STUB_EXE:-}" ]; then
     cp "$MOONO_STUB_EXE" "$win/player/OniMoono.exe"
 fi
 check=$($py -I "$root/scripts/check-windows-host.py" --no-test-hooks "$win/player/OniMoono.exe") || { echo "$check"; exit 1; }
-# vma.dll and shaderc_shared.dll built from source with the static C runtime, in place of the
-# packages', which need an MSVCP140.dll of 14.40 or later (#126).
+# The native libraries (GLFW, FreeType, SDL and the others), built from source with the static C
+# runtime (#126).
 "$root/scripts/build-native-libs.sh" "$win/player"
 # The launcher's screen-reader support (AccessKit), built from source with the static C runtime.
 "$root/scripts/build-accesskit.sh" windows "$win/player"

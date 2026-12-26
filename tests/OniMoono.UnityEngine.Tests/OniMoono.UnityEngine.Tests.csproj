@@ -7,6 +7,7 @@
     <!-- Harmony records its patches with BinaryFormatter (as in the host). -->
     <EnableUnsafeBinaryFormatterSerialization>true</EnableUnsafeBinaryFormatterSerialization>
   </PropertyGroup>
+  <Import Project="../../src/OniMoono.NativeLibs/NativeLibs.props" />
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />

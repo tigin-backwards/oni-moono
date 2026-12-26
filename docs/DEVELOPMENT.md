@@ -25,8 +25,13 @@ dotnet build src/OniMoono.Host -c Release
 ```
 
 Both write to `out/bin/<project>/<config>/`. The host's output has everything needed to run: the
-engine, BRUTAL's native libraries, and the Unity module facades in `engine/`. The host carries
+engine, its native libraries, and the Unity module facades in `engine/`. The host carries
 its own copy of the engine, so after changing the engine, rebuild the host too.
+
+The Linux player's native libraries (GLFW, FreeType, SDL and the others) are built from pinned
+sources in Docker by `scripts/build-native-libs-linux.sh`, which the builds run themselves. The
+first build takes several minutes; the files are then kept in `~/.cache/oni-moono/native-libs` for every
+checkout.
 
 `scripts/build-engine.sh [debug|release]` also lays out `out/engine` (the engine and its facades
 without the host), which the API conformance check reads. `scripts/build-packages.sh` builds our
@@ -105,6 +110,9 @@ To play through Steam like a player does, run `./build.sh` (Linux, macOS) or `bu
 - The build uses a .NET SDK of `global.json`'s version (a later patch release works too), or
   installs one for the user (`~/.dotnet`, `%LOCALAPPDATA%\Microsoft\dotnet`; no root or
   administrator), showing what it downloads and from where.
+- The native libraries are built from source too: on Linux with Docker, on Windows with Git's Bash,
+  the Visual Studio C++ build tools and Python 3. Without those, set `ONI_NATIVE_LIBS` to the
+  player folder of a release for the same system.
 - Moono's own `OniMoono` is built where a C compiler is there (`cc`; clang from Xcode's command
   line tools; MSVC from the Visual Studio C++ build tools), else the SDK's apphost stays.
 
@@ -196,14 +204,15 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   stub's only exports; its icon, manifest, version, subsystem and imports; the DLL's exports and
   resources). `build-windows.sh` and `release.sh` run it, and `check.sh` runs it on
   `out/win/host` when there is one.
-- **Native libraries.** `scripts/build-native-libs.sh DEST` builds vma.dll and
-  shaderc_shared.dll the same way, from pinned source archives
+- **Native libraries.** `scripts/build-native-libs.sh DEST` builds GLFW, stb, FreeType, SDL 3,
+  SDL3_ttf, VMA, shaderc and SPIRV-Tools the same way, from pinned source archives
   (`src/OniMoono.NativeLibs/sources.sh`, checked against their SHA-256), with the static C
-  runtime, and puts them over the packages' in DEST (#126). It needs the build tools' CMake and
-  Ninja and Python 3 on the Windows PATH, and keeps the DLLs in `out/native-libs/KEY`, so only a
+  runtime (#126), and puts the DLLs in DEST. `dotnet build -r win-x64` alone has none of them. It needs the build tools' CMake and
+  Ninja and Python 3 on the Windows PATH, and keeps the DLLs in `out/native-libs/NAME-KEY`, so only a
   change to the pins or build files builds them again (a few minutes).
   `scripts/check-windows-natives.py DIR` checks that no DLL in DIR imports MSVCP140.dll or
-  VCRUNTIME140_1.dll and that the two export the packages' C API; `build-windows.sh` and
+  VCRUNTIME140_1.dll that they are all there, and that they export their C API
+  (`src/OniMoono.NativeLibs/*.exports`); `build-windows.sh` and
   `release.sh` run both.
 - **Crash check.** `scripts/check-native-crash.sh` (also in `check.sh`) crashes the player on
   purpose with the test hooks' `--test-native-crash WHERE` ("Test hooks" below) and checks the crash lines and minidump in its log

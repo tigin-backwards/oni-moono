@@ -51,7 +51,8 @@ OniMoono.Host (exe OniMoono)             entry point; ALC setup; main loop; CLI 
  │     │                                  framebuffers; Unity shader-blob runtime. No engine types.
  │     ├─ OniMoono.Desktop.dll           GLFW window, GL context, input events, clipboard, cursors,
  │     │                                  display modes, timing.
- │     └─ BRUTAL packages                 native libraries (GLFW, FreeType, SDL, shaderc, VMA, stb)
+ │     └─ native libraries                GLFW, FreeType, SDL, shaderc, VMA, stb: built from source on
+ │                                        Linux and Windows (OniMoono.NativeLibs), BRUTAL's on macOS
  └─ game assemblies from Managed/ (unmodified on disk)
 ```
 
@@ -210,7 +211,7 @@ C only), so a crash in native code can be recorded and shown (§7, "Native crash
   own libraries needed, no RPATH or RUNPATH, no C++ runtime or libgcc_s, immediate binding, a
   non-executable stack, and exactly the exports the player looks up.
 - **Size.** About 510 KB, 330 KB of it the crash window's fonts, icon and picture. SDL 3 and
-  SDL3_ttf (BRUTAL's `Ahwoo.BRUTAL.Sdl.Native` and `Sdl.Ttf.Native`, 4.2 and 2.4 MB) go beside
+  SDL3_ttf (`scripts/build-native-libs-linux.sh`) go beside
   it, loaded only by the crash window.
 
 **The macOS executable.** On macOS `OniMoono` is our own as well: `host_linux.c` with macOS
@@ -2546,7 +2547,7 @@ picks one:
   when the player's vma.dll imports it. BRUTAL's package's vma.dll is built with MSVC 14.41,
   whose `std::mutex` constructor is constexpr, and an older runtime faults on VMA's first lock
   (#126). The reason names the version and the Visual C++ Redistributable. The Windows builds
-  (`build-windows.sh`, `release.sh`) ship a vma.dll and shaderc_shared.dll built with the static
+  (`build-windows.sh`, `release.sh`) ship libraries built from source with the static
   C runtime instead (`scripts/build-native-libs.sh`), which import no MSVCP140.dll, so the
   check passes there whatever the machine has.
 - **On Windows auto also tries Direct3D 11:** Vulkan, Direct3D 11, then OpenGL. Direct3D 11
@@ -4362,7 +4363,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
 `FontEngine` used only for dynamic atlases, and `TextGenerator` for the legacy `UI.Text`
 (debug/mod screens).
 
-- **FreeType** is BRUTAL's build (`Ahwoo.BRUTAL.FreeType`: `libfreetype.so` / `freetype.dll`)
+- **FreeType** is `libfreetype.so` and `freetype.dll` (our builds) and BRUTAL's `libfreetype.dylib`,
   through our own P/Invokes (Unity links FreeType statically; the game ships none). Its
   records' C `long` fields are `CLong`, 64-bit on Linux and 32-bit on Windows. OpenType layout
   data FreeType does not expose (GPOS `kern`/`mark`/`mkmk`, GSUB `liga`, GDEF classes, legacy
@@ -4624,7 +4625,7 @@ formatting (D2).
     Every plugin of the U60 Mac build is universal, so the arm64 process loads Klei's own
     (`docs/research/macos-metal.md`).
 - **Steamworks.NET** is built per runtime identifier (library name and callback packing
-  differ). FreeType comes from BRUTAL's package on both.
+  differ). FreeType is our build on both.
 - **Company/product/version** come from `globalgamemanagers` PlayerSettings.
 - **The host** takes `--game <dir>` (default `~/projects/oni-linux`), `--headless` (no window,
   no GL: logic-only frames for tests), `--frames N`, `--capture FRAME:PATH` (§7), and

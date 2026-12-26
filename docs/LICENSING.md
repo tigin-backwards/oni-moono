@@ -119,7 +119,7 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   their headers. The headers themselves are not in the repository.
 - `src/OniMoono.Desktop/Glfw/Glfw.cs`: the functions, structs and values we use of GLFW 3.5.1
   (zlib license), written out from its headers, which are not in the repository.
-- Native libraries from BRUTAL's packages (GLFW, stb, FreeType with libpng and zlib, Vulkan
+- On macOS, native libraries from BRUTAL's packages (GLFW, stb, FreeType with libpng and zlib, Vulkan
   Memory Allocator, and shaderc with glslang, SPIRV-Tools and SPIRV-Headers, which the Vulkan
   device uses to compile mods' GLCore shaders that carry no Vulkan programs U60 reads), under
   their own licenses as shipped in those packages (shaderc's: Apache-2.0, BSD-3-Clause and
@@ -127,14 +127,17 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   libraries are in `Ahwoo.BRUTAL.Glfw.Native`, `Ahwoo.BRUTAL.Stb.Native`, `Ahwoo.BRUTAL.FreeType` (FreeType and libpng), `Ahwoo.BRUTAL.ZLib`,
   `Ahwoo.BRUTAL.Vulkan.Native` (VulkanEx), `Ahwoo.BRUTAL.Vulkan.Vma.Native` and
   `Ahwoo.BRUTAL.ShaderC.Native`.
-- On Windows, vma.dll, shaderc_shared.dll and SPIRV-Tools-shared.dll are built from source instead
-  (`scripts/build-native-libs.sh`, `src/OniMoono.NativeLibs`), with the static C runtime, so that
-  they run whatever MSVCP140.dll a machine has (#126): the Vulkan Memory Allocator (MIT) with the
-  Vulkan-Headers (Apache-2.0 OR MIT, used under MIT), and shaderc (Apache-2.0) with glslang
-  (BSD-3-Clause and others), SPIRV-Tools (Apache-2.0) and SPIRV-Headers (MIT), at the commits
-  BRUTAL's packages name, each archive checked against its SHA-256
-  (`src/OniMoono.NativeLibs/sources.sh`). Their notices are in `NOTICE.txt`. SPIRV-Tools-shared.dll
-  is SPIRV-Tools' C API on its own, from the same sources (shaderc_shared.dll does not export it).
+- On Linux and Windows, every native library is built from source
+  (`scripts/build-native-libs-linux.sh`, `scripts/build-native-libs.sh`,
+  `src/OniMoono.NativeLibs`), each archive checked against its SHA-256 in `sources.sh`: GLFW
+  (zlib), stb (MIT or public domain, used under MIT), FreeType (the FreeType License) with libpng
+  and zlib (their own licenses), the Vulkan Memory Allocator (MIT) with the Vulkan-Headers
+  (Apache-2.0 OR MIT, used under MIT), shaderc (Apache-2.0) with glslang (BSD-3-Clause and others),
+  SPIRV-Tools (Apache-2.0) and SPIRV-Headers (MIT), and SDL 3 (zlib) and SDL3_ttf (zlib) with
+  FreeType and HarfBuzz (MIT). They are at the commits BRUTAL's packages name. Their notices are in
+  `NOTICE.txt`. SPIRV-Tools-shared is SPIRV-Tools' C API on its own, from the same sources
+  (shaderc_shared doesn't export it). The Windows ones have the static C runtime, so that they run
+  whatever MSVCP140.dll a machine has (#126).
 - The launcher's screen-reader support (`accesskit.dll`, `libaccesskit.so`,
   `libaccesskit.dylib`): AccessKit's C bindings (github.com/AccessKit/accesskit-c 0.24.0, commit
   ce2ce6f, MIT OR Apache-2.0, used under MIT), built from source with the Rust crates its

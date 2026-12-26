@@ -1,5 +1,5 @@
-# The sources of the native libraries scripts/build-native-libs.sh builds for the Windows player
-# (sourced): each a GitHub archive at a pinned commit and its SHA-256. The commits are the ones
+# The sources of the native libraries scripts/build-native-libs.sh builds for the Windows player and
+# scripts/build-native-libs-linux.sh for the Linux player (sourced): each a GitHub archive at a pinned commit and its SHA-256. The commits are the ones
 # BRUTAL's 2026.10.3 packages name for the libraries they ship (their LICENSES notices), and
 # Vulkan-Headers the release BRUTAL's Vulkan bindings are generated from.
 # shellcheck shell=bash disable=SC2034  # read by the script that sources it

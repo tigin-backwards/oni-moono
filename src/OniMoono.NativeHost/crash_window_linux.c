@@ -23,7 +23,7 @@
  * work there is no drag and drop of the zip: "Show in folder" and "Copy path" instead, and a copy
  * of the zip in Downloads, which a browser's file picker shows without hidden folders.
  *
- * SDL 3 and SDL3_ttf (BRUTAL's builds, beside this executable) are loaded only here. */
+ * SDL 3 and SDL3_ttf (beside this executable) are loaded only here. */
 
 #define _GNU_SOURCE
 #include <dlfcn.h>

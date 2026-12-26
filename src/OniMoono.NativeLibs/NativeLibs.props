@@ -1,0 +1,38 @@
+<Project>
+  <!-- The native libraries the player loads (GLFW, stb, FreeType, the Vulkan Memory Allocator,
+       shaderc and SPIRV-Tools; with MoonoSdl, set before the import, SDL 3 and SDL3_ttf), for a
+       program that runs the engine: imported by its project, not the engine's, because a library
+       project isn't told which system it is built for.
+       Linux: our own builds (scripts/build-native-libs-linux.sh), one file each beside the
+       program. Windows: also our own, which scripts/build-native-libs.sh puts in the player's folder
+       after the build (build-windows.sh, release.sh and build.ps1 run it). macOS: still BRUTAL's
+       packages (docs/research/own-bindings.md, stage 5). -->
+  <PropertyGroup>
+    <MoonoNativeLibsLinux Condition="'$(RuntimeIdentifier)' == 'linux-x64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))">true</MoonoNativeLibsLinux>
+    <MoonoNativeLibsPackages Condition="$(RuntimeIdentifier.StartsWith('osx')) Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('OSX')))">true</MoonoNativeLibsPackages>
+    <MoonoNativeLibsFolder>$(ArtifactsPath)/native/libs/linux-x64/</MoonoNativeLibsFolder>
+    <MoonoNativeLibsScript>$(MSBuildThisFileDirectory)../../scripts/build-native-libs-linux.sh</MoonoNativeLibsScript>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MoonoNativeLibsLinux)' == 'true'">
+    <MoonoNativeLib Include="libglfw.so;libstb.so;libfreetype.so;libvma.so;libshaderc_shared.so;libSPIRV-Tools-shared.so" />
+    <MoonoNativeLib Include="libSDL3.so.0;libSDL3_ttf.so.0" Condition="'$(MoonoSdl)' == 'true'" />
+    <None Include="@(MoonoNativeLib->'$(MoonoNativeLibsFolder)%(Identity)')" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
+    <MoonoNativeLibsInput Include="$(MSBuildThisFileDirectory)sources.sh;$(MSBuildThisFileDirectory)build-linux.sh;$(MSBuildThisFileDirectory)vma.cpp;$(MSBuildThisFileDirectory)stb.c;$(MoonoNativeLibsScript)" />
+  </ItemGroup>
+  <!-- Built (or copied from the script's cache) when one is missing or older than what it is built from. -->
+  <Target Name="MoonoNativeLibs" BeforeTargets="PrepareForBuild" Condition="'$(MoonoNativeLibsLinux)' == 'true'"
+          Inputs="@(MoonoNativeLibsInput)" Outputs="@(MoonoNativeLib->'$(MoonoNativeLibsFolder)%(Identity)')">
+    <Exec Command="bash &quot;$(MoonoNativeLibsScript)&quot; &quot;$(MoonoNativeLibsFolder)&quot;" />
+  </Target>
+  <ItemGroup Condition="'$(MoonoNativeLibsPackages)' == 'true'">
+    <PackageReference Include="Ahwoo.BRUTAL.Glfw.Native" />
+    <PackageReference Include="Ahwoo.BRUTAL.Stb.Native" />
+    <PackageReference Include="Ahwoo.BRUTAL.FreeType" />
+    <PackageReference Include="Ahwoo.BRUTAL.Vulkan.Vma.Native" />
+    <PackageReference Include="Ahwoo.BRUTAL.ShaderC.Native" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MoonoNativeLibsPackages)' == 'true' And '$(MoonoSdl)' == 'true'">
+    <PackageReference Include="Ahwoo.BRUTAL.Sdl.Native" ExcludeAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="Ahwoo.BRUTAL.Sdl.Ttf.Native" ExcludeAssets="all" GeneratePathProperty="true" />
+  </ItemGroup>
+</Project>

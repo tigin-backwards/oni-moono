@@ -3,8 +3,9 @@
 anywhere: no DLL or EXE imports MSVCP140.dll (or its _1, _2, _atomic_wait and _codecvt_ids
 parts) or VCRUNTIME140_1.dll, whose versions vary with the Visual C++ Redistributable a
 machine has (#126: vma.dll's std::mutex faulted under an MSVCP140.dll older than 14.40); vma.dll,
-shaderc_shared.dll and SPIRV-Tools-shared.dll (scripts/build-native-libs.sh) export exactly the C
-API that BRUTAL's packages' builds do (src/OniMoono.NativeLibs/*.exports); OniMoonoWer.dll, Windows Error Reporting's
+shaderc_shared.dll, SPIRV-Tools-shared.dll, glfw3.dll, stb.dll and freetype.dll
+(scripts/build-native-libs.sh) export exactly their C API (src/OniMoono.NativeLibs/*.exports), and
+the launcher's SDL is there; OniMoonoWer.dll, Windows Error Reporting's
 helper (src/OniMoono.NativeHost/wer_helper.c), is there with its three callbacks, importing
 KERNEL32.dll alone; OniMoonoAsyncCamera.dll, the async camera's display thread
 (src/OniMoono.NativeHost/async-camera.cpp), is there with its twenty-two exports (two more, the raw input test source's, with the test hooks).
@@ -24,7 +25,9 @@ host = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(host)
 
 FORBIDDEN = ("msvcp140", "vcruntime140_1.dll")
-EXPORTS = ("vma.dll", "shaderc_shared.dll", "SPIRV-Tools-shared.dll")
+GONE = ("png18.dll", "zlib.dll")  # inside freetype.dll
+EXPORTS = ("vma.dll", "shaderc_shared.dll", "SPIRV-Tools-shared.dll", "glfw3.dll", "stb.dll", "freetype.dll")
+PRESENT = ("SDL3.dll", "SDL3_ttf.dll")
 WER_HELPER = "onimoonower.dll"
 WER_EXPORTS = {
     "OutOfProcessExceptionEventCallback",
@@ -51,6 +54,8 @@ def main():
         bad = [i for i in pe.imports() if i.startswith(FORBIDDEN)]
         if bad:
             failures.append(f"{name} imports {', '.join(bad)}")
+    failures += [f"{n} missing" for n in PRESENT if n.lower() not in lower]
+    failures += [f"{lower[n]}: a package's library" for n in GONE if n in lower]
     for name in EXPORTS:
         if name.lower() not in lower:
             failures.append(f"{name} missing")

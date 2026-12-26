@@ -66,6 +66,27 @@ function Build-NativeHost($dotnet, $built) {
     }
 }
 
+# The player's native libraries (GLFW, FreeType, SDL and the others), built from source by
+# scripts\build-native-libs.sh in Git's Bash, with the Visual Studio C++ build tools and Python 3;
+# or taken from the folder ONI_NATIVE_LIBS names, a release's player folder.
+$nativeLibs = 'vma.dll', 'shaderc_shared.dll', 'SPIRV-Tools-shared.dll', 'SDL3.dll', 'SDL3_ttf.dll', 'glfw3.dll', 'stb.dll', 'freetype.dll'
+function Find-GitBash {
+    $git = (Get-Command git.exe -ErrorAction SilentlyContinue).Source
+    foreach ($folder in @($(if ($git) { Split-Path (Split-Path $git) }), (Join-Path $env:ProgramFiles 'Git'), (Join-Path $env:LOCALAPPDATA 'Programs\Git'))) {
+        if ($folder -and (Test-Path (Join-Path $folder 'bin\bash.exe'))) { return Join-Path $folder 'bin\bash.exe' }
+    }
+}
+function Add-NativeLibs($bash, $built) {
+    if ($env:ONI_NATIVE_LIBS) {
+        foreach ($file in $nativeLibs) { Copy-Item -Force (Join-Path $env:ONI_NATIVE_LIBS $file) $built }
+        return
+    }
+    Write-Host 'Building the native libraries (several minutes the first time)...'
+    $script = (Join-Path $here 'scripts\build-native-libs.sh').Replace('\', '/')
+    $output = & cmd.exe /c "`"`"$bash`" `"$script`" `"$($built.Replace('\', '/'))`" 2>&1`""
+    if ($LASTEXITCODE -ne 0) { $output | Select-Object -Last 40 | Write-Host; Die "building the native libraries failed. It needs the Visual Studio C++ build tools and Python 3. Without them, extract a release ($releases) and set ONI_NATIVE_LIBS to its player folder" }
+}
+
 if (-not (Test-Path (Join-Path $here 'global.json')) -or -not (Test-Path (Join-Path $here 'src\OniMoono.Host'))) {
     Die 'this folder has no source code to build; run setup.cmd'
 }
@@ -104,6 +125,13 @@ $env:DOTNET_ROOT = Split-Path $dotnet
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
 
+$bash = Find-GitBash
+if ($env:ONI_NATIVE_LIBS) {
+    foreach ($file in $nativeLibs) { if (-not (Test-Path (Join-Path $env:ONI_NATIVE_LIBS $file))) { Die "ONI_NATIVE_LIBS: no $file in $env:ONI_NATIVE_LIBS" } }
+} elseif (-not $bash) {
+    Die "building the native libraries needs Git for Windows (its Bash). Without it, extract a release ($releases) and set ONI_NATIVE_LIBS to its player folder"
+}
+
 Write-Host 'Building the player: NuGet packages from nuget.org, then the build (a few minutes the first time)...'
 # Self-contained: it carries its own .NET runtime.
 foreach ($project in 'src\OniMoono.Host', 'src\OniMoono.Restarter') {
@@ -118,6 +146,7 @@ Remove-Item -Force (Join-Path $built 'Restarter'), (Join-Path $built 'FacadeGen.
 $restarter = Join-Path $here 'out\bin\OniMoono.Restarter\release_win-x64'
 foreach ($file in 'Restarter.exe', 'Restarter.dll', 'Restarter.deps.json', 'Restarter.runtimeconfig.json') { Copy-Item (Join-Path $restarter $file) $built }
 Build-NativeHost $dotnet $built
+Add-NativeLibs $bash $built
 Write-Host "Built: $built"
 Write-Host ''
 

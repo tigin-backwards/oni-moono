@@ -458,7 +458,7 @@ How close the builds are to reproducible, as checked on the first dry run (2026-
   and no debug information, so they hold no timestamps or paths, and neither embeds the commit.
 - **CI builds the Windows native code with a pinned MSVC toolset.** `stub.lock`'s `msvc` line
   (14.44.35207, Visual Studio 2022 17.14's) is the toolset `build.yml`'s Windows job selects for
-  `OniMoono.exe`, `OniMoonoHost.dll`, `OniMoonoWer.dll`, `vma.dll` and `shaderc_shared.dll`
+  `OniMoono.exe`, `OniMoonoHost.dll`, `OniMoonoWer.dll` and the native libraries
   (`MOONO_MSVC_PIN=1`: `vcvars64.bat -vcvars_ver=VERSION`). The build fails when the runner lacks
   it, rather than using another. The job's summary and the draft's notes name it. The pin
   doesn't cover the Windows SDK: the stub links its static UCRT, `kernel32.lib` and `user32.lib`,

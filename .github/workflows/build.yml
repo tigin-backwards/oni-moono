@@ -1,6 +1,6 @@
 # Builds the release archives (scripts/release.sh), each with its SHA256SUMS manifest, on
 # GitHub-hosted runners, Linux on Ubuntu, Windows natively on Windows (with its MSVC-built
-# OniMoono.exe, vma.dll and shaderc_shared.dll) and, for a release, macOS (osx-arm64) on a Mac,
+# OniMoono.exe and the native libraries) and, for a release, macOS (osx-arm64) on a Mac,
 # and runs the unit tests that need no game. The
 # game's assemblies come as reference assemblies from the private refs repository
 # (ci/game-refs.json, docs/RELEASES.md).
@@ -71,6 +71,14 @@ jobs:
           app-id: ${{ vars.REFS_APP_ID }}
           app-key: ${{ secrets.REFS_APP_KEY }}
           use-cache: ${{ inputs.use_cache != false }}
+      # The Linux player's native libraries, built from source in Docker
+      # (scripts/build-native-libs-linux.sh), by their pins and build files. Release builds build
+      # them.
+      - if: inputs.use_cache != false
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/oni-moono/native-libs
+          key: native-libs-linux-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/build-linux.sh', 'scripts/build-native-libs-linux.sh', 'scripts/build-native-host-linux.sh') }}
       # The player's own OniMoono is built in the Steam Runtime's sniper SDK image, which
       # scripts/build-native-host-linux.sh runs with Docker, pulled by its digest.
       - name: Build the Linux archive
@@ -135,14 +143,14 @@ jobs:
           app-id: ${{ vars.REFS_APP_ID }}
           app-key: ${{ secrets.REFS_APP_KEY }}
           use-cache: ${{ inputs.use_cache != false }}
-      # vma.dll and shaderc_shared.dll, which scripts/build-native-libs.sh builds from source
+      # The Windows player's native libraries, which scripts/build-native-libs.sh builds from source
       # with the static C runtime (#126), by their pins and build files. Release builds build
       # them.
       - if: inputs.use_cache != false
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/native-libs
-          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/build.cmd', 'scripts/build-native-libs.sh', 'scripts/build-accesskit.sh', 'src/OniMoono.NativeHost/stub.lock') }}
+          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/*.cmd', 'scripts/build-native-libs.sh', 'scripts/build-accesskit.sh', 'src/OniMoono.NativeHost/stub.lock') }}
       # The MSVC toolset stub.lock pins (MOONO_MSVC_PIN below): the build fails when the image
       # lacks it (docs/RELEASES.md, "Reproducibility").
       - id: msvc
@@ -280,6 +288,13 @@ jobs:
           app-id: ${{ vars.REFS_APP_ID }}
           app-key: ${{ secrets.REFS_APP_KEY }}
           use-cache: ${{ inputs.use_cache != false }}
+      # The Linux player's native libraries, built from source in Docker
+      # (scripts/build-native-libs-linux.sh), by their pins and build files.
+      - if: inputs.use_cache != false
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/oni-moono/native-libs
+          key: native-libs-linux-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/build-linux.sh', 'scripts/build-native-libs-linux.sh', 'scripts/build-native-host-linux.sh') }}
       - name: Unit tests
         env:
           GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -315,6 +330,13 @@ jobs:
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      # The Linux player's native libraries, built from source in Docker
+      # (scripts/build-native-libs-linux.sh), by their pins and build files.
+      - if: inputs.use_cache != false
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/oni-moono/native-libs
+          key: native-libs-linux-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/build-linux.sh', 'scripts/build-native-libs-linux.sh', 'scripts/build-native-host-linux.sh') }}
       - uses: ./.github/actions/game-tests
         with:
           app-id: ${{ vars.REFS_APP_ID }}

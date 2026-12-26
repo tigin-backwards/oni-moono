@@ -113,31 +113,22 @@
     <!-- The Moono Tweaks screen's translations, in translations/ beside the player (TweakStrings). -->
     <None Include="../../translations/*.po" Link="translations/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
-  <!-- Linux: SDL 3 and SDL3_ttf, which only the crash window (crash_window_linux.c) and the Moono launcher load, one file
-       each (no copies under their other names); the launcher's AccessKit (screen readers) once
+  <!-- The native libraries, with SDL 3 and SDL3_ttf, which only the crash window
+       (crash_window_linux.c) and the Moono launcher load. Linux also: the launcher's AccessKit (screen readers) once
        scripts/build-accesskit.sh built it into out/native/accesskit (as on Windows and macOS); and our executable (src/OniMoono.NativeHost,
        scripts/build-native-host-linux.sh) over the SDK's apphost once it is built in
        out/native/linux (release.sh and check.sh build it). -->
-  <ItemGroup>
-    <PackageReference Include="Ahwoo.BRUTAL.Sdl.Native" ExcludeAssets="all" GeneratePathProperty="true" />
-    <PackageReference Include="Ahwoo.BRUTAL.Sdl.Ttf.Native" ExcludeAssets="all" GeneratePathProperty="true" />
-  </ItemGroup>
+  <PropertyGroup>
+    <MoonoSdl>true</MoonoSdl>
+  </PropertyGroup>
+  <Import Project="../OniMoono.NativeLibs/NativeLibs.props" />
   <Target Name="LinuxNativeHost" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == 'linux-x64' Or ('$(RuntimeIdentifier)' == '' And $([MSBuild]::IsOSPlatform('Linux')))">
-    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/linux-x64/native/libSDL3.so.0;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/linux-x64/native/libSDL3_ttf.so.0"
-          DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/linux/OniMoono" DestinationFolder="$(OutDir)" Condition="Exists('$(ArtifactsPath)/native/linux/OniMoono')" />
     <Copy SourceFiles="$(ArtifactsPath)/native/accesskit/linux/libaccesskit.so" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ArtifactsPath)/native/accesskit/linux/libaccesskit.so')" />
   </Target>
-  <!-- Windows: SDL 3 and SDL3_ttf for the Moono launcher's window (Launcher/LauncherWindow), which
-       loads them only when it opens. -->
+  <!-- Windows: the launcher's AccessKit. -->
   <Target Name="WindowsLauncherNatives" AfterTargets="Build" Condition="$(RuntimeIdentifier.StartsWith('win'))">
-    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/win-x64/native/SDL3.dll;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/win-x64/native/SDL3_ttf.dll"
-          DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" />
     <Copy SourceFiles="$(ArtifactsPath)/native/accesskit/windows/accesskit.dll" DestinationFolder="$(OutDir)" SkipUnchangedFiles="true" Condition="Exists('$(ArtifactsPath)/native/accesskit/windows/accesskit.dll')" />
-  </Target>
-  <Target Name="WindowsLauncherNativesPublish" AfterTargets="Publish" Condition="$(RuntimeIdentifier.StartsWith('win'))">
-    <Copy SourceFiles="$(PkgAhwoo_BRUTAL_Sdl_Native)/runtimes/win-x64/native/SDL3.dll;$(PkgAhwoo_BRUTAL_Sdl_Ttf_Native)/runtimes/win-x64/native/SDL3_ttf.dll"
-          DestinationFolder="$(PublishDir)" SkipUnchangedFiles="true" />
   </Target>
   <!-- macOS (osx-arm64): the same for the Mac player, in the build's output and in a publish:
        SDL 3 and SDL3_ttf for the crash window (crash_window_linux.c), and our executable

@@ -5,9 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/OniMoono.Assets/OniMoono.Assets.csproj" />
-    <!-- Its SPIRV-Tools native library validates the Vulkan programs (`vulkan` mode). -->
-    <PackageReference Include="Ahwoo.BRUTAL.ShaderC.Native" />
   </ItemGroup>
+  <!-- SPIRV-Tools validates the Vulkan programs (`vulkan` mode). -->
+  <Import Project="../../src/OniMoono.NativeLibs/NativeLibs.props" />
   <PropertyGroup>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

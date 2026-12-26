@@ -306,7 +306,10 @@ def traced(args, calls, libraries=('libstb', 'libshaderc_shared', 'libvma', 'lib
     copy = os.path.join(args.out, 'player')
     folder = os.path.dirname(os.path.realpath(args.player))
     subprocess.run(['cp', '-al', folder, copy], check=True)
+    # Beside the player; in runtimes/, those of a build that took them from BRUTAL's packages.
     natives = os.path.join(copy, 'runtimes', 'linux-x64', 'native')
+    if not os.path.isdir(natives):
+        natives = copy
     for library in libraries:
         os.rename(os.path.join(natives, library + '.so'), os.path.join(natives, library + '.real.so'))
         shutil.copy(os.path.join(stand_ins, library + '.so'), natives)
@@ -659,7 +662,8 @@ def build(player, logs):
             commit += '+' + hashlib.sha256(changes.encode()).hexdigest()[:12]
     natives = os.path.join('runtimes', 'linux-x64', 'native')
     names = [f for f in sorted(os.listdir(folder)) if f == os.path.basename(player) or f.endswith(('.dll', '.so')) or '.so.' in f]
-    names += [os.path.join(natives, f) for f in sorted(os.listdir(os.path.join(folder, natives)))]
+    if os.path.isdir(os.path.join(folder, natives)):
+        names += [os.path.join(natives, f) for f in sorted(os.listdir(os.path.join(folder, natives)))]
     return {'commit': commit, 'files': {f: sha256(os.path.join(folder, f)) for f in names}}
 
 
