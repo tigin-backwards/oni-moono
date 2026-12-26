@@ -595,6 +595,16 @@ It builds the player with our eight files from source in 3 minutes; none of them
 C++ runtime (check-windows-natives.py; BRUTAL's do, on master). With `ONI_NATIVE_LIBS` it takes a
 folder's files, and it stops with the file's name when the folder lacks one.
 
+2026-12-26, our Windows player (`build-windows.sh`, f5c058109; GeForce RTX 3090, unfocused, second
+monitor):
+
+- The sandboxed game on Vulkan in the launcher's window, through four sizes, maximized and full
+  screen (`sandbox-present-proto.sh launcher-resize`, j0029493): 4,800 frames, exit 0, and no second
+  visible window, so master's fix works on our GLFW binding too.
+- 900 frames of the menu with the validation layer (j0029494): exit 0. Its warnings are of the three
+  kinds BRUTAL's gave, of shader outputs nothing reads.
+- Neither compiled a program with shaderc: only sky materials do (`VkDevice.SkyMaterial.cs`).
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -602,8 +612,8 @@ folder's files, and it stops with the file's name when the folder lacks one.
 - Stage 5 on macOS: the libraries need a Mac to build. GitHub's runners build pushed code only, and
   this branch isn't pushed: the user's decision.
 
-- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), typing, and
-  the sandboxed launcher's window. On macOS: a start, window modes, typing and the sandbox.
+- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), and
+  typing. On macOS: a start, window modes, typing and the sandbox.
 
 - Stage 3's CPU time and allocations against BRUTAL (`bindings-baseline.py perf`, five launches
   each, on a quiet machine).
@@ -616,10 +626,8 @@ folder's files, and it stops with the file's name when the folder lacks one.
   drivers report it is unproven (the reviewer thinks AMD's on Windows): one start on such a machine.
 
 - Stage 2's launches on Vulkan, up to five of each, for the running windows.
-- Stage 2 on Windows: `vma.dll` and `shaderc_shared.dll` are our builds there, not BRUTAL's.
-  (Of 3.4.0 since stage 5, as BRUTAL's.) One
-  Vulkan start there from the published layout, with textures and a compiled program, and one in the
-  sandbox, would show it.
+- Stage 2 on Windows: `shaderc_shared.dll` is our build. A colony whose sky material is compiled
+  there would show it in the player (`tools/NativeLibCompare` found 1,331 shaders equal).
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for Windows (stage 1's was) or macOS for stb, shaderc and
   VMA.
