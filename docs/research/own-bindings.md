@@ -582,11 +582,23 @@ branch from before the rebase (d39b49aa6).
 - The Linux jobs of macos.yml, perf-spread.yml and game-nightly.yml keep the libraries between runs,
   and sandbox-exfat.yml builds the Windows ones. The workflows can't run before a push.
 
+2026-12-26, after the review's fixes: `check.sh --full` passes (j0029268, at 91dc3652e). The branch
+is on master 9b848142d. `build.ps1` ran on Windows for the first time, from an exported copy whose
+path has a space, without its last step (setup). It failed three times before it passed (j0029482):
+
+- Master's own fault: its list of OniMoono.exe's sources lacked three headers, so a build from
+  source with the C++ build tools had failed since 2026-12-10. Fixed on master (9b848142d).
+- PowerShell quoted the command for cmd.exe again, so Git's Bash didn't start. It is called directly.
+- tar read the `C:` of `ONI_NATIVE_SOURCES` as a host. The script turns it into Bash's form.
+
+It builds the player with our eight files from source in 3 minutes; none of them needs the Visual
+C++ runtime (check-windows-natives.py; BRUTAL's do, on master). With `ONI_NATIVE_LIBS` it takes a
+folder's files, and it stops with the file's name when the folder lacks one.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
-  build tools and Python 3 on Windows, or a release's files (`ONI_NATIVE_LIBS`). `build.ps1`'s new
-  steps haven't been run.
+  build tools and Python 3 on Windows, or a release's files (`ONI_NATIVE_LIBS`): the user's to weigh.
 - Stage 5 on macOS: the libraries need a Mac to build. GitHub's runners build pushed code only, and
   this branch isn't pushed: the user's decision.
 
