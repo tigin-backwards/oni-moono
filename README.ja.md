@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -213,8 +213,6 @@ MODはコードなので、通常はゲームにできることならパソコ�
 - **Strict**：ゲームのサイトと、自分で許可したサイト
 
 ランチャーのSandboxページには、この1週間に拒否されたものがMODごとに表示され、ボタンで許可できます。
-
-既定ではオフで、ランチャーが必要です。レベルはランチャーで選びます。すべてを防げるサンドボックスはありません。仕組みと、それでも防げないものについては、[Windows](docs/SANDBOX.md)、[Linux](docs/SANDBOX-LINUX.md)、[macOS](docs/SANDBOX-MACOS.md) の各ドキュメントに書いてあります。
 
 ![ランチャーのSandboxページ。4つのレベル、最近拒否されたもの、許可したURLとフォルダー](docs/images/launcher-sandbox.webp)
 

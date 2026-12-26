@@ -288,10 +288,6 @@ game's folders, unless you allow a folder. Its level sets which websites they ca
 The launcher's Sandbox page lists what was refused in the last week, by mod, with a button to
 allow it.
 
-It's off by default and needs the launcher, where you choose the level. No sandbox stops
-everything: the docs for [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md) and
-[macOS](docs/SANDBOX-MACOS.md) say how it works and what still gets through.
-
 ![The launcher's Sandbox page: the four levels, what was refused recently, and the allowed URLs and folders](docs/images/launcher-sandbox.webp)
 
 ## Save compatibility

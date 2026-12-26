@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -212,8 +212,6 @@ Mod là code, và bình thường mod làm được mọi thứ trên máy bạn
 - **Strict**: các trang của game và những trang bạn cho phép
 
 Trang Sandbox của launcher liệt kê những gì đã bị chặn trong tuần qua theo từng mod, kèm nút để cho phép.
-
-Mặc định sandbox tắt và cần có launcher, nơi bạn chọn mức. Không sandbox nào chặn được mọi thứ: tài liệu cho [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md) và [macOS](docs/SANDBOX-MACOS.md) nói rõ cách hoạt động và những gì vẫn lọt qua.
 
 ![Trang Sandbox của launcher: bốn mức, những gì vừa bị chặn, các URL và thư mục được phép](docs/images/launcher-sandbox.webp)
 

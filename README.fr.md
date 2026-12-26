@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -299,11 +299,6 @@ sites web auxquels ils ont accès :
 
 La page Sandbox du lanceur montre, par mod, ce qui a été refusé au cours de la dernière
 semaine, avec un bouton pour l'autoriser.
-
-Il est désactivé par défaut et nécessite le lanceur, où vous choisissez le niveau. Aucun bac à
-sable n'arrête tout : les documentations pour [Windows](docs/SANDBOX.md),
-[Linux](docs/SANDBOX-LINUX.md) et [macOS](docs/SANDBOX-MACOS.md) expliquent comment il
-fonctionne et ce qui passe encore.
 
 ![La page Sandbox du lanceur : les quatre niveaux, ce qui a été refusé récemment, et les URL et dossiers autorisés](docs/images/launcher-sandbox.webp)
 

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -294,10 +294,6 @@ juego, salvo que permitas una carpeta. Su nivel determina a qué sitios web pued
 
 La página Sandbox del launcher muestra, por mod, lo que se rechazó en la última semana, con un
 botón para permitirlo.
-
-Está desactivado por defecto y necesita el launcher, donde eliges el nivel. Ningún sandbox lo
-detiene todo: la documentación para [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md)
-y [macOS](docs/SANDBOX-MACOS.md) explica cómo funciona y qué sigue pasando.
 
 ![La página Sandbox del launcher: los cuatro niveles, lo rechazado recientemente y las URL y carpetas permitidas](docs/images/launcher-sandbox.webp)
 

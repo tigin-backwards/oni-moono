@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -291,11 +291,6 @@ Websites sie erreichen können:
 
 Die Sandbox-Seite des Launchers zeigt nach Mod, was in der letzten Woche abgelehnt wurde, mit
 einem Knopf zum Erlauben.
-
-Sie ist standardmäßig aus und braucht den Launcher, in dem du die Stufe wählst. Keine Sandbox
-hält alles auf: Die Dokumentation für [Windows](docs/SANDBOX.md),
-[Linux](docs/SANDBOX-LINUX.md) und [macOS](docs/SANDBOX-MACOS.md) beschreibt, wie sie
-funktioniert und was trotzdem durchkommt.
 
 ![Die Sandbox-Seite des Launchers: die vier Stufen, was kürzlich abgelehnt wurde, und die erlaubten URLs und Ordner](docs/images/launcher-sandbox.webp)
 

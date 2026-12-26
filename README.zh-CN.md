@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -213,8 +213,6 @@ Moono 有一个可选的启动器，它是在游戏之前打开的窗口。你�
 - **Strict**：游戏的网站，以及你允许的网站
 
 启动器的 Sandbox 页面会按模组列出最近一周被拒绝的内容，并提供允许按钮。
-
-沙盒默认关闭，并且需要启动器，级别在启动器中选择。没有哪个沙盒能挡住一切：[Windows](docs/SANDBOX.md)、[Linux](docs/SANDBOX-LINUX.md) 和 [macOS](docs/SANDBOX-MACOS.md) 的文档说明了它的工作方式，以及哪些仍然挡不住。
 
 ![启动器的 Sandbox 页面：四个级别、最近被拒绝的内容，以及允许的 URL 和文件夹](docs/images/launcher-sandbox.webp)
 

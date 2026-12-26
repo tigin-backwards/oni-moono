@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -277,10 +277,6 @@ Moono에는 게임 전에 열리는 창인 런처가 있습니다(선택 사항)
 - **Strict**: 게임의 사이트와 직접 허용한 사이트
 
 런처의 Sandbox 페이지에는 지난 한 주 동안 거부된 것이 모드별로 표시되고, 버튼으로 허용할 수 있습니다.
-
-기본으로 꺼져 있으며, 단계를 고르는 런처가 필요합니다. 모든 것을 막는 샌드박스는 없습니다. 작동 방식과 그래도 막지 못하는 것은
-[Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md), [macOS](docs/SANDBOX-MACOS.md) 문서에
-있습니다.
 
 ![런처의 Sandbox 페이지: 네 가지 단계, 최근 거부된 것, 허용한 URL과 폴더](docs/images/launcher-sandbox.webp)
 

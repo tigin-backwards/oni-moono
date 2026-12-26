@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -289,11 +289,6 @@ Moono также ускоряет часть кода самой игры. Бо�
 
 На странице Sandbox в лаунчере видно, что было заблокировано за последнюю неделю и у какого
 мода, с кнопкой, чтобы это разрешить.
-
-По умолчанию она выключена и требует лаунчера: уровень выбирается в нем. Ни одна песочница не
-останавливает все: в документации для [Windows](docs/SANDBOX.md),
-[Linux](docs/SANDBOX-LINUX.md) и [macOS](docs/SANDBOX-MACOS.md) описано, как она работает и что
-все равно проходит.
 
 ![Страница Sandbox в лаунчере: четыре уровня, недавно заблокированное, разрешенные URL и папки](docs/images/launcher-sandbox.webp)
 

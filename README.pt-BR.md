@@ -1,4 +1,4 @@
-<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
+<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -290,10 +290,6 @@ menos que você permita uma pasta. O nível define quais sites eles podem acessa
 
 A página Sandbox do launcher mostra, por mod, o que foi recusado na última semana, com um botão
 para permitir.
-
-Ele vem desligado por padrão e precisa do launcher, onde você escolhe o nível. Nenhum sandbox
-impede tudo: a documentação para [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md) e
-[macOS](docs/SANDBOX-MACOS.md) explica como ele funciona e o que ainda passa.
 
 ![A página Sandbox do launcher: os quatro níveis, o que foi recusado recentemente, e as URLs e pastas permitidas](docs/images/launcher-sandbox.webp)
 
