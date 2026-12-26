@@ -556,6 +556,12 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
     static C runtime (#126); the Linux ones need glibc 2.29 at most, not 2.35.
   - `check.sh --full` and the review are still to come.
 
+2026-12-26: `check.sh --full` passed on stage 5 (j0029177, before the rebase below). The branch is
+on master d32e7b431 now (from 7fca9cd2e). Three commits needed merging by hand: the usage text, and
+master's fix for the sandboxed game's hidden window (`MaximizeWindow` and `RestoreWindow` in
+GlfwPlatform.cs) on our vectors and our GLFW binding. The independent review of stage 5 reads the
+branch from before the rebase (d39b49aa6).
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
