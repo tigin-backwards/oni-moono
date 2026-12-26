@@ -6,14 +6,16 @@
 set -eu
 jobs="${JOBS:-$(nproc)}"
 here="$(pwd)"
-export CFLAGS="-ffile-prefix-map=$here=." CXXFLAGS="-ffile-prefix-map=$here=." LDFLAGS="-Wl,--build-id=sha1"
+# (SOURCE_DATE_EPOCH: the date in SPIRV-Tools' version text, so the same sources give the same files.)
+export SOURCE_DATE_EPOCH=0 CFLAGS="-ffile-prefix-map=$here=." CXXFLAGS="-ffile-prefix-map=$here=." LDFLAGS="-Wl,--build-id=sha1"
 mkdir -p out prefix
+# shellcheck disable=SC2016  # $ORIGIN is the loader's
 configure() { src=$1; build=$2; shift 2; cmake -G Ninja -S "$src" -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_POSITION_INDEPENDENT_CODE=ON -DCMAKE_INSTALL_PREFIX="$here/prefix" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON '-DCMAKE_INSTALL_RPATH=$ORIGIN' -DCMAKE_PREFIX_PATH="$here/prefix" "$@" > "$build.log" 2>&1 || { tail -40 "$build.log"; exit 1; }; }
 make_() { build=$1; shift; ninja -C "$build" -j "$jobs" "$@" > "$build.log" 2>&1 || { tail -40 "$build.log"; exit 1; }; }
 
 # stb and VMA: a file each.
-cc $CFLAGS -O3 -DNDEBUG -fPIC -shared -Istb stb.c -o out/libstb.so -Wl,-soname,libstb.so -lm
-c++ $CXXFLAGS -std=c++17 -O3 -DNDEBUG -fPIC -shared -fvisibility=hidden -fvisibility-inlines-hidden -w -Ivma/include -Ivulkan-headers/include vma.cpp -o out/libvma.so -Wl,-soname,libvma.so -pthread
+cc "$CFLAGS" -O3 -DNDEBUG -fPIC -shared -Istb stb.c -o out/libstb.so -Wl,-soname,libstb.so -lm
+c++ "$CXXFLAGS" -std=c++17 -O3 -DNDEBUG -fPIC -shared -fvisibility=hidden -fvisibility-inlines-hidden -w -Ivma/include -Ivulkan-headers/include vma.cpp -o out/libvma.so -Wl,-soname,libvma.so -pthread
 
 # GLFW, for X11 and Wayland.
 configure glfw b-glfw -DBUILD_SHARED_LIBS=ON -DGLFW_BUILD_X11=ON -DGLFW_BUILD_WAYLAND=ON -DGLFW_BUILD_EXAMPLES=OFF -DGLFW_BUILD_TESTS=OFF -DGLFW_BUILD_DOCS=OFF -DGLFW_INSTALL=OFF

@@ -104,7 +104,7 @@ def images(folder, where):
                 continue
             c = channels or n.value
             h.update(ctypes.string_at(pixels, x.value * y.value * c))
-            keep = write(lambda _, at, size: h.update(ctypes.string_at(at, size)))
+            keep = write(lambda _, at, size, h=h: h.update(ctypes.string_at(at, size)))
             stb.stbi_write_jpg_to_func(keep, None, x, y, c, c_void_p(pixels), 75)
             stb.stbi_write_png_to_func(keep, None, x, y, c, c_void_p(pixels), 0)
             stb.stbi_image_free(c_void_p(pixels))
