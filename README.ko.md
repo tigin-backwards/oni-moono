@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
+<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -268,7 +268,7 @@ Moono는 게임 코드 일부도 빠르게 합니다. 대부분의 조정은 게
 아마도요. 에이전트의 시대에 첫 프로토타입은 5일 정도 걸렸으니, 예전에 보였을 법한 넘을 수 없는
 과제는 아닙니다.
 
-하지만 이득의 대부분은 CoreCLR 자체에서 나오고, Unity 7의 CoreCLR 전환이 언젠가는 원본 게임에도
+하지만 이득의 일부는 CoreCLR 자체에서 나오고, Unity 7의 CoreCLR 전환이 언젠가는 원본 게임에도
 이를 가져다줄 것입니다(몇 년째 Soon™ 상태이긴 하지만요).
 
 게다가 이 프로젝트는 게임을 실행하는 데 필요한 것만 다시 만듭니다. Klei의 개발 작업 흐름이
@@ -278,9 +278,6 @@ Unity에 기대는 것은 모두 잃게 됩니다:
 - 에셋 번들 빌드 파이프라인
 - 프로파일링과 디버깅 도구
 - Unity가 어떻게 동작하는지에 대해 쌓여 온 전반적인 지식
-
-그래서 저라면 Unity 7의 CoreCLR 런타임이 비슷한 수치에 가까이 가지 못할 때만 이런 방식을 진지하게
-검토할 것 같습니다.
 
 선택 사항인 조정은 이야기가 다릅니다. 이것들은 원본 게임에도 적용될 가능성이 높은 최적화
 후보입니다. 다만 원본에서 측정해 보지는 않았고, Mono에서는 이득이 다를 수 있습니다. 엔진 쪽 이득은

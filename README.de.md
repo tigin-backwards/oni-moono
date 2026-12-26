@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
+<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -276,7 +276,7 @@ Die meisten Mods sollten funktionieren, da der Spielcode und sein Harmony so gel
 Möglicherweise. Im Zeitalter der Agents hat der erste Prototyp etwa 5 Tage gedauert, es ist also nicht die
 unüberwindbare Aufgabe, nach der es früher vielleicht aussah.
 
-Allerdings kommt der Großteil der Gewinne von CoreCLR selbst, und der Umstieg von Unity 7 auf CoreCLR sollte das
+Allerdings kommt ein Teil der Gewinne von CoreCLR selbst, und der Umstieg von Unity 7 auf CoreCLR sollte das
 irgendwann auch ins originale Spiel bringen (das ist seit Jahren im Soon™-Bereich).
 
 Außerdem baut das hier nur nach, was das Spiel zum Laufen braucht. Alles, was Kleis Entwicklungsablauf
@@ -286,9 +286,6 @@ von Unity braucht, ginge verloren:
 - die Build-Pipeline für Asset Bundles
 - Profiling- und Debugging-Werkzeuge
 - das allgemeine, angesammelte Wissen darüber, wie sich Unity verhält
-
-Ernsthaft würde ich mir so etwas also nur ansehen, wenn die CoreCLR-Runtime von Unity 7 nicht
-annähernd an dieselben Zahlen herankommt.
 
 Bei den optionalen Optimierungen sieht es anders aus. Das sind mögliche Optimierungen, die wahrscheinlich auch
 für das originale Spiel gelten. Gemessen habe ich sie dort allerdings nicht, und ihre Gewinne könnten auf

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
+<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -281,7 +281,7 @@ probado. Si un mod se rompe, [abre un issue](#problemas) con tu registro.
 Puede ser. En la era de los agentes, el prototipo inicial llevó unos 5 días, así que no es la
 tarea insuperable que quizá habría parecido en otro tiempo.
 
-Aun así, la mayor parte de las mejoras viene del propio CoreCLR, que el paso de Unity 7 a CoreCLR
+Aun así, parte de las mejoras viene del propio CoreCLR, que el paso de Unity 7 a CoreCLR
 debería traer también al juego original, algún día (lleva años en territorio Soon™).
 
 Además, esto solo reconstruye lo que el juego necesita para funcionar. Se perdería todo lo que el
@@ -291,9 +291,6 @@ flujo de desarrollo de Klei necesita de Unity:
 - el pipeline de compilación de asset bundles
 - las herramientas de profiling y depuración
 - el conocimiento general acumulado sobre cómo se comporta Unity
-
-Así que solo me plantearía en serio algo así si el runtime CoreCLR de Unity 7 no consigue
-acercarse a los mismos números.
 
 Los ajustes opcionales son otra historia. Son posibles optimizaciones que probablemente también se
 apliquen al juego original. Pero no las he medido allí, y sus ganancias podrían ser distintas en

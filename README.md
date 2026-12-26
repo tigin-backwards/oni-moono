@@ -275,7 +275,7 @@ Most mods should work, since the game's code and its Harmony load as shipped. Se
 Possibly. In the age of agents the initial prototype took about 5 days, so it isn't the
 insurmountable task it might once have looked like.
 
-However, most of the wins come from CoreCLR itself, which Unity 7's CoreCLR move should bring to
+However, some of the wins come from CoreCLR itself, which Unity 7's CoreCLR move should bring to
 the original game too, eventually (it's been in Soon™ territory for years).
 
 This also rebuilds only what the game needs to run. Everything that Klei's development workflow
@@ -285,9 +285,6 @@ needs from Unity would be lost:
 - the asset bundle build pipeline
 - profiling and debugging tools
 - the general, accumulated knowledge of how Unity behaves
-
-So I'd only seriously look at something like this if Unity 7's CoreCLR runtime can't get
-close to the same numbers.
 
 The optional tweaks are a different story. They are potential optimizations that probably also
 apply to the original game. I haven't measured them there, though, and their gains could differ

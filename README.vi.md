@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
+<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -200,7 +200,7 @@ File save có thể nặng hơn khoảng 14% vì `fast-save-compression` ưu ti�
 
 Chắc là được. Thời đại AI agent bây giờ, bản prototype đầu tiên mình dựng chỉ mất khoảng 5 ngày, nên nó không còn là chuyện bất khả thi như ngày xưa nữa.
 
-Tuy vậy, phần lớn mức tăng hiệu năng đến từ bản thân CoreCLR — thứ mà sớm muộn Unity 7 cũng sẽ mang lại cho bản gốc khi chuyển sang CoreCLR (dù vẫn đang ở trạng thái Soon™ nhiều năm nay).
+Tuy vậy, một phần mức tăng hiệu năng đến từ bản thân CoreCLR — thứ mà sớm muộn Unity 7 cũng sẽ mang lại cho bản gốc khi chuyển sang CoreCLR (dù vẫn đang ở trạng thái Soon™ nhiều năm nay).
 
 Hơn nữa, dự án này chỉ dựng lại vừa đủ những gì game cần để chạy. Nếu bỏ Unity, Klei sẽ mất toàn bộ hệ sinh thái phục vụ phát triển game:
 - Unity Editor
@@ -208,8 +208,6 @@ Hơn nữa, dự án này chỉ dựng lại vừa đủ những gì game cần 
 - Pipeline đóng gói asset bundle
 - Các công cụ profile và debug
 - Toàn bộ kinh nghiệm tích lũy nhiều năm của team về cách Unity vận hành
-
-Vì thế, chỉ khi nào CoreCLR của Unity 7 không kéo hiệu năng lên gần mức này thì mới đáng cân nhắc hướng đi như Moono.
 
 Còn các tweak tối ưu thì khác: về lý thuyết hoàn toàn có thể áp dụng cho bản gốc, dù mình chưa đo thử trên Mono nên chưa rõ mức cải thiện sẽ ra sao. Riêng phần tăng tốc từ phía engine thì chịu, vì muốn làm trên bản gốc phải build lại Unity từ mã nguồn.
 

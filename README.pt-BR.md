@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
+<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -277,7 +277,7 @@ um mod quebrar, [abra uma issue](#problemas) com o seu log.
 Talvez. Na era dos agentes, o protótipo inicial levou cerca de 5 dias, então não é a tarefa
 impossível que talvez parecesse antes.
 
-Mas a maior parte dos ganhos vem do próprio CoreCLR, que a mudança da Unity 7 para o CoreCLR
+Mas parte dos ganhos vem do próprio CoreCLR, que a mudança da Unity 7 para o CoreCLR
 também deve trazer ao jogo original, algum dia (isso está no território do Soon™ há anos).
 
 Além disso, isto reconstrói só o que o jogo precisa para rodar. Tudo o que o fluxo de
@@ -287,9 +287,6 @@ desenvolvimento da Klei precisa da Unity se perderia:
 - o pipeline de compilação de asset bundles
 - as ferramentas de profiling e depuração
 - o conhecimento geral, acumulado, de como a Unity se comporta
-
-Então eu só consideraria algo assim a sério se o runtime CoreCLR da Unity 7 não chegar perto
-dos mesmos números.
 
 Os ajustes opcionais são outra história. São otimizações em potencial que provavelmente também
 valem para o jogo original. Mas eu não as medi lá, e os ganhos podem ser diferentes no Mono. Os

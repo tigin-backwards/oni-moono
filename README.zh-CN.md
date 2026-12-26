@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 4f74551705b50010bb7e51f1635a4c83be44c6ff -->
+<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -201,7 +201,7 @@ Moono 还会加速游戏自身的一些代码。大多数调整项不改变玩�
 
 也许可以。在 AI 智能体时代，最初的原型大约只花了 5 天，所以这并不是它曾经看起来的那种不可逾越的任务。
 
-不过，大部分收益来自 CoreCLR 本身，而 Unity 7 转向 CoreCLR 后，这些收益终究也会来到原版游戏（它已经在 Soon™ 状态里待了好几年了）。
+不过，部分收益来自 CoreCLR 本身，而 Unity 7 转向 CoreCLR 后，这些收益终究也会来到原版游戏（它已经在 Soon™ 状态里待了好几年了）。
 
 此外，这个项目只重建了游戏运行所需的部分。Klei 的开发流程需要从 Unity 获得的一切都会丢失：
 - 编辑器
@@ -209,8 +209,6 @@ Moono 还会加速游戏自身的一些代码。大多数调整项不改变玩�
 - 资源包（asset bundle）构建流水线
 - 性能分析和调试工具
 - 长期积累下来的、关于 Unity 行为方式的通用知识
-
-所以，只有当 Unity 7 的 CoreCLR 运行时达不到接近的数字时，我才会认真考虑这样的方案。
 
 可选的调整项则是另一回事。它们是很可能同样适用于原版游戏的潜在优化。不过我没在原版上测过，而且它们在 Mono 上的收益可能不同。引擎层面的收益大概没法移植到原版游戏，因为那需要从源码构建 Unity。
 
