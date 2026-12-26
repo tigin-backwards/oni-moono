@@ -233,7 +233,7 @@ On Windows and Linux, the player's native libraries are built from the sources o
 (scripts/build-native-libs.sh, build-native-libs-linux.sh; the commits are in src/OniMoono.NativeLibs/sources.sh):
 
 - vma.dll: the Vulkan Memory Allocator (github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator,
-  3.4.0-development, commit e722e57), compiled with the Vulkan-Headers v1.4.335
+  3.4.0, commit 3aa9212), compiled with the Vulkan-Headers v1.4.335
   (github.com/KhronosGroup/Vulkan-Headers, Apache-2.0 OR MIT, used under MIT).
 - shaderc_shared.dll and SPIRV-Tools-shared.dll: shaderc (github.com/google/shaderc, v2026.2-dev, commit 422c78a) with
   glslang (github.com/KhronosGroup/glslang, commit dcf1aaa), SPIRV-Tools

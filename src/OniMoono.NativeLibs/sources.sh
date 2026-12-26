@@ -1,12 +1,14 @@
-# The sources of the native libraries scripts/build-native-libs.sh builds for the Windows player and
-# scripts/build-native-libs-linux.sh for the Linux player (sourced): each a GitHub archive at a pinned commit and its SHA-256. The commits are the ones
-# BRUTAL's 2026.10.3 packages name for the libraries they ship (their LICENSES notices), and
-# Vulkan-Headers the release BRUTAL's Vulkan bindings are generated from.
+# The sources of the native libraries that scripts/build-native-libs.sh builds for the Windows
+# player and scripts/build-native-libs-linux.sh for the Linux player (sourced): each a GitHub
+# archive at a pinned commit and its SHA-256. The commits are the ones BRUTAL's 2026.10.3 packages
+# name for the libraries they ship (their LICENSES notices) but for VMA's, and Vulkan-Headers the
+# release BRUTAL's Vulkan bindings are generated from.
 # shellcheck shell=bash disable=SC2034  # read by the script that sources it
 # NAME REPOSITORY COMMIT SHA256 (of https://codeload.github.com/REPOSITORY/tar.gz/COMMIT)
 native_sources=(
-    # Vulkan Memory Allocator v3.3.0-39-ge722e57 (3.4.0-development), MIT
-    "vma GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator e722e57c891a8fbe3cc73ca56c19dd76be242759 eaedbc97c0b098af1bdbd003a48e9bc19d994bac2dbae2776dcd8f39e55cf9db"
+    # Vulkan Memory Allocator 3.4.0, MIT (BRUTAL's notice names an older commit, e722e57; its Linux
+    # file is this one's, by its functions, its structs and its calls)
+    "vma GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator 3aa921224c154a0d2c43912bc88e1c42ce1f7607 5935dc47d8659bb681f1b7218f903ec171d10c39509752fd64eb2c9daf601ced"
     # Vulkan-Headers v1.4.335, Apache-2.0 OR MIT (VMA's include of vulkan.h)
     "vulkan-headers KhronosGroup/Vulkan-Headers 2fa203425eb4af9dfc6b03f97ef72b0b5bcb8350 66e0dc7932203def85d94bf65a4fa3a3b29e61366713404f0465cdeb02e6ffd3"
     # shaderc v2026.2-dev, Apache-2.0; its DEPS pin the three below
