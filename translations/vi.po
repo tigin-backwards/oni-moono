@@ -1797,10 +1797,6 @@ msgctxt "STRINGS.MOONO.LAUNCHER.TURN_ALL_OFF"
 msgid "Turn all off"
 msgstr "Tắt tất cả"
 
-msgctxt "STRINGS.MOONO.LAUNCHER.CHANGED"
-msgid "Changed"
-msgstr "Đã đổi"
-
 msgctxt "STRINGS.MOONO.LAUNCHER.NOT_AVAILABLE"
 msgid "Not available on this game version"
 msgstr "Không dùng được trên phiên bản game này"

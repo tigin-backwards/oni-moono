@@ -87,7 +87,6 @@ namespace OniMoono.Host.Launcher
             // Tweaks pages.
             ("RESET_SECTION", "Reset section", "A tweaks page's button while a row is off its default: sets the page's rows back to their defaults"),
             ("TURN_ALL_OFF", "Turn all off", "A tweaks page's button: turns every tweak of the page off"),
-            ("CHANGED", "Changed", "A small tag right of a row's title while the row is off its default"),
             ("NOT_AVAILABLE", "Not available on this game version", "Beside a row's switch that this game version can't run"),
             ("SANDBOX_NEEDS_IT", "The sandbox needs it", "Beside the Use the Moono launcher row's switch while the sandbox is on"),
             ("NEEDS_VULKAN", "Needs Vulkan", "Beside the Smooth camera row's switch while the Renderer row is OpenGL or Direct3D 11"),

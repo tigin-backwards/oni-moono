@@ -153,7 +153,15 @@ namespace OniMoono.Host.Launcher
             if (texture != 0) Sdl.DestroyTexture(texture);
         }
 
-        Sdl.FRect Px(Box b) => new(MathF.Round(b.X * Scale), MathF.Round(b.Y * Scale), MathF.Round(b.Right * Scale) - MathF.Round(b.X * Scale), MathF.Round(b.Bottom * Scale) - MathF.Round(b.Y * Scale));
+        // (Halves up, not to even: two edges a whole number of pixels apart stay so, or a border's
+        // line vanishes and a circle comes out an oval.)
+        Sdl.FRect Px(Box b)
+        {
+            float x = Snap(b.X), y = Snap(b.Y);
+            return new(x, y, Snap(b.Right) - x, Snap(b.Bottom) - y);
+        }
+
+        float Snap(float units) => MathF.Floor(units * Scale + 0.5f);
 
         public void Clear(Rgba c)
         {

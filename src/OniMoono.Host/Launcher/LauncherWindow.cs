@@ -995,14 +995,14 @@ namespace OniMoono.Host.Launcher
             y = Item(y, "mods", L("MODS"), ModsSummary(), 15, 36);
             y = Item(y, "sandbox", L("SANDBOX"), LevelName(m.SandboxLevel), 15, 36);
             foreach (var group in m.Groups.Where(GameTweakNames.IsOptions))
-                y = Item(y, "group:" + group.Key, GroupTitle(group), null, 15, 36);
+                y = Item(y, "group:" + group.Key, GroupTitle(group), null, 15, 36, m.RowsOf(group).Any(m.Changed));
             ui.EndGroup();
             y += 10;
             ui.SelectableText("sel:sidebar-tweaks", L("TWEAKS"), 22, y, Face.SemiBold, 12, t.Muted);
             y += 22;
             ui.Group("nav-tweaks", AxRole.TabList, new Box(0, y, SidebarWidth, height - y - 60), L("TWEAKS"));
             foreach (var group in m.Groups.Where(gr => !GameTweakNames.IsOptions(gr)))
-                y = Item(y, "group:" + group.Key, GroupTitle(group), null, 14, 30);
+                y = Item(y, "group:" + group.Key, GroupTitle(group), null, 14, 30, m.RowsOf(group).Any(m.Changed));
             ui.EndGroup();
             // The version (its release page) and the game's build, at the bottom.
             float by = height - 52;
@@ -1016,12 +1016,13 @@ namespace OniMoono.Host.Launcher
         static string GroupTitle(TweakGroup group) => group == GameTweakNames.Graphics && LauncherText.Code.Length == 0 ? L("GRAPHICS_AND_OVERLAYS")
             : LauncherText.Tweak(TweakStrings.GroupKey(group), group.Title);
 
-        float Item(float y, string id, string label, string? right, float size, float h)
+        /// `changed`: a section with a row off its default, marked at its right.
+        float Item(float y, string id, string label, string? right, float size, float h, bool changed = false)
         {
             var b = new Box(12, y, SidebarWidth - 24, h);
             bool selected = page == id;
             if (ui.Clicked("nav:" + id, b, group: "nav")) Go(id);
-            ui.Mark("nav:" + id, AxRole.Tab, label: label, selected: selected);
+            ui.Mark("nav:" + id, AxRole.Tab, label: label, selected: selected, description: changed ? ChangedText : null);
             var look = UiRules.LookFor(true, ui.Hot == "nav:" + id, ui.Held("nav:" + id));
             if (selected || look == UiRules.Look.Pressed) g.Fill(b, g.T.Selected, 6);
             else if (look == UiRules.Look.Hover) g.Fill(b, g.T.Hover, 6);
@@ -1031,11 +1032,12 @@ namespace OniMoono.Host.Launcher
             // longer translation), then cut where it would reach the label, which stays whole.
             float labelW = g.Measure(label, face, size).W + (id.StartsWith("group:") && !id.StartsWith("group:OPTIONS") ? 0 : 30), rsize = size;
             if (right != null && g.Measure(right, Face.Regular, size).W + labelW + 28 > b.W) rsize = size - 2;
-            float rw = right != null ? Math.Min(g.Measure(right, Face.Regular, rsize).W, Math.Max(48, b.W - 28 - labelW)) : 0;
+            float rw = right != null ? Math.Min(g.Measure(right, Face.Regular, rsize).W, Math.Max(48, b.W - 28 - labelW)) : changed ? 7 : 0;
             if (right != null) right = g.Fit(right, Face.Regular, rsize, rw);
             float lx = b.X + 10;
             if (NavIcon(id, b.X + 11, y + h / 2, selected ? g.T.Text : g.T.Muted)) lx += 30;
             g.Text(g.Fit(label, face, size, b.Right - 10 - lx - (rw > 0 ? rw + 8 : 0)), lx, y + (h - lh) / 2, face, size, selected ? g.T.Text : g.T.Text2);
+            if (changed) ChangedDot(b.Right - 17, y + h / 2);
             if (right != null) g.Text(right, b.Right - 10 - rw, y + (h - g.LineHeight(Face.Regular, rsize)) / 2, Face.Regular, rsize, g.T.Muted);
             return y + h + 2;
         }
@@ -1324,17 +1326,13 @@ namespace OniMoono.Host.Launcher
             var title = TitleOf(row);
             MarkWords(title, b.X, y, Face.Medium, 15, textWidth);
             var (tw, th) = ui.SelectableText("sel:tweak-title:" + row.Id, title, b.X, y, Face.Medium, 15, locked ? t.Muted : t.Text, textWidth);
-            if (!locked && value != byDefault)
+            bool changed = !locked && value != byDefault;
+            if (changed)
             {
-                // The "Changed" tag right of the title.
-                // (Under a title that wraps, on its last line's right if there is room.)
-                var changedLabel = L("CHANGED");
-                var (cw, ch) = g.Measure(changedLabel, Face.Medium, 11);
-                float lineH = g.LineHeight(Face.Medium, 15), chipX = b.X + tw + 8, chipY = y + (th - lineH) + (lineH - ch - 4) / 2;
-                if (th > lineH * 1.5f) chipX = b.X + Math.Min(tw, textWidth) + 8;
-                var chip = new Box(chipX, chipY, cw + 12, ch + 4);
-                g.Fill(chip, t.Selected, 4);
-                ui.SelectableText("sel:tweak-changed:" + row.Id, changedLabel, chip.X + 6, chip.Y + 2, Face.Medium, 11, t.Text2);
+                // The dot right after the title, as on the in-game screen; the tooltip says what
+                // it means. (After a title that wraps, on its last line.)
+                float lineH = g.LineHeight(Face.Medium, 15);
+                ChangedDot(b.X + Math.Min(tw, textWidth) + 8, y + th - lineH / 2 + 1);
             }
             y += th + 2;
             // (The line under it only when the title isn't why it was found.)
@@ -1360,21 +1358,33 @@ namespace OniMoono.Host.Launcher
                 float sw = ControlWidth(row);
                 if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
                     SayProblem(L("COULDNT_SAVE", problem));
-                ui.Mark("choice:" + row.Id, label: title, description: locked && why.Length > 0 ? why : null);
+                ui.Mark("choice:" + row.Id, label: title, description: locked && why.Length > 0 ? why : changed ? ChangedText : null);
             }
             else
             {
                 bool on = value != 0;
                 if (ui.Switch("switch:" + row.Id, b.Right - 36, cy + 4, ref on, !locked) && m.Set(row, on ? 1 : 0) is { } problem)
                     SayProblem(L("COULDNT_SAVE", problem));
-                ui.Mark("switch:" + row.Id, label: title, description: locked && why.Length > 0 ? why : row.Effect);
+                ui.Mark("switch:" + row.Id, label: title, description: locked && why.Length > 0 ? why : changed ? row.Effect + " " + ChangedText : row.Effect);
             }
             if (hover && ui.Hot == "row:" + row.Id || ui.Hot == null && ui.Focused("switch:" + row.Id))
             {
-                var tip = string.Join("\n\n", new[] { DetailOf(row), row.LaunchOption.Length > 0 ? TweakUi("LAUNCH_OPTION_LINE", "Launch option: {0}").Replace("{0}", row.LaunchOption, StringComparison.Ordinal) : "" }.Where(s => s.Length > 0));
+                var last = string.Join("\n", new[]
+                {
+                    row.LaunchOption.Length > 0 ? TweakUi("LAUNCH_OPTION_LINE", "Launch option: {0}").Replace("{0}", row.LaunchOption, StringComparison.Ordinal) : "",
+                    changed ? ChangedText : "",
+                }.Where(s => s.Length > 0));
+                var tip = string.Join("\n\n", new[] { DetailOf(row), last }.Where(s => s.Length > 0));
                 Tip("row:" + row.Id, tip);
             }
         }
+
+        static string ChangedText => TweakUi("CHANGED_TIP", "Changed from the default.");
+
+        /// The mark of a row off its default and of a section with one, 7 units wide, from `x`
+        /// around `cy`: the in-game Moono Tweaks screen's dot, in the launcher's color for what is
+        /// on or chosen (there the game's pink).
+        void ChangedDot(float x, float cy) => g.Fill(new Box(x, cy - 3.5f, 7, 7), g.T.Text, 3.5f);
 
         static string TitleOf(TweakInfo row)
         {
