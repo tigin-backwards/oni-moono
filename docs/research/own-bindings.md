@@ -605,6 +605,28 @@ monitor):
   kinds BRUTAL's gave, of shader outputs nothing reads.
 - Neither compiled a program with shaderc: only sky materials do (`VkDevice.SkyMaterial.cs`).
 
+2026-12-26, **CPU time and allocations: passed** (stages 2 to 5 together). Master 9b848142d with
+BRUTAL against this branch (0c617fb5b), Vulkan on lavapipe, five launches of each in turn on a quiet
+machine (j0029531 to j0029540). Average, with the lowest and highest launch:
+
+| | BRUTAL | Ours |
+|---|---|---|
+| Bytes a frame, paused, window 1 | 14,252 (14,095 to 14,856) | 14,201 (14,122 to 14,377) |
+| Bytes a frame, paused, window 2 | 11,902 (11,797 to 12,300) | 11,806 (11,783 to 11,857) |
+| Bytes a frame, running, window 3 | 41,170 (40,797 to 41,708) | 41,943 (40,394 to 46,283) |
+| Bytes a frame, running, window 4 | 22,816 (22,323 to 23,562) | 22,699 (21,872 to 23,521) |
+| Bytes a frame, running, window 5 | 25,199 (24,297 to 26,982) | 25,754 (24,236 to 27,614) |
+| Main thread ms, paused, window 1 | 5.71 (5.43 to 6.54) | 5.77 (5.45 to 6.60) |
+| Main thread ms, paused, window 2 | 5.56 (5.42 to 6.00) | 5.62 (5.41 to 6.12) |
+| Main thread ms, running, window 3 | 7.65 (7.59 to 7.72) | 7.62 (7.56 to 7.82) |
+| Main thread ms, running, window 4 | 7.31 (7.16 to 7.45) | 7.28 (7.13 to 7.52) |
+| Main thread ms, running, window 5 | 7.22 (7.04 to 7.56) | 7.24 (7.00 to 7.56) |
+
+No garbage collection in any window. The averages differ by at most 2.2%, in both directions, and
+every range overlaps. One launch of ours is 11% above BRUTAL's highest in window 3; the other four
+are within BRUTAL's range or below it, but for one 0.4% above. The limits of the method are those of
+"CPU time and allocations" above, and it measures the CPU side, on Linux only.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -615,8 +637,6 @@ monitor):
 - Stage 4 on Windows: exclusive full screen (it would change the user's display mode), and
   typing. On macOS: a start, window modes, typing and the sandbox.
 
-- Stage 3's CPU time and allocations against BRUTAL (`bindings-baseline.py perf`, five launches
-  each, on a quiet machine).
 - Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
   Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
   has run since, without validation. Windows has run under validation since (stage 4's log). The rest is left
@@ -625,7 +645,6 @@ monitor):
   driver the Duplicants' atlases and dynamic uniform buffers would turn on for the first time. Which
   drivers report it is unproven (the reviewer thinks AMD's on Windows): one start on such a machine.
 
-- Stage 2's launches on Vulkan, up to five of each, for the running windows.
 - Stage 2 on Windows: `shaderc_shared.dll` is our build. A colony whose sky material is compiled
   there would show it in the player (`tools/NativeLibCompare` found 1,331 shaders equal).
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
