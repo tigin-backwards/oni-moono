@@ -1,12 +1,13 @@
 """Two builds of the player's native libraries on the same work: what each draws, decodes, encodes
 and compiles, and the drivers its SDL has. Prints each kind as equal or what differs; 1 when
-something does.
+something does. A runs twice: what A doesn't repeat (stb leaves memory it never wrote in a JPEG
+cut short) is listed and not compared.
   python3 -I tools/NativeLibCompare/compare.py FOLDER_A FOLDER_B FONTS IMAGES SHADERS
 FONTS, IMAGES and SHADERS are searched for *.ttf and *.otf, images, and *.vert, *.frag and *.comp
 in GLSL. Each side runs in a process of its own (compare.py --side ...)."""
 
-import ctypes, glob, hashlib, json, os, subprocess, sys, time
-from ctypes import POINTER, byref, c_byte, c_char_p, c_float, c_int, c_long, c_short, c_size_t, c_ubyte, c_uint, c_ushort, c_void_p
+import ctypes, glob, hashlib, json, os, re, subprocess, sys, time
+from ctypes import POINTER, byref, c_byte, c_char_p, c_int, c_long, c_short, c_size_t, c_ubyte, c_uint, c_ushort, c_void_p
 
 SIZES = (9, 14, 20, 37, 64)
 
@@ -23,7 +24,16 @@ def files(folder, *endings):
 
 
 class Bitmap(ctypes.Structure):
-    _fields_ = [('rows', c_uint), ('width', c_uint), ('pitch', c_int), ('buffer', c_void_p), ('grays', c_ushort), ('mode', c_ubyte), ('palette_mode', c_ubyte), ('palette', c_void_p)]
+    _fields_ = [
+        ('rows', c_uint),
+        ('width', c_uint),
+        ('pitch', c_int),
+        ('buffer', c_void_p),
+        ('grays', c_ushort),
+        ('mode', c_ubyte),
+        ('palette_mode', c_ubyte),
+        ('palette', c_void_p),
+    ]
 
 
 class Slot(ctypes.Structure):  # FT_GlyphSlotRec up to bitmap_top
@@ -113,6 +123,10 @@ def shaders(folder, where):
     for path in files(where, '.vert', '.frag', '.comp'):
         with open(path, 'rb') as f:
             text = f.read()
+        # glslang reads past the end of this pragma's words (TParseContext::handlePragma asks for the
+        # fourth of one), and crashes or not by what lies there: a broken shader of its own tests.
+        if re.search(rb'#\s*pragma\s+STDGL\s*$', text, re.M):
+            continue
         h, compiled = hashlib.sha256(), 0
         for level in (0, 2):
             options = c_void_p(sc.shaderc_compile_options_initialize())
@@ -160,18 +174,21 @@ def side(folder, where_fonts, where_images, where_shaders):
 def main():
     a, b, *rest = sys.argv[1:]
     results = []
-    for folder in (a, b):
+    for folder in (a, b, a):
         r = subprocess.run([sys.executable, '-I', os.path.abspath(__file__), '--side', folder, *rest], capture_output=True, text=True)
         if r.returncode:
             sys.exit(f'{folder}: ended with {r.returncode}\n{r.stderr[-2000:]}')
         results.append(json.loads(r.stdout))
-    (one, time_a), (two, time_b) = results
+    (one, time_a), (two, time_b), (again, _) = results
     different = 0
     for kind in one:
         keys = sorted({*one[kind], *two[kind]})
-        off = [k for k in keys if one[kind].get(k) != two[kind].get(k)]
+        unsteady = [k for k in keys if one[kind].get(k) != again[kind].get(k)]
+        off = [k for k in keys if one[kind].get(k) != two[kind].get(k) and k not in unsteady]
         different += len(off)
-        print(f'{kind}: {len(keys)} compared, {len(off) or "none"} different; {time_a[kind]} s and {time_b[kind]} s of CPU time')
+        print(f'{kind}: {len(keys) - len(unsteady)} compared, {len(off) or "none"} different; {time_a[kind]} s and {time_b[kind]} s of CPU time')
+        if unsteady:
+            print(f'  not the same in two runs of {a}: {" ".join(unsteady)}')
         for k in off[:12]:
             print(f'  {k}: {one[kind].get(k)} and {two[kind].get(k)}')
     if any(len(one[k]) < 2 for k in one):

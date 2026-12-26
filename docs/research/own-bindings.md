@@ -524,8 +524,25 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
     events and the same three kinds of validation warnings, all of shader outputs that nothing
     reads. On OpenGL, one run each with two maximized steps as well, the same 93 events. BRUTAL's
     was the build of 2026-12-22 (master's `out/win`).
+- 2026-12-25: stage 5 on Linux: the library files build from pinned sources
+  (`scripts/build-native-libs-linux.sh`, in the Steam Runtime's container). The player doesn't use
+  them yet.
+  - The versions are the ones BRUTAL's notices name. Every C function its files export is in ours.
+    They need glibc 2.29 at most; BRUTAL's need 2.35. zlib and libpng are inside FreeType's file.
+  - `tools/NativeLibCompare` against BRUTAL's: SDL's drivers and versions, 55 fonts at five sizes,
+    402 images and 1,331 shaders are equal, in the same CPU time. It caught another FreeType, a
+    changed JPEG constant and a changed shaderc message. The JPEG one only after JPEGs were added:
+    the first images were PNG alone.
+  - SDL took five options BRUTAL's lacks from the container (JACK, KMS/DRM, udev, libdecor, the X11
+    screen saver); they are off. libdecor would give the launcher a title bar on GNOME's Wayland:
+    a change for later, on its own.
+  - Two faults of upstream's, in BRUTAL's files as in ours: glslang reads past the words of a bare
+    `#pragma STDGL` and may crash, and stb leaves memory it never wrote in some JPEGs cut short.
 
 ## Open before a merge
+
+- Stage 5 on macOS: the libraries need a Mac to build. GitHub's runners build pushed code only, and
+  this branch isn't pushed: the user's decision.
 
 - Stage 4 on Windows: exclusive full screen (it would change the user's display mode), typing, and
   the sandboxed launcher's window. On macOS: a start, window modes, typing and the sandbox.
