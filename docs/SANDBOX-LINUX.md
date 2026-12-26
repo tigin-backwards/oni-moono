@@ -201,8 +201,9 @@ again, with the hand-over (`ONI_MOONO_SANDBOX`) and the rules (`ONI_MOONO_SANDBO
 - otherwise only an allowlist of the launcher's environment (`SandboxEnvironment.ForLinux`): the
   session's, locale's, display's, sound server's, input method's, the C library's
   (`LD_LIBRARY_PATH`, `LD_PRELOAD`), Steam's and pressure-vessel's, the graphics drivers' and
-  layers', and Moono's and the runtime's. A token or key in the player's shell stays out, and so
-  do `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK` and the keyring's address.
+  layers', where the system's certificates are (`SSL_CERT_FILE`, `SSL_CERT_DIR`,
+  `NIX_SSL_CERT_FILE`), and Moono's and the runtime's. A token or key in the player's shell
+  stays out, and so do `DBUS_SESSION_BUS_ADDRESS`, `SSH_AUTH_SOCK` and the keyring's address.
 
 The game's folder is refused when it is a link. A link inside it that points out of it (a
 colony's `auto_save` moved to another drive) is followed: at each start the launcher walks the

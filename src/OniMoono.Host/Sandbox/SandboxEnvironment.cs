@@ -34,13 +34,15 @@ namespace OniMoono.Host.Sandbox
         /// Linux's: the session's, the locale's, the display's and the sound server's, the C
         /// library's and the runtime's (LD_LIBRARY_PATH: Steam's runtime; LD_PRELOAD: its
         /// overlay), Steam's and pressure-vessel's, the graphics drivers' and layers' (MangoHud's
-        /// among them), and the input method's (XMODIFIERS). Not the session bus's, ssh-agent's
-        /// or the keyring's addresses, which the sandbox doesn't share.
+        /// among them), the input method's (XMODIFIERS), and where the system's certificates are
+        /// (SSL_CERT_*: NixOS may have none where OpenSSL looks by default, and HTTPS then fails).
+        /// Not the session bus's, ssh-agent's or the keyring's addresses, which the sandbox doesn't share.
         static readonly HashSet<string> LinuxNames = new(StringComparer.Ordinal)
         {
             "HOME", "USER", "LOGNAME", "PATH", "SHELL", "LANG", "LANGUAGE", "TZ", "TERM", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
             "XMODIFIERS", "PULSE_SERVER", "PULSE_COOKIE", "PULSE_SINK", "LD_LIBRARY_PATH", "LD_PRELOAD", "DRI_PRIME", "MANGOHUD",
             "MANGOHUD_CONFIG", "MANGOHUD_CONFIGFILE", "ENABLE_VKBASALT", "container",
+            "SSL_CERT_FILE", "SSL_CERT_DIR", "NIX_SSL_CERT_FILE",
         };
 
         static readonly string[] LinuxPrefixes =
