@@ -639,8 +639,20 @@ out:
 | Worst 1% of frames, ms (median of the windows) | 26.3, 27.2, 28.1 | 22.5, 25.0, 26.2 |
 | Render stage, ms (median) | 0.91, 0.96, 0.95 | 0.84, 0.92, 0.96 |
 
-Not slower. The ranges overlap, and the launches of one build differ by as much as the two builds
-do, so this doesn't show ours faster.
+Ours averaged 102 against 92, which looked like a gain. Six more launches of each, in a balanced
+order and with the whole machine's CPU load sampled (j0029967, `out/win-fps2.sh`), don't repeat it:
+
+| | BRUTAL | Ours |
+|---|---|---|
+| Frames a second | 80, 85, 89, 98, 108, 109 | 71, 75, 82, 97, 99, 115 |
+| Average | 94.8 | 89.7 |
+
+Over all 18 launches the averages are 93.9 and 93.8, with a standard error of 6 on the difference.
+In the twelve, the frame time follows the machine's load (Windows and WSL together, 25% to 47%, the
+game included; correlation 0.89, about 0.2 ms a point). What the other load was isn't known: runq
+had no other job running. At equal load ours is 0.5 ms a frame slower, with a standard error of 0.5,
+so no difference is shown either way. This excludes only differences well above 10%; the finer
+measurement is the CPU time on Linux above.
 
 2026-12-26, **used by hand**, by real key and mouse events on Linux and by messages posted to the
 window on Windows (no focus taken, the pointer not moved, the clipboard not touched):
