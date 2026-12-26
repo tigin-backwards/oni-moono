@@ -595,7 +595,14 @@ namespace OniMoono.Desktop.Gl
                     Resized(w.Size);
                 };
             window.OnPosition += (_, p) => send(new RemoteInput { Kind = RemoteKind.Position, A = p.X, B = p.Y });
-            window.OnMaximize += (_, m) => send(new RemoteInput { Kind = RemoteKind.Maximize, A = window.IsMaximised ? 1 : 0 });
+            window.OnMaximize += (_, m) =>
+            {
+                bool maximized = window.IsMaximised;
+                send(new RemoteInput { Kind = RemoteKind.Maximize, A = maximized ? 1 : 0 });
+                // Windows says where the window went before it says it is no longer maximized, and
+                // the game takes no position while it is.
+                if (!maximized) send(new RemoteInput { Kind = RemoteKind.Position, A = window.Position.X, B = window.Position.Y });
+            };
             window.OnIconify += (_, iconified) => send(new RemoteInput { Kind = RemoteKind.Iconify, A = iconified == GlfwIconifyEvent.Restored ? 0 : 1 });
             window.OnClose += w =>
             {

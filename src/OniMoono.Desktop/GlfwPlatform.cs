@@ -326,7 +326,7 @@ namespace OniMoono.Desktop
             SetIcon(window);
             if (mode == FullScreenMode.MaximizedWindow && !macSpace
                 || mode == FullScreenMode.Windowed && !noMonitor && TooLargeForWorkArea(monitor, windowPoints))
-                window.Maximize();
+                MaximizeWindow();
             // OpenGL: rendering happens on this thread in a hidden window's context shared with
             // the presenter thread's (GlPresenter): the visible window's, or a context-free
             // window's hidden stand-in.
@@ -1208,6 +1208,47 @@ namespace OniMoono.Desktop
             else window.SetFullscreen(monitor, new int2(desktop.Width, desktop.Height), desktop.RefreshRate);
         }
 
+        /// The hidden window's client area from before it was maximized (Gl.RemotePresent, Windows).
+        (int2 Position, int2 Size)? hiddenPlace;
+
+        void MaximizeWindow()
+        {
+            if (OperatingSystem.IsWindows() && Gl.RemotePresent.On && !window.IsMaximised) hiddenPlace = (window.Position, window.Size);
+            window.Maximize();
+        }
+
+        /// Out of maximized. GLFW restores with ShowWindow(SW_RESTORE), which "activates and
+        /// displays the window": the game's hidden window then stood on the desktop beside the
+        /// launcher's, never drawn to. A hidden window is restored by hand, as GLFW maximizes one
+        /// (maximizeWindowManually): its style, then its place, told about the new frame.
+        void RestoreWindow()
+        {
+            if (!OperatingSystem.IsWindows() || !Gl.RemotePresent.On || window.Visible)
+            {
+                window.Restore();
+                return;
+            }
+            const int GWL_STYLE = -16;
+            const nint WS_MAXIMIZE = 0x01000000;
+            const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20;
+            SetWindowLongPtrW(Win32Handle, GWL_STYLE, GetWindowLongPtrW(Win32Handle, GWL_STYLE) & ~WS_MAXIMIZE);
+            SetWindowPos(Win32Handle, IntPtr.Zero, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            if (hiddenPlace is var (position, size)) window.SetWindowed(position, size);
+            hiddenPlace = null;
+        }
+
+        [OniMoono.Desktop.D3d11.NotNative("a window, input or IME call (user32, imm32, kernel32, shcore), outside the renderer's binding: not declared to the check")]
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern nint GetWindowLongPtrW(IntPtr hwnd, int index);
+
+        [OniMoono.Desktop.D3d11.NotNative("a window, input or IME call (user32, imm32, kernel32, shcore), outside the renderer's binding: not declared to the check")]
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern nint SetWindowLongPtrW(IntPtr hwnd, int index, nint value);
+
+        [OniMoono.Desktop.D3d11.NotNative("a window, input or IME call (user32, imm32, kernel32, shcore), outside the renderer's binding: not declared to the check")]
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern int SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+
         /// The monitor's current video mode: in the sandbox, the launcher's (remoteDisplay).
         GlfwVidMode MonitorMode(GlfwMonitor monitor)
             => remoteDisplay is { } d ? new GlfwVidMode { Width = d.Width, Height = d.Height, RefreshRate = d.Refresh } : monitor.VideoMode;
@@ -1273,7 +1314,7 @@ namespace OniMoono.Desktop
                     // ExclusiveFullScreen render at the size asked for, as a fullscreen window
                     // does elsewhere, and hide the menu bar and Dock for good.
                     if (newMode != FullScreenMode.MaximizedWindow) request = new int2(width, height);
-                    if (window.IsMaximised && !macInSpace) window.Restore();
+                    if (window.IsMaximised && !macInSpace) RestoreWindow();
                     macLeaving = null;
                     AskMacSpace(true, newMode != FullScreenMode.MaximizedWindow);
                     break;
@@ -1283,7 +1324,7 @@ namespace OniMoono.Desktop
                     // The device's DXGI exclusive full screen (the original's: j0009185): a
                     // monitor-sized borderless window first, as for a fullscreen window, which
                     // DXGI then takes full screen at the mode asked for (below).
-                    if (window.IsMaximised) window.Restore();
+                    if (window.IsMaximised) RestoreWindow();
                     window.SetAttribute(GlfwWindowAttribute.Decorated, GLFW_FALSE);
                     window.SetWindowed(monitor.Position, new int2(desktop.Width, desktop.Height));
                     deviceExclusiveAsked = (width, height, refreshNumerator, refreshDenominator);
@@ -1292,7 +1333,7 @@ namespace OniMoono.Desktop
                 }
                 case FullScreenMode.ExclusiveFullScreen:
                 {
-                    if (window.IsMaximised) window.Restore();
+                    if (window.IsMaximised) RestoreWindow();
                     int refresh = refreshDenominator == 0 || refreshNumerator == 0 ? desktop.RefreshRate : (int)Math.Round((double)refreshNumerator / refreshDenominator);
                     desktopBeforeExclusive = desktop;
                     window.SetFullscreen(monitor, new int2(width, height), refresh);
@@ -1303,7 +1344,7 @@ namespace OniMoono.Desktop
                     // The window takes the monitor; the game renders at the size asked for.
                     request = new int2(width, height);
                     // A maximized window keeps its maximized placement under the new size.
-                    if (window.IsMaximised) window.Restore();
+                    if (window.IsMaximised) RestoreWindow();
                     window.SetAttribute(GlfwWindowAttribute.Decorated, GLFW_FALSE);
                     if (WindowManagerFullscreen) TakeMonitor(monitor);
                     else window.SetWindowed(monitor.Position, new int2(desktop.Width, desktop.Height));
@@ -1340,7 +1381,7 @@ namespace OniMoono.Desktop
                     if (mode == FullScreenMode.ExclusiveFullScreen) window.SetWindowed(target, size);
                     bool maximize = newMode == FullScreenMode.MaximizedWindow || TooLargeForWorkArea(monitor, size);
                     bool restored = window.IsMaximised && !maximize;
-                    if (restored) window.Restore();
+                    if (restored) RestoreWindow();
                     bool fromFullscreen = mode is FullScreenMode.ExclusiveFullScreen or FullScreenMode.FullScreenWindow;
                     if (fromFullscreen && windowedPositionKnown)
                         window.SetWindowed(windowedPosition, size);
@@ -1358,7 +1399,7 @@ namespace OniMoono.Desktop
                     // A window about to be maximized keeps its size: what it has when maximized
                     // is the size it restores to.
                     else if (!window.IsMaximised && !maximize) window.Size = size;
-                    if (maximize) window.Maximize();
+                    if (maximize) MaximizeWindow();
                     break;
                 }
             }
@@ -1581,8 +1622,8 @@ namespace OniMoono.Desktop
                         if (e.A is >= -32768 and <= 32767 && e.B is >= -32768 and <= 32767 && !window.IsMaximised) window.Position = new int2(e.A, e.B);
                         break;
                     case Gl.RemoteKind.Maximize:
-                        if (e.A == 1 && !window.IsMaximised) window.Maximize();
-                        else if (e.A == 0 && window.IsMaximised) window.Restore();
+                        if (e.A == 1 && !window.IsMaximised) MaximizeWindow();
+                        else if (e.A == 0 && window.IsMaximised) RestoreWindow();
                         break;
                     case Gl.RemoteKind.Composition:
                         OniMoono.Engine.Platform.ImeInput.Composition = e.Text ?? "";

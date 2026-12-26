@@ -59,6 +59,7 @@ while ((Get-Date) -lt $deadline -and $target -eq [IntPtr]::Zero) {
   if ($target -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
 }
 if ($target -eq [IntPtr]::Zero) { "poke: no visible window"; exit 0 }
+$pids = @(Get-CimInstance Win32_Process -Filter "Name='OniMoono.exe'" | Where-Object { $_.CommandLine -like "*$RunHome*" } | ForEach-Object { [uint32]$_.ProcessId })
 $all = @(Get-CimInstance Win32_Process -Filter "Name='OniMoono.exe'" | Where-Object { $_.CommandLine -like "*$RunHome*" } | ForEach-Object { "$($_.ProcessId)(parent $($_.ParentProcessId))" }) -join ", "
 "poke: visible window 0x{0:X} of pid {1}; the run's processes: {2}" -f [int64]$target, $owner, $all
 $last = ""
@@ -70,6 +71,13 @@ for ($t = 0; $t -lt 70; $t++) {
   $top = ([int64][W]::GetWindowLongPtrW($target, -20) -band 0x8) -ne 0
   $now = "$($r.L),$($r.T) - $($r.R),$($r.B)$(if ($top) { ' TOPMOST' })"
   if ($now -ne $last) { "poke: t=$t window rect $now"; $last = $now }
+  # One window for the game: the sandboxed process keeps its own hidden (GlfwPlatform.RestoreWindow).
+  $script:extras = @()
+  [W]::EnumWindows({ param($h, $l)
+    $p = 0; [void][W]::GetWindowThreadProcessId($h, [ref]$p)
+    if ($h -ne $target -and $pids -contains $p -and [W]::IsWindowVisible($h)) { $sb = New-Object Text.StringBuilder 256; [void][W]::GetWindowTextW($h, $sb, 256); if ($sb.ToString() -like "Oxygen*") { $script:extras += ("0x{0:X} of pid {1}" -f [int64]$h, $p) } }
+    return $true }, [IntPtr]::Zero) | Out-Null
+  if ($extras.Count -gt 0) { "poke: FAIL t=$t a second visible window: $($extras -join ', ')" }
   if ($t -eq 40 -and $Shot) {
     try {
       Add-Type -AssemblyName System.Drawing
@@ -92,6 +100,7 @@ for ($t = 0; $t -lt 70; $t++) {
   Start-Sleep -Seconds 1
 }
 PS
+failed=0
 for mode in "${modes[@]}"; do
     hn="proto-$mode"; home_win="$homes_win\\$hn"; home="$(wslpath "$homes_win")/$hn"
     mkdir -p "$(dirname "$home")"
@@ -125,6 +134,7 @@ for mode in "${modes[@]}"; do
     echo "exit $?"
     set -e
     [ -z "$poke_pid" ] || { wait "$poke_pid" || true; tr -d '\r' < "$out/$mode.poke.txt"; }
+    ! grep -q 'poke: FAIL' "$out/$mode.poke.txt" 2>/dev/null || failed=1
     cp "$log" "$out/$mode-Player.log" 2>/dev/null || true
     python3 -I - "$log" <<'PY' || true
 import re, sys, statistics
@@ -142,3 +152,4 @@ for l in text.splitlines():
 if probes: print(f"input probes {len(probes)}: median {statistics.median(probes):.2f} ms, max {max(probes):.2f} ms")
 PY
 done
+exit "$failed"
