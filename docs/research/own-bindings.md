@@ -685,6 +685,22 @@ window on Windows (no focus taken, the pointer not moved, the clipboard not touc
 SDK 10.0.26100.0): 1,144 constants, 188 structs and 470 functions, 5,244 asserts, all hold. Ten
 planted errors, at least one in each library, were all caught. The Linux check still passes.
 
+2026-12-26, **more Vulkan calls against BRUTAL's build** (j0029984 ours, j0029985 BRUTAL; api_dump on
+lavapipe): splash, loading animation, a colony with the smooth camera, five window sizes and modes,
+and pushed descriptors written both ways. 1.23 million calls each, of the same 86 functions. Two
+runs of the game don't make the same frames, so what is compared is each function's set of distinct
+calls, without handles, addresses and float values. 78 sets are equal, among them five functions no
+recording had (`vkCmdPushConstants`, `vkCmdPushDescriptorSetKHR`, `vkGetFenceStatus`,
+`vkDestroySemaphore`, `vkDestroySwapchainKHR`). The other eight, each read:
+
+- memory offsets (two), heap use, and the animations' clears and vertex counts: how far each run was;
+- `vkCmdBlitImage`: one more size, 1000x600, as the window changed during ours' loading animation;
+- `vkQueuePresentKHR`: `OUT_OF_DATE` twice for ours, at a change of size;
+- `vkQueueSubmit2`: the last call, cut off at the exit in both files.
+
+Three planted errors (a push constant's size, a bind point, a result) were each found. The values
+pushed aren't in the dump.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -696,9 +712,11 @@ planted errors, at least one in each library, were all caught. The Linux check s
   paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
   focus). On macOS: a start, window modes, typing and the sandbox.
 
-- Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
-  Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
-  has run since, without validation. Windows has run under validation since (stage 4's log). The rest is left
-  to check by hand.
+- Stage 3: 11 of the functions we use are in no recording of both builds. Two only run on Windows
+  (`vkGetMemoryWin32HandlePropertiesKHR`, `vkGetPhysicalDeviceImageFormatProperties2`), three only in
+  the sandbox (`vkGetMemoryFdKHR`, `vkGetSemaphoreFdKHR`, `vkImportSemaphoreFdKHR`); both have run
+  with ours, see the log. `vkCmdCopyBuffer`, `vkCmdCopyImage` and `vkGetDeviceFaultInfoEXT` weren't
+  reached. The recorder doesn't write the three `vkEnumerate...` questions of the start; the lists of
+  layers both builds log from them are the same.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for macOS.
