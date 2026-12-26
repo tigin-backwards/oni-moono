@@ -316,6 +316,7 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
 - No joystick function is bound at all, so `InitWithoutJoysticks` and its hold on BRUTAL's private
   state are gone.
 - A second `Dispose` of a window does nothing. BRUTAL's freed its callbacks' handles again.
+- A Vulkan flags value of zero is `0` in the log, not `None`.
 - An error's line in the log has GLFW's number (`GLFW 0x00010008: ...`), not BRUTAL's name for it.
 - `Brutal.Glfw`, `Brutal.Vulkan`, `Brutal.Vulkan.Abstractions`, `Brutal.Numerics`, `Brutal.Strings`,
   `Brutal.Collections`, `Brutal.Memory`, `Brutal.Logging` and VulkanEx's library are no longer
@@ -712,25 +713,39 @@ and the game recorded apart, compared as above).
   sizes and index counts, heap use, the last call cut off, and three 96x32 textures more that BRUTAL's
   had uploaded by the end; in the longer run above the sets of texture copies are equal.
 
+2026-12-26, **shared semaphores in the Linux sandbox** (j0030045 ours, j0030046 BRUTAL, 300 frames
+each on SwiftShader, Chromium's software Vulkan 1.3, which shares them where lavapipe doesn't).
+Both log "imported by opaque descriptor, two semaphores" and exit 0.
+
+- The launcher: 4,001 calls in both, 45 functions, 43 sets equal. `vkGetMemoryFdKHR` (1) and
+  `vkGetSemaphoreFdKHR` (2) succeed in both and differ in the descriptor's number only.
+- The game: 526,002 calls of BRUTAL's build and 524,108 of ours, 69 functions, 57 sets equal, those
+  of `vkCreateSemaphore` and `vkQueueSubmit2` among them. `vkImportSemaphoreFdKHR` (2) succeeds in
+  both and differs in that number only. The other 11 differ as in the run above: offsets, buffer
+  sizes, index counts, heap use and what the exit cut off.
+
+2026-12-26, **the logs of the two builds on Windows** (the 18 launches of j0029848 and j0029967,
+NVIDIA 610.88): what `vkGetPhysicalDeviceImageFormatProperties2` and
+`vkGetMemoryWin32HandlePropertiesKHR` answer is on a line of the log, the same in all 18. The
+other lines of Vulkan, the presenter and the window say the same but for the spelling of formats, a
+zero flag, and the driver's ID, whose name ours had lost ("driver ID 4 (4)"): it has it again, with a
+test.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
   build tools and Python 3 on Windows, or a release's files (`ONI_NATIVE_LIBS`): the user's to weigh.
-- Stage 5 on macOS: the libraries need a Mac to build. GitHub's runners build pushed code only, and
-  this branch isn't pushed: the user's decision.
+- macOS (library files, a start, window modes, typing, the sandbox, images, the header check): on hold
+  until there is a real Mac to test with, which the user expects soon (2026-12-26).
 
 - Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
   paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
   focus). On macOS: a start, window modes, typing and the sandbox.
 
-- Stage 3: 10 of the functions we use are in no recording of both builds. Two only run on Windows
-  (`vkGetMemoryWin32HandlePropertiesKHR`, `vkGetPhysicalDeviceImageFormatProperties2`) and have run
-  there with ours. `vkCmdCopyBuffer`, `vkCmdCopyImage` and `vkGetDeviceFaultInfoEXT` weren't
-  reached. The recorder doesn't write the three `vkEnumerate...` questions of the start; the lists of
-  layers both builds log from them are the same.
-- **Semaphores shared in the Linux sandbox have never run with ours** (`vkGetSemaphoreFdKHR`,
-  `vkImportSemaphoreFdKHR`): lavapipe doesn't share them, so the player waits on the CPU instead. It
-  takes the sandbox on Linux with a real GPU. Read beside master's, the code is the same but for the
-  call's form, and the structs match the official header.
+- Stage 3: `vkCmdCopyBuffer`, `vkCmdCopyImage` and `vkGetDeviceFaultInfoEXT` are in no recording of
+  both builds. The recorder doesn't write the three `vkEnumerate...` questions of the start; the
+  lists of layers both builds log from them are the same.
+- Semaphores shared in the Linux sandbox have run with ours on a software driver only (above), not
+  on a real GPU's.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for macOS.

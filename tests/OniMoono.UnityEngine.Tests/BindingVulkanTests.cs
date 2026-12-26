@@ -390,6 +390,7 @@ namespace OniMoono.Tests
             Assert.Equal("ErrorInvalidExternalHandle", ((VkResult)(-1000072003)).ToString());
             Assert.Equal("R16G16B16A16Sfloat", ((VkFormat)97).ToString());
             Assert.Equal("FifoRelaxedKHR", ((VkPresentModeKHR)3).ToString());
+            Assert.Equal("NvidiaProprietary", ((VkDriverId)4).ToString());
         }
 
         [Fact]

@@ -367,6 +367,7 @@ struct VkWin32KeyedMutexAcquireReleaseInfoKHR
 constant VK_QUEUE_FAMILY_IGNORED
 constant VK_QUEUE_FAMILY_EXTERNAL
 enum VkDeviceFaultAddressTypeEXT  # whole: its values are written to logs
+enum VkDriverId  # whole: its values are written to logs
 enum VkExternalMemoryFeatureFlagBits
 enum VkExternalMemoryHandleTypeFlagBits
 enum VkFormat
