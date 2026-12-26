@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -186,6 +186,37 @@ Moonoはゲームコードの一部も高速化します。ほとんどの調整
 ![MODの下にMoono Tweaksボタンがあるメインメニュー](docs/images/main-menu.png)
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="Moono Tweaks画面。チェックボックス付きの調整項目の一覧"></p>
+
+## ランチャー
+
+Moonoには、ゲームの前に開くウィンドウ、ランチャーがあります（任意）。ランチャーでは次のことができます。
+
+- ゲームを始める、最後のコロニーの続きから遊ぶ、別のセーブを読み込む
+- MODのオン・オフを切り替え、設定を変え、更新のあるMODを確認する
+- MODをいつ更新するかを選ぶ（いつも通りゲーム内で、ゲームの開始前に、または手動で）
+- ワークショップやGitHubからMODを追加し、ランチャーが残しておいた以前のバージョンに戻す
+- ワークショップのMODについて、[onimaxxing](https://onimaxxing.com)のセキュリティ分析を読む
+- グラフィック設定と調整項目を変える
+
+既定ではオフです。オンにするには、メインメニューの **Moono Tweaks** を開き、「システム」の **Moono ランチャーを使う** をオンにします。詳しくは [docs/LAUNCHER.md](docs/LAUNCHER.md) をご覧ください。
+
+![ランチャーのPlayページ。最後のコロニーとPlay、Continue、Loadのボタン、2件のMOD更新、拒否されたウェブサイト1件](docs/images/launcher-play.webp)
+
+![ランチャーのModsページ。MODと更新の一覧、選んだMODの詳細とセキュリティ分析](docs/images/launcher-mods.webp)
+
+## セキュリティサンドボックス
+
+MODはコードなので、通常はゲームにできることならパソコン上で何でもできます。サンドボックス（任意）は、MODがプログラムを起動したり、ゲームのフォルダーの外にあるファイルを読んだりするのを防ぎます（フォルダーを許可した場合を除く）。アクセスできるウェブサイトはレベルで決まります。
+
+- **Relaxed**：すべてのウェブサイト
+- **Standard**：ゲームのサイト、MODがよく使うサイト、自分で許可したサイト
+- **Strict**：ゲームのサイトと、自分で許可したサイト
+
+ランチャーのSandboxページには、この1週間に拒否されたものがMODごとに表示され、ボタンで許可できます。
+
+既定ではオフで、ランチャーが必要です。レベルはランチャーで選びます。すべてを防げるサンドボックスはありません。仕組みと、それでも防げないものについては、[Windows](docs/SANDBOX.md)、[Linux](docs/SANDBOX-LINUX.md)、[macOS](docs/SANDBOX-MACOS.md) の各ドキュメントに書いてあります。
+
+![ランチャーのSandboxページ。4つのレベル、最近拒否されたもの、許可したURLとフォルダー](docs/images/launcher-sandbox.webp)
 
 ## セーブの互換性
 

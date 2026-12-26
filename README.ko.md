@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -248,6 +248,41 @@ Moono는 게임 코드 일부도 빠르게 합니다. 대부분의 조정은 게
 ![모드 아래에 Moono Tweaks 버튼이 있는 메인 메뉴](docs/images/main-menu.png)
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="체크박스가 달린 조정 목록이 있는 Moono Tweaks 화면"></p>
+
+## 런처
+
+Moono에는 게임 전에 열리는 창인 런처가 있습니다(선택 사항). 런처에서는 다음을 할 수 있습니다:
+
+- 게임 시작, 마지막 콜로니 이어하기, 다른 저장 파일 불러오기
+- 모드를 켜고 끄기, 모드 설정 바꾸기, 업데이트가 있는 모드 확인하기
+- 모드를 언제 업데이트할지 고르기: 평소처럼 게임 안에서, 게임 시작 전에, 또는 직접
+- 창작마당이나 GitHub에서 모드를 추가하고, 런처가 보관해 둔 이전 버전으로 되돌리기
+- 창작마당 모드에 대한 [onimaxxing](https://onimaxxing.com)의 보안 분석 읽기
+- 그래픽 설정과 조정 바꾸기
+
+기본으로 꺼져 있습니다. 켜려면 메인 메뉴에서 **Moono Tweaks**를 열고 시스템 아래의 **Moono 런처 사용**을 켜세요. 자세한 내용은
+[docs/LAUNCHER.md](docs/LAUNCHER.md)에 있습니다.
+
+![런처의 Play 페이지: 마지막 콜로니와 Play, Continue, Load 버튼, 모드 업데이트 2개, 거부된 웹사이트 1개](docs/images/launcher-play.webp)
+
+![런처의 Mods 페이지: 모드와 업데이트 목록, 선택한 모드의 세부 정보와 보안 분석](docs/images/launcher-mods.webp)
+
+## 보안 샌드박스
+
+모드는 코드이며, 보통은 게임이 할 수 있는 일이라면 컴퓨터에서 무엇이든 할 수 있습니다. 선택 사항인 샌드박스는 폴더를 허용하지 않는 한 모드가 프로그램을 실행하거나
+게임 폴더 밖의 파일을 읽지 못하게 합니다. 접근할 수 있는 웹사이트는 단계에 따라 정해집니다:
+
+- **Relaxed**: 모든 웹사이트
+- **Standard**: 게임의 사이트, 모드가 흔히 쓰는 사이트, 직접 허용한 사이트
+- **Strict**: 게임의 사이트와 직접 허용한 사이트
+
+런처의 Sandbox 페이지에는 지난 한 주 동안 거부된 것이 모드별로 표시되고, 버튼으로 허용할 수 있습니다.
+
+기본으로 꺼져 있으며, 단계를 고르는 런처가 필요합니다. 모든 것을 막는 샌드박스는 없습니다. 작동 방식과 그래도 막지 못하는 것은
+[Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md), [macOS](docs/SANDBOX-MACOS.md) 문서에
+있습니다.
+
+![런처의 Sandbox 페이지: 네 가지 단계, 최근 거부된 것, 허용한 URL과 폴더](docs/images/launcher-sandbox.webp)
 
 ## 저장 파일 호환성
 

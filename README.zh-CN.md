@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -186,6 +186,37 @@ Moono 还会加速游戏自身的一些代码。大多数调整项不改变玩�
 ![主菜单，模组下方有 Moono Tweaks 按钮](docs/images/zh-CN/main-menu.png)
 
 <p align="center"><img src="docs/images/zh-CN/moono-tweaks.png" alt="Moono Tweaks 界面，一列带复选框的调整项"></p>
+
+## 启动器
+
+Moono 有一个可选的启动器，它是在游戏之前打开的窗口。你可以在里面：
+
+- 开始游戏、继续上一个殖民地或加载其他存档
+- 开关模组、更改模组设置，并查看哪些模组有更新
+- 选择模组何时更新：照常在游戏内、在游戏启动前，或手动更新
+- 从创意工坊或 GitHub 添加模组，并将模组回退到启动器保留的旧版本
+- 查看 [onimaxxing](https://onimaxxing.com) 对创意工坊模组的安全分析
+- 更改图形设置和调整项
+
+启动器默认关闭。要开启它，请在主菜单打开 **Moono Tweaks**，在“系统”下开启 **使用 Moono 启动器**。详见 [docs/LAUNCHER.md](docs/LAUNCHER.md)。
+
+![启动器的 Play 页面：上一个殖民地和 Play、Continue、Load 按钮，两个模组更新和一个被拒绝的网站](docs/images/launcher-play.webp)
+
+![启动器的 Mods 页面：模组及其更新的列表，以及所选模组的详情和安全分析](docs/images/launcher-mods.webp)
+
+## 安全沙盒
+
+模组就是代码，通常游戏能在你的电脑上做什么，模组就能做什么。可选的沙盒会阻止模组启动程序，也会阻止它们读取游戏文件夹之外的文件，除非你允许某个文件夹。沙盒的级别决定模组能访问哪些网站：
+
+- **Relaxed**：任何网站
+- **Standard**：游戏的网站、模组常用的网站，以及你允许的网站
+- **Strict**：游戏的网站，以及你允许的网站
+
+启动器的 Sandbox 页面会按模组列出最近一周被拒绝的内容，并提供允许按钮。
+
+沙盒默认关闭，并且需要启动器，级别在启动器中选择。没有哪个沙盒能挡住一切：[Windows](docs/SANDBOX.md)、[Linux](docs/SANDBOX-LINUX.md) 和 [macOS](docs/SANDBOX-MACOS.md) 的文档说明了它的工作方式，以及哪些仍然挡不住。
+
+![启动器的 Sandbox 页面：四个级别、最近被拒绝的内容，以及允许的 URL 和文件夹](docs/images/launcher-sandbox.webp)
 
 ## 存档兼容性
 

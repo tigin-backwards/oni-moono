@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -263,6 +263,49 @@ sont activées par défaut ; cinq le changent, et sont désactivées. Activez-le
 ![Le menu principal avec le bouton Moono Tweaks sous Mods](docs/images/main-menu.png)
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="L'écran Moono Tweaks, une liste d'options avec des cases à cocher"></p>
+
+## Lanceur
+
+Moono propose un lanceur facultatif, une fenêtre qui s'ouvre avant le jeu. Il permet de :
+
+- démarrer le jeu, continuer votre dernière colonie ou charger une autre sauvegarde
+- activer et désactiver des mods, changer leurs réglages et voir lesquels ont des mises à jour
+- choisir quand les mods se mettent à jour : dans le jeu comme d'habitude, avant son démarrage
+  ou à la main
+- ajouter des mods depuis le Workshop ou GitHub, et revenir à une version antérieure d'un mod
+  que le lanceur a gardée
+- lire l'analyse de sécurité d'[onimaxxing](https://onimaxxing.com) pour un mod du Workshop
+- changer les réglages graphiques et les options
+
+Il est désactivé par défaut. Pour l'activer, ouvrez **Moono Tweaks** au menu principal et
+activez **Utiliser le lanceur Moono** sous Système. Plus de détails dans
+[docs/LAUNCHER.md](docs/LAUNCHER.md).
+
+![La page Play du lanceur : la dernière colonie avec Play, Continue et Load, deux mises à jour de mods et un site web refusé](docs/images/launcher-play.webp)
+
+![La page Mods du lanceur : une liste de mods avec leurs mises à jour, et les détails et l'analyse de sécurité du mod choisi](docs/images/launcher-mods.webp)
+
+## Bac à sable de sécurité
+
+Les mods sont du code et peuvent normalement faire sur votre ordinateur tout ce que le jeu peut
+faire. Le bac à sable facultatif les empêche de lancer des programmes et de lire vos fichiers
+en dehors des dossiers du jeu, sauf si vous autorisez un dossier. Son niveau détermine les
+sites web auxquels ils ont accès :
+
+- **Relaxed** : tous les sites web
+- **Standard** : les sites du jeu, ceux que les mods utilisent couramment et ceux que vous
+  autorisez
+- **Strict** : les sites du jeu et ceux que vous autorisez
+
+La page Sandbox du lanceur montre, par mod, ce qui a été refusé au cours de la dernière
+semaine, avec un bouton pour l'autoriser.
+
+Il est désactivé par défaut et nécessite le lanceur, où vous choisissez le niveau. Aucun bac à
+sable n'arrête tout : les documentations pour [Windows](docs/SANDBOX.md),
+[Linux](docs/SANDBOX-LINUX.md) et [macOS](docs/SANDBOX-MACOS.md) expliquent comment il
+fonctionne et ce qui passe encore.
+
+![La page Sandbox du lanceur : les quatre niveaux, ce qui a été refusé récemment, et les URL et dossiers autorisés](docs/images/launcher-sandbox.webp)
 
 ## Compatibilité des sauvegardes
 

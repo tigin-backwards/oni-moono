@@ -256,6 +256,44 @@ default; five do, and are off. Toggle them in **Moono Tweaks** on the main menu.
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="The Moono Tweaks screen, a list of tweaks with checkboxes"></p>
 
+## Launcher
+
+Moono has an optional launcher, a window that opens before the game. In it you can:
+
+- start the game, continue your last colony or load another save
+- turn mods on and off, change their settings and see which ones have updates
+- choose when mods update: in the game as usual, before it starts, or by hand
+- add mods from the Workshop or GitHub, and roll a mod back to an earlier version the launcher
+  kept
+- read [onimaxxing](https://onimaxxing.com)'s security analysis of a Workshop mod
+- change graphics settings and tweaks
+
+It's off by default. To turn it on, open **Moono Tweaks** on the main menu and switch on **Use
+the Moono launcher** under System. More in [docs/LAUNCHER.md](docs/LAUNCHER.md).
+
+![The launcher's Play page: the last colony with Play, Continue and Load, two mod updates and a refused website](docs/images/launcher-play.webp)
+
+![The launcher's Mods page: a list of mods with their updates, and the selected mod's details and security analysis](docs/images/launcher-mods.webp)
+
+## Security sandbox
+
+Mods are code, and normally they can do anything on your computer that the game can. The
+optional sandbox stops them from starting programs and from reading your files outside the
+game's folders, unless you allow a folder. Its level sets which websites they can reach:
+
+- **Relaxed**: any website
+- **Standard**: the game's sites, sites that mods commonly use, and the ones you allow
+- **Strict**: the game's sites and the ones you allow
+
+The launcher's Sandbox page lists what was refused in the last week, by mod, with a button to
+allow it.
+
+It's off by default and needs the launcher, where you choose the level. No sandbox stops
+everything: the docs for [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md) and
+[macOS](docs/SANDBOX-MACOS.md) say how it works and what still gets through.
+
+![The launcher's Sandbox page: the four levels, what was refused recently, and the allowed URLs and folders](docs/images/launcher-sandbox.webp)
+
 ## Save compatibility
 
 Saves from the original game should load, and saves made here should still load in the

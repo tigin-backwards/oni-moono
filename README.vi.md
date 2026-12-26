@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -185,6 +185,37 @@ Moono còn tối ưu thêm nhiều đoạn code của chính game. Phần lớn 
 ![Menu chính với nút Moono Tweaks bên dưới Mods](docs/images/main-menu.png)
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="Màn hình Moono Tweaks với danh sách các tinh chỉnh" /></p>
+
+## Launcher
+
+Moono có một launcher tùy chọn, là cửa sổ mở ra trước khi vào game. Trong đó bạn có thể:
+
+- vào game, chơi tiếp colony gần nhất hoặc load một save khác
+- bật/tắt mod, đổi cài đặt của mod và xem mod nào có bản cập nhật
+- chọn lúc cập nhật mod: trong game như bình thường, trước khi vào game, hoặc tự cập nhật bằng tay
+- thêm mod từ Workshop hoặc GitHub, và đưa mod về phiên bản cũ mà launcher đã giữ lại
+- đọc phân tích bảo mật của [onimaxxing](https://onimaxxing.com) cho mod trên Workshop
+- đổi cài đặt đồ họa và các tweak
+
+Mặc định launcher tắt. Để bật, mở **Moono Tweaks** ở menu chính rồi bật **Dùng trình khởi chạy Moono** trong mục Hệ thống. Xem thêm tại [docs/LAUNCHER.md](docs/LAUNCHER.md).
+
+![Trang Play của launcher: colony gần nhất với các nút Play, Continue và Load, hai bản cập nhật mod và một trang web bị chặn](docs/images/launcher-play.webp)
+
+![Trang Mods của launcher: danh sách mod kèm bản cập nhật, chi tiết và phân tích bảo mật của mod đang chọn](docs/images/launcher-mods.webp)
+
+## Sandbox bảo mật
+
+Mod là code, và bình thường mod làm được mọi thứ trên máy bạn mà game làm được. Sandbox tùy chọn không cho mod khởi chạy chương trình hay đọc file của bạn ngoài các thư mục của game, trừ khi bạn cho phép một thư mục. Mức sandbox quyết định mod truy cập được trang web nào:
+
+- **Relaxed**: mọi trang web
+- **Standard**: các trang của game, các trang mod hay dùng và những trang bạn cho phép
+- **Strict**: các trang của game và những trang bạn cho phép
+
+Trang Sandbox của launcher liệt kê những gì đã bị chặn trong tuần qua theo từng mod, kèm nút để cho phép.
+
+Mặc định sandbox tắt và cần có launcher, nơi bạn chọn mức. Không sandbox nào chặn được mọi thứ: tài liệu cho [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md) và [macOS](docs/SANDBOX-MACOS.md) nói rõ cách hoạt động và những gì vẫn lọt qua.
+
+![Trang Sandbox của launcher: bốn mức, những gì vừa bị chặn, các URL và thư mục được phép](docs/images/launcher-sandbox.webp)
 
 ## Tương thích file Save
 

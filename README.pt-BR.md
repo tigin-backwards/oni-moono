@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -257,6 +257,45 @@ menu principal. Lista completa: [docs/TWEAKS.md](docs/TWEAKS.md).
 ![O menu principal com o botão Moono Tweaks abaixo de Mods](docs/images/main-menu.png)
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="A tela do Moono Tweaks, uma lista de ajustes com caixas de seleção"></p>
+
+## Launcher
+
+O Moono tem um launcher opcional, uma janela que abre antes do jogo. Nele você pode:
+
+- iniciar o jogo, continuar sua última colônia ou carregar outro save
+- ligar e desligar mods, mudar suas configurações e ver quais têm atualizações
+- escolher quando os mods atualizam: no jogo como de costume, antes de ele começar ou
+  manualmente
+- adicionar mods da Workshop ou do GitHub, e voltar um mod para uma versão anterior que o
+  launcher guardou
+- ler a análise de segurança do [onimaxxing](https://onimaxxing.com) sobre um mod da Workshop
+- mudar as configurações gráficas e os ajustes
+
+Ele vem desligado por padrão. Para ligar, abra **Moono Tweaks** no menu principal e ative
+**Usar o launcher do Moono** em Sistema. Mais em [docs/LAUNCHER.md](docs/LAUNCHER.md).
+
+![A página Play do launcher: a última colônia com Play, Continue e Load, duas atualizações de mods e um site recusado](docs/images/launcher-play.webp)
+
+![A página Mods do launcher: uma lista de mods com suas atualizações, e os detalhes e a análise de segurança do mod escolhido](docs/images/launcher-mods.webp)
+
+## Sandbox de segurança
+
+Mods são código e normalmente podem fazer no seu computador tudo o que o jogo pode. O sandbox
+opcional impede que eles iniciem programas e leiam seus arquivos fora das pastas do jogo, a
+menos que você permita uma pasta. O nível define quais sites eles podem acessar:
+
+- **Relaxed**: qualquer site
+- **Standard**: os sites do jogo, os que os mods costumam usar e os que você permitir
+- **Strict**: os sites do jogo e os que você permitir
+
+A página Sandbox do launcher mostra, por mod, o que foi recusado na última semana, com um botão
+para permitir.
+
+Ele vem desligado por padrão e precisa do launcher, onde você escolhe o nível. Nenhum sandbox
+impede tudo: a documentação para [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md) e
+[macOS](docs/SANDBOX-MACOS.md) explica como ele funciona e o que ainda passa.
+
+![A página Sandbox do launcher: os quatro níveis, o que foi recusado recentemente, e as URLs e pastas permitidas](docs/images/launcher-sandbox.webp)
 
 ## Compatibilidade de saves
 

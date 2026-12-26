@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 106dbb029e49741cf3f8447b2f4d40ab6e4b94e4 -->
+<!-- translated from README.md blob a2ce9556c63146520259725c1c2828485dbfd97e -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -261,6 +261,45 @@ desactívalos en **Moono Tweaks** en el menú principal. Lista completa:
 ![El menú principal con el botón Moono Tweaks debajo de Mods](docs/images/main-menu.png)
 
 <p align="center"><img src="docs/images/moono-tweaks.png" alt="La pantalla Moono Tweaks, una lista de ajustes con casillas"></p>
+
+## Launcher
+
+Moono tiene un launcher opcional, una ventana que se abre antes del juego. En ella puedes:
+
+- iniciar el juego, continuar tu última colonia o cargar otra partida
+- activar y desactivar mods, cambiar sus ajustes y ver cuáles tienen actualizaciones
+- elegir cuándo se actualizan los mods: en el juego como siempre, antes de que empiece o a mano
+- añadir mods desde Workshop o GitHub, y volver a una versión anterior de un mod que el
+  launcher haya guardado
+- leer el análisis de seguridad de [onimaxxing](https://onimaxxing.com) de un mod de Workshop
+- cambiar la configuración gráfica y los ajustes opcionales
+
+Está desactivado por defecto. Para activarlo, abre **Moono Tweaks** en el menú principal y
+activa **Usar el lanzador de Moono** en Sistema. Más información en
+[docs/LAUNCHER.md](docs/LAUNCHER.md).
+
+![La página Play del launcher: la última colonia con Play, Continue y Load, dos actualizaciones de mods y un sitio web rechazado](docs/images/launcher-play.webp)
+
+![La página Mods del launcher: una lista de mods con sus actualizaciones, y los detalles y el análisis de seguridad del mod elegido](docs/images/launcher-mods.webp)
+
+## Sandbox de seguridad
+
+Los mods son código y normalmente pueden hacer en tu equipo todo lo que puede hacer el juego.
+El sandbox opcional les impide iniciar programas y leer tus archivos fuera de las carpetas del
+juego, salvo que permitas una carpeta. Su nivel determina a qué sitios web pueden acceder:
+
+- **Relaxed**: cualquier sitio web
+- **Standard**: los sitios del juego, los que suelen usar los mods y los que tú permitas
+- **Strict**: los sitios del juego y los que tú permitas
+
+La página Sandbox del launcher muestra, por mod, lo que se rechazó en la última semana, con un
+botón para permitirlo.
+
+Está desactivado por defecto y necesita el launcher, donde eliges el nivel. Ningún sandbox lo
+detiene todo: la documentación para [Windows](docs/SANDBOX.md), [Linux](docs/SANDBOX-LINUX.md)
+y [macOS](docs/SANDBOX-MACOS.md) explica cómo funciona y qué sigue pasando.
+
+![La página Sandbox del launcher: los cuatro niveles, lo rechazado recientemente y las URL y carpetas permitidas](docs/images/launcher-sandbox.webp)
 
 ## Compatibilidad de partidas guardadas
 
