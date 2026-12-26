@@ -539,8 +539,28 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
   - Two faults of upstream's, in BRUTAL's files as in ours: glslang reads past the words of a bare
     `#pragma STDGL` and may crash, and stb leaves memory it never wrote in some JPEGs cut short.
 
+- 2026-12-25: stage 5 on Linux and Windows: both players run on our library files, with no BRUTAL
+  package in their builds (`src/OniMoono.NativeLibs/NativeLibs.props`). macOS still takes them.
+  - Two clean Linux builds gave the same bytes.
+  - Linux, against stage 4's recordings (our C#, BRUTAL's files): every OpenGL, Vulkan and library
+    call, picture, input and window event is the same.
+  - The first Vulkan recording was not: VMA asked for the device's properties through another
+    function. BRUTAL's notice names commit e722e57 and its file is 3.4.0 (3aa9212). Both players
+    build 3.4.0 now. Master's Windows player ships e722e57.
+  - Windows, `tools/NativeLibCompare`: SDL's drivers and versions, 55 font results, 402 images and
+    1,331 shaders are equal. A `stb.dll` with one JPEG constant changed differed in 390 images.
+    Exports are those of BRUTAL's files; `stb.dll` lacked two until it took stb's UTF-8 option too.
+  - Windows, the scripted window: Vulkan twice, the same 41 events and 3 kinds of validation
+    warnings; OpenGL, the same 48 events. (Stage 4's 93 were with maximized steps, removed since.)
+  - Deliberate differences: libpng and zlib are inside FreeType's file; the Windows files have the
+    static C runtime (#126); the Linux ones need glibc 2.29 at most, not 2.35.
+  - `check.sh --full` and the review are still to come.
+
 ## Open before a merge
 
+- Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
+  build tools and Python 3 on Windows, or a release's files (`ONI_NATIVE_LIBS`). `build.ps1`'s new
+  steps haven't been run.
 - Stage 5 on macOS: the libraries need a Mac to build. GitHub's runners build pushed code only, and
   this branch isn't pushed: the user's decision.
 
@@ -559,7 +579,7 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
 
 - Stage 2's launches on Vulkan, up to five of each, for the running windows.
 - Stage 2 on Windows: `vma.dll` and `shaderc_shared.dll` are our builds there, not BRUTAL's.
-  `vma.dll` is of the older commit; the fields it doesn't know are at the structs' ends and 0. One
+  (Of 3.4.0 since stage 5, as BRUTAL's.) One
   Vulkan start there from the published layout, with textures and a compiled program, and one in the
   sandbox, would show it.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
