@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
+<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -287,10 +287,16 @@ activez **Utiliser le lanceur Moono** sous Système. Plus de détails dans
 
 ## Bac à sable de sécurité
 
-Les mods sont du code et peuvent normalement faire sur votre ordinateur tout ce que le jeu peut
-faire. Le bac à sable facultatif les empêche de lancer des programmes et de lire vos fichiers
-en dehors des dossiers du jeu, sauf si vous autorisez un dossier. Son niveau détermine les
-sites web auxquels ils ont accès :
+Les mods d'Oxygen Not Included sont dangereux par nature, car ils peuvent faire sur votre
+ordinateur tout ce que le jeu peut faire. Un mod malveillant peut donc télécharger et exécuter
+du code depuis un serveur distant et faire toutes sortes de vilaines choses, comme voler des
+jetons de connexion pour se faire passer pour vous ou chiffrer vos fichiers personnels
+(rançongiciel). Un mod comportant des failles de sécurité pourrait aussi exposer votre système
+à des inconnus en ligne.
+
+Le bac à sable de sécurité facultatif empêche le jeu de lancer d'autres programmes et d'accéder
+aux fichiers en dehors de ses dossiers, et restreint son accès à internet. Son niveau détermine
+les sites web auxquels le jeu a accès :
 
 - **Relaxed** : tous les sites web
 - **Standard** : les sites du jeu, ceux que les mods utilisent couramment et ceux que vous

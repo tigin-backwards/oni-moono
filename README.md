@@ -277,9 +277,15 @@ the Moono launcher** under System. More in [docs/LAUNCHER.md](docs/LAUNCHER.md).
 
 ## Security sandbox
 
-Mods are code, and normally they can do anything on your computer that the game can. The
-optional sandbox stops them from starting programs and from reading your files outside the
-game's folders, unless you allow a folder. Its level sets which websites they can reach:
+Mods in Oxygen Not Included are inherently unsafe, as they can do anything on your computer
+that the game can. This means a malicious mod can download and execute code from a remote host
+and do all sorts of naughty things, like exfiltrate login tokens to impersonate you or encrypt
+your personal files (ransomware). A mod with security flaws could also expose your system to
+strangers online.
+
+The optional security sandbox prevents the game from starting additional programs and accessing
+files outside the game's folders, and restricts its access to the internet. Its level sets
+which websites the game can reach:
 
 - **Relaxed**: any website
 - **Standard**: the game's sites, sites that mods commonly use, and the ones you allow

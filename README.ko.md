@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
+<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -269,8 +269,12 @@ Moono에는 게임 전에 열리는 창인 런처가 있습니다(선택 사항)
 
 ## 보안 샌드박스
 
-모드는 코드이며, 보통은 게임이 할 수 있는 일이라면 컴퓨터에서 무엇이든 할 수 있습니다. 선택 사항인 샌드박스는 폴더를 허용하지 않는 한 모드가 프로그램을 실행하거나
-게임 폴더 밖의 파일을 읽지 못하게 합니다. 접근할 수 있는 웹사이트는 단계에 따라 정해집니다:
+Oxygen Not Included의 모드는 게임이 할 수 있는 일이라면 컴퓨터에서 무엇이든 할 수 있으므로 본질적으로 안전하지 않습니다. 즉 악성 모드는 원격 서버에서
+코드를 내려받아 실행하고, 로그인 토큰을 빼돌려 나를 사칭하거나 개인 파일을 암호화하는(랜섬웨어) 등 온갖 나쁜 짓을 할 수 있습니다. 보안 결함이 있는 모드도 시스템을
+온라인의 낯선 사람에게 노출할 수 있습니다.
+
+선택 사항인 보안 샌드박스는 게임이 다른 프로그램을 실행하거나 게임 폴더 밖의 파일에 접근하지 못하게 하고, 인터넷 접근을 제한합니다. 게임이 접근할 수 있는 웹사이트는
+단계에 따라 정해집니다:
 
 - **Relaxed**: 모든 웹사이트
 - **Standard**: 게임의 사이트, 모드가 흔히 쓰는 사이트, 직접 허용한 사이트

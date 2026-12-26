@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
+<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -206,7 +206,9 @@ Moono 有一个可选的启动器，它是在游戏之前打开的窗口。你�
 
 ## 安全沙盒
 
-模组就是代码，通常游戏能在你的电脑上做什么，模组就能做什么。可选的沙盒会阻止模组启动程序，也会阻止它们读取游戏文件夹之外的文件，除非你允许某个文件夹。沙盒的级别决定模组能访问哪些网站：
+《缺氧》的模组本质上是不安全的，因为游戏能在你的电脑上做什么，模组就能做什么。这意味着恶意模组可以从远程服务器下载并执行代码，干出各种坏事，比如窃取登录令牌来冒充你，或加密你的个人文件（勒索软件）。存在安全漏洞的模组也可能让你的系统暴露给网上的陌生人。
+
+可选的安全沙盒会阻止游戏启动其他程序，阻止它访问游戏文件夹之外的文件，并限制它访问互联网。沙盒的级别决定游戏能访问哪些网站：
 
 - **Relaxed**：任何网站
 - **Standard**：游戏的网站、模组常用的网站，以及你允许的网站

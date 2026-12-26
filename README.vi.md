@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
+<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -205,7 +205,9 @@ Mặc định launcher tắt. Để bật, mở **Moono Tweaks** ở menu chính
 
 ## Sandbox bảo mật
 
-Mod là code, và bình thường mod làm được mọi thứ trên máy bạn mà game làm được. Sandbox tùy chọn không cho mod khởi chạy chương trình hay đọc file của bạn ngoài các thư mục của game, trừ khi bạn cho phép một thư mục. Mức sandbox quyết định mod truy cập được trang web nào:
+Mod trong Oxygen Not Included vốn dĩ không an toàn, vì mod làm được mọi thứ trên máy bạn mà game làm được. Nghĩa là một mod độc hại có thể tải code từ máy chủ từ xa về chạy và làm đủ trò xấu, như đánh cắp token đăng nhập để mạo danh bạn hay mã hóa file cá nhân của bạn (ransomware). Mod có lỗ hổng bảo mật cũng có thể khiến máy bạn bị người lạ trên mạng xâm nhập.
+
+Sandbox bảo mật tùy chọn không cho game khởi chạy chương trình khác hay truy cập file ngoài các thư mục của game, đồng thời hạn chế truy cập internet. Mức sandbox quyết định game truy cập được trang web nào:
 
 - **Relaxed**: mọi trang web
 - **Standard**: các trang của game, các trang mod hay dùng và những trang bạn cho phép

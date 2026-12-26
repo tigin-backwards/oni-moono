@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 397964ffef007eecf6d1eeb023cad5cf703f9c29 -->
+<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -279,10 +279,15 @@ unter System **Moono-Launcher verwenden**. Mehr in [docs/LAUNCHER.md](docs/LAUNC
 
 ## Sicherheits-Sandbox
 
-Mods sind Code und können normalerweise alles auf deinem Computer tun, was auch das Spiel kann.
-Die optionale Sandbox hindert sie daran, Programme zu starten und deine Dateien außerhalb der
-Spielordner zu lesen, es sei denn, du erlaubst einen Ordner. Ihre Stufe bestimmt, welche
-Websites sie erreichen können:
+Mods in Oxygen Not Included sind von Natur aus unsicher, denn sie können auf deinem Computer
+alles tun, was auch das Spiel kann. Ein bösartiger Mod kann also Code von einem fremden Server
+herunterladen und ausführen und allerlei Unfug anstellen, etwa Login-Tokens stehlen, um sich
+als du auszugeben, oder deine persönlichen Dateien verschlüsseln (Ransomware). Auch ein Mod mit
+Sicherheitslücken könnte dein System Fremden im Internet aussetzen.
+
+Die optionale Sicherheits-Sandbox hindert das Spiel daran, weitere Programme zu starten und auf
+Dateien außerhalb der Spielordner zuzugreifen, und schränkt seinen Zugang zum Internet ein.
+Ihre Stufe bestimmt, welche Websites das Spiel erreichen kann:
 
 - **Relaxed**: jede Website
 - **Standard**: die Websites des Spiels, von Mods häufig genutzte Websites und die, die du
