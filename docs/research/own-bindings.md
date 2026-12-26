@@ -731,6 +731,14 @@ other lines of Vulkan, the presenter and the window say the same but for the spe
 zero flag, and the driver's ID, whose name ours had lost ("driver ID 4 (4)"): it has it again, with a
 test.
 
+2026-12-26, **stage 6 begun** (the user's word, ahead of macOS): BRUTAL's logo on the main menu, its
+two specs and their test mod are gone, as are "Built on BRUTAL" in the READMEs and the mentions in
+ARCHITECTURE, PLAN and the code's comments that no longer hold. Still there until macOS has our
+libraries: the packages (`NativeLibs.props`), their notice (`NOTICE.txt`), LICENSING's macOS part, the
+macOS workflows and scripts, and the tools that compare with BRUTAL (`BindingCompare`,
+`GlCallBench`). No macOS player may be given out from this branch before then: BRUTAL's license asks
+for the logo. Research notes keep their mentions as history.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++

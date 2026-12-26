@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
+<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -364,7 +364,6 @@ de `~`. Com o Steam via Flatpak, `~/.config/` vira `~/.var/app/com.valvesoftware
 
 Todos os direitos reservados.
 
-Feito sobre o [BRUTAL](https://github.com/ahwootech/BRUTAL), Copyright (c) 2024 Ahwoo Limited.
 Oxygen Not Included é © Klei Entertainment. O Moono não é oficial e não tem afiliação com nem
 endosso da Klei Entertainment, da Unity Technologies ou do projeto Mono.
 

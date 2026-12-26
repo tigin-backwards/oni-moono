@@ -1414,8 +1414,8 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             expect "windows failfast: end" "$log" 'native crash: the process ended with 0x80131623'; dumped failfast none; }
         # Windows' application control refusing a player assembly (#135): the runtime's text, and
         # the record saying so plainly (the window shows its page for it: see crash_window).
-        run blocked && { expect "windows blocked: runtime text" "$log" 'native crash: runtime: Unhandled exception\. System\.IO\.FileLoadException: .*Brutal\.Vulkan\.dll.*\(0x800711C7\)'
-            expect "windows blocked: said plainly" "$log" 'native crash: Windows blocked Brutal\.Vulkan\.dll \(an application control policy'; }
+        run blocked && { expect "windows blocked: runtime text" "$log" 'native crash: runtime: Unhandled exception\. System\.IO\.FileLoadException: .*OniMoono\.Desktop\.dll.*\(0x800711C7\)'
+            expect "windows blocked: said plainly" "$log" 'native crash: Windows blocked OniMoono\.Desktop\.dll \(an application control policy'; }
         run managed-null && { expect "windows managed-null: caught" "$log" 'test native crash: the null reference was caught'
             refuse "windows managed-null: no crash line" "$log" '\[engine\] native crash:'; [ -z "$dump" ] && pass "windows managed-null: no dump" || fail "windows managed-null: a dump"; }
         # The watcher keeps the two newest dumps: three crashes in one run home after three old

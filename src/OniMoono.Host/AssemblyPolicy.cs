@@ -89,9 +89,8 @@ namespace OniMoono.Host
             engineDir = Path.Combine(hostDir, "engine");
             AssemblyLoadContext.Default.Resolving += Resolve;
             plugins = new GamePlugins(game, NativeOverrides, ReplacementsDir, ProcessCpu);
-            // Not the framework's (no game plugin there) nor BRUTAL's, which set their own
-            // resolvers (an assembly can have one).
-            plugins.Install(a => a.GetName().Name is not { } n || IsFrameworkAssembly(n) || n.StartsWith("Brutal.", StringComparison.Ordinal));
+            // Not the framework's: no game plugin there.
+            plugins.Install(a => a.GetName().Name is not { } n || IsFrameworkAssembly(n));
             AssemblyLoadContext.Default.ResolvingUnmanagedDll += ResolveNative;
         }
 
@@ -325,7 +324,7 @@ namespace OniMoono.Host
         internal static bool IsMonoClassLibrary(string simple) => monoClassLibraries.Contains(simple);
 
         /// The assembly files the host runs with (--check-natives): its own (the host directory's,
-        /// framework ones aside: the engine, the Steamworks.NET port, BRUTAL…), the UI packages it
+        /// framework ones aside: the engine, the Steamworks.NET port…), the UI packages it
         /// serves, and those of Managed/ that Resolve would load (the game and its libraries; not
         /// Mono's class libraries, Unity's modules or support packages, or what ours replace).
         public static List<string> RuntimeAssemblyPaths()

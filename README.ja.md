@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
+<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -269,7 +269,7 @@ LinuxでSteamをSnapでインストールしている場合、どちらのフォ
 
 All rights reserved.
 
-[BRUTAL](https://github.com/ahwootech/BRUTAL)をベースにしています。Copyright (c) 2024 Ahwoo Limited. Oxygen Not Included is © Klei Entertainment. Moonoは非公式であり、Klei Entertainment、Unity Technologies、Monoプロジェクトとは提携しておらず、承認も受けていません。
+Oxygen Not Included is © Klei Entertainment. Moonoは非公式であり、Klei Entertainment、Unity Technologies、Monoプロジェクトとは提携しておらず、承認も受けていません。
 
 MoonoはUnityのソースコードを使わずに書かれています。UnityのC#リファレンスソース、逆コンパイルしたUnityのアセンブリ、逆アセンブルしたエンジンのバイナリは一切使っていません。UnityのUIパッケージ（uGUI、TextMeshPro、Timeline）はクリーンルームで再実装しています。挙動を外側から計測し、[docs/cleanroom](docs/cleanroom)に仕様としてまとめ、その仕様から実装しています。オープンソースプロジェクト（Mono、Mesa、SGIのGLU）のコードはそれぞれのライセンスに従って使用しています。[NOTICE.txt](NOTICE.txt)と[docs/LICENSING.md](docs/LICENSING.md)を参照してください。
 

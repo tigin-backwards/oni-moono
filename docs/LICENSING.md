@@ -210,12 +210,12 @@ Rules for new engine code:
 
 ## BRUTAL's terms
 
-The BRUTAL License asks every distributed copy for BRUTAL's copyright notice in the credits or
-equivalent (§2.1: the README), its logo before gameplay (§2.2: drawn on the game's main menu by
-`BrutalCredit`, unaltered, as large as the menu's news tiles), and `NOTICE.txt` alongside (§2.3:
-copied next to the player by the build, so every setup and release carries it). The logo and
-notice are Ahwoo's, from ahwootech/brutal-branding. `NOTICE.txt` also carries Mesa's MIT notice
-and GLU's SGI Free Software License B notice after BRUTAL's (above).
+Nothing of BRUTAL's is in the Linux and Windows players. The macOS player still takes the native
+libraries above from BRUTAL's packages, so `NOTICE.txt`, copied next to every player, keeps
+BRUTAL's notice until they are built from source too. The BRUTAL License (§2.2) also asks for its
+logo before gameplay, which Moono no longer draws: no macOS player may be given out with those
+libraries. `NOTICE.txt` also carries Mesa's MIT notice and GLU's SGI Free Software License B
+notice (above).
 
 ## This project's license
 All Rights Reserved.

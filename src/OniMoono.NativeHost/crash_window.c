@@ -1931,7 +1931,7 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
         /* #135's: Smart App Control refused a player assembly the JIT loads */
         snprintf(r->error, sizeof r->error, "System.IO.FileLoadException in OniMoono.Host.Player.Run: Could not load file or assembly '%s'. "
                  "An Application Control policy has blocked this file. (0x800711C7)",
-                 windows ? "C:\\Users\\Player\\AppData\\Local\\oni-moono\\player\\Brutal.Vulkan.dll" : "/home/player/.local/share/oni-moono/player/Brutal.Vulkan.dll");
+                 windows ? "C:\\Users\\Player\\AppData\\Local\\oni-moono\\player\\OniMoono.Desktop.dll" : "/home/player/.local/share/oni-moono/player/OniMoono.Desktop.dll");
     else if (strcmp(sample, "hang") == 0 && windows)
     {
         /* #136's: Windows ended the game as not responding, with the dump the watcher wrote */

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
+<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -363,7 +363,6 @@ Klei нужно от Unity, было бы потеряно:
 
 Все права защищены.
 
-Основано на [BRUTAL](https://github.com/ahwootech/BRUTAL), Copyright (c) 2024 Ahwoo Limited.
 Oxygen Not Included © Klei Entertainment. Moono — неофициальный проект, не связанный с Klei
 Entertainment, Unity Technologies или проектом Mono и не одобренный ими.
 

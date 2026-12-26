@@ -1631,9 +1631,9 @@ and whether the canvas's `GraphicRaycaster` hits it.
 as `SetMesh` copied them), answered once per geometry; the walk still visits a culled element
 for its depth and its placement (`hasMoved`), and nothing of it is collected, baked or batched.
 `ONI_VERIFY_CANVAS_CULL=1` tests every vertex again in each build and logs differences;
-`ONI_CANVAS_CULL=0` draws transparent meshes whatever their flag. The probe in ours gives the
-original's lines for every case but those under BRUTAL's credit tile, which ours draws over the
-probe's canvas (the cases at x 230–430 of each row). Its bare renderers, given no texture under
+`ONI_CANVAS_CULL=0` draws transparent meshes whatever their flag. The probe in ours gave the
+original's lines for every case but those at x 230–430 of each row, where an image ours then drew
+on the main menu covered the probe's canvas. Its bare renderers, given no texture under
 `Hidden/Internal-Colored`, made ours log "doesn't have a texture property '_MainTex'" each frame
 (the canvas read `Material.mainTexture`), which the game turns into its error dialog; the
 original logs nothing, and the canvas now reads that texture without the error.

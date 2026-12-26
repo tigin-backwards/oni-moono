@@ -2,13 +2,13 @@
 
 This document fixes the shape of the system: what we replace, what we keep, how the pieces
 fit, and the rules each piece follows. `docs/PLAN.md` sequences the work. The evidence behind
-every decision is in `docs/research/` (`assets.md`, `unity-usage.md`, `runtime.md`,
-`brutal-api.md`); section references like *usage §1.3* point there.
+every decision is in `docs/research/` (`assets.md`, `unity-usage.md`,
+`runtime.md`); section references like *usage §1.3* point there.
 
 ## 1. Goal and boundary
 
 Run Oxygen Not Included's **original, unmodified** managed code and data on stock .NET 10
-CoreCLR, with Unity's engine replaced by our own implementation built on BRUTAL.
+CoreCLR, with Unity's engine replaced by our own implementation.
 
 **What "the Unity layer" is.** Unity ships a game as three things:
 
@@ -93,7 +93,7 @@ as the player does.
 **Native libraries.** A per-assembly `SetDllImportResolver` (`GamePlugins`) maps the game's
 `DllImport` names (`SimDLL`, `fmodstudio`, `resonanceaudio`, `steam_api`, `cimgui`, …) to
 `OxygenNotIncluded_Data/Plugins/lib*.so` (Windows: `Plugins/x86_64/*.dll`). It is set on every
-assembly but the framework's and BRUTAL's, so the game's file binds before the runtime's own
+assembly but the framework's, so the game's file binds before the runtime's own
 probing, as in Unity's player.
 
 - **Why not `ResolvingUnmanagedDll` alone.** The runtime's probing looks in the importing
@@ -103,8 +103,6 @@ probing, as in Unity's player.
   search bound in place of the game's, and Steam never initialized.
 - **`ResolvingUnmanagedDll` remains** for what the resolver leaves (a plugin missing or not
   loading: D59's messages).
-- **BRUTAL** installs its own per-assembly resolvers. We never call `SetDllImportResolver` on
-  BRUTAL assemblies.
 - **Vulkan.** `VulkanLoader` loads the system's loader itself: `libvulkan.so.1` first on Linux
   (then the -dev package's `libvulkan.so`), System32's `vulkan-1.dll` on Windows.
   `VkContext.LoaderPresent` looks for it first, so a machine without one falls back to OpenGL
@@ -967,8 +965,8 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   and then its own `close(fd)` once more). The second close fails harmlessly unless another
   thread opened a file in between and was given the same descriptor number: that file loses its
   descriptor. The host makes its first patches on another thread while the main thread opens the
-  window, and a QA run's main thread failed to load Microsoft.Extensions.ObjectPool
-  (FileNotFoundException in GLFW's type initializer, through BRUTAL's logging). Three threads
+  window, and a QA run's main thread failed to load an assembly
+  (FileNotFoundException). Three threads
   opening and reading a file in a loop while the patches go in lost a descriptor (EBADF) in 15 of
   56 starts, each within 6 ms of the helper's last write; none did with the fix, in 40. Mono's
   own path closes the descriptor once, before reopening the file by name. **Resolved in** `MonoModHelperDrop`, in `MonoConversions`' pass (D29) over the game's
@@ -2525,8 +2523,8 @@ same either way; `ONI_BUNDLE_BLOCKS=0` decompresses every bundle whole, and
 
 ### 3.5 Rendering
 
-**Devices: Vulkan 1.3 by default, OpenGL 4.5 core as the fallback, Vulkan via BRUTAL,
-OpenGL via our `Gl/GlNative.cs`, both in GLFW windows; on Windows Direct3D 11 as well.** Every shader ships as GLSL 150 text produced by Unity's HLSLcc,
+**Devices: Vulkan 1.3 by default, OpenGL 4.5 core as the fallback, Vulkan through
+`Vulkan/Vk.Generated.cs` and OpenGL through `Gl/GlNative.cs`, both in GLFW windows; on Windows Direct3D 11 as well.** Every shader ships as GLSL 150 text produced by Unity's HLSLcc,
 as SPIR-V for Unity's Vulkan player and, in the Windows build, as DXBC for its Direct3D 11
 player, each with per-variant parameter tables (*assets §5*). The OpenGL device runs the GLSL
 text, the Vulkan device the SPIR-V (D54) and the Direct3D 11 device the DXBC (D66). No shader is
@@ -2544,11 +2542,10 @@ picks one:
   made and opens an OpenGL window instead. Player.log names the renderer and why
   (`renderer: Vulkan (auto, default)`, `renderer: OpenGL (Vulkan unavailable: …)`).
 - **An old C++ runtime** (Windows) is such a failure too: an MSVCP140.dll older than 14.40,
-  when the player's vma.dll imports it. BRUTAL's package's vma.dll is built with MSVC 14.41,
-  whose `std::mutex` constructor is constexpr, and an older runtime faults on VMA's first lock
+  when the player's vma.dll imports it. From MSVC 14.40 the `std::mutex` constructor is
+  constexpr, and an older runtime faults on VMA's first lock
   (#126). The reason names the version and the Visual C++ Redistributable. The Windows builds
-  (`build-windows.sh`, `release.sh`) ship libraries built from source with the static
-  C runtime instead (`scripts/build-native-libs.sh`), which import no MSVCP140.dll, so the
+  ship libraries built from source with the static C runtime (`scripts/build-native-libs.sh`), which import no MSVCP140.dll, so the
   check passes there whatever the machine has.
 - **On Windows auto also tries Direct3D 11:** Vulkan, Direct3D 11, then OpenGL. Direct3D 11
   comes first when the GPU Vulkan's choice picks (a discrete GPU first, or `--gpu`) is
@@ -3161,8 +3158,8 @@ against the device's, and the graphics runtimes and hooks (overlays, capture, a 
 loaded before DXGI started. Once the window has a swap chain, a failure (the chain's own set-up at start-up; while running a lost device:
 `DXGI_ERROR_DEVICE_REMOVED`/`RESET`/`HUNG`, a failed lock, a keyed-mutex timeout on D3D11's side
 (`IDXGIKeyedMutex::AcquireSync`), a failed image view, resize or present) releases everything DXGI
-held and starts it anew. Vulkan's side of the mutex is in the submission (Brutal's
-`Queue.Submit2`), which reports no timeout: the registry (`vk.xml`) gives `vkQueueSubmit2` one
+held and starts it anew. Vulkan's side of the mutex is in the submission (`VulkanQueue`,
+`vkQueueSubmit2`), which reports no timeout: the registry (`vk.xml`) gives `vkQueueSubmit2` one
 success code, `VK_SUCCESS`, and its errors (out of host or device memory, device lost, unknown,
 validation failed) end presenting as a lost device does; `VK_KHR_win32_keyed_mutex` gives each
 acquire a timeout but does not say what happens when an acquire times out. A Vulkan acquire that
@@ -3416,7 +3413,7 @@ command buffers:
   `LoadProgress`).
 - **The strip** is the render thread's. `VkDevice.HandOverLoadingFrames` leaves it in
   `TransferSrcOptimal` after the commands that render it, submits that batch, and only then hands it
-  to the presenter. The presenter's blits come after it on the one queue: Brutal's `Queue` takes a
+  to the presenter. The presenter's blits come after it on the one queue: `VulkanQueue` takes a
   lock for every submission and present, so the two threads never submit at once.
 - **Handing it back.** Nothing on the render thread touches the strip again. The presenter waits for
   its slots' fences before handing it back, and only then does the main thread release it.
@@ -4472,7 +4469,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
   - A shader whose active subshader has no forward pass draws the forward pass of the first
     later subshader that has one (D68).
 - `UnityWebRequest` → `HttpClient`; `ImageConversion` → stb_image / stb_image_write
-  (the library of `Ahwoo.BRUTAL.Stb.Native`); `JsonUtility` → the shared layout builder; `Physics.Raycast` → the
+  (`Core/StbImage.cs`); `JsonUtility` → the shared layout builder; `Physics.Raycast` → the
   colliders present in data; IMGUI → clipboard and the event/GUI surface the code paths touch.
 - 2D physics is not simulated: no step moves a `Rigidbody2D` and no contact or trigger message
   (`OnTriggerEnter2D`…) is sent.
@@ -4935,7 +4932,7 @@ Test runs (not the product):
 ## 7. Logging and diagnostics
 
 `Debug.Log*` and the logger/handler surface behave as Unity's (the game replaces the handler).
-Our engine logs through `Brutal.Logging` into the same Player.log-style file
+Our engine logs through `EngineLog` into the same Player.log-style file
 (`~/.config/unity3d/Klei/Oxygen Not Included/Player.log`), with engine messages tagged
 `[engine]`. GL debug output is enabled in debug builds. Unlike Unity's, the file is capped at
 about 60 MB (D36), and runs of the same message are folded into one line counting them (D75).
@@ -6169,12 +6166,11 @@ src/Unity.InternalAPIEngineBridge.004/  engine-side bridge that the shipped TMP 
 src/ThirdParty/Steamworks.NET/          upstream 20.1.0 source port (see §2.1)
 tests/                    xunit: OniMoono.Assets.Tests, OniMoono.UnityEngine.Tests, …
 tools/Inventory, tools/ApiCheck, tools/FacadeGen
-cache/ (ignored)          decompiled code, BRUTAL clone, inventories, type trees
+cache/ (ignored)          decompiled code, inventories, type trees
 ```
 
 Build settings in `Directory.Build.props`: `net10.0`, nullable, `AllowUnsafeBlocks`,
-`TreatWarningsAsErrors` for our projects, BRUTAL analyzer configuration (documented
-suppressions only), central package versions in `Directory.Packages.props`.
+`TreatWarningsAsErrors` for our projects, central package versions in `Directory.Packages.props`.
 
 ## 9. Verification
 

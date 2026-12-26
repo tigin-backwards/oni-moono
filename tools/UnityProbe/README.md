@@ -96,8 +96,7 @@ same or a lower overlay canvas. Run `tests/e2e/probe-uiztest.yaml` with OniMcp's
 In the original every quad over the cameras' depth draws, and a quad behind a depth-writing one
 in the overlays (z -500) does not, in the same canvas or one sorted above: the depth buffer is
 cleared once before the overlay canvases, and +z is nearer. `CanvasTests`
-(`OverlayCanvasesDrawAfterOneDepthClear`) encodes it. Ours draws BRUTAL's credit tile over the
-+500 quad.
+(`OverlayCanvasesDrawAfterOneDepthClear`) encodes it.
 
 With `PROBE_SCENARIO=cullalpha` only the transparent-mesh probe runs (`CullAlpha.cs`, lines `CA
 …`, 10 s after the intro video has gone, ending with a `CullAlphaProbeDone` canvas): quads in an

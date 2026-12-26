@@ -296,7 +296,6 @@ TEST_MODS = (
     'PatchTypesTestMod',
     'SlotWrapTestMod',
     'LeakProbeTestMod',
-    'MenuWindowTestMod',
     'SimFaultTestMod',
     'MissingUpdateTestMod',
     'CrashBlameTestMod',

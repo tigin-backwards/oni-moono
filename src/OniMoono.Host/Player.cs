@@ -83,7 +83,6 @@ namespace OniMoono.Host
             SceneLoader.LoadNow(0);
             StartupProgress.Checkpoint("scene0");
             hooks.Run(RuntimeInitializeLoadType.AfterSceneLoad);
-            BrutalCredit.Install();
 
             var clock = Stopwatch.StartNew();
             double last = 0;

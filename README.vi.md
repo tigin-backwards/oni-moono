@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
+<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -268,7 +268,6 @@ Nếu dùng Steam bản Snap trên Linux, cả hai đường dẫn trên nằm d
 
 All rights reserved.
 
-Xây dựng trên nền [BRUTAL](https://github.com/ahwootech/BRUTAL), Copyright (c) 2024 Ahwoo Limited.
 *Oxygen Not Included* thuộc bản quyền © Klei Entertainment. Moono là dự án không chính thức, không liên kết và không được bảo trợ bởi Klei Entertainment, Unity Technologies hay dự án Mono.
 
 Moono được viết hoàn toàn không đụng tới mã nguồn của Unity: không dùng Unity C# reference source, không dịch ngược (decompile) DLL của Unity hay disassemble engine binary. Các gói UI của Unity (uGUI, TextMeshPro, Timeline) đều được cài đặt lại theo hướng clean-room: quan sát hành vi từ bên ngoài, viết đặc tả tại [docs/cleanroom](docs/cleanroom), rồi tự code lại từ đặc tả đó. Một số đoạn mã nguồn mở khác (Mono, Mesa, SGI's GLU) được dùng theo giấy phép riêng; chi tiết xem trong [NOTICE.txt](NOTICE.txt) và [docs/LICENSING.md](docs/LICENSING.md).

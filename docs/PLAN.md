@@ -1,7 +1,7 @@
 # Plan
 
 Goal: Oxygen Not Included's original managed code and data running on .NET 10 CoreCLR with
-Unity's engine replaced by our implementation on BRUTAL, at close to parity with the original
+Unity's engine replaced by our implementation, at close to parity with the original
 (float bit-exactness excluded). Architecture: `docs/ARCHITECTURE.md`. Evidence:
 `docs/research/`.
 
@@ -37,7 +37,7 @@ Unity's engine replaced by our implementation on BRUTAL, at close to parity with
 ### M0 — Foundations
 
 1. Solution skeleton per *ARCHITECTURE §8*: `Directory.Build.props`, `Directory.Packages.props`
-   (central versions: `Ahwoo.BRUTAL.*` 2026.10.x, xunit, compat packages), `.editorconfig`,
+   (central versions: xunit, compat packages), `.editorconfig`,
    analyzer policy, `global.json` pinning SDK 10.0.402.
 2. `tools/FacadeGen`: reads Unity's original module assemblies to map type → module, intersects
    with the types implemented in `OniMoono.UnityEngine`, and emits one facade project per

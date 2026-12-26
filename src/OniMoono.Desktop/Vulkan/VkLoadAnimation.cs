@@ -17,7 +17,7 @@ namespace OniMoono.Desktop.Vulkan
     ///
     /// The strip is the render thread's image, handed over (VkDevice.HandOverLoadingFrames) once
     /// the commands that render it were submitted and it was left in TransferSrcOptimal: the
-    /// presenter's submissions come after it on the one queue (whose submissions Brutal's Queue
+    /// presenter's submissions come after it on the one queue (whose submissions VulkanQueue
     /// serializes), only read it, and are waited for before it is given back (Done), after which
     /// the main thread releases it.
     internal sealed unsafe class VkLoadAnimation

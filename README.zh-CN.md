@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
+<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -269,7 +269,7 @@ Moono 有一个可选的启动器，它是在游戏之前打开的窗口。你�
 
 保留所有权利。
 
-基于 [BRUTAL](https://github.com/ahwootech/BRUTAL) 构建，Copyright (c) 2024 Ahwoo Limited。《缺氧》© Klei Entertainment。Moono 是非官方项目，与 Klei Entertainment、Unity Technologies 或 Mono 项目均无关联，也未获得它们的认可。
+《缺氧》© Klei Entertainment。Moono 是非官方项目，与 Klei Entertainment、Unity Technologies 或 Mono 项目均无关联，也未获得它们的认可。
 
 Moono 的编写没有使用 Unity 的源代码：没有使用任何 Unity C# 参考源码、反编译的 Unity 程序集或反汇编的引擎二进制文件。Unity 的 UI 包（uGUI、TextMeshPro、Timeline）以净室方式重新实现：从外部测量它们的行为，写成 [docs/cleanroom](docs/cleanroom) 中的规范，再根据这些规范实现。来自开源项目（Mono、Mesa、SGI 的 GLU）的代码按其许可证使用；见 [NOTICE.txt](NOTICE.txt) 和 [docs/LICENSING.md](docs/LICENSING.md)。
 

@@ -71,7 +71,7 @@ namespace OniMoono.TestHooks
                     RuntimeNull();
                     return;
                 case "blocked":
-                    throw new System.IO.FileLoadException($"Could not load file or assembly '{System.IO.Path.Combine(AppContext.BaseDirectory, "Brutal.Vulkan.dll")}'. "
+                    throw new System.IO.FileLoadException($"Could not load file or assembly '{System.IO.Path.Combine(AppContext.BaseDirectory, "OniMoono.Desktop.dll")}'. "
                         + "An Application Control policy has blocked this file. (0x800711C7)");
                 case "main":
                     Fault("access-violation");

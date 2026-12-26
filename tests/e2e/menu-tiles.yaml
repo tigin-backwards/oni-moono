@@ -1,5 +1,4 @@
-# The main menu's news tiles and, in ours, BRUTAL's credit tile beside them: a shot of the menu
-# once the tiles have loaded, for measuring the tiles' panel and border (E2E_SCREEN for other
+# The main menu's news tiles: a shot of the menu once the tiles have loaded, for measuring the tiles' panel and border (E2E_SCREEN for other
 # screen sizes).
 from: main-menu
 steps:
@@ -12,5 +11,4 @@ steps:
   - ui_wait: {path: "**/MOTD/MOTDBox_B", cond: active, frames: 6000}
   - ui_wait: {path: "**/MOTD/MOTDBox_C", cond: stable, frames: 6000}
   - ui_dump: {name: motd, root: "**/MOTD"}
-  # BRUTAL's tile, ours alone, masked where issue-176-credit-tile-buttons.yaml places it.
-  - shot: {name: menu, mask: [[998, 322, 264, 194]]}
+  - shot: menu

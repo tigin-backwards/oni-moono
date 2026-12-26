@@ -3,7 +3,7 @@
  * suspended (a blocking collection, a long frame, an autosave) and the view keeps moving.
  *
  * It has a Vulkan device of its own on the game's GPU, so its own queue: nothing it waits for can
- * be held by a suspended managed thread (Brutal's Queue takes a managed lock around each submit,
+ * be held by a suspended managed thread (the Vulkan queue takes a managed lock around each submit,
  * and the game's GPUs offer one graphics queue: lavapipe, RADV, ANV). While it runs it owns the
  * window's swapchain (the presenter gives its own up first) and presents every picture, game
  * frames too.

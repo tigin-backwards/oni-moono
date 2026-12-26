@@ -102,13 +102,13 @@ namespace OniMoono.Desktop.Vulkan
             return true;
         }
 
-        /// Why the C++ runtime VMA would use can't run it, or null. BRUTAL's package's vma.dll is
-        /// built with MSVC 14.41 and imports MSVCP140.dll, whose std::mutex has a constexpr
+        /// Why the C++ runtime VMA would use can't run it, or null. A vma.dll
+        /// built with MSVC 14.40 or later may import MSVCP140.dll, whose std::mutex has a constexpr
         /// constructor (since VS 2022 17.10): an MSVCP140.dll older than 14.40 reads the zeroed
         /// mutex as its own layout in _Mtx_lock and faults reading 0x0 on VMA's first lock, the
         /// first buffer made (#126: 14.36 in System32 on Windows 10). The vma.dll the Windows
         /// builds ship (scripts/build-native-libs.sh) has the static C runtime and imports none,
-        /// so only a vma.dll that imports MSVCP140.dll (a plain `dotnet build`'s) is checked. The
+        /// so only a vma.dll that imports MSVCP140.dll (one put in its place) is checked. The
         /// DLL found is the one vma.dll would load: one already loaded, else the player's
         /// folder's, else Windows' search (System32).
         static string CppRuntimeTooOld()

@@ -207,8 +207,7 @@ namespace OniMoono.GameTweaks
         void Place() => PlaceRight(rect, after != null && after.gameObject.activeInHierarchy ? after : anchor, motd);
 
         /// A badge right of `anchor`, in its row. When that row would reach into the news tiles'
-        /// row (and the BRUTAL credit drawn left of them), it goes up whole rows of the menu's
-        /// button column (the anchor's earlier siblings) to the first that clears them, so it
+        /// row, it goes up whole rows of the menu's button column (the anchor's earlier siblings) to the first that clears them, so it
         /// always lines up with a button. An anchor outside the column (the overlap badge) has
         /// had its row chosen already.
         internal static void PlaceRight(RectTransform rect, RectTransform anchor, Transform motd)
