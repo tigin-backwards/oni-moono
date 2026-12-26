@@ -259,7 +259,7 @@ namespace OniMoono.Host.Launcher
             else if (loadList.Colonies.Count == 0) ui.SelectableText("sel:load-empty", L("NO_SAVES"), x, y, Face.Regular, 14, t.Muted);
             else ColonyList(loadList, view, x, w);
             float closeW = ui.Width(L("CLOSE"), 90);
-            if (ui.Button("load-close", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) && !clearsSearch)
+            if (ui.Button("load-close", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) && !clearsSearch || ui.Backdrop(d))
             {
                 loadPicker = false;
                 loadSearch = "";

@@ -217,7 +217,7 @@ namespace OniMoono.Host.Launcher
             float sw = ui.Width(L("SAVE"), 96), cw = ui.Width(L("CANCEL"), 90);
             var save = new Box(d.Right - 24 - sw, by, sw, 36);
             bool pressed = ui.Button("ms:save", save, L("SAVE"), Ui.ButtonKind.Primary, enabled: changed && valid);
-            bool cancel = ui.Button("ms:cancel", new Box(save.X - 10 - cw, by, cw, 36), L("CANCEL"), Ui.ButtonKind.Quiet) || escape;
+            bool cancel = ui.Button("ms:cancel", new Box(save.X - 10 - cw, by, cw, 36), L("CANCEL"), Ui.ButtonKind.Quiet) || escape || ui.Backdrop(d, closes: !changed && valid && s.Open == null);
             if (s.Open != null)
             {
                 ui.InPopup = true;

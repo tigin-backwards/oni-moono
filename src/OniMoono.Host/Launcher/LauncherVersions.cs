@@ -120,7 +120,7 @@ namespace OniMoono.Host.Launcher
             else
             {
                 float cw = ui.Width(L("CLOSE"), 90);
-                if (ui.Button("versions-close", new Box(useBox.X - 10 - cw, by, cw, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape))
+                if (ui.Button("versions-close", new Box(useBox.X - 10 - cw, by, cw, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) || ui.Backdrop(d))
                 {
                     versionsOpen = false;
                     ui.ResetScroll("versions");

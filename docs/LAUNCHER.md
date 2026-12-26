@@ -774,7 +774,9 @@ never reaches the main menu can be switched from without the game.
   Where the focused control goes (a removed row's button), Tab goes on from the one before it. A
   focused control shows its tooltip as the pointer's does.
   Escape closes the What's new and lower-level dialogs and
-  clears a field. Enter on the Play page plays when nothing else has the focus. The focus ring
+  clears a field. A click on the page behind What's new, Load game, Versions or a mod's settings
+  closes it too, but not while a version installs or a setting isn't saved; a dialog with a
+  question waits for its answer. Enter on the Play page plays when nothing else has the focus. The focus ring
   (the text color, 2 units outside the control, as the crash window draws it; 3 units wide with
   a contrast setting) shows only while
   the keyboard is used: a press of the pointer hides it, as the crash window's

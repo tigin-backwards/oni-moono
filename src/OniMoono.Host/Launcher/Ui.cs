@@ -772,6 +772,23 @@ namespace OniMoono.Host.Launcher
         /// Under the pointer, or the keyboard's focus with the pointer on nothing: its tooltip shows.
         public bool Pointed(string id) => Hot == id || Hot == null && Focused(id);
 
+        /// The press under way began on a dialog's backdrop (Backdrop).
+        bool backdropPressed;
+
+        /// A click on the page behind the dialog `d`, which closes one with nothing to lose: pressed
+        /// and released there, so text selected past the dialog's edge doesn't close it, nor the
+        /// second press of a double click on what opened it. `closes`, as the press begins: false
+        /// with edits not saved or a menu open. Called after the dialog's own widgets.
+        public bool Backdrop(Box d, bool closes = true)
+        {
+            Boxes["backdrop"] = new Box(0, d.Y, d.X, d.H);
+            bool on = !d.Contains(MouseX, MouseY);
+            if (Pressed) backdropPressed = closes && on && Clicks < 2 && Active == null;
+            bool click = Released && backdropPressed && on;
+            if (Released) backdropPressed = false;
+            return click;
+        }
+
         /// Held down: pressed over it and not released yet (or activated by the keyboard).
         public bool Held(string id) => Active == id && Down && Hot == id;
 

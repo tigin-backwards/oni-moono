@@ -63,7 +63,7 @@ namespace OniMoono.Host.Launcher
             no ??= L("CANCEL");
             float yw = ui.Width(yes, 140), nw = ui.Width(no, 90);
             if (ui.Button(id + "-yes", new Box(d.Right - 24 - yw, d.Bottom - 56, yw, 36), yes, Ui.ButtonKind.Primary)) return true;
-            if (ui.Button(id + "-no", new Box(d.Right - 24 - yw - 10 - nw, d.Bottom - 56, nw, 36), no, Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) return false;
+            if (ui.Button(id + "-no", new Box(d.Right - 24 - yw - 10 - nw, d.Bottom - 56, nw, 36), no, Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) || ui.Backdrop(d, closes: false)) return false;
             return null;
         }
 

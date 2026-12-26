@@ -71,7 +71,7 @@ namespace OniMoono.Host.Launcher
             if (VersionsAvailable && ui.Button("other-versions", new Box(x, footer + 14, ui.Width(L("OTHER_VERSIONS"), 150), 36), L("OTHER_VERSIONS")))
                 OtherVersions();
             float closeW = ui.Width(L("CLOSE"), 90);
-            if (ui.Button("close-notes", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape)) whatsNew = false;
+            if (ui.Button("close-notes", new Box(d.Right - 24 - closeW, footer + 14, closeW, 36), L("CLOSE"), Ui.ButtonKind.Quiet) || ui.Key(Sdl.KeyEscape) || ui.Backdrop(d)) whatsNew = false;
         }
 
         /// Other versions…: the launcher's Versions (LauncherVersions).

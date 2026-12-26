@@ -189,7 +189,7 @@ check "Enter retries" bash -c '[ "$(grep -c "launcher: updating Blueprints Expan
 : > "$log"
 run ONI_LAUNCHER_STEAM= ONI_LAUNCHER_SAMPLE_WORKSHOP=3468585385 ONI_LAUNCHER_NO_GAME=1 \
     ONI_LAUNCHER_SCRIPT="page:mods;wait:30;click:updates-mode/2;wait:3;has:pause:1:3468585385;capture:$out/mods-manual.png;page:play;wait:3;has:review-updates;capture:$out/play-manual.png;\
-click:review-updates;wait:3;has:filter:outdated;click:updates-mode/0;wait:3;has:leave-manual-yes;capture:$out/leave-manual.png;click:leave-manual-no;wait:3;\
+click:review-updates;wait:3;has:filter:outdated;click:updates-mode/0;wait:3;has:leave-manual-yes;capture:$out/leave-manual.png;click:backdrop;wait:3;has:leave-manual-no;click:leave-manual-no;wait:3;\
 click:updates-mode/0;wait:3;click:leave-manual-yes;wait:3;has:leave-manual-yes;click:filter:all;click:mod:1:3468585385;hover:pause:1:3468585385;wait:20;capture:$out/pause-tip.png;click:pause:1:3468585385;wait:3;\
 has:filter:paused;has:sel:mods-updates-under;capture:$out/mods-paused.png;tabto:pause:1:3468585385;focus:pause:1:3468585385;key:space;wait:3;\
 key:left;focus:mod:1:3468585385;key:right;focus:pause:1:3468585385;key:left;arrowto:mod:0:MyLocalMod;quit"
@@ -197,6 +197,8 @@ check "Manual is written to settings.json" grep -q "launcher: updates Manual, 0 
 check "Manual: no pause buttons" grep -q "has pause:1:3468585385: no" "$log"
 check "Manual: the Play page's line and Review updates" grep -q "has review-updates: yes" "$log"
 check "leaving Manual with an upload waiting asks first" grep -q "has leave-manual-yes: yes" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "and a click behind the question leaves it open" bash -c 'grep -q "has leave-manual-no: yes" "$1" && ! grep -q "no widget backdrop" "$1"' _ "$log"
 check "Switch leaves Manual" grep -q "has leave-manual-yes: no" "$log"
 check "a paused mod shows the Paused tab and its second line" grep -q "has sel:mods-updates-under: yes" "$log"
 check "Left and Right go between a row and its pause button" grep -q "focus mod:1:3468585385: yes" "$log"
@@ -419,6 +421,14 @@ check "Escape then closes the picker" grep -q "has load-close: no" "$log"
 check "a colony saved by a much older game is listed" grep -qE "has .*/Gamma Old: yes" "$log"
 check "a click opens a colony" grep -qE "has .*Alpha Base Cycle 4.sav: yes" "$log"
 check "a click on a save loads it" grep -qE "the game starts into .*/Alpha Base/auto_save/Alpha Base Cycle 5.sav" "$log"
+# A click on the page behind a dialog (docs/LAUNCHER.md): closes one with nothing to lose, but not
+# from a press inside it or a double click's second press.
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:play;wait:5;click:load;wait:10;click:backdrop;wait:3;has:load-close;click:whats-new;wait:5;press:sel:whatsnew-heading;wait:1;move:backdrop;release;wait:3;has:close-notes;\
+press:backdrop;move:sel:whatsnew-heading;release;wait:3;has:close-notes;dblclick:backdrop;wait:3;has:close-notes;click:backdrop;wait:3;has:close-notes;quit"
+check "a click behind the Load picker closes it" grep -q "has load-close: no" "$log"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "behind What's new too, only when pressed and released there" bash -c '[ "$(grep -o "has close-notes: [a-z]*" "$1" | cut -d" " -f3 | tr "\n" ,)" = yes,yes,yes,no, ]' _ "$log"
 : > "$log"
 run ONI_LAUNCHER_NO_GAME=1 ONI_LAUNCHER_SCRIPT="page:play;wait:20;tabto:load;key:enter;wait:10;tabto:*Alpha Base;key:right;wait:20;has:*Alpha Base Cycle 4.sav;key:left;wait:20;has:*Alpha Base Cycle 4.sav;\
 key:enter;wait:20;arrowto:*Alpha Base Cycle 4.sav;key:left;wait:3;focus:*Alpha Base;key:right;wait:3;key:right;wait:3;focus:*Alpha Base.sav;arrowto:*Alpha Base Cycle 4.sav;key:enter;wait:10;quit"
@@ -489,10 +499,12 @@ if [ -f "$sample" ]; then
     printf '{"Other":"kept","Count":3}' > "$gs/mods/Local/RichMod/Sample.json"
     : > "$log"
     run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;wait:90;click:mod:0:MyLocalMod;wait:30;has:mod-settings;click:mod:0:RichMod;wait:1;has:mod-settings;click:mod-settings;wait:5;capture:$out/mod-settings.png;\
-click:ms:On;wait:3;click:ms:cancel;wait:3;click:mod-settings;wait:5;tabto:ms:Count;key:ctrl+a;type:50;wait:3;capture:$out/mod-settings-range.png;click:ms:save;wait:3;has:ms:save;\
+click:backdrop;wait:3;has:ms:cancel;click:mod-settings;wait:5;click:ms:On;wait:3;click:backdrop;wait:3;has:ms:cancel;click:ms:cancel;wait:3;click:mod-settings;wait:5;tabto:ms:Count;key:ctrl+a;type:50;wait:3;capture:$out/mod-settings-range.png;click:ms:save;wait:3;has:ms:save;\
 click:ms:Count;key:ctrl+a;type:6;wait:3;tabto:ms:save;key:enter;wait:5;has:ms:save;quit"
     check "a mod without PLib settings has no Settings button" grep -q "has mod-settings: no" "$log"
     check "a mod with them has it at once (every mod is read ahead)" grep -q "has mod-settings: yes" "$log"
+    # shellcheck disable=SC2016  # (expanded by the inner bash)
+    check "a click behind them closes them, but not with a change not saved" bash -c '[ "$(grep -o "has ms:cancel: [a-z]*" "$1" | tr "\n" ,)" = "has ms:cancel: no,has ms:cancel: yes," ]' _ "$log"
     # shellcheck disable=SC2016  # (expanded by the inner bash)
     check "a number out of range can't be saved, one in range can" bash -c '[ "$(grep -o "has ms:save: [a-z]*" "$1" | tr "\n" ,)" = "has ms:save: yes,has ms:save: no," ]' _ "$log"
     check "Save puts in only what changed" python3 -c 'import json, sys; sys.exit(0 if json.load(open(sys.argv[1])) == {"Other": "kept", "Count": 6} else 1)' "$gs/mods/Local/RichMod/Sample.json"
