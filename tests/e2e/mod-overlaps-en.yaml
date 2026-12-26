@@ -31,7 +31,7 @@ steps:
   - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~Open Moono Tweaks"}
   - shot: {name: badge-tip, pointer: stay}
   - click: {ui: "**/MoonoOverlapBadge"}
-  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable, frames: 1200}
   - shot: screen
   # The screen opens on its first section. The mod's name in the search box: the rows it
   # overlaps, under their headings, each with its icon.
@@ -55,7 +55,7 @@ steps:
       "type:E2eDriver.TweaksScreen::Shown": "== high + low + aside"
   - shot: search
   # The tooltips: high (a transpiler), high (a prefix that can skip), low, steps aside.
-  - scroll: {at: "**/MoonoTweaksScreen/**/fast-jobs/**/OverlapIcon", notches: 0}
+  - scroll: {at: "**/MoonoTweaksScreen/**/fast-jobs/BG", notches: 0}
   - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~Overlap Test also patches JobManager.Run (it rewrites the game's code)."}
   - expect_ui:
       "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab": {active: true, text: "/JobManager.Run \\(it rewrites the game's code\\).<\\/color>\\nIf something looks wrong, turn this tweak off.$/"}

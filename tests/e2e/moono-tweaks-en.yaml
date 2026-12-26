@@ -26,7 +26,7 @@ steps:
       "type:E2eDriver.TweaksScreen::SectionRows": ">= 10"
   - shot: {name: simulation}
   - scroll: {at: "**/MoonoTweaksScreen/**/ListView/Files/Viewport", notches: -400}
-  - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable}
+  - ui_wait: {path: "**/MoonoTweaksScreen/**/ListView/Files/Viewport/Content", cond: stable, frames: 6000}
   - wait_state: {state: {"ui:**/MoonoTweaksScreen/**/ListView/Files/Viewport::GetComponentInParent<KScrollRect>.verticalNormalizedPosition": "<= 0.001"}, seconds: 30}
   - shot: {name: end}
   # A row's tooltip (how it works, the launch option), then the choice button's: the search box

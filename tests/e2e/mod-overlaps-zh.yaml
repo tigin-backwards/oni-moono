@@ -44,7 +44,7 @@ steps:
       "type:E2eDriver.TweaksScreen::Problems": ok
       "type:E2eDriver.TweaksScreen::Shown": "== high + low + aside"
   - shot: search
-  - scroll: {at: "**/MoonoTweaksScreen/**/fast-jobs/**/OverlapIcon", notches: 0}
+  - scroll: {at: "**/MoonoTweaksScreen/**/fast-jobs/BG", notches: 0}
   - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~Overlap Test 也修补了 JobManager.Run（它会改写游戏的代码）。"}
   - shot: {name: high-tip, pointer: stay}
   - scroll: {at: "**/MoonoTweaksScreen/**/fast-sublimation", notches: 0}

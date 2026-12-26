@@ -32,7 +32,7 @@ steps:
   - expect_state:
       "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponentInChildren<LocText>.text": "NORMAL"
   # The row's tooltip says it first, then how the margin works.
-  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Effect", notches: 0}
+  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/BG", notches: 0}
   - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~Needs Smooth camera."}
   - expect_ui:
       "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab": {active: true, text: "/^Needs Smooth camera\\.\\n\\n\\S[\\s\\S]*--smooth-camera-margin/"}
@@ -46,7 +46,7 @@ steps:
   - click: {ui: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton"}
   - expect_state:
       "ui:**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/ManageButton::GetComponentInChildren<LocText>.text": "WIDE"
-  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/**/Effect", notches: 0}
+  - scroll: {at: "**/MoonoTweaksScreen/**/Content/smooth-camera-margin/BG", notches: 0}
   - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~--smooth-camera-margin"}
   - expect_ui:
       "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab": {active: true, text: "/^(?!Needs)/"}

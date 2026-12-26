@@ -14,7 +14,9 @@ steps:
   - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
   - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
   - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
-  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_SYSTEM"}
+  # (The search box: the section is longer than the list.)
+  - type: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField", text: "garbage collection"}
+  - ui_wait: {path: "**/MoonoTweaksScreen/**/Content/gc-pinning/**/ManageButton", cond: stable}
   - expect_ui:
       "**/MoonoTweaksScreen/**/Content/gc-pinning/**/Version": {active: false}
   - expect_state:
