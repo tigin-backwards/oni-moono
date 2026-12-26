@@ -83,7 +83,9 @@ function Add-NativeLibs($bash, $built) {
     }
     Write-Host 'Building the native libraries (several minutes the first time)...'
     $script = (Join-Path $here 'scripts\build-native-libs.sh').Replace('\', '/')
-    $output = & cmd.exe /c "`"`"$bash`" `"$script`" `"$($built.Replace('\', '/'))`" 2>&1`""
+    # (Continue: Windows PowerShell stops on a native command's stderr otherwise.)
+    $ErrorActionPreference = 'Continue'
+    $output = & $bash $script $built.Replace('\', '/') 2>&1
     if ($LASTEXITCODE -ne 0) { $output | Select-Object -Last 40 | Write-Host; Die "building the native libraries failed. It needs the Visual Studio C++ build tools and Python 3. Without them, extract a release ($releases) and set ONI_NATIVE_LIBS to its player folder" }
 }
 
