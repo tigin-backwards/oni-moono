@@ -271,6 +271,7 @@ namespace OniMoono.Tests
             ("moono-tweaks-search-zh.yaml", "没有与搜索匹配的调整项。", s => Ui(s)("NO_MATCHES")),
             ("moono-tweaks-unavailable.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
             ("smooth-camera-unreviewed.yaml", "NOT AVAILABLE", s => Ui(s)("NOT_AVAILABLE")),
+            ("moono-tweaks-row.yaml", "~Changed from the default.", s => Ui(s)("CHANGED_TIP")),
             ("moono-tweaks-requires.yaml", "NEEDS SMOOTH CAMERA",
                 s => string.Format(Ui(s)("NEEDS_ROW"), RowText(s, GameTweakNames.AsyncCameraRow, "TITLE").ToUpperInvariant())),
             ("moono-tweaks-requires.yaml", "Needs Smooth camera.", NeedsTip),
@@ -415,6 +416,7 @@ namespace OniMoono.Tests
             @"/^Moono (\d{4}\.\d\d\.\d\d\.\d\d|[0-9a-f]{1,9})$/", // the header's version (UpdateCheck.VersionLabel)
             "~made-up newer release", // a release's notes in the GitHub update dialog (fixtures/github-releases.json)
             "~2026.11.22.02", // a release title in the "Updated" badge's notes (fixtures/update-notes.json)
+            "●", // the mark of a changed row, no words
             "OK", "好的", // the game's own OK (UI.CONFIRMDIALOG.OK), on the loader's error dialog
             "模组", // the game's main menu button, in Chinese
             "~player/OniMoono is missing.</noparse>", "~Version 2026.11.10.01 has no linux-x64 player.</noparse>", "~player/OniMoono.dll is missing or empty.</noparse>", "~Sharing violation on path", // the loader's error details, in English
