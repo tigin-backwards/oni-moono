@@ -40,6 +40,8 @@ jobs:
         with:
           dotnet-version: ${{ steps.sdk.outputs.version }}
           skip-lts-prepass: true
+      # The Linux player's native libraries, kept between runs (built in Docker otherwise).
+      - uses: ./.github/actions/linux-native-libs
       - uses: ./.github/actions/game-tests
         with:
           app-id: ${{ vars.REFS_APP_ID }}

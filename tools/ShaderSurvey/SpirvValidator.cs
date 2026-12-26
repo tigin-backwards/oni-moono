@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace ShaderSurvey;
 
-/// SPIRV-Tools' validator (the libSPIRV-Tools-shared that Ahwoo.BRUTAL.ShaderC.Native ships), for SPIR-V
+/// SPIRV-Tools' validator (the player's SPIRV-Tools-shared), for SPIR-V
 /// as a Vulkan 1.0 driver receives it.
 static unsafe class SpirvValidator
 {

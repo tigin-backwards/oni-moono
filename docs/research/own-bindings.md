@@ -562,6 +562,26 @@ master's fix for the sandboxed game's hidden window (`MaximizeWindow` and `Resto
 GlfwPlatform.cs) on our vectors and our GLFW binding. The independent review of stage 5 reads the
 branch from before the rebase (d39b49aa6).
 
+2026-12-26, stage 5's independent review (of d39b49aa6; it found nothing that stops the player):
+
+- Our Linux SDL had two parts BRUTAL's lacks, IBus and HIDAPI's libusb: both options are on by
+  default. Reachable on a Wayland compositor without `text-input-v3`, and in the crash window's
+  gamepad code. Both are off now. `compare.py` had not seen it, as no driver list shows them: it
+  compares the libraries and D-Bus services the SDL file names too. It names both on the old file
+  (63 against BRUTAL's 58) and none on the new one (58 and 58). The other seven files stayed the
+  same, and every export of BRUTAL's SDL is there.
+- NOTICE.txt lacked the notices of code inside FreeType, SDL, SDL_ttf and GLFW: added from the
+  pinned sources' own files.
+- An existing checkout could keep old Linux files, after a change of the container image or a build
+  with `ONI_NATIVE_LIBS`. Every build asks the script now, which replaces only files that differ
+  (j0029264: a second build changes nothing, and an old SDL file is replaced). release.sh ignores
+  `ONI_NATIVE_LIBS`.
+- check-linux-archive.py's text claimed more than its check: it says what it checks.
+- Linux and Windows builds shared one unfinished download's name: each has its own.
+- Comments that still called the files BRUTAL's.
+- The Linux jobs of macos.yml, perf-spread.yml and game-nightly.yml keep the libraries between runs,
+  and sandbox-exfat.yml builds the Windows ones. The workflows can't run before a push.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++

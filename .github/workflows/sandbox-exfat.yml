@@ -43,6 +43,12 @@ jobs:
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      # The Windows player's native libraries as build.yml keeps them, built from source otherwise
+      # (not saved: its copy has AccessKit too).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/native-libs
+          key: native-libs-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/*.cmd', 'scripts/build-native-libs.sh', 'scripts/build-accesskit.sh', 'src/OniMoono.NativeHost/stub.lock') }}
       - id: refs
         uses: ./.github/actions/game-refs
         with:
@@ -68,6 +74,7 @@ jobs:
         run: |
           dotnet build src/OniMoono.Host -c release -r win-x64 --self-contained false -v q -nologo
           scripts/build-native-host.sh out/bin/OniMoono.Host/release_win-x64/OniMoono.exe
+          scripts/build-native-libs.sh out/bin/OniMoono.Host/release_win-x64
       - name: The sandbox on exFAT and FAT32
         run: scripts/sandbox-exfat-ci.sh out/bin/OniMoono.Host/release_win-x64 "$RUNNER_TEMP/oni-game"
       - if: always()

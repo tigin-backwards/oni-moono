@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace OniMoono.Desktop.Vulkan
 {
-    /// SPIRV-Tools' C API (libspirv.h), from the SPIRV-Tools-shared library the shaderc package
-    /// ships beside shaderc_shared: disassembly, assembly and validation of a module, for the edit
+    /// SPIRV-Tools' C API (libspirv.h), from the SPIRV-Tools-shared library beside the
+    /// player: disassembly, assembly and validation of a module, for the edit
     /// of a shipped program (HumanAtlasSpirv). Loaded on first use; Available is false when the
     /// library or one of its functions is missing.
     internal static unsafe class SpirvTools

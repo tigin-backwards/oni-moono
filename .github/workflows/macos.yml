@@ -270,6 +270,9 @@ jobs:
         with:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
+      # The Linux player's native libraries, kept between runs (built in Docker otherwise).
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/linux-native-libs
       - if: steps.key.outputs.have == 'true'
         id: refs
         uses: ./.github/actions/game-refs

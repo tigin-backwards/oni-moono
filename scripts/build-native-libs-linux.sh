@@ -15,8 +15,7 @@ set -euo pipefail
 source "$(dirname "$0")/env.sh"
 dest="$1"
 files=(libglfw.so libstb.so libfreetype.so libvma.so libshaderc_shared.so libSPIRV-Tools-shared.so libSDL3.so.0 libSDL3_ttf.so.0)
-# Each file is replaced whole, for a program that has the old one open; the copy's time is now,
-# which the programs' builds compare with the sources'.
+# Each file that differs is replaced whole, for a program that has the old one open.
 deliver() { # deliver FOLDER
     local f
     mkdir -p "$dest"
@@ -24,6 +23,7 @@ deliver() { # deliver FOLDER
         [ -f "$1/$f" ] || { echo "build-native-libs-linux: no $f in $1" >&2; exit 1; }
     done
     for f in "${files[@]}"; do
+        cmp -s "$1/$f" "$dest/$f" && continue
         cp "$1/$f" "$dest/$f.$$"
         mv -f "$dest/$f.$$" "$dest/$f"
     done
@@ -53,9 +53,10 @@ if ! [ -d "$built" ]; then
         read -r name repo commit sha <<< "$entry"
         archive="$sources/$name-$commit.tar.gz"
         if ! [ -f "$archive" ] || ! echo "$sha  $archive" | sha256sum -c --quiet - 2> /dev/null; then
-            curl -fsSL --retry 3 -o "$archive.part" "https://codeload.github.com/$repo/tar.gz/$commit"
-            echo "$sha  $archive.part" | sha256sum -c --quiet - || { rm -f "$archive.part"; echo "build-native-libs-linux: $name: checksum mismatch for $repo@$commit" >&2; exit 1; }
-            mv "$archive.part" "$archive"
+            part="$(mktemp "$archive.XXXXXX")" # its own: the Windows build shares the folder
+            curl -fsSL --retry 3 -o "$part" "https://codeload.github.com/$repo/tar.gz/$commit"
+            echo "$sha  $part" | sha256sum -c --quiet - || { rm -f "$part"; echo "build-native-libs-linux: $name: checksum mismatch for $repo@$commit" >&2; exit 1; }
+            mv -f "$part" "$archive"
         fi
         case "$name" in
             glslang|spirv-tools|spirv-headers) to="$stage/shaderc/third_party/$name" ;;

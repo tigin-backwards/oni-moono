@@ -40,8 +40,9 @@ cp -L b-shaderc/libshaderc/libshaderc_shared.so out/libshaderc_shared.so
 cp -L b-shaderc/third_party/spirv-tools/source/libSPIRV-Tools-shared.so out/libSPIRV-Tools-shared.so
 
 # The launcher's SDL 3 and SDL3_ttf (FreeType and HarfBuzz inside), as sdl.cmd. Off: what BRUTAL's
-# SDL lacks (it was built without those development packages).
-configure sdl b-sdl -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_JACK=OFF -DSDL_KMSDRM=OFF -DSDL_LIBUDEV=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_X11_XSCRNSAVER=OFF
+# SDL lacks (it was built without those development packages); tools/NativeLibCompare compares
+# the libraries and D-Bus services each file names.
+configure sdl b-sdl -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_JACK=OFF -DSDL_KMSDRM=OFF -DSDL_LIBUDEV=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_X11_XSCRNSAVER=OFF -DSDL_IBUS=OFF -DSDL_HIDAPI_LIBUSB=OFF
 make_ b-sdl install
 configure sdl-ttf b-ttf -DBUILD_SHARED_LIBS=ON -DSDLTTF_VENDORED=ON -DSDLTTF_HARFBUZZ=ON -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF -DSDLTTF_INSTALL=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5
 make_ b-ttf

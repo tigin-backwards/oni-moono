@@ -8,7 +8,7 @@ using System.Text;
 namespace OniMoono.Host.Launcher
 {
     /// The few SDL 3 and SDL3_ttf functions the launcher's window uses (LauncherWindow), bound by
-    /// name from BRUTAL's builds beside the player (the crash window's on Linux and macOS:
+    /// name from the builds beside the player (the crash window's on Linux and macOS:
     /// libSDL3.so.0 and libSDL3_ttf.so.0, libSDL3.0.dylib and libSDL3_ttf.0.dylib; SDL3.dll and
     /// SDL3_ttf.dll on Windows). Loaded only when the launcher opens, so a start without it loads
     /// neither.

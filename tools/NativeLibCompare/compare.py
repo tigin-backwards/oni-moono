@@ -146,9 +146,21 @@ def shaders(folder, where):
     return out
 
 
+def services(folder):
+    """The libraries and D-Bus services the SDL file names (Linux): the systems it can turn to that
+    no driver list shows, as input methods and libusb. Without glibc's own parts, which an older
+    glibc links on their own."""
+    path = os.path.join(folder, 'libSDL3.so.0')
+    if not os.path.exists(path):
+        return []
+    with open(path, 'rb') as f:
+        names = set(re.findall(rb'(?<![\w./-])(?:lib[\w+.-]+\.so(?:\.\d+)*|(?:org|com)(?:\.\w+){2,})(?=\0)', f.read()))
+    return sorted(n.decode() for n in names if not re.match(rb'lib(c|m|dl|pthread|rt)\.so', n))
+
+
 def drivers(folder):
     sdl = library(folder, 'libSDL3.so.0')
-    out = {'version': sdl.SDL_GetVersion()}
+    out = {'version': sdl.SDL_GetVersion(), 'services': services(folder)}
     for kind in ('Video', 'Audio', 'Render', 'Camera', 'GPU'):
         get = getattr(sdl, f'SDL_Get{kind}Driver')
         get.restype = c_char_p

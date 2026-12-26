@@ -32,6 +32,7 @@ if [ "$tag" != none ] && ! [[ "$tag" =~ ^v[0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]{2}
     exit 1
 fi
 source "$(dirname "$0")/env.sh"
+unset ONI_NATIVE_LIBS # a release's native libraries are built from source, not taken from another
 platforms="${MOONO_PLATFORMS:-windows linux}"
 release_prop=(); [ "$tag" = none ] || release_prop=(-p:MoonoRelease="$tag")
 # python3, or on a Windows runner python.

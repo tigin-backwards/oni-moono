@@ -75,10 +75,7 @@ jobs:
       # (scripts/build-native-libs-linux.sh), by their pins and build files. Release builds build
       # them.
       - if: inputs.use_cache != false
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/oni-moono/native-libs
-          key: native-libs-linux-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/build-linux.sh', 'scripts/build-native-libs-linux.sh', 'scripts/build-native-host-linux.sh') }}
+        uses: ./.github/actions/linux-native-libs
       # The player's own OniMoono is built in the Steam Runtime's sniper SDK image, which
       # scripts/build-native-host-linux.sh runs with Docker, pulled by its digest.
       - name: Build the Linux archive
@@ -291,10 +288,7 @@ jobs:
       # The Linux player's native libraries, built from source in Docker
       # (scripts/build-native-libs-linux.sh), by their pins and build files.
       - if: inputs.use_cache != false
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/oni-moono/native-libs
-          key: native-libs-linux-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/build-linux.sh', 'scripts/build-native-libs-linux.sh', 'scripts/build-native-host-linux.sh') }}
+        uses: ./.github/actions/linux-native-libs
       - name: Unit tests
         env:
           GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -333,10 +327,7 @@ jobs:
       # The Linux player's native libraries, built from source in Docker
       # (scripts/build-native-libs-linux.sh), by their pins and build files.
       - if: inputs.use_cache != false
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/oni-moono/native-libs
-          key: native-libs-linux-${{ hashFiles('src/OniMoono.NativeLibs/sources.sh', 'src/OniMoono.NativeLibs/vma.cpp', 'src/OniMoono.NativeLibs/stb.c', 'src/OniMoono.NativeLibs/build-linux.sh', 'scripts/build-native-libs-linux.sh', 'scripts/build-native-host-linux.sh') }}
+        uses: ./.github/actions/linux-native-libs
       - uses: ./.github/actions/game-tests
         with:
           app-id: ${{ vars.REFS_APP_ID }}

@@ -57,6 +57,7 @@ rid=linux-x64; game_dir=$game
 if [ $mac -eq 0 ] && [ -z "${ONI_NATIVE_LIBS:-}" ] && ! command -v docker > /dev/null; then
     die "building the Linux player's native libraries needs Docker. Without it, extract a Linux release ($releases) and set ONI_NATIVE_LIBS to its player folder; or play the release itself, which needs no build"
 fi
+[ -z "${ONI_NATIVE_LIBS:-}" ] || ONI_NATIVE_LIBS="$(cd "$ONI_NATIVE_LIBS" && pwd)" || die "ONI_NATIVE_LIBS names no folder"
 if [ $mac -eq 1 ]; then
     # The build reads the game's assemblies from OxygenNotIncluded_Data/Managed, Linux's and
     # Windows' layout: a folder that has the bundle's data folder under that name.

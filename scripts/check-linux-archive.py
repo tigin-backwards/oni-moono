@@ -6,8 +6,8 @@ entry that runs player/OniMoono beside itself (its Exec read as the Desktop Entr
 says, with %k its own path) without a terminal (docs/INSTALL-MODES.md, Linux launcher); and
 player/OniMoono is Moono's own executable (src/OniMoono.NativeHost, scripts/build-native-host-linux.sh),
 not the SDK's apphost, with SDL 3 and SDL3_ttf beside it for its crash window, and the launcher's
-AccessKit (libaccesskit.so, scripts/build-accesskit.sh); and the engine's native libraries are the
-ones scripts/build-native-libs-linux.sh builds, beside it, with no package's in player/runtimes.
+AccessKit (libaccesskit.so, scripts/build-accesskit.sh); and the engine's native libraries are
+there under the names it asks for, with no package's in player/runtimes.
 
     scripts/check-linux-archive.py out/release/oni-moono-VERSION-linux-x64.zip
 

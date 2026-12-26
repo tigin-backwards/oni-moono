@@ -964,7 +964,7 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
   it; otherwise this process starts the game again as its child (`ONI_MOONO_LAUNCHED=1`: no
   launcher, no single-instance check, as the launcher made it) and waits for it. Its log is
   `oni-moono/launcher.log` beside `settings.json`, and its lines also reach `Player.log`.
-- **The window.** SDL 3 and SDL3_ttf (BRUTAL's builds, as the crash window uses them on Linux
+- **The window.** SDL 3 and SDL3_ttf (our builds, on macOS BRUTAL's, as the crash window uses them on Linux
   and macOS; beside the player on Windows too), drawn with SDL's renderer by a small toolkit of
   ours (`src/OniMoono.Host/Launcher`): the crash window's palette and fonts (Gabarito, Red Hat
   Mono), dark or light as the system is, the system's fonts for other scripts after them

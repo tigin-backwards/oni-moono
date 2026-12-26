@@ -36,14 +36,15 @@ stage=
 trap '[ -z "$stage" ] || rm -rf "$stage"' EXIT
 # unpack ENTRY: one of sources.sh's archives, fetched when it isn't kept, checked, into the stage.
 unpack() {
-    local name repo commit sha archive to link links=()
+    local name repo commit sha archive part to link links=()
     read -r name repo commit sha <<< "$1"
     archive="$sources/$name-$commit.tar.gz"
     mkdir -p "$sources"
     if ! [ -f "$archive" ] || ! echo "$sha  $archive" | sha256sum -c --quiet - 2>/dev/null; then
-        curl -fsSL --retry 3 -o "$archive.part" "https://codeload.github.com/$repo/tar.gz/$commit"
-        echo "$sha  $archive.part" | sha256sum -c --quiet - || { rm -f "$archive.part"; echo "build-native-libs: $name: checksum mismatch for $repo@$commit" >&2; exit 1; }
-        mv "$archive.part" "$archive"
+        part="$(mktemp "$archive.XXXXXX")" # its own: the Linux build shares the folder
+        curl -fsSL --retry 3 -o "$part" "https://codeload.github.com/$repo/tar.gz/$commit"
+        echo "$sha  $part" | sha256sum -c --quiet - || { rm -f "$part"; echo "build-native-libs: $name: checksum mismatch for $repo@$commit" >&2; exit 1; }
+        mv -f "$part" "$archive"
     fi
     case "$name" in
         glslang|spirv-tools|spirv-headers) to="$stage/shaderc/third_party/$name" ;;

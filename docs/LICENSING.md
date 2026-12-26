@@ -134,7 +134,8 @@ Steamworks (`libsteam_api.so`, Steamworks.NET under MIT); `cimgui.so` (Dear ImGu
   and zlib (their own licenses), the Vulkan Memory Allocator (MIT) with the Vulkan-Headers
   (Apache-2.0 OR MIT, used under MIT), shaderc (Apache-2.0) with glslang (BSD-3-Clause and others),
   SPIRV-Tools (Apache-2.0) and SPIRV-Headers (MIT), and SDL 3 (zlib) and SDL3_ttf (zlib) with
-  FreeType and HarfBuzz (MIT). They are at the commits BRUTAL's packages name. Their notices are in
+  FreeType and HarfBuzz (MIT). They are at the commits BRUTAL's packages name, but for the Vulkan Memory Allocator's
+  (`sources.sh`). Their notices are in
   `NOTICE.txt`. SPIRV-Tools-shared is SPIRV-Tools' C API on its own, from the same sources
   (shaderc_shared doesn't export it). The Windows ones have the static C runtime, so that they run
   whatever MSVCP140.dll a machine has (#126).

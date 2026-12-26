@@ -17,11 +17,10 @@
     <MoonoNativeLib Include="libglfw.so;libstb.so;libfreetype.so;libvma.so;libshaderc_shared.so;libSPIRV-Tools-shared.so" />
     <MoonoNativeLib Include="libSDL3.so.0;libSDL3_ttf.so.0" Condition="'$(MoonoSdl)' == 'true'" />
     <None Include="@(MoonoNativeLib->'$(MoonoNativeLibsFolder)%(Identity)')" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" Visible="false" />
-    <MoonoNativeLibsInput Include="$(MSBuildThisFileDirectory)sources.sh;$(MSBuildThisFileDirectory)build-linux.sh;$(MSBuildThisFileDirectory)vma.cpp;$(MSBuildThisFileDirectory)stb.c;$(MoonoNativeLibsScript)" />
   </ItemGroup>
-  <!-- Built (or copied from the script's cache) when one is missing or older than what it is built from. -->
-  <Target Name="MoonoNativeLibs" BeforeTargets="PrepareForBuild" Condition="'$(MoonoNativeLibsLinux)' == 'true'"
-          Inputs="@(MoonoNativeLibsInput)" Outputs="@(MoonoNativeLib->'$(MoonoNativeLibsFolder)%(Identity)')">
+  <!-- Every build asks the script, which builds them, copies them from its cache or, when these are
+       already the right ones, leaves them alone (they keep their times, so nothing is rebuilt). -->
+  <Target Name="MoonoNativeLibs" BeforeTargets="PrepareForBuild" Condition="'$(MoonoNativeLibsLinux)' == 'true'">
     <Exec Command="bash &quot;$(MoonoNativeLibsScript)&quot; &quot;$(MoonoNativeLibsFolder)&quot;" />
   </Target>
   <ItemGroup Condition="'$(MoonoNativeLibsPackages)' == 'true'">

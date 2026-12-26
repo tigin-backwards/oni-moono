@@ -4,8 +4,8 @@ using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop.Vulkan
 {
-    /// What we use of the Vulkan Memory Allocator's C API (the library file is BRUTAL's build of
-    /// it, on Windows ours), under its C names: declared from vk_mem_alloc.h and checked against it
+    /// What we use of the Vulkan Memory Allocator's C API (the library file is our build of
+    /// it, on macOS BRUTAL's), under its C names: declared from vk_mem_alloc.h and checked against it
     /// by scripts/c-header-check.sh. An allocator, an allocation and Vulkan's own objects are
     /// addresses; sizes are in bytes.
     ///
