@@ -491,7 +491,8 @@ fewer than five of each: the machine was busy for hours, and the launches wait f
   colony (`vk-gate`) and the loading animation pass on Vulkan with the validation layer on.
 - 2026-12-25: the sandboxed game on Linux (`sandbox-present-proto-linux.sh launcher-vsync
   local-free`, player 6aabb0228): 3,000 frames shown by the launcher and 3,000 by the game itself,
-  exit 0 and no error line in either. So the exported memory and semaphores work through ours. The
+  exit 0 and no error line in either. So the exported memory works through ours (corrected
+  2026-12-26: not the semaphores, which lavapipe doesn't share). The
   validation layer couldn't load inside the sandbox (its folder isn't shared), so it checked neither.
 - 2026-12-25: stage 4's code: `Desktop/Glfw/`, about 75 functions as pointers and two small classes.
   BRUTAL's library is GLFW 3.5.1 from RocketWerkz's public fork (branch `rocketwerkz`, d02a9def75dc),
@@ -701,6 +702,16 @@ recording had (`vkCmdPushConstants`, `vkCmdPushDescriptorSetKHR`, `vkGetFenceSta
 Three planted errors (a push constant's size, a bind point, a result) were each found. The values
 pushed aren't in the dump.
 
+2026-12-26, **Vulkan calls in the Linux sandbox against BRUTAL's build** (j0030005 ours, j0030021
+BRUTAL, with our build's executable, as BRUTAL's build here had the SDK's; 300 frames, the launcher
+and the game recorded apart, compared as above).
+
+- The launcher: 4,279 calls of ours, 44 functions; 43 sets are equal, and `vkGetMemoryFdKHR` differs in the
+  descriptor's number only.
+- The game: 69 functions, 57 sets equal. The others: that number in the import, offsets, buffer
+  sizes and index counts, heap use, the last call cut off, and three 96x32 textures more that BRUTAL's
+  had uploaded by the end; in the longer run above the sets of texture copies are equal.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -712,11 +723,14 @@ pushed aren't in the dump.
   paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
   focus). On macOS: a start, window modes, typing and the sandbox.
 
-- Stage 3: 11 of the functions we use are in no recording of both builds. Two only run on Windows
-  (`vkGetMemoryWin32HandlePropertiesKHR`, `vkGetPhysicalDeviceImageFormatProperties2`), three only in
-  the sandbox (`vkGetMemoryFdKHR`, `vkGetSemaphoreFdKHR`, `vkImportSemaphoreFdKHR`); both have run
-  with ours, see the log. `vkCmdCopyBuffer`, `vkCmdCopyImage` and `vkGetDeviceFaultInfoEXT` weren't
+- Stage 3: 10 of the functions we use are in no recording of both builds. Two only run on Windows
+  (`vkGetMemoryWin32HandlePropertiesKHR`, `vkGetPhysicalDeviceImageFormatProperties2`) and have run
+  there with ours. `vkCmdCopyBuffer`, `vkCmdCopyImage` and `vkGetDeviceFaultInfoEXT` weren't
   reached. The recorder doesn't write the three `vkEnumerate...` questions of the start; the lists of
   layers both builds log from them are the same.
+- **Semaphores shared in the Linux sandbox have never run with ours** (`vkGetSemaphoreFdKHR`,
+  `vkImportSemaphoreFdKHR`): lavapipe doesn't share them, so the player waits on the CPU instead. It
+  takes the sandbox on Linux with a real GPU. Read beside master's, the code is the same but for the
+  call's form, and the structs match the official header.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for macOS.
