@@ -627,6 +627,47 @@ every range overlaps. One launch of ours is 11% above BRUTAL's highest in window
 are within BRUTAL's range or below it, but for one 0.4% above. The limits of the method are those of
 "CPU time and allocations" above, and it measures the CPU side, on Linux only.
 
+2026-12-26, **frame rates on Windows** (j0029848; GeForce RTX 3090, unfocused, High priority). The
+200-Duplicant colony at speed 3, 1920x1080, Vulkan, no vsync, default settings, three launches of
+each in the order BRUTAL, ours, ours, BRUTAL, BRUTAL, ours; 7,800 frames each, the first 600 left
+out:
+
+| | BRUTAL | Ours |
+|---|---|---|
+| Frames a second | 87, 94, 96 | 110, 103, 93 |
+| Worst 1% of frames, ms (median of the windows) | 26.3, 27.2, 28.1 | 22.5, 25.0, 26.2 |
+| Render stage, ms (median) | 0.91, 0.96, 0.95 | 0.84, 0.92, 0.96 |
+
+Not slower. The ranges overlap, and the launches of one build differ by as much as the two builds
+do, so this doesn't show ours faster.
+
+2026-12-26, **used by hand**, by real key and mouse events on Linux and by messages posted to the
+window on Windows (no focus taken, the pointer not moved, the clipboard not touched):
+
+- Linux, OpenGL (j0029851), beside BRUTAL's build (j0029877): typing in the game's search with
+  accents, Cyrillic, Chinese, Japanese and Korean, arrows, Home, End, Shift selection, Delete, held
+  keys, copy and paste; wheel, drags, right click; resizing; full screen at another resolution and
+  back; a save named "Colonie d'été 殖民地" written with its picture and loaded; overlays, the
+  starmap; quitting with exit 0.
+- Windows, Vulkan, in the sandbox (j0029870) and without it (j0029866, j0029892): the same typing,
+  an emoji sent as two WM_CHAR, resizing, minimizing and restoring, the monitor's modes in the
+  resolution list, closing by the window and by the menu. In the sandbox also the mouse, Save As and
+  loading. Without it the game follows the real pointer, as on master, so clicks weren't tried there.
+- The launcher on Linux, ours beside BRUTAL's (j0029894, j0029895): 17 pictures after the same
+  typing, clicks, wheel, dialog and resize are equal but for the version's text. On Windows,
+  `check-launcher-windows.sh` passes (56 checks) and resizing was seen to work.
+- Windows, shaderc: with the smooth camera on, the sky behind the temperature overlay is compiled.
+  `issue-71-space-overlay` passes so, with our `shaderc_shared.dll` seen loaded (j0029903).
+- Windows on AMD's driver (Radeon integrated, 2026.04.17, j0029909): starts, the 16 atlases are on,
+  Duplicants, the overlay and typing are right.
+- Specs of the changed areas on Linux (j0029907): eight pass (build search, keyboard layouts, the
+  Chinese drop-down and tweak search, full screen, no monitor at start, quitting). The typed text
+  and font fallback probes, on both builds: 3,193 lines and three pictures, all equal.
+- Seen in both builds, so not ours: an emoji is one empty box in the game's own fields, and Xvfb's
+  own mode is listed as 0Hz. On lavapipe, at about 3 frames a second, `e2e.py`'s typing of
+  characters no key has loses and doubles some, in BRUTAL's build too: it takes the character off
+  the key before the player has looked it up.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -634,19 +675,14 @@ are within BRUTAL's range or below it, but for one 0.4% above. The limits of the
 - Stage 5 on macOS: the libraries need a Mac to build. GitHub's runners build pushed code only, and
   this branch isn't pushed: the user's decision.
 
-- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), and
-  typing. On macOS: a start, window modes, typing and the sandbox.
+- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
+  paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
+  focus). On macOS: a start, window modes, typing and the sandbox.
 
 - Stage 3: 22 of the functions we use weren't in the recordings (the sandbox's file descriptors,
   Win32's, device fault, fence status, push constants and others). The sandbox's window on Linux
   has run since, without validation. Windows has run under validation since (stage 4's log). The rest is left
   to check by hand.
-- Stage 3: device limits are unsigned now. A limit of 0xFFFFFFFF read as -1 on BRUTAL, so on such a
-  driver the Duplicants' atlases and dynamic uniform buffers would turn on for the first time. Which
-  drivers report it is unproven (the reviewer thinks AMD's on Windows): one start on such a machine.
-
-- Stage 2 on Windows: `shaderc_shared.dll` is our build. A colony whose sky material is compiled
-  there would show it in the player (`tools/NativeLibCompare` found 1,331 shaders equal).
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for Windows (stage 1's was) or macOS for stb, shaderc and
   VMA.
