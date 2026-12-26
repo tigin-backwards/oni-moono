@@ -54,9 +54,9 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
 msgid "RESET SECTION"
 msgstr "このセクションを戻す"
 
-msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
-msgid "CHANGED"
-msgstr "変更済み"
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED_TIP"
+msgid "Changed from the default."
+msgstr "既定値から変更されています。"
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.IN_LAUNCHER"
 msgid "IN THE LAUNCHER"

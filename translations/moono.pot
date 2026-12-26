@@ -65,9 +65,9 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
 msgid "RESET SECTION"
 msgstr ""
 
-#. A small tag right of a row's title while the row is off its default
-msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED"
-msgid "CHANGED"
+#. A line of a row's tooltip while the row is off its default (a pink dot marks it)
+msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED_TIP"
+msgid "Changed from the default."
 msgstr ""
 
 #. Beside the sandbox row, which only the Moono launcher changes (one line)

@@ -381,12 +381,14 @@ namespace OniMoono.GameTweaks
         /// text's light gray.
         const string Neutral = "C8CBD3";
         /// The sidebar's background (a shade under the panel's), its separator's, the counts'
-        /// gray and the "changed" mark's pink (the game's selected-button color).
-        const string SidebarColor = "272A3A", SeparatorColor = "444A66", CountColor = "9A9DB0", ChangedColor = "B0507F";
+        /// gray and the "changed" mark's pink (a light one, seen on the rows and on the chosen
+        /// section's button).
+        const string SidebarColor = "272A3A", SeparatorColor = "444A66", CountColor = "9A9DB0", ChangedColor = "E88BB5";
         const float RowIconSize = 20f;
-        /// Row padding (above and below, and the left inset) and the spacing between rows: a
-        /// little tighter than the Mods screen's 10 px, so that about ten rows fit.
-        const int RowPadding = 7, RowInset = 16, RowSpacing = 6;
+        /// Row padding (above and below, and beside) and the spacing between rows: a little
+        /// tighter than the Mods screen's 10 px, so that about nine rows fit. The list's own
+        /// margin beside the rows, and the scroll bar's width at its right.
+        const int RowPadding = 8, RowInset = 16, RowSpacing = 6, ListMargin = 10, ScrollBarWidth = 15;
         /// The window's size (the Mods screen's is 700 × 580) and the sidebar's width.
         const float PanelWidth = 1040f, PanelHeight = 660f, SidebarWidth = 250f;
 
@@ -401,8 +403,9 @@ namespace OniMoono.GameTweaks
         MultiToggle[] toggles;
         /// The choice rows' buttons (null for a toggle row).
         KButton[] choiceButtons;
-        /// Each row's "changed" mark.
+        /// Each row's "changed" mark, and its tooltip.
         GameObject[] changedMarks;
+        ToolTip[] tips;
         /// The parts of the rows that gray out while their required row is off (null for the
         /// others; Gray).
         RowLook[] looks;
@@ -413,9 +416,7 @@ namespace OniMoono.GameTweaks
             public LocText Title, Label;
             public CanvasGroup Effect, Control;
             public GameObject Toggle, Button;
-            /// The row's tooltips (its text's, its background's, its icon's), and whether the row
-            /// is grayed now (null before the first Gray).
-            public ToolTip[] Tips;
+            /// Whether the row is grayed now (null before the first Gray).
             public bool? Grayed;
         }
         /// The search box (null when the game has none to copy), each row and the text a search
@@ -475,6 +476,8 @@ namespace OniMoono.GameTweaks
             var buttonSource = Instantiate(reset.gameObject);
             buttonSource.SetActive(false);
             apply.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui(MoonoTweaksMenu.RestartCloses ? "CLOSE_TO_APPLY" : "RESTART_TO_APPLY");
+            var applyRect = apply.GetComponent<RectTransform>();
+            applyRect.sizeDelta = new Vector2(152f, applyRect.sizeDelta.y);
             apply.onClick += Apply;
             // The Mods screen's Workshop button, as Reset to defaults (wider for its label).
             reset.GetComponentInChildren<LocText>().text = MoonoTweaksMenu.Ui("RESET_TO_DEFAULTS");
@@ -499,13 +502,23 @@ namespace OniMoono.GameTweaks
             if (list != null)
             {
                 list.spacing = RowSpacing;
-                list.padding = new RectOffset(list.padding.left, list.padding.right, RowSpacing, RowSpacing);
+                list.padding = new RectOffset(ListMargin, ListMargin + ScrollBarWidth, RowSpacing, RowSpacing);
+                list.childControlWidth = list.childForceExpandWidth = true;
+            }
+            // The Mods screen's list is as wide as its window (700 px): here as wide as the pane.
+            if (entryParent is RectTransform content)
+            {
+                content.anchorMin = new Vector2(0f, content.anchorMin.y);
+                content.anchorMax = new Vector2(1f, content.anchorMax.y);
+                content.offsetMin = new Vector2(0f, content.offsetMin.y);
+                content.offsetMax = new Vector2(0f, content.offsetMax.y);
             }
             // Choices saved earlier in this run (closed with "Later") show as chosen.
             shown = (int[])MoonoTweaksMenu.Saved.Clone();
             toggles = new MultiToggle[shown.Length];
             choiceButtons = new KButton[shown.Length];
             changedMarks = new GameObject[shown.Length];
+            tips = new ToolTip[shown.Length];
             looks = new RowLook[shown.Length];
             rows = new GameObject[shown.Length];
             searchable = new string[shown.Length];
@@ -716,7 +729,7 @@ namespace OniMoono.GameTweaks
             entry.GetReference<MultiToggle>("EnabledToggle").gameObject.SetActive(false);
             entry.GetReference<LocText>("Version").gameObject.SetActive(false);
             var layout = entry.GetComponent<HorizontalLayoutGroup>();
-            if (layout != null) layout.padding = new RectOffset(RowInset + 8, RowInset + 8, 4, 6);
+            if (layout != null) layout.padding = new RectOffset(ListMargin + RowInset, ListMargin + ScrollBarWidth, 4, 6);
             paneTitle = entry.GetReference<LocText>("Title");
             paneTitle.fontSize = 22;
             paneTitle.color = Color.white;
@@ -911,7 +924,7 @@ namespace OniMoono.GameTweaks
             bg.defaultState = KImage.ColorSelector.Inactive;
             bg.ColorState = KImage.ColorSelector.Inactive;
             var layout = entry.GetComponent<HorizontalLayoutGroup>();
-            if (layout != null) layout.padding = new RectOffset(RowInset, layout.padding.right, RowPadding, RowPadding);
+            if (layout != null) layout.padding = new RectOffset(RowInset, RowInset, RowPadding, RowPadding);
             return entry;
         }
 
@@ -944,7 +957,7 @@ namespace OniMoono.GameTweaks
         /// A row's tooltip, styled as the game's effect tooltips: why it is locked when the
         /// launcher sets it, how it works, then its measured gain in the game's positive color,
         /// then where that was measured and the launch option (if it has one).
-        static string Tooltip(int i, bool needsOther = false)
+        static string Tooltip(int i, bool needsOther = false, bool changed = false)
         {
             var text = MoonoTweaksMenu.Details[i];
             // A tweak this game version can't run says so first.
@@ -958,6 +971,7 @@ namespace OniMoono.GameTweaks
                 text += (text.Length > 0 ? "\n\n" : "") + $"<color={Constants.POSITIVE_COLOR_STR}>{MoonoTweaksMenu.Gains[i]}</color>";
             if (MoonoTweaksMenu.Notes[i].Length > 0)
                 text += (text.Length > 0 ? "\n" : "") + string.Format(MoonoTweaksMenu.Ui("LAUNCH_OPTION_LINE"), MoonoTweaksMenu.Notes[i]);
+            if (changed) text += (text.Length > 0 ? "\n" : "") + MoonoTweaksMenu.Ui("CHANGED_TIP");
             // The mods that patch what the tweak changes (ModOverlaps), last.
             var overlaps = ModOverlapsCore.Tooltip(ModOverlaps.For(MoonoTweaksMenu.Ids[i]), MoonoTweaksMenu.Ui, Warning);
             if (overlaps.Length > 0) text += (text.Length > 0 ? "\n\n" : "") + overlaps;
@@ -1036,7 +1050,6 @@ namespace OniMoono.GameTweaks
             // White, as Klei's headings over body text (the Mods screen's are gray-blue).
             title.color = Color.white;
             var tooltip = Tooltip(i);
-            entry.GetReference<ToolTip>("Description").toolTip = tooltip;
             var effect = BodyLine(title, MoonoTweaksMenu.Effects[i]);
             // The measured gain under the effect, in the game's positive color.
             if (MoonoTweaksMenu.Gains[i].Length > 0)
@@ -1044,16 +1057,12 @@ namespace OniMoono.GameTweaks
                 var gain = Instantiate(effect.gameObject, effect.transform.parent, worldPositionStays: false).GetComponent<LocText>();
                 gain.name = "Gain";
                 gain.text = $"<color={Constants.POSITIVE_COLOR_STR}>{MoonoTweaksMenu.Gains[i]}</color>";
-                if (gain.GetComponent<ToolTip>() is { } gainTip) gainTip.toolTip = tooltip;
             }
             changedMarks[i] = ChangedMark(title);
-            if (effect.GetComponent<ToolTip>() is { } effectTip)
-            {
-                effectTip.toolTip = tooltip;
-                // The rest of the row shows it too: its background, under the gaps between and
-                // around the lines and the label (the toggle or choice button keeps its own).
-                RowTip(entry.GetReference<KImage>("BG").gameObject, effectTip, tooltip);
-            }
+            // One tooltip for the whole row, its background's (the toggle or choice button keeps its
+            // own): a part with one of its own would hide it and show it again as the pointer
+            // crosses the part's edge.
+            tips[i] = RowTip(entry.GetReference<KImage>("BG").gameObject, entry.GetReference<ToolTip>("Description"), tooltip);
             // The label beside the toggle: who set a row that can't be changed here (the section
             // heading says which tweaks change gameplay).
             var label = entry.GetReference<LocText>("Version");
@@ -1083,12 +1092,18 @@ namespace OniMoono.GameTweaks
                     Effect = effect.gameObject.AddComponent<CanvasGroup>(),
                 };
             var toggle = entry.GetReference<MultiToggle>("EnabledToggle");
-            // A tweak with mod overlaps: an icon left of its toggle, showing the row's tooltip.
+            // A tweak with mod overlaps: an icon left of its toggle; the row's tooltip names them.
             if (ModOverlapsCore.Worst(ModOverlaps.For(MoonoTweaksMenu.Ids[i])) is { } grade)
             {
                 var icon = OverlapIcon(toggle.transform.parent, grade, RowIconSize);
                 icon.transform.SetSiblingIndex(toggle.transform.GetSiblingIndex());
-                if (effect.GetComponent<ToolTip>() is { } like) RowTip(icon.gameObject, like, tooltip);
+                icon.raycastTarget = false;
+            }
+            foreach (var part in entry.GetComponentsInChildren<LocText>(true))
+            {
+                if (part.transform.IsChildOf(toggle.transform) || part.transform.IsChildOf(entry.GetReference<KButton>("ManageButton").transform)) continue;
+                part.raycastTarget = false;
+                if (part.GetComponent<ToolTip>() is { } own) DestroyImmediate(own);
             }
             if (MoonoTweaksMenu.Choices[i] != null)
             {
@@ -1138,10 +1153,6 @@ namespace OniMoono.GameTweaks
             bool on = NeedsOther(i);
             if (look == null || look.Grayed == on) return;
             look.Grayed = on;
-            // (Found once the row is whole, the overlap icon's among them: every tooltip of the
-            // row but its control's, which say why themselves, and its label's.)
-            look.Tips ??= Array.FindAll(rows[i].GetComponentsInChildren<ToolTip>(true), t => t.gameObject != look.Toggle
-                && t.gameObject != look.Button && t.gameObject != look.Label.gameObject);
             var c = look.Title.color;
             look.Title.color = new Color(c.r, c.g, c.b, on ? 0.55f : 1f);
             look.Effect.alpha = on ? 0.55f : 1f;
@@ -1153,12 +1164,12 @@ namespace OniMoono.GameTweaks
                 if (look.Control != null) look.Control.alpha = on ? 0.45f : 1f;
             }
             if (look.Label.gameObject.activeSelf != on) look.Label.gameObject.SetActive(on);
-            var tooltip = Tooltip(i, on);
-            foreach (var tip in look.Tips) tip.toolTip = tooltip;
+            tips[i].toolTip = Tooltip(i, on, Changed(i));
         }
 
-        /// The "changed" mark right of a row's title: a small pink tag, shown while the row is
-        /// off its default. The title and the mark share a line (TitleLine).
+        /// The "changed" mark right after a row's title: the sidebar's pink dot, shown while the
+        /// row is off its default (its tooltip says so). The title and the mark share a line
+        /// (TitleLine).
         GameObject ChangedMark(LocText title)
         {
             var stack = title.transform.parent;
@@ -1166,34 +1177,25 @@ namespace OniMoono.GameTweaks
             line.transform.SetParent(stack, worldPositionStays: false);
             line.transform.SetSiblingIndex(title.transform.GetSiblingIndex());
             var row = line.AddComponent<HorizontalLayoutGroup>();
-            row.spacing = 8f;
+            row.spacing = 7f;
             row.childAlignment = TextAnchor.MiddleLeft;
             row.childControlWidth = row.childControlHeight = true;
             row.childForceExpandWidth = false;
             row.childForceExpandHeight = false;
             title.transform.SetParent(line.transform, worldPositionStays: false);
-            var mark = new GameObject("Changed", typeof(RectTransform));
-            mark.transform.SetParent(line.transform, worldPositionStays: false);
-            mark.AddComponent<Image>().color = Util.ColorFromHex(ChangedColor);
-            var pad = mark.AddComponent<HorizontalLayoutGroup>();
-            pad.padding = new RectOffset(5, 5, 1, 1);
-            pad.childControlWidth = pad.childControlHeight = true;
-            pad.childForceExpandWidth = pad.childForceExpandHeight = false;
+            // As wide as its text, so that the dot follows it.
+            var titleSize = title.GetComponent<LayoutElement>();
+            if (titleSize == null) titleSize = title.gameObject.AddComponent<LayoutElement>();
+            titleSize.flexibleWidth = 0f;
             var source = entryPrefab.GetComponent<HierarchyReferences>().GetReference<LocText>("Version");
-            var text = Instantiate(source.gameObject, mark.transform, worldPositionStays: false);
-            text.name = "Text";
-            text.SetActive(true);
-            var tip = text.GetComponent<ToolTip>();
-            if (tip != null) Destroy(tip);
-            var textSize = text.GetComponent<LayoutElement>();
-            if (textSize != null) Destroy(textSize);
-            var label = text.GetComponent<LocText>();
-            label.text = MoonoTweaksMenu.Ui("CHANGED");
-            label.fontSize = 10;
-            label.color = Color.white;
-            label.alignment = TMPro.TextAlignmentOptions.Center;
-            label.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
-            label.raycastTarget = false;
+            var mark = Instantiate(source.gameObject, line.transform, worldPositionStays: false);
+            mark.name = "Changed";
+            if (mark.GetComponent<LayoutElement>() is { } size) DestroyImmediate(size);
+            var dot = mark.GetComponent<LocText>();
+            dot.text = "●";
+            dot.fontSize = 12;
+            dot.color = Util.ColorFromHex(ChangedColor);
+            dot.textWrappingMode = TMPro.TextWrappingModes.NoWrap;
             mark.SetActive(false);
             return mark;
         }
@@ -1236,10 +1238,8 @@ namespace OniMoono.GameTweaks
             }
         }
 
-        /// A row's tooltip on another of its parts, set up and placed as `like` (at the pointer).
-        /// The part is a sibling of the title, the effect and the toggle, not their parent, so a
-        /// hover over one of those raises only that one's tooltip.
-        static void RowTip(GameObject part, ToolTip like, string text)
+        /// A row's tooltip on one of its parts, set up and placed as `like` (at the pointer).
+        static ToolTip RowTip(GameObject part, ToolTip like, string text)
         {
             var tip = part.GetComponent<ToolTip>();
             if (tip == null) tip = part.AddComponent<ToolTip>();
@@ -1250,6 +1250,7 @@ namespace OniMoono.GameTweaks
             tip.SizingSetting = like.SizingSetting;
             tip.WrapWidth = like.WrapWidth;
             tip.toolTip = text;
+            return tip;
         }
 
         void ShowChoice(int i)
@@ -1416,7 +1417,9 @@ namespace OniMoono.GameTweaks
             {
                 bool changed = Changed(i);
                 offDefault |= changed;
-                if (changedMarks[i] != null && changedMarks[i].activeSelf != changed) changedMarks[i].SetActive(changed);
+                if (changedMarks[i].activeSelf == changed) continue;
+                changedMarks[i].SetActive(changed);
+                tips[i].toolTip = Tooltip(i, NeedsOther(i), changed);
             }
             reset.isInteractable = offDefault;
             if (sectionButtons == null) return;
@@ -1432,7 +1435,7 @@ namespace OniMoono.GameTweaks
                     changed |= Changed(i);
                 }
                 // A dot before the count marks a section with changes.
-                sectionCounts[s].text = (changed ? $"<color=#{ChangedColor}>●</color> " : "") + $"<color=#{CountColor}>{count}</color>";
+                sectionCounts[s].text = (changed ? $"<color=#{ChangedColor}>●</color>  " : "") + $"<color=#{CountColor}>{count}</color>";
             }
             if (searching)
             {

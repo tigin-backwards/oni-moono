@@ -1,0 +1,36 @@
+# A Moono Tweaks row as a player has it (unlocked): the pink dot after its title and a line in its
+# tooltip while it is off its default, and one tooltip area for the whole row. The title, the line
+# under it and the gap between had a tooltip each, which flickered as the pointer crossed them.
+# Ours only (`--player ours`).
+from: main-menu
+tweaks_menu: true
+env: {ONI_TWEAK_SETTINGS: "1"}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section CHANGES_GAMEPLAY"}
+  - ui_wait: {path: "**/MoonoTweaksScreen/**/brain-rate", cond: stable}
+  - shot: gameplay
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/brain-rate/TitleAndEffect/TitleLine/Changed": {count: 0}
+  - click: {ui: "**/MoonoTweaksScreen/**/brain-rate/EnabledToggle"}
+  - click: {ui: "**/MoonoTweaksScreen/**/sim-step-pace/EnabledToggle"}
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/brain-rate/TitleAndEffect/TitleLine/Changed": {active: true, text: "●"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/brain-rate/TitleAndEffect/TitleLine/Title::GetComponent<LocText>.raycastTarget": false
+      "ui:**/MoonoTweaksScreen/**/brain-rate/TitleAndEffect/Effect::GetComponent<LocText>.raycastTarget": false
+      "ui:**/MoonoTweaksScreen/**/sim-step-pace/TitleAndEffect/Gain::GetComponent<LocText>.raycastTarget": false
+  # The row's middle, on its text: the background takes the pointer.
+  - expect_hit: {at: "**/MoonoTweaksScreen/**/brain-rate/BG", top: "~/brain-rate/BG"}
+  - ui_dump: {name: changed, root: "**/MoonoTweaksScreen"}
+  - scroll: {at: "**/MoonoTweaksScreen/**/brain-rate/BG", notches: 0}
+  - ui_wait: {path: "**/ToolTipScreen/**/MultitooltipContainer/LabelPrefab", cond: text, value: "~Changed from the default."}
+  - shot: {name: changed, pointer: stay}
+  - click: {ui: "**/MoonoTweaksScreen/**/brain-rate/EnabledToggle"}
+  - ui_wait: {path: "**/MoonoTweaksScreen/**/brain-rate/TitleAndEffect/TitleLine/Changed", cond: gone}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_GRAPHICS"}
+  - shot: options

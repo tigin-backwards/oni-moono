@@ -177,7 +177,8 @@ namespace E2eDriver
                     var refs = child.GetComponent<HierarchyReferences>();
                     var title = child.transform.Find("TitleAndEffect/TitleLine/Title")?.GetComponent<LocText>();
                     var effect = child.transform.Find("TitleAndEffect/Effect")?.GetComponent<LocText>();
-                    var tip = refs != null && refs.HasReference("Description") ? refs.GetReference<ToolTip>("Description") : null;
+                    // The row's one tooltip, on its background (its control has its own).
+                    var tip = refs != null && refs.HasReference("BG") ? refs.GetReference<KImage>("BG").GetComponent<ToolTip>() : null;
                     var parts = new List<string> { child.name, title?.text ?? "", effect?.text ?? "", Tip(tip) };
                     if (choices[i] != null) parts.AddRange(choices[i]);
                     var row = new RowText { Row = child, Title = title?.text, Effect = effect?.text, Text = Tags.Replace(string.Join("\n", parts), "").ToLowerInvariant() };
