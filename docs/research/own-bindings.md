@@ -111,8 +111,9 @@ named. A new binding adds its surface in `tools/CHeaderCheckGen/Surfaces.cs`.
 VMA's functions take our Vulkan structs, compared by field since stage 3. The
 functions of SPIRV-Tools that `SpirvTools.cs` looks up itself aren't in the check.
 
-It checks Linux x64 layouts. The OpenGL part was also compiled once by MSVC with `<windows.h>`
-(2026-12-23; a planted `glClearDepth` failed there); the rest wasn't. It doesn't see literal offsets
+It checks Linux x64 layouts. `scripts/c-header-check-windows.sh PLAYER_DIR` does the same for Windows:
+the generator runs there, where C's `long` is 32 bits, on a Windows player, and MSVC compiles the
+file with `<windows.h>`. By hand, from WSL; it isn't in `check.sh`. Neither sees literal offsets
 in code (`Sdl.DroppedPath`), constants declared outside the listed classes, or the name a function
 is looked up by.
 
@@ -668,6 +669,10 @@ window on Windows (no focus taken, the pointer not moved, the clipboard not touc
   characters no key has loses and doubles some, in BRUTAL's build too: it takes the character off
   the key before the player has looked it up.
 
+2026-12-26, **the header check on Windows** (`scripts/c-header-check-windows.sh`; MSVC 14.44.35207,
+SDK 10.0.26100.0): 1,144 constants, 188 structs and 470 functions, 5,244 asserts, all hold. Ten
+planted errors, at least one in each library, were all caught. The Linux check still passes.
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -684,5 +689,4 @@ window on Windows (no focus taken, the pointer not moved, the clipboard not touc
   has run since, without validation. Windows has run under validation since (stage 4's log). The rest is left
   to check by hand.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
-- The header check hasn't been compiled for Windows (stage 1's was) or macOS for stb, shaderc and
-  VMA.
+- The header check hasn't been compiled for macOS.

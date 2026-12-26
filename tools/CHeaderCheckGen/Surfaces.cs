@@ -256,7 +256,7 @@ static class Surfaces
             typedef uint32_t CGDirectDisplayID;
             typedef struct objc_object* id;
             typedef struct _XDisplay Display;
-            typedef unsigned long RRCrtc, RROutput, Window;
+            typedef uintptr_t RRCrtc, RROutput, Window; // X's unsigned long, where X is
 
             """,
         Rule = (kind, name) => kind == Kind.Field ? char.ToLowerInvariant(name[0]) + name[1..] : name,
@@ -331,8 +331,14 @@ static class Surfaces
         Names = VulkanNames(),
         Tables = ["GlobalFunctions", "InstanceFunctions", "DeviceFunctions"],
         Wrappers = true,
-        // vulkan_win32.h wants Windows' types: these are their sizes there, on every system.
+        // vulkan_win32.h wants Windows' types: Windows' own there, their sizes elsewhere.
         Prelude = """
+            #ifdef _WIN32
+            #define WIN32_LEAN_AND_MEAN
+            #define NOMINMAX
+            #include <windows.h>
+            #include <intrin.h>
+            #else
             typedef void* HANDLE;
             typedef void* HINSTANCE;
             typedef void* HWND;
@@ -340,6 +346,7 @@ static class Surfaces
             typedef const char16_t* LPCWSTR;
             typedef uint32_t DWORD;
             struct SECURITY_ATTRIBUTES;
+            #endif
 
             """,
     };

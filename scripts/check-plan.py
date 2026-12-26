@@ -121,7 +121,7 @@ RULES = [
     (['scripts/check-windows-host.py'], SCRIPT | {'check-windows-host'}),
     (['scripts/build-native-host.sh'], SCRIPT | {'stub-lock', 'check-windows-host', 'com-check'}),
     (['scripts/com-check.sh'], SCRIPT | {'com-check'}),
-    (['scripts/c-header-check.sh', 'scripts/build-library-call-trace.sh'], SCRIPT | {'c-header-check'}),
+    (['scripts/c-header-check.sh', 'scripts/c-header-check-windows.sh', 'scripts/build-library-call-trace.sh'], SCRIPT | {'c-header-check'}),
     (['scripts/build-native-host-linux.sh', 'scripts/check-linux-host.py'], SCRIPT | {'build-native-host-linux', 'c-header-check', 'check-native-crash'}),
     (['scripts/build-native-libs-linux.sh'], SCRIPT | CS),
     (['scripts/build-accesskit.sh'], SCRIPT | {'build-native-host-linux'}),
