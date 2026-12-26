@@ -32,6 +32,7 @@ if [ "${MOONO_MSVC_PIN:-0}" = 1 ]; then
     [ -n "$MOONO_MSVC" ] || { echo "build-native-libs: MOONO_MSVC_PIN=1, but stub.lock pins no MSVC toolset" >&2; exit 1; }
 fi
 sources="${ONI_NATIVE_SOURCES:-$HOME/.cache/oni-moono/native-sources}"
+[ -z "$native" ] || sources="$(cygpath -u "$sources")" # tar takes C: for a host
 stage=
 trap '[ -z "$stage" ] || rm -rf "$stage"' EXIT
 # unpack ENTRY: one of sources.sh's archives, fetched when it isn't kept, checked, into the stage.
