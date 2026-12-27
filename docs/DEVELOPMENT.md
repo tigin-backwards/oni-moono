@@ -8,7 +8,7 @@ How to build, run and test Moono from source. If you just want to play, the
 - Linux x64 with an OpenGL 4.5 driver. The Windows test player is built from WSL (its
   `OniMoono.exe` with the Visual Studio C++ build tools on the Windows side), and runs on
   Windows x64 with an OpenGL 4.5 driver and the .NET 10 runtime.
-- The .NET SDK pinned in `global.json` (10.0.402, or a later patch release). The scripts use
+- The .NET SDK pinned in `global.json` (10.0.405, or a later patch release). The scripts use
   `~/.dotnet/dotnet` if it exists.
 - The Linux build of Oxygen Not Included, U60 build 766861, expected at
   `~/projects/oni-linux-766861`. To use another location, set
