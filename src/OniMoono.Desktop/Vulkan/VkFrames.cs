@@ -333,7 +333,9 @@ namespace OniMoono.Desktop.Vulkan
             ulong* values = stackalloc ulong[2];
             var r = vk.Device.Fn.vkGetQueryPoolResults(vk.Device.Handle, s.Timestamps, 0, 2, 16, values, (ulong)8, VkQueryResultFlags.Result64Bit);
             if (r != VkResult.Success) return;
-            GpuMilliseconds += (values[1] - values[0]) * timestampPeriodNs / 1e6;
+            double ms = (values[1] - values[0]) * timestampPeriodNs / 1e6;
+            GpuMilliseconds += ms;
+            Gl.PresentWaits.LastGpuMilliseconds = ms;
             GpuFrames++;
         }
 

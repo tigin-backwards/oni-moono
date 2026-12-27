@@ -405,6 +405,7 @@ namespace OniMoono.Desktop.D3d11
                 else
                 {
                     MeasureRefresh();
+                    waits.Presented(chain, waitedBefore, System.Threading.Interlocked.Read(ref refreshPeriod), interval);
                     FramePacing.PacedPresent(System.Threading.Interlocked.Read(ref refreshPeriod));
                 }
             }
@@ -535,11 +536,16 @@ namespace OniMoono.Desktop.D3d11
                 PresentTrace.Log($"d3d11: the first frame-latency wait after {repeatsUnwaited} repeats: {ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency:F2} ms, "
                                  + $"{(waited == Dxgi.WaitObject0 ? "signalled" : $"0x{waited:X}")}; timeouts {timeouts}, resyncs {resyncs}");
             repeatsUnwaited = 0;
+            waitedBefore = ticks;
             waitTicks += ticks;
             waitMax = Math.Max(waitMax, ticks);
         }
 
         bool resync, repeatSent;
+
+        /// The wait before the picture now being made (WaitForFrame), for `waits`.
+        long waitedBefore;
+        readonly Gl.PresentWaits waits = new("d3d11", EngineLog.Engine);
 
         long presents;
         int timeouts, resyncs, repeatsUnwaited;
@@ -581,6 +587,7 @@ namespace OniMoono.Desktop.D3d11
                 fullscreen = false;
                 if (!LeaveFullscreenState()) return;
             }
+            waits.Release();
             Com.Release(ref view);
             Com.Release(ref buffer);
             Com.Release(ref remoteTexture);

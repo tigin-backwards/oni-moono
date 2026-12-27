@@ -432,10 +432,13 @@ namespace OniMoono.Desktop.Gl
             else
             {
                 MeasureRefresh();
+                waits.Presented(swapChain, LastWait, Interlocked.Read(ref refreshPeriod), VsyncForcedOff ? 0 : interval);
                 FramePacing.PacedPresent(Interlocked.Read(ref refreshPeriod));
             }
             return true;
         }
+
+        readonly PresentWaits waits = new("present", EngineLog.Engine);
 
         /// Repeats presented (StallRepeats).
         public int RepeatsPresented { get; private set; }
@@ -562,6 +565,7 @@ namespace OniMoono.Desktop.Gl
         public void Dispose()
         {
             FramePacing.UnpacedPresent();
+            waits.Release();
             Dxgi.Release(ref backBuffer);
             Dxgi.Release(ref swapChain2);
             Dxgi.Release(ref swapChain);
