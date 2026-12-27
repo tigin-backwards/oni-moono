@@ -753,6 +753,21 @@ for the logo. Research notes keep their mentions as history.
   Windows, which ran a player from before the cleanup, with the file's old name. With the player
   rebuilt, that check passes on Windows: 303 of 303 (j0030306).
 
+2026-12-27, **review of the macOS stage** by a reviewer who didn't write it (reading only): nothing
+wrong in the packaged player, five small findings, all fixed:
+
+- Without Xcode's command line tools the build stopped at Apple's stand-in `python3`, before our
+  message. The tools are now asked for first, and `build.sh` says it at the start. Tried on the Mac
+  with failing stand-ins for both, with an empty and a filled cache; two builds at once still take turns
+  and give the same files.
+- `macos-probe.yml` gave the x64 program an arm64 GLFW. It builds x86_64's now (the eight build for it
+  on the Mac), with a cache key of its own and 45 minutes. The workflow hasn't run.
+- NOTICE.txt lacked the macOS file names, and ARCHITECTURE said a publish from Linux has the SDL
+  libraries.
+- `real-mac/on-mac.sh wipe` left `~/.cache/oni-moono`.
+
+`check-macos-archive.py` asks for all eight libraries now, as Linux's does.
+
 ## Open before a merge
 
 - macOS: what the log's entry of 2026-12-27 lists as not run, and the

@@ -19,7 +19,7 @@ jobs:
   probe:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 45
     permissions:
       contents: read
     strategy:
@@ -29,12 +29,15 @@ jobs:
           - name: arm64 (macos-latest)
             os: macos-latest
             rid: osx-arm64
+            arch: arm64
           - name: x64 under Rosetta (macos-latest)
             os: macos-latest
             rid: osx-x64
+            arch: x86_64
           - name: x64 (macos-15-intel)
             os: macos-15-intel
             rid: osx-x64
+            arch: x86_64
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,9 +63,12 @@ jobs:
           RID: ${{ matrix.rid }}
         run: dotnet publish tools/MacProbe -c Release -r "$RID" --self-contained -o "$RUNNER_TEMP/probe"
       - uses: ./.github/actions/native-libs
+        with:
+          arch: ${{ matrix.arch }}
       - name: The player's GLFW
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
-          export ARCH; ARCH="$(uname -m)"
           scripts/build-native-libs-unix.sh macos "$RUNNER_TEMP/libs"
           cp "$RUNNER_TEMP/libs/libglfw.dylib" "$RUNNER_TEMP/probe/"
       - name: Probe

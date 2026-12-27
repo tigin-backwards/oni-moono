@@ -227,7 +227,8 @@ branches and `crash_mac.c` (§7, "On macOS"), built with clang.
   through `scripts/build-native-host-mac.sh` on a Mac, which checks the Mach-O file (arm64, the
   exports, only system libraries) and puts our `libSDL3.0.dylib` and
   `libSDL3_ttf.0.dylib` beside it. An osx-arm64 build or publish copies
-  `out/native/mac/OniMoono` over the apphost when it is there, and the two SDL libraries always.
+  `out/native/mac/OniMoono` over the apphost when it is there; the native libraries come from
+  `NativeLibs.props`, on a Mac alone (published from Linux, it has none).
   The fonts, icon and picture are in it through `fonts_mac.c` (`.incbin`, as `fonts_linux.S`).
   CI: `.github/workflows/macos-native.yml`.
 

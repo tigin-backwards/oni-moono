@@ -57,6 +57,10 @@ rid=linux-x64; game_dir=$game
 if [ $mac -eq 0 ] && [ -z "${ONI_NATIVE_LIBS:-}" ] && ! command -v docker > /dev/null; then
     die "building the Linux player's native libraries needs Docker. Without it, extract a Linux release ($releases) and set ONI_NATIVE_LIBS to its player folder; or play the release itself, which needs no build"
 fi
+# The Mac player's are compiled with Xcode's command line tools.
+if [ $mac -eq 1 ] && [ -z "${ONI_NATIVE_LIBS:-}" ] && ! xcrun --find clang > /dev/null 2>&1; then
+    die "building the Mac player's native libraries needs Xcode's command line tools (xcode-select --install). Without them, extract a macOS release ($releases) and set ONI_NATIVE_LIBS to its player folder; or play the release itself, which needs no build"
+fi
 [ -z "${ONI_NATIVE_LIBS:-}" ] || ONI_NATIVE_LIBS="$(cd "$ONI_NATIVE_LIBS" && pwd)" || die "ONI_NATIVE_LIBS names no folder"
 if [ $mac -eq 1 ]; then
     # The build reads the game's assemblies from OxygenNotIncluded_Data/Managed, Linux's and

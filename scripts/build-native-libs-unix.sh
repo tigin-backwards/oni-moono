@@ -50,10 +50,6 @@ key="$( (cd "$dir"; cat "${inputs[@]}"; [ "$platform" = macos ] || echo "$image"
 cache="$HOME/.cache/oni-moono/native-libs"
 built="$cache/$tag-$key"
 mkdir -p "$cache"
-# One build at a time: the solution's projects ask for the files side by side. (Python's flock on
-# the shell's file: macOS has no flock command.)
-exec 9> "$cache/$tag.lock"
-if command -v flock > /dev/null; then flock 9; else python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'; fi
 if ! [ -d "$built" ]; then
     if [ "$platform" = linux ] && ! command -v docker > /dev/null; then
         echo "build-native-libs-unix: the first build needs Docker; without it, set ONI_NATIVE_LIBS to the player folder of a Linux release" >&2
@@ -62,6 +58,12 @@ if ! [ -d "$built" ]; then
         echo "build-native-libs-unix: needs a Mac with Xcode's command line tools; without them, set ONI_NATIVE_LIBS to the player folder of a macOS release" >&2
         exit 3
     fi
+    # One build at a time: the solution's projects ask for the files side by side. (Python's flock on
+    # the shell's file: macOS has no flock command. Its python3 comes with the command line tools.)
+    exec 9> "$cache/$tag.lock"
+    if command -v flock > /dev/null; then flock 9; else python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'; fi
+fi
+if ! [ -d "$built" ]; then
     sources="${ONI_NATIVE_SOURCES:-$HOME/.cache/oni-moono/native-sources}"
     mkdir -p "$sources"
     stage="$(mktemp -d)"

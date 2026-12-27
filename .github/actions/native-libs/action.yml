@@ -3,10 +3,14 @@ description: >-
   Keeps the Linux or macOS player's native libraries between runs. The player's build makes them
   from source (scripts/build-native-libs-unix.sh) when they aren't here; the key is their pins and
   build files.
+inputs:
+  arch:
+    description: The libraries' processor, when it isn't the runner's (x86_64 on an arm64 Mac).
+    default: ${{ runner.arch }}
 runs:
   using: composite
   steps:
     - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/oni-moono/native-libs
-        key: native-libs-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('src/OniMoono.NativeLibs/**', 'scripts/build-native-libs-unix.sh', 'scripts/build-native-host-linux.sh') }}
+        key: native-libs-${{ runner.os }}-${{ inputs.arch }}-${{ hashFiles('src/OniMoono.NativeLibs/**', 'scripts/build-native-libs-unix.sh', 'scripts/build-native-host-linux.sh') }}

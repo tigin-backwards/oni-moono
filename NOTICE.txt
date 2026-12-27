@@ -848,15 +848,15 @@ written authorization of the copyright holder.
 
 The others among them:
 
-- glfw3.dll and libglfw.so: GLFW 3.5.1 (github.com/RocketWerkz/glfw, commit d02a9de).
-- stb.dll and libstb.so: stb_image 2.30 and stb_image_write 1.16 (github.com/nothings/stb, commit f58f558),
+- glfw3.dll, libglfw.so and libglfw.dylib: GLFW 3.5.1 (github.com/RocketWerkz/glfw, commit d02a9de).
+- stb.dll, libstb.so and libstb.dylib: stb_image 2.30 and stb_image_write 1.16 (github.com/nothings/stb, commit f58f558),
   used under MIT.
-- freetype.dll and libfreetype.so: FreeType 2.14.3 (github.com/freetype/freetype, commit 7e0e56f), used under the
+- freetype.dll, libfreetype.so and libfreetype.dylib: FreeType 2.14.3 (github.com/freetype/freetype, commit 7e0e56f), used under the
   FreeType License, with libpng (github.com/pnggroup/libpng, commit 92c853c) and zlib
   (github.com/madler/zlib, commit e3dc0a8). Portions of this software are copyright (c) The
   FreeType Project (https://freetype.org). All rights reserved.
-- SDL3.dll and libSDL3.so.0: SDL 3.4.12 (github.com/libsdl-org/SDL, commit f87239e).
-- SDL3_ttf.dll and libSDL3_ttf.so.0: SDL_ttf 3.2.2 (github.com/libsdl-org/SDL_ttf, commit a1ce367) with FreeType
+- SDL3.dll, libSDL3.so.0 and libSDL3.0.dylib: SDL 3.4.12 (github.com/libsdl-org/SDL, commit f87239e).
+- SDL3_ttf.dll, libSDL3_ttf.so.0 and libSDL3_ttf.0.dylib: SDL_ttf 3.2.2 (github.com/libsdl-org/SDL_ttf, commit a1ce367) with FreeType
   2.13.2 and HarfBuzz 8.5.0 (libsdl-org's copies, commits 9973564 and 564bf98).
 
 Their licenses follow.

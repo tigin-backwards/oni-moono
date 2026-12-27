@@ -335,7 +335,7 @@ wipe() {
     rm -rf "$base" "$support/unity.Klei.Oxygen Not Included" "$support/Klei" "$HOME/Library/Logs/Klei" \
         "$HOME/Library/Preferences/unity.Klei.Oxygen Not Included.plist" "$HOME/Library/Caches/unity.Klei.Oxygen Not Included" \
         "$HOME/Library/Logs/Moono" "$support/Steam" "$HOME/Library/Preferences/com.valvesoftware.steam.plist" \
-        "$HOME/Library/Caches/com.valvesoftware.steam" "$HOME/.nuget" "$HOME/.dotnet" "$HOME/.local/share/NuGet" \
+        "$HOME/Library/Caches/com.valvesoftware.steam" "$HOME/.nuget" "$HOME/.dotnet" "$HOME/.local/share/NuGet" "$HOME/.cache/oni-moono" \
         "$HOME/Library/Caches/Homebrew" "$HOME/Library/Logs/Homebrew"
     rm -rf "$(getconf DARWIN_USER_TEMP_DIR)/unity.Klei.Oxygen Not Included" "$(getconf DARWIN_USER_CACHE_DIR)/com.apple.metal/"*OniMoono* \
         "$(getconf DARWIN_USER_CACHE_DIR)/com.apple.metal/"*Oxygen* 2> /dev/null
