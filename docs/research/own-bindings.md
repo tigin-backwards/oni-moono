@@ -768,6 +768,11 @@ for the logo. Research notes keep their mentions as history.
   lists of layers both builds log from them are the same.
 - Semaphores shared in the Linux sandbox have run with ours on a software driver only (above), not
   on a real GPU's.
+- A Chinese IME on Windows hasn't been typed with on this branch (the user skips it; their Windows
+  has no Chinese input). Low risk: `Win32Ime.cs`, `ImeInput.cs` and the launcher's text input code
+  are unchanged, `Win32Ime` calls imm32 itself and gets its window from the same GLFW call, and SDL
+  is the version BRUTAL ships. A player with Pinyin could settle it in the launcher's search and
+  the build menu's.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for macOS.
 
