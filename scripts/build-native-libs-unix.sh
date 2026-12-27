@@ -55,8 +55,13 @@ mkdir -p "$cache"
 exec 9> "$cache/$tag.lock"
 if command -v flock > /dev/null; then flock 9; else python3 -I -c 'import fcntl; fcntl.flock(9, fcntl.LOCK_EX)'; fi
 if ! [ -d "$built" ]; then
-    if [ "$platform" = linux ]; then command -v docker > /dev/null || { echo "build-native-libs-unix: the first build needs Docker; without it, set ONI_NATIVE_LIBS to the player folder of a Linux release" >&2; exit 3; }
-    else [ "$(uname -s)" = Darwin ] && xcrun --find clang > /dev/null 2>&1 || { echo "build-native-libs-unix: needs a Mac with Xcode's command line tools; without them, set ONI_NATIVE_LIBS to the player folder of a macOS release" >&2; exit 3; }; fi
+    if [ "$platform" = linux ] && ! command -v docker > /dev/null; then
+        echo "build-native-libs-unix: the first build needs Docker; without it, set ONI_NATIVE_LIBS to the player folder of a Linux release" >&2
+        exit 3
+    elif [ "$platform" = macos ] && { [ "$(uname -s)" != Darwin ] || ! xcrun --find clang > /dev/null 2>&1; }; then
+        echo "build-native-libs-unix: needs a Mac with Xcode's command line tools; without them, set ONI_NATIVE_LIBS to the player folder of a macOS release" >&2
+        exit 3
+    fi
     sources="${ONI_NATIVE_SOURCES:-$HOME/.cache/oni-moono/native-sources}"
     mkdir -p "$sources"
     stage="$(mktemp -d)"
