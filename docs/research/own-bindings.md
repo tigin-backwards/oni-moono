@@ -862,7 +862,25 @@ first release with it:
 - The release's own files, before it was published: Windows, 1,500 frames with a colony in the
   sandbox on Vulkan (j0031252); Linux in a NixOS machine, at standard and relaxed (j0031250): exit 0.
 
+2026-12-27, **CPU time and allocations on Windows**, from the logs of the 18 launches of j0029848 and
+j0029967 (above; nine of each build, a running colony on Vulkan, frames past the first 600). Average of
+the launches, with the lowest and highest; the times are each launch's median of 140 windows of 60
+frames:
+
+| | BRUTAL | Ours |
+|---|---|---|
+| KB allocated a frame | 118.6 (105.3 to 150.6) | 113.9 (101.9 to 130.1) |
+| Main thread ms, all stages | 10.34 (8.87 to 12.18) | 10.56 (8.46 to 12.82) |
+| Render stage ms, where the Vulkan calls are | 0.95 (0.85 to 1.04) | 0.98 (0.83 to 1.13) |
+
+The differences (-4%, +2%, +3%) are within the launches' spread (standard deviations of 9 to 11% for
+allocations, 11 to 15% for the main thread and 6 to 11% for the render stage). It is coarser than the
+Linux measurement: the colony is larger, runs on, and the machine wasn't quiet. Not measured on macOS,
+where the game draws with Metal and only GLFW, FreeType and stb are of this work.
+
 ## Open at the merge
+
+- CPU time and allocations of the game on macOS.
 
 - macOS: what the log's entry of 2026-12-27 lists as not run, and the
   workflows started by hand that the merge changed.
