@@ -770,3 +770,13 @@ for the logo. Research notes keep their mentions as history.
   on a real GPU's.
 - Stage 2 on macOS: one start with ours, for the images and shaderc's name.
 - The header check hasn't been compiled for macOS.
+
+2026-12-26, rebased on master cae619809 (the conflicts were the README translations' hash lines) and
+a fresh Windows test build for the user's play test, da0a49781 (j0030371). On Windows:
+
+- 900 frames of the menu with the validation layer (j0030380): exit 0, the same warnings as the build
+  before; the menu shows no BRUTAL logo.
+- `check-launcher-windows.sh` (j0030376): every check ok.
+- The sandboxed game through the launcher's window sizes (j0030377): 4,800 pictures, exit 0.
+
+The user has not played it yet. NOTICE.txt in it still names BRUTAL (stage 6, after macOS).
