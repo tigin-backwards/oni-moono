@@ -1531,8 +1531,12 @@ msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nC
 msgstr "Moono n'a pas pu démarrer les graphismes du jeu. Chaque moteur de rendu a échoué :\n{0}\n\nVérifie que ton pilote graphique est installé et fonctionne. Après une mise à jour du pilote, redémarre l'ordinateur.\n\nLe journal en dit plus :\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
-msgstr "Moono n'a pas pu lancer le jeu dans son bac à sable :\n{0}\n\nDésactiver le bac à sable et lancer le jeu sans lui ?\n\n(Oui : le jeu se lance hors du bac à sable, qui reste désactivé jusqu'à ce que vous le réactiviez dans le lanceur Moono. Non : le jeu ne se lance pas.)"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgstr "Moono n'a pas pu lancer le jeu dans son bac à sable :\n{0}\n\nPour jouer sans le bac à sable, désactivez-le dans le lanceur Moono."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
+msgid "Windows didn't let Moono change the permissions of {0}."
+msgstr "Windows n'a pas laissé Moono modifier les autorisations de {0}."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."

@@ -78,7 +78,7 @@ sandbox, as on Windows. It decides the level, then:
    `SYMLINK` vnode), so each one followed is the player's. A refused file or folder in the game's
    folder is told by the launcher, which can start a dialog (the game can't run `osascript`).
 3. Records the mods folder (the game's folder's `mods`) in `oni-moono/sandbox/mods-manifest.json`
-   at the start and the end, keeps each run's changes for the questions that lower the level
+   at the start and the end, keeps each run's changes for the question before a looser level
    (`mods-pending.json`) and puts back Moono's loader copy, as on Windows
    ([SANDBOX.md](SANDBOX.md), "Mods written in the sandbox"). Programs there are also libraries,
    scripts, bundles' files and files marked executable.

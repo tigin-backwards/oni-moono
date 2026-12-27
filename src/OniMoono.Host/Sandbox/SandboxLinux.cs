@@ -94,25 +94,10 @@ namespace OniMoono.Host.Sandbox
                 foreach (var line in lines) Console.Error.WriteLine(line);
                 Console.Error.WriteLine("sandbox: " + failure.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
-                bool off = dialog.Ask(StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]) + ModsChanged(localData, c.GameData ?? c.PersistentDataPath, c.GameDir), warning: true, test: false) == true;
-                if (!off) return 2;
-                policy.Level = SandboxLevel.Off;
-                WritePolicy(policy, policyPath);
-                c.Settings.Sandbox = null;
-                try { c.Settings.Write(c.SettingsPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {failure.Message})");
-                return null;
+                // Never a start without it: the player turns it off in the launcher.
+                dialog.Tell(StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]), error: true, test: false);
+                return 2;
             }
-        }
-
-        /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
-        /// question that lowers the level (ModsManifest.Question), each logged to `log` (the
-        /// start's log by default).
-        static string ModsChanged(string localData, string persistentDataPath, string gameDir, List<string>? log = null)
-        {
-            var workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
-            return ModsManifest.Question(localData, Path.Combine(Path.GetFullPath(persistentDataPath), "mods"),
-                rel => Directory.Exists(workshop) ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
         }
 
         static void WritePolicy(SandboxPolicy policy, string path)

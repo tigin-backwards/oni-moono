@@ -305,27 +305,24 @@ game is changed there before the next Play.
   start once.
 
 When the sandbox can't be set up (a folder whose permissions Moono can't change, for example),
-the launcher says why and asks whether to turn it off and start the game without it. No starts
-nothing. It never falls back to an unsandboxed start by itself: the player chose the sandbox to
-be safe, and a silent fallback would take that away. The question (a Windows message box; zenity
+a message with an OK button says why, and the game doesn't start: to play without the sandbox, the
+player turns it off in the launcher. It never falls back to an unsandboxed start by itself: the
+player chose the sandbox to be safe. The message (a Windows message box; zenity
 or kdialog on Linux, a dialog on macOS) is in the player's language with the English text from
 Moono's program below it, so a translation can't change what it says: the language is a code
-from the game's settings, read only as a `.po` in Moono's own `translations` folder. When
-programs or mods in the mods folder changed since the last sandboxed start, it lists them and
-says plainly that they will run without the sandbox (see
-[Mods written in the sandbox](#mods-written-in-the-sandbox)). The setup runs after the launcher's
-window closed, so the question is a dialog of its own.
+from the game's settings, read only as a `.po` in Moono's own `translations` folder. The setup runs
+after the launcher's window closed, so the message is a dialog of its own.
 
 **Drives without permissions.** A folder the sandbox needs (Moono's, the game's, the Workshop's,
 `Documents\Klei\OxygenNotIncluded` or the launcher's Game data folder, LocalLow's, the policy's) on a drive whose file system keeps
 no Windows permissions (exFAT, FAT32: the volume's flags lack `FILE_PERSISTENT_ACLS`) is such a
 failure, found before anything is granted. There is no access list to grant on there, and none to
-keep the game from the rest of that drive. The question gives the reason in the player's
+keep the game from the rest of that drive. The message gives the reason in the player's
 language: "D:\SteamLibrary\steamapps\common\OxygenNotIncluded is on a drive with the exFAT file
 system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use
 the sandbox, move it to an NTFS drive." The volume is the one the folder's handle leads to, past
-junctions and mounted folders. Test runs (`ONI_HOST_NO_DIALOG=1`) write the question's text to
-standard error and answer No.
+junctions and mounted folders. Test runs (`ONI_HOST_NO_DIALOG=1`) write the message's text to
+standard error.
 
 **Files that don't take the folder's grant.** The grant on the game's folder (and Moono's player
 folder) reaches what they hold through Windows' inheritance, which misses two kinds of file:
@@ -359,7 +356,7 @@ sandbox: …`) and granted:
 
 Then it checks again, and gives what is still not readable a grant of its own. A file still not
 readable then (Windows refused the change: its permissions don't let the player's account
-change them) is a setup failure, with the question in the
+change them) is a setup failure, with the message in the
 player's language: "D:\SteamLibrary\steamapps\common\OxygenNotIncluded\OxygenNotIncluded_Data\Managed\0Harmony.dll
 can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows
 didn't let Moono change them. To use the sandbox, reset the permissions of
@@ -696,8 +693,7 @@ enable a mod in `mods.json`, and it runs without the sandbox later. The launcher
   the mods folder: added: Local\X\X.dll (it runs without the sandbox: ...)`, and keeps the run's
   changes in `%LOCALAPPDATA%\oni-moono\sandbox\mods-pending.json` until the player says yes to
   a looser level: each run's are added, so a later run's record doesn't hide them;
-- in each question that lowers the level (a looser level chosen in the launcher, the start
-  without the sandbox after a failed setup), lists the changes kept from sandboxed runs, what changed since the last sandboxed
+- in the question before a looser level chosen in the launcher, lists the changes kept from sandboxed runs, what changed since the last sandboxed
   start, and the Workshop items the game subscribed to in the sandbox, and says these will run
   without the sandbox. Mod titles and paths there
   lose control, bidirectional and line separator characters and are cut to 80 and 160
@@ -756,7 +752,7 @@ A red-team review of the sandbox (2026-12) found these, each confirmed by a beni
 |---|---|---|
 | The crash watcher loaded `mscordaccore.dll` from the folder of the `coreclr.dll` the game's loader list named, at medium integrity | Only from Moono's own folder, when the mapped runtime is that folder's | loaded the probe's DLL (integrity 0x2000, not in an app container); not loaded |
 | The watcher used the record's log path, text, save path, WER value and hidden folders | The launcher's values ([The crash watcher](#the-crash-watcher)) | appended the probe's line to a file outside; nothing appended, the text kept in the watcher's line |
-| A `SelectedLanguageCode` naming a path read any `.po` as the sandbox question's text | Codes only, from Moono's folder; English shown too | the question's text from the game's folder; English |
+| A `SelectedLanguageCode` naming a path read any `.po` as the sandbox message's text | Codes only, from Moono's folder; English shown too | the message's text from the game's folder; English |
 | The container could make a server instance of the launcher's pipe | `0x12019b`, first instance | created; refused (error 5) |
 | A mod could leave programs in the mods folder for later runs outside the sandbox | Recorded and named ([Mods written in the sandbox](#mods-written-in-the-sandbox)) | not named; named |
 | The versioned install could install from the game's copy of the item | Never from a folder the game writes | (unit test) |
@@ -1394,7 +1390,7 @@ among them. A release's player doesn't, so a check by hand needs a test build of
   above); files that don't take the folder's grant (`inherit`: the game copied into the job's
   stage, a protected `Assembly-CSharp-firstpass.dll` granted on its own, an `Assembly-CSharp.dll`
   moved in from a sibling folder after the first start found though the kept grant's check passed,
-  and one whose permissions the user may not change stopping the start with the question);
+  and one whose permissions the user may not change stopping the start with the message);
   each case's own grants are revoked at its end, and `--sandbox-revoke` leaves no grant
   and no test profile; the escapes above (`escape`): the crash record pointed outside,
   the runtime's data library named by the loader list, a server instance of the launcher's

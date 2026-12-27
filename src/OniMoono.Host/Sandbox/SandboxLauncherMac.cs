@@ -84,14 +84,9 @@ namespace OniMoono.Host.Sandbox
                 foreach (var line in lines) Console.Error.WriteLine(line);
                 Console.Error.WriteLine("sandbox: could not be set up: " + e.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {e.Message}").Select(c.Scrub));
-                // Never a silent start without it: the player turned it on to be safe.
-                if (dialog.Ask(StartText.TextWithEnglish(StartText.SandboxFailed, [e.Message]) + ModsChanged(support, c.GameData ?? c.PersistentDataPath, c.GameDir), warning: true, test: false) != true) return 2;
-                policy.Level = SandboxLevel.Off;
-                WritePolicy(policy, policyPath);
-                c.Settings.Sandbox = null;
-                WriteSettings(c);
-                LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {e.Message})");
-                return null;
+                // Never a start without it: the player turns it off in the launcher.
+                dialog.Tell(StartText.TextWithEnglish(StartText.SandboxFailed, [e.Message]), error: true, test: false);
+                return 2;
             }
         }
 
@@ -99,17 +94,6 @@ namespace OniMoono.Host.Sandbox
 
         /// The game was started once: a failure after that is no setup failure.
         static bool started;
-
-        /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
-        /// question that lowers the level (ModsManifest.Question), each logged to `log` (the
-        /// start's log by default). The mods folder is Util.RootFolder's on macOS: the persistent
-        /// data folder's.
-        static string ModsChanged(string support, string persistentDataPath, string gameDir, List<string>? log = null)
-        {
-            var workshop = WorkshopContent(gameDir);
-            return ModsManifest.Question(support, Path.Combine(Path.GetFullPath(persistentDataPath), "mods"),
-                rel => workshop != null ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
-        }
 
         /// Steam's downloads of the game's Workshop items (steamapps/workshop/content/457140 beside
         /// the game's app), or null.
@@ -170,20 +154,6 @@ namespace OniMoono.Host.Sandbox
 
         /// Control characters (a new line among them) as spaces.
         internal static string OneLine(string line) => BlockLog.OneLine(line);
-
-        /// The settings file written by the launcher, which runs outside the sandbox: only when no
-        /// folder from the game's folder down to it is a link (the game could make one), and through
-        /// a temporary file made new (PlayerSettings.Write).
-        static void WriteSettings(LaunchContext c)
-        {
-            if (GrantedPaths.Check(Path.GetFullPath(c.SettingsPath), [Path.TrimEndingDirectorySeparator(Path.GetFullPath(c.PersistentDataPath))]) is { Full: null, Why: var why })
-            {
-                LaunchStep.Log.Add($"sandbox: {c.SettingsPath} not written: {why}");
-                return;
-            }
-            try { c.Settings.Write(c.SettingsPath); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { LaunchStep.Log.Add($"sandbox: could not write {c.SettingsPath}: {e.Message}"); }
-        }
 
         /// A folder made if missing, then its real path (links resolved: what the profile matches).
         static string Made(string path)

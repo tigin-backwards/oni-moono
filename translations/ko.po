@@ -1531,8 +1531,12 @@ msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nC
 msgstr "Moono가 게임 그래픽을 시작하지 못했습니다. 모든 렌더러가 실패했습니다:\n{0}\n\n그래픽 드라이버가 설치되어 있고 정상적으로 작동하는지 확인하세요. 드라이버를 업데이트한 뒤에는 컴퓨터를 다시 시작하세요.\n\n자세한 내용은 로그에 있습니다:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
-msgstr "Moono가 샌드박스에서 게임을 시작하지 못했습니다:\n{0}\n\n샌드박스를 끄고 샌드박스 없이 게임을 시작할까요?\n\n(예: 게임이 샌드박스 밖에서 시작되며, Moono 런처에서 다시 켤 때까지 샌드박스는 꺼진 상태로 유지됩니다. 아니요: 게임이 시작되지 않습니다.)"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgstr "Moono가 샌드박스에서 게임을 시작하지 못했습니다:\n{0}\n\n샌드박스 없이 플레이하려면 Moono 런처에서 샌드박스를 끄세요."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
+msgid "Windows didn't let Moono change the permissions of {0}."
+msgstr "Windows에서 Moono가 {0}의 권한을 변경하지 못하게 했습니다."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."

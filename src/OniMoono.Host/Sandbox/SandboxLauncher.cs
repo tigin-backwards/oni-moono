@@ -93,30 +93,22 @@ namespace OniMoono.Host.Sandbox
             {
                 foreach (var line in lines) Console.Error.WriteLine(line);
                 Console.Error.WriteLine("sandbox: " + failure.Message);
-                var question = StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Shown], [failure.ShownEnglish]);
-                // A test run sees the question's text and answers No.
+                var message = StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Shown], [failure.ShownEnglish]);
+                // A test run sees the message's text.
                 if (quiet)
                 {
-                    lines.Add($"sandbox: the question, not shown ({DesktopDialog.NoDialogVariable}=1), answered No: {question.ReplaceLineEndings(" ")}");
+                    lines.Add($"sandbox: the message, not shown ({DesktopDialog.NoDialogVariable}=1): {message.ReplaceLineEndings(" ")}");
                     Console.Error.WriteLine(lines[^1]);
                 }
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
-                bool off = !quiet && MessageBoxW(IntPtr.Zero, question + ModsChanged(c, localAppData, c.GameDir),
-                    "Moono", 0x4 | 0x30 | 0x40000 /* YESNO, WARNING, TOPMOST */) == 6;
-                if (!off) return 2;
-                ChangesSeen(localAppData);
-                policy.Level = SandboxLevel.Off;
-                WritePolicy(policy, policyPath);
-                c.Settings.Sandbox = null;
-                try { c.Settings.Write(c.SettingsPath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                LaunchStep.Log.Add($"sandbox: off (it could not be set up and the player turned it off: {failure.Message})");
-                RevokeAll(o.RunHome, LaunchStep.Log);
-                return null;
+                // Never a start without it: the player turns it off in the launcher.
+                if (!quiet) MessageBoxW(IntPtr.Zero, message, "Moono", 0x30 | 0x40000 /* OK, WARNING, TOPMOST */);
+                return 2;
             }
         }
 
         /// Why the sandbox can't be set up: `message` for the log, in English; `text` (a StartText
-        /// string and its arguments) in the question, in the player's language when there is a
+        /// string and its arguments) in the message box, in the player's language when there is a
         /// translation and in English below it, else `message`.
         sealed class SetupFailed(string message, (string Name, object[] Args)? text = null) : Exception(message)
         {
@@ -137,19 +129,6 @@ namespace OniMoono.Host.Sandbox
             var folder = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
             return Directory.Exists(folder) ? folder : null;
         }
-
-        /// What sandboxed runs changed in the mods folder that will run without the sandbox, for a
-        /// question that lowers the level (ModsManifest.Question), each logged to `log` (the
-        /// start's log by default).
-        static string ModsChanged(LaunchContext c, string localAppData, string gameDir, List<string>? log = null)
-        {
-            var workshop = WorkshopContent(gameDir);
-            return ModsManifest.Question(localAppData, ModsFolder(c), rel => workshop != null ? Path.Combine(workshop, rel) : null, log ?? LaunchStep.Log);
-        }
-
-        /// The player said yes to lowering the level after the question listed what sandboxed runs
-        /// changed: it is not listed again.
-        static void ChangesSeen(string localAppData) => LaunchStep.Log.AddRange(ModsManifest.Seen(localAppData));
 
         /// Everything of the sandbox's taken back: each grant the ledger lists (kept or not), the
         /// ledger, and the AppContainer profile. For turning the sandbox off, and
@@ -371,7 +350,8 @@ namespace OniMoono.Host.Sandbox
                             lines.Add($"sandbox: not shared: {g.Describe()} ({e.Message})");
                             continue;
                         }
-                        throw new SetupFailed($"{g.Kind.ToString().ToLowerInvariant()} {(g.Kind == GrantKind.Key ? @"HKEY_CURRENT_USER\" : "")}{g.Target} could not be shared with the sandbox: {e.Message}");
+                        throw new SetupFailed($"{g.Kind.ToString().ToLowerInvariant()} {(g.Kind == GrantKind.Key ? @"HKEY_CURRENT_USER\" : "")}{g.Target} could not be shared with the sandbox: {e.Message}",
+                            g.Kind is GrantKind.Folder or GrantKind.File && e is Win32Exception { NativeErrorCode: 5 } ? (StartText.SandboxNoAccess, [g.Target]) : null);
                     }
                 }
                 foreach (var r in plan.AlreadyReadable) lines.Add($"sandbox: no grant needed: {r} (every LPAC process may read it)");

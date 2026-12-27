@@ -186,7 +186,7 @@ game's process. `--sandbox-revoke` says so and does nothing.
 ### The launcher
 
 `OniMoono` started with the sandbox on is the launcher (`Sandbox/SandboxLinux.cs`), outside the
-sandbox. It decides the level as on Windows (its questions are desktop dialogs: zenity or
+sandbox. It decides the level as on Windows (its messages are desktop dialogs: zenity or
 kdialog), checks this system can run the sandbox (OniMoono's `moono_sandbox_support`: Landlock's
 ABI, Yama, seccomp's user notifications), takes a lock beside the policy (one game in the
 sandbox at a time), serves its broker on a Unix socket in a folder of its own
@@ -214,10 +214,9 @@ while the game runs is followed from the next start. The game in the sandbox sta
 so it can't show a desktop dialog of its own: a file or folder refused in the game's folder goes
 to the launcher, which tells the player once a run (`SandboxDenied`), naming a link not followed
 yet and where it points, else with the usual "couldn't write" message. macOS does the same.
-The question after a failed setup (zenity or kdialog) shows the
-English text beside the translation, and lists what changed in the mods folder since the last
-sandboxed start (see [Mods written in the sandbox](SANDBOX.md#mods-written-in-the-sandbox)): the
-launcher records the folder's programs and enabled mods at each sandboxed start and end, in
+The message after a failed setup (zenity or kdialog) shows the
+English text beside the translation. For the launcher's question before a looser level (see
+[Mods written in the sandbox](SANDBOX.md#mods-written-in-the-sandbox)), the launcher records the folder's programs and enabled mods at each sandboxed start and end, in
 `mods-manifest.json` beside the policy, as on Windows.
 
 It waits for the game, starts it again when it asked to restart, ends it 30 s after it said it

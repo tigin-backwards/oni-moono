@@ -1531,8 +1531,12 @@ msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nC
 msgstr "Moono 无法启动游戏的图形。每个渲染器都失败了：\n{0}\n\n请检查显卡驱动是否已安装并正常工作。更新驱动后，请重新启动电脑。\n\n日志中有更多信息：\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
-msgstr "Moono 无法在沙盒中启动游戏：\n{0}\n\n要关闭沙盒并在没有沙盒的情况下启动游戏吗？\n\n（是：游戏在沙盒外启动，沙盒保持关闭，直到你在 Moono 启动器 中重新开启。否：游戏不会启动。）"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgstr "Moono 无法在沙盒中启动游戏：\n{0}\n\n要在没有沙盒的情况下游玩，请在 Moono 启动器中关闭沙盒。"
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
+msgid "Windows didn't let Moono change the permissions of {0}."
+msgstr "Windows 不允许 Moono 更改 {0} 的权限。"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."

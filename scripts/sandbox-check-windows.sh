@@ -63,7 +63,7 @@
 #            steamapps\downloading would be), finds it though the kept grant's check passes and
 #            makes it readable, and the game runs;
 #            a third, with 0Harmony.dll's list protected and closed to the user's changes, stops
-#            before the game with the question naming it (answered No); the revoke leaves no
+#            before the game with the message naming it; the revoke leaves no
 #            entry of the container's on any file of the copy
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
@@ -789,7 +789,7 @@ PY
     winps "icacls '$managed_win\\0Harmony.dll' /inheritance:r /grant:r '*S-1-3-4:(R)' '*${me}:(RX)' '*S-1-5-18:(F)' /Q" > /dev/null || fail "inherit: 0Harmony.dll's list not set"
     again inherit-refused 120 --sandbox standard --frames 300
     expect "inherit: the refused file named" "$log" 'sandbox: could not be set up: .*0Harmony\.dll can.t be read in the sandbox'
-    expect "inherit: the question tells how to reset it" "$home.inherit-refused.out" 'answered No: .*0Harmony\.dll can.t be shared with the sandbox: .*icacls ".*game" /reset /t'
+    expect "inherit: the message tells how to reset it" "$home.inherit-refused.out" 'sandbox: the message, not shown .*: .*0Harmony\.dll can.t be shared with the sandbox: .*icacls ".*game" /reset /t'
     [ "$status" = 2 ] && pass "inherit: no game without the sandbox (exit 2)" || fail "inherit: exit $status"
     refuse "inherit: the game didn't start" "$home.inherit-refused.out" 'the crash watcher runs outside the sandbox'
     sid=$(grep -aoE 'AppContainer OniMoono\.Sandbox\.Test\.[0-9A-F]+, S-1-15-2-[0-9-]+' "$log" 2>/dev/null | head -1 | sed 's/.*, //' || true)

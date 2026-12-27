@@ -6,8 +6,8 @@
 #   game     a Steam library on X: with the game in it, the run home on the runner's NTFS drive
 #   docs     the run home (its Documents) on X:, the game on NTFS
 #   fat32    the run home on Y:
-# Each start asks for strict and must end before anything is granted: the question (not shown,
-# ONI_HOST_NO_DIALOG=1, answered No) names the folder and the file system, exit 2, the log says
+# Each start asks for strict and must end before anything is granted: the message (not shown,
+# ONI_HOST_NO_DIALOG=1) names the folder and the file system, exit 2, the log says
 # why; then --sandbox-revoke leaves nothing. First the drives' own facts: the volume flags, and
 # a grant icacls reports as made that the drive doesn't keep.
 #   scripts/sandbox-exfat-ci.sh PLAYER GAME
@@ -75,7 +75,7 @@ start() {
     set -e
     echo "== $name: exit $status"; cat "$out/$name.out"
     [ $status -eq 2 ] && pass "$name: the game didn't start (exit 2)" || fail "$name: exit $status"
-    expect "$name: the question, answered No" "$out/$name.out" "sandbox: the question, not shown (ONI_HOST_NO_DIALOG=1), answered No: Moono couldn't start the game in its sandbox: "
+    expect "$name: the message" "$out/$name.out" "sandbox: the message, not shown (ONI_HOST_NO_DIALOG=1): Moono couldn't start the game in its sandbox: "
     expect "$name: its reason names the folder and the drive" "$out/$name.out" "$folder is on a drive with the $fs file system, which doesn't support Windows permissions, so the sandbox can't be used with it."
     local log="$home\\AppData\\LocalLow\\Klei\\Oxygen Not Included\\Player.log"
     cp "$(cygpath -u "$log")" "$out/$name-Player.log" 2>/dev/null || true

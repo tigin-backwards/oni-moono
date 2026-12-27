@@ -1531,8 +1531,12 @@ msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nC
 msgstr "O Moono não conseguiu iniciar os gráficos do jogo. Todos os renderizadores falharam:\n{0}\n\nVerifique se o driver de vídeo está instalado e funcionando. Depois de atualizar o driver, reinicie o computador.\n\nO log tem mais detalhes:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
-msgstr "O Moono não conseguiu iniciar o jogo na sandbox:\n{0}\n\nDesligar a sandbox e iniciar o jogo sem ela?\n\n(Sim: o jogo inicia fora da sandbox, que fica desligada até você ligá-la de novo no launcher do Moono. Não: o jogo não inicia.)"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgstr "O Moono não conseguiu iniciar o jogo na sandbox:\n{0}\n\nPara jogar sem a sandbox, desligue-a no launcher do Moono."
+
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
+msgid "Windows didn't let Moono change the permissions of {0}."
+msgstr "O Windows não deixou o Moono alterar as permissões de {0}."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."

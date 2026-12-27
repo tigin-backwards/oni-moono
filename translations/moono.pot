@@ -2000,17 +2000,22 @@ msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
 msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr ""
 
-#. Question with Yes and No when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_PERMISSIONS or SANDBOX_UNREADABLE
+#. Message box when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_ACCESS, SANDBOX_NO_PERMISSIONS or SANDBOX_UNREADABLE
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTurn the sandbox off and start the game without it?\n\n(Yes: the game starts outside the sandbox, which stays off until you turn it on again in the Moono launcher. No: the game doesn't start.)"
+msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
 msgstr ""
 
-#. What failed, in SANDBOX_FAILED's question, when a folder the sandbox needs (the game's, Moono's, the saves') is on a drive without permissions; {0}: the folder, {1}: the drive's file system (exFAT, FAT32)
+#. What failed, in SANDBOX_FAILED's message, when the player's Windows account may not change the permissions of a folder the sandbox needs (the saves', the game's); {0}: the folder
+msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
+msgid "Windows didn't let Moono change the permissions of {0}."
+msgstr ""
+
+#. What failed, in SANDBOX_FAILED's message, when a folder the sandbox needs (the game's, Moono's, the saves') is on a drive without permissions; {0}: the folder, {1}: the drive's file system (exFAT, FAT32)
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_PERMISSIONS"
 msgid "{0} is on a drive with the {1} file system, which doesn't support Windows permissions, so the sandbox can't be used with it. To use the sandbox, move it to an NTFS drive."
 msgstr ""
 
-#. What failed, in SANDBOX_FAILED's question, when a file in the game's folder (or Moono's) doesn't take the folder's permissions (inheritance turned off) and Moono may not change its own; {0}: the file, {1}: the folder. icacls … /reset /t is a command, not translated
+#. What failed, in SANDBOX_FAILED's message, when a file in the game's folder (or Moono's) doesn't take the folder's permissions (inheritance turned off) and Moono may not change its own; {0}: the file, {1}: the folder. icacls … /reset /t is a command, not translated
 msgctxt "STRINGS.MOONO.START.SANDBOX_UNREADABLE"
 msgid "{0} can't be shared with the sandbox: its permissions don't follow those of its folder, and Windows didn't let Moono change them. To use the sandbox, reset the permissions of {1} and everything in it (in a Command Prompt run as administrator: icacls \"{1}\" /reset /t)."
 msgstr ""
