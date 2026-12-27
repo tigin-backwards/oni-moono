@@ -755,8 +755,6 @@ for the logo. Research notes keep their mentions as history.
 
 ## Open before a merge
 
-- Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
-  build tools and Python 3 on Windows, or a release's files (`ONI_NATIVE_LIBS`): the user's to weigh.
 - macOS (library files, a start, window modes, typing, the sandbox, images, the header check): on hold
   until there is a real Mac to test with, which the user expects soon (2026-12-26).
 
@@ -784,4 +782,15 @@ a fresh Windows test build for the user's play test, da0a49781 (j0030371). On Wi
 - `check-launcher-windows.sh` (j0030376): every check ok.
 - The sandboxed game through the launcher's window sizes (j0030377): 4,800 pictures, exit 0.
 
-The user has not played it yet. NOTICE.txt in it still names BRUTAL (stage 6, after macOS).
+NOTICE.txt in it still names BRUTAL (stage 6, after macOS).
+
+2026-12-27, the user's play test of da0a49781 on Windows: passed ("my own gameplay feels ok"). One
+sandboxed session on Vulkan (RTX 3090) with their mods, 3 h 56 min and 1.49 million frames when its
+log was read, still running then. No exception, no Vulkan error and no lost device in the log. What
+they did in the launcher (typing, copy and paste, exclusive full screen) wasn't recorded, so those
+stay open above as not scripted.
+
+The build tools stage 5 needs (docs/DEVELOPMENT.md lists them) are settled: the user has them and
+sees no reason to weigh them further.
+
+Rebased on master 5ce5717e9, without conflicts.
