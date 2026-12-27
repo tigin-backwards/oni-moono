@@ -33,6 +33,20 @@ namespace OniMoono.Tests
 
         // ----- Start -----
 
+        /// Input methods' text needs a UTF-8 locale (#220): the user's own when it is one, else the
+        /// first that is installed.
+        [Theory]
+        [InlineData("=UTF-8 C.UTF-8=UTF-8", "")]
+        [InlineData("C.UTF-8=UTF-8", "C.UTF-8")]
+        [InlineData("=ANSI_X3.4-1968 en_US.UTF-8=UTF-8", "en_US.UTF-8")]
+        public void The_locale_is_a_UTF8_one(string installed, string used)
+        {
+            var locales = installed.Split(' ').Select(l => l.Split('=')).ToDictionary(l => l[0], l => l[1]);
+            string now = "C";
+            LinuxLocale.UseUtf8(name => { if (!locales.ContainsKey(name)) return false; now = name; return true; }, () => locales[now]);
+            Assert.Equal(used, now);
+        }
+
         [Fact]
         public void A_second_Init_changes_nothing()
         {

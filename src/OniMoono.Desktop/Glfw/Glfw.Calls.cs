@@ -26,6 +26,7 @@ namespace OniMoono.Desktop
         public static bool Init()
         {
             if (Initialized) return true;
+            if (OperatingSystem.IsLinux()) LinuxLocale.UseUtf8();
             if (glfwInit() != GLFW_TRUE) return false;
             Initialized = true;
             glfwSetMonitorCallback(&MonitorConnected);
