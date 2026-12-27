@@ -288,7 +288,7 @@ namespace OniMoono.Host
             if (gcOutcome == GcMode.Outcome.Relaunch) gcRelaunchProblem = GcMode.Relaunch(args, effective.Gc);
             var logPath = options.LogPath ?? EngineConfig.ConsoleLogPath;
             var scrubber = !effective.HideLogPaths ? null
-                : sandboxChild != null ? LogScrubber.Create(true, sandboxChild.Given.Profile, sandboxChild.Given.Documents, Environment.UserName)
+                : sandboxChild != null ? LogScrubber.Create(true, sandboxChild.Given.Profile, sandboxChild.Given.Documents, LogScrubber.UserName())
                 : LogScrubber.ForThisMachine();
             EngineLog.Open(logPath, keepPrevious: options.LogPath == null, scrubber);
             // Which build this is (the commit the SDK stamps into the informational version) and

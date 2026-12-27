@@ -196,5 +196,17 @@ namespace OniMoono.Tests
             // A generous bound: a log line costs microseconds to write anyway.
             Assert.True(ns < 20_000, $"{ns:F0} ns a line");
         }
+
+        [Fact]
+        public void AUserNameTheSystemWontGiveComesFromTheEnvironment()
+        {
+            static string Refused() => throw new System.IO.IOException("Permission denied");
+            static string Env(string name) => name == "USER" ? "alexander" : null;
+            Assert.Equal("system", LogScrubber.UserName(() => "system", Env));
+            Assert.Equal("alexander", LogScrubber.UserName(Refused, Env));
+            Assert.Equal("alexander", LogScrubber.UserName(() => null, Env));
+            Assert.Equal("bobby", LogScrubber.UserName(Refused, name => name == "LOGNAME" ? "bobby" : null));
+            Assert.Equal("", LogScrubber.UserName(Refused, _ => null));
+        }
     }
 }

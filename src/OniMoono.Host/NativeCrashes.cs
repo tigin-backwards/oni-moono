@@ -129,7 +129,7 @@ namespace OniMoono.Host
         internal static IEnumerable<(string Path, string Replacement)> HiddenFolders()
         {
             var hidden = new List<(string, string)>(Folders());
-            if (LogScrubber.HiddenUserName(Environment.UserName) is { } user) hidden.Add((user, LogScrubber.UserText));
+            if (LogScrubber.HiddenUserName(LogScrubber.UserName()) is { } user) hidden.Add((user, LogScrubber.UserText));
             return hidden;
         }
 

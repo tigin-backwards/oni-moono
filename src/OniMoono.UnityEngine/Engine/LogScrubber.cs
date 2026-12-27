@@ -93,7 +93,22 @@ namespace OniMoono.Engine
                 string temp = Path.GetTempPath();
                 if (temp.EndsWith(tempTail, StringComparison.OrdinalIgnoreCase)) aliases.Add(temp[..^tempTail.Length]);
             }
-            return Create(windows, profile, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.UserName, aliases);
+            return Create(windows, profile, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), UserName(), aliases);
+        }
+
+        /// The user's name, else what the environment calls it, else nothing: .NET throws when the
+        /// system's list of users can't be read (/etc/passwd refused in a sandbox, #235), and this
+        /// is asked before the log opens.
+        public static string UserName() => UserName(() => Environment.UserName, Environment.GetEnvironmentVariable);
+
+        internal static string UserName(Func<string> system, Func<string, string> env)
+        {
+            try
+            {
+                if (system() is { Length: > 0 } name) return name;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return env("USER") is { Length: > 0 } user ? user : env("LOGNAME") ?? "";
         }
 
         /// The rules for these values; `windows` makes them case-insensitive, with either slash.

@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
+using OniMoono.Engine;
 
 namespace OniMoono.Host
 {
@@ -91,7 +92,7 @@ namespace OniMoono.Host
         {
             var runtime = env("XDG_RUNTIME_DIR");
             if (!string.IsNullOrEmpty(runtime) && Directory.Exists(runtime)) return Path.Combine(runtime, name + ".lock");
-            return Path.Combine(Path.GetTempPath(), $"{name}.{Environment.UserName}.lock");
+            return Path.Combine(Path.GetTempPath(), $"{name}.{LogScrubber.UserName()}.lock");
         }
 
         /// How long a start waits for a game that is quitting (a restart through Steam, such as the
