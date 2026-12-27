@@ -1701,6 +1701,9 @@ namespace OniMoono.Tests
             Assert.Contains("ro /h/.local/share/Steam/ubuntu12_32/steam-runtime/lib/x86_64-linux-gnu", plan.Rules);
             Assert.DoesNotContain("ro relative", plan.Rules);
             Assert.Contains("level standard", plan.Rules);
+            // NixOS's Steam environment links /etc/ssl/certs and others into /.host-etc (#235).
+            Assert.Contains("ro /etc", plan.Rules);
+            Assert.Contains("ro /.host-etc", plan.Rules);
             Assert.Contains("ro /p/player", plan.Rules);
             Assert.Contains("ro /s/common/OxygenNotIncluded", plan.Rules);
             Assert.Contains("ro /s/workshop/content/457140", plan.Rules);

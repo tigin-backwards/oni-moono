@@ -39,10 +39,12 @@ namespace OniMoono.Host.Sandbox
 
         /// The system's read-only folders: libraries, configuration, drivers, the kernel's views.
         /// None of them holds the user's own files. (`/etc` is the system's; the user's secrets
-        /// are in their home, which the sandbox doesn't read.)
+        /// are in their home, which the sandbox doesn't read.) `/.host-etc` is the system's own
+        /// `/etc` in NixOS's Steam environment, whose `/etc` links into it (the certificates, the
+        /// name servers, the user list).
         public static readonly string[] SystemFolders =
         [
-            "/usr", "/lib", "/lib64", "/lib32", "/bin", "/sbin", "/etc", "/opt", "/sys", "/proc", "/nix/store", "/gnu/store",
+            "/usr", "/lib", "/lib64", "/lib32", "/bin", "/sbin", "/etc", "/.host-etc", "/opt", "/sys", "/proc", "/nix/store", "/gnu/store",
             "/run/host", "/run/pressure-vessel", "/var/pressure-vessel", "/run/opengl-driver", "/run/opengl-driver-32", "/run/current-system", "/run/udev",
             "/run/systemd/resolve", "/var/cache/fontconfig", "/var/cache/libx11", "/var/lib/alsa", "/var/lib/dbus/machine-id",
         ];
