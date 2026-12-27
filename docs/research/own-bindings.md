@@ -851,10 +851,21 @@ b7707fdcc, with the review's fixes:
 
 Then rebased on master bbf97139e without a conflict (two sandbox and log fixes).
 
-## Open before a merge
+2026-12-27, **merged and released**: the user said to merge. f237c8d23 is on master after a build and
+the unit tests on it (j0031170: 5,567, 0 failed, 11 skipped), and v2026.12.27.01 (d7a9f448b) is the
+first release with it:
+
+- `check.sh --full` on the released commit (j0031212): exit 0.
+- CI: all runs green, those of the changed macOS workflows included (macOS, macOS package, macOS
+  native host, macOS original player, macOS input). The first push failed 15 Vulkan tests on a
+  machine with the Vulkan loader but no driver; they are skipped there now.
+- The release's own files, before it was published: Windows, 1,500 frames with a colony in the
+  sandbox on Vulkan (j0031252); Linux in a NixOS machine, at standard and relaxed (j0031250): exit 0.
+
+## Open at the merge
 
 - macOS: what the log's entry of 2026-12-27 lists as not run, and the
-  workflows changed for our library files, which only run once pushed.
+  workflows started by hand that the merge changed.
 
 - Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
   paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
