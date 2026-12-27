@@ -547,6 +547,9 @@ namespace OniMoono.Desktop.Gl
             glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
             glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
             glfwWindowHint(GLFW_FOCUS_ON_SHOW, noFocus ? GLFW_FALSE : GLFW_TRUE);
+            // Linux: full screen, the window takes its monitor (Geometry); it stays up without the
+            // focus, as the game's own does (GlfwPlatform).
+            if (OperatingSystem.IsLinux()) glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);
             glfwWindowHint(GLFW_POSITION_X, x);
             glfwWindowHint(GLFW_POSITION_Y, y);
             window = new GlfwWindow(title, new Int2(width, height));
@@ -703,6 +706,8 @@ namespace OniMoono.Desktop.Gl
                     break;
                 case RemoteControlKind.Hide:
                 case RemoteControlKind.PresentSelf:
+                    // GLFW doesn't hide a window that has a monitor.
+                    if (!window.Monitor.IsNull) window.SetWindowed(window.Position, window.Size);
                     window.Visible = false;
                     break;
                 case RemoteControlKind.Show:
@@ -762,6 +767,15 @@ namespace OniMoono.Desktop.Gl
                 {
                     var mode = monitor.VideoMode;
                     (x, y, width, height) = (monitor.Position.X, monitor.Position.Y, mode.Width, mode.Height);
+                    // Linux: the window manager is asked for full screen, or it keeps the window
+                    // out of the desktop's panels (#237; GlfwPlatform.WindowManagerFullscreen).
+                    if (OperatingSystem.IsLinux())
+                    {
+                        if (window.IsMaximized) window.Restore();
+                        window.SetAttribute(GLFW_DECORATED, GLFW_FALSE);
+                        window.SetFullscreen(monitor, new Int2(width, height), mode.RefreshRate);
+                        return;
+                    }
                 }
                 else
                 {

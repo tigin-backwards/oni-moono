@@ -5,6 +5,8 @@
 # player-args adds host arguments to our player for that spec. Seconds are the last u60 release
 # QA's player times, original + ours (est: master's, where u60's run home's mod gate skipped the
 # spec). Longest first, so the lanes even out. Everything else: tests/e2e/periodic.txt.
+# And once more in the sandbox, where the launcher's window shows the game (#237), under a minute:
+#   E2E_PLAYER_ARGS='--renderer vulkan' scripts/e2e.py --sandbox standard tests/e2e/issue-108-fullscreen-over-panel.yaml
 
 # The Vulkan gate: ours alone on Vulkan, U60's Linux default
 u60/vk-gate ours player-args='--renderer vulkan'  # 140, 6 GB: a colony at speed 3, overlays, research; no fallback, no errors, no blank shots

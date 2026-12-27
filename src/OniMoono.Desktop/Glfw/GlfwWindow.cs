@@ -143,6 +143,7 @@ namespace OniMoono.Desktop
         {
             glfwSetWindowMonitor(Handle, monitor.Handle, position.X, position.Y, size.X, size.Y, refreshRate);
             Monitor = new(glfwGetWindowMonitor(Handle)); // (it has no callback)
+            visible = glfwGetWindowAttrib(Handle, GLFW_VISIBLE) != 0; // (taking a monitor shows the window)
         }
 
         public void CenterToMonitor(GlfwMonitor monitor)

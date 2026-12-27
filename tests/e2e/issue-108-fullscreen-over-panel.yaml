@@ -3,6 +3,8 @@
 # panel, a window in _NET_WM_STATE_FULLSCREEN covers it). The fullscreen window covers the whole
 # 1280x720 display and the game renders at its size; an undecorated monitor-sized window alone
 # was kept 1280x644, and the game rendered at that. Then back to a window of the size asked.
+# Issue #237 is the same of the launcher's window, which shows the game in the sandbox: play it
+# with --sandbox standard and E2E_PLAYER_ARGS='--renderer vulkan' too.
 from: main-menu
 window_manager: true
 steps:
