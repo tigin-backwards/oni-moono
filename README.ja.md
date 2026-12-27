@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -183,9 +183,9 @@ https://github.com/user-attachments/assets/f73ebf1a-8440-4579-ab2a-0b2eaa2a6853
 
 Moonoはゲームコードの一部も高速化します。ほとんどの調整項目はゲームプレイを変えず、既定でオンです。ゲームプレイを変える5つはオフになっています。メインメニューの **Moono Tweaks** で切り替えられます。全リスト：[docs/TWEAKS.md](docs/TWEAKS.md)。
 
-![MODの下にMoono Tweaksボタンがあるメインメニュー](docs/images/main-menu.png)
+![MODの下にMoono Tweaksボタンがあるメインメニュー](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="Moono Tweaks画面。チェックボックス付きの調整項目の一覧"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="Moono Tweaks画面。チェックボックス付きの調整項目の一覧"></p>
 
 ## ランチャー
 
@@ -203,6 +203,8 @@ Moonoには、ゲームの前に開くウィンドウ、ランチャーがあり
 ![ランチャーのPlayページ。最後のコロニーとPlay、Continue、Loadのボタン、2件のMOD更新、拒否されたウェブサイト1件](docs/images/launcher-play.webp)
 
 ![ランチャーのModsページ。MODと更新の一覧、選んだMODの詳細とセキュリティ分析](docs/images/launcher-mods.webp)
+
+![ランチャーのSimulationページ。スイッチ付きの調整項目と、それぞれの内容と効果](docs/images/launcher-tweaks.webp)
 
 ## セキュリティサンドボックス
 

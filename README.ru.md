@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | Русский | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -253,9 +253,9 @@ Moono также ускоряет часть кода самой игры. Бо�
 умолчанию; пять меняют и выключены. Переключайте их в **Moono Tweaks** в главном меню. Полный список:
 [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![Главное меню с кнопкой Moono Tweaks под кнопкой «Моды»](docs/images/main-menu.png)
+![Главное меню с кнопкой Moono Tweaks под кнопкой «Моды»](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="Экран Moono Tweaks: список настроек с флажками"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="Экран Moono Tweaks: список настроек с флажками"></p>
 
 ## Лаунчер
 
@@ -276,6 +276,8 @@ Moono также ускоряет часть кода самой игры. Бо�
 ![Страница Play в лаунчере: последняя колония с кнопками Play, Continue и Load, два обновления модов и один заблокированный сайт](docs/images/launcher-play.webp)
 
 ![Страница Mods в лаунчере: список модов с обновлениями, сведения о выбранном моде и анализ его безопасности](docs/images/launcher-mods.webp)
+
+![Страница Simulation в лаунчере: настройки с переключателями, что они делают и что дают](docs/images/launcher-tweaks.webp)
 
 ## Песочница безопасности
 

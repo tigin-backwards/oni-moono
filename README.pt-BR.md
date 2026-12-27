@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | Português (Brasil) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -254,9 +254,9 @@ O Moono também acelera parte do código do jogo. A maioria dos ajustes não mud
 vem ligada por padrão; cinco mudam, e vêm desligados. Ative ou desative em **Moono Tweaks** no
 menu principal. Lista completa: [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![O menu principal com o botão Moono Tweaks abaixo de Mods](docs/images/main-menu.png)
+![O menu principal com o botão Moono Tweaks abaixo de Mods](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="A tela do Moono Tweaks, uma lista de ajustes com caixas de seleção"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="A tela do Moono Tweaks, uma lista de ajustes com caixas de seleção"></p>
 
 ## Launcher
 
@@ -277,6 +277,8 @@ Ele vem desligado por padrão. Para ligar, abra **Moono Tweaks** no menu princip
 ![A página Play do launcher: a última colônia com Play, Continue e Load, duas atualizações de mods e um site recusado](docs/images/launcher-play.webp)
 
 ![A página Mods do launcher: uma lista de mods com suas atualizações, e os detalhes e a análise de segurança do mod escolhido](docs/images/launcher-mods.webp)
+
+![A página Simulation do launcher: ajustes com um botão cada, o que fazem e o que melhoram](docs/images/launcher-tweaks.webp)
 
 ## Sandbox de segurança
 

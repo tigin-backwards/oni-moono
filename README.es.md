@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -258,9 +258,9 @@ jugabilidad y están activados por defecto; cinco sí la cambian, y están desac
 desactívalos en **Moono Tweaks** en el menú principal. Lista completa:
 [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![El menú principal con el botón Moono Tweaks debajo de Mods](docs/images/main-menu.png)
+![El menú principal con el botón Moono Tweaks debajo de Mods](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="La pantalla Moono Tweaks, una lista de ajustes con casillas"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="La pantalla Moono Tweaks, una lista de ajustes con casillas"></p>
 
 ## Launcher
 
@@ -281,6 +281,8 @@ activa **Usar el lanzador de Moono** en Sistema. Más información en
 ![La página Play del launcher: la última colonia con Play, Continue y Load, dos actualizaciones de mods y un sitio web rechazado](docs/images/launcher-play.webp)
 
 ![La página Mods del launcher: una lista de mods con sus actualizaciones, y los detalles y el análisis de seguridad del mod elegido](docs/images/launcher-mods.webp)
+
+![La página Simulation del launcher: ajustes con un interruptor cada uno, qué hacen y qué mejoran](docs/images/launcher-tweaks.webp)
 
 ## Sandbox de seguridad
 

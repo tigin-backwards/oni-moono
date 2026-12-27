@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -260,9 +260,9 @@ Moono accélère aussi une partie du code du jeu. La plupart des options ne chan
 sont activées par défaut ; cinq le changent, et sont désactivées. Activez-les ou désactivez-les dans
 **Moono Tweaks** au menu principal. Liste complète : [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![Le menu principal avec le bouton Moono Tweaks sous Mods](docs/images/main-menu.png)
+![Le menu principal avec le bouton Moono Tweaks sous Mods](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="L'écran Moono Tweaks, une liste d'options avec des cases à cocher"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="L'écran Moono Tweaks, une liste d'options avec des cases à cocher"></p>
 
 ## Lanceur
 
@@ -284,6 +284,8 @@ activez **Utiliser le lanceur Moono** sous Système. Plus de détails dans
 ![La page Play du lanceur : la dernière colonie avec Play, Continue et Load, deux mises à jour de mods et un site web refusé](docs/images/launcher-play.webp)
 
 ![La page Mods du lanceur : une liste de mods avec leurs mises à jour, et les détails et l'analyse de sécurité du mod choisi](docs/images/launcher-mods.webp)
+
+![La page Simulation du lanceur : des options avec chacune un interrupteur, ce qu'elles font et ce qu'elles apportent](docs/images/launcher-tweaks.webp)
 
 ## Bac à sable de sécurité
 

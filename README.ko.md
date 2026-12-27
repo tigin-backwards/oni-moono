@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -245,9 +245,9 @@ Moono는 게임 코드 일부도 빠르게 합니다. 대부분의 조정은 게
 켜져 있고, 게임플레이를 바꾸는 다섯 개는 꺼져 있습니다. 메인 메뉴의 **Moono Tweaks**에서 켜고 끌
 수 있습니다. 전체 목록: [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![모드 아래에 Moono Tweaks 버튼이 있는 메인 메뉴](docs/images/main-menu.png)
+![모드 아래에 Moono Tweaks 버튼이 있는 메인 메뉴](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="체크박스가 달린 조정 목록이 있는 Moono Tweaks 화면"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="체크박스가 달린 조정 목록이 있는 Moono Tweaks 화면"></p>
 
 ## 런처
 
@@ -266,6 +266,8 @@ Moono에는 게임 전에 열리는 창인 런처가 있습니다(선택 사항)
 ![런처의 Play 페이지: 마지막 콜로니와 Play, Continue, Load 버튼, 모드 업데이트 2개, 거부된 웹사이트 1개](docs/images/launcher-play.webp)
 
 ![런처의 Mods 페이지: 모드와 업데이트 목록, 선택한 모드의 세부 정보와 보안 분석](docs/images/launcher-mods.webp)
+
+![런처의 Simulation 페이지: 스위치가 달린 조정 항목과 각각의 내용과 효과](docs/images/launcher-tweaks.webp)
 
 ## 보안 샌드박스
 

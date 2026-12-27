@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -182,9 +182,9 @@ Muốn xem số liệu chi tiết hơn, đọc thêm tại [docs/PERFORMANCE.md]
 
 Moono còn tối ưu thêm nhiều đoạn code của chính game. Phần lớn không đụng chạm gameplay nên được bật sẵn; có 5 tweak có thay đổi cơ chế game nên mặc định tắt. Bạn có thể bật/tắt tùy ý trong mục **Moono Tweaks** ở menu chính. Danh sách chi tiết xem tại [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![Menu chính với nút Moono Tweaks bên dưới Mods](docs/images/main-menu.png)
+![Menu chính với nút Moono Tweaks bên dưới Mods](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="Màn hình Moono Tweaks với danh sách các tinh chỉnh" /></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="Màn hình Moono Tweaks với danh sách các tinh chỉnh" /></p>
 
 ## Launcher
 
@@ -202,6 +202,8 @@ Mặc định launcher tắt. Để bật, mở **Moono Tweaks** ở menu chính
 ![Trang Play của launcher: colony gần nhất với các nút Play, Continue và Load, hai bản cập nhật mod và một trang web bị chặn](docs/images/launcher-play.webp)
 
 ![Trang Mods của launcher: danh sách mod kèm bản cập nhật, chi tiết và phân tích bảo mật của mod đang chọn](docs/images/launcher-mods.webp)
+
+![Trang Simulation của launcher: các tweak kèm công tắc, tác dụng và mức cải thiện](docs/images/launcher-tweaks.webp)
 
 ## Sandbox bảo mật
 

@@ -252,9 +252,9 @@ Moono also speeds up some of the game's code. Most tweaks don't change gameplay 
 default; five do, and are off. Toggle them in **Moono Tweaks** on the main menu. Full list:
 [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![The main menu with the Moono Tweaks button under Mods](docs/images/main-menu.png)
+![The main menu with the Moono Tweaks button under Mods](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="The Moono Tweaks screen, a list of tweaks with checkboxes"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="The Moono Tweaks screen, a list of tweaks with checkboxes"></p>
 
 ## Launcher
 
@@ -274,6 +274,8 @@ the Moono launcher** under System. More in [docs/LAUNCHER.md](docs/LAUNCHER.md).
 ![The launcher's Play page: the last colony with Play, Continue and Load, two mod updates and a refused website](docs/images/launcher-play.webp)
 
 ![The launcher's Mods page: a list of mods with their updates, and the selected mod's details and security analysis](docs/images/launcher-mods.webp)
+
+![The launcher's Simulation page: tweaks with a switch each, what they do and what they gain](docs/images/launcher-tweaks.webp)
 
 ## Security sandbox
 

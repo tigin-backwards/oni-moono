@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -253,9 +253,9 @@ Moono beschleunigt auch Teile des Spielcodes. Die meisten Optimierungen ändern 
 an; fünf ändern es und sind aus. Schalte sie in **Moono Tweaks** im Hauptmenü um. Vollständige Liste:
 [docs/TWEAKS.md](docs/TWEAKS.md).
 
-![Das Hauptmenü mit dem Knopf Moono Tweaks unter Mods](docs/images/main-menu.png)
+![Das Hauptmenü mit dem Knopf Moono Tweaks unter Mods](docs/images/main-menu.webp)
 
-<p align="center"><img src="docs/images/moono-tweaks.png" alt="Der Bildschirm Moono Tweaks, eine Liste von Optimierungen mit Kontrollkästchen"></p>
+<p align="center"><img src="docs/images/moono-tweaks.webp" alt="Der Bildschirm Moono Tweaks, eine Liste von Optimierungen mit Kontrollkästchen"></p>
 
 ## Launcher
 
@@ -276,6 +276,8 @@ unter System **Moono-Launcher verwenden**. Mehr in [docs/LAUNCHER.md](docs/LAUNC
 ![Die Play-Seite des Launchers: die letzte Kolonie mit Play, Continue und Load, zwei Mod-Updates und eine abgelehnte Website](docs/images/launcher-play.webp)
 
 ![Die Mods-Seite des Launchers: eine Liste von Mods mit ihren Updates, dazu Details und Sicherheitsanalyse des ausgewählten Mods](docs/images/launcher-mods.webp)
+
+![Die Simulation-Seite des Launchers: Optimierungen mit je einem Schalter, was sie tun und was sie bringen](docs/images/launcher-tweaks.webp)
 
 ## Sicherheits-Sandbox
 

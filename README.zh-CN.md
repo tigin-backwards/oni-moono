@@ -1,4 +1,4 @@
-<!-- translated from README.md blob e3b4ecde7e7961efa30028c00be14bd3a2d3aaf2 -->
+<!-- translated from README.md blob e81c20ad55b2d98cb6b642e410de9471faa0131f -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -183,9 +183,9 @@ https://github.com/user-attachments/assets/f73ebf1a-8440-4579-ab2a-0b2eaa2a6853
 
 Moono 还会加速游戏自身的一些代码。大多数调整项不改变玩法，默认开启；有五项会改变玩法，默认关闭。可在主菜单的 **Moono Tweaks** 中切换。完整列表：[docs/TWEAKS.md](docs/TWEAKS.md)。
 
-![主菜单，模组下方有 Moono Tweaks 按钮](docs/images/zh-CN/main-menu.png)
+![主菜单，模组下方有 Moono Tweaks 按钮](docs/images/zh-CN/main-menu.webp)
 
-<p align="center"><img src="docs/images/zh-CN/moono-tweaks.png" alt="Moono Tweaks 界面，一列带复选框的调整项"></p>
+<p align="center"><img src="docs/images/zh-CN/moono-tweaks.webp" alt="Moono Tweaks 界面，一列带复选框的调整项"></p>
 
 ## 启动器
 
@@ -203,6 +203,8 @@ Moono 有一个可选的启动器，它是在游戏之前打开的窗口。你�
 ![启动器的 Play 页面：上一个殖民地和 Play、Continue、Load 按钮，两个模组更新和一个被拒绝的网站](docs/images/launcher-play.webp)
 
 ![启动器的 Mods 页面：模组及其更新的列表，以及所选模组的详情和安全分析](docs/images/launcher-mods.webp)
+
+![启动器的 Simulation 页面：带开关的调整项，以及各自的作用和效果](docs/images/launcher-tweaks.webp)
 
 ## 安全沙盒
 
