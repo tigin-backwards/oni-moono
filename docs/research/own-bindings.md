@@ -755,12 +755,12 @@ for the logo. Research notes keep their mentions as history.
 
 ## Open before a merge
 
-- macOS (library files, a start, window modes, typing, the sandbox, images, the header check): on hold
-  until there is a real Mac to test with, which the user expects soon (2026-12-26).
+- macOS: what the log's entry of 2026-12-27 says is still to run on the rented Mac, and the
+  workflows changed for our library files, which only run once pushed.
 
 - Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
   paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
-  focus). On macOS: a start, window modes, typing and the sandbox.
+  focus).
 
 - Stage 3: `vkGetDeviceFaultInfoEXT` is in no recording of both builds (it takes a real driver crash). The recorder doesn't write the three `vkEnumerate...` questions of the start; the
   lists of layers both builds log from them are the same.
@@ -771,8 +771,6 @@ for the logo. Research notes keep their mentions as history.
   are unchanged, `Win32Ime` calls imm32 itself and gets its window from the same GLFW call, and SDL
   is the version BRUTAL ships. A player with Pinyin could settle it in the launcher's search and
   the build menu's.
-- Stage 2 on macOS: one start with ours, for the images and shaderc's name.
-- The header check hasn't been compiled for macOS.
 
 2026-12-26, rebased on master cae619809 (the conflicts were the README translations' hash lines) and
 a fresh Windows test build for the user's play test, da0a49781 (j0030371). On Windows:
@@ -794,3 +792,29 @@ The build tools stage 5 needs (docs/DEVELOPMENT.md lists them) are settled: the 
 sees no reason to weigh them further.
 
 Rebased on master 5ce5717e9, without conflicts.
+
+2026-12-27, **macOS** (a rented Mac mini M4, macOS 26.7.5, Xcode's clang 21, SDK 26.5):
+
+- **The header check** compiles there: 1,172 constants, 188 structs (1,135 fields) and 470 functions
+  match. Five planted errors (a constant, two offsets, two functions) are each named.
+- **Library files.** `scripts/build-native-libs-unix.sh macos` builds the eight from the pinned
+  sources with Xcode's command line tools and a pinned CMake, in 2 min 25 s on 4 jobs, for macOS 15.0
+  as BRUTAL's. Two builds in different folders are byte-identical. They link the system's libraries
+  alone, and export the C functions BRUTAL's do. shaderc's lacks one variable, `spvTargetEnvNameMap`,
+  which no header has. They record SDK 26.5, BRUTAL's 15.2 and 15.5.
+  - Newer SDKs turned on Apple's HVF fonts in FreeType: off, as BRUTAL's has none.
+  - SDL3_ttf showed HarfBuzz's functions: hidden, as in BRUTAL's.
+- `tools/NativeLibCompare` against BRUTAL's: SDL's drivers and versions, 33 fonts at five sizes, 324
+  images and 1,331 shaders are equal, in the same CPU time.
+- **The player** publishes there with nothing of BRUTAL's. `--check-natives`: 77 of 77 functions of
+  GLFW, 17 of FreeType, 3 of stb; with another library in GLFW's place it fails with 77 missing. A
+  colony loads headless: exit 0, no new error.
+- **Unit tests**: 15 of 5,563 fail there, none of the bindings': 13 write numbers with the Mac's
+  French comma, one wants a newer game build's files than were there, and one sleep ended 1.4 us under
+  its limit. The Vulkan ones are skipped (no loader; the Mac player draws with Metal).
+- **BRUTAL is out** (stage 6): the last packages, the notice, the license section, `BindingCompare`
+  and `GlCallBench`, whose results stand above.
+- Found on the way, on master: the Mac build refused the crash window's new export (65c27f058).
+- To run, once the Mac's screen is free: GLFW's calls and the window's events against BRUTAL's build
+  through the size and mode changes (tools/LibraryCallTrace builds for macOS now), the Metal device
+  scenes' pictures, typing, the pointer and the wheel (`scripts/macos-input.py`), and the sandbox.

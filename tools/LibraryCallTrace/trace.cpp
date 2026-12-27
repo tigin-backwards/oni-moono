@@ -1,5 +1,5 @@
 // A stand-in for libstb, libshaderc_shared, libvma or libglfw that writes down each call with what went in
-// and what came out, and passes it on to the library itself, NAME.real.so beside it. For
+// and what came out, and passes it on to the library itself, NAME.real.so (on macOS .real.dylib) beside it. For
 // scripts/bindings-baseline.py: it sees what a binding hands over, whichever binding that is.
 // One file a thread, $LIBRARY_CALL_TRACE/N.txt, numbered in the order the threads first call.
 // Compiled against the libraries' official headers, once each: -DSTB, -DSHADERC, -DVMA, -DGLFW (and
@@ -31,7 +31,11 @@ static void here() {}
         Dl_info self;
         dladdr((void*)here, &self);
         std::string path = self.dli_fname;
+#ifdef __APPLE__
+        path = path.substr(0, path.rfind(".dylib")) + ".real.dylib";
+#else
         path = path.substr(0, path.find(".so")) + ".real.so";
+#endif
         void* l = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL);
         if (!l) { fprintf(stderr, "library call trace: %s\n", dlerror()); abort(); }
         return l;
@@ -219,13 +223,19 @@ EXPORT const char* shaderc_result_get_bytes(const shaderc_compilation_result_t r
 #define GLFW_INCLUDE_VULKAN
 #include <GLFW/glfw3.h>
 
-// glfw3native.h's of X11, without Xlib's headers. (Its others are left out: a call of one shows.)
+// glfw3native.h's of X11 and Cocoa, without their headers. (Its others are left out: a call of one shows.)
 extern "C"
 {
+#ifdef __APPLE__
+    GLFWAPI uint32_t glfwGetCocoaMonitor(GLFWmonitor*);
+    GLFWAPI void* glfwGetCocoaWindow(GLFWwindow*);
+    GLFWAPI void* glfwGetCocoaView(GLFWwindow*);
+#else
     GLFWAPI void* glfwGetX11Display(void);
     GLFWAPI unsigned long glfwGetX11Adapter(GLFWmonitor*);
     GLFWAPI unsigned long glfwGetX11Monitor(GLFWmonitor*);
     GLFWAPI unsigned long glfwGetX11Window(GLFWwindow*);
+#endif
     // RocketWerkz's fork's, which GLFW's own header doesn't have.
     GLFWAPI void* glfwSetScrollDetailCallback(GLFWwindow*, void*);
     GLFWAPI void* glfwSetTrackpadZoomCallback(GLFWwindow*, void*);
@@ -297,15 +307,29 @@ template <class Name, class R, class... A> struct Call<Name, R(A...)>
 };
 
 // Each under its own name (an ifunc: the wrapper has the signature of glfw3.h's declaration).
+#ifdef __APPLE__
+// (Apple's linker has no ifunc: a jump through a pointer.)
+#define FUNCTION(name) \
+    struct name_##name { static constexpr const char* text = #name; }; \
+    extern "C" { __attribute__((used, visibility("hidden"))) decltype(&name) slot_##name = Call<name_##name, decltype(name)>::call; } \
+    asm(".text\n.globl _" #name "\n.p2align 2\n_" #name ":\nadrp x16, _slot_" #name "@PAGE\nldr x16, [x16, _slot_" #name "@PAGEOFF]\nbr x16");
+#else
 #define FUNCTION(name) \
     struct name_##name { static constexpr const char* text = #name; }; \
     extern "C" { static decltype(&name) resolve_##name() { return Call<name_##name, decltype(name)>::call; } } \
     extern "C" __attribute__((visibility("default"), ifunc("resolve_" #name))) decltype(name) name;
+#endif
 #include <glfw-functions.inc> // headers.sh
+#ifdef __APPLE__
+FUNCTION(glfwGetCocoaMonitor)
+FUNCTION(glfwGetCocoaWindow)
+FUNCTION(glfwGetCocoaView)
+#else
 FUNCTION(glfwGetX11Display)
 FUNCTION(glfwGetX11Adapter)
 FUNCTION(glfwGetX11Monitor)
 FUNCTION(glfwGetX11Window)
+#endif
 FUNCTION(glfwSetScrollDetailCallback)
 FUNCTION(glfwSetTrackpadZoomCallback)
 FUNCTION(glfwSetTrackpadRotateCallback)
