@@ -28,10 +28,13 @@ namespace OniMoono.Engine
     ///   any word, so it is not looked for elsewhere.
     /// - KleiAccount's lines: "[Account] Got login for user ID" (`<klei id>`) and the auth
     ///   ticket of "[Account] Error logging in: … for ticket=HEX" (`<ticket>`).
+    /// - the Epic copy's lines ("[EPIC] "): the account's ID in "EPIC id [ID]" and "user id [ID]"
+    ///   (`<epic id>`), its name in "name [NAME]" (`<name>`) and the login code in "Token [CODE]"
+    ///   (`<token>`), #234.
     /// The rules hold no state, so the log's threads share the scrubber freely.
     ///
     /// Each path rule needs a slash and one of a few words (the folders' last names, the user
-    /// name), and each account rule one of three ("76561", "Logged into ", "[Account] "), so most
+    /// name), and each account rule one of four ("76561", "Logged into ", "[Account] ", "[EPIC] "), so most
     /// lines cost a few vectorized searches; only a line with them is scanned, and for paths
     /// only at slashes, after them and at drive letters. Hand-written rather than a Regex: one
     /// built from the same values cost ~10 ms of the player's start-up (the first use of the
@@ -39,7 +42,8 @@ namespace OniMoono.Engine
     internal sealed class LogScrubber
     {
         public const string ProfileText = "%USERPROFILE%", HomeText = "~", DocumentsText = "%DOCUMENTS%",
-            SteamIdText = "<steam id>", UserText = "<user>", NameText = "<name>", KleiIdText = "<klei id>", TicketText = "<ticket>";
+            SteamIdText = "<steam id>", UserText = "<user>", NameText = "<name>", KleiIdText = "<klei id>", TicketText = "<ticket>",
+            EpicIdText = "<epic id>", TokenText = "<token>";
         /// An individual account's SteamID64 in the public universe: this plus its account number.
         const ulong SteamIdBase = 76561197960265728;
         const string SteamIdStart = "76561";
@@ -49,6 +53,11 @@ namespace OniMoono.Engine
         /// KleiAccount's lines.
         const string AccountStart = "[Account] ", AccountLogin = "[Account] Got login for user ",
             AccountError = "[Account] Error logging in: ", AccountTicket = " for ticket=";
+
+        /// The Epic platform's lines, and what stands before each value in brackets.
+        const string EpicStart = "[EPIC] ";
+        static readonly (string Before, string Replacement)[] epicValues =
+            [(" EPIC id [", EpicIdText), (" user id [", EpicIdText), (", name [", NameText), (", Token [", TokenText)];
 
         /// A folder's path by segments; `Rooted` when it starts with a slash.
         sealed record Rule(string[] Segments, bool Rooted, string Replacement);
@@ -231,6 +240,7 @@ namespace OniMoono.Engine
             if (span.IndexOf(SteamIdStart, StringComparison.Ordinal) >= 0) text = HideSteamIds(text);
             if (span.IndexOf(LoginStart, StringComparison.Ordinal) >= 0) text = HideLogin(text);
             if (span.IndexOf(AccountStart, StringComparison.Ordinal) >= 0) text = HideKleiAccount(text);
+            if (span.IndexOf(EpicStart, StringComparison.Ordinal) >= 0) text = HideEpic(text);
             return ScrubPaths(text);
         }
 
@@ -318,6 +328,38 @@ namespace OniMoono.Engine
                     }
                 }
                 at = Math.Max(end, at + 1);
+            }
+            return Finish(result, text, copied);
+        }
+
+        /// The account's ID and name and the login code in the Epic platform's lines.
+        static string HideEpic(string text)
+        {
+            StringBuilder result = null;
+            int copied = 0;
+            for (int at = text.IndexOf(EpicStart, StringComparison.Ordinal); at >= 0;
+                 at = text.IndexOf(EpicStart, at, StringComparison.Ordinal))
+            {
+                int end = LineEnd(text, at);
+                while (true)
+                {
+                    // The line's next value.
+                    int start = -1;
+                    string before = null, replacement = null;
+                    foreach (var value in epicValues)
+                    {
+                        int found = text.IndexOf(value.Before, at, end - at, StringComparison.Ordinal);
+                        if (found >= 0 && (start < 0 || found < start)) (start, before, replacement) = (found, value.Before, value.Replacement);
+                    }
+                    if (start < 0) break;
+                    start += before.Length;
+                    // A name can hold brackets, and is the last on its line: to the last one.
+                    int close = replacement == NameText ? text.LastIndexOf(']', end - 1, end - start) : text.IndexOf(']', start, end - start);
+                    if (close < 0) close = end;
+                    if (close > start) Replace(ref result, ref copied, text, start, close, replacement);
+                    at = close;
+                }
+                at = end;
             }
             return Finish(result, text, copied);
         }

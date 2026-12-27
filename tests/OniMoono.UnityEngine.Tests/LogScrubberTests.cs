@@ -91,6 +91,12 @@ namespace OniMoono.Tests
             "[01:40:40.149] [24] [INFO] [Account] Got login for user <klei id>")]
         [InlineData("[Account] Error logging in: {\"Error\":true, \"x\":\" for ticket=1\"} for ticket=14000000ABCDEF01",
             "[Account] Error logging in: {\"Error\":true, \"x\":\" for ticket=1\"} for ticket=<ticket>")]
+        // The Epic copy's lines: the account's ID and name, and the login code.
+        [InlineData("[02:50:27.914] [2] [INFO] [EPIC] InitializeLocalUser EPIC id [0123456789abcdef0123456789abcdef], name [Big] Name]",
+            "[02:50:27.914] [2] [INFO] [EPIC] InitializeLocalUser EPIC id [<epic id>], name [<name>]")]
+        [InlineData("[EPIC] Attempting Login type ExchangeCode with user id [0123abcd], Token [89abcdef]\n[EPIC] Login result Success",
+            "[EPIC] Attempting Login type ExchangeCode with user id [<epic id>], Token [<token>]\n[EPIC] Login result Success")]
+        [InlineData("[EPIC] Attempting Login type ExchangeCode with user id [], Token [89ab", "[EPIC] Attempting Login type ExchangeCode with user id [], Token [<token>")]
         public void Accounts(string line, string scrubbed)
         {
             Assert.Equal(scrubbed, Windows.Scrub(line));
@@ -118,6 +124,9 @@ namespace OniMoono.Tests
         [InlineData("[Account] Requesting auth ticket from Steam")]
         [InlineData("[Account] Error logging in: no ticket for ticket=<unknown>")]
         [InlineData("[Mod] for ticket=ABCDEF [Account] something")]
+        [InlineData("[EPIC] EXPANSION1_ID ownership status Owned")]
+        [InlineData("[EPIC] Attempting Login type ExchangeCode with user id [], Token []")]
+        [InlineData("[Mod] user id [5], name [x]")]
         public void AccountsLeftAlone(string line) => Assert.Same(line, Windows.Scrub(line));
 
         /// One scrubber for every thread the log has (game, Klei's HTTP and worker threads):

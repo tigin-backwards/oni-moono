@@ -443,7 +443,7 @@ launch options:
   ([PERFORMANCE.md](PERFORMANCE.md#frame-stats-in-a-players-log)).
 - `--log-paths hidden|full`: Player.log with your user folder, Documents folder, Steam ID,
   Steam name and Klei ID replaced (`%USERPROFILE%` or `~`, `%DOCUMENTS%`, `<steam id>`,
-  `<name>`, `<klei id>`), or as logged.
+  `<name>`, `<klei id>`, `<epic id>`), or as logged.
 - `--gpu default|discrete|integrated`: the graphics card on a laptop with two
   ([ARCHITECTURE.md](ARCHITECTURE.md#2-process-and-assembly-structure), "The GPU option").
 - `--renderer auto|vulkan|opengl|d3d11`: the graphics API; auto is Vulkan, or OpenGL when

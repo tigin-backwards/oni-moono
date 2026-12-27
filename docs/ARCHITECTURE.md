@@ -5073,6 +5073,8 @@ to stdout has these replaced:
   since it can be any word.
 - **KleiAccount's lines.** The Klei user ID (`[Account] Got login for user <klei id>`) and the
   auth ticket of a failed login (`for ticket=<ticket>`).
+- **The Epic copy's lines** (`[EPIC] …`, #234). The account's ID (`<epic id>`) and name (`<name>`) and
+  the login code (`<token>`). Moono's lines show the same login arguments as `(hidden)` (`EpicLogin`).
 
 The original writes them all as they are. How it works:
 
