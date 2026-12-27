@@ -307,8 +307,9 @@ def executable(cmdline):
 
 
 def user_game(g, attributed=()):
-    """The user's own game: a game run from a Steam library (steamapps) or from Moono's install
-    (%LOCALAPPDATA%\\oni-moono: setup's player, the versioned install), with no test's run home. Tests never run from a Steam library (their
+    """The user's own game: a game run from a Steam library (steamapps), from Moono's install
+    (%LOCALAPPDATA%\\oni-moono: setup's player, the versioned install) or from their Downloads (a
+    test build given to them to play), with no test's run home. Tests never run from there (their
     copies and stages live elsewhere), and Steam's RunningAppID alone says nothing: a test game
     can set it, and it outlives the game."""
     cmd = g.get('cmdline', '')
@@ -316,7 +317,7 @@ def user_game(g, attributed=()):
     lower = cmd.lower()
     if '\\oni-runq\\' in lower or '--run-home' in lower or '\\oni-brutal\\' in lower:
         return False
-    return ('\\steamapps\\' in exe or '\\appdata\\local\\oni-moono\\' in exe) and g.get('pid') not in attributed
+    return any(folder in exe for folder in ('\\steamapps\\', '\\appdata\\local\\oni-moono\\', '\\downloads\\')) and g.get('pid') not in attributed
 
 
 # How long a player without the game's libraries is taken for a game that is starting.

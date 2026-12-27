@@ -114,10 +114,10 @@ Windows slot, one perf slot.
   `runq hold windows [--for 3h]` keeps every job that needs the Windows slot from starting until
   `runq release windows` or the hold expires (`runq status` shows the hold). A job held back
   either way waits holding nothing, and others run meanwhile. The user is in ONI when a game of
-  theirs runs: one started from a Steam library or Moono's own install,
-  `%LOCALAPPDATA%\oni-moono`, with no test run home. Moono's launcher alone doesn't count: a
-  player that hasn't loaded the game's sound or simulation library a minute after its start, with
-  no game under it. Steam's RunningAppID counts for nothing, as
+  theirs runs: one started from a Steam library, Moono's own install (`%LOCALAPPDATA%\oni-moono`)
+  or their Downloads folder (a test build), with no test run home. Moono's launcher alone doesn't
+  count: a player that hasn't loaded the game's sound or simulation library a minute after its
+  start, with no game under it. Steam's RunningAppID counts for nothing, as
   test games set it and it outlives them.
 - **Background games.** Games run from the folders in `background_game_paths` (by default
   onimaxxing's copies under `E:\Development\`: TestingNotIncluded, SimNotIncluded,

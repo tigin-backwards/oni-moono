@@ -205,6 +205,11 @@ class Rules(unittest.TestCase):
         self.assertFalse(winenv.user_playing([]))
         self.assertTrue(winenv.user_playing([orig, user]))
         self.assertTrue(winenv.user_playing([moono]))
+        # A test build they play from Downloads is theirs; a test's run from there is not.
+        given = '"C:\\Users\\u\\Downloads\\moono-test\\player\\OniMoono.exe"'
+        self.assertTrue(winenv.user_playing([{'pid': 9, 'cmdline': given}]))
+        self.assertFalse(winenv.legacy_test_game(given))
+        self.assertFalse(winenv.user_playing([{'pid': 9, 'cmdline': given + ' --run-home C:\\T\\h'}]))
         self.assertTrue(winenv.legacy_test_game(bepinex['cmdline']))
         # A game the daemon tied to a job is not the user's.
         self.assertFalse(winenv.user_playing([user], attributed={5}))
