@@ -171,7 +171,7 @@ namespace OniMoono.Host
             // executable (RestartEntry).
             TestHookSeam.RestartArgumentsSet?.Invoke();
             var restartEntry = Install.RestartEntry.Record();
-            Launch.LaunchStep.Log.Add($"restart: starts {(restartEntry != null ? "the entry point " + restartEntry : "this executable")}, arguments {Environment.GetEnvironmentVariable("ONI_MOONO_RESTART_ARGV")}");
+            Launch.LaunchStep.Log.Add($"restart: starts {(restartEntry != null ? "the entry point " + restartEntry : "this executable")}, arguments {System.Text.Json.JsonSerializer.Serialize(args.Select(EpicLogin.ForLog))}");
             // One Moono game at a time, as the original's player (SingleInstance): a second start
             // ends here, before its log opens. The sandbox's launcher holds it for its game.
             if (SingleInstance.Take(options, sandboxChild != null, Launch.LaunchStep.Log) is int runningExit) return runningExit;
@@ -242,6 +242,9 @@ namespace OniMoono.Host
                 }
             }
             else if (sandboxChild.Given.GameData is { Length: > 0 }) dataFolderDefault = false;
+            // A log named with --log that can't be opened: the usual one, for the sandbox's launcher
+            // and the game alike (#234).
+            options.LogPath = Sandbox.NamedLog.Usable(options.LogPath, Launch.LaunchStep.Log);
             // Moono's sandbox (Windows, docs/SANDBOX.md): this process becomes its launcher and
             // runs the game in it, or goes on as the game.
             if (OperatingSystem.IsWindows() && sandboxChild == null
@@ -360,7 +363,7 @@ namespace OniMoono.Host
             if (effective.LargePages) LargePages.Start();
             foreach (var note in options.ArgumentNotes) EngineLog.Engine("arguments: " + note);
             EngineLog.Engine(gameCommandLineSet
-                ? $"game arguments: {(options.GameArguments.Count == 0 ? "none" : string.Join(" ", options.GameArguments.Select(a => a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)))}"
+                ? $"game arguments: {(options.GameArguments.Count == 0 ? "none" : string.Join(" ", options.GameArguments.Select(EpicLogin.ForLog).Select(a => a.Any(char.IsWhiteSpace) ? $"\"{a}\"" : a)))}"
                 : "game arguments: not passed on (the runtime keeps no s_commandLineArgs); the game reads the player's");
             if (effective.UnknownTweaks.Count > 0) EngineLog.Engine($"settings: not tweaks of this player, ignored: {string.Join(", ", effective.UnknownTweaks)}");
             options.Splash = effective.Splash;

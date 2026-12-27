@@ -243,6 +243,12 @@ namespace OniMoono.Host.Sandbox
                 planEnv, policy.Folders, extra, p => File.Exists(p) || Directory.Exists(p), folderPath => LinuxPrograms.FirstIn(folderPath),
                 SandboxLinuxPlan.Resolvers(resolv), DotnetRoot(playerDir), InputDevices.Controllers(), soundPath,
                 Own: [Path.Combine(localData, "oni-moono"), playerDir]));
+            // `--log`'s file, which can be anywhere: that file alone (NamedLog).
+            if (NamedLog.ToShare(o.LogPath, plan.Writable, ignoreCase: false) is { } namedLog && !namedLog.Contains('\n'))
+            {
+                plan.Rules.Add("rw " + namedLog);
+                plan.Log.Add($"sandbox: read and write {namedLog} (the log named with --log)");
+            }
             // The system's files /etc links elsewhere (pressure-vessel's ld.so.cache, without
             // which the C library finds none of the runtime's libraries; the time zone).
             foreach (var file in new[] { "/etc/ld.so.cache", "/etc/localtime", "/etc/resolv.conf", "/etc/machine-id", "/etc/hosts", "/etc/nsswitch.conf" })

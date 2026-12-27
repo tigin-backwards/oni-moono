@@ -85,6 +85,7 @@
     <Compile Include="../../src/OniMoono.Host/Sandbox/BrokerService.cs" Link="Host/Sandbox/BrokerService.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxDenied.cs" Link="Host/Sandbox/SandboxDenied.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/SandboxLinks.cs" Link="Host/Sandbox/SandboxLinks.cs" />
+    <Compile Include="../../src/OniMoono.Host/Sandbox/NamedLog.cs" Link="Host/Sandbox/NamedLog.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/GrantedPaths.cs" Link="Host/Sandbox/GrantedPaths.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/FolderOpening.cs" Link="Host/Sandbox/FolderOpening.cs" />
     <Compile Include="../../src/OniMoono.Host/Sandbox/StartRoute.cs" Link="Host/Sandbox/StartRoute.cs" />
@@ -116,6 +117,7 @@
     <Compile Include="../../src/OniMoono.Host/UpdatedNotice.cs" Link="Host/UpdatedNotice.cs" />
     <!-- Unity's player arguments, read or ignored (UnityArgumentsTests). -->
     <Compile Include="../../src/OniMoono.Host/UnityArguments.cs" Link="Host/UnityArguments.cs" />
+    <Compile Include="../../src/OniMoono.Host/EpicLogin.cs" Link="Host/EpicLogin.cs" />
     <!-- The standalone launch and the versioned install (LaunchTests, InstallTests). -->
     <Compile Include="../../src/OniMoono.Host/Launch/*.cs" Link="Host/Launch/%(Filename)%(Extension)" />
     <Compile Include="../../src/OniMoono.Host/Install/*.cs" Link="Host/Install/%(Filename)%(Extension)" />

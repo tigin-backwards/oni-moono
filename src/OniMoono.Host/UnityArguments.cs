@@ -72,7 +72,7 @@ namespace OniMoono.Host
                 notes.Add($"{name} {args[++i]}: not read by this player; passed to the game");
                 return;
             }
-            notes.Add($"{name}: not read by this player; passed to the game");
+            notes.Add($"{EpicLogin.ForLog(name)}: not read by this player; passed to the game");
         }
     }
 }

@@ -49,6 +49,7 @@
 #   watcher  the game can't end its watcher (its CPU time limit, prlimit) or make a seccomp
 #            listener of its own (which, with the watcher gone, lets its connects through: the
 #            session bus, a socket outside); the watcher ended from outside, the game ends too
+#   log      (#234) --log naming a file in a folder the sandbox doesn't share: the log is there
 #   oldabi   as an older Linux's Landlock (ABI 2: no truncation right, no scopes): no file outside
 #            truncated (truncate, or an open for reading with O_TRUNC); the watcher ended by a
 #            signal (which gets through there), the game ends with it, its connects never past it
@@ -62,7 +63,7 @@
 #            module-role-cork), hold more than 16 connections or send a frame past 1 MB
 #   own      a policy folder holding Moono's data folder, shared for writing: shared to read
 #            only, and the game can't write the policy file (TestSandboxOwnFolders)
-#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|loadsave|github|request|overlay|own|revoke|local|first|watcher|oldabi|sound|all|baseline]
+#   scripts/sandbox-check-linux.sh [menu|swap|strict|relaxed|open|crash|restart|steam|loadsave|github|request|overlay|own|revoke|local|first|watcher|log|oldabi|sound|all|baseline]
 # The game is e2e's, the DLC content's install (out/local-tools/qa.env's QA_U57_GAME), unless
 # ONI_GAME_DIR names one: the fixture is a Spaced Out colony.
 # ONI_SANDBOX_CHECK_LIMIT: each case's time limit in seconds (900).
@@ -451,6 +452,17 @@ if [ "$which" = watcher ] || [ "$which" = all ]; then
     common watcher
     expect "watcher: no seccomp listener of the game's" "$log" "sandbox probe: make a seccomp listener of the game's own: denied"
 fi
+if [ "$which" = log ] || [ "$which" = all ]; then
+    mkdir -p "$work/named"
+    play log 300 --frames 300 --log "$work/named/named.log"
+    [ "$status" = 0 ] && pass "log: exit 0" || fail "log: exit $status"
+    log="$work/named/named.log"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$log" "$RUNQ_OUT/log-named.log" 2> /dev/null || true
+    common log
+    expect "log: ran its frames, in the named file" "$log" 'Exiting after 300 frames'
+    expect "log: the file alone shared" "$log" 'sandbox: read and write .*/named/named\.log \(the log named with --log\)'
+fi
+
 if [ "$which" = oldabi ] || [ "$which" = all ]; then
     watcher_case oldabi 2 kill
     expect "oldabi: the watcher signaled (no scopes before Linux 6.12)" "$log" 'sandbox probe: signal the watcher to end \(SIGKILL\): ALLOWED'

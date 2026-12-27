@@ -106,6 +106,38 @@ namespace OniMoono.Tests
                 @"C:\Users\p\AppData\LocalLow\Klei\Oxygen Not Included", @"Software\Klei\Oxygen Not Included", 1, folders ?? [],
                 readable ?? (d => d.StartsWith(@"C:\Program Files", StringComparison.Ordinal)), programs ?? (_ => null));
 
+        /// `--log`'s file outside the shared folders (#234): that file alone, never its folder.
+        [Fact]
+        public void ALogNamedOutsideTheFoldersIsSharedAlone()
+        {
+            const string log = @"C:\Users\p\AppData\Local\oni-moono\moono.log";
+            var grant = Assert.Single(SandboxPlan.Make(Inputs() with { NamedLog = log }).Grants, g => g.Target == log);
+            Assert.Equal((GrantKind.File, SandboxPlan.Modify, false, true), (grant.Kind, grant.Access, grant.Inherit, grant.Optional));
+        }
+
+        [Fact]
+        public void ANamedLogIsMadeAndOnlyOneOutsideTheWritableFoldersIsShared()
+        {
+            var root = Directory.CreateTempSubdirectory("named-log").FullName;
+            try
+            {
+                var lines = new List<string>();
+                string saves = Path.Combine(root, "saves"), log = Path.Combine(root, "new", "moono.log");
+                Assert.Null(NamedLog.Usable(null, lines));
+                Assert.Equal(log, NamedLog.Usable(log, lines));
+                Assert.True(File.Exists(log));
+                Assert.Empty(lines);
+                // A folder's path: no log can be opened there.
+                Assert.Null(NamedLog.Usable(Path.Combine(root, "new"), lines));
+                Assert.Contains("could not be opened", Assert.Single(lines));
+                Assert.Null(NamedLog.ToShare(null, [saves], false));
+                Assert.Null(NamedLog.ToShare(Path.Combine(saves, "moono.log"), [saves], false));
+                Assert.Equal(log, NamedLog.ToShare(log, [saves], false));
+                Assert.NotNull(NamedLog.ToShare(Path.Combine(root, "saves-2", "moono.log"), [saves], false));
+            }
+            finally { Directory.Delete(root, recursive: true); }
+        }
+
         /// The grant list as shipped (docs/SANDBOX.md's table): nothing of Steam's (the broker
         /// outside the sandbox talks to Steam).
         [Fact]

@@ -44,7 +44,10 @@ namespace OniMoono.Engine
         public static void Open(string path, bool keepPrevious = false, LogScrubber scrubber = null)
         {
             FilePath = path;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            // Refused in the sandbox for a folder that is there but not shared, though a file in it
+            // is (`--log`, #234): opening the file decides.
+            try { Directory.CreateDirectory(Path.GetDirectoryName(path)!); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             if (keepPrevious && File.Exists(path))
             {
                 var previous = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path) + "-prev" + Path.GetExtension(path));

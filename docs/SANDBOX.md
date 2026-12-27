@@ -36,7 +36,8 @@ The game can:
 
 - read and write its own folders: `Documents\Klei\OxygenNotIncluded` (saves, mods, settings; the
   launcher's [Game data folder](LAUNCHER.md#the-game-data-folder) when another is chosen) and
-  `AppData\LocalLow\Klei\Oxygen Not Included` (Player.log, Moono's settings);
+  `AppData\LocalLow\Klei\Oxygen Not Included` (Player.log, Moono's settings); and the log named
+  with `--log`, that file alone (#234; on macOS the folder it is in);
 - read and write its PlayerPrefs (`HKEY_CURRENT_USER\Software\Klei\Oxygen Not Included`);
 - read Moono's player, the game's files and the Workshop's downloads;
 - read what every LPAC process reads: Program Files, Windows, the GPU drivers;
@@ -911,6 +912,7 @@ rest are made at each start and taken back when the game ends.
 | the Workshop's downloads (`steamapps\workshop\content\457140`) | read and run, inherited | subscribed mods (none when every LPAC process reads it and each item's folder: an item's folder can lack the entry for them) |
 | `Documents\Klei\OxygenNotIncluded` (or the launcher's Game data folder) | modify, inherited | saves, mods, `kplayerprefs.yaml` |
 | `AppData\LocalLow\Klei\Oxygen Not Included` | modify, inherited | Player.log, Moono's settings |
+| `--log`'s file, outside the folders above | modify | the log |
 | the policy's folders | read and run, or modify | the player's choice |
 | `HKEY_CURRENT_USER` itself | read its permissions | opening any key under it opens it first |
 | `HKCU\Software\Klei\Oxygen Not Included` (made first) | full | PlayerPrefs |

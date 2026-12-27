@@ -65,6 +65,9 @@
 #            a third, with 0Harmony.dll's list protected and closed to the user's changes, stops
 #            before the game with the message naming it; the revoke leaves no
 #            entry of the container's on any file of the copy
+#   log      (#234) --log naming a file in a folder the sandbox doesn't share: shared alone, the
+#            log written there, and taken back by a start without --log; a --log that can't be
+#            opened (a folder's path) goes on in Player.log, and says so
 #   survey   (not in all) which named pipes, ALPC ports, COM servers and Windows Runtime classes the
 #            sandbox reaches: scripts/sandbox-survey.ps1 lists them outside, the test mod tries
 #            each from inside at strict and logs what it reached
@@ -73,7 +76,7 @@
 # focus; muted; no dialog.
 #   own      a policy folder holding Moono's data folder, shared for writing: shared to read
 #            only, and the game can't write the policy file (TestSandboxOwnFolders)
-#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|own|cloud|local|local-drive|autolink|inherit|all|baseline|survey]
+#   scripts/sandbox-check-windows.sh [menu|strict|relaxed|open|crash|restart|steam|kept|escape|request|own|cloud|local|local-drive|autolink|inherit|log|all|baseline|survey]
 # SC2015: `TEST && pass || fail` is an if/else here, as pass always succeeds.
 # shellcheck disable=SC2015
 set -euo pipefail
@@ -274,6 +277,28 @@ if [ "$which" = menu ] || [ "$which" = all ]; then
     refuse "menu: the block log holds no native refusal" "$jsonl" '(through a P/Invoke|from native code)'
     [ -n "${RUNQ_OUT:-}" ] && cp "$jsonl" "$RUNQ_OUT/menu-blocked.jsonl" 2>/dev/null || true
     clean menu
+fi
+
+# A log named with --log outside the shared folders (#234, a letter outside ASCII in its path too).
+if [ "$which" = log ] || [ "$which" = all ]; then
+    named_win="$stage_win\\named-lóg"; named="$stage/named-lóg"
+    rm -rf "$named"; mkdir -p "$named/a-folder"; echo private > "$named/other.txt"
+    level=relaxed play log 300 --frames 300 --log "$named_win\\named.log"
+    [ "$status" = 0 ] && pass "log: exit 0" || fail "log: exit $status"
+    [ -z "${RUNQ_OUT:-}" ] || cp "$named/named.log" "$RUNQ_OUT/log-named.log" 2>/dev/null || true
+    expect "log: ran its frames, in the named file" "$named/named.log" 'Exiting after 300 frames'
+    expect "log: the file alone shared" "$named/named.log" 'sandbox: grant file .*named\.log: modify, '
+    expect "log: the launcher's lines at the end" "$named/named.log" 'the game exited'
+    [ ! -e "$log" ] && pass "log: no Player.log" || fail "log: a Player.log too"
+    acls=$(winps "foreach (\$f in 'named.log', 'other.txt', '') { ((Get-Acl -LiteralPath ('$named_win\\' + \$f)).Sddl -split 'S-1-15-2-').Count - 1 }" | tr '\n' ' ') || true
+    [ "$acls" = "1 0 0 " ] && pass "log: no other file or folder shared" || fail "log: the container's entries on the file, another and the folder: $acls"
+    prepared=1 level=relaxed play log 300 --frames 300 --log "$named_win\\a-folder"
+    [ "$status" = 0 ] && pass "log: a log that can't be opened: exit 0" || fail "log: a log that can't be opened: exit $status"
+    expect "log: a log that can't be opened: Player.log instead" "$log" 'log: .*a-folder could not be opened .*; this file instead'
+    expect "log: the named file's grant taken back" "$log" "revoked an earlier start's file .*named\.log \(0 left\)"
+    expect "log: ran its frames, in Player.log" "$log" 'Exiting after 300 frames'
+    clean log
+    rm -rf "$named"
 fi
 
 # Strict: the mod host is refused as well.

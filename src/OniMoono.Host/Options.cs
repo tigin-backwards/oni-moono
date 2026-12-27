@@ -287,7 +287,7 @@ namespace OniMoono.Host
                 // still read there (screen, monitor, renderer), but for -logFile, a path.
                 if (at >= gameFrom && args[i].StartsWith("--", StringComparison.Ordinal))
                 {
-                    o.ArgumentNotes.Add($"{args[i]}: after the game's executable, so not read by this player (Moono's options go before --); passed to the game");
+                    o.ArgumentNotes.Add($"{EpicLogin.ForLog(args[i])}: after the game's executable, so not read by this player (Moono's options go before --); passed to the game");
                     continue;
                 }
                 // Launch options without `--` (`OniMoono %command%`): the game's executable starts
@@ -684,7 +684,7 @@ namespace OniMoono.Host
                         break;
                     // An unknown `--` option after the game's executable: the game's or a mod's.
                     case var _ when at >= gameFrom:
-                        o.ArgumentNotes.Add($"{args[i]}: not read by this player; passed to the game");
+                        o.ArgumentNotes.Add($"{EpicLogin.ForLog(args[i])}: not read by this player; passed to the game");
                         break;
                     // One of the test hooks' options, in a test build (TestHookSeam).
                     // (-1: not theirs; -2: theirs, with a wrong value they told.)

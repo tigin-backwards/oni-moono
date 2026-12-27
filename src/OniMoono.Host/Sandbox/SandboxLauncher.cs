@@ -302,7 +302,8 @@ namespace OniMoono.Host.Sandbox
                 Directory.Exists(nvidiaDrs) ? nvidiaDrs : null, nvidiaSection: Directory.Exists(nvidiaDrs));
             var plan = SandboxPlan.Make(new SandboxInputs(playerDir, gameDir, workshop, gameDocuments, gameLocalLow, c.PrefsKey, session,
                 policy.Folders, ReadableThrough, folder => ProgramFiles.FirstIn(folder), extra, preferences,
-                Own: [Path.Combine(localAppData, "oni-moono"), playerDir]));
+                Own: [Path.Combine(localAppData, "oni-moono"), playerDir],
+                NamedLog: NamedLog.ToShare(o.LogPath, [gameDocuments, gameLocalLow, .. extra.Where(e => e.Item2).Select(e => e.Item1)], ignoreCase: true)));
             // exFAT, FAT32: no permissions to grant, and none to keep the game from the rest of
             // the drive.
             if (plan.WithoutPermissions(SandboxWindows.Volume) is { } bare)

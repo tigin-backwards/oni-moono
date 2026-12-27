@@ -8,6 +8,18 @@ namespace OniMoono.Tests
     /// here): numbers are read or noted, others are skipped with their documented values.
     public class UnityArgumentsTests
     {
+        /// Epic's login on the game's command line stays out of the log (#234); the game gets it.
+        [Fact]
+        public void EpicsLoginIsNotLogged()
+        {
+            string[] login = ["-AUTH_LOGIN=me", "-AUTH_PASSWORD=code1", "-epicusername=me", "-EpicUserId=code1"];
+            Assert.All(login, a => Assert.Equal(a[..(a.IndexOf('=') + 1)] + "(hidden)", EpicLogin.ForLog(a)));
+            Assert.Equal("-AUTH_TYPE=exchangecode", EpicLogin.ForLog("-AUTH_TYPE=exchangecode"));
+            var options = Options.Parse(["--", "OxygenNotIncluded.exe", .. login]);
+            Assert.Equal(login, options.GameArguments);
+            Assert.DoesNotContain(options.ArgumentNotes, n => n.Contains("code1") || n.Contains("=me"));
+        }
+
         [Fact]
         public void ANumberIsRead()
         {
