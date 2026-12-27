@@ -753,40 +753,6 @@ for the logo. Research notes keep their mentions as history.
   Windows, which ran a player from before the cleanup, with the file's old name. With the player
   rebuilt, that check passes on Windows: 303 of 303 (j0030306).
 
-2026-12-27, **review of the macOS stage** by a reviewer who didn't write it (reading only): nothing
-wrong in the packaged player, five small findings, all fixed:
-
-- Without Xcode's command line tools the build stopped at Apple's stand-in `python3`, before our
-  message. The tools are now asked for first, and `build.sh` says it at the start. Tried on the Mac
-  with failing stand-ins for both, with an empty and a filled cache; two builds at once still take turns
-  and give the same files.
-- `macos-probe.yml` gave the x64 program an arm64 GLFW. It builds x86_64's now (the eight build for it
-  on the Mac), with a cache key of its own and 45 minutes. The workflow hasn't run.
-- NOTICE.txt lacked the macOS file names, and ARCHITECTURE said a publish from Linux has the SDL
-  libraries.
-- `real-mac/on-mac.sh wipe` left `~/.cache/oni-moono`.
-
-`check-macos-archive.py` asks for all eight libraries now, as Linux's does.
-
-## Open before a merge
-
-- macOS: what the log's entry of 2026-12-27 lists as not run, and the
-  workflows changed for our library files, which only run once pushed.
-
-- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
-  paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
-  focus).
-
-- Stage 3: `vkGetDeviceFaultInfoEXT` is in no recording of both builds (it takes a real driver crash). The recorder doesn't write the three `vkEnumerate...` questions of the start; the
-  lists of layers both builds log from them are the same.
-- Semaphores shared in the Linux sandbox have run with ours on a software driver only (above), not
-  on a real GPU's.
-- A Chinese IME on Windows hasn't been typed with on this branch (the user skips it; their Windows
-  has no Chinese input). Low risk: `Win32Ime.cs`, `ImeInput.cs` and the launcher's text input code
-  are unchanged, `Win32Ime` calls imm32 itself and gets its window from the same GLFW call, and SDL
-  is the version BRUTAL ships. A player with Pinyin could settle it in the launcher's search and
-  the build menu's.
-
 2026-12-26, rebased on master cae619809 (the conflicts were the README translations' hash lines) and
 a fresh Windows test build for the user's play test, da0a49781 (j0030371). On Windows:
 
@@ -847,3 +813,44 @@ Rebased on master 5ce5717e9, without conflicts.
 - Not run there: typing with an input method (it needs a system setting changed), Valve's own
   libsteam_api in the sandbox (a stand-in was used), the full game's content (the files are stripped),
   a display at 2x, and Intel.
+
+2026-12-27, **review of the macOS stage** by a reviewer who didn't write it (reading only): nothing
+wrong in the packaged player, five small findings, all fixed:
+
+- Without Xcode's command line tools the build stopped at Apple's stand-in `python3`, before our
+  message. The tools are now asked for first, and `build.sh` says it at the start. Tried on the Mac
+  with failing stand-ins for both, with an empty and a filled cache; two builds at once still take turns
+  and give the same files.
+- `macos-probe.yml` gave the x64 program an arm64 GLFW. It builds x86_64's now (the eight build for it
+  on the Mac), with a cache key of its own and 45 minutes. The workflow hasn't run.
+- NOTICE.txt lacked the macOS file names, and ARCHITECTURE said a publish from Linux has the SDL
+  libraries.
+- `real-mac/on-mac.sh wipe` left `~/.cache/oni-moono`.
+
+`check-macos-archive.py` asks for all eight libraries now, as Linux's does.
+
+2026-12-27, rebased on master 65c27f058 (one conflict, a line of ARCHITECTURE both changed). On
+b7707fdcc, with the review's fixes:
+
+- The Windows debug build, its library files built again from source (j0030598): exit 0.
+- `check.sh --full` (j0030599): exit 0. 5,563 unit tests, 0 failed, 11 skipped; check-native-crash
+  577 of 577, check-types 141 of 141, check-windows-host 15 of 15.
+
+## Open before a merge
+
+- macOS: what the log's entry of 2026-12-27 lists as not run, and the
+  workflows changed for our library files, which only run once pushed.
+
+- Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
+  paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
+  focus).
+
+- Stage 3: `vkGetDeviceFaultInfoEXT` is in no recording of both builds (it takes a real driver crash). The recorder doesn't write the three `vkEnumerate...` questions of the start; the
+  lists of layers both builds log from them are the same.
+- Semaphores shared in the Linux sandbox have run with ours on a software driver only (above), not
+  on a real GPU's.
+- A Chinese IME on Windows hasn't been typed with on this branch (the user skips it; their Windows
+  has no Chinese input). Low risk: `Win32Ime.cs`, `ImeInput.cs` and the launcher's text input code
+  are unchanged, `Win32Ime` calls imm32 itself and gets its window from the same GLFW call, and SDL
+  is the version BRUTAL ships. A player with Pinyin could settle it in the launcher's search and
+  the build menu's.
