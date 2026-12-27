@@ -836,6 +836,21 @@ b7707fdcc, with the review's fixes:
 - `check.sh --full` (j0030599): exit 0. 5,563 unit tests, 0 failed, 11 skipped; check-native-crash
   577 of 577, check-types 141 of 141, check-windows-host 15 of 15.
 
+2026-12-27, **release QA** (Stage 6) on d9bca4e2e:
+
+- The release list, `e2e.py --player both --list tests/e2e/release.txt` (j0030665): exit 0. 73 runs
+  passed (28 of them the original game's), 0 failed; 1 spec skipped by the mod gate (Fast Track, not
+  on this game version).
+- The release archives for Windows and Linux, `scripts/release.sh` (j0030666): exit 0, its checks
+  included.
+- Both archives searched for "brutal" in every file's name and bytes (ASCII, UTF-16): no file name.
+  The text left is Moono's old name (OniBrutal: setup's and the cache's clean-up of an old install,
+  the start-up log's group, the old settings folder) and a game controller called BrutalLegendTest in
+  the lists of GLFW and SDL. The same search finds the `Brutal.*.dll` files in the release
+  v2026.12.25.01.
+
+Then rebased on master bbf97139e without a conflict (two sandbox and log fixes).
+
 ## Open before a merge
 
 - macOS: what the log's entry of 2026-12-27 lists as not run, and the
