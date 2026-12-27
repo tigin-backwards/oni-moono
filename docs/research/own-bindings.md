@@ -875,12 +875,26 @@ frames:
 
 The differences (-4%, +2%, +3%) are within the launches' spread (standard deviations of 9 to 11% for
 allocations, 11 to 15% for the main thread and 6 to 11% for the render stage). It is coarser than the
-Linux measurement: the colony is larger, runs on, and the machine wasn't quiet. Not measured on macOS,
-where the game draws with Metal and only GLFW, FreeType and stb are of this work.
+Linux measurement: the colony is larger, runs on, and the machine wasn't quiet.
+
+2026-12-27, **CPU time and allocations on macOS**: eight runs of the frame profile workflow on GitHub's
+arm64 Macs, four of the release v2026.12.25.01 (BRUTAL) and four of v2026.12.27.01 (ours). Each plays
+an early colony for 6 minutes at speed 3 on Metal. Average of the runs, with the lowest and highest;
+the start of each run is left out, and the times are medians without the wait to present:
+
+| | BRUTAL | Ours |
+|---|---|---|
+| KB allocated a frame, average | 32.2 (32.0 to 32.5) | 32.0 (31.2 to 32.4) |
+| KB allocated a frame, median window | 23.7 (23.6 to 23.9) | 23.2 (23.2 to 23.3) |
+| Main thread ms, all stages | 10.81 (10.59 to 11.01) | 10.21 (7.99 to 11.82) |
+| Render stage ms | 2.37 (2.32 to 2.40) | 2.29 (1.84 to 2.52) |
+
+Allocations are no higher. The times show no loss, but ours spread much more (standard deviation 17%
+against 2%), all stages together, as from faster and slower machines: a loss below some 10% wouldn't
+show. The two releases also differ in other changes. On macOS the game draws with Metal, so only GLFW,
+FreeType and stb are of this work.
 
 ## Open at the merge
-
-- CPU time and allocations of the game on macOS.
 
 - macOS: what the log's entry of 2026-12-27 lists as not run, and the
   workflows started by hand that the merge changed.
