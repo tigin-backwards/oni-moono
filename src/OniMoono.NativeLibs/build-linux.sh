@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Linux player's native libraries in the current folder, which holds the unpacked
-# sources (sources.sh) as scripts/build-native-libs-linux.sh puts them, inside the Steam Runtime's
+# sources (sources.sh) as scripts/build-native-libs-unix.sh puts them, inside the Steam Runtime's
 # sniper SDK container. The stripped libraries go to out/, under the names the player asks for.
 # Systems' own libraries (X11, Wayland, audio) are looked up when they are used, not linked.
 set -eu
@@ -39,9 +39,9 @@ make_ b-shaderc shaderc_shared SPIRV-Tools-shared
 cp -L b-shaderc/libshaderc/libshaderc_shared.so out/libshaderc_shared.so
 cp -L b-shaderc/third_party/spirv-tools/source/libSPIRV-Tools-shared.so out/libSPIRV-Tools-shared.so
 
-# The launcher's SDL 3 and SDL3_ttf (FreeType and HarfBuzz inside), as sdl.cmd. Off: what BRUTAL's
-# SDL lacks (it was built without those development packages); tools/NativeLibCompare compares
-# the libraries and D-Bus services each file names.
+# The launcher's SDL 3 and SDL3_ttf (FreeType and HarfBuzz inside), as sdl.cmd. Off: what
+# the player's SDL has never had; tools/NativeLibCompare compares the libraries and D-Bus services
+# two files name.
 configure sdl b-sdl -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_JACK=OFF -DSDL_KMSDRM=OFF -DSDL_LIBUDEV=OFF -DSDL_WAYLAND_LIBDECOR=OFF -DSDL_X11_XSCRNSAVER=OFF -DSDL_IBUS=OFF -DSDL_HIDAPI_LIBUSB=OFF
 make_ b-sdl install
 configure sdl-ttf b-ttf -DBUILD_SHARED_LIBS=ON -DSDLTTF_VENDORED=ON -DSDLTTF_HARFBUZZ=ON -DSDLTTF_PLUTOSVG=OFF -DSDLTTF_SAMPLES=OFF -DSDLTTF_INSTALL=OFF -DCMAKE_POLICY_VERSION_MINIMUM=3.5

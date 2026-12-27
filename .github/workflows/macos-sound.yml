@@ -102,6 +102,8 @@ jobs:
           du -sh "$app/$data/StreamingAssets"
           df -h "$RUNNER_TEMP" | tail -1
       - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
+      - if: steps.key.outputs.have == 'true'
         name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}

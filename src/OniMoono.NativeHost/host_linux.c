@@ -177,7 +177,7 @@ static int fail(int status, const char *what, const char *detail)
 
 #ifdef __APPLE__
 /* The oldest macOS the player runs on (build-mac.sh's MOONO_MACOS_MIN, "15.0"): the libraries it
- * loads (BRUTAL's GLFW, FreeType and stb, SDL 3) are built for it, and .NET 10 supports macOS 15
+ * loads (GLFW, FreeType, stb, SDL 3) are built for it, and .NET 10 supports macOS 15
  * and later. This executable itself is built for an older macOS (build-mac.sh's deployment
  * target), so that it starts there and says so, where the player would otherwise fail in dyld or
  * at its first newer call. */

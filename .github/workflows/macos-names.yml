@@ -80,6 +80,7 @@ jobs:
           rm -rf "$RUNNER_TEMP/oni-mac-stripped"
           # shellcheck disable=SC2086  # a space-separated list
           python3 -I scripts/fetch-game-content.py saves $NAME_SAVES
+      - uses: ./.github/actions/native-libs
       - name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}

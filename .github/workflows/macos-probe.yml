@@ -55,13 +55,16 @@ jobs:
           system_profiler SPDisplaysDataType SPHardwareDataType | grep -v -i -E 'serial|uuid|provisioning'
           if pgrep -x WindowServer > /dev/null; then echo "WindowServer: running"; else echo "WindowServer: none"; fi
           if arch -x86_64 /usr/bin/true 2> /dev/null; then echo "Rosetta: runs x86_64"; else echo "Rosetta: no"; fi
-      # BRUTAL ships GLFW for osx-arm64 alone; the Intel runner takes Homebrew's.
-      - if: matrix.os == 'macos-15-intel'
-        run: brew install glfw
       - name: Build
         env:
           RID: ${{ matrix.rid }}
         run: dotnet publish tools/MacProbe -c Release -r "$RID" --self-contained -o "$RUNNER_TEMP/probe"
+      - uses: ./.github/actions/native-libs
+      - name: The player's GLFW
+        run: |
+          export ARCH; ARCH="$(uname -m)"
+          scripts/build-native-libs-unix.sh macos "$RUNNER_TEMP/libs"
+          cp "$RUNNER_TEMP/libs/libglfw.dylib" "$RUNNER_TEMP/probe/"
       - name: Probe
         run: |
           file "$RUNNER_TEMP/probe/MacProbe"

@@ -145,6 +145,8 @@ jobs:
           python3 -I scripts/fetch-game-content.py "$KIND" "$RUNNER_TEMP/oni-mac" --platform macos
           python3 -I scripts/fetch-game-content.py saves early-base
       - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
+      - if: steps.key.outputs.have == 'true'
         name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -290,6 +292,8 @@ jobs:
           rm -rf "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app/$data"
           cp -R "$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/$data" "$RUNNER_TEMP/oni-mac-original/OxygenNotIncluded.app/$data"
           python3 -I scripts/fetch-game-content.py saves early-base
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
       - if: steps.key.outputs.have == 'true'
         name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:

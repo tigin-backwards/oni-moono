@@ -4,7 +4,7 @@ something does. A runs twice: what A doesn't repeat (stb leaves memory it never 
 cut short) is listed and not compared.
   python3 -I tools/NativeLibCompare/compare.py FOLDER_A FOLDER_B FONTS IMAGES SHADERS
 FONTS, IMAGES and SHADERS are searched for *.ttf and *.otf, images, and *.vert, *.frag and *.comp
-in GLSL. On Windows it takes the Windows files, with Windows' Python. Each side runs in a process of its own (compare.py --side ...)."""
+in GLSL. On Windows and macOS it takes their files, with their Python. Each side runs in a process of its own (compare.py --side ...)."""
 
 import ctypes, glob, hashlib, json, os, re, subprocess, sys, time
 from ctypes import POINTER, byref, c_byte, c_char_p, c_int, c_long, c_short, c_size_t, c_ubyte, c_uint, c_ushort, c_void_p
@@ -15,6 +15,8 @@ SIZES = (9, 14, 20, 37, 64)
 def library(folder, name):
     if os.name == 'nt':
         name = {'libSDL3.so.0': 'SDL3.dll', 'libSDL3_ttf.so.0': 'SDL3_ttf.dll'}.get(name) or name.removeprefix('lib').replace('.so', '.dll')
+    elif sys.platform == 'darwin':
+        name = {'libSDL3.so.0': 'libSDL3.0.dylib', 'libSDL3_ttf.so.0': 'libSDL3_ttf.0.dylib'}.get(name) or name.replace('.so', '.dylib')
     for path in (os.path.join(folder, name), *glob.glob(os.path.join(glob.escape(folder), '**', name), recursive=True)):
         if os.path.exists(path):
             return ctypes.CDLL(path)

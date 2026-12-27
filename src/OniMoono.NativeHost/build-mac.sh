@@ -6,7 +6,7 @@
 # (scripts/build-native-host-mac.sh stages them).
 # arm64 (or x86_64), C only. Ad-hoc signed, as the linker signs arm64 code, with the SDK
 # version recorded as 13.1 (below).
-# The player's minimum is macOS 15.0 (MOONO_MACOS_MIN: BRUTAL's dylibs are built for it, and .NET
+# The player's minimum is macOS 15.0 (MOONO_MACOS_MIN: our libraries are built for it, and .NET
 # 10 supports 15 and later; docs/research/macos-metal.md §28). This executable is built for macOS
 # 11.0, the first with arm64, and checks the running version itself (host_linux.c,
 # macos_too_old), so that an older Mac gets a message instead of dyld's refusal or a crash.

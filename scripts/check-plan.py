@@ -123,7 +123,7 @@ RULES = [
     (['scripts/com-check.sh'], SCRIPT | {'com-check'}),
     (['scripts/c-header-check.sh', 'scripts/c-header-check-windows.sh', 'scripts/build-library-call-trace.sh'], SCRIPT | {'c-header-check'}),
     (['scripts/build-native-host-linux.sh', 'scripts/check-linux-host.py'], SCRIPT | {'build-native-host-linux', 'c-header-check', 'check-native-crash'}),
-    (['scripts/build-native-libs-linux.sh'], SCRIPT | CS),
+    (['scripts/build-native-libs-unix.sh'], SCRIPT | CS),
     (['scripts/build-accesskit.sh'], SCRIPT | {'build-native-host-linux'}),
     (['scripts/check-native-crash.sh', 'scripts/windows-run-home.sh'], SCRIPT | {'check-native-crash'}),
     (['scripts/*', 'build.sh', 'build.ps1', 'build.cmd', 'setup.sh', 'setup.ps1', 'setup.cmd'], SCRIPT),
@@ -139,10 +139,8 @@ RULES = [
     (
         [
             'tools/AssemblyDiff/*',
-            'tools/BindingCompare/*',
             'tools/D3d11Smoke/*',
             'tools/GameStrip/*',
-            'tools/GlCallBench/*',
             'tools/Inventory/*',
             'tools/MetalCheck/*',
             'tools/SurfaceGen/*',

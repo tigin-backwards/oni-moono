@@ -459,7 +459,7 @@ Windows.
 
 ## macOS
 
-Apple Silicon only (osx-arm64; BRUTAL has no x86_64 natives for macOS), macOS 15 or later; Intel
+Apple Silicon only (osx-arm64), macOS 15 or later; Intel
 Macs are not supported (no universal or osx-x64 build). A release asset beside the Windows and Linux
 archives: release.yml builds it on a macos-latest runner (build.yml's macOS job), attests it and
 checks it as the others. `.github/workflows/macos-package.yml` builds and tests the same archive on
@@ -475,7 +475,7 @@ manifest (`scripts/release.sh`, `MOONO_PLATFORMS=macos`; `scripts/check-macos-ar
 oni-moono/
   setup.sh  README.md  NOTICE.txt
   player/   OniMoono (Moono's own executable, arm64), Restarter (a script),
-            OniMoono.dll and the rest of the self-contained player, BRUTAL's dylibs
+            OniMoono.dll and the rest of the self-contained player, our native libraries
             OniMoono.app/Contents/  Info.plist, MacOS/OniMoono, MacOS/Restarter,
                                     _CodeSignature/CodeResources
 ```
@@ -494,7 +494,7 @@ it is; a copy that loses the executable bits gets them back as the player's own 
 `ONI_MOONO_MAC_BUNDLE=off` runs without it (no Game Mode).
 
 Every Mach-O file in it is arm64 and signed: OniMoono (`scripts/build-native-host-mac.sh`,
-clang's linker signature) and BRUTAL's dylibs ad-hoc, the .NET runtime's by Microsoft. OniMoono
+clang's linker signature) and our native libraries ad-hoc, the .NET runtime's by Microsoft. OniMoono
 is the native host with its crash watcher (`host_linux.c`'s macOS branches, `crash_mac.c`), with
 SDL 3 and SDL3_ttf beside it for the crash window, so the archive is built on a Mac. A zip,
 written by Python: no AppleDouble `._` files or extended attributes. Each entry records its Unix

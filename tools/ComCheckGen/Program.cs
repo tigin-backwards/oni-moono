@@ -544,7 +544,7 @@ sealed class Generator(Assembly assembly)
             }
         }
         foreach (var (type, where) in structsUsed)
-            // A struct of another assembly (BRUTAL's Vulkan ones) can't be marked here.
+            // A struct of another assembly can't be marked here.
             if (type.Assembly == assembly && !IsNative(type) && !covered.Contains(type) && !NotNative(type) && !(type.DeclaringType is { } outer && NotNative(outer)))
                 uncovered.Add($"{type.FullName}: a struct {where} takes");
         if (uncovered.Count > 0)

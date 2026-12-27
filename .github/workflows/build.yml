@@ -72,10 +72,10 @@ jobs:
           app-key: ${{ secrets.REFS_APP_KEY }}
           use-cache: ${{ inputs.use_cache != false }}
       # The Linux player's native libraries, built from source in Docker
-      # (scripts/build-native-libs-linux.sh), by their pins and build files. Release builds build
+      # (scripts/build-native-libs-unix.sh), by their pins and build files. Release builds build
       # them.
       - if: inputs.use_cache != false
-        uses: ./.github/actions/linux-native-libs
+        uses: ./.github/actions/native-libs
       # The player's own OniMoono is built in the Steam Runtime's sniper SDK image, which
       # scripts/build-native-host-linux.sh runs with Docker, pulled by its digest.
       - name: Build the Linux archive
@@ -286,9 +286,9 @@ jobs:
           app-key: ${{ secrets.REFS_APP_KEY }}
           use-cache: ${{ inputs.use_cache != false }}
       # The Linux player's native libraries, built from source in Docker
-      # (scripts/build-native-libs-linux.sh), by their pins and build files.
+      # (scripts/build-native-libs-unix.sh), by their pins and build files.
       - if: inputs.use_cache != false
-        uses: ./.github/actions/linux-native-libs
+        uses: ./.github/actions/native-libs
       - name: Unit tests
         env:
           GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -325,9 +325,9 @@ jobs:
           path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
       # The Linux player's native libraries, built from source in Docker
-      # (scripts/build-native-libs-linux.sh), by their pins and build files.
+      # (scripts/build-native-libs-unix.sh), by their pins and build files.
       - if: inputs.use_cache != false
-        uses: ./.github/actions/linux-native-libs
+        uses: ./.github/actions/native-libs
       - uses: ./.github/actions/game-tests
         with:
           app-id: ${{ vars.REFS_APP_ID }}

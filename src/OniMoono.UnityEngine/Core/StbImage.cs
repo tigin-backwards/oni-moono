@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace OniMoono.Engine
 {
-    /// An image decoded by stb_image (the library file is our build of it, on macOS
-    /// BRUTAL's), 8 bits a channel, rows from top to bottom. The functions we use of that library
+    /// An image decoded by stb_image (the library file is our build of it),
+    /// 8 bits a channel, rows from top to bottom. The functions we use of that library
     /// are here, declared from stb_image.h and stb_image_write.h and checked against them by scripts/c-header-check.sh.
     internal readonly unsafe struct StbImage : IDisposable
     {

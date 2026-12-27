@@ -2,7 +2,7 @@
 # Builds the release archives into out/release (from WSL: the Windows player's OniMoono.exe is
 # built with MSVC, scripts/build-native-host.sh; the Linux player's OniMoono in Docker,
 # scripts/build-native-host-linux.sh): the self-contained player for Windows and for
-# Linux, each with its setup script, the README and BRUTAL's NOTICE.txt, under one top folder
+# Linux, each with its setup script, the README and NOTICE.txt, under one top folder
 # named oni-moono (extracting a newer release over an older one keeps the paths the same).
 #   MOONO_RELEASE=vYYYY.MM.DD.NN scripts/release.sh [VERSION]
 #                                     (VERSION defaults to scripts/release-version.sh's: the

@@ -8,7 +8,7 @@ job; it never fails the release (exit 0 unless the arguments are wrong).
 PLAYER_ROOT is the extracted archive's oni-moono folder and MANIFEST its SHA256SUMS. The files
 scanned are every .exe and .dll except the ones the deps.json files give to the .NET runtime pack
 or to Microsoft's packages (Microsoft.*, System.*): Moono's assemblies and native host, the
-facades, the BRUTAL packages and the other third-party libraries. A file whose digest is the one
+facades, the native libraries and the other third-party libraries. A file whose digest is the one
 at the same path in PREVIOUS_MANIFEST (the last release's) is listed as unchanged without asking
 VirusTotal. The rest are looked up by SHA-256; unknown ones are uploaded and their analyses polled.
 Requests are 15 s apart (the free API's 4 a minute), all within 15 minutes.

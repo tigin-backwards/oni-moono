@@ -113,6 +113,7 @@ jobs:
           command -v zstd > /dev/null || brew install zstd
           python3 -I scripts/fetch-game-content.py player "$RUNNER_TEMP/oni-mac" --platform macos
           python3 -I scripts/fetch-game-content.py saves early-base 2minnow
+      - uses: ./.github/actions/native-libs
       - name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}

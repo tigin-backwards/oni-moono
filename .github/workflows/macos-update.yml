@@ -246,6 +246,8 @@ jobs:
         run: |
           command -v zstd > /dev/null || brew install zstd
           python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
       # As macos-native.yml: the debug player with our executable over its apphost.
       - if: steps.key.outputs.have == 'true'
         name: Build the player, its native host and tools/MacInput

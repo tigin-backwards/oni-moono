@@ -68,8 +68,9 @@ jobs:
         with:
           app-id: ${{ vars.REFS_APP_ID }}
           app-key: ${{ secrets.REFS_APP_KEY }}
+      - uses: ./.github/actions/native-libs
       # The player as check.sh cross-publishes it on Linux, here natively: an arm64 Mach-O apphost
-      # (magic feedfacf, CPU type 0x0100000c) with BRUTAL's osx-arm64 dylibs beside it.
+      # (magic feedfacf, CPU type 0x0100000c) with our native libraries beside it.
       - name: Publish the host (osx-arm64)
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -144,12 +145,14 @@ jobs:
           [ -f "$app/Contents/Info.plist" ] && [ -f "$app/Contents/Resources/Data/globalgamemanagers" ] || { echo "::error::no bundle in the archive"; exit 1; }
           echo "bundle: $(find "$app" -type f | wc -l | tr -d ' ') files, $(du -sh "$app" | cut -f1)"
       - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
+      - if: steps.key.outputs.have == 'true'
         name: Publish the host (osx-arm64)
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
         run: dotnet publish src/OniMoono.Host -c Release -r osx-arm64 --self-contained -o "$RUNNER_TEMP/host" -v q -nologo
       # Every P/Invoke of the host's and the game's assemblies against the arm64 slices of the
-      # bundle's plugins (Klei's SimDLL, FMOD, Steam, cimgui) and BRUTAL's dylibs.
+      # bundle's plugins (Klei's SimDLL, FMOD, Steam, cimgui) and our native libraries.
       - if: steps.key.outputs.have == 'true'
         name: Native entry points (arm64)
         run: |
@@ -219,6 +222,8 @@ jobs:
           python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
           python3 -I scripts/fetch-game-content.py saves early-base
       - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
+      - if: steps.key.outputs.have == 'true'
         name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:
           ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}
@@ -272,7 +277,7 @@ jobs:
           key: nuget-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('global.json', 'Directory.Packages.props', '**/*.csproj') }}
       # The Linux player's native libraries, kept between runs (built in Docker otherwise).
       - if: steps.key.outputs.have == 'true'
-        uses: ./.github/actions/linux-native-libs
+        uses: ./.github/actions/native-libs
       - if: steps.key.outputs.have == 'true'
         id: refs
         uses: ./.github/actions/game-refs
@@ -408,6 +413,8 @@ jobs:
           command -v zstd > /dev/null || brew install zstd
           python3 -I scripts/fetch-game-content.py game "$RUNNER_TEMP/oni-mac" --platform macos
           python3 -I scripts/fetch-game-content.py saves early-base 2minnow
+      - if: steps.key.outputs.have == 'true'
+        uses: ./.github/actions/native-libs
       - if: steps.key.outputs.have == 'true'
         name: Build the player (osx-arm64), E2eDriver and the Steam double
         env:

@@ -53,7 +53,7 @@ DOTNET_ROOT="$(dirname "$dotnet")"
 export DOTNET_ROOT DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 rid=linux-x64; game_dir=$game
-# The Linux player's native libraries are compiled in a container (scripts/build-native-libs-linux.sh).
+# The Linux player's native libraries are compiled in a container (scripts/build-native-libs-unix.sh).
 if [ $mac -eq 0 ] && [ -z "${ONI_NATIVE_LIBS:-}" ] && ! command -v docker > /dev/null; then
     die "building the Linux player's native libraries needs Docker. Without it, extract a Linux release ($releases) and set ONI_NATIVE_LIBS to its player folder; or play the release itself, which needs no build"
 fi

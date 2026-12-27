@@ -3,8 +3,8 @@ using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop.Vulkan
 {
-    /// What VkShaderCompiler uses of shaderc's C API (the library file is our build of it, on
-    /// macOS BRUTAL's), under its C names: declared from shaderc/shaderc.h and checked against it by
+    /// What VkShaderCompiler uses of shaderc's C API (the library file is our build of
+    /// it), under its C names: declared from shaderc/shaderc.h and checked against it by
     /// scripts/c-header-check.sh. A compiler, options and a result are addresses.
     [NotNative("shaderc's functions; shaderc.h is not in the Windows SDK, and scripts/c-header-check.sh checks each against it")]
     internal static unsafe class Shaderc

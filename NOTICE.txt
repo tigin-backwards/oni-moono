@@ -1,11 +1,3 @@
-BRUTAL game development framework is Copyright (c) 2024 Ahwoo Limited.
-
-This product is built with BRUTAL, a game development framework by Ahwoo Limited, used under the BRUTAL License v1.0.
-
-www.ahwoo.com/brutal
-
----
-
 Matrix4x4.inverse and Matrix4x4.Frustum are ports of invert_matrix_general and
 _math_matrix_frustum from Mesa (src/mesa/math/m_matrix.c, Mesa 20.3.5, www.mesa3d.org), under
 the following license:
@@ -229,13 +221,13 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-On Windows and Linux, the player's native libraries are built from the sources of these projects
-(scripts/build-native-libs.sh, build-native-libs-linux.sh; the commits are in src/OniMoono.NativeLibs/sources.sh):
+The player's native libraries are built from the sources of these projects
+(scripts/build-native-libs.sh, build-native-libs-unix.sh; the commits are in src/OniMoono.NativeLibs/sources.sh):
 
-- vma.dll and libvma.so: the Vulkan Memory Allocator (github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator,
+- vma.dll, libvma.so and libvma.dylib: the Vulkan Memory Allocator (github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator,
   3.4.0, commit 3aa9212), compiled with the Vulkan-Headers v1.4.335
   (github.com/KhronosGroup/Vulkan-Headers, Apache-2.0 OR MIT, used under MIT).
-- shaderc_shared.dll and SPIRV-Tools-shared.dll (libshaderc_shared.so and libSPIRV-Tools-shared.so): shaderc (github.com/google/shaderc, v2026.2-dev, commit 422c78a) with
+- shaderc_shared.dll and SPIRV-Tools-shared.dll (on Linux and macOS libshaderc_shared and libSPIRV-Tools-shared): shaderc (github.com/google/shaderc, v2026.2-dev, commit 422c78a) with
   glslang (github.com/KhronosGroup/glslang, commit dcf1aaa), SPIRV-Tools
   (github.com/KhronosGroup/SPIRV-Tools, v2026.2-dev, commit a52828d) and SPIRV-Headers
   (github.com/KhronosGroup/SPIRV-Headers, commit 869266a).

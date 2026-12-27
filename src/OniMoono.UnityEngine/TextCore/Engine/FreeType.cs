@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 
 namespace OniMoono.Engine.Text
 {
-    /// P/Invokes into FreeType 2 (our build, on macOS Ahwoo.BRUTAL.FreeType's: freetype.dll /
-    /// libfreetype.so; Unity links FreeType statically, the game ships none). Struct layouts are
+    /// P/Invokes into FreeType 2 (our build: freetype.dll, libfreetype.so or
+    /// libfreetype.dylib; Unity links FreeType statically, the game ships none). Struct layouts are
     /// FreeType's public records; FT_Long/FT_Pos/FT_Fixed are C `long` (CLong: 64-bit on Linux,
     /// 32-bit on Windows) and FT_ULong is CULong. Only the leading fields we read are declared
     /// where FreeType documents the rest as private.

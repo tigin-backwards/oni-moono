@@ -28,8 +28,9 @@ Both write to `out/bin/<project>/<config>/`. The host's output has everything ne
 engine, its native libraries, and the Unity module facades in `engine/`. The host carries
 its own copy of the engine, so after changing the engine, rebuild the host too.
 
-The Linux player's native libraries (GLFW, FreeType, SDL and the others) are built from pinned
-sources in Docker by `scripts/build-native-libs-linux.sh`, which the builds run themselves. The
+The Linux and macOS players' native libraries (GLFW, FreeType, SDL and the others) are built from
+pinned sources by `scripts/build-native-libs-unix.sh`, which the builds run themselves: in Docker on
+Linux, with Xcode's command line tools on a Mac. The
 first build takes several minutes; the files are then kept in `~/.cache/oni-moono/native-libs` for every
 checkout.
 
@@ -110,9 +111,10 @@ To play through Steam like a player does, run `./build.sh` (Linux, macOS) or `bu
 - The build uses a .NET SDK of `global.json`'s version (a later patch release works too), or
   installs one for the user (`~/.dotnet`, `%LOCALAPPDATA%\Microsoft\dotnet`; no root or
   administrator), showing what it downloads and from where.
-- The native libraries are built from source too: on Linux with Docker, on Windows with Git's Bash,
-  the Visual Studio C++ build tools and Python 3. Without those, set `ONI_NATIVE_LIBS` to the
-  player folder of a release for the same system.
+- The native libraries are built from source too: on Linux with Docker, on a Mac with Xcode's
+  command line tools, on Windows with Git's Bash, the Visual Studio C++ build
+  tools and Python 3. Without those, set `ONI_NATIVE_LIBS` to the player folder of a release for
+  the same system.
 - Moono's own `OniMoono` is built where a C compiler is there (`cc`; clang from Xcode's command
   line tools; MSVC from the Visual Studio C++ build tools), else the SDK's apphost stays.
 

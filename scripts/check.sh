@@ -138,8 +138,8 @@ if dotnet publish "$root/src/OniMoono.Host" -c Release -r osx-x64 --self-contain
 else
     failed+=(osx-x64-publish); echo "osx-x64 publish failed: out/publish-osx-x64.log"
 fi
-# The primary Mac build, native on Apple Silicon: arm64 apphost (CPU type 0x0100000c), with
-# BRUTAL's osx-arm64 dylibs beside it. Klei's SimDLL is universal since U60, so the game's own
+# The primary Mac build, native on Apple Silicon: arm64 apphost (CPU type 0x0100000c), without
+# our native libraries, which a Mac builds. Klei's SimDLL is universal since U60, so the game's own
 # arm64 slice serves (docs/research/macos-metal.md §1.2).
 step "publish osx-arm64"
 osx_arm="$root/out/publish/osx-arm64"; clean_publish "$osx_arm"
@@ -166,15 +166,15 @@ if [ -d "$mac_data" ]; then
     echo "compare-metal: $(head -1 <<< "$compare"); $(tail -1 <<< "$compare")"
     grep -A20 UNEXPLAINED <<< "$compare" | head -40 || true
     # The host's P/Invokes against the Mac bundle's plugins (their Mach-O exports), for the
-    # x86_64 build (Klei's x86_64 slices) and the arm64 build (the arm64 slices, and BRUTAL's
-    # dylibs in the publish folder with what they link).
+    # x86_64 build (Klei's x86_64 slices) and the arm64 build (the arm64 slices). Our native
+    # libraries are checked on a Mac (.github/workflows/macos.yml).
     natives_summary() { echo "$(grep -E '^  (SimDLL|fmodstudio|steam_api|glfw|freetype|stb): [0-9]+ of ' <<< "$1" | sed -E 's/^  ([^:]+): ([0-9]+ of [0-9]+).*/\1 \2/' | paste -sd, -); $(tail -1 <<< "$1")"; }
     step "check-natives mac x86_64"
     natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch x86_64 --log "$root/out/check-natives-mac.log") || failed+=(check-natives-mac)
     echo "check-natives (macOS x86_64): $(natives_summary "$natives")"
     grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
     step "check-natives mac arm64"
-    natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch arm64 --native-dir "$osx_arm" --log "$root/out/check-natives-mac-arm64.log") || failed+=(check-natives-mac-arm64)
+    natives=$("$root/out/bin/OniMoono.Host/debug/OniMoono" --game "$mac_app" --check-natives --native-arch arm64 --log "$root/out/check-natives-mac-arm64.log") || failed+=(check-natives-mac-arm64)
     echo "check-natives (macOS arm64): $(natives_summary "$natives")"
     grep -E 'MISSING|NO PLUGIN|NO LIBRARY| CODE in' <<< "$natives" || true
 else

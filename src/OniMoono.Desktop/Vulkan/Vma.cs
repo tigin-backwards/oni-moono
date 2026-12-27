@@ -5,13 +5,9 @@ using OniMoono.Desktop.D3d11;
 namespace OniMoono.Desktop.Vulkan
 {
     /// What we use of the Vulkan Memory Allocator's C API (the library file is our build of
-    /// it, on macOS BRUTAL's), under its C names: declared from vk_mem_alloc.h and checked against it
+    /// it), under its C names: declared from vk_mem_alloc.h and checked against it
     /// by scripts/c-header-check.sh. An allocator, an allocation and Vulkan's own objects are
     /// addresses; sizes are in bytes.
-    ///
-    /// BRUTAL's library is of about version 3.4.0, though its notice names an older commit; the
-    /// vma.dll we build for Windows is of that commit, whose VulkanFunctions and
-    /// AllocationCreateInfo end before the last field of ours. We leave those fields 0.
     [NotNative("the Vulkan Memory Allocator's functions and structs; vk_mem_alloc.h is not in the Windows SDK, and scripts/c-header-check.sh checks each against it")]
     internal static unsafe class Vma
     {

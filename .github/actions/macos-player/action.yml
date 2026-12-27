@@ -69,6 +69,7 @@ runs:
           echo "MAC_MANAGED=$RUNNER_TEMP/oni-mac/OxygenNotIncluded.app/Contents/Resources/Data/Managed"
           echo "MAC_HOST=$RUNNER_TEMP/host/OniMoono"
         } >> "$GITHUB_ENV"
+    - uses: ./.github/actions/native-libs
     - shell: bash
       env:
         ONI_GAME_DIR: ${{ steps.refs.outputs.game-dir }}

@@ -51,8 +51,8 @@ OniMoono.Host (exe OniMoono)             entry point; ALC setup; main loop; CLI 
  │     │                                  framebuffers; Unity shader-blob runtime. No engine types.
  │     ├─ OniMoono.Desktop.dll           GLFW window, GL context, input events, clipboard, cursors,
  │     │                                  display modes, timing.
- │     └─ native libraries                GLFW, FreeType, SDL, shaderc, VMA, stb: built from source on
- │                                        Linux and Windows (OniMoono.NativeLibs), BRUTAL's on macOS
+ │     └─ native libraries                GLFW, FreeType, SDL, shaderc, VMA, stb: built from source
+ │                                        (OniMoono.NativeLibs)
  └─ game assemblies from Managed/ (unmodified on disk)
 ```
 
@@ -209,7 +209,7 @@ C only), so a crash in native code can be recorded and shown (§7, "Native crash
   own libraries needed, no RPATH or RUNPATH, no C++ runtime or libgcc_s, immediate binding, a
   non-executable stack, and exactly the exports the player looks up.
 - **Size.** About 510 KB, 330 KB of it the crash window's fonts, icon and picture. SDL 3 and
-  SDL3_ttf (`scripts/build-native-libs-linux.sh`) go beside
+  SDL3_ttf (`scripts/build-native-libs-unix.sh`) go beside
   it, loaded only by the crash window.
 
 **The macOS executable.** On macOS `OniMoono` is our own as well: `host_linux.c` with macOS
@@ -223,9 +223,9 @@ branches and `crash_mac.c` (§7, "On macOS"), built with clang.
   the run home or HOME. No `ONI_AFFINITY` (macOS has no affinity masks).
 - **Exports.** The crash records' functions and `moono_crash_hang_slot`, the only exported
   symbols (`exports_mac.list`).
-- **Build.** `build-mac.sh` (arm64, macOS 15, BRUTAL's minimum; the linker's ad-hoc signature),
+- **Build.** `build-mac.sh` (arm64, for macOS 15 and later; the linker's ad-hoc signature),
   through `scripts/build-native-host-mac.sh` on a Mac, which checks the Mach-O file (arm64, the
-  exports, only system libraries) and puts BRUTAL's `libSDL3.0.dylib` and
+  exports, only system libraries) and puts our `libSDL3.0.dylib` and
   `libSDL3_ttf.0.dylib` beside it. An osx-arm64 build or publish copies
   `out/native/mac/OniMoono` over the apphost when it is there, and the two SDL libraries always.
   The fonts, icon and picture are in it through `fonts_mac.c` (`.incbin`, as `fonts_linux.S`).
@@ -4360,7 +4360,7 @@ TMP runs as shipped. The engine provides what it needs: `Font`, `TextCore` data 
 `FontEngine` used only for dynamic atlases, and `TextGenerator` for the legacy `UI.Text`
 (debug/mod screens).
 
-- **FreeType** is `libfreetype.so` and `freetype.dll` (our builds) and BRUTAL's `libfreetype.dylib`,
+- **FreeType** is `libfreetype.so`, `freetype.dll` and `libfreetype.dylib` (our builds),
   through our own P/Invokes (Unity links FreeType statically; the game ships none). Its
   records' C `long` fields are `CLong`, 64-bit on Linux and 32-bit on Windows. OpenType layout
   data FreeType does not expose (GPOS `kern`/`mark`/`mkmk`, GSUB `liga`, GDEF classes, legacy

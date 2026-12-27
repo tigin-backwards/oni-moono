@@ -14,7 +14,7 @@ using HarmonyLib;
 //      program pair in the form Unity's HLSLcc writes (stage_in, VGlobals/FGlobals constant
 //      buffers, the rp_output_remap_mask function constant), a BC3 texture, a clear and a
 //      triangle into an offscreen texture, read back and checked pixel by pixel;
-//   3. GLFW (BRUTAL's, else Homebrew's): a window with no client API, a CAMetalLayer on its
+//   3. GLFW (libglfw.dylib beside it, else Homebrew's): a window with no client API, a CAMetalLayer on its
 //      Cocoa view, frames presented, the last one read back;
 //   4. Harmony 2.4.2 (the game's version) patching a method before its first call and one after
 //      tier-up.
@@ -347,7 +347,7 @@ namespace MacProbe
             IntPtr lib = 0;
             foreach (var path in new[]
             {
-                System.IO.Path.Combine(AppContext.BaseDirectory, "libglfw.3.5.dylib"),
+                System.IO.Path.Combine(AppContext.BaseDirectory, "libglfw.dylib"),
                 "/opt/homebrew/lib/libglfw.3.dylib",
                 "/usr/local/lib/libglfw.3.dylib",
             })
@@ -363,7 +363,7 @@ namespace MacProbe
             }
             if (lib == 0)
             {
-                Console.WriteLine($"  skipped: no GLFW for {RuntimeInformation.ProcessArchitecture} (BRUTAL ships osx-arm64 only)");
+                Console.WriteLine($"  skipped: no GLFW for {RuntimeInformation.ProcessArchitecture}");
                 return;
             }
             IntPtr F(string name) => NativeLibrary.GetExport(lib, name);

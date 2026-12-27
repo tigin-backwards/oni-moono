@@ -181,7 +181,7 @@ namespace OniMoono.Host
 
         /// A Mach-O dependency's install name: the file name, marked "(system)" for the OS's
         /// libraries and frameworks; for @rpath, @loader_path and @executable_path names, the file
-        /// beside the library (the host and BRUTAL ship their dylibs side by side, the game's
+        /// beside the library (the host has its dylibs side by side, the game's
         /// plugin bundles are self-contained), "(NOT FOUND)" if it is not there.
         static string Linked(string dependency, string library)
         {
