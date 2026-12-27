@@ -739,6 +739,20 @@ macOS workflows and scripts, and the tools that compare with BRUTAL (`BindingCom
 `GlCallBench`). No macOS player may be given out from this branch before then: BRUTAL's license asks
 for the logo. Research notes keep their mentions as history.
 
+2026-12-26, **buffer and image copies recorded, the full check after the cleanup**:
+
+- Vulkan with staged meshes, the smooth camera and two screen captures, on llvmpipe, 400 frames, two
+  runs of each build (j0030303 and j0030350 ours, j0030304 and j0030349 BRUTAL's). `vkCmdCopyBuffer`
+  is called 1,046 to 1,054 times and `vkCmdCopyImage` twice a run, never in a recording before. No
+  call returned an error in the first pair. Each run calls the same 85 functions. In the first pair
+  the distinct calls of 70 are equal, `vkCmdCopyImage` among them; with offsets, sizes, counts and
+  memory use left out, 83 are. The rest over the four runs: four records cut off in the middle (three
+  submits and a barrier), and one image barrier (the depth aspect alone), which one run of each build
+  has. Nothing whole is in ours alone. The captures weren't compared: the colony moves on between runs.
+- check.sh on the rebased branch (j0030182) passed but for `check-native-crash`'s blocked-file case on
+  Windows, which ran a player from before the cleanup, with the file's old name. With the player
+  rebuilt, that check passes on Windows: 303 of 303 (j0030306).
+
 ## Open before a merge
 
 - Stage 5: building Moono from source needs Docker on Linux, and Git's Bash, the Visual Studio C++
@@ -750,8 +764,7 @@ for the logo. Research notes keep their mentions as history.
   paste (the user's clipboard), typing and clicks in the launcher (SDL takes them only with the
   focus). On macOS: a start, window modes, typing and the sandbox.
 
-- Stage 3: `vkCmdCopyBuffer`, `vkCmdCopyImage` and `vkGetDeviceFaultInfoEXT` are in no recording of
-  both builds. The recorder doesn't write the three `vkEnumerate...` questions of the start; the
+- Stage 3: `vkGetDeviceFaultInfoEXT` is in no recording of both builds (it takes a real driver crash). The recorder doesn't write the three `vkEnumerate...` questions of the start; the
   lists of layers both builds log from them are the same.
 - Semaphores shared in the Linux sandbox have run with ours on a software driver only (above), not
   on a real GPU's.
