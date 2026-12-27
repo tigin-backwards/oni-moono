@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | Español | [Tiếng Việt](README.vi.md)
@@ -337,8 +337,8 @@ flujo de desarrollo de Klei necesita de Unity:
 
 Los ajustes opcionales son otra historia. Son posibles optimizaciones que probablemente también se
 apliquen al juego original. Pero no las he medido allí, y sus ganancias podrían ser distintas en
-Mono. Las mejoras del lado del motor probablemente no se pueden portar al juego original, porque
-haría falta compilar Unity desde el código fuente.
+Mono. Las mejoras del lado del motor no se pueden portar al reproductor de Unity: haría falta
+una reimplementación considerable, de un alcance similar al de Moono.
 
 ## Contribuir
 

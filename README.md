@@ -330,8 +330,8 @@ needs from Unity would be lost:
 
 The optional tweaks are a different story. They are potential optimizations that probably also
 apply to the original game. I haven't measured them there, though, and their gains could differ
-on Mono. The engine-side wins are probably not possible to port to the original game, as it
-would require building Unity from source.
+on Mono. The engine-side wins aren't possible to port to the Unity player, and would require a
+significant reimplementation similar in scope to Moono.
 
 ## Contributing
 

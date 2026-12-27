@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | 简体中文 | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -243,7 +243,7 @@ Moono 有一个可选的启动器，它是在游戏之前打开的窗口。你�
 - 性能分析和调试工具
 - 长期积累下来的、关于 Unity 行为方式的通用知识
 
-可选的调整项则是另一回事。它们是很可能同样适用于原版游戏的潜在优化。不过我没在原版上测过，而且它们在 Mono 上的收益可能不同。引擎层面的收益大概没法移植到原版游戏，因为那需要从源码构建 Unity。
+可选的调整项则是另一回事。它们是很可能同样适用于原版游戏的潜在优化。不过我没在原版上测过，而且它们在 Mono 上的收益可能不同。引擎层面的收益无法移植到 Unity 播放器，需要进行规模与 Moono 相当的大量重新实现。
 
 ## 参与贡献
 

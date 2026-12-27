@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 한국어 | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -318,7 +318,7 @@ Unity에 기대는 것은 모두 잃게 됩니다:
 
 선택 사항인 조정은 이야기가 다릅니다. 이것들은 원본 게임에도 적용될 가능성이 높은 최적화
 후보입니다. 다만 원본에서 측정해 보지는 않았고, Mono에서는 이득이 다를 수 있습니다. 엔진 쪽 이득은
-Unity를 소스에서 빌드해야 하므로 원본 게임에 이식하기는 아마 불가능할 것입니다.
+Unity 플레이어에 이식할 수 없으며, Moono와 비슷한 규모의 대대적인 재구현이 필요합니다.
 
 ## 기여
 

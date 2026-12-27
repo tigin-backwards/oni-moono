@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | Tiếng Việt
@@ -242,7 +242,7 @@ Hơn nữa, dự án này chỉ dựng lại vừa đủ những gì game cần 
 - Các công cụ profile và debug
 - Toàn bộ kinh nghiệm tích lũy nhiều năm của team về cách Unity vận hành
 
-Còn các tweak tối ưu thì khác: về lý thuyết hoàn toàn có thể áp dụng cho bản gốc, dù mình chưa đo thử trên Mono nên chưa rõ mức cải thiện sẽ ra sao. Riêng phần tăng tốc từ phía engine thì chịu, vì muốn làm trên bản gốc phải build lại Unity từ mã nguồn.
+Còn các tweak tối ưu thì khác: về lý thuyết hoàn toàn có thể áp dụng cho bản gốc, dù mình chưa đo thử trên Mono nên chưa rõ mức cải thiện sẽ ra sao. Riêng phần tăng tốc từ phía engine thì không thể đưa sang Unity player, vì phải viết lại rất nhiều, với quy mô tương tự Moono.
 
 ## Đóng góp
 

@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | Français | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -343,8 +343,8 @@ développement de Klei a besoin de Unity serait perdu :
 
 Les options facultatives, c'est une autre histoire. Ce sont des optimisations potentielles qui
 s'appliquent probablement aussi au jeu original. Je ne les ai pas mesurées là-bas, cela dit, et leurs
-gains pourraient être différents sous Mono. Les gains côté moteur ne sont probablement pas portables
-vers le jeu original, puisqu'il faudrait compiler Unity à partir des sources.
+gains pourraient être différents sous Mono. Les gains côté moteur ne sont pas portables
+vers le player Unity : il faudrait une réimplémentation importante, d'une ampleur comparable à Moono.
 
 ## Contribuer
 

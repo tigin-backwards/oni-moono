@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | [Deutsch](README.de.md) | [Português (Brasil)](README.pt-BR.md) | 日本語 | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -243,7 +243,7 @@ Oxygen Not IncludedのMODは、ゲームにできることならパソコン上�
 - プロファイリングとデバッグのツール
 - Unityの挙動について積み重ねられてきた一般的な知識
 
-オプションの調整項目は話が別です。これらはオリジナルのゲームにもおそらく当てはまる最適化候補です。ただ、向こうでは計測していないので、Monoでは効果が違うかもしれません。エンジン側の改善は、Unityをソースからビルドする必要があるので、オリジナルのゲームに移植するのはおそらく無理です。
+オプションの調整項目は話が別です。これらはオリジナルのゲームにもおそらく当てはまる最適化候補です。ただ、向こうでは計測していないので、Monoでは効果が違うかもしれません。エンジン側の改善はUnityプレイヤーには移植できず、Moonoと同じくらいの規模の大がかりな再実装が必要になります。
 
 ## コントリビュート
 

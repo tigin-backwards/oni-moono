@@ -1,4 +1,4 @@
-<!-- translated from README.md blob 703a951003125e6ea736848f820806b6460da937 -->
+<!-- translated from README.md blob 0bb4067279f151444138bba524f735fd82d23e79 -->
 # Moono
 
 [English](README.md) | [简体中文](README.zh-CN.md) | [한국어](README.ko.md) | [Русский](README.ru.md) | Deutsch | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [Français](README.fr.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
@@ -333,8 +333,8 @@ von Unity braucht, ginge verloren:
 
 Bei den optionalen Optimierungen sieht es anders aus. Das sind mögliche Optimierungen, die wahrscheinlich auch
 für das originale Spiel gelten. Gemessen habe ich sie dort allerdings nicht, und ihre Gewinne könnten auf
-Mono anders ausfallen. Die Gewinne auf Engine-Seite lassen sich wahrscheinlich nicht auf das originale Spiel übertragen, da
-man dafür Unity aus dem Quellcode bauen müsste.
+Mono anders ausfallen. Die Gewinne auf Engine-Seite lassen sich nicht auf den Unity-Player übertragen;
+dafür wäre eine umfangreiche Neuimplementierung nötig, vom Umfang her ähnlich wie Moono.
 
 ## Mitmachen
 
