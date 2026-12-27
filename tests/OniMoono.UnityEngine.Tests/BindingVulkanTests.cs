@@ -25,7 +25,8 @@ namespace OniMoono.Tests
         public BindingVulkanTests()
         {
             if (!VkContext.LoaderPresent(out var detail)) Assert.Skip("no Vulkan loader: " + detail);
-            instance = VulkanLoader.CreateInstance(new VkApplicationInfo { ApiVersion = VkContext.RequiredApi }, [], []);
+            try { instance = VulkanLoader.CreateInstance(new VkApplicationInfo { ApiVersion = VkContext.RequiredApi }, [], []); }
+            catch (VkResultError e) when (e.Result == VkResult.ErrorIncompatibleDriver) { Assert.Skip("a Vulkan loader, but no driver"); }
             physical = instance.Gpus().FirstOrDefault(p => p.GetProperties().DeviceType == VkPhysicalDeviceType.Cpu);
             if (physical == null)
             {
