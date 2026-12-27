@@ -755,7 +755,7 @@ for the logo. Research notes keep their mentions as history.
 
 ## Open before a merge
 
-- macOS: what the log's entry of 2026-12-27 says is still to run on the rented Mac, and the
+- macOS: what the log's entry of 2026-12-27 lists as not run, and the
   workflows changed for our library files, which only run once pushed.
 
 - Stage 4 on Windows: exclusive full screen (it would change the user's display mode), copy and
@@ -815,6 +815,20 @@ Rebased on master 5ce5717e9, without conflicts.
 - **BRUTAL is out** (stage 6): the last packages, the notice, the license section, `BindingCompare`
   and `GlCallBench`, whose results stand above.
 - Found on the way, on master: the Mac build refused the crash window's new export (65c27f058).
-- To run, once the Mac's screen is free: GLFW's calls and the window's events against BRUTAL's build
-  through the size and mode changes (tools/LibraryCallTrace builds for macOS now), the Metal device
-  scenes' pictures, typing, the pointer and the wheel (`scripts/macos-input.py`), and the sandbox.
+- **On its screen, against BRUTAL's build** of master:
+  - The Metal device scenes: 17 pictures identical, no check failed.
+  - 13 size and mode changes, 1,380 frames: GLFW is called the same, in the same order, but for 105
+    calls dropped on purpose (the queries nothing used). 51 window events in each, equal but for how
+    the log spells sizes and focus.
+  - `scripts/macos-input.py` (menu, colony, occlusion, scroll): the pointer, clicks, 75 of 77 keys, the
+    wheel, a trackpad's swipes, typing, copy and paste, Option's dead key, the edges dragged, full
+    screen and back, a covered window. Both builds give the same results. F14 and F15 give nothing in
+    either. BRUTAL's run of the last start from the preferences was cut short by our guard (a press near
+    another program's prompt); ours passed it.
+  - The crash window: 16 of 24 pictures identical (4 languages, 2 themes); the other 8 show the
+    sample's file name, which was BRUTAL's. Live, it opens over a real crash and ends with exit 139.
+  - `scripts/sandbox-check-mac.sh`, ours: strict, standard, relaxed, restart, crash, spoof, launcher and
+    present pass.
+- Not run there: typing with an input method (it needs a system setting changed), Valve's own
+  libsteam_api in the sandbox (a stand-in was used), the full game's content (the files are stripped),
+  a display at 2x, and Intel.
