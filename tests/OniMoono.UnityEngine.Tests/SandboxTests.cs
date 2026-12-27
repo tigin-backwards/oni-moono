@@ -1133,7 +1133,7 @@ namespace OniMoono.Tests
                 Assert.Equal(Path.Combine(translations, "de.po"), german.PoPath);
                 Assert.True(OniMoono.Host.Launch.PlayerLanguage.IsCode("pt_br") && OniMoono.Host.Launch.PlayerLanguage.IsCode("zh-CN") && OniMoono.Host.Launch.PlayerLanguage.IsCode("zh_klei"));
                 Assert.False(OniMoono.Host.Launch.PlayerLanguage.IsCode("..\\x") || OniMoono.Host.Launch.PlayerLanguage.IsCode("de/x") || OniMoono.Host.Launch.PlayerLanguage.IsCode("a"));
-                OniMoono.Host.Launch.StartText.Use(german.Strings);
+                OniMoono.Host.Launch.StartText.Use(german);
                 try
                 {
                     var question = OniMoono.Host.Launch.StartText.TextWithEnglish(OniMoono.Host.Launch.StartText.SandboxRunning, []);

@@ -1997,12 +1997,12 @@ msgstr ""
 
 #. Message box (Windows) or dialog (Linux, macOS) when no renderer could start and the game quits; {0}: each renderer and why it failed, one per line, in English; {1}: the log's path
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
-msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
+msgid "Moono startup failed with a graphics error. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
 msgstr ""
 
 #. Message box when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_ACCESS, SANDBOX_NO_PERMISSIONS or SANDBOX_UNREADABLE
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgid "Moono couldn't start in sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
 msgstr ""
 
 #. What failed, in SANDBOX_FAILED's message, when the player's Windows account may not change the permissions of a folder the sandbox needs (the saves', the game's); {0}: the folder

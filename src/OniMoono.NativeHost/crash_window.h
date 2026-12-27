@@ -35,11 +35,16 @@ typedef struct
     uint64_t size;               /* 0: gone */
 } cw_dump;
 
+/* A failure Moono saw itself and reports in this window, with no crash (moono_crash_failure): the
+ * sandbox or the graphics didn't start, a write was refused. NativeCrashes.Failure's numbers. */
+enum { CW_FAIL_NONE, CW_FAIL_SANDBOX, CW_FAIL_GRAPHICS, CW_FAIL_WRITE, CW_FAIL_COUNT };
+
 /* What the watcher knows of a crash, for the window. */
 typedef struct
 {
     int language;                /* CW_ENGLISH, ...: the game's language */
     char error[1024];            /* the error line, from the record; empty: exit_code alone */
+    int failure;                 /* CW_FAIL_*: `error` is why, in English */
     uint32_t exit_code;
     char version[64];            /* OniMoono's release (or commit), as the game gave it */
     char game_build[32];
@@ -75,6 +80,9 @@ enum
     /* The issue filed without a GitHub account (the upload, then crash-report): the link under
      * Report, while both run, once sent, when either didn't work (the link again). */
     S_SEND, S_SENDING, S_SENT, S_SEND_FAILED,
+    /* A failure Moono saw itself (cw_report.failure): each one's headline and what to do, in
+     * CW_FAIL_*'s order. */
+    S_FAIL_SANDBOX, S_FAIL_SANDBOX_TEXT, S_FAIL_GRAPHICS, S_FAIL_GRAPHICS_TEXT, S_FAIL_WRITE, S_FAIL_WRITE_TEXT,
     S_COUNT
 };
 
@@ -207,6 +215,7 @@ typedef struct
     cw_system system;
     const char *const *t;         /* cw_strings[language] */
     char error[1024], details[2048];
+    char cause[2048];             /* cw_cause_text of a failure: the error, then what to do */
     float scale;
     float text;                   /* the system's text size, 1 to 2.25 */
     float extra_cause, extra_details;   /* px the selectable text needs beyond the drawn lines */
@@ -280,7 +289,10 @@ static inline float cw_tdip(float v) { return v * cw.scale * cw.text; }
 /* The report's own parts: the strings, the error line (the record's, else the exit code), the
  * dump's check box, whether Windows blocked a file. */
 void cw_prepare(const cw_report *r);
-/* The text under the headline: the error line, or for a blocked file what to do. */
+/* The headline: a crash's, a blocked file's, a failure's (cw_report.failure). */
+const char *cw_headline(void);
+/* The text under the headline: the error line (a failure's with what to do after it), or for a
+ * blocked file what to do. */
 const char *cw_cause_text(void);
 
 /* The session's hang dumps for the report (`dumps`, `n` of them, oldest first, as the watcher
@@ -359,7 +371,7 @@ typedef struct
     float scale, text;
 } cw_render_options;
 
-/* `--crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--sample gpu|managed|fastfail|blocked]
+/* `--crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--sample gpu|managed|fastfail|blocked|sandbox|graphics|write]
  * [--language en|zh|ko|ru|de|pt|ja|fr|es] [--text-size 1-2.25] [--details-open] [--reported] [--zip OUT.zip --log FILE
  * [--dump FILE|none] [--hang-dump FILE]... [--save FILE] [--upload|--send]...] [--upload-state uploading|uploaded|failed]
  * [--send-state sending|sent|failed] [--url OUT.txt --note TEXT]` (UTF-8 arguments):

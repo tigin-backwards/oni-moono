@@ -19,6 +19,7 @@ import sys
 EXPORTS = (
     "moono_crash_install",
     "moono_crash_describe",
+    "moono_crash_failure",
     "moono_crash_exiting",
     "moono_crash_crumbs",
     "moono_sandbox_applied",

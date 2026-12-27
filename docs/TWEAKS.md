@@ -373,7 +373,9 @@ the settings file says. `--sandbox LEVEL` still decides one start without the la
 
 ## When the game crashes
 
-When the game closes unexpectedly, a small window says so, with the error from the crash.
+When the game closes unexpectedly, a small window says so, with the error from the crash. It also
+opens when the game's graphics can't start, when the sandbox can't start for an unknown reason,
+and, on Linux and macOS, when Moono isn't allowed to write one of the game's files.
 
 - **Show details** lists what a report needs: Moono's version, the game's build, Windows or
   your Linux distribution, the GPU and its driver, memory, how long you played, how many mods

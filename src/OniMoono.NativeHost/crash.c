@@ -101,6 +101,9 @@ typedef struct
     wchar_t hardware[128];           /* the memory's type and speed for the details: "DDR4-3600 (XMP/EXPO or OC)" */
     volatile LONG mods;              /* enabled mods; -1 unknown */
     volatile LONG dialog_off;        /* --crash-dialog off (or a run with --run-home) */
+    /* A failure the game saw itself (moono_crash_failure): CW_FAIL_*, and why, in English. */
+    volatile LONG failure;
+    wchar_t failure_text[1024];
     volatile ULONG64 window;         /* the game's window (HWND), 0 before it opens */
     DWORD main_thread;               /* the game's main thread, for the hang record */
     hang_slot_t hang;                /* what the watcher saw of hangs (moono_crash_hang_slot) */
@@ -1312,6 +1315,19 @@ __declspec(dllexport) void moono_crash_describe(const wchar_t *key, const wchar_
     else if (wcscmp(key, L"window-hidden") == 0) shared->window_hidden = _wtoi(value);
     else if (wcscmp(key, L"dialog") == 0) shared->dialog_off = wcscmp(value, L"off") == 0;
     else if (wcscmp(key, L"save") == 0) wcsncpy_s(shared->save_path, PATH_MOST, value, _TRUNCATE);
+}
+
+static int dialog_wanted(DWORD code, int hang_dumped, int outside);
+
+/* A failure the player saw itself (NativeCrashes.Failure): it ends the process with its own exit
+ * code next, and the watcher then shows the crash window for it. `kind`: crash_window.h's
+ * CW_FAIL_*; `text`: why, in English. 0 when no window will show: the player tells it otherwise. */
+__declspec(dllexport) int moono_crash_failure(int kind, const wchar_t *text)
+{
+    if (!shared || !shared->installed || !watcher || !text || dialog_wanted(1, 0, 0) < 0) return 0;
+    wcsncpy_s(shared->failure_text, _countof(shared->failure_text), text, _TRUNCATE);
+    InterlockedExchange(&shared->failure, kind);
+    return 1;
 }
 
 /* The hang record (hang_slot_t), for the player's per-frame check (NativeCrashes.Frame); NULL
@@ -3082,7 +3098,7 @@ static void gl_driver_events(out_t *o, DWORD pid, ULONG64 ended, DWORD age_ms)
 
 /* The record's strings as the watcher uses them, read once at the game's end: each cut to its
  * field (the game may leave out the terminating NUL) and without control characters. */
-static wchar_t taken_version[64], taken_build[32], taken_language[16], taken_gpu[128], taken_hardware[128], taken_module[64];
+static wchar_t taken_version[64], taken_build[32], taken_language[16], taken_gpu[128], taken_hardware[128], taken_module[64], taken_failure[1024];
 /* The record's fault lines as the log gets them (take_text). */
 static char taken_text[TEXT_MOST + TEXT_MOST / 2];
 
@@ -3135,6 +3151,7 @@ static void take_strings(void)
     take_field(taken_gpu, shared->gpu, _countof(taken_gpu));
     take_field(taken_hardware, shared->hardware, _countof(taken_hardware));
     take_field(taken_module, shared->fault_module, _countof(taken_module));
+    take_field(taken_failure, shared->failure_text, _countof(taken_failure));
     take_text();
 }
 
@@ -3238,11 +3255,14 @@ static void error_line(DWORD code, int used_fault, wchar_t *out, size_t most)
     if (!MultiByteToWideChar(CP_UTF8, 0, text, -1, out, (int)most)) out[0] = 0;
 }
 
-static void show_dialog(DWORD code, int used_fault, const RECT *monitor, int activate)
+/* `failure`: the game's own report of one (moono_crash_failure), not a crash; else 0. */
+static void show_dialog(DWORD code, int used_fault, int failure, const RECT *monitor, int activate)
 {
     static crash_report_t r;
     r.language = crash_language(taken_language);
-    error_line(code, used_fault, r.error, _countof(r.error));
+    r.failure = failure;
+    if (failure) wcscpy_s(r.error, _countof(r.error), taken_failure);
+    else error_line(code, used_fault, r.error, _countof(r.error));
     r.exit_code = code;
     wcscpy_s(r.version, _countof(r.version), taken_version);
     wcscpy_s(r.game_build, _countof(r.game_build), taken_build);
@@ -3369,7 +3389,14 @@ int crash_watch(int argc, wchar_t **argv)
         wer_value_remove(shared->wer_dll);
     if (!shared->installed) return 0;
     take_strings();
-    if (shared->clean && shared->clean_code == code) return 0;
+    if (shared->clean && shared->clean_code == code)
+    {
+        /* The player's own end: a window only for a failure it reports. */
+        LONG failure = shared->failure;
+        int show = failure ? dialog_wanted(code, 0, 0) : -1;
+        if (show >= 0) show_dialog(code, 0, failure, &monitor, show);
+        return 0;
+    }
     /* The rest of the game's standard error (its children may still hold the pipe). */
     if (reader) WaitForSingleObject(reader, 2000);
 
@@ -3503,6 +3530,6 @@ int crash_watch(int argc, wchar_t **argv)
     }
     write_log(text, o.length);
     int activate = dialog_wanted(code, hang_dumped, unexplained && !reported && code < 0x10000 && !shared->exit_process);
-    if (activate >= 0) show_dialog(code, explained, &monitor, activate);
+    if (activate >= 0) show_dialog(code, explained, 0, &monitor, activate);
     return 0;
 }

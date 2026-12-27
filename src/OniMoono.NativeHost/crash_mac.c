@@ -124,6 +124,9 @@ typedef struct
     char version[64], game_build[32], language[16], gpu[128];
     volatile int mods;
     volatile int dialog_off;
+    /* A failure the game saw itself (moono_crash_failure): CW_FAIL_*, and why, in English. */
+    volatile int failure;
+    char failure_text[1024];
     uint32_t stack_length;
     unsigned char stack[STACK_COPY];
     char save_path[PATH_MOST];
@@ -1910,7 +1913,9 @@ static void drop_overlay(void)
     unsetenv("STEAM_DYLD_INSERT_LIBRARIES");
 }
 
-static void show_dialog(const char *exe, int status, int sig, int used_fault, int activate)
+/* The report in an unlinked file for the window's process; -1 when there is none. `failure`: the
+ * game's own report of one (moono_crash_failure), not a crash; else 0. */
+static int report_file(int status, int sig, int used_fault, int failure, int activate)
 {
     static cw_report r;
     memset(&r, 0, sizeof r);
@@ -1925,7 +1930,9 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
         if (!lang) lang = "";
     }
     r.language = cw_language_of(lang);
-    error_line(sig, used_fault, r.error, sizeof r.error);
+    r.failure = failure;
+    if (failure) take_field(r.error, sizeof r.error, shared->failure_text, sizeof shared->failure_text);
+    else error_line(sig, used_fault, r.error, sizeof r.error);
     if (!r.error[0] && sig == SIGKILL) snprintf(r.error, sizeof r.error, "SIGKILL: Force Quit of a game that did not answer macOS");
     r.exit_code = (uint32_t)status;
     take_field(r.version, sizeof r.version, shared->version, sizeof shared->version);
@@ -1956,14 +1963,50 @@ static void show_dialog(const char *exe, int status, int sig, int used_fault, in
     char name[PATH_MOST];
     snprintf(name, sizeof name, "%s/oni-moono-report-XXXXXX", tmp && tmp[0] ? tmp : "/tmp");
     int fd = mkstemp(name);
-    if (fd < 0) return;
+    if (fd < 0) return -1;
     unlink(name);
-    if (write(fd, &r, sizeof r) != (ssize_t)sizeof r || lseek(fd, 0, SEEK_SET) != 0) return;
+    if (write(fd, &r, sizeof r) != (ssize_t)sizeof r || lseek(fd, 0, SEEK_SET) != 0) { close(fd); return -1; }
+    return fd;
+}
+
+static void show_dialog(const char *exe, int status, int sig, int used_fault, int failure, int activate)
+{
+    int fd = report_file(status, sig, used_fault, failure, activate);
+    if (fd < 0) return;
     char number[16];
     snprintf(number, sizeof number, "%d", fd);
     drop_overlay();
     char *args[] = { (char *)exe, (char *)"--crash-window", number, NULL };
     execv(exe, args);
+}
+
+/* The window while the game runs on (moono_crash_failure), without the preloaded overlay. */
+static int spawn_dialog(int failure)
+{
+    static char exe[PATH_MAX];
+    uint32_t size = sizeof exe;
+    if (_NSGetExecutablePath(exe, &size) != 0) return 0;
+    int fd = report_file(0, 0, 0, failure, dialog_wanted(0, 0));
+    if (fd < 0) return 0;
+    char number[16];
+    snprintf(number, sizeof number, "%d", fd);
+    int started = crash_spawn_window(exe, number);
+    close(fd);
+    return started;
+}
+
+/* A failure the player saw itself (NativeCrashes.Failure). `kind`: crash_window.h's CW_FAIL_*;
+ * `text`: why, in English. A refused write leaves the game running, so its window opens now, a
+ * process of its own; the others end the process with its own exit code next, and the watcher then
+ * shows it. 0 when no window will show: the player tells it otherwise. */
+EXPORT int moono_crash_failure(int kind, const uint16_t *text)
+{
+    if (!shared || !shared->installed || !watched || !text || dialog_wanted(0, 0) < 0) return 0;
+    from_utf16(text, shared->failure_text, sizeof shared->failure_text);
+    __sync_synchronize();
+    if (kind == CW_FAIL_WRITE) return spawn_dialog(kind);
+    shared->failure = kind;
+    return 1;
 }
 
 static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answer_write, const char *exe, int argc, char **argv)
@@ -2005,7 +2048,13 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
     int code = sig ? 128 + sig : WIFEXITED(status) ? WEXITSTATUS(status) : 1;
     __sync_synchronize();
     if (!shared->installed) _exit(code);
-    if (!sig && shared->clean && (shared->clean_code & 255) == code) _exit(code);
+    if (!sig && shared->clean && (shared->clean_code & 255) == code)
+    {
+        /* The player's own end: a window only for a failure it reports. */
+        int failure = shared->failure, show = failure ? dialog_wanted(0, 0) : -1;
+        if (show >= 0) show_dialog(exe_copy, code, 0, 0, failure, show);
+        _exit(code);
+    }
     if (reading)
         for (int i = 0; i < 200 && !reader_done; i++) usleep(10000);
     pthread_mutex_lock(&dump_lock);   /* a dump being written is done */
@@ -2127,6 +2176,6 @@ static void watch(pid_t game, int pipe_read, int err_out, int ask_read, int answ
         close(log);
     }
     int activate = dialog_wanted(sig, hang_dumped);
-    if (activate >= 0) show_dialog(exe_copy, code, sig, used_fault, activate);
+    if (activate >= 0) show_dialog(exe_copy, code, sig, used_fault, 0, activate);
     _exit(code);
 }

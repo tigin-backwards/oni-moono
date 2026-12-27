@@ -859,6 +859,14 @@ linux_crash_window() {
         lrender "$lstage/blocked-$lang.png" --theme light --scale 1 --sample blocked --language "$lang" \
             && png_check "blocked file, light, $lang" "$lstage/blocked-$lang.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "linux crash window: blocked $lang render"
     done
+    # The failures Moono reports itself (cw_report.failure), in every language.
+    local failure
+    for failure in sandbox graphics write; do
+        for lang in en zh $crash_languages; do
+            lrender "$lstage/$failure-$lang.png" --theme dark --scale 1 --sample "$failure" --language "$lang" \
+                && png_check "$failure failure, dark, $lang" "$lstage/$failure-$lang.png" 440 100C0A 191512 1D1A17 || fail "linux crash window: $failure $lang render"
+        done
+    done
     lrender "$lstage/text.png" --theme dark --scale 1 --text-size 2.25 --sample managed --details-open && png_check "dark, 100%, text size 225%" "$lstage/text.png" 715 100C0A 191512 1D1A17 \
         || fail "linux crash window: text size render"
     zip_input "$lstage/zip-in"
@@ -990,6 +998,14 @@ crash_window() {
             && png_check "dark, 100%, $lang, details" "$stage/$lang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: $lang render ($render_why)"
         render "$wstage\\blocked-$lang.png" --theme light --scale 1 --sample blocked --language "$lang" \
             && png_check "blocked file, light, $lang" "$stage/blocked-$lang.png" 440 F7F4ED FFFCF6 F7F4ED 20,52,108,108 || fail "windows crash window: blocked $lang render ($render_why)"
+    done
+    # The failures Moono reports itself (cw_report.failure), in every language.
+    local failure
+    for failure in sandbox graphics write; do
+        for lang in en zh $crash_languages; do
+            render "$wstage\\$failure-$lang.png" --theme dark --scale 1 --sample "$failure" --language "$lang" \
+                && png_check "$failure failure, dark, $lang" "$stage/$failure-$lang.png" 440 100C0A 191512 1D1A17 || fail "windows crash window: $failure $lang render ($render_why)"
+        done
     done
     # Windows' text size at its largest: the window widens by half as much (440 x 1.625).
     render "$wstage\\text.png" --theme dark --scale 1 --text-size 2.25 --sample managed --details-open && png_check "dark, 100%, text size 225%" "$stage/text.png" 715 100C0A 191512 1D1A17 \

@@ -44,6 +44,7 @@ typedef struct
 {
     int language;                /* CRASH_ENGLISH, ...: the game's language */
     wchar_t error[1024];         /* the error line, from the record; empty: exit_code alone */
+    int failure;                 /* crash_window.h's CW_FAIL_*; 0: a crash */
     DWORD exit_code;
     wchar_t version[64];         /* OniMoono's release (or commit), as the game gave it */
     wchar_t game_build[32];

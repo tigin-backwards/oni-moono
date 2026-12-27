@@ -17,6 +17,10 @@ void crash_exiting(int code);
  * crash window for the report in FD (crash_window_linux.c). */
 int crash_window_main(int argc, char **argv);
 
+/* That window in a process of its own, for the report in descriptor `number` (the child inherits
+ * it), without the libraries preloaded into the game (Steam's overlay). 0 when it didn't start. */
+int crash_spawn_window(const char *exe, const char *number);
+
 /* `OniMoono --crash-dialog-render OUT.png ...` (crash_window_linux.c). */
 int crash_dialog_render(int argc, char **argv);
 

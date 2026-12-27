@@ -1450,6 +1450,7 @@ void prepare(const crash_report_t *r)
     memset(&c, 0, sizeof c);
     c.language = r->language >= CRASH_ENGLISH && r->language < CW_LANGUAGES ? r->language : CW_ENGLISH;
     to_utf8(r->error, c.error, sizeof c.error);
+    c.failure = r->failure;
     c.exit_code = r->exit_code;
     to_utf8(r->version, c.version, sizeof c.version);
     to_utf8(r->game_build, c.game_build, sizeof c.game_build);
@@ -1531,12 +1532,12 @@ extern "C" void crash_dialog_show(const crash_report_t *r)
     set_icons(dpi);
 
     /* In the order Tab goes through them. */
-    static wchar_t error[1024], details[2048];
+    static wchar_t error[2048], details[2048];
     wcscpy_s(error, W(cw_cause_text()));
     wcscpy_s(details, W(cw.details));
     /* A blocked file's headline names the file for screen readers, as the drawn line under it does. */
     char head[600];
-    snprintf(head, sizeof head, cw.blocked && cw.blocked_file[0] ? "%s: %s" : "%s", cw.t[cw.blocked ? S_BLOCKED_HEADLINE : S_HEADLINE], cw.blocked_file);
+    snprintf(head, sizeof head, cw.blocked && cw.blocked_file[0] ? "%s: %s" : "%s", cw_headline(), cw.blocked_file);
     g.child[C_HEAD] = make_child(L"STATIC", W(head), WS_VISIBLE | SS_OWNERDRAW, ID_HEAD);
     const DWORD field = WS_TABSTOP | ES_MULTILINE | ES_READONLY;
     g.child[C_CAUSE] = rich ? make_child(MSFTEDIT_CLASS, error, WS_VISIBLE | field, ID_CAUSE) : make_child(L"STATIC", error, WS_VISIBLE | SS_OWNERDRAW, ID_CAUSE);

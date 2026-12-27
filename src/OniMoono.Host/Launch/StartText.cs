@@ -111,12 +111,12 @@ namespace OniMoono.Host.Launch
                 "To repair it, delete this folder, then start the game again:\n{1}",
                 "Message box before the game starts when a file of an installed Moono version doesn't match the release (written incompletely, as when the computer stops during an install); {0}: the file, {1}: the version's folder"),
             (NoGraphics,
-                "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\n" +
+                "Moono startup failed with a graphics error. Each renderer failed:\n{0}\n\n" +
                 "Check that your graphics driver is installed and working. After a driver update, restart the computer.\n\n" +
                 "The log has more:\n{1}",
                 "Message box (Windows) or dialog (Linux, macOS) when no renderer could start and the game quits; {0}: each renderer and why it failed, one per line, in English; {1}: the log's path"),
             (SandboxFailed,
-                "Moono couldn't start the game in its sandbox:\n{0}\n\n" +
+                "Moono couldn't start in sandbox:\n{0}\n\n" +
                 "To play without the sandbox, turn it off in the Moono launcher.",
                 "Message box when the sandbox (the Moono launcher's Sandbox page) could not be set up; {0}: what failed, in English, or SANDBOX_NO_ACCESS, SANDBOX_NO_PERMISSIONS or SANDBOX_UNREADABLE"),
             (SandboxNoAccess,
@@ -157,7 +157,12 @@ namespace OniMoono.Host.Launch
         static IReadOnlyDictionary<string, string>? translated;
 
         /// The language for every later Text: a .po's strings (PlayerLanguage.Choice.Strings).
-        public static void Use(IReadOnlyDictionary<string, string>? strings) => translated = strings;
+        public static void Use(PlayerLanguage.Choice? language) =>
+            (translated, Code) = (language?.Strings, language == null ? "" : language.Code.Length > 0 ? language.Code : "en");
+
+        /// That language's code, for the crash window before the game gives its own; empty before
+        /// one is chosen (the window then takes the system's).
+        public static string Code { get; private set; } = "";
 
         /// The string `name` in the chosen language, `args` in its placeholders.
         public static string Text(string name, params object[] args) => Text(translated, name, args);

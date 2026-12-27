@@ -39,6 +39,9 @@ namespace OniMoono.Host.Launch
         public Func<string, bool> ReadOnly = IsReadOnly;
         /// The player's message (a message box, a desktop dialog): null when none is shown.
         public Action<string>? Show;
+        /// The crash window for a refusal whose reason isn't known (WriteDeniedOther), given the
+        /// exception's text: true when it opens, and Show is then not used.
+        public Func<string, bool>? Report;
         /// In the sandbox on Linux and macOS, which starts no programs (no desktop dialog of the
         /// game's own): the refused path goes to the launcher, which tells the player
         /// (SandboxDenied). Show is then not used.
@@ -80,6 +83,11 @@ namespace OniMoono.Host.Launch
                 return true;
             }
             var (name, message) = Message(path);
+            if (name == StartText.WriteDeniedOther && Report?.Invoke(e.Message) == true)
+            {
+                Log($"write denied: {e.Message} ({name}; the crash window tells the player)");
+                return true;
+            }
             Log($"write denied: {e.Message} ({name}{(Show != null ? "; a message tells the player" : "; no message: " + DesktopDialog.NoDialogVariable + "=1")})");
             if (Show is { } show)
                 new Thread(() => show(message)) { IsBackground = true, Name = "Moono write-denied message" }.Start();

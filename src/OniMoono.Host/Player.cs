@@ -196,13 +196,15 @@ namespace OniMoono.Host
 
         /// No renderer could start (Renderers.Open tried each): the player is told why, with each
         /// renderer's reason, and the game ends with exit code 1, a quit and no crash. No window
-        /// exists, so the message comes as at a quit for an error (TellBeforeQuit).
+        /// exists: the crash window tells it, with the log to report, once the process has ended, or
+        /// without one a message as at a quit for an error (TellBeforeQuit).
         static int NoGraphics(OniMoono.Desktop.GraphicsUnavailableException e)
         {
             EngineLog.Engine($"renderer: none could start ({string.Join("; ", e.Reasons)})");
             var message = Launch.StartText.Text(Launch.StartText.NoGraphics,
                 string.Join("\n", e.Reasons.Select(r => "• " + r)), EngineLog.FilePath ?? Application.consoleLogPath);
-            EngineLog.Engine($"Quit: the error for the player: {Launch.StandaloneLaunch.TellBeforeQuit(message)}");
+            var told = NativeCrashes.Failure(NativeCrashes.FailureKind.Graphics, string.Join("; ", e.Reasons)) ? "the crash window" : Launch.StandaloneLaunch.TellBeforeQuit(message);
+            EngineLog.Engine($"Quit: the error for the player: {told}");
             EngineLog.Engine("Exiting after 0 frames with code 1");
             EngineLog.Close();
             Console.Out.Flush();

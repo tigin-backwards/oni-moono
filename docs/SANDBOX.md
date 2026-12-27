@@ -311,7 +311,9 @@ player chose the sandbox to be safe. The message (a Windows message box; zenity
 or kdialog on Linux, a dialog on macOS) is in the player's language with the English text from
 Moono's program below it, so a translation can't change what it says: the language is a code
 from the game's settings, read only as a `.po` in Moono's own `translations` folder. The setup runs
-after the launcher's window closed, so the message is a dialog of its own.
+after the launcher's window closed, so the message is a dialog of its own. When the cause is none
+of those Moono knows how to fix, the crash window opens in place of the message, with the log to
+report (ARCHITECTURE §7, "The crash window").
 
 **Drives without permissions.** A folder the sandbox needs (Moono's, the game's, the Workshop's,
 `Documents\Klei\OxygenNotIncluded` or the launcher's Game data folder, LocalLow's, the policy's) on a drive whose file system keeps

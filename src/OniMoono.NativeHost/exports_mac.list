@@ -1,5 +1,6 @@
 _moono_crash_install
 _moono_crash_describe
+_moono_crash_failure
 _moono_crash_exiting
 _moono_crash_test
 _moono_crash_hang_slot

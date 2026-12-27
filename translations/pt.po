@@ -1527,12 +1527,12 @@ msgid "One of Moono's own files is damaged:\n{0}\n\nIt doesn't match the file Mo
 msgstr "Um dos arquivos do Moono está danificado:\n{0}\n\nEle não corresponde ao arquivo que o Moono instalou. Isso pode acontecer quando o computador para enquanto o Moono instala uma atualização. Para reparar, exclua esta pasta e inicie o jogo novamente:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
-msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
-msgstr "O Moono não conseguiu iniciar os gráficos do jogo. Todos os renderizadores falharam:\n{0}\n\nVerifique se o driver de vídeo está instalado e funcionando. Depois de atualizar o driver, reinicie o computador.\n\nO log tem mais detalhes:\n{1}"
+msgid "Moono startup failed with a graphics error. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
+msgstr "A inicialização do Moono falhou com um erro gráfico. Todos os renderizadores falharam:\n{0}\n\nVerifique se o driver de vídeo está instalado e funcionando. Depois de atualizar o driver, reinicie o computador.\n\nO log tem mais detalhes:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
-msgstr "O Moono não conseguiu iniciar o jogo na sandbox:\n{0}\n\nPara jogar sem a sandbox, desligue-a no launcher do Moono."
+msgid "Moono couldn't start in sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgstr "O Moono não conseguiu iniciar na sandbox:\n{0}\n\nPara jogar sem a sandbox, desligue-a no launcher do Moono."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
 msgid "Windows didn't let Moono change the permissions of {0}."

@@ -102,6 +102,8 @@ namespace OniMoono.Host.Sandbox
                 }
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
                 // Never a start without it: the player turns it off in the launcher.
+                // A cause the player can't fix goes to the crash window, with the log to report.
+                if (failure.Unexpected && NativeCrashes.SandboxFailure(c, failure.Message)) return 2;
                 if (!quiet) MessageBoxW(IntPtr.Zero, message, "Moono", 0x30 | 0x40000 /* OK, WARNING, TOPMOST */);
                 return 2;
             }
@@ -109,9 +111,10 @@ namespace OniMoono.Host.Sandbox
 
         /// Why the sandbox can't be set up: `message` for the log, in English; `text` (a StartText
         /// string and its arguments) in the message box, in the player's language when there is a
-        /// translation and in English below it, else `message`.
+        /// translation and in English below it, else `message`. `Unexpected`: no known cause, for a report.
         sealed class SetupFailed(string message, (string Name, object[] Args)? text = null) : Exception(message)
         {
+            public bool Unexpected { get; init; } = text == null;
             public string Shown => text is { } t ? StartText.Text(t.Name, t.Args) : Message;
             public string ShownEnglish => text is { } t ? StartText.Text(null, t.Name, t.Args) : Message;
         }
@@ -268,7 +271,7 @@ namespace OniMoono.Host.Sandbox
             // by a mod in an earlier sandboxed start, and the grant would follow it.
             foreach (var folder in new[] { gameDocuments, gameLocalLow })
                 if ((File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0)
-                    throw new SetupFailed($"{folder} is a junction or link, and the sandbox shares no folder through one");
+                    throw new SetupFailed($"{folder} is a junction or link, and the sandbox shares no folder through one") { Unexpected = false };
             try { SandboxWindows.CreateKey(c.PrefsKey); }
             catch (Win32Exception e) { throw new SetupFailed(e.Message); }
             string gameDir = Path.GetFullPath(c.GameDir);

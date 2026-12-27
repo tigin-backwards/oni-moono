@@ -5893,6 +5893,17 @@ When it shows:
 - `ONI_MOONO_CRASH_DIALOG=inactive` shows it without taking the focus (to look at it in a test
   run).
 - An end by Ctrl+C, by Windows shutting down or from outside with exit code -1 shows none.
+- Three failures Moono sees itself open the window too, with no crash (`NativeCrashes.Failure`,
+  the native `moono_crash_failure`, `cw_report.failure`): the sandbox could not start for a
+  reason Moono doesn't know (the launcher starts its records then, `SandboxFailure`), no renderer
+  could start, and, on Linux and macOS, a refused write in the game's settings folder. Each has a
+  headline of its own and what to do under the error; the report is a crash's, without a dump. The
+  record holds the failure's number, not its headline, so a sandboxed game can't choose the
+  words. The first two end the process with its own exit code and the watcher then shows the
+  window; the write leaves the game running, so its window opens at once, a process of its own.
+  Where no window can show, the message dialog does instead. Causes with a known fix (a folder's
+  permissions, a drive without them, a link, a kernel without Landlock, ransomware protection)
+  keep their messages.
 - While it is open the watcher is still running, so Steam counts the game as running until it
   closes.
 - On Linux the same rules apply (an end by SIGTERM, SIGINT, SIGHUP, SIGQUIT or a SIGKILL that
@@ -5900,7 +5911,7 @@ When it shows:
   ran out of memory). Test players (`run.sh`, e2e) set `ONI_MOONO_CRASH_DIALOG=off`.
 
 `OniMoono.exe --crash-dialog-render OUT.png [--theme light|dark] [--scale S] [--text-size T]
-[--sample gpu|managed|fastfail|blocked] [--language zh] [--details-open] [--reported]
+[--sample gpu|managed|fastfail|blocked|sandbox|graphics|write] [--language zh] [--details-open] [--reported]
 [--upload-state uploading|uploaded|failed] [--send-state sending|sent|failed]` draws it to a PNG from sample
 facts, with a drawn title bar, showing nothing (on Linux `OniMoono --crash-dialog-render`, the
 same, its samples' errors and paths Linux's; its title bar in Gabarito, as Segoe UI is Windows'). `check-native-crash.sh` checks such renders (on Windows the blocked file's page too, with its

@@ -1526,12 +1526,12 @@ msgid "One of Moono's own files is damaged:\n{0}\n\nIt doesn't match the file Mo
 msgstr "Một tệp của Moono bị hỏng:\n{0}\n\nTệp này không khớp với tệp Moono đã cài đặt. Điều này có thể xảy ra khi máy tính dừng lại trong lúc Moono cài đặt bản cập nhật. Để sửa, hãy xóa thư mục này rồi khởi động lại trò chơi:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.NO_GRAPHICS"
-msgid "Moono couldn't start the game's graphics. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
-msgstr "Moono không thể khởi động đồ họa của trò chơi. Mọi trình kết xuất đều thất bại:\n{0}\n\nHãy kiểm tra trình điều khiển đồ họa đã được cài đặt và hoạt động. Sau khi cập nhật trình điều khiển, hãy khởi động lại máy tính.\n\nNhật ký có thêm chi tiết:\n{1}"
+msgid "Moono startup failed with a graphics error. Each renderer failed:\n{0}\n\nCheck that your graphics driver is installed and working. After a driver update, restart the computer.\n\nThe log has more:\n{1}"
+msgstr "Moono khởi động thất bại do lỗi đồ họa. Mọi trình kết xuất đều thất bại:\n{0}\n\nHãy kiểm tra trình điều khiển đồ họa đã được cài đặt và hoạt động. Sau khi cập nhật trình điều khiển, hãy khởi động lại máy tính.\n\nNhật ký có thêm chi tiết:\n{1}"
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_FAILED"
-msgid "Moono couldn't start the game in its sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
-msgstr "Moono không thể mở trò chơi trong hộp cát của nó:\n{0}\n\nĐể chơi mà không có hộp cát, hãy tắt nó trong trình khởi chạy Moono."
+msgid "Moono couldn't start in sandbox:\n{0}\n\nTo play without the sandbox, turn it off in the Moono launcher."
+msgstr "Moono không thể khởi động trong hộp cát:\n{0}\n\nĐể chơi mà không có hộp cát, hãy tắt nó trong trình khởi chạy Moono."
 
 msgctxt "STRINGS.MOONO.START.SANDBOX_NO_ACCESS"
 msgid "Windows didn't let Moono change the permissions of {0}."

@@ -40,6 +40,7 @@ CRASH_EXPORTS = (
     "moono_crash_install",
     "moono_crash_exiting",
     "moono_crash_describe",
+    "moono_crash_failure",
     "moono_crash_child_prepare",
     "moono_crash_child_watch",
     "moono_crash_child_trust",

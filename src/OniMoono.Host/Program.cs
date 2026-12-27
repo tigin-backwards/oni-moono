@@ -92,6 +92,13 @@ namespace OniMoono.Host
             }
         }
 
+        /// The commit this build is from, or "unknown".
+        internal static string Commit()
+        {
+            var built = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            return built?.IndexOf('+') is int plus and >= 0 ? built[(plus + 1)..] : "unknown";
+        }
+
         static int Main(string[] args)
         {
             // In Moono's sandbox (Sandbox/SandboxChild): the launcher's hand-over. The container
@@ -147,7 +154,7 @@ namespace OniMoono.Host
                 : sandboxChild == null ? Launch.DataFolder.Resolve(defaultGameSettings, Launch.DataFolder.MoonoFolder(Launcher.LauncherStart.SandboxFolder(options.RunHome))).Folder
                 : defaultGameSettings;
             var language = Launch.PlayerLanguage.Choose(gameSettings, System.Globalization.CultureInfo.CurrentUICulture, Path.Combine(AppContext.BaseDirectory, "translations"));
-            Launch.StartText.Use(language.Strings);
+            Launch.StartText.Use(language);
             Launch.LaunchStep.Log.Add($"start messages: {(language.Code.Length > 0 ? language.Code : "English")} ({language.Why}){(language.PoPath != null ? ", from " + language.PoPath : "")}");
             // Standalone starts find the game through Steam; a versioned install picks its version
             // (docs/INSTALL-MODES.md).
@@ -286,8 +293,7 @@ namespace OniMoono.Host
             EngineLog.Open(logPath, keepPrevious: options.LogPath == null, scrubber);
             // Which build this is (the commit the SDK stamps into the informational version) and
             // where it runs from, so a log tells which release, or which stray copy, wrote it.
-            var built = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
-            string commit = built?.IndexOf('+') is int plus and >= 0 ? built[(plus + 1)..] : "unknown";
+            string commit = Commit();
             EngineLog.Engine($"Moono starting: commit={commit} exe={Environment.ProcessPath} game={options.GameDir} .NET={Environment.Version}");
             foreach (var line in Launch.LaunchStep.Log) EngineLog.Engine(line);
             // Workshop mods with files missing (Launcher/WorkshopFiles), a line each, checked off
@@ -325,6 +331,7 @@ namespace OniMoono.Host
             {
                 StablePath = restartEntry != null && Environment.ProcessPath != null
                     && string.Equals(Path.GetFullPath(Environment.ProcessPath), restartEntry, StringComparison.OrdinalIgnoreCase),
+                Report = why => NativeCrashes.Failure(NativeCrashes.FailureKind.Write, why),
                 Show = Launch.WriteDenied.PlayerMessage(Environment.GetEnvironmentVariable),
                 // In the sandbox (Linux, macOS) the game starts no dialog program: the launcher does.
                 Launcher = Sandbox.SandboxChild.Current != null && !OperatingSystem.IsWindows()

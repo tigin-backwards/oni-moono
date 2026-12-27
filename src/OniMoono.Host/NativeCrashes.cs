@@ -24,6 +24,8 @@ namespace OniMoono.Host
         static delegate* unmanaged<char*, uint, int, char*, int> install;
         static delegate* unmanaged<uint, void> exiting;
         static delegate* unmanaged<char*, char*, void> describe;
+        static delegate* unmanaged<int, char*, int> failure;
+        static LogScrubber? hides;
         /// crash.c's hang_slot_t (Windows; crash_mac.c's on macOS): episodes, state, frame,
         /// reserved, then the line (UTF-8).
         static int* hangSlot;
@@ -57,6 +59,9 @@ namespace OniMoono.Host
             exiting = (delegate* unmanaged<uint, void>)exitingAt;
             if (NativeLibrary.TryGetExport(exe, "moono_crash_describe", out var describeAt))
                 describe = (delegate* unmanaged<char*, char*, void>)describeAt;
+            if (NativeLibrary.TryGetExport(exe, "moono_crash_failure", out var failureAt))
+                failure = (delegate* unmanaged<int, char*, int>)failureAt;
+            hides = scrubber;
             if (NativeLibrary.TryGetExport(exe, "moono_crash_hang_slot", out var hangAt))
                 hangSlot = ((delegate* unmanaged<int*>)hangAt)();
             // The breadcrumbs (crash_common.h's crash_crumbs) in the page the watcher reads.
@@ -72,6 +77,7 @@ namespace OniMoono.Host
                 watching = install(log, CurrentThread(), dumps switch { "full" => 2, "off" => 0, _ => 1 }, hidden);
             Describe("version", version);
             Describe("dialog", dialog);
+            Describe("language", Launch.StartText.Code);
             // Main's return and Environment.Exit; Player.ProcessExit says so itself.
             AppDomain.CurrentDomain.ProcessExit += (_, _) => Exiting(Environment.ExitCode);
             if (Environment.GetEnvironmentVariable("ONI_MOONO_CRASH_WATCH") == "off") return "native crashes: not recorded (ONI_MOONO_CRASH_WATCH=off)";
@@ -151,6 +157,29 @@ namespace OniMoono.Host
         {
             if (describe == null) return;
             fixed (char* k = key, v = value) describe(k, v);
+        }
+
+        /// The failures the crash window reports without a crash (crash_window.h's CW_FAIL_*).
+        internal enum FailureKind { Sandbox = 1, Graphics = 2, Write = 3 }
+
+        /// A failure Moono saw itself, for the crash window with its log and report buttons:
+        /// `why` in English, as the log has it (its personal folders hidden here). The window opens
+        /// once the process has ended with its own exit code; a refused write's opens at once, as
+        /// the game goes on. False when none will show (no watcher, --crash-dialog off, a test
+        /// run): the caller tells the player with a message instead.
+        public static bool Failure(FailureKind kind, string why)
+        {
+            if (failure == null) return false;
+            fixed (char* text = (hides?.Scrub(why) ?? why).ReplaceLineEndings(" ")) return failure((int)kind, text) != 0;
+        }
+
+        /// Failure for a sandbox that could not start: the launcher has no records until then
+        /// (Install), so they start here, with its log.
+        public static bool SandboxFailure(Sandbox.LaunchContext c, string why)
+        {
+            Install(c.LogPath, "off", c.HideLogPaths ? LogScrubber.ForThisMachine() : null, UpdateCheck.CurrentTag() ?? $"commit {Program.Commit()}",
+                Dialog(c.Options.CrashDialog, c.Options.RunHome));
+            return Failure(FailureKind.Sandbox, why);
         }
 
         /// What the crash window says of the game, once its main menu is up (the language and the

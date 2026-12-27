@@ -85,12 +85,17 @@ namespace OniMoono.Host.Sandbox
                 Console.Error.WriteLine("sandbox: could not be set up: " + e.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {e.Message}").Select(c.Scrub));
                 // Never a start without it: the player turns it off in the launcher.
+                if (e is not SetupFailed { Unexpected: false } && NativeCrashes.SandboxFailure(c, e.Message)) return 2;
                 dialog.Tell(StartText.TextWithEnglish(StartText.SandboxFailed, [e.Message]), error: true, test: false);
                 return 2;
             }
         }
 
-        sealed class SetupFailed(string message) : Exception(message);
+        sealed class SetupFailed(string message, bool unexpected = true) : Exception(message)
+        {
+            /// No cause the player can fix (a link): the crash window, for a report.
+            public bool Unexpected => unexpected;
+        }
 
         /// The game was started once: a failure after that is no setup failure.
         static bool started;
@@ -219,14 +224,14 @@ namespace OniMoono.Host.Sandbox
             var logsAsGiven = Path.GetDirectoryName(Path.GetFullPath(c.LogPath))!;
             foreach (var folder in new[] { dataAsGiven, logsAsGiven })
                 if (new DirectoryInfo(folder) is { Exists: true, LinkTarget: not null })
-                    throw new SetupFailed($"{folder} is a link, and the sandbox shares no folder through one");
+                    throw new SetupFailed($"{folder} is a link, and the sandbox shares no folder through one", unexpected: false);
             var data = Made(dataAsGiven);
             // The launcher's Game data folder, when it isn't the default: shared for writing too,
             // never through a link.
             string? gameData = null;
             if (c.GameData != null)
             {
-                if (new DirectoryInfo(c.GameData) is { Exists: true, LinkTarget: not null }) throw new SetupFailed($"{c.GameData} is a link, and the sandbox shares no folder through one");
+                if (new DirectoryInfo(c.GameData) is { Exists: true, LinkTarget: not null }) throw new SetupFailed($"{c.GameData} is a link, and the sandbox shares no folder through one", unexpected: false);
                 gameData = SandboxMac.RealPath(c.GameData);
             }
             var dataRoot = gameData ?? data;

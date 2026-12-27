@@ -34,6 +34,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Uploading\xE2\x80\xA6",
         "The upload didn\xE2\x80\x99t work: add the zip to the issue yourself.",
         "Send without a GitHub account", "Sending\xE2\x80\xA6", "Sent \xE2\x9C\x93", "Sending didn\xE2\x80\x99t work: try again",
+        "Moono couldn\xE2\x80\x99t start in sandbox",
+        "To play without the sandbox, turn it off in the Moono launcher.",
+        "Moono startup failed with a graphics error",
+        "Check that your graphics driver is installed and working. After a driver update, restart the computer.",
+        "Moono couldn\xE2\x80\x99t write a file",
+        "Check that the file and its folders belong to you and are writable, then try again.",
     },
     {
         "游戏意外关闭", "显示详细信息", "隐藏详细信息", "你当时在做什么？（可选）",
@@ -49,6 +55,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "正在上传\xE2\x80\xA6",
         "上传没有成功：请自己把 zip 添加到问题中。",
         "不用 GitHub 账号直接发送", "正在发送\xE2\x80\xA6", "已发送 \xE2\x9C\x93", "发送没有成功：再试一次",
+        "Moono 无法在沙盒中启动",
+        "要在没有沙盒的情况下游玩，请在 Moono 启动器中关闭沙盒。",
+        "Moono 启动失败：图形错误",
+        "请检查显卡驱动是否已安装并正常工作。更新驱动后，请重新启动电脑。",
+        "Moono 无法写入文件",
+        "请检查该文件及其文件夹是否属于你并且可写，然后再试一次。",
     },
     {
         "게임이 예기치 않게 종료되었습니다", "자세히 보기", "자세히 숨기기", "무엇을 하고 있었나요? (선택)",
@@ -64,6 +76,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "업로드 중\xE2\x80\xA6",
         "업로드하지 못했습니다. zip 파일을 직접 이슈에 추가하세요.",
         "GitHub 계정 없이 보내기", "보내는 중\xE2\x80\xA6", "보냄 \xE2\x9C\x93", "보내지 못했습니다. 다시 시도",
+        "Moono가 샌드박스에서 시작하지 못했습니다",
+        "샌드박스 없이 플레이하려면 Moono 런처에서 샌드박스를 끄세요.",
+        "그래픽 오류로 Moono를 시작하지 못했습니다",
+        "그래픽 드라이버가 설치되어 있고 정상적으로 작동하는지 확인하세요. 드라이버를 업데이트한 뒤에는 컴퓨터를 다시 시작하세요.",
+        "Moono가 파일에 쓰지 못했습니다",
+        "파일과 그 폴더가 본인 소유이고 쓰기 가능한지 확인한 뒤 다시 시도하세요.",
     },
     {
         "Игра неожиданно закрылась", "Показать подробности", "Скрыть подробности", "Что вы делали? (необязательно)",
@@ -79,6 +97,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Загрузка\xE2\x80\xA6",
         "Загрузить не удалось: добавьте zip в отчёт сами.",
         "Отправить без аккаунта GitHub", "Отправка\xE2\x80\xA6", "Отправлено \xE2\x9C\x93", "Отправить не удалось: попробовать ещё раз",
+        "Moono не удалось запуститься в песочнице",
+        "Чтобы играть без песочницы, отключите её в лаунчере Moono.",
+        "Moono не запустился из-за ошибки графики",
+        "Проверьте, что графический драйвер установлен и работает. После обновления драйвера перезагрузите компьютер.",
+        "Moono не удалось записать файл",
+        "Проверьте, что файл и его папки принадлежат вам и доступны для записи, затем попробуйте снова.",
     },
     {
         "Das Spiel wurde unerwartet beendet",
@@ -110,6 +134,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Wird hochgeladen\xE2\x80\xA6",
         "Das Hochladen hat nicht geklappt: Füge die ZIP-Datei selbst zum Issue hinzu.",
         "Ohne GitHub-Konto senden", "Wird gesendet\xE2\x80\xA6", "Gesendet \xE2\x9C\x93", "Das Senden hat nicht geklappt: erneut versuchen",
+        "Moono konnte nicht in der Sandbox starten",
+        "Um ohne die Sandbox zu spielen, schalte sie im Moono-Launcher aus.",
+        "Moono-Start mit einem Grafikfehler fehlgeschlagen",
+        "Prüfe, ob dein Grafiktreiber installiert ist und funktioniert. Starte den Computer nach einem Treiberupdate neu.",
+        "Moono konnte eine Datei nicht schreiben",
+        "Prüfe, ob die Datei und ihre Ordner dir gehören und beschreibbar sind, und versuche es dann erneut.",
     },
     {
         "O jogo fechou inesperadamente",
@@ -141,6 +171,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Enviando\xE2\x80\xA6",
         "O envio não funcionou: anexe o zip à issue você mesmo.",
         "Enviar sem conta do GitHub", "Enviando\xE2\x80\xA6", "Enviado \xE2\x9C\x93", "O envio não funcionou: tentar de novo",
+        "O Moono não conseguiu iniciar na sandbox",
+        "Para jogar sem a sandbox, desligue-a no launcher do Moono.",
+        "A inicialização do Moono falhou com um erro gráfico",
+        "Verifique se o driver de vídeo está instalado e funcionando. Depois de atualizar o driver, reinicie o computador.",
+        "O Moono não conseguiu gravar um arquivo",
+        "Verifique se o arquivo e as pastas dele pertencem a você e permitem gravação, e tente de novo.",
     },
     {
         "ゲームが予期せず終了しました",
@@ -172,6 +208,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "アップロード中\xE2\x80\xA6",
         "アップロードできませんでした。zipを自分でIssueに添付してください。",
         "GitHubアカウントなしで送信", "送信中\xE2\x80\xA6", "送信しました \xE2\x9C\x93", "送信できませんでした：もう一度試す",
+        "Moonoはサンドボックスで起動できませんでした",
+        "サンドボックスなしでプレイするには、Moonoランチャーでオフにしてください。",
+        "グラフィックスエラーのためMoonoを起動できませんでした",
+        "グラフィックドライバーがインストールされ、正常に動作しているか確認してください。ドライバーを更新した後は、コンピューターを再起動してください。",
+        "Moonoはファイルに書き込めませんでした",
+        "ファイルとそのフォルダーの所有者があなたで、書き込み可能かを確認してから、もう一度お試しください。",
     },
     {
         "Le jeu s’est fermé de façon inattendue",
@@ -203,6 +245,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Envoi en cours\xE2\x80\xA6",
         "L’envoi n’a pas fonctionné : ajoutez vous-même le zip à l’issue.",
         "Envoyer sans compte GitHub", "Envoi en cours\xE2\x80\xA6", "Envoyé \xE2\x9C\x93", "L’envoi n’a pas fonctionné : réessayer",
+        "Moono n’a pas pu démarrer dans le bac à sable",
+        "Pour jouer sans le bac à sable, désactivez-le dans le lanceur Moono.",
+        "Le démarrage de Moono a échoué avec une erreur graphique",
+        "Vérifiez que votre pilote graphique est installé et fonctionne. Après une mise à jour du pilote, redémarrez l’ordinateur.",
+        "Moono n’a pas pu écrire un fichier",
+        "Vérifiez que le fichier et ses dossiers vous appartiennent et sont accessibles en écriture, puis réessayez.",
     },
     {
         "El juego se cerró inesperadamente",
@@ -234,6 +282,12 @@ const char *const cw_strings[CW_LANGUAGES][S_COUNT] = {
         "Subiendo\xE2\x80\xA6",
         "No se pudo subir: añade tú el zip a la issue.",
         "Enviar sin cuenta de GitHub", "Enviando\xE2\x80\xA6", "Enviado \xE2\x9C\x93", "No se pudo enviar: volver a intentarlo",
+        "Moono no pudo iniciarse en el entorno aislado",
+        "Para jugar sin el entorno aislado, desactívalo en el lanzador de Moono.",
+        "El inicio de Moono falló con un error gráfico",
+        "Comprueba que el controlador gráfico esté instalado y funcione. Después de actualizar el controlador, reinicia el equipo.",
+        "Moono no pudo escribir un archivo",
+        "Comprueba que el archivo y sus carpetas te pertenecen y se pueden escribir, y vuelve a intentarlo.",
     },
 };
 
@@ -595,6 +649,10 @@ void cw_prepare(const cw_report *r)
     cw.t = cw_strings[r->language];
     if (r->error[0]) snprintf(cw.error, sizeof cw.error, "%s", r->error);
     else snprintf(cw.error, sizeof cw.error, cw.t[S_EXIT_CODE], (unsigned long)r->exit_code);
+    /* The number comes from the record, which a sandboxed game can write. */
+    if (c->failure < CW_FAIL_NONE || c->failure >= CW_FAIL_COUNT) c->failure = CW_FAIL_NONE;
+    if (c->failure)
+        snprintf(cw.cause, sizeof cw.cause, "%s\n\n%s", cw.error, cw.t[S_FAIL_SANDBOX_TEXT + 2 * (c->failure - CW_FAIL_SANDBOX)]);
     cw.blocked = cw_blocked_file(cw.error, cw.blocked_file, sizeof cw.blocked_file);
     /* The hang dumps fit by their pick; the dump alone may not (--crash-dumps full). */
     cw.can_include_dump = !cw.blocked && cw_has_dump() && cw.dumps_size <= cw_dump_most;
@@ -641,7 +699,13 @@ int cw_report_upload(void)
 int cw_report_live(void) { return !cw.reported && cw.upload != CW_UPLOADING && cw.send != CW_SENDING; }
 int cw_chip_shown(void) { return cw.reported && cw.upload != CW_UPLOADED; }
 
-const char *cw_cause_text(void) { return cw.blocked ? cw.t[S_BLOCKED_TEXT] : cw.error; }
+const char *cw_headline(void)
+{
+    if (cw.blocked) return cw.t[S_BLOCKED_HEADLINE];
+    return cw.t[cw.report.failure ? S_FAIL_SANDBOX + 2 * (cw.report.failure - CW_FAIL_SANDBOX) : S_HEADLINE];
+}
+
+const char *cw_cause_text(void) { return cw.blocked ? cw.t[S_BLOCKED_TEXT] : cw.report.failure ? cw.cause : cw.error; }
 
 /* ---- layout --------------------------------------------------------------------------------- */
 
@@ -693,7 +757,7 @@ static void lay_out_blocked(const cw_canvas *c)
     float x, text_w;
     picture_column(c, pad, inner, y, &x, &text_w);
 
-    l->t_head = text_of(c, t[S_BLOCKED_HEADLINE], CW_F_HEAD, text_w, cw_tdip(16 * 1.3f), 1);
+    l->t_head = text_of(c, cw_headline(), CW_F_HEAD, text_w, cw_tdip(16 * 1.3f), 1);
     if (l->t_head) c->set_spacing(c->context, l->t_head, cw_tdip(-0.2f));
     float h = metrics(c, l->t_head).height;
     l->head = cw_pixel_box(x, y, x + text_w, y + h);
@@ -757,13 +821,13 @@ void cw_lay_out(const cw_canvas *c)
     float pad = cw_dip(20), inner = l->width - 2 * pad, y = cw_dip(20), head_x, head_w;
     picture_column(c, pad, inner, y, &head_x, &head_w);
 
-    l->t_head = text_of(c, t[S_HEADLINE], CW_F_HEAD, head_w, cw_tdip(16 * 1.3f), 1);
+    l->t_head = text_of(c, cw_headline(), CW_F_HEAD, head_w, cw_tdip(16 * 1.3f), 1);
     if (l->t_head) c->set_spacing(c->context, l->t_head, cw_tdip(-0.2f));   /* letter-spacing: -0.2px */
     float h = metrics(c, l->t_head).height;
     l->head = cw_pixel_box(head_x, y, head_x + head_w, y + h);
     y += h + cw_dip(4);
 
-    l->t_cause = text_of(c, cw.error, CW_F_BODY, head_w, cw_tdip(13 * 1.45f), 1);
+    l->t_cause = text_of(c, cw_cause_text(), CW_F_BODY, head_w, cw_tdip(13 * 1.45f), 1);
     h = metrics(c, l->t_cause).height + cw.extra_cause;
     l->cause = cw_pixel_box(head_x, y, head_x + head_w, y + h);
     y = maxf(y + h, l->picture.b) + cw_dip(12);
@@ -1878,6 +1942,17 @@ int cw_render_args(int argc, char **argv, int windows, cw_render_options *o, cw_
     }
     else if (strcmp(sample, "fastfail") == 0)
         snprintf(r->error, sizeof r->error, windows ? "0xC0000409 (fast fail)" : "SIGABRT (abort): free(): double free detected in tcache 2");
+    else if (strcmp(sample, "sandbox") == 0 || strcmp(sample, "graphics") == 0 || strcmp(sample, "write") == 0)
+    {
+        /* Before the game runs: no mods, no build, a few seconds */
+        r->failure = sample[0] == 's' ? CW_FAIL_SANDBOX : sample[0] == 'g' ? CW_FAIL_GRAPHICS : CW_FAIL_WRITE;
+        r->play_seconds = 3;
+        if (r->failure != CW_FAIL_WRITE) { r->mods = -1; r->game_build[0] = 0; }
+        snprintf(r->error, sizeof r->error, "%s",
+                 r->failure == CW_FAIL_SANDBOX ? "The game could not be started in the sandbox: The parameter is incorrect."
+                 : r->failure == CW_FAIL_GRAPHICS ? "Vulkan: vkCreateInstance failed (ErrorIncompatibleDriver); OpenGL: no OpenGL 4.3 context (the driver offers 1.1)"
+                 : "Access to the path '~/.config/unity3d/Klei/Oxygen Not Included/mods/mods.json' is denied.");
+    }
     else return 0;
     if (o->log) snprintf(r->log_path, sizeof r->log_path, "%s", o->log);
     if (o->save) snprintf(r->save_path, sizeof r->save_path, "%s", o->save);

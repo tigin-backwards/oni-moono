@@ -36,7 +36,11 @@ namespace OniMoono.Host.Sandbox
                 ? Path.Combine(Path.GetFullPath(runHome), "local", "share")
                 : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify);
 
-        sealed class SetupFailed(string message) : Exception(message);
+        sealed class SetupFailed(string message, bool unexpected = true) : Exception(message)
+        {
+            /// No cause the player can fix (a link, a kernel without Landlock): the crash window, for a report.
+            public bool Unexpected => unexpected;
+        }
         static bool started;
 
         /// Null: go on in this process (no sandbox); else the exit code of the game it ran.
@@ -95,6 +99,7 @@ namespace OniMoono.Host.Sandbox
                 Console.Error.WriteLine("sandbox: " + failure.Message);
                 AppendToLog(c.LogPath, lines.Append($"sandbox: could not be set up: {failure.Message}").Select(c.Scrub));
                 // Never a start without it: the player turns it off in the launcher.
+                if (failure.Unexpected && NativeCrashes.SandboxFailure(c, failure.Message)) return 2;
                 dialog.Tell(StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]), error: true, test: false);
                 return 2;
             }
@@ -153,7 +158,7 @@ namespace OniMoono.Host.Sandbox
         static int Launch(LaunchContext c, SandboxPolicy policy, SandboxLevel level, string localData, List<string> lines, bool quiet)
         {
             var o = c.Options;
-            if (Unsupported(out int abi) is { } unsupported) throw new SetupFailed(unsupported);
+            if (Unsupported(out int abi) is { } unsupported) throw new SetupFailed(unsupported, unexpected: false);
             // One game in the sandbox at a time (a lock beside the policy, which the game can't reach).
             var folder = SandboxPolicy.FolderIn(localData);
             Directory.CreateDirectory(folder);
@@ -194,11 +199,11 @@ namespace OniMoono.Host.Sandbox
             Directory.CreateDirectory(gameFolder);
             // The folder shared for writing is never a link: one could have been made to point
             // the sandbox's writes at another folder of the user's.
-            if (new DirectoryInfo(gameFolder).LinkTarget != null) throw new SetupFailed($"{gameFolder} is a link, and the sandbox shares no folder through one");
+            if (new DirectoryInfo(gameFolder).LinkTarget != null) throw new SetupFailed($"{gameFolder} is a link, and the sandbox shares no folder through one", unexpected: false);
             // The launcher's Game data folder, when it isn't the default: shared for writing too,
             // never through a link.
             string? dataFolder = c.GameData != null ? Path.GetFullPath(c.GameData) : null;
-            if (dataFolder != null && new DirectoryInfo(dataFolder).LinkTarget != null) throw new SetupFailed($"{dataFolder} is a link, and the sandbox shares no folder through one");
+            if (dataFolder != null && new DirectoryInfo(dataFolder).LinkTarget != null) throw new SetupFailed($"{dataFolder} is a link, and the sandbox shares no folder through one", unexpected: false);
             string dataRoot = dataFolder ?? gameFolder;
             string? workshop = Path.GetFullPath(Path.Combine(gameDir, "..", "..", "workshop", "content", "457140"));
             if (!Directory.Exists(workshop)) workshop = null;

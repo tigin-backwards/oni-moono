@@ -81,6 +81,30 @@ namespace OniMoono.Tests
             Assert.Contains("/p", text);
         }
 
+        /// Only a refusal without a known cause goes to the crash window, and to the message when
+        /// no window opens.
+        [Fact]
+        public void AnUnknownCauseIsReported()
+        {
+            string home = "/home/a/.config/unity3d/Klei/Oxygen Not Included", why = Denied(home + "/mods/mods.json");
+            foreach (var opens in new[] { true, false })
+            {
+                string? reported = null;
+                using var shown = new ManualResetEventSlim();
+                var other = new WriteDenied(home, windows: false, "/x/OniMoono") { Report = w => { reported = w; return opens; }, Show = _ => shown.Set() };
+                Assert.True(other.Handle(new UnauthorizedAccessException(why)));
+                Assert.Equal(why, reported);
+                Assert.Equal(!opens, shown.Wait(opens ? 200 : 10000, TestContext.Current.CancellationToken));
+            }
+
+            using var told = new ManualResetEventSlim();
+            var known = OnWindows();
+            known.Report = _ => throw new InvalidOperationException("a known cause was reported");
+            known.Show = _ => told.Set();
+            Assert.True(known.Handle(new UnauthorizedAccessException(Denied(Documents + @"\mods\mods.json"))));
+            Assert.True(told.Wait(10000, TestContext.Current.CancellationToken));
+        }
+
         /// A real refused write (a read-only file; not as root, which may write anyway) is told
         /// once; one outside the folder never.
         [Fact]
