@@ -37,7 +37,7 @@ namespace OniMoono.TestHooks
         /// SIGKILL as Force Quit ends a game that does not answer; `fastfail`, `gs`,
         /// `terminate`, `hang` (a window that stops answering, then an end with 0xCFFFFFFF, as
         /// Windows' "Close the program"), `hang-recover` (a window that stops answering for
-        /// 9 s and goes on), `hang-twice` (that, then `hang`: the second gets no dump, #222), `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) and `hang-load` (during a
+        /// 9 s and goes on), `hang-file` (`hang` while it waits for a file, #241), `hang-twice` (that, then `hang`: the second gets no dump, #222), `hang-later` (that, then an end with 0xCFFFFFFF 12 s later) and `hang-load` (during a
         /// colony load: a window that stops answering for 9 s while the load moves, then one whose load
         /// stands still until the watcher's dump and an end with 0xCFFFFFFF) are Windows'; `hang-update` a
         /// script whose Update spins (HangingScript), Windows' and macOS's.

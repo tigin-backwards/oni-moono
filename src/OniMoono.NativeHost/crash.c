@@ -140,6 +140,7 @@ typedef struct
     /* The game ended through ExitProcess (DllMain's detach at the process's end): an exit from
      * inside, which TerminateProcess (taskkill /F, Process.Kill) never makes. */
     volatile LONG exit_process;
+    volatile ULONG64 error_pipe;     /* the game's standard error to the watcher (stderr_to), as its handle there; 0: none */
     /* What the main thread and the device thread are in (crash_common.h, Breadcrumbs.cs). */
     crash_crumbs crumbs;
 } shared_t;
@@ -796,6 +797,7 @@ static int watcher_refused(void)
 static void stderr_to(HANDLE pipe_write)
 {
     SetStdHandle(STD_ERROR_HANDLE, pipe_write);
+    shared->error_pipe = (ULONG64)(ULONG_PTR)pipe_write;
     /* The runtime writes "Fatal error." with the shared C runtime's _write to stderr's
      * descriptor, which took its handle when ucrtbase.dll loaded (the system libraries
      * this executable links load it first); started without one, stderr has none, so it
@@ -1426,6 +1428,21 @@ static void pump(DWORD ms, int until_episode)
     }
 }
 
+/* `hang-file`: the thread waits for a file's lock another handle holds, as for a write that does
+ * not end (both keep the file object busy); never returns. */
+static void wait_for_file(void)
+{
+    wchar_t path[PATH_MOST];
+    DWORD n = GetTempPathW(PATH_MOST - 32, path);
+    if (n == 0 || n > PATH_MOST - 32) return;
+    wcscat_s(path, PATH_MOST, L"moono-hang-file.txt");
+    DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+    HANDLE holder = CreateFileW(path, GENERIC_WRITE, share, NULL, CREATE_ALWAYS, FILE_FLAG_DELETE_ON_CLOSE, NULL);
+    HANDLE file = CreateFileW(path, GENERIC_WRITE, share, NULL, OPEN_EXISTING, 0, NULL);
+    OVERLAPPED whole = { 0 };
+    if (LockFileEx(holder, LOCKFILE_EXCLUSIVE_LOCK, 0, 16, 0, &whole)) LockFileEx(file, LOCKFILE_EXCLUSIVE_LOCK, 0, 16, 0, &whole);
+}
+
 /* `hang`: as Windows ends a hung game once the player chooses "Close the program", once the
  * watcher has seen the hang and written its dump (40 s at most). */
 static DWORD WINAPI hang_ender(void *unused)
@@ -1452,7 +1469,8 @@ static void load_tick(void)
  * `abort`; `earlier-fault` a stack overflow a native thread handles (noted at first chance),
  * then TerminateProcess with 0xC0000005, an end with
  * another code than the noted fault's that no handler saw (#117); `hang` a window (test_window)
- * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-recover` one
+ * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-file` the same
+ * while it waits for a file (wait_for_file), `hang-recover` one
  * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most),
  * `hang-later` that, then answering for 12 s (past HANG_LATE_MS) before an end with 0xCFFFFFFF
  * (#136's: a session's hang dumps, and an end no episode explains); during a colony load (the
@@ -1491,16 +1509,18 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
     }
     else if (wcscmp(what, L"terminate") == 0) TerminateProcess(GetCurrentProcess(), 1);
     else if (wcscmp(what, L"exit") == 0) ExitProcess(3);
-    else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0 || wcscmp(what, L"hang-later") == 0)
+    else if (wcscmp(what, L"hang") == 0 || wcscmp(what, L"hang-recover") == 0 || wcscmp(what, L"hang-later") == 0
+             || wcscmp(what, L"hang-file") == 0)
     {
         if (!shared) return 0;
         HWND window = test_window();
         if (!window) return 0;
         pump(1000, 0);
-        if (what[4] == 0)
+        if (what[4] == 0 || what[5] == L'f')
         {
             HANDLE ender = CreateThread(NULL, 0, hang_ender, NULL, 0, NULL);
             if (ender) CloseHandle(ender);
+            if (what[4]) wait_for_file();
             Sleep(INFINITE);
         }
         Sleep(9000);
@@ -2450,6 +2470,7 @@ static struct
     LONG frame;                      /* the last frame the game started then */
     ULONGLONG dump_at;               /* the dump's tick; 0: none */
     const char *no_dump;             /* why none */
+    char file[768];                  /* the file the main thread was stuck on (stuck_file), or "" */
     wchar_t path[PATH_MOST];
     ULONG64 size;
     double paused;                   /* ms the game was suspended for the dump */
@@ -2502,6 +2523,142 @@ static void put_two(out_t *o, unsigned v)
     put(o, s);
 }
 
+/* ---- the file a hung main thread is stuck on (#241) -----------------------------------------
+ * A thread that waits for a file is in one of ntdll's system calls below, with the file's handle
+ * (the call's first argument) in its context's Rcx. Asking that handle for its name
+ * (GetFinalPathNameByHandle, NtQueryObject) waits too, for as long as the stuck call: a
+ * synchronous file object takes one call at a time. Opening the file again through the handle (an
+ * empty name relative to it) makes a new file object, whose name comes at once (measured on
+ * Windows 11 with a stuck NtLockFile); a pipe cannot be opened so, but its type comes at once. All
+ * of it runs on a thread of its own, waited for 1 s, in case a file system waits anyway. */
+#if defined(_M_X64)
+#define STUCK_NAME_MS 1000
+
+static struct
+{
+    volatile LONG busy;              /* a query is under way, perhaps one the watcher gave up on */
+    HANDLE file;                     /* the watcher's copy of the handle */
+    DWORD type;
+    wchar_t path[PATH_MOST];
+} stuck;
+
+static DWORD WINAPI stuck_query(void *unused)
+{
+    (void)unused;
+    typedef struct { ULONG length; HANDLE root; void *name; ULONG attributes; void *security, *quality; } object_attributes;
+    typedef struct { USHORT length, most; wchar_t *text; } unicode_string;
+    typedef struct { void *status; ULONG_PTR information; } io_status;
+    typedef LONG (NTAPI *create_fn)(HANDLE *, ACCESS_MASK, object_attributes *, io_status *, LARGE_INTEGER *, ULONG, ULONG, ULONG, ULONG, void *, ULONG);
+    stuck.type = GetFileType(stuck.file);
+    create_fn create = (create_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtCreateFile");
+    if (stuck.type == FILE_TYPE_DISK && create)
+    {
+        unicode_string none = { 0, 0, NULL };
+        object_attributes same = { sizeof same, stuck.file, &none, 0, NULL, NULL };
+        io_status status;
+        HANDLE again = NULL;
+        if (create(&again, FILE_READ_ATTRIBUTES, &same, &status, NULL, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 1 /* FILE_OPEN */, 0, NULL, 0) >= 0)
+        {
+            DWORD n = GetFinalPathNameByHandleW(again, stuck.path, PATH_MOST, 0);
+            if (n >= PATH_MOST) stuck.path[0] = 0;
+            CloseHandle(again);
+        }
+    }
+    CloseHandle(stuck.file);
+    MemoryBarrier();
+    InterlockedExchange(&stuck.busy, 0);
+    return 0;
+}
+
+/* "the main thread was stuck writing 4120 bytes to PATH" into `to`, or "" when it is in none of
+ * these calls. The game's main thread is suspended only to read its registers. */
+static void stuck_file(char *to, DWORD most)
+{
+    static const struct { const char *name; int length_at; const char *what, *link; } calls[] =
+    {
+        { "NtWriteFile", 0x38, "writing", " to " },
+        { "NtReadFile", 0x38, "reading", " from " },
+        { "NtFlushBuffersFile", 0, "flushing", " " },
+        { "NtLockFile", 0, "locking", " " },
+    };
+    out_t o = { to, 0, most };
+    to[0] = 0;
+    if (InterlockedCompareExchange(&stuck.busy, 1, 0) != 0) return;
+    int asked = 0;
+    HANDLE thread = shared->main_thread ? OpenThread(THREAD_GET_CONTEXT | THREAD_SUSPEND_RESUME | THREAD_QUERY_LIMITED_INFORMATION, FALSE, shared->main_thread) : NULL;
+    if (thread && GetProcessIdOfThread(thread) != GetProcessId(game)) { CloseHandle(thread); thread = NULL; }
+    if (thread)
+    {
+        CONTEXT context = { 0 };
+        context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+        BOOL read = FALSE;
+        if (SuspendThread(thread) != (DWORD)-1)
+        {
+            read = GetThreadContext(thread, &context);
+            ResumeThread(thread);
+        }
+        CloseHandle(thread);
+        /* ntdll.dll is at the same address in every process of a boot. */
+        for (int i = 0; read && i < _countof(calls); i++)
+        {
+            ULONG64 at = (ULONG64)(ULONG_PTR)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), calls[i].name);
+            if (!at || context.Rip <= at || context.Rip >= at + 0x20) continue;
+            put(&o, "the main thread was stuck ");
+            put(&o, calls[i].what);
+            ULONG length = 0;
+            SIZE_T got = 0;
+            if (calls[i].length_at && ReadProcessMemory(game, (void *)(ULONG_PTR)(context.Rsp + calls[i].length_at), &length, sizeof length, &got) && got == sizeof length)
+            {
+                put(&o, " ");
+                put_dec(&o, length);
+                put(&o, " bytes");
+            }
+            put(&o, calls[i].link);
+            stuck.type = FILE_TYPE_UNKNOWN;
+            stuck.path[0] = 0;
+            stuck.file = NULL;
+            if (!DuplicateHandle(game, (HANDLE)(ULONG_PTR)context.Rcx, GetCurrentProcess(), &stuck.file, 0, FALSE, DUPLICATE_SAME_ACCESS))
+            {
+                put(&o, "a file whose name could not be asked");
+                break;
+            }
+            /* The game's standard error, which this process reads: pass_on is behind then. */
+            typedef BOOL (WINAPI *same_fn)(HANDLE, HANDLE);
+            same_fn same = (same_fn)(void *)GetProcAddress(GetModuleHandleW(L"kernelbase.dll"), "CompareObjectHandles");
+            HANDLE error = NULL;
+            int own = 0;
+            if (same && shared->error_pipe && DuplicateHandle(game, (HANDLE)(ULONG_PTR)shared->error_pipe, GetCurrentProcess(), &error, 0, FALSE, DUPLICATE_SAME_ACCESS))
+            {
+                own = same(stuck.file, error);
+                CloseHandle(error);
+            }
+            if (own)
+            {
+                CloseHandle(stuck.file);
+                put(&o, "its standard error (the crash watcher's pipe)");
+                break;
+            }
+            HANDLE query = CreateThread(NULL, 0, stuck_query, NULL, 0, NULL);
+            if (!query) { CloseHandle(stuck.file); put(&o, "a file whose name could not be asked"); break; }
+            asked = 1;
+            DWORD waited = WaitForSingleObject(query, STUCK_NAME_MS);
+            CloseHandle(query);
+            if (waited != WAIT_OBJECT_0) put(&o, "a file whose name did not come within 1 s");
+            else if (stuck.type == FILE_TYPE_PIPE) put(&o, "a pipe");
+            else if (stuck.type == FILE_TYPE_CHAR) put(&o, "a console or device");
+            else if (!stuck.path[0]) put(&o, "a file without a name");
+            else if (!wcsncmp(stuck.path, L"\\\\?\\UNC\\", 8)) { put(&o, "\\"); put_path(&o, shared, stuck.path + 7); }
+            else put_path(&o, shared, wcsncmp(stuck.path, L"\\\\?\\", 4) ? stuck.path : stuck.path + 4);
+            break;
+        }
+    }
+    /* The query's thread clears it itself, however late. */
+    if (!asked) InterlockedExchange(&stuck.busy, 0);
+}
+#else
+static void stuck_file(char *to, DWORD most) { (void)most; to[0] = 0; }
+#endif
+
 /* "(main thread T, after frame F)" */
 static void put_hang_where(out_t *o)
 {
@@ -2512,9 +2669,11 @@ static void put_hang_where(out_t *o)
     put(o, hang.in_load ? ") during a colony load" : ")");
 }
 
-/* "; a dump was written N s in: PATH (K KB; the game paused M ms for it)", or why there is none. */
+/* "; the main thread was stuck writing ...", and
+ * "; a dump was written N s in: PATH (K KB; the game paused M ms for it)", or why there is none. */
 static void put_hang_dump(out_t *o, int with_path)
 {
+    if (hang.file[0]) { put(o, "; "); put(o, hang.file); }
     if (hang.dump_at)
     {
         put(o, "; a dump was written ");
@@ -2581,6 +2740,7 @@ static void hang_begin(ULONGLONG now)
     hang.stack_error = 0;
     hang.cut = 0;
     hang.no_dump = NULL;
+    hang.file[0] = 0;
     SYSTEMTIME local;
     FILETIME at;
     GetLocalTime(&local);
@@ -2608,6 +2768,7 @@ static void hang_tick(void)
         if (loading) hang.in_load = 1;
         if (crash_load_waits(&shared->crumbs, &crumb_seen, now - (hang.first - HANG_RULE_MS), now)) return;
         hang.decided = 1;
+        stuck_file(hang.file, sizeof hang.file);   /* before the dump: the call may end meanwhile */
         ULONGLONG still = now >= crumb_seen.moved_ms ? now - crumb_seen.moved_ms : 0;
         if (!shared->installed || !shared->dumps) hang.no_dump = "--crash-dumps off";
         else if (hang.dumps >= HANG_DUMPS_WRITTEN) hang.no_dump = "one already this session";

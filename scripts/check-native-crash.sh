@@ -1464,6 +1464,7 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             times=$(sed -nE 's/.*stopped answering Windows ([0-9]+) s before the end.*written ([0-9]+) s in.*/\2 \1/p' "$log" | head -1)
             [ -n "$times" ] && [ "${times% *}" -le "${times#* }" ] && pass "windows hang: dump before the end ($times)" || fail "windows hang: dump and end times: ${times:-none}"
             refuse "windows hang: the dump read the game's memory" "$log" "reading the game's memory failed|memory could not be read"
+            refuse "windows hang: no stuck file" "$log" "the main thread was stuck"
             refuse "windows hang: the dump added all it named" "$log" "stopped adding the runtime's memory"
             hang_dump_checks hang; }
         # A hang dump that cannot read the game's memory (oni-moono-crashes#2's had no stacks):
@@ -1479,6 +1480,10 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
         run hang-recover && { expect "windows hang-recover: logged" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp \([0-9]+ KB; the game paused [0-9]+ ms for it\)'
             refuse "windows hang-recover: no crash record" "$log" '\[engine\] native crash:'
             hang_dump_checks hang-recover; }
+        # #241: a main thread stuck on a file, which the record names (stuck_file), its personal
+        # folder hidden; a plain hang names none (above).
+        run hang-file && { expect "windows hang-file: the file named" "$log" 'native crash: the window stopped answering Windows [0-9]+ s before the end \(main thread [0-9]+, before the first frame\); the main thread was stuck locking %[A-Z]+%\\.*moono-hang-file\.txt; a dump was written'
+            expect "windows hang-file: end" "$log" 'native crash: the process ended with 0xCFFFFFFF \(ended by Windows as not responding \(a hang\)\)'; }
         # #222: a session writes one hang dump. A hang that goes on gets it; the second, which
         # ends the game, is logged without one, and the record names the first's.
         run hang-twice && { expect "windows hang-twice: the first logged with its dump" "$log" '\[engine\] hang: the window did not answer Windows for [0-9]+ s \(from [0-9]{2}:[0-9]{2}:[0-9]{2}, before the first frame\); a dump was written [0-9]+ s in: .*hang-[0-9]{8}-[0-9]{6}\.dmp'

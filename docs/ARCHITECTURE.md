@@ -5323,6 +5323,14 @@ with the game.
     library names in memory that is only reserved is no failed read. Which reads failed in
     #192 is not known: the dump does not say. A crash's dump has no limit: the game is ending anyway.
     `ONI_TEST_DUMP_ADD_MS` sets the limit for `check-native-crash.sh`.
+  - **The file it is stuck on.** When the main thread is inside `NtWriteFile`, `NtReadFile`,
+    `NtFlushBuffersFile` or `NtLockFile`, the hang lines name the file, before the dump's part:
+    "; the main thread was stuck writing 4120 bytes to %USERPROFILE%\Documents\…" (#241, a stuck
+    write whose dump had the handle and no name). The watcher reads the thread's registers and
+    copies its handle, once a hang. Asking a busy handle for its name waits as long as the stuck
+    call, so the file is opened again through the handle and that one is asked, on a thread
+    waited for 1 s. A pipe has no name to give ("a pipe"), but the game's standard error, which the
+    watcher itself reads, is told apart. x64 only.
   - **The game answers again.** The watcher may not write the log while the game runs, so it
     leaves the line in the shared page and the game logs it after its next frame (one load a
     frame):

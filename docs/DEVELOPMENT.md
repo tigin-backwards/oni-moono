@@ -226,7 +226,8 @@ scripts/run-windows.sh         # from WSL: a test run on the Windows install
   the game logs once it answers again, an end 12 s after a hang naming the session's hang dump,
   `--crash-dumps off`, and that hang and crash dumps are pruned apart. `hang-load` marks a
   colony load: a hang while the load's progress moves writes no dump, and one whose load stands
-  still gets its dump 15 s after the last move. `hang-update`, in a
+  still gets its dump 15 s after the last move. `hang-file` waits for a file's lock, and the record
+  must name the file. `hang-update`, in a
   resumed colony, spins in a script's Update: the hang line must name
   `HangingScript.Update` from the breadcrumbs, and `moono crash --symbols` must read the
   spinning method from the triage hang dump's managed stack. It checks the crash
