@@ -6066,7 +6066,9 @@ with a segmentation fault and ours with an AccessViolationException. Until then 
 assert and `Sim.HandleMessage` returns null, as from a shut-down sim. Leaving a colony
 (`LoadScreen.ForceStopGame`) waits the same way: the colony-lost screen's quit calls it from
 `EventSystem.Update`, and the critters' `CreatureSimTemperatureTransfer.Update` after it read
-`Game.simData.elementChunks` in the freed memory (crash report #19)
+`Game.simData.elementChunks` in the freed memory (crash report #19). At a quit the memory is
+freed at once, so the path probe thread is stopped first (`AsyncPathProber`'s own `Shutdown`): a
+mod's path abilities read `Grid.mass` on it (crash report #64)
 ([design note](tweaks/defer-failed-load-shutdown.md)).
 
 **The main menu after a failed load** (`src/OniMoono.GameTweaks/FailedLoadDialog.cs`, always on,

@@ -57,12 +57,20 @@ namespace OniMoono.GameTweaks
     /// CreatureSimTemperatureTransfer.Update after it in that frame reads
     /// Game.simData.elementChunks, a pointer into the freed sim memory; the LateUpdates read
     /// Grid's. The scene change follows at the start of the next frame.
+    ///
+    /// At a quit (Game.OnApplicationQuit) the memory goes at once, while the path probe thread
+    /// may be mid-flood: the game stops that thread only later, in Game.OnDestroy
+    /// (AsyncPathProber.DestroyInstance). A mod's path abilities that read Grid.mass there end
+    /// the process (crash #64 of the crash reports). So the thread is stopped first, with the
+    /// game's own Manager.Shutdown (it finishes its flood and is joined); the later call finds
+    /// it stopped.
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void SaveLoader::OnSpawn()")]
     [GameMember(GameUse.Prefix | GameUse.Finalizer, "System.Void LoadScreen::ForceStopGame()")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void Sim::Shutdown()", "a6beecdc7d28edbe linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "d214128798871df3 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void SimMessages::NewGameFrame(System.Single,System.Collections.Generic.List`1<Game/SimActiveRegion>)", "eeb957b8b1c87079 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "b49a9bbc73bf2933 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.IntPtr Sim::HandleMessage(SimMessageHashes,System.Int32,System.Byte[])", "3a2c8b26738d3fdc linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "6a76ec5f7ec68212 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761211-nosim win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
     [GameMember(GameUse.Uses, "System.Boolean SaveLoader::mustRestartOnFail")]
+    [GameMember(GameUse.Uses, "System.Void AsyncPathProber/Manager::Shutdown()")]
     public static unsafe class FailedLoadShutdown
     {
         public const string Name = "defer-failed-load-shutdown";
@@ -103,6 +111,7 @@ namespace OniMoono.GameTweaks
         /// on the live sim's array until then (#211).
         static bool BeforeShutdown()
         {
+            if (Game.IsQuitting()) AsyncPathProber.Instance?.Shutdown();
             if (!pending)
             {
                 var loader = SaveLoader.Instance;

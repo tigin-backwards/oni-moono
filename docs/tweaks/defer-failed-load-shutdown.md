@@ -54,3 +54,12 @@ reads for the same reason as above. Ours ended with an access violation in
 `CreatureSimTemperatureTransfer.Update` after a lost colony's quit to the main menu (crash
 report #19). A shutdown from `ForceStopGame`, and every one after it, waits for the game scene's
 unload in the same way.
+
+## Quitting the game
+
+At a quit, `Game.OnApplicationQuit` frees the sim's memory at once, but the game stops its path
+probe thread (`AsyncPathProber`) only later, in `Game.OnDestroy`. A flood under way then goes on
+over the freed memory. A robot mod's path abilities read `Grid.mass` for each cell there, and
+quitting ended with an access violation (crash report #64). The thread is now stopped before the
+memory goes, with the game's own `Manager.Shutdown`: it finishes its flood and ends. The game's
+later call finds it already stopped.
