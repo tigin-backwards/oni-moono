@@ -1631,7 +1631,7 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   `--check-types` patches a game method that calls `Type.GetType` for a type of its own assembly,
   and calls it from that assembly: CoreCLR alone threw "Could not resolve type 'CheckPort' in
   assembly '0Harmony'".
-- **D50 Mods built to run in 32-bit processes only.** An IL-only image whose CLI header has
+- **D50 Mods built for another processor.** An IL-only image whose CLI header has
   `32BITREQUIRED` (an x86 build) loads in Mono's 64-bit player: Mono reads the flag only into the
   assembly name's processor architecture (`mono_assembly_fill_assembly_name_full`,
   `metadata/assembly.c`), and its image loader skips the machine check (`metadata/image.c`).
@@ -1640,7 +1640,10 @@ game or mod code can notice. Each says how it is resolved, or why it is kept.
   `TestMod.dll` is so built). **Resolved in** `ModAccess`: such a mod image loads from memory
   with the flag cleared, before its other passes, and its `Location` stays its file's; IL runs the
   same either way. An image with native code is left as it is (it cannot run here).
-  `--check-types` loads an x86 IL-only image marked so (CoreCLR alone refuses it) and runs it.
+  An IL-only 64-bit image built for another processor is refused the same way: Customizable
+  Speed (2002421412), built with PlatformTarget x64, on Apple Silicon (#240). Its COFF header's
+  machine is set to the process's own.
+  `--check-types` loads an IL-only image of each kind (CoreCLR alone refuses both) and runs it.
 - **D51 Types nested in `<Module>`.** Obfuscators nest types in the module's global type (the
   NestedClass table names TypeDef 1 as their enclosing class). Mono loads them as any nested
   type: `<Module>` is a class like the others. CoreCLR's table of the classes an assembly

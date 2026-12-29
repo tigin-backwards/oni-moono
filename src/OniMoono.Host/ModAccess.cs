@@ -205,6 +205,12 @@ namespace OniMoono.Host
                 image = anyCpu;
                 EngineLog.Engine($"mod image: {Path.GetFileName(path)} is IL only and marked to run in 32-bit processes only; loaded without that mark, as on Mono");
             }
+            // So does one built for another 64-bit processor (D50).
+            if (ForThisMachine(image ?? File.ReadAllBytes(path), out var builtFor) is { } native)
+            {
+                image = native;
+                EngineLog.Engine($"mod image: {Path.GetFileName(path)} is IL only and built for {builtFor}; loaded as {OwnMachine}, as on Mono");
+            }
             // Types nested in <Module> load, as on Mono (ModuleNestedTypes).
             if (ModuleNestedTypes.Adjust(image ?? File.ReadAllBytes(path), ref symbols, path) is { } unnested) image = unnested;
             // A nested type of the game's strings that the game no longer has is bound as Mono binds
@@ -292,6 +298,37 @@ namespace OniMoono.Host
             var copy = (byte[])image.Clone();
             var flags = (CorFlags)BitConverter.ToInt32(copy, flagsOffset) & ~Required32Bit;
             BitConverter.TryWriteBytes(copy.AsSpan(flagsOffset, 4), (int)flags);
+            return copy;
+        }
+
+        /// The machine of a 64-bit image CoreCLR loads in this process.
+        internal static Machine OwnMachine
+            => System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? Machine.Arm64 : Machine.Amd64;
+
+        /// D50. The image with its COFF header's machine set to this process's when it is IL only
+        /// and built for another 64-bit one (PlatformTarget x64 on Apple Silicon, #240), else null.
+        /// Mono skips the machine check (metadata/image.c); CoreCLR refuses such an image as it
+        /// refuses a 32-bit one. Mixed images are left as they are.
+        internal static byte[]? ForThisMachine(byte[] image, out Machine builtFor)
+        {
+            builtFor = Machine.Unknown;
+            int machineOffset;
+            try
+            {
+                using var pe = new PEReader(new MemoryStream(image, writable: false));
+                var headers = pe.PEHeaders;
+                if (headers.CorHeader is not { } cor || (cor.Flags & CorFlags.ILOnly) == 0 || headers.PEHeader?.Magic != PEMagic.PE32Plus) return null;
+                builtFor = headers.CoffHeader.Machine;
+                if (builtFor == OwnMachine) return null;
+                // The COFF header starts with Machine.
+                machineOffset = headers.CoffHeaderStartOffset;
+            }
+            catch (BadImageFormatException)
+            {
+                return null;
+            }
+            var copy = (byte[])image.Clone();
+            BitConverter.TryWriteBytes(copy.AsSpan(machineOffset, 2), (ushort)OwnMachine);
             return copy;
         }
 

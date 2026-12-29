@@ -2272,6 +2272,46 @@ namespace OniMoono.Host
                     try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
                 }
             });
+            Check("A mod built for another 64-bit processor (ModAccess)", () =>
+            {
+                ModAccess.Install();
+                var dir = Directory.CreateTempSubdirectory("oni-moono-check-").FullName;
+                try
+                {
+                    // As 2002421412's CustomizableSpeed.dll, built for x64, on Apple Silicon (#240).
+                    var name = "OniMoonoCheckOtherMachine";
+                    using (var assembly = Cecil.AssemblyDefinition.CreateAssembly(new Cecil.AssemblyNameDefinition(name, new Version(1, 0)), name, Cecil.ModuleKind.Dll))
+                    {
+                        var module = assembly.MainModule;
+                        module.Architecture = ModAccess.OwnMachine == System.Reflection.PortableExecutable.Machine.Arm64 ? Cecil.TargetArchitecture.AMD64 : Cecil.TargetArchitecture.ARM64;
+                        module.Attributes = Cecil.ModuleAttributes.ILOnly;
+                        var probe = new Cecil.TypeDefinition("", "Probe", Cecil.TypeAttributes.Public | Cecil.TypeAttributes.Abstract | Cecil.TypeAttributes.Sealed, module.TypeSystem.Object);
+                        module.Types.Add(probe);
+                        var get = new Cecil.MethodDefinition("Get", Cecil.MethodAttributes.Public | Cecil.MethodAttributes.Static, module.TypeSystem.Int32);
+                        probe.Methods.Add(get);
+                        get.Body.GetILProcessor().Emit(Cecil.Cil.OpCodes.Ldc_I4_7);
+                        get.Body.GetILProcessor().Emit(Cecil.Cil.OpCodes.Ret);
+                        assembly.Write(Path.Combine(dir, name + ".dll"));
+                    }
+                    var path = Path.Combine(dir, name + ".dll");
+                    try
+                    {
+                        new System.Runtime.Loader.AssemblyLoadContext("OniMoono check other machine", isCollectible: true).LoadFromAssemblyPath(path);
+                        throw new InvalidOperationException("CoreCLR loaded the other machine's image as it is");
+                    }
+                    catch (Exception e) when (e is FileLoadException or BadImageFormatException)
+                    {
+                    }
+                    var loaded = ModAccess.LoadFrom(path);
+                    if (loaded.Location != path) throw new InvalidOperationException($"its location is {loaded.Location}");
+                    var result = (int)loaded.GetType("Probe")!.GetMethod("Get")!.Invoke(null, null)!;
+                    return result == 7 ? "it loads and runs, as on Mono" : throw new InvalidOperationException($"returned {result}");
+                }
+                finally
+                {
+                    try { Directory.Delete(dir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            });
             Check("A mod with types nested in <Module> (ModuleNestedTypes)", () =>
             {
                 ModAccess.Install();
