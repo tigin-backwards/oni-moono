@@ -53,6 +53,11 @@ namespace OniMoono.Tests
 
         void IDisposable.Dispose()
         {
+            // A camera left behind would draw in every later test's frames.
+            foreach (var reader in UnityEngine.Object.FindObjectsOfType<ScreenReader>()) UnityEngine.Object.DestroyImmediate(reader.gameObject);
+            UnityEngine.Object.DestroyImmediate(camera.gameObject);
+            UnityEngine.Object.DestroyImmediate(mesh);
+            UnityEngine.Object.DestroyImmediate(material);
             BackgroundDrawing.Enabled = false;
             BackgroundDrawing.Playing = playing;
             PlayerLoop.HasFocus = focus;
