@@ -1,8 +1,8 @@
 # The smooth camera
 
 How the smooth camera ([TWEAKS.md](../TWEAKS.md#smooth-camera)) moves the view between game
-frames on Linux and Windows (off on macOS for now). It is an option, not a tweak: off by default,
-`--smooth-camera on|off` or the Smooth camera row under Graphics.
+frames. It is an option, not a tweak: off by default, `--smooth-camera on|off` or the Smooth
+camera row under Graphics.
 
 ## What it does
 
@@ -129,11 +129,13 @@ that boundary. Without a space biome the camera keeps the first trace of sky as 
   hands it over at once, and the display's GPU queue then waited for the game's frame (about
   20 ms in a late-game colony at 2560x1440), so the moved pictures behind it missed their
   refresh. Waiting first cut the missed refreshes by about a quarter and the late pictures by half.
-- macOS: off, whatever the settings or `--smooth-camera on` ask (`Player.log`: `smooth camera:
-  off (not available on macOS yet)`), until it has a native display thread, as on Linux and
-  Windows, and has been tested there. The Smooth camera row isn't shown. The managed Metal
-  presenter thread's camera is still in the code: `ONI_METAL_SMOOTH_CAMERA=1` runs it, for
-  development.
+- macOS: Metal, with no display thread of its own. The world and the HUD are Core Animation
+  layers, and macOS moves the world's at the display's rate (`MetalAsyncCameraLayers.cs`). It
+  plays the game's camera back at the times of its frames, a little over one frame late
+  (`CameraReplay.cs`): the view then only passes where the game has already drawn, the last three
+  frames' layers under the newest cover its edges, and a key let go never overshoots. The cost is
+  that extra frame of delay. In the sandbox the launcher shows whole pictures, so the game draws
+  the moved view itself between its frames, from the last two.
 
 ### The frame rate with vsync
 
@@ -323,8 +325,8 @@ then) moves the view until that frame corrects it. A key pressed while the last 
 flag off (a dialog closing) moves the view only from the next frame, which then jumps to where
 the game is.
 
-macOS has no display thread yet, in the sandbox or out, so the smooth camera is off there
-([Where it runs](#where-it-runs)).
+macOS has no display thread, in the sandbox or out, so keys and the wheel move the view from
+the game's frames there ([Where it runs](#where-it-runs)).
 
 ### Raw input outside the sandbox
 
@@ -764,8 +766,6 @@ its row. Its rewrites never throw when a mod's transpiler ran first: the method 
 - [`tests/e2e/smooth-camera-unreviewed.yaml`](../../tests/e2e/smooth-camera-unreviewed.yaml) and
   [`smooth-camera-missing.yaml`](../../tests/e2e/smooth-camera-missing.yaml): off, with its row
   grayed out, when a body it follows changed or a member it needs is gone.
-- `ONI_METAL_SMOOTH_CAMERA=1` lets `--smooth-camera on` run on macOS, moved by the Metal
-  presenter thread (off there otherwise).
 - `ONI_ASYNC_CAMERA_THREAD=1` starts the Linux display thread on a software device too (the
   lavapipe test lanes), `0` keeps the presenter's camera for a comparison.
 - [`tools/D3d11Native/async-camera-colors.cpp`](../../tools/D3d11Native/async-camera-colors.cpp):

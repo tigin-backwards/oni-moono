@@ -199,13 +199,7 @@ namespace OniMoono.Desktop.Vulkan
             };
             // Blending: One/Zero for color and alpha with Add is off. OpenGL's one blend state
             // applies to every draw buffer.
-            if (t.Surface == VkTargetSurface.MapHud && (s.Mask & 14) == 14 && s.Op == 0)
-            {
-                // Opacity for the premultiplied HUD, derived once when its pipeline is made.
-                // An additive effect contributes light and leaves coverage alone.
-                if (s.Dst == 10) { s.SrcA = 1; s.DstA = 10; s.OpA = 0; s.Mask |= 1; }
-                else if (s.Dst == 1) { s.SrcA = 0; s.DstA = 1; s.OpA = 0; s.Mask |= 1; }
-            }
+            if (t.Surface == VkTargetSurface.MapHud) s = s.ForMapHud();
             bool blend = !(s.Src == 1 && s.Dst == 0 && s.SrcA == 1 && s.DstA == 0 && s.Op == 0 && s.OpA == 0);
             var mask = ((s.Mask & 8) != 0 ? VkColorComponentFlags.RBit : 0) | ((s.Mask & 4) != 0 ? VkColorComponentFlags.GBit : 0)
                        | ((s.Mask & 2) != 0 ? VkColorComponentFlags.BBit : 0) | ((s.Mask & 1) != 0 ? VkColorComponentFlags.ABit : 0);

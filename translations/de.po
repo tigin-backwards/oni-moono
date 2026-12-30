@@ -2959,8 +2959,8 @@ msgid "Experimental. The camera moves apart from the game's frame rate, so it co
 msgstr "Experimentell. Die Kamera bewegt sich unabhängig von der Bildrate des Spiels und fühlt sich so durchgehend flüssig an."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
-msgstr "Braucht mehr Grafikspeicher. Verwendet Vulkan. Unter Windows muss die Direct3D-Bildausgabe aktiviert sein. Erfordert einen Neustart. FPS-Anzeigen wie die von Steam zeigen die Rate des Bildschirms, nicht die des Spiels."
+msgid "Uses more video memory. Uses Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "Braucht mehr Grafikspeicher. Verwendet unter Linux und Windows Vulkan. Unter Windows muss die Direct3D-Bildausgabe aktiviert sein. Erfordert einen Neustart. FPS-Anzeigen wie die von Steam zeigen die Rate des Bildschirms, nicht die des Spiels."
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"

@@ -13,16 +13,10 @@ namespace OniMoono.Tests
     public class RendererChoiceTests
     {
         [Fact]
-        public void TheSmoothCameraIsOffOnMacOS()
+        public void TheSmoothCameraIsOfferedOnEverySystemAndItsMarginNotOnMacOS()
         {
-            // macOS has no native display thread yet: off whatever was asked, the row not shown,
-            // unless the development override asks for the managed Metal presenter's camera.
-            Assert.Equal("not available on macOS yet", TweakRowState.AsyncCameraUnavailable(macOS: true, metalOverride: null));
-            Assert.Equal("not available on macOS yet", TweakRowState.AsyncCameraUnavailable(macOS: true, metalOverride: "0"));
-            Assert.Null(TweakRowState.AsyncCameraUnavailable(macOS: true, metalOverride: "1"));
-            Assert.Null(TweakRowState.AsyncCameraUnavailable(macOS: false, metalOverride: null));
-            var row = System.Linq.Enumerable.First(GameTweakNames.Rows, r => r.Id == GameTweakNames.AsyncCameraRow);
-            Assert.Equal(["linux", "windows"], row.OnlyOn);
+            Assert.Equal(["linux", "windows", "osx"], Array.Find(GameTweakNames.Rows, r => r.Id == GameTweakNames.AsyncCameraRow)!.OnlyOn);
+            Assert.Equal(["linux", "windows"], Array.Find(GameTweakNames.Rows, r => r.Id == GameTweakNames.SmoothCameraMarginRow)!.OnlyOn);
         }
 
         [Fact]

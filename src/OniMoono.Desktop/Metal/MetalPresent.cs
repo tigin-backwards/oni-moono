@@ -35,7 +35,7 @@ namespace OniMoono.Desktop.Metal
             public void Release() => ObjC.Release(ref Texture);
         }
 
-        readonly ScreenTexture[] screens = [new() { Index = 0 }, new() { Index = 1 }];
+        ScreenTexture[] screens = [new() { Index = 0 }, new() { Index = 1 }];
         int currentScreen;
         ScreenTexture shownScreen;
         ScreenTexture CurrentScreen => screens[currentScreen];
@@ -94,10 +94,16 @@ namespace OniMoono.Desktop.Metal
             {
                 return screen.sample(s, i.uv);
             }
-            fragment float4 mapFragment(PresentOut i [[stage_in]], texture2d<float> world [[texture(0)]], texture2d<float> hud [[texture(1)]], sampler s [[sampler(0)]], constant float4& rect [[buffer(0)]])
+            fragment float4 mapFragment(PresentOut i [[stage_in]], texture2d<float> world [[texture(0)]], texture2d<float> hud [[texture(1)]], texture2d<float> below [[texture(2)]], sampler s [[sampler(0)]], constant float4* rects [[buffer(0)]])
             {
-                float2 uv = i.uv * rect.zw + rect.xy;
-                float3 color = all(uv >= 0.0) && all(uv <= 1.0) ? world.sample(s, uv).rgb : float3(0);
+                bool fromBelow = false;
+                float2 uv = i.uv * rects[0].zw + rects[0].xy;
+                if (rects[1].z > 0.0 && !(all(uv >= 0.0) && all(uv <= 1.0)))
+                {
+                    float2 last = i.uv * rects[1].zw + rects[1].xy;
+                    if (all(last >= 0.0) && all(last <= 1.0)) { uv = last; fromBelow = true; }
+                }
+                float3 color = (fromBelow ? below.sample(s, uv) : world.sample(s, uv)).rgb;
                 float4 ui = hud.sample(s, i.uv);
                 return float4(ui.rgb + (1.0 - ui.a) * color, 1);
             }
@@ -133,8 +139,10 @@ namespace OniMoono.Desktop.Metal
             // PROTOTYPE (Gl.RemotePresent): the sandbox's launcher presents; no layer of the game's.
             if (RemotePresent.On && mapHudPipeline != 0)
             {
-                mapMotion = new();
                 AsyncCamera.Supported = true;
+                // The launcher's picture is drawn again between two frames from the last two
+                // (DrawRemoteMap) while the game draws the next: into a third.
+                if (screens.Length < 3) screens = [.. screens, new() { Index = 2 }];
             }
             if (platform == null || RemotePresent.On) return;
             // On the main thread (AppKit's views are its own): the layer on GLFW's Cocoa view.
@@ -224,7 +232,7 @@ namespace OniMoono.Desktop.Metal
                     if (drawingMapHud) ShowMapLayers(shownScreen);
                     else
                     {
-                        if (mapWorldLayer != 0) ReleaseMapLayers();
+                        if (mapView != 0) ReleaseMapLayers();
                         Show(shownScreen);
                     }
                     MetalTimings.Add(ref MetalTimings.Show, shown);
@@ -235,6 +243,9 @@ namespace OniMoono.Desktop.Metal
             bool remote = RemotePresent.On && choice != GlPresenter.PresentChoice.Nothing && shownScreen?.Texture is { } shownTexture && shownTexture != 0
                           && PrepareRemote(shownScreen.Width, shownScreen.Height);
             bool remoteMap = remote && drawingMapHud;
+            if (remoteMap && TakeRemoteMap(shownScreen, interval)) remote = false;
+            bool later = remoteMap && !remote;
+            remoteMap &= remote;
             var remotePose = default(AsyncCamera.Pose);
             if (remoteMap) remotePose = DrawRemoteMap(CommandBuffer(), shownScreen);
             else if (remote) DrawPicture(CommandBuffer(), remoteTexture, shownScreen);
@@ -245,7 +256,7 @@ namespace OniMoono.Desktop.Metal
             if (remote && !RemotePresent.Presenter.Show(remoteWidth, remoteHeight, interval, out _, out _, out string why))
                 throw new InvalidOperationException($"present: the launcher's presentation failed: {why}");
             if (remoteMap) RemoteMapPresented(remotePose, interval);
-            else remoteMapInterval = -1;
+            else if (!later) remoteMapInterval = -1;
             if (skipped)
             {
                 long paced = MetalTimings.Start();
@@ -348,7 +359,7 @@ namespace OniMoono.Desktop.Metal
         [System.Runtime.InteropServices.DllImport("libc", EntryPoint = "close")] static extern int CloseFd(int fd);
 
         /// The picture drawn over `target` in `buffer` (the present pipeline, BGRA8).
-        void DrawPicture(nint buffer, nint target, ScreenTexture picture, UnityEngine.Vector4* rect = null)
+        void DrawPicture(nint buffer, nint target, ScreenTexture picture, MapRects? map = null, ScreenTexture below = null)
         {
             if (buffer == 0 || target == 0) return;
             var rpd = Send(Class("MTLRenderPassDescriptor"), S.renderPassDescriptor);
@@ -359,11 +370,12 @@ namespace OniMoono.Desktop.Metal
             Call(a, S.setStoreAction, Mtl.StoreStore);
             var encoder = Created(Send(buffer, S.renderCommandEncoderWithDescriptor, rpd), MetalRefusals.RenderPass, false, () => "renderCommandEncoderWithDescriptor, the launcher's picture");
             if (encoder == 0) return;
-            Call(encoder, S.setRenderPipelineState, rect == null ? presentPipeline : mapHudPipeline);
-            if (rect != null)
+            Call(encoder, S.setRenderPipelineState, map == null ? presentPipeline : mapHudPipeline);
+            if (map is { } rects)
             {
-                Call(encoder, S.setFragmentBytes, (nint)rect, sizeof(UnityEngine.Vector4), 0);
+                Call(encoder, S.setFragmentBytes, (nint)(&rects), sizeof(MapRects), 0);
                 Call(encoder, S.setFragmentTexture, mapHudScreen.Texture, 1);
+                Call(encoder, S.setFragmentTexture, (below ?? picture).Texture, 2);
             }
             Call(encoder, S.setFragmentTexture, picture.Texture, 0);
             Call(encoder, S.setFragmentSamplerState, presentSampler, 0);

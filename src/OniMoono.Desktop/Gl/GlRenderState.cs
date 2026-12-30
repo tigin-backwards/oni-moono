@@ -106,6 +106,20 @@ namespace OniMoono.Desktop.Gl
             && FZFail == o.FZFail && BComp == o.BComp && BPass == o.BPass && BFail == o.BFail && BZFail == o.BZFail;
 
         public override bool Equals(object obj) => obj is ResolvedState o && Equals(o);
+
+        /// The state for a draw into the smooth camera's HUD picture (premultiplied, over the
+        /// moved world): its alpha is the HUD's opacity. An additive effect contributes light and
+        /// leaves the opacity alone. A draw that writes no color or only some (a UI mask's stencil,
+        /// ColorMask 0) writes none either: it would cover the world with black.
+        public readonly ResolvedState ForMapHud()
+        {
+            var s = this;
+            if ((s.Mask & 14) != 14 || s.Op != 0) return s;
+            if (s.Dst == 10) { s.SrcA = 1; s.DstA = 10; s.OpA = 0; s.Mask |= 1; }
+            else if (s.Dst == 1) { s.SrcA = 0; s.DstA = 1; s.OpA = 0; s.Mask |= 1; }
+            return s;
+        }
+
         public override int GetHashCode() => HashCode.Combine(Src, Dst, ZTest, ZWrite, Cull, StencilRef, FComp, Mask);
 
         /// Resolves a pass's state for a draw (main thread): once for a pass that reads no

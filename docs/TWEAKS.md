@@ -339,8 +339,8 @@ in `Player.log`. The game still handles clicks,
 tools and menus on its frames, and screen captures show the screen as it looks.
 
 It needs Vulkan on Linux, or Vulkan with Present through Direct3D on Windows; with another
-renderer the row is locked. It is off on macOS, where the row isn't shown, until it has a display
-thread of its own there and has been tested. It applies from the next start. When a mod patches
+renderer the row is locked. On macOS it uses Metal, and the view follows the game one frame later.
+It applies from the next start. When a mod patches
 the camera or the parts of rendering it relies on, it turns itself off for the session and
 `Player.log` says which mod. How it works: [tweaks/smooth-camera.md](tweaks/smooth-camera.md).
 
@@ -348,7 +348,7 @@ the camera or the parts of rendering it relies on, it turns itself off for the s
 drawn, so fast pans stay sharp. Normal draws 1.2 times the screen and adds about 1 ms per game
 frame; wide draws 1.4 times and a bit more. With normal, fast pans may show blurry edges; off
 blurs them most. The row does nothing without the smooth camera, so it is grayed
-out while Smooth camera is off.
+out while Smooth camera is off. macOS has no margin row: the last frames' pictures cover the edges.
 
 ## The sandbox
 
@@ -463,7 +463,7 @@ launch options:
 - `--dxgi on|off`: Windows, frames shown through a Direct3D 11 swap chain or through the
   renderer's own presentation (Vulkan's swapchain, OpenGL's SwapBuffers) ([ARCHITECTURE.md](ARCHITECTURE.md#35-rendering), "Presentation on
   Windows").
-- `--smooth-camera on|off`: Linux and Windows, the [smooth camera](#smooth-camera); off on macOS for now.
+- `--smooth-camera on|off`: the [smooth camera](#smooth-camera).
 - `--smooth-camera-margin off|normal|wide`: Linux and Windows, the smooth camera's margin (normal by default), the world drawn past the screen's edge toward a pan ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
 - `--smooth-camera-cache on|off`: the smooth camera's world cache (on by default), off for comparisons ([smooth-camera.md](tweaks/smooth-camera.md#what-it-does)).
 - `--smooth-camera-raw-input on|off`: Windows and Linux (X11 and XWayland windows), outside the sandbox: pan keys, the wheel and pan buttons move the smooth camera's view as they come, from raw input (on by default; [smooth-camera.md](tweaks/smooth-camera.md#raw-input-outside-the-sandbox)).

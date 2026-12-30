@@ -1019,16 +1019,12 @@ namespace OniMoono.Desktop.Metal
         /// The program's pipeline for the current target and the draw's blend state (made on
         /// first use and kept; 0 when Metal refuses it with a reason, logged once and kept, or
         /// gives none without one, MetalRefusals: asked again at the next draw).
-        nint Pipeline(MetalShaders program, long layoutKey, MeshLayout layout, in ResolvedState s)
+        nint Pipeline(MetalShaders program, long layoutKey, MeshLayout layout, in ResolvedState state)
         {
+            var s = drawingMapHud && lastTarget.Colors == null ? state.ForMapHud() : state;
             ulong colors = 0;
             for (int i = 0; i < colorCount; i++) colors |= (ulong)(colorFormats[i] & 0xFF) << (8 * i);
             var key = new MetalPipelineKey(layoutKey, colors, (int)depthFormat, hasStencil ? (int)depthFormat : 0, samples, s.Src, s.Dst, s.SrcA, s.DstA, s.Op, s.OpA, s.Mask, s.AlphaToMask);
-            if (drawingMapHud && lastTarget.Colors == null)
-            {
-                if (key.Dst == 10) key = key with { SrcA = 1, DstA = 10, OpA = 0, Mask = key.Mask | 1 };
-                else if (key.Dst == 1) key = key with { SrcA = 0, DstA = 1, OpA = 0, Mask = key.Mask | 1 };
-            }
             // Most draws repeat the pipeline of the draw before (as VkPipelines.Get).
             if (lastPipelineProgram == program && lastPipelineKey.Equals(key)) return lastPipelineMade;
             if (!program.Pipelines.TryGetValue(key, out var known))

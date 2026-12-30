@@ -2958,8 +2958,8 @@ msgid "Experimental. The camera moves apart from the game's frame rate, so it co
 msgstr "Thử nghiệm. Camera di chuyển tách khỏi tốc độ khung hình của trò chơi nên luôn mượt mà ổn định."
 
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
-msgstr "Dùng nhiều bộ nhớ video hơn. Dùng Vulkan. Trên Windows, hãy bật đầu ra Direct3D. Cần khởi động lại game. Bộ đếm FPS như của Steam hiển thị tốc độ của màn hình, không phải của trò chơi."
+msgid "Uses more video memory. Uses Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
+msgstr "Dùng nhiều bộ nhớ video hơn. Dùng Vulkan trên Linux và Windows. Trên Windows, hãy bật đầu ra Direct3D. Cần khởi động lại game. Bộ đếm FPS như của Steam hiển thị tốc độ của màn hình, không phải của trò chơi."
 
 msgctxt "STRINGS.MOONO.TWEAKS.UI.NOT_THIS_RENDERER"
 msgid "NOT WITH THIS RENDERER"

@@ -622,7 +622,7 @@ msgstr ""
 
 #. Tooltip: how it works (smooth-camera)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.SMOOTH_CAMERA.DETAIL"
-msgid "Uses more video memory. Uses Vulkan. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
+msgid "Uses more video memory. Uses Vulkan on Linux and Windows. On Windows, enable Direct3D presentation. Needs a restart. FPS counters such as Steam's show the display's rate, not the game's."
 msgstr ""
 
 #. Row title (smooth-camera-margin)
