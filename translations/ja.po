@@ -906,6 +906,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
 msgid "Less work for Bionic Duplicants finding power banks and other supplies."
 msgstr "バイオニック複製人間がパワーバンクなどの用品を探す処理を軽くします。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.TITLE"
+msgid "Faster paused game"
+msgstr "一時停止中の動作を高速化"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.EFFECT"
+msgid "A paused game does much less work, most of all on large maps."
+msgstr "一時停止中の処理が大幅に減ります。特に大きなマップで効果があります。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.DETAIL"
+msgid "The simulation is asked for news only when something changed. Digging, building and tools still show at once. Off while a mod changes this."
+msgstr "何かが変わったときだけシミュレーションに問い合わせます。採掘、建設、ツールの結果はこれまでどおりすぐに表示されます。MODがこの処理を変更している間はオフになります。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
 msgid "Faster auto-sweeper updates"
 msgstr "自動スイーパーの更新の高速化"

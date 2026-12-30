@@ -29,6 +29,7 @@ namespace OniMoono.GameTweaks
                 case BrainRate.Name: BrainRate.Install(harmony); return true;
                 case MoreCritterTurns.Name: MoreCritterTurns.Install(harmony); return true;
                 case CritterNeedsFirst.Name: CritterNeedsFirst.Install(harmony); return true;
+                case PausedSim.Name: PausedSim.Install(harmony); return true;
                 case SimStepPace.Name: SimStepPace.Install(harmony); return true;
                 case LowFpsTiming.Name: LowFpsTiming.Install(harmony); return true;
                 case ProbeRepair.Name: ProbeRepair.Install(harmony); return true;

@@ -46,6 +46,8 @@
     <Reference Include="$(OniManaged)/UnityEngine.UI.dll" Private="false" />
     <Reference Include="$(OniManaged)/Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="$(OniManaged)/UnityEngine.UIModule.dll" Private="false" />
+    <!-- Input, for paused-sim. -->
+    <Reference Include="$(OniManaged)/UnityEngine.InputLegacyModule.dll" Private="false" />
     <!-- TextAnchor, for the update badge's layout groups. -->
     <Reference Include="$(OniManaged)/UnityEngine.TextRenderingModule.dll" Private="false" />
   </ItemGroup>

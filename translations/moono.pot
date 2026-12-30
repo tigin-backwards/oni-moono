@@ -1285,6 +1285,21 @@ msgctxt "STRINGS.MOONO.TWEAKS.GAINS.CLOSEST"
 msgid "A Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants"
 msgstr ""
 
+#. Row title (paused-sim)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.TITLE"
+msgid "Faster paused game"
+msgstr ""
+
+#. The line under the title (paused-sim)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.EFFECT"
+msgid "A paused game does much less work, most of all on large maps."
+msgstr ""
+
+#. Tooltip: how it works (paused-sim)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.DETAIL"
+msgid "The simulation is asked for news only when something changed. Digging, building and tools still show at once. Off while a mod changes this."
+msgstr ""
+
 #. Row title (fast-arm-batches)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
 msgid "Faster auto-sweeper updates"

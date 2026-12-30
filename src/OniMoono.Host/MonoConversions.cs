@@ -87,6 +87,7 @@ namespace OniMoono.Host
                 && !MonoMarshalledDelegates.MayMarshal(image)
                 && !(NavGridLinksRewrite.Enabled && NavGridLinksRewrite.MayTouch(image))
                 && !(PathGridPagesRewrite.Enabled && PathGridPagesRewrite.MayTouch(image))
+                && !(SimMessageCount.Enabled && SimMessageCount.MayTouch(path))
                 && !(MonoFloatWidening.Enabled && MonoFloatWidening.MayTouch(path))) return null;
             string? cached = null;
             try
@@ -97,6 +98,8 @@ namespace OniMoono.Host
                           + (NavGridLinksRewrite.Enabled ? "-links" : "")
                           // paged-path-grids too.
                           + (PathGridPagesRewrite.Enabled ? "-pages" : "")
+                          // paused-sim counts the sim's messages.
+                          + (SimMessageCount.Enabled && SimMessageCount.MayTouch(path) ? "-sim" : "")
                           // exact-worldgen widens worldgen's floats.
                           + (MonoFloatWidening.Enabled && MonoFloatWidening.MayTouch(path) ? "-wide" : "")
                           // In the sandbox on macOS MonoMod's drop asks the launcher.
@@ -170,6 +173,8 @@ namespace OniMoono.Host
             int pages = PathGridPagesRewrite.Enabled
                 ? PathGridPagesRewrite.RewriteModule(module, what == "game conversions", Path.GetFileName(path), linkLog) : 0;
             foreach (var line in linkLog) EngineLog.Engine(line);
+            // paused-sim: the messages to the sim are counted.
+            int simEntries = SimMessageCount.Enabled && what == "game conversions" && SimMessageCount.MayTouch(path) ? SimMessageCount.RewriteModule(module) : 0;
             // exact-worldgen: worldgen's float arithmetic in double, as on Unity's Mono (D25),
             // before the conversions are found (their operands are then doubles).
             int widened = 0, widenedMethods = 0;
@@ -190,7 +195,7 @@ namespace OniMoono.Host
             int marshalled = MonoMarshalledDelegates.RewriteModule(module);
             // And a mod's string hashes are Mono's (D76); the game's stay the runtime's (D3).
             int hashes = what == "mod conversions" ? MonoStringHashes.RewriteModule(module) : 0;
-            if (converted == 0 && listings == 0 && drops == 0 && moduleLists == 0 && spans == 0 && aborts == 0 && marshalled == 0 && hashes == 0 && links == 0 && pages == 0 && widened == 0) return null;
+            if (converted == 0 && listings == 0 && drops == 0 && moduleLists == 0 && spans == 0 && aborts == 0 && marshalled == 0 && hashes == 0 && links == 0 && pages == 0 && widened == 0 && simEntries == 0) return null;
             using var output = new MemoryStream();
             using var symbolOutput = new MemoryStream();
             module.Write(output, new Cecil.WriterParameters { WriteSymbols = withSymbols, SymbolStream = withSymbols ? symbolOutput : null, SymbolWriterProvider = withSymbols ? new Cil.PortablePdbWriterProvider() : null });

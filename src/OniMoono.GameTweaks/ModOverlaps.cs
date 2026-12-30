@@ -208,6 +208,7 @@ namespace OniMoono.GameTweaks
             Add(FastAnimEvents.Name, FastAnimEvents.Guarded, FastAnimEvents.KindsOf);
             Add(FastPipeRebuilds.Name, FastPipeRebuilds.Guarded);
             Add(SimStepPace.Name, SimStepPace.Guarded);
+            Add(PausedSim.Name, PausedSim.Guarded);
             // low-fps-timing: each part's own (on SimEveryTick the broader, the automation part's).
             Add(LowFpsTiming.Name, FrameTimeCap.Guarded, FrameTimeCap.KindsOf);
             Add(LowFpsTiming.Name, LogicTicks.Guarded);

@@ -94,7 +94,7 @@ namespace OniMoono.Host.GameTweaks
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
             PagedPathGrids = "paged-path-grids", FetchByCell = "fetch-by-cell", InstantReachability = "instant-reachability", SoundPiles = "fix-sound-piles", TimelapseSnapshots = "fix-timelapse-snapshots", TableScroll = "fix-table-scroll", SlotQuarantine = "partitioner-slot-quarantine", OldColonyMemory = "fix-old-colony-memory", DestroyedItemMemory = "fix-destroyed-item-memory", DuplicantAtlases = "fix-duplicant-atlases", LazyTableRefresh = "lazy-table-refresh",
             ExactWorldgen = "exact-worldgen", FastPipeRebuilds = "fast-pipe-rebuilds", SharedDuplicates = "shared-duplicates", CompactReports = "compact-report-history", CompactReportEntries = "compact-report-entries",
-            SimStepPace = "sim-step-pace", LowFpsTiming = "low-fps-timing", FmodStealFix = "fmod-steal-fix",
+            SimStepPace = "sim-step-pace", PausedSim = "paused-sim", LowFpsTiming = "low-fps-timing", FmodStealFix = "fmod-steal-fix",
             LoadingAnimation = "loading-animation", CrashBlame = "fix-crash-blame", KeepModsAfterCrash = "keep-mods-after-crash";
 
         // The gains shown in the screen's tooltips. Measured on Linux under WSL2, where the game's
@@ -251,6 +251,8 @@ namespace OniMoono.Host.GameTweaks
             new("fast-food-search", Simulation, "Faster critter meal searches", "Hungry critters look only at the items they can eat.",
                 "In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together."),
             new("fast-closest-items", Simulation, "Faster Bionic supply searches", "Less work for Bionic Duplicants finding power banks and other supplies.", "", ClosestGain),
+            new(PausedSim, Simulation, "Faster paused game", "A paused game does much less work, most of all on large maps.",
+                "The simulation is asked for news only when something changed. Digging, building and tools still show at once. Off while a mod changes this."),
             new("fast-arm-batches", Simulation, "Faster auto-sweeper updates", "Auto-sweepers' checks spread evenly over the CPU's cores.", "", ArmsGain),
             new(CompactNavLinks, Simulation, "Compact navigation links", "Pathfinding data uses much less memory."),
             new("fast-smi-lookups", Simulation, "Faster state machine lookups", "Less work finding an object's state machines."),
@@ -321,7 +323,7 @@ namespace OniMoono.Host.GameTweaks
         ];
 
         /// The tweaks in src/OniMoono.GameTweaks (named here: options are read before that assembly is loaded).
-        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "more-critter-turns", "critter-needs-first", SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, DestroyedItemMemory, DuplicantAtlases, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-food-search", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches", CrashBlame, KeepModsAfterCrash];
+        public static readonly string[] Typed = ["off-screen-conveyors", "fast-save-type-checks", "fast-anim-cleanup", "fast-sublimation", "fast-anim-events", "fast-symbol-overrides", "fast-jobs", "fast-offset-tables", InstantReachability, "off-world-fallers", "fast-partitioner-cleanup", "fast-partitioner-events", "fast-conduit-sorts", "fast-anim-batches", "fast-conveyor-paths", "brain-rate", "more-critter-turns", "critter-needs-first", PausedSim, SimStepPace, LowFpsTiming, "path-probe-repair", "fast-load-screen", "fix-load-screen-clicks", "fast-smi-lookups", "fast-save-roots", "trim-anim-lists", SoundPiles, TimelapseSnapshots, TableScroll, SlotQuarantine, FetchByCell, SharedDuplicates, LazyTableRefresh, "fast-table-rows", CompactReports, CompactReportEntries, FastPipeRebuilds, "fast-overlay-removals", "direct-rail-bridges", OldColonyMemory, DestroyedItemMemory, DuplicantAtlases, "fast-anim-frames", "fast-conveyor-steps", "fast-crowding-checks", "fast-food-search", "fast-closest-items", "fast-arm-batches", "fast-errands-tab", "cull-anim-batches", CrashBlame, KeepModsAfterCrash];
 
         /// Guarded patches of the game that are no Moono Tweaks row and always install, checked as
         /// every tweak is: skip-own-workshop-item (OniMoono.GameTweaks.OwnWorkshopItem),

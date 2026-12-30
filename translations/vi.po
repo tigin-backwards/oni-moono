@@ -905,6 +905,18 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_CLOSEST_ITEMS.EFFECT"
 msgid "Less work for Bionic Duplicants finding power banks and other supplies."
 msgstr "Ít công việc hơn khi Duplicant Bionic tìm pin dự trữ và các vật phẩm khác."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.TITLE"
+msgid "Faster paused game"
+msgstr "Trò chơi nhanh hơn khi tạm dừng"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.EFFECT"
+msgid "A paused game does much less work, most of all on large maps."
+msgstr "Khi tạm dừng, trò chơi xử lý ít việc hơn nhiều, nhất là trên bản đồ lớn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.PAUSED_SIM.DETAIL"
+msgid "The simulation is asked for news only when something changed. Digging, building and tools still show at once. Off while a mod changes this."
+msgstr "Mô phỏng chỉ được hỏi khi có gì đó thay đổi. Đào, xây và các công cụ vẫn hiển thị ngay. Tắt khi có mod thay đổi phần này."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FAST_ARM_BATCHES.TITLE"
 msgid "Faster auto-sweeper updates"
 msgstr "Cập nhật máy quét tự động nhanh hơn"

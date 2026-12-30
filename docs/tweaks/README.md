@@ -43,6 +43,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [The sandbox](sandbox.md) (`sandbox`, Windows)
 - [The game without its sound device](sound-fallback.md) (`sound-fallback`)
 - [Incremental path probes](path-probe-repair.md) (`path-probe-repair`)
+- [Faster paused game](paused-sim.md) (`paused-sim`)
 - [Simulation not tied to FPS](sim-step-pace.md) (`sim-step-pace`)
 - [Colony images written in the background](wait-timelapse-writes.md) (`wait-timelapse-writes`)
 - [Forced mod downloads with the launcher's updates](verified-mod-updates.md) (`verified-mod-updates`)

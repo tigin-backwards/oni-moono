@@ -6,9 +6,10 @@ namespace OniMoono.GameTweaks
 {
     /// Game.SimEveryTick's loop for the tweaks that change it (SimStepPaceCore): sim-step-pace
     /// leaves out its calls of no time, low-fps-timing's automation part (LogicTicks) runs a
-    /// frame's later automation ticks between its sub-ticks. One prefix for both, patched under
+    /// frame's later automation ticks between its sub-ticks, and paused-sim (PausedSim) leaves out
+    /// a paused frame's call. One prefix for all, patched under
     /// the Harmony ID of the first that installs it (ForeignPatches.Hooked: again by the next if
-    /// that install is taken back). It runs the game's method when neither has anything to do in
+    /// that install is taken back). It runs the game's method when none has anything to do in
     /// a frame.
     internal static class SimEveryTickLoop
     {
@@ -46,6 +47,13 @@ namespace OniMoono.GameTweaks
         static bool SimEveryTick(Game __instance, float dt, bool __runOriginal)
         {
             if (!__runOriginal) return false;
+            // paused-sim: Mathf.Min(0, 0.2f) added to simDt leaves it below a sub-tick, as the last
+            // frame with time did, so the call left out is all such a frame does.
+            if (dt == 0f)
+            {
+                if (simDt(__instance) < 1f / 60f && PausedSim.Skip(__instance)) return false;
+            }
+            else if (PausedSim.Resume()) unsafeSim200ms(__instance, 0f);
             bool pace = Pace != null && Pace();
             bool logic = LogicTicks.Pending;
             if (!pace && !logic) return true;

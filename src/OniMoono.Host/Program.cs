@@ -440,6 +440,8 @@ namespace OniMoono.Host
             if (effective.EnabledTweaks.Contains(GameTweaks.CompactNavLinks.Name)) GameTweaks.CompactNavLinks.Enable();
             // paged-path-grids too.
             if (effective.EnabledTweaks.Contains(GameTweaks.PagedPathGrids.Name)) GameTweaks.PagedPathGrids.Enable();
+            // paused-sim too: the sim's messages are counted.
+            SimMessageCount.Enabled = effective.EnabledTweaks.Contains(GameTweaks.GameTweakNames.PausedSim);
             // exact-worldgen too: worldgen's floats as on Mono.
             if (effective.EnabledTweaks.Contains(GameTweaks.ExactWorldgen.Name)) GameTweaks.ExactWorldgen.Enable();
             // fix-duplicant-atlases: the device that opens draws the Duplicants' program with 16

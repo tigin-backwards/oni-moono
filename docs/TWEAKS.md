@@ -121,6 +121,7 @@ It only shows what it finds. It never turns a tweak on or off. The grades:
   `Conduit.RefreshInvalidNetworkStatusItem` and the network managers' rebuild; see
   [Pipe network rebuilds](tweaks/fast-pipe-rebuilds.md)),
   `sim-step-pace` (`Game.SimEveryTick` and `UnsafeSim200ms`),
+  `paused-sim` (those two and `Game.StepTheSim`; see [Faster paused game](tweaks/paused-sim.md)),
   `low-fps-timing` (each part on its own: the game time cap for `Game.SimEveryTick`, for any
   patch but a postfix; the automation ticks for `LogicCircuitManager.Refresh` and
   `RenderEveryTick` or `Game.SimEveryTick`; leak timing for `WorldDamage.ApplyDamage` and
@@ -591,6 +592,7 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **Faster critter crowding checks** (`fast-crowding-checks`): Building or digging where many critters roam doesn't stall the game. When a tile or building changes an area, each critter in it counts the area's critters again and remakes the area's room, so a herd of thousands took a long pause. Each count now goes on from the last one and the rooms take less work, with the same result. *Measured: the hitch after a tile change beside 5,000 critters ~1 s → ~0.05 s; a late-game Spaced Out colony with 5,000 critters in one open area, Linux under WSL2, 2026-12-13.*
 - **Faster critter meal searches** (`fast-food-search`): Hungry critters look only at the items they can eat. In the original, each one goes through everything around it, other critters included. That adds up where thousands live close together.
 - **Faster Bionic supply searches** (`fast-closest-items`): Less work for Bionic Duplicants finding power banks and other supplies. *Measured: a Bionic Duplicant's power bank search ~1.1 → ~0.35 ms, ~0.36 ms a frame with 12 Bionic Duplicants; a late-game Spaced Out colony with 2,300 power banks, Windows, 2026-12-16.*
+- **[Faster paused game](tweaks/paused-sim.md)** (`paused-sim`): A paused game does much less work, most of all on large maps. The simulation is asked for news only when something changed. Digging, building and tools still show at once. Off while a mod changes this.
 - **Faster auto-sweeper updates** (`fast-arm-batches`): Auto-sweepers' checks spread evenly over the CPU's cores. *Measured: the auto-sweepers' update once a game second ~14 → ~9 ms; a very late colony with 324 auto-sweepers beside large piles, Windows, 2026-12-16.*
 - **Compact navigation links** (`compact-nav-links`): Pathfinding data uses much less memory.
 - **Faster state machine lookups** (`fast-smi-lookups`): Less work finding an object's state machines.

@@ -1,0 +1,38 @@
+# A paused colony calls the sim only when something changed (docs/tweaks/paused-sim.md), and
+# what the player does while paused still shows at once. In a sandbox save, never unpaused after
+# the load's own steps: quiet frames are left out; a Tile placed with instant build is solid
+# ground a few frames later; a cell dug through the sim is empty again; and after unpausing, the
+# game runs on with the sim's grids as they should be. `run: {frames: N}` steps would unpause, so
+# the waits are the driver's. Cell 99443 is (83, 135).
+from: rockets-so
+game_tweaks: [paused-sim]
+expect_log: ['game tweak paused-sim']
+steps:
+  - expect_ui: {"**/SpriteListDialog": {count: 2}}
+  - click: {ui: "**/SpriteListDialog/**/ConfigurableButton", index: 1}
+  - expect_ui: {"**/SpriteListDialog": {count: 1}}
+  - click: {ui: "**/SpriteListDialog/**/ConfigurableButton"}
+  - ui_wait: {path: "**/SpriteListDialog", cond: gone, frames: 120}
+  - driver: {camera.set: {pos: [80.5, 137], ortho: 8}}
+  - click: {ui: "**/TopLeftControlPanel(Clone)/SecondaryRow/SandboxToggle"}
+  - wait_state: {state: {"type:OniMoono.GameTweaks.PausedSim::Skipped": "> 50"}, seconds: 30}
+  - expect_state:
+      "SpeedControlScreen.Instance.IsPaused": true
+      "Grid.Element[99443].IsSolid": false
+  - click: {ui: "**/PlanScreen/Toggle:Base"}
+  - driver: {buildmenu.settled: {}}
+  - click: {ui: "**/PlanBuildingSelectionPanel/**/Grid/Tile Group:*"}
+  - ui_wait: {path: "**/MaterialSelectionPanel/**/MaterialSelection_*", cond: stable}
+  - click: {ui: "**/MaterialSelectionPanel/**/MaterialSelection_*", index: 0}
+  - click_world: {cell: [83, 135]}
+  - wait_state: {state: {"Grid.Element[99443].IsSolid": true}, seconds: 5}
+  - expect_state: {"SpeedControlScreen.Instance.IsPaused": true}
+  - shot: {name: built}
+  # The sandbox's Destroy tool.
+  - click: {text: "Destroy", under: "**/ToolMenu/prefabToolRow/SandboxToolSet"}
+  - click_world: {cell: [83, 135]}
+  - wait_state: {state: {"Grid.Element[99443].IsSolid": false}, seconds: 5}
+  - expect_state:
+      "SpeedControlScreen.Instance.IsPaused": true
+      "type:OniMoono.GameTweaks.PausedSim::Mismatches": 0
+  - run: {seconds: 5, speed: 3}
