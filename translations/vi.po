@@ -3380,3 +3380,43 @@ msgstr "Thanh tiêu đề của cửa sổ trò chơi hợp với màu tối c�
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
 msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
 msgstr "Chỉ trên Windows, khi trò chơi chạy trong cửa sổ. Tắt: thanh tiêu đề của Windows, như bản gốc."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_LIMIT"
+msgid "No limit"
+msgstr "Không giới hạn"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.TITLE"
+msgid "FPS limit in the background"
+msgstr "Giới hạn FPS khi chạy nền"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second while you use another window. Leave empty for no limit."
+msgstr "Số khung hình tối đa mỗi giây khi bạn dùng cửa sổ khác. Để trống nếu không muốn giới hạn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.DETAIL"
+msgid "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart."
+msgstr "Giảm tải CPU và card đồ họa trong khi thuộc địa vẫn chạy. Không làm chậm việc tải. Cần khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.TITLE"
+msgid "Draw less in the background"
+msgstr "Vẽ ít hơn khi chạy nền"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.EFFECT"
+msgid "While you use another window, only about 1 frame a second is drawn. The colony runs as usual."
+msgstr "Khi bạn dùng cửa sổ khác, game chỉ vẽ khoảng 1 khung hình mỗi giây. Thuộc địa vẫn chạy bình thường."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.DETAIL"
+msgid "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart."
+msgstr "Giảm tải card đồ họa. Hình ảnh sẽ giật cho đến khi bạn quay lại game, kể cả trên màn hình thứ hai và trong bản ghi. Cần khởi động lại game."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.TITLE"
+msgid "FPS limit"
+msgstr "Giới hạn FPS"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second the game draws. Leave empty for no limit."
+msgstr "Số khung hình tối đa game vẽ mỗi giây. Để trống nếu không muốn giới hạn."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.DETAIL"
+msgid "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart."
+msgstr "Bớt nóng, bớt ồn quạt và đỡ tốn pin. Với G-Sync hoặc FreeSync, hãy thử thấp hơn tần số quét của màn hình vài FPS. Dùng được cùng V-Sync. Cần khởi động lại game."

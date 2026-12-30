@@ -6133,7 +6133,10 @@ Development diagnostics (host options, never needed by players):
   only with frame stats on), the main thread's waits, the runtime's counts and the machine's
   state (PERFORMANCE.md, "Frame stats in a player's log").
 - `--max-frame-rate N[:FRAMES]` bounds the frame rate (for the first FRAMES frames) so scripted
-  schedules that count frames hold on unpaced displays.
+  schedules that count frames hold on unpaced displays. Without FRAMES it is the FPS limit setting
+  (TWEAKS.md, "FPS limit") for one start; `--background-max-frame-rate N` is the lower one while
+  another window has the focus. The frames it holds under vsync are timed in whole periods
+  of the limit rather than whole refreshes (`FramePacing.Limited`).
 - `--probe-ui FRAME:X,Y` logs the canvas elements drawn at a window point with their hierarchy
   path, material, texture, color and group alpha.
 - `--dump-hierarchy FRAME:PATH` logs a subtree's active flags, rects and components.

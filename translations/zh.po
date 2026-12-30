@@ -3381,3 +3381,43 @@ msgstr "游戏窗口的标题栏与游戏的深色界面一致。"
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
 msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
 msgstr "仅限 Windows，且游戏以窗口模式运行时。关闭：使用 Windows 自带的标题栏，与原版相同。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_LIMIT"
+msgid "No limit"
+msgstr "不限制"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.TITLE"
+msgid "FPS limit in the background"
+msgstr "后台 FPS 上限"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second while you use another window. Leave empty for no limit."
+msgstr "使用其他窗口时每秒最多绘制的帧数。留空则不限制。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.DETAIL"
+msgid "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart."
+msgstr "殖民地继续运行的同时减少 CPU 和显卡的负担。不会拖慢加载。需要重启。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.TITLE"
+msgid "Draw less in the background"
+msgstr "后台时减少绘制"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.EFFECT"
+msgid "While you use another window, only about 1 frame a second is drawn. The colony runs as usual."
+msgstr "使用其他窗口时，每秒只绘制约 1 帧。殖民地照常运行。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.DETAIL"
+msgid "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart."
+msgstr "减少显卡的负担。切换回游戏之前画面会不流畅，在第二台显示器和录像中也是如此。需要重启。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.TITLE"
+msgid "FPS limit"
+msgstr "FPS 上限"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second the game draws. Leave empty for no limit."
+msgstr "游戏每秒最多绘制的帧数。留空则不限制。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.DETAIL"
+msgid "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart."
+msgstr "减少发热、风扇噪音和耗电。使用 G-Sync 或 FreeSync 时，可以试试比显示器刷新率低几帧的数值。可与垂直同步一起使用。需要重启。"

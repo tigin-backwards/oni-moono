@@ -117,6 +117,8 @@ namespace OniMoono.Engine.Platform
 
         // During a colony load (LoadStarted, LoadEnded): the longest gap, and the pumps.
         static bool loading;
+        /// Whether a colony is loading.
+        internal static bool Loading => loading;
         static long loadLongest, loadPumps;
 
         /// A colony load starts (Breadcrumbs.LoadBegin): its gaps are measured from here.

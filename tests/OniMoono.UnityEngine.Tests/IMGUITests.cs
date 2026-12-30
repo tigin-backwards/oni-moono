@@ -92,7 +92,8 @@ namespace OniMoono.Tests
         public readonly List<(Material Material, OniMoono.Engine.Rendering.MeshNative Mesh, int SubMesh, Matrix4x4 ObjectToWorld, Matrix4x4 View, Matrix4x4 Projection)> MeshNowDraws = new();
         public override void DrawMeshNow(OniMoono.Engine.Rendering.MeshNative mesh, int subMesh, Matrix4x4 objectToWorld, Matrix4x4 view, Matrix4x4 projection)
             => MeshNowDraws.Add((pass, mesh, subMesh, objectToWorld, view, projection));
-        public override void Present() { }
+        public int Presents;
+        public override void Present() => Presents++;
     }
 
     public class IMGUITests : EngineTest, IDisposable

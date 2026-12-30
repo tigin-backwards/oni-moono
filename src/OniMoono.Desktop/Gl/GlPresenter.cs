@@ -647,7 +647,7 @@ namespace OniMoono.Desktop.Gl
         bool timerRaised;
 
         /// Repeats are on, through DXGI, with a frame shown and the splash gone.
-        bool MayRepeat => DxgiSwapChain.Repeats && target is DxgiTarget && !dxgiLost && shown != null;
+        bool MayRepeat => DxgiSwapChain.Repeats && !OniMoono.Engine.Rendering.BackgroundDrawing.Holding && target is DxgiTarget && !dxgiLost && shown != null;
 
         /// A game frame was presented: repeats start over; the timer resolution raised for them
         /// goes back once the frame is out.

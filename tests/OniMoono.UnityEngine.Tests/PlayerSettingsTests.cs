@@ -289,11 +289,11 @@ namespace OniMoono.Tests
             file.GameTweaks["fast-b"] = false;
             Assert.Equal(["game tweaks on (default): fast-a", "game tweaks off (default): slow-c, off-d", "game tweaks off (the settings file): fast-b",
                           "splash moo (default)", "frame stats off (default)", "log paths hidden (default)", "gpu default (default)", "renderer auto (default)",
-                          "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "dark title bar on (default)", "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
+                          "fps limit none (default)", "background fps limit none (default)", "background draw less off (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)", "update check on (default)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "dark title bar on (default)", "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file).Describe().ToArray());
             file.UpdateCheck = false;
             Assert.Equal(["game tweaks from the command line (--game-tweak none): none", "splash none (the command line)", "frame stats on (the command line)",
-                           "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)",
+                           "log paths full (the command line)", "gpu default (default)", "renderer auto (default)", "fps limit none (default)", "background fps limit none (default)", "background draw less off (default)", "dxgi on (default)", "smooth camera off (default)", "smooth camera margin normal (default)", "stall repeats on (default)",
                            "update check off (the settings file)", "mod safe mode on (default)", "gc fast (default)", "gc pinning auto (default)", .. LargePagesOff, "auto hdr follow (default)", .. (OperatingSystem.IsWindows() ? new[] { "dark title bar on (default)", "sandbox off (default)" } : Array.Empty<string>()), "launcher off (default)"],
                 Resolve(file, ["none"], "none", true, "full").Describe().ToArray());
         }
@@ -424,6 +424,73 @@ namespace OniMoono.Tests
             Assert.Equal((false, OptionSource.SettingsFile), (Resolve(PlayerSettings.Parse(off.ToJson())).DarkTitleBar, Resolve(off).DarkTitleBarSource));
             Assert.Null(SettingsEdit.Apply(off, GameTweakNames.Rows, [GameTweakNames.DarkTitleBarRow], [1], EffectiveOptions.DefaultSandbox).DarkTitleBar);
         }
+
+        [Fact]
+        public void TheFpsLimitIsANumberInItsRangeOrNone()
+        {
+            Assert.Equal((0, OptionSource.Default), (Resolve(new PlayerSettings()).MaxFrameRate, Resolve(new PlayerSettings()).MaxFrameRateSource));
+            PlayerSettings Set(PlayerSettings file, int value) => SettingsEdit.Apply(file, GameTweakNames.Rows, [GameTweakNames.MaxFrameRateRow], [value], EffectiveOptions.DefaultSandbox);
+            var limited = Set(new PlayerSettings(), 141);
+            Assert.Equal("{\"maxFrameRate\":141}", limited.ToJson(indented: false));
+            Assert.Equal((141, OptionSource.SettingsFile), (Resolve(PlayerSettings.Parse(limited.ToJson())).MaxFrameRate, Resolve(limited).MaxFrameRateSource));
+            // Another row's change keeps it; an empty field takes it out of the file.
+            Assert.Equal(141, SettingsEdit.Apply(limited, GameTweakNames.Rows, [GameTweakNames.DarkTitleBarRow], [0], EffectiveOptions.DefaultSandbox).MaxFrameRate);
+            Assert.Null(Set(limited, 0).MaxFrameRate);
+            Assert.Throws<FormatException>(() => PlayerSettings.Parse("{\"maxFrameRate\": 5}"));
+            // The command line's wins, 0 for no limit, and locks the row.
+            foreach (var asked in new[] { 0, 5 })
+            {
+                var o = EffectiveOptions.Resolve([], [], [], null, false, limited, commandLineMaxFrameRate: asked);
+                var row = GameTweakNames.Rows.First(r => r.Id == GameTweakNames.MaxFrameRateRow);
+                Assert.Equal((asked, true, 0), TweakRowState.Of(row, o, limited));
+            }
+        }
+
+        [Fact]
+        public void TheBackgroundFpsLimitIsItsOwnSetting()
+        {
+            var limited = SettingsEdit.Apply(new PlayerSettings { MaxFrameRate = 141 }, GameTweakNames.Rows, [GameTweakNames.BackgroundMaxFrameRateRow], [15], EffectiveOptions.DefaultSandbox);
+            Assert.Equal("{\"maxFrameRate\":141,\"backgroundMaxFrameRate\":15}", limited.ToJson(indented: false));
+            var o = Resolve(PlayerSettings.Parse(limited.ToJson()));
+            Assert.Equal((141, 15, OptionSource.SettingsFile), (o.MaxFrameRate, o.BackgroundMaxFrameRate, o.BackgroundMaxFrameRateSource));
+            Assert.Throws<FormatException>(() => PlayerSettings.Parse("{\"backgroundMaxFrameRate\": 14}"));
+            Assert.Null(SettingsEdit.Apply(limited, GameTweakNames.Rows, [GameTweakNames.BackgroundMaxFrameRateRow], [0], EffectiveOptions.DefaultSandbox).BackgroundMaxFrameRate);
+            Assert.Equal(0, EffectiveOptions.Resolve([], [], [], null, false, limited, commandLineBackgroundMaxFrameRate: 0).BackgroundMaxFrameRate);
+        }
+
+        [Fact]
+        public void DrawingLessInTheBackgroundIsOffUnlessTurnedOn()
+        {
+            Assert.Equal((false, OptionSource.Default), (Resolve(new PlayerSettings()).BackgroundDrawLess, Resolve(new PlayerSettings()).BackgroundDrawLessSource));
+            var on = SettingsEdit.Apply(new PlayerSettings(), GameTweakNames.Rows, [GameTweakNames.BackgroundDrawLessRow], [1], EffectiveOptions.DefaultSandbox);
+            Assert.Equal("{\"backgroundDrawLess\":true}", on.ToJson(indented: false));
+            Assert.Equal((true, OptionSource.SettingsFile), (Resolve(PlayerSettings.Parse(on.ToJson())).BackgroundDrawLess, Resolve(on).BackgroundDrawLessSource));
+            Assert.Null(SettingsEdit.Apply(on, GameTweakNames.Rows, [GameTweakNames.BackgroundDrawLessRow], [0], EffectiveOptions.DefaultSandbox).BackgroundDrawLess);
+        }
+
+        [Theory]
+        [InlineData(141, 30, false, 141)]
+        [InlineData(141, 30, true, 30)]
+        [InlineData(0, 30, true, 30)]
+        [InlineData(0, 30, false, 0)]
+        [InlineData(60, 120, true, 60)]
+        [InlineData(141, 0, true, 141)]
+        public void InTheBackgroundTheLowerLimitHolds(int limit, int background, bool inBackground, int expected) =>
+            Assert.Equal(expected, EffectiveOptions.FrameRateLimit(limit, background, inBackground));
+
+        [Theory]
+        [InlineData("", 0)]
+        [InlineData(" 141 ", 141)]
+        [InlineData("30", 30)]
+        [InlineData("999", 999)]
+        [InlineData("29", null)]
+        [InlineData("1000", null)]
+        [InlineData("-60", null)]
+        [InlineData("59.9", null)]
+        [InlineData("fast", null)]
+        [InlineData("99999999999", null)]
+        public void ANumberFieldTakesItsRangeOrNothing(string text, int? value) =>
+            Assert.Equal(value, SettingsEdit.Number(text, (EffectiveOptions.MinFrameRateLimit, EffectiveOptions.MaxFrameRateLimit)));
 
         [Fact]
         public void ModSafeModeIsOnUnlessTurnedOff()

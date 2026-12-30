@@ -360,9 +360,44 @@ namespace OniMoono.Engine.Rendering
         static TimeSpan lastCpu;
         static int timedFrames;
 
+        /// This frame is not drawn (BackgroundDrawing), from its rendering's turn to its end:
+        /// no camera, canvas or OnGUI drawing, and nothing presented. What draws into a texture
+        /// at a script's word (Camera.Render, Graphics.Blit) still does.
+        internal static bool Undrawn { get; private set; }
+        /// The meshes queued for a frame that was not drawn: they go with it.
+        static int undrawnQueued;
+
+        /// Draws the frame after all: something reads the screen (ReadPixels at WaitForEndOfFrame,
+        /// as the Timelapser does for the picture it holds while it takes a colony's snapshot) or
+        /// captures it.
+        internal static void DrawUndrawn()
+        {
+            if (!Undrawn) return;
+            Undrawn = false;
+            RenderFrameCore();
+            if (GraphicsDevice.Current.RendersFrames) RenderScreenLate?.Invoke();
+        }
+
+        static void DropUndrawn()
+        {
+            queued.RemoveRange(0, undrawnQueued);
+            queuedLayers = 0;
+            foreach (var q in queued) queuedLayers |= 1 << q.Layer;
+        }
+
         static void RenderFrame()
         {
             long start = timing ? System.Diagnostics.Stopwatch.GetTimestamp() : 0;
+            // A capture shows its frame: drawn whatever the setting says.
+            bool draws = BackgroundDrawing.DrawsFrame() || captures.Count > 0;
+            if (!draws && GraphicsDevice.Current.RendersFrames)
+            {
+                Undrawn = true;
+                undrawnQueued = queued.Count;
+                // As after a drawn frame (RenderFrameCore).
+                RenderTexture.active = null;
+                return;
+            }
             if (timing) RenderSplit.Begin();
             try
             {
@@ -1267,6 +1302,10 @@ namespace OniMoono.Engine.Rendering
                 try { DumpRenderTextures(); }
                 finally { DumpDirectory = directory; }
             }
+            if (captures.Count > 0) DrawUndrawn();
+            bool undrawn = Undrawn;
+            if (undrawn) DropUndrawn();
+            Undrawn = false;
             // Captures show the finished frame, OnGUI included. One requested after the async
             // camera drew the HUD apart, on a device that can't put it back in a read of the
             // screen, waits for the next frame, which draws it whole.
@@ -1314,7 +1353,8 @@ namespace OniMoono.Engine.Rendering
             // renderers and the like).
             GraphicsDevice.ReleaseOrphans();
             TextureMemoryLog.Frame();
-            GraphicsDevice.Current.Present();
+            if (undrawn) BackgroundDrawing.NotPresented();
+            else GraphicsDevice.Current.Present();
         }
 
         /// Renderers that no camera saw this frame become invisible.

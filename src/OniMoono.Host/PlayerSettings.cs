@@ -21,7 +21,7 @@ namespace OniMoono.Host
     ///
     ///     { "gameTweaks": { "brain-rate": true, "fast-jobs": false }, "splash": "moo", "frameStats": true, "logPaths": "full", "gpu": "discrete", "renderer": "opengl",
     ///       "dxgi": false, "stallRepeats": false, "updateCheck": false, "modSafeMode": false, "gc": "low-memory",
-    ///       "gcPinning": "off", "autoHdr": "on", "darkTitleBar": false, "sandbox": "strict", "modUpdates": "manual",
+    ///       "gcPinning": "off", "maxFrameRate": 120, "backgroundMaxFrameRate": 30, "backgroundDrawLess": true, "autoHdr": "on", "darkTitleBar": false, "sandbox": "strict", "modUpdates": "manual",
     ///       "pausedMods": ["1234567890"] }
     ///
     /// Tweaks no longer known (one removed in an update) are ignored and kept.
@@ -38,6 +38,10 @@ namespace OniMoono.Host
         public string? Gpu;
         /// "auto", "vulkan" or "opengl" (OniMoono.Desktop.Renderers); null when not chosen.
         public string? Renderer;
+        /// The most frames a second (EffectiveOptions.IsFrameRateLimit); null when not chosen: no limit.
+        public int? MaxFrameRate;
+        /// The same while another window has the focus (EffectiveOptions.IsBackgroundFrameRateLimit).
+        public int? BackgroundMaxFrameRate;
         /// Windows: presenting through DXGI (OniMoono.Desktop.Gl.DxgiTarget); null when not chosen.
         public bool? Dxgi;
         /// Windows, DXGI: repeats of the last picture while no frame comes
@@ -53,6 +57,8 @@ namespace OniMoono.Host
         public bool? ModSafeMode;
         /// Windows: the game window's title bar dark (OniMoono.Desktop.Win32TitleBar); null when not chosen.
         public bool? DarkTitleBar;
+        /// A few frames a second drawn in the background (BackgroundDrawing); null when not chosen.
+        public bool? BackgroundDrawLess;
         /// "fast" or "low-memory" (GcMode); null when not chosen. OniMoono.exe reads it too.
         public string? Gc;
         /// "on", "auto" or "off" (GcMode.PinningChoices); null when not chosen. OniMoono.exe reads it too.
@@ -155,6 +161,19 @@ namespace OniMoono.Host
                 settings.Renderer = OniMoono.Desktop.Renderers.IsSettingsChoice(value) ? value
                     : throw new FormatException($"renderer \"{value}\" is not one of: {string.Join(", ", OniMoono.Desktop.Renderers.SettingsChoices)}");
             }
+            if (root["maxFrameRate"] is JsonNode maxFrameRate)
+            {
+                int value = maxFrameRate.GetValue<int>();
+                settings.MaxFrameRate = EffectiveOptions.IsFrameRateLimit(value) ? value
+                    : throw new FormatException($"maxFrameRate {value} is not from {EffectiveOptions.MinFrameRateLimit} to {EffectiveOptions.MaxFrameRateLimit}");
+            }
+            if (root["backgroundMaxFrameRate"] is JsonNode backgroundMaxFrameRate)
+            {
+                int value = backgroundMaxFrameRate.GetValue<int>();
+                settings.BackgroundMaxFrameRate = EffectiveOptions.IsBackgroundFrameRateLimit(value) ? value
+                    : throw new FormatException($"backgroundMaxFrameRate {value} is not from {EffectiveOptions.MinBackgroundFrameRateLimit} to {EffectiveOptions.MaxFrameRateLimit}");
+            }
+            if (root["backgroundDrawLess"] is JsonNode backgroundDrawLess) settings.BackgroundDrawLess = backgroundDrawLess.GetValue<bool>();
             if (root["dxgi"] is JsonNode dxgi) settings.Dxgi = dxgi.GetValue<bool>();
             if (root["smoothCamera"] is JsonNode asyncCamera) settings.AsyncCamera = asyncCamera.GetValue<bool>();
             if (root["smoothCameraMargin"] is JsonNode margin)
@@ -228,6 +247,9 @@ namespace OniMoono.Host
             if (LogPaths != null) root["logPaths"] = LogPaths;
             if (Gpu != null) root["gpu"] = Gpu;
             if (Renderer != null) root["renderer"] = Renderer;
+            if (MaxFrameRate != null) root["maxFrameRate"] = MaxFrameRate;
+            if (BackgroundMaxFrameRate != null) root["backgroundMaxFrameRate"] = BackgroundMaxFrameRate;
+            if (BackgroundDrawLess != null) root["backgroundDrawLess"] = BackgroundDrawLess;
             if (Dxgi != null) root["dxgi"] = Dxgi;
             if (AsyncCamera != null) root["smoothCamera"] = AsyncCamera;
             if (SmoothCameraMargin != null) root["smoothCameraMargin"] = SmoothCameraMargin;
@@ -300,6 +322,30 @@ namespace OniMoono.Host
         public const string DefaultRenderer = OniMoono.Desktop.Renderers.Auto;
         public string Renderer = DefaultRenderer;
         public OptionSource RendererSource;
+        /// The most frames a second (Player.Throttle), beside vsync; 0, none. The settings take
+        /// the range below: a lower one would leave the menus hard to use, and the setting with
+        /// them. The command line takes any.
+        public const int MinFrameRateLimit = 30, MaxFrameRateLimit = 999;
+        public static bool IsFrameRateLimit(int value) => value is >= MinFrameRateLimit and <= MaxFrameRateLimit;
+        public int MaxFrameRate;
+        public OptionSource MaxFrameRateSource;
+
+        /// The same while another window has the focus; 0, none of its own. Its lowest is lower,
+        /// as nobody uses the menus then: at 15 a frame at speed 3 is 0.2 s of game time, the
+        /// most Game.SimEveryTick takes from one, so the colony keeps its pace.
+        public const int MinBackgroundFrameRateLimit = 15;
+        public static bool IsBackgroundFrameRateLimit(int value) => value is >= MinBackgroundFrameRateLimit and <= MaxFrameRateLimit;
+        public int BackgroundMaxFrameRate;
+        public OptionSource BackgroundMaxFrameRateSource;
+
+        /// A few frames a second drawn while another window has the focus (BackgroundDrawing).
+        public const bool DefaultBackgroundDrawLess = false;
+        public bool BackgroundDrawLess = DefaultBackgroundDrawLess;
+        public OptionSource BackgroundDrawLessSource;
+
+        /// The limit a frame has: the lower of the two in the background, 0 for none.
+        public static int FrameRateLimit(int limit, int background, bool inBackground) =>
+            !inBackground || background <= 0 ? limit : limit <= 0 ? background : Math.Min(limit, background);
         /// Windows: present through DXGI (on unless chosen otherwise; it falls back to OpenGL's
         /// presentation by itself when it can't start).
         public const bool DefaultDxgi = true;
@@ -388,7 +434,8 @@ namespace OniMoono.Host
             string? commandLineLogPaths = null, string? commandLineGpu = null, string? commandLineRenderer = null, bool? commandLineDxgi = null,
             IReadOnlyCollection<string>? offByDefault = null, string? commandLineGc = null, bool? commandLineStallRepeats = null,
             string? commandLineAutoHdr = null, string? commandLineSandbox = null, bool? commandLineLauncher = null, bool? commandLineAsyncCamera = null,
-            string? commandLineSmoothCameraMargin = null, string? commandLineGcPinning = null, bool? commandLineLargePages = null, IReadOnlyCollection<string>? costingSpeed = null)
+            string? commandLineSmoothCameraMargin = null, string? commandLineGcPinning = null, bool? commandLineLargePages = null, IReadOnlyCollection<string>? costingSpeed = null,
+            int? commandLineMaxFrameRate = null, int? commandLineBackgroundMaxFrameRate = null, bool? commandLineBackgroundDrawLess = null)
         {
             var options = new EffectiveOptions(allTweaks, commandLineTweaks);
             foreach (var name in allTweaks)
@@ -409,6 +456,12 @@ namespace OniMoono.Host
             else if (file.Gpu != null) (options.Gpu, options.GpuSource) = (file.Gpu, OptionSource.SettingsFile);
             if (commandLineRenderer != null) (options.Renderer, options.RendererSource) = (commandLineRenderer, OptionSource.CommandLine);
             else if (file.Renderer != null) (options.Renderer, options.RendererSource) = (file.Renderer, OptionSource.SettingsFile);
+            if (commandLineMaxFrameRate != null) (options.MaxFrameRate, options.MaxFrameRateSource) = (Math.Max(0, commandLineMaxFrameRate.Value), OptionSource.CommandLine);
+            else if (file.MaxFrameRate != null) (options.MaxFrameRate, options.MaxFrameRateSource) = (file.MaxFrameRate.Value, OptionSource.SettingsFile);
+            if (commandLineBackgroundMaxFrameRate != null) (options.BackgroundMaxFrameRate, options.BackgroundMaxFrameRateSource) = (Math.Max(0, commandLineBackgroundMaxFrameRate.Value), OptionSource.CommandLine);
+            else if (file.BackgroundMaxFrameRate != null) (options.BackgroundMaxFrameRate, options.BackgroundMaxFrameRateSource) = (file.BackgroundMaxFrameRate.Value, OptionSource.SettingsFile);
+            if (commandLineBackgroundDrawLess != null) (options.BackgroundDrawLess, options.BackgroundDrawLessSource) = (commandLineBackgroundDrawLess.Value, OptionSource.CommandLine);
+            else if (file.BackgroundDrawLess != null) (options.BackgroundDrawLess, options.BackgroundDrawLessSource) = (file.BackgroundDrawLess.Value, OptionSource.SettingsFile);
             if (commandLineDxgi != null) (options.Dxgi, options.DxgiSource) = (commandLineDxgi.Value, OptionSource.CommandLine);
             else if (file.Dxgi != null) (options.Dxgi, options.DxgiSource) = (file.Dxgi.Value, OptionSource.SettingsFile);
             if (commandLineAsyncCamera != null) (options.AsyncCamera, options.AsyncCameraSource) = (commandLineAsyncCamera.Value, OptionSource.CommandLine);
@@ -444,11 +497,11 @@ namespace OniMoono.Host
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
             bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
             string runningSandbox = DefaultSandbox, bool? launcher = null, bool? asyncCamera = null, string? smoothCameraMargin = null, string? gcPinning = null,
-            bool? largePages = null, bool? modSafeMode = null, bool? darkTitleBar = null)
+            bool? largePages = null, bool? modSafeMode = null, bool? darkTitleBar = null, int? maxFrameRate = null, int? backgroundMaxFrameRate = null, bool? backgroundDrawLess = null)
         {
             var result = new PlayerSettings
             {
-                Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, Dxgi = file.Dxgi,
+                Splash = file.Splash, FrameStats = file.FrameStats, LogPaths = file.LogPaths, Gpu = file.Gpu, Renderer = file.Renderer, MaxFrameRate = file.MaxFrameRate, BackgroundMaxFrameRate = file.BackgroundMaxFrameRate, BackgroundDrawLess = file.BackgroundDrawLess, Dxgi = file.Dxgi,
                 AsyncCamera = file.AsyncCamera, SmoothCameraMargin = file.SmoothCameraMargin, StallRepeats = file.StallRepeats, UpdateCheck = file.UpdateCheck, ModSafeMode = file.ModSafeMode, DarkTitleBar = file.DarkTitleBar, Gc = file.Gc, GcPinning = file.GcPinning, LargePages = file.LargePages, AutoHdr = file.AutoHdr,
                 Sandbox = file.Sandbox, Launcher = file.Launcher, UpdateModsBeforePlay = file.UpdateModsBeforePlay,
                 GitHubMirror = file.GitHubMirror, ModUpdates = file.ModUpdates,
@@ -465,6 +518,9 @@ namespace OniMoono.Host
             if (hideLogPaths != null) result.LogPaths = (hideLogPaths.Value ? "hidden" : "full") is var logPaths && logPaths == DefaultLogPaths ? null : logPaths;
             if (gpu != null) result.Gpu = gpu == DefaultGpu ? null : gpu;
             if (renderer != null) result.Renderer = renderer == DefaultRenderer ? null : renderer;
+            if (maxFrameRate != null) result.MaxFrameRate = maxFrameRate == 0 ? null : maxFrameRate;
+            if (backgroundMaxFrameRate != null) result.BackgroundMaxFrameRate = backgroundMaxFrameRate == 0 ? null : backgroundMaxFrameRate;
+            if (backgroundDrawLess != null) result.BackgroundDrawLess = backgroundDrawLess == DefaultBackgroundDrawLess ? null : backgroundDrawLess;
             if (dxgi != null) result.Dxgi = dxgi == DefaultDxgi ? null : dxgi;
             if (asyncCamera != null) result.AsyncCamera = asyncCamera == DefaultAsyncCamera ? null : asyncCamera;
             if (smoothCameraMargin != null) result.SmoothCameraMargin = smoothCameraMargin == DefaultSmoothCameraMargin ? null : smoothCameraMargin;
@@ -509,6 +565,9 @@ namespace OniMoono.Host
             yield return $"log paths {LogPaths} ({From(LogPathsSource)})";
             yield return $"gpu {Gpu} ({From(GpuSource)})";
             yield return $"renderer {Renderer} ({From(RendererSource)})";
+            yield return $"fps limit {(MaxFrameRate > 0 ? MaxFrameRate.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none")} ({From(MaxFrameRateSource)})";
+            yield return $"background fps limit {(BackgroundMaxFrameRate > 0 ? BackgroundMaxFrameRate.ToString(System.Globalization.CultureInfo.InvariantCulture) : "none")} ({From(BackgroundMaxFrameRateSource)})";
+            yield return $"background draw less {(BackgroundDrawLess ? "on" : "off")} ({From(BackgroundDrawLessSource)})";
             yield return $"dxgi {(Dxgi ? "on" : "off")} ({From(DxgiSource)})";
             yield return $"smooth camera {(AsyncCamera ? "on" : "off")} ({From(AsyncCameraSource)})";
             yield return $"smooth camera margin {SmoothCameraMargin} ({From(SmoothCameraMarginSource)})";

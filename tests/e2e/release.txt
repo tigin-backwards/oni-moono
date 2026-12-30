@@ -67,6 +67,7 @@ moono-tweaks-en ours                # 29
 moono-tweaks-zh ours                # 29
 moono-tweaks-search-en ours         # 21
 moono-tweaks-search-zh ours         # 25
+moono-tweaks-fps-limit ours         # typing in the FPS limit
 update-badge ours                   # 24
 update-badge-none ours              # 25
 menu-button-states ours             # 25

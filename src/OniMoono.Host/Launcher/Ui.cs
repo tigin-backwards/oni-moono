@@ -978,7 +978,7 @@ namespace OniMoono.Host.Launcher
 
         /// A disabled widget: in the drawing order (a screen reader names it) but not the focus's,
         /// and the plain pointer.
-        bool Disabled(string id, Box b)
+        public bool Disabled(string id, Box b)
         {
             Boxes[id] = b;
             if (Node(id, AxRole.Button, b) is { } n) n.Disabled = true;

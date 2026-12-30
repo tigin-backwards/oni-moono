@@ -23,6 +23,8 @@ The player's options come first, in two sections:
     integrated graphics Direct3D 11 comes first.
   - For laptops with two GPUs, the graphics card the game draws with (default, discrete or
     integrated; default does what the original does).
+  - An [FPS limit](#fps-limit), and a lower one for the background (none by default).
+  - [Drawing less in the background](#draw-less-in-the-background) (off by default).
   - On Windows, presenting through Direct3D as the original does (on by default).
   - On Windows, [Auto HDR](#auto-hdr) (as Windows' own switch by default).
   - On Windows, a [dark title bar](#dark-title-bar) for the game in a window (on by default).
@@ -297,6 +299,52 @@ raise the frame rate on large colonies. It applies from the next start.
 
 Nothing about the game or its saves changes. Measurements are in
 [research/large-pages.md](research/large-pages.md).
+
+## FPS limit
+
+**FPS limit** holds the game to at most that many frames a second, from 30 to 999. Empty (the
+default), there is no limit but v-sync's, as in the original. It applies from the next start.
+
+- A limit below what your PC can reach means less heat, fan noise and battery use.
+- It works beside v-sync, which still lines frames up with the display. With G-Sync or FreeSync, a
+  limit a few FPS below the monitor's refresh rate keeps the game inside the range where the monitor
+  follows it.
+- It doesn't remove hitches: it only holds back frames that would come too early.
+- With the [smooth camera](tweaks/smooth-camera.md) on, the game is limited and the camera still
+  moves at the display's rate.
+
+**FPS limit in the background** holds the game to a lower number, from 15 to 999, while you use
+another window. Empty (the default), the game runs as it does in front.
+
+- ONI's full screen is a borderless window: it stays where it is when you switch away from it, and
+  keeps drawing at full speed. This is for that, for a second monitor and for a minimized game.
+- The colony keeps running at its speed. Work done once a frame, such as critters deciding what to
+  do, happens less often, as at any lower frame rate.
+- Starting the game and loading a colony are not limited.
+- With the [smooth camera](tweaks/smooth-camera.md) on, the game is limited and the display is still
+  refreshed at its own rate.
+
+In the settings file they are `"maxFrameRate": 120` and `"backgroundMaxFrameRate": 30`. The launch
+options `--max-frame-rate N` and `--background-max-frame-rate N` set them for one start and take any
+number; 0 is no limit.
+
+## Draw less in the background
+
+With **Draw less in the background** on (it is off by default), Moono draws only about one frame a
+second while you use another window. The colony runs on at its speed, with sound. It applies from
+the next start.
+
+- When you switch back, the next frame is drawn in full.
+- Until then the picture changes about once a second wherever it still shows: on a second monitor, in a recording or a
+  stream.
+- It saves graphics card work. For less CPU work too, set an
+  [FPS limit in the background](#fps-limit) beside it. Without one, the game runs at the monitor's
+  refresh rate at most.
+- Starting the game, loading a colony, the daily colony snapshots and screenshots are drawn as
+  usual.
+
+In the settings file it is `"backgroundDrawLess": true`. The launch option
+`--background-draw-less on|off` sets it for one start.
 
 ## Dark title bar
 

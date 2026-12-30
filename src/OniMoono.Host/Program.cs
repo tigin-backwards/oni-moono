@@ -276,7 +276,8 @@ namespace OniMoono.Host
                 options.GameTweaks, options.Splash, options.FrameStats, settings, options.LogPaths, options.Gpu, options.Renderer, options.Dxgi,
                 GameTweaks.GameTweakNames.OffByDefault, commandLineGc: options.Gc, commandLineGcPinning: options.GcPinning, commandLineLargePages: options.LargePages, commandLineStallRepeats: options.StallRepeats,
                 commandLineAutoHdr: options.AutoHdr, commandLineSandbox: options.Sandbox, commandLineAsyncCamera: options.AsyncCamera,
-                commandLineSmoothCameraMargin: options.SmoothCameraMargin, costingSpeed: GameTweaks.GameTweakNames.CostingSpeed);
+                commandLineSmoothCameraMargin: options.SmoothCameraMargin, costingSpeed: GameTweaks.GameTweakNames.CostingSpeed, commandLineMaxFrameRate: options.MaxFrameRate,
+                commandLineBackgroundMaxFrameRate: options.BackgroundMaxFrameRate, commandLineBackgroundDrawLess: options.BackgroundDrawLess);
             // In the sandbox, the screen shows the level it runs at (a request in the settings
             // file was answered by the launcher, which cleared it).
             if (sandboxChild != null && effective.SandboxSource != OptionSource.CommandLine)
@@ -373,6 +374,9 @@ namespace OniMoono.Host
             options.Dxgi = effective.Dxgi;
             options.StallRepeats = effective.StallRepeats;
             options.DarkTitleBar = effective.DarkTitleBar;
+            options.MaxFrameRate = effective.MaxFrameRate;
+            options.BackgroundMaxFrameRate = effective.BackgroundMaxFrameRate;
+            OniMoono.Engine.Rendering.BackgroundDrawing.Enabled = effective.BackgroundDrawLess;
             OniMoono.Engine.Rendering.AsyncCamera.Requested = effective.AsyncCamera;
             // On macOS the last frames' own pictures cover the edges (MetalAsyncCameraLayers).
             OniMoono.Engine.Rendering.AsyncCamera.LeadScale = OperatingSystem.IsMacOS() ? 0 : effective.SmoothCameraMargin switch

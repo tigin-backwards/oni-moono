@@ -482,7 +482,7 @@ namespace OniMoono.Desktop
             dpi = null;
             // Where the window is after a move, for when it is on no monitor (CurrentMonitor).
             if (window.Monitor.IsNull && MonitorHolding(Glfw.GetMonitors()) is { } holding) lastMonitor = holding;
-            if (AsyncCamera.Requested)
+            if (AsyncCamera.Requested || BackgroundDrawing.Enabled)
             {
                 var mode = DesktopMode;
                 int hz = (int)Math.Round((double)mode.RefreshNumerator / Math.Max(1u, mode.RefreshDenominator));

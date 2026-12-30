@@ -3381,3 +3381,43 @@ msgstr "Заголовок окна игры в тон тёмным цветам
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
 msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
 msgstr "Только в Windows, когда игра в окне. Выкл.: обычный заголовок Windows, как в оригинале."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_LIMIT"
+msgid "No limit"
+msgstr "Без ограничения"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.TITLE"
+msgid "FPS limit in the background"
+msgstr "Ограничение FPS в фоне"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second while you use another window. Leave empty for no limit."
+msgstr "Сколько кадров в секунду рисуется самое большее, пока вы работаете в другом окне. Оставьте пустым, чтобы не ограничивать."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.DETAIL"
+msgid "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart."
+msgstr "Снижает нагрузку на процессор и видеокарту, пока колония продолжает работать. Загрузку не замедляет. Требуется перезапуск."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.TITLE"
+msgid "Draw less in the background"
+msgstr "Реже рисовать в фоне"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.EFFECT"
+msgid "While you use another window, only about 1 frame a second is drawn. The colony runs as usual."
+msgstr "Пока вы работаете в другом окне, рисуется только около 1 кадра в секунду. Колония продолжает работать как обычно."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.DETAIL"
+msgid "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart."
+msgstr "Снижает нагрузку на видеокарту. Пока вы не вернётесь в игру, картинка идёт рывками, в том числе на втором мониторе и в записи. Требуется перезапуск."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.TITLE"
+msgid "FPS limit"
+msgstr "Ограничение FPS"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second the game draws. Leave empty for no limit."
+msgstr "Сколько кадров в секунду игра рисует самое большее. Оставьте пустым, чтобы не ограничивать."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.DETAIL"
+msgid "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart."
+msgstr "Меньше нагрева, шума вентиляторов и расхода батареи. С G-Sync или FreeSync попробуйте на несколько FPS ниже частоты обновления монитора. Работает вместе с вертикальной синхронизацией. Нужен перезапуск."

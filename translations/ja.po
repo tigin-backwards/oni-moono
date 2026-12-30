@@ -3381,3 +3381,43 @@ msgstr "ゲームウィンドウのタイトルバーをゲームの暗い色に
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
 msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
 msgstr "Windows のみ、ウィンドウ表示のとき。オフ：オリジナルと同じ Windows 標準のタイトルバー。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_LIMIT"
+msgid "No limit"
+msgstr "制限なし"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.TITLE"
+msgid "FPS limit in the background"
+msgstr "バックグラウンド時のFPS制限"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second while you use another window. Leave empty for no limit."
+msgstr "ほかのウィンドウを使っている間の1秒あたりのフレーム数の上限です。空欄にすると制限しません。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.DETAIL"
+msgid "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart."
+msgstr "コロニーを動かしたまま、CPUとグラフィックカードの負荷を減らします。ロードは遅くなりません。再起動が必要です。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.TITLE"
+msgid "Draw less in the background"
+msgstr "バックグラウンド時の描画を減らす"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.EFFECT"
+msgid "While you use another window, only about 1 frame a second is drawn. The colony runs as usual."
+msgstr "ほかのウィンドウを使っている間は、1秒に約1フレームだけ描画します。コロニーは通常どおり動きます。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.DETAIL"
+msgid "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart."
+msgstr "グラフィックカードの負荷を減らします。ゲームに戻るまで、2台目のモニターや録画でも表示がカクつきます。再起動が必要です。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.TITLE"
+msgid "FPS limit"
+msgstr "FPS制限"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second the game draws. Leave empty for no limit."
+msgstr "ゲームが1秒間に描画するフレーム数の上限です。空欄にすると制限しません。"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.DETAIL"
+msgid "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart."
+msgstr "発熱、ファンの音、バッテリー消費が減ります。G-SyncやFreeSyncでは、モニターのリフレッシュレートより数FPS低い値を試してください。垂直同期と併用できます。再起動が必要です。"

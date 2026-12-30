@@ -1,0 +1,39 @@
+# The FPS limit's row (TweakInfo.Range): an empty number field reading "No limit" by default. Digits
+# type into it, letters and a minus don't; a number out of 30 to 999 becomes the nearest when the
+# field is left; "Restart to apply" and the changed mark follow it; Reset section empties it. The
+# tweaks as a player has them (ONI_TWEAK_SETTINGS). Ours only:
+#   scripts/e2e.py --player ours moono-tweaks-fps-limit
+from: main-menu
+tweaks_menu: true
+env: {ONI_TWEAK_SETTINGS: "1"}
+steps:
+  - ui_wait: {path: "**/VideoScreen/CloseButton", cond: stable, frames: 3000}
+  - click: {ui: "**/VideoScreen/CloseButton"}
+  - ui_wait: {path: "**/VideoScreen", cond: gone, frames: 600}
+  - ui_wait: {path: "**/MainMenu_SpacedOut/MainMenuMenubar/MainMenuButtons", cond: stable, frames: 3000}
+  - click: {ui: "**/MainMenuButtons/MoonoTweaksButton"}
+  - ui_wait: {path: "**/MoonoTweaksScreen", cond: stable}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/Section OPTIONS_GRAPHICS"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number::GetComponent<KInputTextField>.text": ""
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Changed": {active: false}
+  - shot: {name: none, crop: "**/MoonoTweaksScreen"}
+  - type: {ui: "**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number", text: "-1a41"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number::GetComponent<KInputTextField>.text": "141"
+  - expect_ui:
+      "**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Changed": {active: true}
+  - shot: {name: typed, crop: "**/MoonoTweaksScreen"}
+  # The search box takes the keyboard: the number stays. Then one below the range.
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number::GetComponent<KInputTextField>.text": "141"
+  - click: {ui: "**/MoonoTweaksScreen/**/SectionButton"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number::GetComponent<KInputTextField>.text": ""
+  - type: {ui: "**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number", text: "7"}
+  - click: {ui: "**/MoonoTweaksScreen/Panel/Body/Sidebar/SearchBar/Search/FilterInputField"}
+  - expect_state:
+      "ui:**/MoonoTweaksScreen/**/Content/max-frame-rate/**/Number::GetComponent<KInputTextField>.text": "30"
+  - shot: {name: nearest, crop: "**/MoonoTweaksScreen"}

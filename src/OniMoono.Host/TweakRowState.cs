@@ -8,7 +8,7 @@ namespace OniMoono.Host
     /// and the settings file.
     internal static class TweakRowState
     {
-        /// A row's value (0 or 1, or the index in its Choices), whether it is locked (the command
+        /// A row's value (0 or 1, the index in its Choices, or its number), whether it is locked (the command
         /// line set it) and its default.
         public static (int Value, bool Locked, int Default) Of(TweakInfo row, EffectiveOptions effective, PlayerSettings file)
         {
@@ -20,6 +20,9 @@ namespace OniMoono.Host
                 GameTweakNames.LogPathsRow => (Flag(effective.HideLogPaths), effective.LogPathsSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultLogPaths == "hidden")),
                 GameTweakNames.GpuRow => Choice(row, effective.Gpu, effective.GpuSource == OptionSource.CommandLine, file.Gpu, EffectiveOptions.DefaultGpu),
                 GameTweakNames.RendererRow => Choice(row, effective.Renderer, effective.RendererSource == OptionSource.CommandLine, file.Renderer, EffectiveOptions.DefaultRenderer),
+                GameTweakNames.MaxFrameRateRow => (effective.MaxFrameRate, effective.MaxFrameRateSource == OptionSource.CommandLine, 0),
+                GameTweakNames.BackgroundMaxFrameRateRow => (effective.BackgroundMaxFrameRate, effective.BackgroundMaxFrameRateSource == OptionSource.CommandLine, 0),
+                GameTweakNames.BackgroundDrawLessRow => (Flag(effective.BackgroundDrawLess), effective.BackgroundDrawLessSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultBackgroundDrawLess)),
                 GameTweakNames.DxgiRow => (Flag(effective.Dxgi), effective.DxgiSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultDxgi)),
                 GameTweakNames.AsyncCameraRow => (Flag(effective.AsyncCamera), effective.AsyncCameraSource == OptionSource.CommandLine, Flag(EffectiveOptions.DefaultAsyncCamera)),
                 GameTweakNames.SmoothCameraMarginRow => Choice(row, effective.SmoothCameraMargin, effective.SmoothCameraMarginSource == OptionSource.CommandLine,

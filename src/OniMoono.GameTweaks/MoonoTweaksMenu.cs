@@ -74,6 +74,8 @@ namespace OniMoono.GameTweaks
         /// Each row's value: 0 or 1 for a toggle, else the index in its Choices.
         internal static int[] Running, Defaults, Saved;
         internal static string[][] Choices;
+        /// A row with a typed number: its lowest and highest; null for the others. 0 is none (an empty field).
+        internal static int[][] Ranges;
         internal static string SettingsPath;
         internal static Func<string[], int[], string> Save;
         /// The header's version label ("Moono 2026.11.19.01", or a build's short commit; null for
@@ -110,7 +112,7 @@ namespace OniMoono.GameTweaks
         /// it has none), read from the folder `translations`. `version`: the header's version label
         /// (null for none).
         public static void Install(Harmony harmony, string[] ids, string[] groups, string[] titles, string[] effects,
-            string[] details, string[] gains, string[] notes, bool[] changesGameplay, bool[] bugFixes, string[][] choices, int[] running, int[] defaults, bool[] locked,
+            string[] details, string[] gains, string[] notes, bool[] changesGameplay, bool[] bugFixes, string[][] choices, int[][] ranges, int[] running, int[] defaults, bool[] locked,
             bool[] unavailable, string[] lockedBy, int[] requires, int[] requiredValues, bool[] options, string settingsPath, Func<string[], int[], string> save,
             string[] keys, string[] englishTexts, Func<Dictionary<string, string>, string[]> resolveTexts, string translations, string version)
         {
@@ -125,6 +127,7 @@ namespace OniMoono.GameTweaks
             ChangesGameplay = changesGameplay;
             BugFixes = bugFixes;
             choiceKeys = choices;
+            Ranges = ranges;
             stringKeys = keys;
             english = englishTexts;
             keyIndex = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -423,6 +426,8 @@ namespace OniMoono.GameTweaks
         /// looks in (Searchable), each section's heading in the list with its rows (first, end),
         /// the line shown when nothing matches and the list's scroll view.
         KInputTextField search;
+        /// The number rows' fields (null for the other rows).
+        KInputTextField[] numbers;
         GameObject[] rows;
         string[] searchable;
         readonly List<(GameObject Heading, int First, int End)> sections = new List<(GameObject, int, int)>();
@@ -516,6 +521,7 @@ namespace OniMoono.GameTweaks
             // Choices saved earlier in this run (closed with "Later") show as chosen.
             shown = (int[])MoonoTweaksMenu.Saved.Clone();
             toggles = new MultiToggle[shown.Length];
+            numbers = new KInputTextField[shown.Length];
             choiceButtons = new KButton[shown.Length];
             changedMarks = new GameObject[shown.Length];
             tips = new ToolTip[shown.Length];
@@ -846,15 +852,12 @@ namespace OniMoono.GameTweaks
             return entry.gameObject;
         }
 
-        /// The search box at the sidebar's top: a copy of the Supply Closet's (KleiInventoryScreen's
-        /// search field, in the locker prefab the main menu opens, without its clear button),
-        /// with the game's "Search" placeholder. While it has the keyboard the screen is editing, as
-        /// the game's search fields make their screens (KScreen.isEditing): its keys type
-        /// and reach no hotkey. Left out, with a log line, when the game has no such field.
-        void SearchBox(Transform sidebar)
+        /// The Supply Closet's search field, to copy, and its clear button; null, with a log line,
+        /// when the game has none.
+        static KInputTextField SearchSource(out KButton clear)
         {
             KInputTextField field = null;
-            KButton clear = null;
+            clear = null;
             try
             {
                 var inventory = ScreenPrefabs.Instance.LockerNavigator.GetComponent<LockerNavigator>().kleiInventoryScreen.GetComponent<KleiInventoryScreen>();
@@ -864,14 +867,36 @@ namespace OniMoono.GameTweaks
             }
             catch (Exception e)
             {
-                Debug.LogWarning("[Moono] Moono Tweaks: no search box, the Supply Closet's could not be found: " + e.Message);
-                return;
+                Debug.LogWarning("[Moono] Moono Tweaks: no text field to copy, the Supply Closet's could not be found: " + e.Message);
+                return null;
             }
             if (field == null)
             {
-                Debug.LogWarning("[Moono] Moono Tweaks: no search box, the Supply Closet has none");
-                return;
+                Debug.LogWarning("[Moono] Moono Tweaks: no text field to copy, the Supply Closet has none");
+                return null;
             }
+            return field;
+        }
+
+        /// A copied field without the events of the one it was copied from, and empty.
+        static void ClearEvents(KInputTextField field)
+        {
+            field.onValueChanged = new TMP_InputField.OnChangeEvent();
+            field.onEndEdit = new TMP_InputField.SubmitEvent();
+            field.onSubmit = new TMP_InputField.SubmitEvent();
+            field.OnValueChangesPaused = null;
+            field.text = "";
+        }
+
+        /// The search box at the sidebar's top: a copy of the Supply Closet's (KleiInventoryScreen's
+        /// search field, in the locker prefab the main menu opens, without its clear button),
+        /// with the game's "Search" placeholder. While it has the keyboard the screen is editing, as
+        /// the game's search fields make their screens (KScreen.isEditing): its keys type
+        /// and reach no hotkey. Left out, with a log line, when the game has no such field.
+        void SearchBox(Transform sidebar)
+        {
+            var field = SearchSource(out var clear);
+            if (field == null) return;
             // The field with its clear button when they share a parent (the closet's search bar).
             var source = clear != null && clear.transform.parent == field.transform.parent ? field.transform.parent.gameObject : field.gameObject;
             var bar = new GameObject("SearchBar", typeof(RectTransform));
@@ -895,11 +920,7 @@ namespace OniMoono.GameTweaks
             copyLayout.preferredHeight = Mathf.Max(copyLayout.preferredHeight, 28f);
             search = copy.GetComponentInChildren<KInputTextField>(true);
             // The closet's events stay with the closet.
-            search.onValueChanged = new TMP_InputField.OnChangeEvent();
-            search.onEndEdit = new TMP_InputField.SubmitEvent();
-            search.onSubmit = new TMP_InputField.SubmitEvent();
-            search.OnValueChangesPaused = null;
-            search.text = "";
+            ClearEvents(search);
             if (search.placeholder != null && search.placeholder.GetComponent<TextMeshProUGUI>() is { } placeholder)
                 placeholder.text = UI.UISIDESCREENS.TREEFILTERABLESIDESCREEN.SEARCH_PLACEHOLDER;
             search.onValueChanged.AddListener(Filter);
@@ -1111,6 +1132,12 @@ namespace OniMoono.GameTweaks
                 entry.gameObject.SetActive(true);
                 return entry.gameObject;
             }
+            if (MoonoTweaksMenu.Ranges[i] != null)
+            {
+                NumberRow(entry, i, toggle, title, effect, locked);
+                entry.gameObject.SetActive(true);
+                return entry.gameObject;
+            }
             toggles[i] = toggle;
             toggle.ChangeState(shown[i]);
             var tip = toggle.GetComponent<ToolTip>();
@@ -1236,6 +1263,84 @@ namespace OniMoono.GameTweaks
                     Refresh();
                 };
             }
+        }
+
+        /// A row with a number (the FPS limit): a copy of the search box's field in the toggle's
+        /// place, for digits; empty for none. A number out of the row's range becomes the nearest
+        /// in it when the field is left. Locked, or in a game with no such field, the number on a
+        /// button that does nothing.
+        void NumberRow(HierarchyReferences entry, int i, MultiToggle toggle, LocText title, LocText effect, bool locked)
+        {
+            toggle.gameObject.SetActive(false);
+            var source = locked ? null : SearchSource(out _);
+            if (source == null)
+            {
+                var button = entry.GetReference<KButton>("ManageButton");
+                button.gameObject.SetActive(true);
+                button.isInteractable = false;
+                Width(button.gameObject);
+                button.GetComponentInChildren<LocText>().text = shown[i] == 0 ? MoonoTweaksMenu.Ui("NO_LIMIT").ToUpperInvariant() : Written(shown[i]);
+                title.color = new Color(title.color.r, title.color.g, title.color.b, 0.55f);
+                effect.gameObject.AddComponent<CanvasGroup>().alpha = 0.55f;
+                return;
+            }
+            var copy = Instantiate(source.gameObject, toggle.transform.parent, worldPositionStays: false);
+            copy.name = "Number";
+            copy.transform.SetSiblingIndex(toggle.transform.GetSiblingIndex());
+            copy.SetActive(true);
+            Width(copy);
+            var field = numbers[i] = copy.GetComponent<KInputTextField>();
+            ClearEvents(field);
+            field.contentType = TMP_InputField.ContentType.IntegerNumber;
+            // (No minus sign, which an integer field takes.)
+            field.onValidateInput = (text, at, c) => c >= '0' && c <= '9' ? c : '\0';
+            field.characterLimit = Written(MoonoTweaksMenu.Ranges[i][1]).Length;
+            if (field.placeholder != null && field.placeholder.GetComponent<TextMeshProUGUI>() is { } placeholder)
+                placeholder.text = MoonoTweaksMenu.Ui("NO_LIMIT");
+            ShowNumber(i);
+            field.onValueChanged.AddListener(text =>
+            {
+                var range = MoonoTweaksMenu.Ranges[i];
+                int number = Typed(text);
+                if (number != 0 && (number < range[0] || number > range[1]) || number == shown[i]) return;
+                shown[i] = number;
+                Refresh();
+            });
+            field.onFocus = (System.Action)Delegate.Combine(field.onFocus, (System.Action)(() => isEditing = true));
+            field.onEndEdit.AddListener(text =>
+            {
+                isEditing = false;
+                var range = MoonoTweaksMenu.Ranges[i];
+                int number = Typed(text);
+                shown[i] = number == 0 ? 0 : Mathf.Clamp(number, range[0], range[1]);
+                ShowNumber(i);
+                Refresh();
+            });
+        }
+
+        static void Width(GameObject control)
+        {
+            var size = control.GetComponent<LayoutElement>();
+            if (size == null) size = control.AddComponent<LayoutElement>();
+            size.minWidth = size.preferredWidth = 120f;
+            size.flexibleWidth = 0f;
+            size.minHeight = Mathf.Max(size.minHeight, 28f);
+        }
+
+        static string Written(int number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        static int Typed(string text) => int.TryParse(text, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0;
+
+        void ShowNumber(int i)
+        {
+            if (numbers[i] != null) numbers[i].SetTextWithoutNotify(shown[i] == 0 ? "" : Written(shown[i]));
+        }
+
+        /// A row's control shows its value.
+        void Show(int i)
+        {
+            if (choiceButtons[i] != null) ShowChoice(i);
+            else if (MoonoTweaksMenu.Ranges[i] != null) ShowNumber(i);
+            else toggles[i].ChangeState(shown[i]);
         }
 
         /// A row's tooltip on one of its parts, set up and placed as `like` (at the pointer).
@@ -1378,7 +1483,7 @@ namespace OniMoono.GameTweaks
             for (int i = first; i < end; i++)
             {
                 changed |= Changed(i);
-                anyOn |= !Fixed(i) && MoonoTweaksMenu.Choices[i] == null && shown[i] != 0;
+                anyOn |= !Fixed(i) && MoonoTweaksMenu.Choices[i] == null && MoonoTweaksMenu.Ranges[i] == null && shown[i] != 0;
             }
             if (changed) return SectionDo.Reset;
             return !MoonoTweaksMenu.Options[first] && anyOn ? SectionDo.TurnAllOff : SectionDo.None;
@@ -1397,10 +1502,9 @@ namespace OniMoono.GameTweaks
             {
                 if (fixedNow[i]) continue;
                 if (action == SectionDo.Reset) shown[i] = MoonoTweaksMenu.Defaults[i];
-                else if (action == SectionDo.TurnAllOff && MoonoTweaksMenu.Choices[i] == null) shown[i] = 0;
+                else if (action == SectionDo.TurnAllOff && MoonoTweaksMenu.Choices[i] == null && MoonoTweaksMenu.Ranges[i] == null) shown[i] = 0;
                 else continue;
-                if (choiceButtons[i] != null) ShowChoice(i);
-                else toggles[i].ChangeState(shown[i]);
+                Show(i);
             }
             Refresh();
         }
@@ -1465,8 +1569,7 @@ namespace OniMoono.GameTweaks
             {
                 if (fixedNow[i]) continue;
                 shown[i] = MoonoTweaksMenu.Defaults[i];
-                if (choiceButtons[i] != null) ShowChoice(i);
-                else toggles[i].ChangeState(shown[i]);
+                Show(i);
             }
             Refresh();
         }

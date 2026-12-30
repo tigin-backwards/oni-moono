@@ -13,7 +13,7 @@ namespace OniMoono.Host
     /// saved to the settings file (PlayerSettings) and applied by restarting the game. This side
     /// gives the screen its rows and saves what it chose; options the command line set are shown
     /// but not changeable. Each row's value is a number: 0 or 1 for a toggle (off, on), else the
-    /// index in its Choices (the GPU's).
+    /// index in its Choices (the GPU's), or the number itself for a row with a Range (the FPS limit).
     ///
     /// Checked and installed as a tweak is (TweakInstall, GameTweakNames.Menu): its game members
     /// and references before it patches MainMenu, its install all or nothing. Off, the main menu
@@ -105,6 +105,7 @@ namespace OniMoono.Host
                 rows.Select(DetailKey).ToArray(), rows.Select(GainKey).ToArray(), rows.Select(r => r.LaunchOption).ToArray(),
                 rows.Select(r => r.Group.ChangesGameplay).ToArray(), rows.Select(r => r.Group == GameTweakNames.BugFixes).ToArray(),
                 rows.Select(r => r.Choices?.Select(c => TweakStrings.ChoiceKey(r, c)).ToArray()).ToArray(),
+                rows.Select(r => r.Range is { } range ? new[] { range.Min, range.Max } : null).ToArray(),
                 states.Select(s => s.Value).ToArray(), states.Select(s => s.Default).ToArray(), states.Select(s => s.Locked).ToArray(), off,
                 lockedBy, TweakRowState.RequiredIndexes(rows), TweakRowState.RequiredValues(rows), rows.Select(r => !r.IsTweak).ToArray(),
                 settingsPath, save,

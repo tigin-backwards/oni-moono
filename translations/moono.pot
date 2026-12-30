@@ -65,6 +65,11 @@ msgctxt "STRINGS.MOONO.TWEAKS.UI.RESET_SECTION"
 msgid "RESET SECTION"
 msgstr ""
 
+#. Shown in the empty number field of the FPS limits
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_LIMIT"
+msgid "No limit"
+msgstr ""
+
 #. A line of a row's tooltip while the row is off its default (a pink dot marks it)
 msgctxt "STRINGS.MOONO.TWEAKS.UI.CHANGED_TIP"
 msgid "Changed from the default."
@@ -593,6 +598,51 @@ msgstr ""
 #. A choice on the row's button (shown in capitals) and in its tooltip (gpu)
 msgctxt "STRINGS.MOONO.TWEAKS.CHOICES.GPU.INTEGRATED"
 msgid "integrated"
+msgstr ""
+
+#. Row title (max-frame-rate)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.TITLE"
+msgid "FPS limit"
+msgstr ""
+
+#. The line under the title (max-frame-rate)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second the game draws. Leave empty for no limit."
+msgstr ""
+
+#. Tooltip: how it works (max-frame-rate)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.DETAIL"
+msgid "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart."
+msgstr ""
+
+#. Row title (background-max-frame-rate)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.TITLE"
+msgid "FPS limit in the background"
+msgstr ""
+
+#. The line under the title (background-max-frame-rate)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second while you use another window. Leave empty for no limit."
+msgstr ""
+
+#. Tooltip: how it works (background-max-frame-rate)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.DETAIL"
+msgid "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart."
+msgstr ""
+
+#. Row title (background-draw-less)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.TITLE"
+msgid "Draw less in the background"
+msgstr ""
+
+#. The line under the title (background-draw-less)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.EFFECT"
+msgid "While you use another window, only about 1 frame a second is drawn. The colony runs as usual."
+msgstr ""
+
+#. Tooltip: how it works (background-draw-less)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.DETAIL"
+msgid "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart."
 msgstr ""
 
 #. Row title (dxgi)

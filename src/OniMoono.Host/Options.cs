@@ -64,7 +64,14 @@ namespace OniMoono.Host
         /// --max-frame-rate N[:FRAMES]: an upper bound on the frame rate whatever the game asks
         /// for (scripted runs whose schedules count frames), for the first FRAMES frames when
         /// given; 0 for none.
-        public int MaxFrameRate, MaxFrameRateFrames = int.MaxValue;
+        /// Null: the settings file's FPS limit (EffectiveOptions.MaxFrameRate); 0: none.
+        public int? MaxFrameRate;
+        public int MaxFrameRateFrames = int.MaxValue;
+        /// --background-max-frame-rate N: the same while another window has the focus. Null and 0 as above.
+        public int? BackgroundMaxFrameRate;
+        /// --background-draw-less on|off: a few frames a second drawn while another window has the
+        /// focus (BackgroundDrawing); null when not given.
+        public bool? BackgroundDrawLess;
         /// Diagnostics: log every first-chance exception with IL offsets per frame (game code
         /// has no symbols, so offsets locate the throwing instruction).
         public bool TraceExceptions;
@@ -588,6 +595,18 @@ namespace OniMoono.Host
                         if (spec.Length > 1) o.MaxFrameRateFrames = int.Parse(spec[1]);
                         break;
                     }
+                    case "--background-max-frame-rate": o.BackgroundMaxFrameRate = int.Parse(args[++i]); break;
+                    case "--background-draw-less":
+                    {
+                        var value = args[++i];
+                        if (value is not ("on" or "off"))
+                        {
+                            Console.Error.WriteLine($"--background-draw-less {value}: use on or off");
+                            return false;
+                        }
+                        o.BackgroundDrawLess = value == "on";
+                        break;
+                    }
                     case "--dump-render-textures":
                     {
                         var spec = args[++i];
@@ -697,7 +716,7 @@ namespace OniMoono.Host
                         break;
                     default:
                         Console.Error.WriteLine($"Unknown option {args[i]}");
-                        Console.Error.WriteLine($"usage: OniMoono [--game DIR] [--log FILE] [--run-home DIR] [--load-save PATH] [--headless] [--batchmode] [--frames N] [--native-override NAME=PATH] [--trace-exceptions] [--gl-debug] [--background] [--no-focus] [--allow-multiple] [--no-forward] [--splash moo|none] [--log-pointer-hits] [--vsync-count N] [--gpu-profile] [--no-bindless] [--bindless] [--no-ui-reorder] [--input FRAME:ACTION[:ARGS]] [--input-file PATH] [--frame-stats] [--log-paths hidden|full] [--gpu default|discrete|integrated] [--renderer auto|vulkan|opengl|d3d11|metal] [--vulkan-validation] [--d3d11-debug] [--dxgi on|off] [--smooth-camera [on|off]] [--smooth-camera-margin off|normal|wide] [--smooth-camera-cache on|off] [--smooth-camera-raw-input on|off] [--stall-repeats on|off] [--gc fast|low-memory] [--gc-pinning auto|on|off] [--large-pages on|off] [--auto-hdr follow|on|off] [--sandbox off|relaxed|standard|strict] [--sandbox-present-game] [--sandbox-revoke] [--launcher on|off] [--install-versioned [ROOT]] [--crash-dumps on|off|full] [--crash-dialog on|off] [--no-tweaks-menu] [--max-frame-rate N[:FRAMES]] [--dump-render-textures FRAME:DIR] [-screen-width W] [-screen-height H] [-screen-fullscreen 0|1] [-window-mode exclusive|borderless|windowed] [-monitor N] [-logFile PATH] [other Unity player arguments, passed to the game] [--check-types] [--check-tweaks check|review|declare [--tweak-listings DIR]] [--check-steam check|write] [--game-tweak NAME|-NAME|performance|exact|none] [--check-assets [--list-data-scripts FILE]] [--check-bind] [--check-shaders] [--device-scenes DIR [--call-scenes]] [--check-natives [--native-arch x86_64|arm64] [--native-dir DIR]] [--dump-shader NAME:DIR] [--capture FRAME:PATH[:SCALE]] [--probe-ui FRAME:X,Y] [--dump-ui FRAME:PATH] [--dump-ui-vertices PATH-SUBSTRING] [--dump-hierarchy FRAME:PATH] [--report-builtin-assets FILE] [--dump-component FRAME:PATH|TYPE] [--game-arg ARG]{TestHookSeam.Usage} [-- STEAM-COMMAND [ARG...]]");
+                        Console.Error.WriteLine($"usage: OniMoono [--game DIR] [--log FILE] [--run-home DIR] [--load-save PATH] [--headless] [--batchmode] [--frames N] [--native-override NAME=PATH] [--trace-exceptions] [--gl-debug] [--background] [--no-focus] [--allow-multiple] [--no-forward] [--splash moo|none] [--log-pointer-hits] [--vsync-count N] [--gpu-profile] [--no-bindless] [--bindless] [--no-ui-reorder] [--input FRAME:ACTION[:ARGS]] [--input-file PATH] [--frame-stats] [--log-paths hidden|full] [--gpu default|discrete|integrated] [--renderer auto|vulkan|opengl|d3d11|metal] [--vulkan-validation] [--d3d11-debug] [--dxgi on|off] [--smooth-camera [on|off]] [--smooth-camera-margin off|normal|wide] [--smooth-camera-cache on|off] [--smooth-camera-raw-input on|off] [--stall-repeats on|off] [--gc fast|low-memory] [--gc-pinning auto|on|off] [--large-pages on|off] [--auto-hdr follow|on|off] [--sandbox off|relaxed|standard|strict] [--sandbox-present-game] [--sandbox-revoke] [--launcher on|off] [--install-versioned [ROOT]] [--crash-dumps on|off|full] [--crash-dialog on|off] [--no-tweaks-menu] [--max-frame-rate N[:FRAMES]] [--background-max-frame-rate N] [--background-draw-less on|off] [--dump-render-textures FRAME:DIR] [-screen-width W] [-screen-height H] [-screen-fullscreen 0|1] [-window-mode exclusive|borderless|windowed] [-monitor N] [-logFile PATH] [other Unity player arguments, passed to the game] [--check-types] [--check-tweaks check|review|declare [--tweak-listings DIR]] [--check-steam check|write] [--game-tweak NAME|-NAME|performance|exact|none] [--check-assets [--list-data-scripts FILE]] [--check-bind] [--check-shaders] [--device-scenes DIR [--call-scenes]] [--check-natives [--native-arch x86_64|arm64] [--native-dir DIR]] [--dump-shader NAME:DIR] [--capture FRAME:PATH[:SCALE]] [--probe-ui FRAME:X,Y] [--dump-ui FRAME:PATH] [--dump-ui-vertices PATH-SUBSTRING] [--dump-hierarchy FRAME:PATH] [--report-builtin-assets FILE] [--dump-component FRAME:PATH|TYPE] [--game-arg ARG]{TestHookSeam.Usage} [-- STEAM-COMMAND [ARG...]]");
                         return false;
                 }
                 // Unity's player arguments and stray words among ours, with their values: the

@@ -135,5 +135,37 @@ namespace OniMoono.Tests
             double carry = 0; double mean = 0;
             Assert.Equal(2 * P, FramePacing.Next(0.0329, P, ref carry, ref mean), 9);
         }
+
+        [Theory]
+        [InlineData(240, 90)]
+        [InlineData(144, 141)]
+        [InlineData(60, 30)]
+        public void AFrameTheLimitHeldLastsTheLimitsPeriod(double hz, double limit)
+        {
+            // Each frame ends up to half a millisecond after it is due, the next one due a period
+            // after that one was (FramePace): every delta is still the limit's period.
+            double carry = 0, mean = 0, sum = 0, walls = 0, late = 0;
+            var random = new Random(3);
+            double p = FramePacing.PeriodFor(1 / hz, 1 / limit);
+            for (int i = 0; i < 500; i++)
+            {
+                double next = random.NextDouble() * 0.0005, wall = 1 / limit + next - late;
+                late = next;
+                walls += wall;
+                double d = FramePacing.Next(wall, p, ref carry, ref mean);
+                Assert.Equal(1 / limit, d, 9);
+                sum += d;
+            }
+            Assert.InRange(sum, walls - 1 / limit, walls + 1 / limit);
+        }
+
+        [Fact]
+        public void RefreshesPaceTheFramesNoLimitHeld()
+        {
+            Assert.Equal(P, FramePacing.PeriodFor(P, 0));
+            // At or over the refresh rate vsync paces, not the limit.
+            Assert.Equal(P, FramePacing.PeriodFor(P, P));
+            Assert.Equal(P, FramePacing.PeriodFor(P, P / 2));
+        }
     }
 }

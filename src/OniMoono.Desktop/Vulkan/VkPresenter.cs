@@ -729,7 +729,7 @@ namespace OniMoono.Desktop.Vulkan
         /// Repeats are on, through DXGI, with a frame shown and the splash gone (the wait loop
         /// checks the splash first). Vulkan's own swapchain has none: FIFO shows each image for
         /// at least a refresh, so a frame presented after a repeat would wait for it.
-        bool MayRepeat => DxgiSwapChain.Repeats && OperatingSystem.IsWindows() && dxgi != null && !dxgiLost && shown != null;
+        bool MayRepeat => DxgiSwapChain.Repeats && !BackgroundDrawing.Holding && OperatingSystem.IsWindows() && dxgi != null && !dxgiLost && shown != null;
 
         /// A game frame was presented: repeats start over; the timer resolution raised for them
         /// goes back once the frame is out (GlPresenter.FramePresented).

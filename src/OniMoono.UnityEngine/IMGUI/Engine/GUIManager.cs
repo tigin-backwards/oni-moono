@@ -97,7 +97,7 @@ namespace OniMoono.Engine.IMGUI
             var events = InputEvents.TakeForGUI();
             foreach (var e in events) Dispatch(e);
             events.Clear();
-            Repaint();
+            if (!FrameRenderer.Undrawn) Repaint();
         }
 
         static void Repaint()

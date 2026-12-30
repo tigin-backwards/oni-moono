@@ -352,6 +352,24 @@ fi
 run ONI_LAUNCHER_SCRIPT="page:play;wait:10;dblclick:sel:play-heading;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;quit"
 check "a page's heading can be selected and copied" grep -q "script clipboard: Oxygen$" "$log"
 check "Ctrl+A selects the whole heading" grep -q "script clipboard: Oxygen Not Included$" "$log"
+# The FPS limit, a number typed (saved as it becomes one in its range), one out of it (said, not
+# saved, and the saved one back when the field is left), then none.
+fpsrow=number:max-frame-rate
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_GRAPHICS;wait:3;click:$fpsrow;type:141;wait:3;capture:$out/fps-limit.png;click:$fpsrow;key:ctrl+a;type:12;wait:3;has:sel:number-wrong:max-frame-rate;capture:$out/fps-limit-range.png;tabto:nav:play;wait:3;value:$fpsrow;quit"
+check "a typed FPS limit is saved" grep -q '"maxFrameRate": 141' "$settings"
+log="$gs/oni-moono/launcher.log"
+check "a number out of the FPS limit's range is said" grep -q "has sel:number-wrong:max-frame-rate: yes" "$log"
+check "and leaving the field puts the saved one back" grep -qF "value $fpsrow: [141]" "$log"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_GRAPHICS;wait:3;click:$fpsrow;key:ctrl+a;key:backspace;wait:3;quit"
+fpslimit=$(grep -c maxFrameRate "$settings" || true)
+check "an empty FPS limit is none" [ "$fpslimit" = 0 ]
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_GRAPHICS;wait:3;click:number:background-max-frame-rate;type:30;wait:3;capture:$out/fps-limit-background.png;quit"
+check "a typed background FPS limit is saved" grep -q '"backgroundMaxFrameRate": 30' "$settings"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_GRAPHICS;wait:3;click:switch:background-draw-less;wait:3;capture:$out/draw-less.png;quit"
+check "drawing less in the background is saved" grep -q '"backgroundDrawLess": true' "$settings"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_GRAPHICS;wait:3;click:switch:background-draw-less;wait:3;quit"
+run ONI_LAUNCHER_SCRIPT="page:group:OPTIONS_GRAPHICS;wait:3;click:number:background-max-frame-rate;key:ctrl+a;key:backspace;wait:3;quit"
+
 # A text field's editing (docs/LAUNCHER.md, "Keyboard, pointer and contrast"): the Sandbox page's
 # site field typed into, then undo and redo (typing undone a word at a time), a word deleted,
 # Shift with the word key selecting, cut, paste, a double click selecting a word, a triple click

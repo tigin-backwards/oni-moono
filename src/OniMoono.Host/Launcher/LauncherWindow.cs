@@ -1202,7 +1202,7 @@ namespace OniMoono.Host.Launcher
             Heading("sel:tweaks-heading", x, y, GroupTitle(group));
             // Reset section while a row is off its default; Turn all off in a tweaks' section
             // with a row on.
-            bool changed = rows.Any(m.Changed), anyOn = rows.Any(r => r.Choices == null && m.State(r) is { Locked: false, Value: 1 });
+            bool changed = rows.Any(m.Changed), anyOn = rows.Any(r => r.Choices == null && r.Range == null && m.State(r) is { Locked: false, Value: 1 });
             // The button just pressed is its own Undo until a row changes.
             bool undo = sectionUndo is { } last && last.Key == key && last.Rows.TrueForAll(r => m.State(r.Row).Value == r.Now);
             string? action = undo ? L("UNDO") : changed ? L("RESET_SECTION") : !GameTweakNames.IsOptions(group) && anyOn ? L("TURN_ALL_OFF") : null;
@@ -1285,7 +1285,7 @@ namespace OniMoono.Host.Launcher
         }
 
         /// The row's control at its right: the choices' width, or the switch's.
-        float ControlWidth(TweakInfo row) => row.Choices != null ? row.Choices.Sum(c => g.Measure(ChoiceLabel(row, c), Face.Medium, 13).W + 22) + 6 : 36;
+        float ControlWidth(TweakInfo row) => row.Range != null ? NumberW : row.Choices != null ? row.Choices.Sum(c => g.Measure(ChoiceLabel(row, c), Face.Medium, 13).W + 22) + 6 : 36;
 
         /// What the title, effect and gain wrap in: the row less its control and, on a row that
         /// can't be changed here, the label beside the control that says why.
@@ -1343,7 +1343,7 @@ namespace OniMoono.Host.Launcher
             {
                 // Beside the control, on its line.
                 var (ww, wh) = g.Measure(why, Face.Regular, 12);
-                float controlH = row.Choices != null ? 32 : 28;
+                float controlH = row.Choices != null || row.Range != null ? 32 : 28;
                 ui.SelectableText("sel:tweak-why:" + row.Id, why, b.Right - ControlWidth(row) - 12 - ww, b.Y + 14 + (controlH - wh) / 2, Face.Regular, 12, t.Muted);
             }
             // The row's hover (its tooltip) after its text, so the text shows the I-beam; before
@@ -1359,6 +1359,11 @@ namespace OniMoono.Host.Launcher
                 if (ui.Segments("choice:" + row.Id, new Box(b.Right - sw, cy, sw, 32), labels, ref index, !locked) && m.Set(row, index) is { } problem)
                     SayProblem(L("COULDNT_SAVE", problem));
                 ui.Mark("choice:" + row.Id, label: title, description: locked && why.Length > 0 ? why : changed ? ChangedText : null);
+            }
+            else if (row.Range is { } range)
+            {
+                var wrong = NumberField(row, range, value, new Box(b.Right - NumberW, cy, NumberW, 32), locked);
+                ui.Mark("number:" + row.Id, label: title, description: wrong ?? (locked && why.Length > 0 ? why : changed ? row.Effect + " " + ChangedText : row.Effect));
             }
             else
             {
@@ -1377,6 +1382,40 @@ namespace OniMoono.Host.Launcher
                 var tip = string.Join("\n\n", new[] { DetailOf(row), last }.Where(s => s.Length > 0));
                 Tip("row:" + row.Id, tip);
             }
+        }
+
+        const float NumberW = 104;
+
+        /// The text of the number row being typed in, until the field is left.
+        (string Id, string Text)? numberTyped;
+
+        /// A row's number: digits in its range, or an empty field for none (0), saved as they are
+        /// typed. What is wrong with the text, shown under the field; leaving it puts the saved
+        /// number back.
+        string? NumberField(TweakInfo row, (int Min, int Max) range, int value, Box b, bool locked)
+        {
+            string id = "number:" + row.Id, none = TweakUi("NO_LIMIT", "No limit");
+            var written = value == 0 ? "" : value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (locked)
+            {
+                ui.Disabled(id, b);
+                g.Frame(b, g.T.Border, g.T.Panel, 7);
+                ui.Quiet(true);
+                g.Text(g.Fit(value == 0 ? none : written, Face.Regular, 13, b.W - 20), b.X + 10, b.Y + (b.H - g.LineHeight(Face.Regular, 13)) / 2, Face.Regular, 13, g.T.Muted);
+                ui.Quiet(false);
+                return null;
+            }
+            if (ui.Focus != id && numberTyped?.Id == id) numberTyped = null;
+            var text = numberTyped is { } typed && typed.Id == id ? typed.Text : written;
+            if (ui.Field(id, b, ref text, none, out _, size: 13, keep: true))
+            {
+                numberTyped = (id, text);
+                if (SettingsEdit.Number(text, range) is { } number && number != value && m.Set(row, number) is { } problem) SayProblem(L("COULDNT_SAVE", problem));
+            }
+            if (numberTyped == null || SettingsEdit.Number(text, range) != null) return null;
+            var wrong = L("NUMBER_RANGE", range.Min, range.Max);
+            ui.SelectableText("sel:number-wrong:" + row.Id, wrong, b.Right - g.Measure(wrong, Face.Regular, 12).W, b.Bottom + 3, Face.Regular, 12, g.T.Amber);
+            return wrong;
         }
 
         static string ChangedText => TweakUi("CHANGED_TIP", "Changed from the default.");

@@ -901,7 +901,7 @@ namespace OniMoono.Desktop.D3d11
         /// Repeats are on (StallRepeats: DxgiSwapChain.Repeats, Moono Tweaks' "No screen blinking
         /// when saving or loading"), with a frame shown, the splash gone, and the swap chain not
         /// resized since that frame.
-        bool MayRepeat => DxgiSwapChain.Repeats && shownScreen != null && !resizedSinceShown && exclusive == null;
+        bool MayRepeat => DxgiSwapChain.Repeats && !BackgroundDrawing.Holding && shownScreen != null && !resizedSinceShown && exclusive == null;
 
         /// One picture between frames (GlWorker.IdleWork).
         bool IdleWork()

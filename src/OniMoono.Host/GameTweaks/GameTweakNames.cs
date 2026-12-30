@@ -41,9 +41,11 @@ namespace OniMoono.Host.GameTweaks
     /// row's title, its value kept (TweakRowState.NeedsRow); hidden where that row is.
     /// `RequiresChoice`: where the required row has choices (garbage collection, for the GC
     /// thread pinning), the one this row needs: grayed out while that row shows another.
+    /// `Range`: a row whose value is a typed number, from its first to its last (the FPS limit); 0,
+    /// an empty field, is none of it.
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
         string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false, bool CostsSpeed = false,
-        string[]? OnlyOn = null, string? Requires = null, string? RequiresChoice = null)
+        string[]? OnlyOn = null, string? Requires = null, string? RequiresChoice = null, (int Min, int Max)? Range = null)
     {
         /// The game's files can take the row away (TweakChecks): a tweak, or the smooth camera,
         /// and Mod Safe Mode, options whose patches are checked as a tweak's are. Unavailable, it shows grayed out.
@@ -61,6 +63,9 @@ namespace OniMoono.Host.GameTweaks
             GameTweakNames.FrameStatsRow => "--frame-stats",
             GameTweakNames.LogPathsRow => "--log-paths hidden",
             GameTweakNames.GpuRow => "--gpu " + string.Join("|", Choices!),
+            GameTweakNames.MaxFrameRateRow => "--max-frame-rate N",
+            GameTweakNames.BackgroundMaxFrameRateRow => "--background-max-frame-rate N",
+            GameTweakNames.BackgroundDrawLessRow => "--background-draw-less on|off",
             GameTweakNames.RendererRow => "--renderer " + string.Join("|", Choices!),
             GameTweakNames.AsyncCameraRow => "--smooth-camera on|off",
             GameTweakNames.SmoothCameraMarginRow => "--smooth-camera-margin " + string.Join("|", Choices!),
@@ -83,7 +88,7 @@ namespace OniMoono.Host.GameTweaks
     /// before the game's assemblies (Harmony among them) can be resolved, and the tests compile it in.
     internal static class GameTweakNames
     {
-        public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
+        public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", MaxFrameRateRow = "max-frame-rate", BackgroundMaxFrameRateRow = "background-max-frame-rate", BackgroundDrawLessRow = "background-draw-less", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",
             UpdateCheckRow = "update-check", ModSafeModeRow = "mod-safe-mode", GcRow = "gc", GcPinningRow = "gc-pinning", LargePagesRow = "large-pages", AutoHdrRow = "auto-hdr", DarkTitleBarRow = "dark-title-bar", SandboxRow = "sandbox", LauncherRow = "launcher";
         public const string FastSaveCompression = "fast-save-compression", BackgroundSave = "background-save", NoSaveGc = "no-save-gc", PostLoadGc = "post-load-gc",
             FastSerialization = "fast-serialization", FastParticleCollision = "fast-particle-collision", CompactNavLinks = "compact-nav-links",
@@ -167,6 +172,15 @@ namespace OniMoono.Host.GameTweaks
                 "Auto uses Vulkan, then Direct3D 11 (Windows only), then OpenGL, whichever starts first. Integrated graphics try Direct3D 11 first. Visuals should look the same. AMD graphics cards and older graphics drivers may crash or show glitches with Vulkan or OpenGL.", IsTweak: false, Choices: OniMoono.Desktop.Renderers.TweakChoices(OperatingSystem.IsWindows()), CatalogChoices: OniMoono.Desktop.Renderers.TweakChoices(windows: true)),
             new(GpuRow, OptionsGraphics, "Graphics card", "Integrated or discrete graphics, on PCs that have both. Needs a restart.",
                 "Default picks the faster GPU on Windows, as in the original. On Windows with OpenGL, Windows' Graphics settings win over this.", IsTweak: false, Choices: [OniMoono.Host.GpuChoice.Default, OniMoono.Host.GpuChoice.Discrete, OniMoono.Host.GpuChoice.Integrated]),
+            // (Not "Maximum frame rate": the title font draws a lowercase f as a capital.)
+            new(MaxFrameRateRow, OptionsGraphics, "FPS limit", "The most frames a second the game draws. Leave empty for no limit.",
+                "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart.",
+                IsTweak: false, Range: (EffectiveOptions.MinFrameRateLimit, EffectiveOptions.MaxFrameRateLimit)),
+            new(BackgroundMaxFrameRateRow, OptionsGraphics, "FPS limit in the background", "The most frames a second while you use another window. Leave empty for no limit.",
+                "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart.",
+                IsTweak: false, Range: (EffectiveOptions.MinBackgroundFrameRateLimit, EffectiveOptions.MaxFrameRateLimit)),
+            new(BackgroundDrawLessRow, OptionsGraphics, "Draw less in the background", "While you use another window, only about 1 frame a second is drawn. The colony runs as usual.",
+                "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart.", IsTweak: false),
             new(DxgiRow, OptionsGraphics, "Present through Direct3D on Windows", "Shows frames through Direct3D, as the original game does. Needs a restart.",
                 "Lets Windows features and overlays made for Direct3D games, such as Auto HDR, work as with the original. No effect on Linux.", IsTweak: false),
             new(AsyncCameraRow, OptionsGraphics, "Smooth camera", "Experimental. The camera moves apart from the game's frame rate, so it consistently feels smooth.",

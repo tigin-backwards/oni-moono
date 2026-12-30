@@ -3381,3 +3381,43 @@ msgstr "게임 창의 제목 표시줄을 게임의 어두운 색에 맞춥니�
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.DARK_TITLE_BAR.DETAIL"
 msgid "Windows only, when the game is in a window. Off: Windows' own title bar, as in the original."
 msgstr "Windows 전용이며 창 모드에서만 적용됩니다. 끔: 원본처럼 Windows 기본 제목 표시줄."
+
+msgctxt "STRINGS.MOONO.TWEAKS.UI.NO_LIMIT"
+msgid "No limit"
+msgstr "제한 없음"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.TITLE"
+msgid "FPS limit in the background"
+msgstr "백그라운드 FPS 제한"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second while you use another window. Leave empty for no limit."
+msgstr "다른 창을 쓰는 동안 1초에 그리는 최대 프레임 수입니다. 비워 두면 제한하지 않습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_MAX_FRAME_RATE.DETAIL"
+msgid "Saves CPU and graphics card work while the colony keeps running. Loading isn't slowed down. Needs a restart."
+msgstr "식민지는 계속 돌아가면서 CPU와 그래픽 카드의 작업을 줄입니다. 불러오기는 느려지지 않습니다. 다시 시작해야 합니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.TITLE"
+msgid "Draw less in the background"
+msgstr "백그라운드에서 덜 그리기"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.EFFECT"
+msgid "While you use another window, only about 1 frame a second is drawn. The colony runs as usual."
+msgstr "다른 창을 쓰는 동안 1초에 약 1프레임만 그립니다. 식민지는 평소처럼 돌아갑니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.BACKGROUND_DRAW_LESS.DETAIL"
+msgid "Saves graphics card work. The game looks choppy until you switch back to it, also on a second monitor and in recordings. Needs a restart."
+msgstr "그래픽 카드의 작업을 줄입니다. 게임으로 돌아올 때까지 보조 모니터와 녹화에서도 화면이 끊겨 보입니다. 다시 시작해야 합니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.TITLE"
+msgid "FPS limit"
+msgstr "FPS 제한"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.EFFECT"
+msgid "The most frames a second the game draws. Leave empty for no limit."
+msgstr "게임이 1초에 그리는 최대 프레임 수입니다. 비워 두면 제한하지 않습니다."
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.MAX_FRAME_RATE.DETAIL"
+msgid "Less heat, fan noise and battery use. With G-Sync or FreeSync, try a few FPS below your monitor's refresh rate. Works with v-sync. Needs a restart."
+msgstr "발열, 팬 소음, 배터리 사용이 줄어듭니다. G-Sync나 FreeSync를 쓴다면 모니터 주사율보다 몇 FPS 낮은 값을 시도해 보세요. 수직 동기화와 함께 쓸 수 있습니다. 다시 시작해야 합니다."

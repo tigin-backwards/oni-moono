@@ -40,6 +40,7 @@ namespace OniMoono.Host.GameTweaks
             ("RESULTS_FOR", "Results for “{0}”", "The right pane's heading while searching (shown in capitals); {0}: the search box's text"),
             ("TURN_ALL_OFF", "TURN ALL OFF", "The section's button: turns every tweak of the section off"),
             ("RESET_SECTION", "RESET SECTION", "The section's button while a row of it is off its default: sets the section's rows back to their defaults"),
+            ("NO_LIMIT", "No limit", "Shown in the empty number field of the FPS limits"),
             ("CHANGED_TIP", "Changed from the default.", "A line of a row's tooltip while the row is off its default (a pink dot marks it)"),
             ("IN_LAUNCHER", "IN THE LAUNCHER", "Beside the sandbox row, which only the Moono launcher changes (one line)"),
             ("SANDBOX_ON", "SANDBOX ON", "Beside the launcher row while the sandbox is on, which needs the launcher (one line)"),

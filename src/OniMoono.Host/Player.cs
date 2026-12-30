@@ -121,7 +121,9 @@ namespace OniMoono.Host
                 NativeCrashes.Frame(frame);
                 TestHookSeam.FrameEnded?.Invoke(frame);
                 frame++;
-                Throttle(clock, now, platform != null, frame <= options.MaxFrameRateFrames ? options.MaxFrameRate : 0);
+                Throttle(clock, now, platform != null, EffectiveOptions.FrameRateLimit(frame <= options.MaxFrameRateFrames ? options.MaxFrameRate ?? 0 : 0,
+                    // Not while starting or loading, whose frames a limit would only lengthen.
+                    options.BackgroundMaxFrameRate ?? 0, !PlayerLoop.HasFocus && StartupProgress.Done && !OniMoono.Engine.Platform.MainThreadPump.Loading));
             }
 
             // Unity's quit: OnApplicationQuit, then every object is destroyed (OnDisable,
@@ -362,9 +364,12 @@ namespace OniMoono.Host
             if (maxFrameRate > 0 && (target <= 0 || target > maxFrameRate)) target = maxFrameRate;
             double period = target > 0 ? 1.0 / target : 0;
             long handover = display ? FramePacing.HandoverPeriodTicks : 0;
+            double limit = period;
             if (handover > 0) period = Math.Max(period, (double)handover / Stopwatch.Frequency);
             // (Called without a cap too: the next capped frame then counts from its own start.)
             double remaining = pace.RemainingFor(clock.Elapsed.TotalSeconds, frameStart, period);
+            // Held by a limit under vsync: the frame's time is the limit's, not whole refreshes.
+            FramePacing.Limited(remaining > 0.001 && period == limit ? limit : 0);
             if (remaining > 0.001) FrameSleep.For(remaining);
         }
 

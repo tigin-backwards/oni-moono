@@ -27,7 +27,7 @@ namespace OniMoono.Engine
     {
         static long periodTicks;
         static long lastPacedPresent;
-        static double carry, meanWall;
+        static double carry, meanWall, limited;
 
         /// Frames that come in faster than the refresh on average, by this share or more, are
         /// not paced by it: vsync forced off in the driver (presents then return at once), or a
@@ -86,6 +86,14 @@ namespace OniMoono.Engine
             return period > 0 ? period : Stopwatch.Frequency / Math.Max(1, hz);
         }
 
+        /// The frame ending now was held back to `period` seconds by the frame limit
+        /// (--max-frame-rate, the FPS limit setting); 0, it was not (main thread). With a limit
+        /// below the refresh rate the refreshes no longer pace the frames: at 90 fps on 240 Hz whole
+        /// refreshes would make the deltas 2, 3 and 3 of them, and at 141 on 144 Hz double every
+        /// 47th, which a variable refresh display shows as uneven panning. The frames held are
+        /// whole periods of the limit instead.
+        public static void Limited(double period) => limited = period;
+
         /// The delta for the frame starting now, `wall` seconds of real time after the last one
         /// began (main thread).
         public static float Delta(double wall)
@@ -93,8 +101,12 @@ namespace OniMoono.Engine
             long period = Interlocked.Read(ref periodTicks);
             long last = Interlocked.Read(ref lastPacedPresent);
             bool paced = period > 0 && last != 0 && Stopwatch.GetTimestamp() - last <= Stopwatch.Frequency / 4;
-            return (float)Next(wall, paced ? (double)period / Stopwatch.Frequency : 0, ref carry, ref meanWall);
+            return (float)Next(wall, paced ? PeriodFor((double)period / Stopwatch.Frequency, limited) : 0, ref carry, ref meanWall);
         }
+
+        /// What a frame's delta is rounded to: the limit's period for a frame it held (with some
+        /// room for a limit at about the refresh rate, where vsync paces), else the refresh's.
+        internal static double PeriodFor(double refresh, double limit) => limit > refresh * 1.005 ? limit : refresh;
 
         /// The delta for a frame `wall` seconds after the last one, `p` the refresh period in
         /// seconds (0: not paced by a known refresh), with the rounding's remainder and the mean
