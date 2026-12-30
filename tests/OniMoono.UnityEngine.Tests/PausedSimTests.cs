@@ -103,10 +103,7 @@ namespace OniMoono.Tests
         [Fact]
         public void TheGamesEntryPointsAreCounted()
         {
-            var dir = Environment.GetEnvironmentVariable("ONI_GAME_DIR")
-                      ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "projects", "oni-linux-766861");
-            var path = Path.Combine(dir, "OxygenNotIncluded_Data", "Managed", "Assembly-CSharp.dll");
-            if (!File.Exists(path)) Assert.Skip($"no game at {dir}");
+            var path = Path.Combine(GameInstall.DataDir, "Managed", "Assembly-CSharp.dll");
             var resolver = new Cecil.DefaultAssemblyResolver();
             resolver.AddSearchDirectory(Path.GetDirectoryName(path));
             using var module = Cecil.ModuleDefinition.ReadModule(path, new Cecil.ReaderParameters { AssemblyResolver = resolver });

@@ -39,6 +39,8 @@ namespace OniMoono.GameTweaks
         static readonly bool verify = Environment.GetEnvironmentVariable("ONI_TWEAK_VERIFY") == "1";
 
         static AccessTools.FieldRef<int> sent;
+        static Func<bool> anyKeyDown;
+        static Func<int, bool> mouseButton;
         static MethodBase[] guarded;
         static PausedSimCore core;
         static Game colony;
@@ -52,7 +54,7 @@ namespace OniMoono.GameTweaks
         /// state reads, PerfProbe); Mismatches: verify mode's.
         public static long Called, Skipped, Mismatches;
 
-        [NameLookupReviewed("the host's own type, and the method its rewrite of the game's Sim adds")]
+        [NameLookupReviewed("the host's own type, the method its rewrite of the game's Sim adds, and Unity's public Input")]
         public static void Install(Harmony harmony)
         {
             var count = Type.GetType("OniMoono.Host.SimMessageCount, OniMoono", true).GetField("Sent");
@@ -61,6 +63,11 @@ namespace OniMoono.GameTweaks
                 if (Array.IndexOf(methods, $"<{entry}>native") < 0)
                     throw new InvalidOperationException($"the messages through Sim.{entry} are not counted");
             sent = AccessTools.StaticFieldRefAccess<int>(count);
+            // By name: the reference assemblies CI builds against (ci/game-refs.json) don't have
+            // Input's module.
+            var input = typeof(Time).Assembly.GetType("UnityEngine.Input", true);
+            anyKeyDown = AccessTools.MethodDelegate<Func<bool>>(AccessTools.PropertyGetter(input, "anyKeyDown"));
+            mouseButton = AccessTools.MethodDelegate<Func<int, bool>>(AccessTools.Method(input, "GetMouseButton", new[] { typeof(int) }));
             guarded = Guarded();
             SimEveryTickLoop.Install(harmony);
             installed = true;
@@ -88,7 +95,7 @@ namespace OniMoono.GameTweaks
                 colony = game;
                 core.Resume();
             }
-            if (core.Call(sent(), Input.anyKeyDown || Input.GetMouseButton(0), Time.unscaledTime))
+            if (core.Call(sent(), anyKeyDown() || mouseButton(0), Time.unscaledTime))
             {
                 Called++;
                 return false;
