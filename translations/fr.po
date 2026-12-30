@@ -1330,6 +1330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DESTROYED_ITEM_MEMORY.EFFECT"
 msgid "Items that were used up and critters that died no longer stay in memory."
 msgstr "Les objets consommés et les créatures mortes ne restent plus en mémoire."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.TITLE"
+msgid "No crash with bagged critters"
+msgstr "Plus de plantage avec les créatures ligotées"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
+msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
+msgstr "Une créature ligotée ou portée lors de la sauvegarde ne fait plus planter le jeu ensuite."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicants sans rectangles rouges"

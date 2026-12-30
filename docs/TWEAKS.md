@@ -477,7 +477,7 @@ launch options:
 - `--game-tweak exact`: every tweak that leaves the game as the original plays it: all but the
   Changes gameplay and Bug fixes groups (so without `path-probe-repair`, `instant-reachability`,
   `fix-load-screen-clicks`, `fix-sound-piles`, `fix-table-scroll`,
-  `partitioner-slot-quarantine`, `fix-old-colony-memory`, `fix-destroyed-item-memory` and
+  `partitioner-slot-quarantine`, `fix-old-colony-memory`, `fix-destroyed-item-memory`, `fix-bagged-critter-crash` and
   `fix-duplicant-atlases`, which are on by default).
 - `--game-tweak performance`: every tweak except those that cost speed, today only
   `more-critter-turns`. Gameplay changes and bug fixes are included. `--game-tweak all`, its older
@@ -640,6 +640,7 @@ All but `post-load-gc` together: autosave freeze ~12 s → ~5 s on a large colon
 - **[No mixed-up errands when debris drops](tweaks/partitioner-slot-quarantine.md)** (`partitioner-slot-quarantine`): Lots of falling debris doesn't make Duplicants mix up items and errands, or crash the game. *On by default.*
 - **[Release the last colony on load](tweaks/fix-old-colony-memory.md)** (`fix-old-colony-memory`): Loading a save no longer keeps the colony before it in memory. *On by default.*
 - **[Release what is gone](tweaks/fix-destroyed-item-memory.md)** (`fix-destroyed-item-memory`): Items that were used up and critters that died no longer stay in memory. *On by default.*
+- **[No crash with bagged critters](tweaks/fix-bagged-critter-crash.md)** (`fix-bagged-critter-crash`): A critter that was wrangled or carried when you saved no longer crashes the game later. *On by default.*
 - **[Duplicants without red boxes](tweaks/fix-duplicant-atlases.md)** (`fix-duplicant-atlases`): Duplicants wearing many outfit, hat or mod parts are drawn whole, not with red boxes. *On by default.*
 - **[Blame the mods that caused a crash](tweaks/fix-crash-blame.md)** (`fix-crash-blame`): After a crash, the game turns off only the mods that caused it. Mods that may have caused it are marked in orange and stay on. In the original, mods that had nothing to do with the crash were often turned off. *On by default.*
 <!-- tweaks:end -->

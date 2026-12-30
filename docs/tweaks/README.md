@@ -21,6 +21,7 @@ Notes on how a tweak works and how it differs from the original, one file a twea
 - [Table rows as they are built](fast-table-rows.md) (`fast-table-rows`)
 - [Fetch checks by pile](fetch-by-cell.md) (`fetch-by-cell`)
 - [The dig marker memory fix (retired)](fix-dig-marker-memory.md) (`fix-dig-marker-memory`)
+- [The bagged critter crash fix](fix-bagged-critter-crash.md) (`fix-bagged-critter-crash`)
 - [The destroyed item memory fix](fix-destroyed-item-memory.md) (`fix-destroyed-item-memory`)
 - [The Duplicant atlas fix](fix-duplicant-atlases.md) (`fix-duplicant-atlases`)
 - [The Load screen click fix](fix-load-screen-clicks.md) (`fix-load-screen-clicks`)

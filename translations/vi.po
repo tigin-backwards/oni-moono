@@ -1329,6 +1329,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DESTROYED_ITEM_MEMORY.EFFECT"
 msgid "Items that were used up and critters that died no longer stay in memory."
 msgstr "Vật phẩm đã dùng hết và sinh vật đã chết sẽ không còn bị giữ lại trong RAM."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.TITLE"
+msgid "No crash with bagged critters"
+msgstr "Không còn lỗi văng game với sinh vật bị trói"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
+msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
+msgstr "Sinh vật đang bị trói hoặc được mang đi lúc lưu sẽ không còn làm game bị văng về sau."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicant không còn ô đỏ"

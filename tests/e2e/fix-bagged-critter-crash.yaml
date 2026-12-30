@@ -1,0 +1,25 @@
+# The fix-bagged-critter-crash game tweak (src/OniMoono.GameTweaks/BaggedCritterCrash.cs, on by
+# default; docs/tweaks/fix-bagged-critter-crash.md): the state of a critter's "bagged" errand is
+# still unread when the game saves again, then the critter is wrangled and the errand starts. The
+# original crashes there (periodic.txt runs it in ours only). Clearing `wrangled` before the
+# first save, with the errand still going, leaves the state unread after the load. e2e runs ours
+# with `exact`, which leaves the tweak out, so `game_tweaks` turns it on.
+# 195745456 is a critter that is wrangled in the fixture.
+from: 2minnow
+game_tweaks: [fix-bagged-critter-crash]
+allowed_signatures: []
+setup:
+  - run: {seconds: 5}
+  - driver: {setup.set: {target: "KPrefabIDTracker.Get().GetInstance(195745456).GetComponent<Baggable>", member: wrangled, value: false}}
+  - save: bagged
+  - load: bagged
+  - run: {seconds: 5}
+  - expect_state:
+      "KPrefabIDTracker.Get().GetInstance(195745456).GetComponent<StateMachineController>.serializer.entries.Count": 1
+      "KPrefabIDTracker.Get().GetInstance(195745456).GetComponent<StateMachineController>.serializer.entries[0].type.FullName": "BaggedStates+Instance"
+  - save: unread
+  - driver: {setup.call: {target: "KPrefabIDTracker.Get().GetInstance(195745456).GetComponent<Baggable>", method: SetWrangled}}
+steps:
+  - run: {seconds: 120}
+  - expect_state:
+      "KPrefabIDTracker.Get().GetInstance(195745456).GetComponent<StateMachineController>.serializer.entries.Count": 0

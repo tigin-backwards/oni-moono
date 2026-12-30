@@ -1330,6 +1330,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DESTROYED_ITEM_MEMORY.EFFECT"
 msgid "Items that were used up and critters that died no longer stay in memory."
 msgstr "使い切ったアイテムや死んだ動物がメモリに残らなくなります。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.TITLE"
+msgid "No crash with bagged critters"
+msgstr "捕獲した動物でクラッシュしない"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
+msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
+msgstr "セーブ時に捕獲中または運搬中だった動物が、後でゲームをクラッシュさせなくなります。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "赤い四角のない複製人間"
