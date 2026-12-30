@@ -35,6 +35,7 @@ namespace OniMoono.Engine.Assets
 
         public static bool Enabled = Environment.GetEnvironmentVariable("ONI_BUNDLE_PREFETCH") != "0";
 
+        [RunsRarely("at start-up")]
         public static void Start(string streamingAssetsDir)
         {
             if (!Enabled || !Directory.Exists(streamingAssetsDir)) return;

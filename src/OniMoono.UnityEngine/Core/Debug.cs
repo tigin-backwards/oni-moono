@@ -6,7 +6,7 @@ namespace UnityEngine
 {
     public partial class Debug
     {
-        static readonly ILogger s_Logger = new UnityLogger(new DefaultLogHandler());
+        static readonly UnityLogger s_Logger = new UnityLogger(new DefaultLogHandler());
 
         public static ILogger unityLogger => s_Logger;
 

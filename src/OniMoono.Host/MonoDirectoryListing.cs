@@ -172,6 +172,7 @@ namespace OniMoono.Host
 
         /// The replacement of a call to Directory's or DirectoryInfo's `method`, or null for any
         /// other method.
+        [RunsRarely("as an assembly loads")]
         internal static MethodInfo? Replacement(string declaringType, string method, IReadOnlyList<string> parameterTypes, bool hasThis)
         {
             if (!Listings.Contains(method)) return null;
@@ -200,6 +201,7 @@ namespace OniMoono.Host
         }
 
         /// Sends the module's listing calls here; returns the calls replaced. A no-op on Windows.
+        [RunsRarely("as an assembly loads")]
         internal static int RewriteModule(Cecil.ModuleDefinition module)
         {
             if (!MonoDirectoryOrder.Sorts) return 0;

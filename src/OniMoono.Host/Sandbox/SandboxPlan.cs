@@ -228,7 +228,7 @@ namespace OniMoono.Host.Sandbox
     {
         public static string PathIn(string localAppData) => Path.Combine(SandboxPolicy.FolderIn(localAppData), "grants.json");
 
-        static JsonNode Entry(Grant g) => new JsonObject { ["kind"] = g.Kind.ToString(), ["target"] = g.Target, ["access"] = g.Access, ["inherit"] = g.Inherit };
+        static JsonObject Entry(Grant g) => new JsonObject { ["kind"] = g.Kind.ToString(), ["target"] = g.Target, ["access"] = g.Access, ["inherit"] = g.Inherit };
 
         public string ToJson() =>
             new JsonObject

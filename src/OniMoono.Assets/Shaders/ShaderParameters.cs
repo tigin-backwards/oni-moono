@@ -39,6 +39,7 @@ namespace OniMoono.Assets.Shaders
     /// What a program variant reads, as Unity records it: the pass stage's common parameters (shared
     /// by its variants, in the type tree) merged with the variant's parameter blob (in the platform's
     /// blob table). Names are the program's own (`hlslcc_mtx4x4` prefixes kept).
+    [RunsRarely("once for each shader")]
     public sealed class ShaderParameters
     {
         /// The unnamed root first when the blob has one, then the named buffers.

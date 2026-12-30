@@ -57,6 +57,7 @@ namespace OniMoono.GameTweaks
     /// The overlaps of the mods' Harmony patches with the game tweaks (ModOverlaps gathers them
     /// in the game): grading, the log's block, the main menu's count and the rows' tooltips.
     /// Plain .NET with no game types (the tests compile it in).
+    [RunsRarely("once, and when the Moono Tweaks screen opens")]
     public static class ModOverlapsCore
     {
         /// Each tweak patches under its Harmony ID, "OniMoono.Host.GameTweaks.NAME"

@@ -131,7 +131,7 @@ namespace OniMoono.Host.Launch
             if (noSteamStart != null) log.Add($"launch: direct (--game): Steam not started or waited for ({noSteamStart})");
             else
             {
-                var root = library.GameInstalls().FirstOrDefault(i => SameDir(i.Dir, gameDir))?.Root ?? library.Roots().FirstOrDefault();
+                var root = library.GameInstalls().FirstOrDefault(i => SameDir(i.Dir, gameDir))?.Root ?? (library.Roots() is { Count: > 0 } roots ? roots[0] : null);
                 // No Steam (none installed, or one that doesn't come up): the copy starts as it is,
                 // without SteamAppId, as every --game start did before it was set. A copy whose
                 // steam_api doesn't need Steam keeps working.

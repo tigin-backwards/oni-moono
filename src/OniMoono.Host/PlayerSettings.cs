@@ -25,6 +25,7 @@ namespace OniMoono.Host
     ///       "pausedMods": ["1234567890"] }
     ///
     /// Tweaks no longer known (one removed in an update) are ignored and kept.
+    [RunsRarely("at start-up")]
     internal sealed class PlayerSettings
     {
         /// The tweaks chosen on or off, by name; a tweak not named has its default.
@@ -417,18 +418,21 @@ namespace OniMoono.Host
 
         /// A tweak's built-in default: on unless it is one of `offByDefault` (GameTweakNames.OffByDefault:
         /// those that change what the game does, but the few on by default all the same).
+        [RunsRarely("at start-up")]
         public static bool DefaultOn(string name, IReadOnlyCollection<string> offByDefault) => !offByDefault.Contains(name);
 
         /// A tweak as the command line's `--game-tweak` values have it: on when named, or by
         /// `performance` or `all` unless it costs speed, or by `exact` unless it changes behavior
         /// or costs speed; `-NAME` leaves it out of any of them;
         /// `none` turns on nothing (alone, it asks for the game without tweaks).
+        [RunsRarely("at start-up")]
         public static bool OnByCommandLine(IReadOnlyCollection<string> values, string name, IReadOnlyCollection<string> changing, IReadOnlyCollection<string>? costingSpeed = null)
             => !values.Contains("-" + name) && (values.Contains(name)
                 || costingSpeed?.Contains(name) != true && (values.Contains("performance") || values.Contains("all") || values.Contains("exact") && !changing.Contains(name)));
 
         /// `changing`: the tweaks `exact` leaves out; `offByDefault`: those off without a choice
         /// (null: `changing`); `costingSpeed`: those `performance`, `all` and `exact` leave out.
+        [RunsRarely("at start-up")]
         public static EffectiveOptions Resolve(IReadOnlyList<string> allTweaks, IReadOnlyCollection<string> changing,
             IReadOnlyList<string> commandLineTweaks, string? commandLineSplash, bool commandLineFrameStats, PlayerSettings file,
             string? commandLineLogPaths = null, string? commandLineGpu = null, string? commandLineRenderer = null, bool? commandLineDxgi = null,
@@ -488,11 +492,13 @@ namespace OniMoono.Host
             return options;
         }
 
+        [RunsRarely("at start-up")]
         public IEnumerable<string> EnabledTweaks => AllTweaks.Where(n => Tweaks[n].On);
 
         /// The file with the screen's choices applied: each choice that equals its default is
         /// dropped from the file, any other recorded; options not chosen (those the command line
         /// set, shown but not changeable) keep what the file had.
+        [RunsRarely("at start-up")]
         public static PlayerSettings Apply(PlayerSettings file, IReadOnlyCollection<string> offByDefault,
             IReadOnlyDictionary<string, bool> tweaks, bool? splashMoo, bool? frameStats, bool? hideLogPaths = null, string? gpu = null, string? renderer = null,
             bool? dxgi = null, bool? updateCheck = null, string? gc = null, bool? stallRepeats = null, string? autoHdr = null, string? sandbox = null,
@@ -547,6 +553,7 @@ namespace OniMoono.Host
         };
 
         /// For the log: each option with where it came from.
+        [RunsRarely("at start-up")]
         public IEnumerable<string> Describe()
         {
             if (CommandLineTweaks.Count > 0)

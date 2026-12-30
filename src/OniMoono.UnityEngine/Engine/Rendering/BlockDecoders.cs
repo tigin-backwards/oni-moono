@@ -224,7 +224,7 @@ namespace OniMoono.Engine.Rendering
             var list = new System.Collections.Generic.List<HeaderBit>();
             foreach (var part in spec.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
-                int digits = part.IndexOfAny("0123456789".ToCharArray());
+                int digits = part.AsSpan().IndexOfAnyInRange('0', '9');
                 var field = Enum.Parse<F>(part[..digits], ignoreCase: true);
                 var range = part[digits..];
                 int colon = range.IndexOf(':');

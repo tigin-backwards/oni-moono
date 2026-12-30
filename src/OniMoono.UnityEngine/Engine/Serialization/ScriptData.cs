@@ -259,7 +259,7 @@ namespace OniMoono.Engine.Serialization
         }
 
         /// Reads a script object's fields as these nodes lay them out (see above).
-        public static void ReadFieldsByTree(object target, FieldShape[] fields, IReadOnlyList<TypeTreeNode> nodes, DataReader r, IReferenceResolver resolver, int depth = TopLevelDepth)
+        public static void ReadFieldsByTree(object target, FieldShape[] fields, List<TypeTreeNode> nodes, DataReader r, IReferenceResolver resolver, int depth = TopLevelDepth)
         {
             foreach (var node in nodes)
             {

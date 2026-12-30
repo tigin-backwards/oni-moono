@@ -606,7 +606,7 @@ namespace OniMoono.Engine
                     if (path.StartsWith("file:/", StringComparison.Ordinal) && path.Length > 6 && path[6] != '/')
                     {
                         sb.Append("file://");
-                        sb.Append(path.Substring(5));
+                        sb.Append(path.AsSpan(5));
                     }
                     else sb.Append(path);
                     return sb.ToString();

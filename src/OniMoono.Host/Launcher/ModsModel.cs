@@ -281,7 +281,7 @@ namespace OniMoono.Host.Launcher
         /// `source`'s items: on any thread, writing nothing of the model's. `subs`: Steam's
         /// subscribed items, those not in mods.json listed as Pending; `gone`: the Workshop mods
         /// unsubscribed while the launcher is open, left out (the game drops them on its next start).
-        ListRead Build(IWorkshop? source, IReadOnlySet<ulong>? subs, IReadOnlySet<ulong>? gone)
+        ListRead Build(IWorkshop? source, IReadOnlySet<ulong>? subs, HashSet<ulong>? gone)
         {
             var records = OniMoono.Mods.ModRecords.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));
             var history = ModHistory.Read(OniMoono.Mods.ModRecords.PathIn(m.C.PersistentDataPath));

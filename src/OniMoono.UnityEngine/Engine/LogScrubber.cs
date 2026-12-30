@@ -121,6 +121,7 @@ namespace OniMoono.Engine
         }
 
         /// The rules for these values; `windows` makes them case-insensitive, with either slash.
+        [RunsRarely("at start-up")]
         public static LogScrubber Create(bool windows, string profile, string documents, string userName, IEnumerable<string> profileAliases = null)
         {
             var comparison = windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;

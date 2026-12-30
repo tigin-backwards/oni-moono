@@ -23,7 +23,7 @@ namespace OniMoono.GameTweaks
         bool writtenOverflow;
 
         // Entry e was saved in this application when savedIn[e] == application.
-        int[] savedIn = new int[0];
+        int[] savedIn = Array.Empty<int>();
         int application;
         int[] savedEntry = new int[16];
         byte[] saved = new byte[16 * EntryBytes];

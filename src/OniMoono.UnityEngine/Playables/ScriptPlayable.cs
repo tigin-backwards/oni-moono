@@ -35,7 +35,7 @@ namespace UnityEngine.Playables
             return handle;
         }
 
-        private static object CreateScriptInstance()
+        private static T CreateScriptInstance()
         {
             if (typeof(ScriptableObject).IsAssignableFrom(typeof(T)))
                 return ScriptableObject.CreateInstance(typeof(T)) as T;

@@ -152,7 +152,7 @@ namespace OniMoono.Host.GameTweaks
         }
 
         /// The template's own report: logged, then thrown with the cause inside.
-        static Exception Failure(string kind, string member, string typeName, Exception cause)
+        static ArgumentException Failure(string kind, string member, string typeName, Exception cause)
         {
             string text = $"Error occurred while serializing {kind} {member} on template {typeName}";
             gameLogError.Invoke(null, [text]);
@@ -173,6 +173,7 @@ namespace OniMoono.Host.GameTweaks
 
         static readonly Dictionary<Type, Compiled> compiled = new();
 
+        [RunsRarely("once for each saved type")]
         static Plan MakePlan(object template)
         {
             var type = (Type)serializableTypeField.GetValue(template)!;
@@ -195,6 +196,7 @@ namespace OniMoono.Host.GameTweaks
         /// the same fields in the same order, each with an equal type info (TypeInfo.Equals
         /// compares the kinds all the way down: they differ after an old save's load masks them,
         /// Helper.SetTypeInfoMask) and the same writer of its own; else a new one.
+        [RunsRarely("once for each saved type")]
         static Action<object, BinaryWriter> FieldsWriter(Type type, IEnumerable entries)
         {
             var fields = new List<FieldInfo>();
@@ -264,6 +266,7 @@ namespace OniMoono.Host.GameTweaks
         /// PropertyInfo.GetValue box, no Invoke argument array), in the template's order, each
         /// failure reported as the template reports it. Null when there are none, or one is an
         /// indexer or has no getter (the reflection loop then reports what the game would).
+        [RunsRarely("once for each saved type")]
         static Action<object, BinaryWriter>? PropertiesWriter(Type type, List<(PropertyInfo Property, object TypeInfo)> properties)
         {
             if (properties.Count == 0) return null;

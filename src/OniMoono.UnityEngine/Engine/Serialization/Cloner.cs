@@ -39,7 +39,7 @@ namespace OniMoono.Engine.Serialization
             return clone;
         }
 
-        static Object CloneScriptableObject(ScriptableObject original)
+        static ScriptableObject CloneScriptableObject(ScriptableObject original)
         {
             var native = new NativeObject { Name = original.name + "(Clone)", HideFlags = original.hideFlags };
             var clone = Object.ConstructBound<ScriptableObject>(original.GetType(), native);
@@ -459,7 +459,7 @@ namespace OniMoono.Engine.Serialization
 
             /// A struct's callback, called on the struct itself (the game's Tag and HashedString
             /// have them), whose changes it keeps; an exception is logged, as SerializedLayout's are.
-            static Expression Callback(string name, ParameterExpression target)
+            static TryExpression Callback(string name, ParameterExpression target)
             {
                 var map = typeof(T).GetInterfaceMap(typeof(ISerializationCallbackReceiver));
                 var method = map.TargetMethods[Array.FindIndex(map.InterfaceMethods, m => m.Name == name)];

@@ -239,8 +239,8 @@ namespace OniMoono.Engine.Rendering
         {
             Texture = resolver.Resolve(f.PPtr("texture")) as Texture2D,
             AlphaTexture = resolver.Resolve(f.PPtr("alphaTexture")) as Texture2D,
-            SecondaryTextures = f.Array("secondaryTextures").Cast<Fields>()
-                .Select(s => new SecondarySpriteTexture { name = s.String("name"), texture = resolver.Resolve(s.PPtr("texture")) as Texture2D }).ToArray(),
+            SecondaryTextures = f.ArrayOf("secondaryTextures",
+                (Fields s) => new SecondarySpriteTexture { name = s.String("name"), texture = resolver.Resolve(s.PPtr("texture")) as Texture2D }),
             TextureRect = ReadRect(f.Struct("textureRect")),
             TextureRectOffset = ReadVector2(f.Struct("textureRectOffset")),
             AtlasRectOffset = ReadVector2(f.Struct("atlasRectOffset")),
@@ -374,7 +374,7 @@ namespace OniMoono.Engine.Rendering
             Own = SpriteRenderData.Read(rd, resolver);
             if (((Own.Settings >> 2) & 0xF) != 0) throw new System.IO.InvalidDataException($"Sprite {Name}: packing rotation is not supported.");
             var vertices = VertexData.Decode(rd.Struct("m_VertexData"));
-            Vertices = vertices.Positions?.Select(p => (Vector2)p).ToArray() ?? Array.Empty<Vector2>();
+            Vertices = vertices.Positions is { } positions ? Array.ConvertAll(positions, static p => (Vector2)p) : Array.Empty<Vector2>();
             var indexBytes = rd.Get<byte[]>("m_IndexBuffer");
             Triangles = new ushort[indexBytes.Length / 2];
             for (int i = 0; i < Triangles.Length; i++) Triangles[i] = BinaryPrimitives.ReadUInt16LittleEndian(indexBytes.AsSpan(i * 2));
@@ -449,8 +449,8 @@ namespace OniMoono.Engine.Rendering
         public override void Bind(Fields f, IReferenceResolver resolver)
         {
             Serialized = null;
-            PackedSprites = f.Array("m_PackedSprites").Cast<OniMoono.Assets.TypeTrees.PPtr>().Select(p => new PPtrRef(resolver, p)).ToArray();
-            PackedSpriteNames = f.Array("m_PackedSpriteNamesToIndex").Cast<string>().ToArray();
+            PackedSprites = f.ArrayOf("m_PackedSprites", (OniMoono.Assets.TypeTrees.PPtr p) => new PPtrRef(resolver, p));
+            PackedSpriteNames = f.ArrayOf<string>("m_PackedSpriteNamesToIndex");
             foreach (Fields pair in f.Array("m_RenderDataMap"))
                 RenderData[SpriteKey.Read(pair.Struct("first"))] = SpriteRenderData.Read(pair.Struct("second"), resolver);
             Tag = f.String("m_Tag");

@@ -28,6 +28,7 @@ namespace OniMoono.Assets.Shaders
     /// The indices Unity records for D3D11 are the D3D registers themselves (measured on U60's
     /// data against the DXBC declarations, 960/960: texture index = t#, sampler index = s#,
     /// constant buffer index = b#, structured buffer index = t#), unlike Vulkan's packed values.
+    [RunsRarely("once for each program")]
     public sealed class D3d11Bindings
     {
         public D3d11TextureBinding[] Textures { get; private init; } = [];

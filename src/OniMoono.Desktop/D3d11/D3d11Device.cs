@@ -578,6 +578,7 @@ namespace OniMoono.Desktop.D3d11
         long debugTallied;
 
         /// The debug layer's counts by message and draw, when they grew (device thread).
+        [RunsRarely("with the debug layer on")]
         void DebugTally(bool always = false)
         {
             var queue = d3d.InfoQueue;

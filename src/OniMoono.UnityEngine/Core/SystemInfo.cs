@@ -224,7 +224,7 @@ namespace UnityEngine
                 OniMoono.Engine.EngineLog.Engine($"quality level {saved} ({names[saved]}) from the last run");
         }
 
-        public static string[] names => Levels.Array("m_QualitySettings").Cast<OniMoono.Assets.TypeTrees.Fields>().Select(q => q.String("name")).ToArray();
+        public static string[] names => Levels.ArrayOf("m_QualitySettings", (OniMoono.Assets.TypeTrees.Fields q) => q.String("name"));
 
         /// The current level's vSync count unless set since the level was applied.
         public static int vSyncCount

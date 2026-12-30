@@ -11,6 +11,7 @@ namespace OniMoono.Engine.Text
     /// The operating system's installed fonts: font files under the system font directories on Linux,
     /// the system and per-user font folders on Windows and macOS (what Unity's players scan), and
     /// their faces' family and style names.
+    [RunsRarely("once for each font family")]
     internal static class SystemFonts
     {
         static string[] paths;

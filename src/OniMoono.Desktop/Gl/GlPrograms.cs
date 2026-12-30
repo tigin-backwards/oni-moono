@@ -515,11 +515,13 @@ namespace OniMoono.Desktop.Gl
 
         public static bool Applies(string shaderName) => Enabled && shaders.Contains(shaderName.Trim());
 
+        static readonly System.Text.RegularExpressions.Regex MainFunction = new(@"\bvoid\s+main\s*\(\s*\)");
+
         /// The vertex stage with its main renamed and a main that calls it, then turns
         /// gl_Position's y by `_ProjectionParams.x` (declared when the program does not read it).
         public static string Vertex(string source)
         {
-            var main = System.Text.RegularExpressions.Regex.Match(source, @"\bvoid\s+main\s*\(\s*\)");
+            var main = MainFunction.Match(source);
             if (!main.Success) throw new FormatException("vertex stage without main");
             bool declared = source.Contains("_ProjectionParams", StringComparison.Ordinal);
             return source[..main.Index] + (declared ? "" : "uniform vec4 _ProjectionParams;\n") + "void oni_main()" + source[(main.Index + main.Length)..]
@@ -691,12 +693,15 @@ namespace OniMoono.Desktop.Gl
             return count == 0 ? source : Declare(result);
         }
 
+        static readonly System.Text.RegularExpressions.Regex MainFunction = new(@"\bvoid\s+main\s*\(\s*\)");
+        static readonly System.Text.RegularExpressions.Regex Directives = new(@"^[ \t]*#(version|extension)[^\n]*\n", System.Text.RegularExpressions.RegexOptions.Multiline);
+
         /// The vertex stage with its main renamed and a main that calls it, then moves
         /// gl_Position from the whole capture into the window.
         internal static string Positions(string source)
         {
             System.Text.RegularExpressions.Match main = null;
-            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(source, @"\bvoid\s+main\s*\(\s*\)")) main = m;
+            foreach (System.Text.RegularExpressions.Match m in MainFunction.Matches(source)) main = m;
             if (main == null) throw new FormatException("vertex stage without main");
             var renamed = source[..main.Index] + "void oni_tile_main()" + source[(main.Index + main.Length)..];
             return Declare(renamed)
@@ -708,7 +713,7 @@ namespace OniMoono.Desktop.Gl
         {
             if (source.Contains($"uniform vec4 {Uniform};", StringComparison.Ordinal)) return source;
             int at = 0;
-            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(source, @"^[ \t]*#(version|extension)[^\n]*\n", System.Text.RegularExpressions.RegexOptions.Multiline))
+            foreach (System.Text.RegularExpressions.Match m in Directives.Matches(source))
                 at = m.Index + m.Length;
             return source[..at] + $"uniform vec4 {Uniform};\n" + source[at..];
         }

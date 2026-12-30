@@ -599,6 +599,7 @@ namespace OniMoono.GameTweaks
             }
         }
 
+        [RunsRarely("under ONI_TWEAK_VERIFY")]
         static void Verify()
         {
             if (covered.Count == 0) return;

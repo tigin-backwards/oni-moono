@@ -339,6 +339,7 @@ namespace OniMoono.Host.GameTweaks
     /// token spelled as the member or type it names (tokens renumber between builds), each branch
     /// as how many instructions it jumps, and its locals and exception clauses by type, so only a
     /// change to what the method does changes it.
+    [RunsRarely("at start-up")]
     internal static class Fingerprints
     {
         public static (string Hash, string Listing) Of(MetadataFile file, MethodDefinitionHandle method)
@@ -629,6 +630,7 @@ namespace OniMoono.Host.GameTweaks
 
         /// One tweak assembly's references against the game, each type's scanned once and each
         /// reference resolved once whichever tweaks share them.
+        [RunsRarely("at start-up")]
         internal sealed class ReferenceScan
         {
             readonly GameFiles game;

@@ -588,7 +588,7 @@ namespace OniMoono.Engine.Video
 
         static VideoSystem() => PlayerLoop.PostLateUpdate += Update;
 
-        public static IReadOnlyList<VideoPlayerNative> Players => players;
+        public static List<VideoPlayerNative> Players => players;
 
         public static void Add(VideoPlayerNative p)
         {

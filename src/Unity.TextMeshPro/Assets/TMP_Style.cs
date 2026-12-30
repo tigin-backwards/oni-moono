@@ -42,7 +42,7 @@ namespace TMPro
 
         static uint[] CodePoints(string s)
         {
-            if (string.IsNullOrEmpty(s)) return new uint[0];
+            if (string.IsNullOrEmpty(s)) return [];
             var list = new List<uint>(s.Length);
             for (int i = 0; i < s.Length; i++)
             {

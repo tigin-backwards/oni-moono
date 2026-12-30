@@ -14,6 +14,7 @@ namespace OniMoono.Host
     /// `JobsUtility.JobWorkerCount`, each inside a try of its own. Each method sets a flag before
     /// its try, so the check sees that it ran; the instruction naming the gap throws inside the try
     /// and the method's catch sees it, where CoreCLR would fail the method as a whole.
+    [RunsRarely("for a check from the command line")]
     internal static class ApiGapsCheck
     {
         const string Name = "OniMoonoCheckGapsMod";

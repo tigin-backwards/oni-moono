@@ -93,6 +93,7 @@ namespace OniMoono.Engine
         }
 
         /// The waits going on, one line each, with the thread's OS ID first.
+        [RunsRarely("when the game has hung")]
         public static List<(int Tid, string Line)> Current()
         {
             var all = new List<(int, string)>();

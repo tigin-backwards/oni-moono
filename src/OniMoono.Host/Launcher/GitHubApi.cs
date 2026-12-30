@@ -166,7 +166,7 @@ namespace OniMoono.Host.Launcher
             while ((n = await body.ReadAsync(block, cancel)) > 0)
             {
                 if (buffer.Length + n > max) throw new GitHubException(GitHubProblem.Damaged, $"the answer is larger than {max / 1_000_000} MB");
-                buffer.Write(block, 0, n);
+                buffer.Write(block.AsSpan(0, n));
             }
             return buffer.ToArray();
         }

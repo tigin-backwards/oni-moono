@@ -14,6 +14,7 @@ namespace OniMoono.Host
     /// mod's methods is one IL pattern of UnityProbe's kindchange cases; it gives what the
     /// original gave there, or, where the original read unrelated memory or crashed, the class's
     /// value.
+    [RunsRarely("for a check from the command line")]
     internal static class TypeKindsCheck
     {
         const string Ns = "OniMoonoCheckKinds";

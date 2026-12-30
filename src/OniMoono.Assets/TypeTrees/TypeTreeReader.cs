@@ -43,6 +43,26 @@ namespace OniMoono.Assets.TypeTrees
         public bool Bool(string name) => (bool)this[name]!;
         public string String(string name) => (string)this[name]!;
         public object?[] Array(string name) => (object?[])this[name]!;
+
+        /// An array's elements as their type: strings, PPtrs, Fields.
+        public T[] ArrayOf<T>(string name)
+        {
+            var items = Array(name);
+            if (items.Length == 0) return [];
+            var typed = new T[items.Length];
+            for (int i = 0; i < typed.Length; i++) typed[i] = (T)items[i]!;
+            return typed;
+        }
+
+        /// Each element of an array, made into a TResult, in order.
+        public TResult[] ArrayOf<T, TResult>(string name, Func<T, TResult> make)
+        {
+            var items = Array(name);
+            if (items.Length == 0) return [];
+            var made = new TResult[items.Length];
+            for (int i = 0; i < made.Length; i++) made[i] = make((T)items[i]!);
+            return made;
+        }
     }
 
     /// Reads data described by a type tree into Fields / arrays / primitives.

@@ -16,6 +16,7 @@ namespace OniMoono.Host
     /// A Workshop mod can also be paused (In game and Before Play): it is held at its installed
     /// copy. A held mod is held against every updater through the Steamworks.NET port
     /// (Steamworks.MoonoModHolds), which the game and every mod use.
+    [RunsRarely("at start-up")]
     internal static class ModHolds
     {
         public enum Mode { InGame, BeforePlay, Manual }

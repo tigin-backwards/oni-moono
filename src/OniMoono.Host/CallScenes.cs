@@ -41,6 +41,7 @@ namespace OniMoono.Host
             return o;
         }
 
+        [RunsRarely("for a test scene")]
         static Color32[] Ramp(int count, int seed) => [.. Enumerable.Range(0, count).Select(i => C((byte)(i * 37 + seed), (byte)(i * 11 + seed * 5), (byte)(i * 5 + seed * 17)))];
 
         /// Texture arrays and volumes, stored as they are and compressed, uploaded as a draw

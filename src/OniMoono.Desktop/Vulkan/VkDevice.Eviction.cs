@@ -109,7 +109,7 @@ namespace OniMoono.Desktop.Vulkan
     /// since `before`, until `needed` bytes are found.
     internal static class VkEvictionPlan
     {
-        public static List<T> Choose<T>(IEnumerable<T> textures, Func<T, long> stamp, Func<T, long> bytes, Func<T, bool> evictable, long before, long needed)
+        public static List<T> Choose<T>(HashSet<T> textures, Func<T, long> stamp, Func<T, long> bytes, Func<T, bool> evictable, long before, long needed)
         {
             var idle = new List<(long Stamp, T Texture)>();
             foreach (var t in textures)

@@ -30,6 +30,7 @@ namespace OniMoono.Host
     /// file's path (mods find their folder from it) and its folder is searched for the assemblies it
     /// references. A mod whose IL reaches its own members where C# could not (an IL weaver's
     /// calls) is given the attribute for itself too. Every other mod assembly loads as before.
+    [RunsRarely("at start-up")]
     internal static class ModAccess
     {
         /// The game's assemblies whose non-public members mods use: its code, the Harmony it

@@ -14,6 +14,7 @@ namespace OniMoono.Host
         static bool reported;
         static string? last;
 
+        [RunsRarely("only with --log-pointer-hits")]
         public static void Frame(int frame)
         {
             if (UiRaycast.Missing)

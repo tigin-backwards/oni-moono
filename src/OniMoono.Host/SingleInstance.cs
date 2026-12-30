@@ -39,6 +39,7 @@ namespace OniMoono.Host
     /// that ends by itself (--frames), and --allow-multiple or ONI_MOONO_ALLOW_MULTIPLE=1 for any
     /// start. ONI_MOONO_SINGLE_INSTANCE=NAME turns it on in a test run, as a check of its own
     /// named NAME, which never meets the player's game (scripts/check-restart.sh).
+    [RunsRarely("at start-up")]
     internal static class SingleInstance
     {
         public const string AllowVariable = "ONI_MOONO_ALLOW_MULTIPLE";

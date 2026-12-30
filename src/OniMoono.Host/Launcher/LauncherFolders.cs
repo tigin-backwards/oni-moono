@@ -17,7 +17,7 @@ namespace OniMoono.Host.Launcher
         /// crash reports, Moono's settings, the game's files, Moono's installed versions.
         public IReadOnlyList<LauncherFolder> Folders => folders ??= FindFolders();
 
-        IReadOnlyList<LauncherFolder> FindFolders()
+        List<LauncherFolder> FindFolders()
         {
             // Shown as Player.log writes paths: the home folder as %USERPROFILE% or ~ (and a
             // Steam ID hidden) while "Hide personal paths in the log" is on, else in full.

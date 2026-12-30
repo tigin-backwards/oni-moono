@@ -9,6 +9,7 @@ namespace OniMoono.Desktop.Gl
     /// the 25 largest (`gl batch frame F took T ms: ...`). Entries indented by two spaces are
     /// parts of others (the driver calls of uploads: glTexSubImage2D, glBufferData, a copy
     /// kept for partial uploads). It times every command, so the batches take longer.
+    [RunsRarely("with the batch profile on")]
     internal static class GlBatchProfile
     {
         public static readonly bool Enabled = System.Environment.GetEnvironmentVariable("ONI_GL_BATCH_PROFILE") == "1";

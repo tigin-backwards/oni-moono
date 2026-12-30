@@ -56,6 +56,7 @@ namespace OniMoono.Host
         /// Sends the module's calls of GetHashCode that may hash a string here; returns how many.
         /// A non-virtual `call Object::GetHashCode` (base.GetHashCode() in a class) and a
         /// `constrained.` call (a value type or a generic parameter) keep the runtime's.
+        [RunsRarely("as an assembly loads")]
         internal static int RewriteModule(Cecil.ModuleDefinition module)
         {
             Cecil.MethodReference? ofObject = null, ofString = null;

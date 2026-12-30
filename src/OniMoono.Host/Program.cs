@@ -10,6 +10,7 @@ using Cecil = Mono.Cecil;
 
 namespace OniMoono.Host
 {
+    [RunsRarely("at start-up")]
     internal static class Program
     {
         /// The launcher, when this start shows it: null to go on (Play with the sandbox on, or no
@@ -3933,7 +3934,7 @@ namespace OniMoono.Host
         /// The transpiler: as Fixes and Tweaks' patch of Timelapser.SetPostionAndOrtho, a test of
         /// the current item (kept on the stack by a dup) that branches back to the loop's head
         /// when it fails, leaving the item behind.
-        static IEnumerable<HarmonyLib.CodeInstruction> SkipEven(IEnumerable<HarmonyLib.CodeInstruction> instructions)
+        static List<HarmonyLib.CodeInstruction> SkipEven(IEnumerable<HarmonyLib.CodeInstruction> instructions)
         {
             var codes = instructions.ToList();
             int head = codes.FindIndex(c => c.opcode == System.Reflection.Emit.OpCodes.Br || c.opcode == System.Reflection.Emit.OpCodes.Br_S);

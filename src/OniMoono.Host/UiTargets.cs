@@ -27,6 +27,7 @@ namespace OniMoono.Host
     /// element under it (a settings row by its label). A pattern that starts with '/' is matched from the scene root;
     /// otherwise it may start at any level (a leading `**/` is implied). The last segment names
     /// the element itself; it may not be `**`.
+    [RunsRarely("for a test script")]
     sealed class UiPath
     {
         readonly Segment[] segments;
@@ -239,6 +240,7 @@ namespace OniMoono.Host
     /// Resolution of `@PATH` pointer positions in the running player: the active UI elements
     /// (RectTransforms under a canvas) the path matches, exactly one of which must be on screen,
     /// and EventSystem's raycast at its point, whose top hit must be that element or one inside it.
+    [RunsRarely("for a test script")]
     static class UiTargets
     {
         /// Elements a failure lists at most.
@@ -406,6 +408,7 @@ namespace OniMoono.Host
 
     /// uGUI's EventSystem.RaycastAll at a screen point, through reflection: the host does not
     /// reference the UI package it loads.
+    [RunsRarely("for a test script")]
     static class UiRaycast
     {
         static Type? eventSystemType, pointerDataType, resultType;

@@ -985,7 +985,7 @@ namespace TMPro
             if (string.IsNullOrEmpty(value)) return false;
             float scale = m_State.SizeScale, offset = m_State.SizeOffset;
             string v = value.Trim();
-            if (v.EndsWith("%", StringComparison.Ordinal))
+            if (v.EndsWith('%'))
             {
                 if (!TryFloat(v[..^1], out float p)) return false;
                 scale *= p / 100f;
@@ -1038,7 +1038,7 @@ namespace TMPro
             s = s.Trim();
             var unit = MeasureUnit.Pixels;
             if (s.EndsWith("em", StringComparison.OrdinalIgnoreCase)) { unit = MeasureUnit.Em; s = s[..^2]; }
-            else if (s.EndsWith("%", StringComparison.Ordinal)) { unit = MeasureUnit.Percent; s = s[..^1]; }
+            else if (s.EndsWith('%')) { unit = MeasureUnit.Percent; s = s[..^1]; }
             else if (s.EndsWith("px", StringComparison.OrdinalIgnoreCase)) s = s[..^2];
             if (!TryFloat(s, out float v)) return false;
             measure = new Measure(v, unit);
@@ -1064,7 +1064,7 @@ namespace TMPro
         {
             value = 0;
             if (s == null) return false;
-            if (s.StartsWith("#", StringComparison.Ordinal)) s = s[1..];
+            if (s.StartsWith('#')) s = s[1..];
             if (s.Length != 2) return false;
             int hi = HexDigit(s[0]), lo = HexDigit(s[1]);
             if (hi < 0 || lo < 0) return false;

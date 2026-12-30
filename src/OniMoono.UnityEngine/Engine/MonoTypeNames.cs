@@ -20,7 +20,7 @@ namespace OniMoono.Engine
                 return element + (rank == 1 && type.IsSZArray ? "[]" : "[" + new string(',', rank - 1) + "]");
             }
             if (!type.IsGenericType || type.IsGenericTypeDefinition) return type.FullName;
-            var arguments = type.GetGenericArguments().Select(a => "[" + FullName(a, assemblyOf) + ", " + assemblyOf(a) + "]");
+            var arguments = Array.ConvertAll(type.GetGenericArguments(), a => "[" + FullName(a, assemblyOf) + ", " + assemblyOf(a) + "]");
             return type.GetGenericTypeDefinition().FullName + "[" + string.Join(",", arguments) + "]";
         }
     }

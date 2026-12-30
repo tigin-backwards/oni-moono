@@ -95,12 +95,15 @@ namespace OniMoono.Host.Sandbox.Steam
         }
 
         /// The classes as bytes (the hand-over to the game), and back.
+        [RunsRarely("at start-up")]
         public byte[] ClassBytes() => Classes.Select(c => (byte)c).ToArray();
 
+        [RunsRarely("at start-up")]
         public static ExportClass[] FromBytes(byte[] bytes) =>
             bytes.Length == SteamExports.All.Length && bytes.All(b => b <= (byte)ExportClass.Local) ? bytes.Select(b => (ExportClass)b).ToArray()
                 : throw new InvalidDataException($"{bytes.Length} classes for {SteamExports.All.Length} exports");
 
+        [RunsRarely("at start-up")]
         public string Count() =>
             $"{Classes.Count(c => c == ExportClass.Forward)} forwarded, {Classes.Count(c => c == ExportClass.Check)} checked, "
             + $"{Classes.Count(c => c == ExportClass.Local)} answered in the game, {Classes.Count(c => c == ExportClass.Refuse)} refused";

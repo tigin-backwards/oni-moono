@@ -380,7 +380,7 @@ namespace OniMoono.Engine
         /// RaiseQuitting) and the quit goes on, and so does a failure of the engine's own steps.
         public static void SendApplicationQuit()
         {
-            IEnumerable<GameObject> objects;
+            List<GameObject> objects;
             try
             {
                 objects = Finder.AllSceneGameObjects();

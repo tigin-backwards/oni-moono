@@ -31,7 +31,7 @@ namespace OniMoono.Engine
 
         public static SceneRecord Active { get; private set; }
 
-        public static IReadOnlyList<SceneRecord> Loaded => loaded;
+        public static List<SceneRecord> Loaded => loaded;
 
         public static SceneRecord Create(string name, string path, int buildIndex)
         {
@@ -49,12 +49,11 @@ namespace OniMoono.Engine
             if (Active == scene) Active = loaded.Count > 0 ? loaded[0] : null;
         }
 
-        /// All scenes whose objects count as "in the world": loaded scenes plus DontDestroyOnLoad.
-        public static IEnumerable<SceneRecord> WithDontDestroyOnLoad()
-        {
-            foreach (var s in loaded) yield return s;
-            yield return DontDestroyOnLoadScene;
-        }
+        /// All scenes whose objects count as "in the world", by index: the loaded scenes, then
+        /// DontDestroyOnLoad.
+        public static int WorldCount => loaded.Count + 1;
+
+        public static SceneRecord World(int index) => index < loaded.Count ? loaded[index] : DontDestroyOnLoadScene;
 
         /// Makes a root GameObject a member of a scene (appended last among the roots).
         public static void AddRoot(SceneRecord scene, GameObject go)

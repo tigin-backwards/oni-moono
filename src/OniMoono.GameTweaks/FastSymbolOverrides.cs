@@ -87,6 +87,7 @@ namespace OniMoono.GameTweaks
 
         static readonly Comparison<SymbolOverrideController.SymbolEntry> byPriority = (x, y) => x.priority - y.priority;
 
+        [RunsRarely("at start-up")]
         public static void Install(Harmony harmony)
         {
             var type = typeof(SymbolOverrideInfoGpuData);

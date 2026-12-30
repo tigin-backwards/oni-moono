@@ -32,7 +32,7 @@ namespace UnityEngine
         /// Supported fullscreen modes of the monitor, smallest first.
         /// The platform's modes in its order (sorted by width for modes a display reports, as
         /// Unity documents; its standard-resolution table in Unity's own order).
-        public static Resolution[] resolutions => P.DisplayModes.Select(ToResolution).ToArray();
+        public static Resolution[] resolutions => Array.ConvertAll(P.DisplayModes, ToResolution);
 
         static Resolution ToResolution(DisplayMode m)
             => new() { width = m.Width, height = m.Height, refreshRateRatio = new RefreshRate { numerator = m.RefreshNumerator, denominator = m.RefreshDenominator } };

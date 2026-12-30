@@ -84,9 +84,11 @@ namespace OniMoono.Desktop.Vulkan
         }
 
         /// The spares, for their owner to destroy.
-        public IEnumerable<T> Drain()
+        public T[] Drain()
         {
-            while (spares.Count > 0) yield return spares.Pop();
+            var all = spares.ToArray();
+            spares.Clear();
+            return all;
         }
     }
 }

@@ -399,6 +399,7 @@ namespace OniMoono.GameTweaks
 
             static long Mix(long h, long v) => (h ^ v) * 1099511628211L;
 
+            [RunsRarely("under ONI_TWEAK_VERIFY")]
             static long HashOf(object value)
             {
                 if (value == null) return 0;
@@ -423,6 +424,7 @@ namespace OniMoono.GameTweaks
             }
 
             [NameLookupReviewed("KeyValuePair's Key and Value, not the game's")]
+            [RunsRarely("under ONI_TWEAK_VERIFY")]
             static Dictionary<int, long> Hashes(System.Collections.IEnumerable dict)
             {
                 var r = new Dictionary<int, long>();
@@ -613,7 +615,7 @@ namespace OniMoono.GameTweaks
             worker.Report();
             // Navigators destroyed while a probe of theirs was under way.
             if (++ticks % 600 == 0)
-                foreach (var nav in fields.Keys)
+                foreach (var (nav, _) in fields)
                     if (nav == null) fields.TryRemove(nav, out _);
         }
 

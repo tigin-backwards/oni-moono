@@ -238,6 +238,7 @@ namespace OniMoono.GameTweaks
 
         /// The methods another owner's patch makes this tweak stand down (ModOverlaps), whole
         /// or, for GuardedSkip's, its skip of unreachable worlds.
+        [RunsRarely("as the tweak installs")]
         internal static IEnumerable<MethodBase> Guarded()
         {
             foreach (var m in GuardedUpdate()) yield return m;

@@ -8,6 +8,10 @@
     <EmbeddedResource Include="Data/typetrees-6000.3.17f1.json.gz" LogicalName="typetrees.json.gz" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The engine's analyzers: here, the slow C# rules (SpeedAnalyzer). -->
+    <ProjectReference Include="../OniMoono.Analyzers/OniMoono.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="OniMoono.Assets.Tests" />
   </ItemGroup>
 </Project>

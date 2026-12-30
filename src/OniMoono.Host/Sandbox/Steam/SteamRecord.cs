@@ -28,6 +28,7 @@ namespace OniMoono.Host.Sandbox.Steam
     /// or one the record doesn't have, is refused, as a steam block ("signature changed since the
     /// broker was generated"); Steam stays on for the rest. `--check-steam` (check.sh, every
     /// frozen build of each system) fails on any difference, so the stand-in is made again promptly.
+    [RunsRarely("for a check from the command line")]
     internal static class SteamRecord
     {
         public const string Windows = "windows", Linux = "linux", MacOS = "macos";

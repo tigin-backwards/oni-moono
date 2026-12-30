@@ -10,6 +10,7 @@ namespace OniMoono.Host
 {
     /// M1 gate: every object in every data file parses to exactly its byte size — natives with
     /// the release type trees, script payloads with the layouts derived from the game's types.
+    [RunsRarely("for a check from the command line")]
     internal static class AssetCheck
     {
         const int MonoBehaviourId = 114, MonoScriptId = 115;

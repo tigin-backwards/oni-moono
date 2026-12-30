@@ -26,6 +26,7 @@ namespace OniMoono.Host
     /// The host's transpiler of _ResolveReflection adds the assembly (and module) of every type a
     /// member's declaring type, or a type specification's element, is built from to the key, when
     /// a generic instantiation is among them; other keys stay as they were.
+    [RunsRarely("as a mod patches")]
     internal static class GenericMemberScopes
     {
         static bool installed;
@@ -87,7 +88,7 @@ namespace OniMoono.Host
 
         /// Before the cache is first read (the lock on it), the key gets the scopes Scoped adds. The
         /// key is the string local handed to the cache's TryGetValue.
-        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        static List<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var code = new List<CodeInstruction>(instructions);
             int first = code.FindIndex(c => c.LoadsField(cacheField));

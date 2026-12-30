@@ -118,6 +118,7 @@ namespace OniMoono.Host
             }
         }
 
+        [RunsRarely("as an assembly loads")]
         static byte[]? Rewrite(byte[] image, ref byte[]? symbols, string path, HashSet<int> recursive)
         {
             using var resolver = LoadedFirstResolver.ForMod(path);
@@ -166,6 +167,7 @@ namespace OniMoono.Host
         /// module with that name too (its overrides), and a virtual call on another assembly's
         /// method goes to the virtual methods of that name in this module's types that derive
         /// from its type. Extra edges only add probes.
+        [RunsRarely("as an assembly loads")]
         internal static HashSet<int> RecursiveMethods(byte[] image)
         {
             using var pe = new PEReader(new MemoryStream(image));
@@ -280,6 +282,7 @@ namespace OniMoono.Host
                 : reader.GetString(type.Namespace) + "." + name;
         }
 
+        [RunsRarely("as an assembly loads")]
         static IEnumerable<int> Targets(MetadataReader reader, EntityHandle handle, Dictionary<(int Type, string Name), List<int>> methodsByTypeAndName)
         {
             switch (handle.Kind)

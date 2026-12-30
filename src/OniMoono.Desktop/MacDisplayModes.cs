@@ -13,6 +13,7 @@ namespace OniMoono.Desktop
     /// 720x480, 720x576, 800x600, 1024x576 ... 1920x1080, all at 120; on a 2x display of 3840x2160
     /// pixels at 60 Hz, 640x480 ... 3840x2160 at 60. GLFW lists modes in points, usable for the
     /// desktop only and at every refresh rate.
+    [RunsRarely("when the game lists resolutions")]
     internal static unsafe class MacDisplayModes
     {
         /// The list for the display `displayId` (a CGDirectDisplayID), or null when CoreGraphics

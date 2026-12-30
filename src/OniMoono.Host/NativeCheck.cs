@@ -16,6 +16,7 @@ namespace OniMoono.Host
     /// (`--native-override NAME=PATH`, or the host's `plugins/`) and the host's own natives
     /// (`--native-dir`, a publish folder). Fails when an entry point a found plugin lacks is
     /// imported, when a library lacks the architecture, or when a dependency it links is absent.
+    [RunsRarely("for a check from the command line")]
     internal static class NativeCheck
     {
         /// Library names that are the operating system's or a runtime's, not the game's: Windows'

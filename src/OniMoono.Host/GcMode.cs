@@ -26,6 +26,7 @@ namespace OniMoono.Host
     /// that run was started for; the run removes both variables from its environment, so a run
     /// App.Restart starts decides again. A DOTNET_gcServer (or COMPlus_gcServer) the user set wins
     /// over the option, and the log says so.
+    [RunsRarely("at start-up")]
     internal static class GcMode
     {
         public const string Fast = "fast", LowMemory = "low-memory";

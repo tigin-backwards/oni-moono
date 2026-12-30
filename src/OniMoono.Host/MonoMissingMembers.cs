@@ -29,6 +29,7 @@ namespace OniMoono.Host
     /// lookup is the runtime's, over the types loaded here (bases from Unity's engine are ours), so
     /// a member it finds the runtime binds; a reference whose signature names a type that cannot be
     /// resolved here (the mod's own, a missing one: MonoMissingTypes) is taken as found.
+    [RunsRarely("as an assembly loads")]
     internal static class MonoMissingMembers
     {
         /// A member reference the runtime finds no member for, with Mono's message; `Gap` where

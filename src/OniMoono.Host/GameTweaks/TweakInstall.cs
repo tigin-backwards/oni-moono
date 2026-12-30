@@ -16,6 +16,7 @@ namespace OniMoono.Host.GameTweaks
     /// code runs, one log line says why, and the Moono Tweaks screen shows its row grayed out.
     /// These checks run once, before anything is patched. A tweak's check for mods' patches
     /// (ForeignPatches) runs in play.
+    [RunsRarely("at start-up")]
     internal static class TweakInstall
     {
         static readonly Dictionary<string, string> unavailable = new(StringComparer.Ordinal);

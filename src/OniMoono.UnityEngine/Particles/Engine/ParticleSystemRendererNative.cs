@@ -106,7 +106,7 @@ namespace OniMoono.Engine.Particles
         static string Name(int stream) => stream >= 0 && stream < names.Length ? names[stream] : stream.ToString();
 
         /// The layout of a stream list, or null (logged) when a stream's size is not known.
-        public static VertexStreams Of(IReadOnlyList<int> streams, Action<string> unsupported)
+        public static VertexStreams Of(ReadOnlySpan<int> streams, Action<string> unsupported)
         {
             var v = new VertexStreams();
             var texcoords = new List<(int, int, int)>();
@@ -252,7 +252,7 @@ namespace OniMoono.Engine.Particles
                     case byte[] bytes: foreach (var b in bytes) list.Add(b); break;
                     case object[] items: foreach (var item in items) list.Add(Convert.ToInt32(item)); break;
                 }
-                Streams = VertexStreams.Of(list, Unsupported);
+                Streams = VertexStreams.Of(list.ToArray(), Unsupported);
                 if (Streams != null && Streams.HasTangent && RenderMode == 1) Unsupported("tangents of stretched particles (along their texture's u)");
             }
         }

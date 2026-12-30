@@ -35,6 +35,7 @@ namespace OniMoono.Desktop.Vulkan
     /// `NAME-last-run.txt` beside the guard's file, and every run the record turns away writes
     /// them into Player.log, so a later crash report tells why the renderer was skipped
     /// (crashes#49). The key's clean start deletes it.
+    [RunsRarely("at start-up")]
     internal sealed class VkStartGuard
     {
         public const int FramesToClear = 60;
@@ -270,6 +271,7 @@ namespace OniMoono.Desktop.Vulkan
     }
 
     /// Drivers auto does not start Vulkan on (`--renderer vulkan` still does).
+    [RunsRarely("at start-up")]
     internal static class VkDenyList
     {
         /// VkDriverId of Mesa's Dozen (Vulkan over Direct3D 12) and of Intel's Windows driver

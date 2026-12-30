@@ -24,6 +24,7 @@ namespace OniMoono.Host.GameTweaks
     ///   The Moono Tweaks menu (GameTweakNames.Menu) is checked and installed the same way.
     /// - declare: every tweak installed without its checks, and each patched method printed as a
     ///   GameMember line with its fingerprint and rewrites (a tweak's first declarations).
+    [RunsRarely("for a check from the command line")]
     internal static class TweakCheckTool
     {
         /// The tweaks and the always-on patches, each checked as a tweak (the menu apart).

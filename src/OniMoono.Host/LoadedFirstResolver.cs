@@ -9,6 +9,7 @@ namespace OniMoono.Host
     /// Resolves a reference of a mod being rewritten to the assembly the runtime bound it to (an
     /// assembly already loaded with that name: the game's current types), then from the search
     /// folders.
+    [RunsRarely("as an assembly loads")]
     internal sealed class LoadedFirstResolver : Cecil.DefaultAssemblyResolver
     {
         readonly Dictionary<string, Cecil.AssemblyDefinition> loaded = new(StringComparer.OrdinalIgnoreCase);

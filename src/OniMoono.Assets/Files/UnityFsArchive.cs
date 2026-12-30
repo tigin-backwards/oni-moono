@@ -229,7 +229,7 @@ namespace OniMoono.Assets.Files
     {
         public static T? Find<T>(this IReadOnlyList<T> list, Predicate<T> match) where T : class
         {
-            foreach (var x in list) if (match(x)) return x;
+            for (int i = 0; i < list.Count; i++) if (match(list[i])) return list[i];
             return null;
         }
     }

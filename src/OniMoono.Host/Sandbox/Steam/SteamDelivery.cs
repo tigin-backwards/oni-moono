@@ -11,6 +11,7 @@ namespace OniMoono.Host.Sandbox.Steam
     /// A Workshop download the broker had Steam write into its own folder, moved into place for
     /// the game (docs/SANDBOX.md, "Steam"): Windows', Linux's and macOS's ways. The tests run it
     /// on its own.
+    [RunsRarely("when Steam delivers a file")]
     internal static unsafe class SteamDelivery
     {
         /// Moves `staged` (the broker's folder) to `target`, the way of this system; null when

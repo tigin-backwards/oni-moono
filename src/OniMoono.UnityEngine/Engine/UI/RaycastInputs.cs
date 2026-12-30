@@ -129,6 +129,7 @@ namespace OniMoono.Engine.UI
             if (difference != null) EngineLog.Engine($"raycast cache wrong ({++wrong}): {canvas}: {difference}");
         }
 
+        [RunsRarely("for a report at exit")]
         public static void Report()
             => EngineLog.Engine($"raycast cache: {made} passes made ({string.Join(", ", System.Linq.Enumerable.Select(reasons, r => $"{r.Key} {r.Value}"))}), {reused} reused, {verified} verified, {wrong} wrong");
     }

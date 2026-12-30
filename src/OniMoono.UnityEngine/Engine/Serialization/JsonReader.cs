@@ -44,7 +44,7 @@ namespace OniMoono.Engine.Serialization
         {
             int pos;
 
-            static Exception Error(string message) => new ArgumentException("JSON parse error: " + message);
+            static ArgumentException Error(string message) => new ArgumentException("JSON parse error: " + message);
 
             public Node ParseDocument()
             {

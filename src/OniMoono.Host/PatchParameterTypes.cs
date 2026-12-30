@@ -50,6 +50,7 @@ namespace OniMoono.Host
     /// dictionary has no buckets, ContainsKey is false, and the mod logs that it found no keys.
     /// CoreCLR reads the array's length there as the bucket array (an access violation). The
     /// patch's writes to a `ref` one go to a local, so the game's argument stays its array.
+    [RunsRarely("as a mod patches")]
     internal static class PatchParameterTypes
     {
         static readonly HashSet<(MethodBase, Module, int)> checkedPatches = new();

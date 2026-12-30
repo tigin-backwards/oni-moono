@@ -23,6 +23,7 @@ namespace OniMoono.Desktop.Metal
         /// Failures of the last check (programs or pipelines not built, subprograms in no program).
         public static int CheckFailures;
 
+        [RunsRarely("for a check from the command line")]
         public override void WarmupShaders()
         {
             if (!CheckPrograms) return;

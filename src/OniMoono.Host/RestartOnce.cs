@@ -30,6 +30,7 @@ namespace OniMoono.Host
     /// code (Klei builds each store's App separately, and an Epic copy was not at hand to read
     /// it): an Epic player's restart started Epic's Oxygen Not Included, without Moono. Steam
     /// copies keep the game's own, which is that code.
+    [RunsRarely("at start-up and exit")]
     internal static class RestartOnce
     {
         static bool started;
@@ -196,7 +197,7 @@ namespace OniMoono.Host
         /// as the game's does, and the call counts for nothing (the postfix doesn't run).
         internal static void RestartHere()
         {
-            var exe = Path.GetFullPath(Environment.ProcessPath ?? Process.GetCurrentProcess().MainModule!.FileName);
+            var exe = Path.GetFullPath(Environment.ProcessPath!);
             var info = new ProcessStartInfo(Path.Combine(Path.GetDirectoryName(exe)!, "Restarter.exe"))
             {
                 UseShellExecute = true,

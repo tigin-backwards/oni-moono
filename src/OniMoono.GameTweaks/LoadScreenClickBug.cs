@@ -11,6 +11,7 @@ namespace OniMoono.GameTweaks
     /// U59 and U60 clear the row's cloud and local buttons before adding their handlers, but not
     /// the row's main button. Plain reflection, no game types: the tests compile it in and read
     /// the game's assemblies with it.
+    [RunsRarely("at start-up")]
     public static class LoadScreenClickBug
     {
         /// Null when `method` has the bug; else what it does instead, for the log line

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OniMoono.Assets.TypeTrees;
@@ -258,7 +259,7 @@ namespace OniMoono.Engine.Particles
             c.Bursts = (BurstData[])Bursts.Clone();
             c.CustomData = (CustomDataStream[])CustomData.Clone();
             c.CollisionPlanes = (Transform[])CollisionPlanes.Clone();
-            c.SubEmitters = SubEmitters.Select(s => new SubEmitterData { Emitter = s.Emitter, Type = s.Type, Properties = s.Properties, EmitProbability = s.EmitProbability }).ToArray();
+            c.SubEmitters = Array.ConvertAll(SubEmitters, static s => new SubEmitterData { Emitter = s.Emitter, Type = s.Type, Properties = s.Properties, EmitProbability = s.EmitProbability });
             return c;
         }
 
@@ -481,13 +482,13 @@ namespace OniMoono.Engine.Particles
             }
 
             var sub = f.Struct("SubModule");
-            c.SubEmitters = sub.Array("subEmitters").Cast<Fields>().Select(e => new SubEmitterData
+            c.SubEmitters = sub.ArrayOf("subEmitters", (Fields e) => new SubEmitterData
             {
                 Emitter = resolver.Resolve(e.PPtr("emitter")) as ParticleSystem,
                 Type = I(e, "type"),
                 Properties = I(e, "properties"),
                 EmitProbability = F(e, "emitProbability"),
-            }).ToArray();
+            });
             if (B(sub, "enabled"))
             {
                 Unsupported("sub emitters");
@@ -534,10 +535,17 @@ namespace OniMoono.Engine.Particles
             var collision = f.Struct("CollisionModule");
             c.CollisionEnabled = B(collision, "enabled");
             // Bundles from before Unity 2020.2 store six planes, m_Plane0 to m_Plane5.
-            var planes = collision.Contains("m_Planes")
-                ? collision.Array("m_Planes").Cast<PPtr>()
-                : Enumerable.Range(0, 6).Where(i => collision.Contains($"m_Plane{i}")).Select(i => collision.PPtr($"m_Plane{i}"));
-            c.CollisionPlanes = planes.Where(p => !p.IsNull).Select(p => resolver.Resolve(p) as Transform).Where(t => t is not null).ToArray();
+            var planes = new List<Transform>();
+            void AddPlane(PPtr p)
+            {
+                if (!p.IsNull && resolver.Resolve(p) is Transform t) planes.Add(t);
+            }
+            if (collision.Contains("m_Planes"))
+                foreach (var plane in collision.Array("m_Planes")) AddPlane((PPtr)plane);
+            else
+                for (int i = 0; i < 6; i++)
+                    if (collision.Contains($"m_Plane{i}")) AddPlane(collision.PPtr($"m_Plane{i}"));
+            c.CollisionPlanes = planes.ToArray();
             c.CollisionDampen = MinMaxCurveData.Read(collision.Struct("m_Dampen"));
             c.CollisionBounce = MinMaxCurveData.Read(collision.Struct("m_Bounce"));
             c.CollisionLifetimeLoss = MinMaxCurveData.Read(collision.Struct("m_EnergyLossOnCollision"));

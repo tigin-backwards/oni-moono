@@ -10,6 +10,7 @@ namespace OniMoono.Assets.Shaders
     /// selected from its own list by VariantSelection's rule. Measured on U60's data (ShaderSurvey
     /// `d3d11`): for every Vulkan variant's keyword set, every stage's selection is the program
     /// whose keywords are exactly that set's keywords the stage knows.
+    [RunsRarely("once for each shader")]
     public sealed class D3d11Variants
     {
         /// The pass's D3D11 player subprograms per stage, in PlayerSubprograms.Stages order

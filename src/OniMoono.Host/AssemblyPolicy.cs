@@ -23,6 +23,7 @@ namespace OniMoono.Host
     ///
     /// The game runs in the default load context, so its Type.GetType, Assembly.Load and
     /// AppDomain queries behave as they did under Unity.
+    [RunsRarely("at start-up, as assemblies load")]
     internal static class AssemblyPolicy
     {
         /// Unity's own support packages listed in ScriptingAssemblies.json. They implement engine

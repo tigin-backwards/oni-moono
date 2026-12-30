@@ -163,7 +163,7 @@ namespace OniMoono.Engine.UI
                     // The material: the text's shared one (s), its font's (f), or another (o).
                     var material = mi.GetType().GetField("material")?.GetValue(mi);
                     string which = material == null ? "-" : (ReferenceEquals(material, shared) ? "s" : "") + (ReferenceEquals(material, fontMaterial) ? "f" : "");
-                    if (which == "") which = "o";
+                    if (which.Length == 0) which = "o";
                     list.Add(vertices + "/" + perMaterial[m] + which);
                 }
                 text += " meshes=" + string.Join(";", list);

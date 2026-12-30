@@ -21,6 +21,7 @@ namespace OniMoono.Host
     /// false for a pointer type first, as CoreCLR's does. Other platforms never make such a span
     /// in MonoMod; a mod's span over a pointer struct now works there as it does with .NET's
     /// spans.
+    [RunsRarely("as an assembly loads")]
     internal static class MonoModSpanPointers
     {
         const string Namespace = "System", Name = "SpanHelpers", Method = "IsReferenceOrContainsReferencesCore";

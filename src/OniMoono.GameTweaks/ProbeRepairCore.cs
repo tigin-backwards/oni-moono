@@ -219,7 +219,7 @@ namespace OniMoono.GameTweaks
             if (outOfFuel || (flags & JetPack) == 0) m |= 1u << Hover;
             return m;
         }
-        public static readonly PLink[] Empty = new PLink[0];
+        public static readonly PLink[] Empty = Array.Empty<PLink>();
 
         public readonly int Width, CellCount, MaxLinks, NavCount;
         public readonly byte[] SlotNav;

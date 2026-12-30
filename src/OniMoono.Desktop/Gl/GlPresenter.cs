@@ -491,7 +491,7 @@ namespace OniMoono.Desktop.Gl
 
         /// DXGI started anew after it failed, when DxgiRestarts allows a try; null when it does
         /// not start (or may not be tried yet).
-        IWindowTarget RestartDxgi()
+        DxgiTarget RestartDxgi()
         {
             long now = GlTimings.Now;
             if (!dxgiRestarts.MayTry(now)) return null;
@@ -564,7 +564,7 @@ namespace OniMoono.Desktop.Gl
             {
                 target.Dispose();
                 target = null;
-                target = RestartDxgi() ?? SwapTarget();
+                target = (IWindowTarget)RestartDxgi() ?? SwapTarget();
             }
             // Ends: restarts are at least a second apart, and OpenGL's Begin never fails.
             while (!target.Begin(width, height)) FallBack();

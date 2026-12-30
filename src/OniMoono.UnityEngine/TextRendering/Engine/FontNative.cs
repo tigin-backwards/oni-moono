@@ -222,7 +222,7 @@ namespace OniMoono.Engine.Text
                     var fn = (FontNative)fallback.NativeOrThrow;
                     if (fn != this && fn.FaceData is { Length: > 0 } data) chain.Add(GlyphChainLink.FromData(this, data, fn.faceIndex));
                 }
-                foreach (var family in DefaultChainTail(OperatingSystem.IsWindows(), chain.Select(l => l.Family).ToList(), f => SystemFonts.TryFindStyled(f, 0, out _)))
+                foreach (var family in DefaultChainTail(OperatingSystem.IsWindows(), chain.ConvertAll(static l => l.Family), f => SystemFonts.TryFindStyled(f, 0, out _)))
                     chain.Add(GlyphChainLink.FromFamily(this, family, 0));
                 return chain;
             }
@@ -451,7 +451,7 @@ namespace OniMoono.Engine.Text
         /// growing (width, then height, alternately) while they do not fit; true when the
         /// texture was rebuilt (the caller then raises Font.textureRebuilt, after which every
         /// text using this font must regenerate).
-        public bool RequestGlyphs(IEnumerable<GlyphKey> keys)
+        public bool RequestGlyphs(List<GlyphKey> keys)
         {
             bool rebuilt = RequestGlyphsCore(keys);
             if (rebuilt) AtlasVersion++;
@@ -464,7 +464,7 @@ namespace OniMoono.Engine.Text
         readonly List<GlyphKey> request = new();
         readonly HashSet<GlyphKey> requested = new();
 
-        bool RequestGlyphsCore(IEnumerable<GlyphKey> keys)
+        bool RequestGlyphsCore(List<GlyphKey> keys)
         {
             lock (gate)
             {

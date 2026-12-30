@@ -946,7 +946,7 @@ namespace TMPro
                         return char.ToLower(ch);
                     }
                     if (ch == '\'')
-                        return prev != ' ' && prev != '\'' && next != '\'' && !text.Contains("'") ? ch : (char)0;
+                        return prev != ' ' && prev != '\'' && next != '\'' && !text.Contains('\'') ? ch : (char)0;
                     if (ch == ' ')
                         return prev != ' ' && prev != '\'' && next != ' ' && next != '\'' && pos != 0 ? ch : (char)0;
                     return (char)0;
@@ -966,9 +966,17 @@ namespace TMPro
                     return (char)0;
                 }
                 case CharacterValidation.Regex:
-                    return !string.IsNullOrEmpty(m_RegexValue) && Regex.IsMatch(ch.ToString(), m_RegexValue) ? ch : (char)0;
+                    return !string.IsNullOrEmpty(m_RegexValue) && Matches(ch) ? ch : (char)0;
             }
             return ch;
+        }
+
+        Regex regex;
+
+        bool Matches(char ch)
+        {
+            if (regex?.ToString() != m_RegexValue) regex = new Regex(m_RegexValue);
+            return regex.IsMatch([ch]);
         }
 
         // Removes the selection, or the character before the caret (a surrogate pair whole),
@@ -1268,7 +1276,7 @@ namespace TMPro
             if (composing.Length > 0)
             {
                 int at = Mathf.Clamp(m_StringPosition, 0, m_Text.Length);
-                full = m_Text.Substring(0, at) + (m_RichText ? "<u>" + composing + "</u>" : composing) + m_Text.Substring(at);
+                full = m_Text.Insert(at, m_RichText ? "<u>" + composing + "</u>" : composing);
             }
             else m_PlaceIme = true;
             string shown;

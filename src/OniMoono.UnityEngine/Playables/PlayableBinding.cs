@@ -14,7 +14,7 @@ namespace UnityEngine.Playables
         private Type m_SourceBindingType;
         private CreateOutputMethod m_CreateOutputMethod;
 
-        public static readonly PlayableBinding[] None = new PlayableBinding[0];
+        public static readonly PlayableBinding[] None = System.Array.Empty<PlayableBinding>();
 
         public static readonly double DefaultDuration = double.PositiveInfinity;
 

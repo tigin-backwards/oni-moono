@@ -183,7 +183,7 @@ namespace OniMoono.Engine.Serialization
                 case ValueKind.List:
                     StartArray();
                     if (value is IList list)
-                        foreach (var item in list) WriteValue(item, shape.Element, depth);
+                        for (int i = 0; i < list.Count; i++) WriteValue(list[i], shape.Element, depth);
                     EndArray();
                     break;
                 default:
@@ -477,7 +477,7 @@ namespace OniMoono.Engine.Serialization
             }
             int dot = s.IndexOf('.');
             string intPart = dot >= 0 ? s.Substring(0, dot) : s;
-            string all = dot >= 0 ? intPart + s.Substring(dot + 1) : s;
+            string all = dot >= 0 ? string.Concat(intPart, s.AsSpan(dot + 1)) : s;
             int point = intPart.Length + exp; // value = 0.<all> * 10^point
             int lead = 0;
             while (lead < all.Length - 1 && all[lead] == '0') lead++;

@@ -30,6 +30,7 @@ namespace OniMoono.Host.GameTweaks
     [GameMember(GameUse.Postfix, "FMOD.RESULT FMODUnity.RuntimeManager::Initialize()")]
     [GameMember(GameUse.Uses, "FMOD.System FMODUnity.RuntimeManager::coreSystem")]
     [GameMember(GameUse.Uses, "FMOD.Studio.System FMODUnity.RuntimeManager::studioSystem")]
+    [RunsRarely("at start-up")]
     internal static unsafe class FmodStealFix
     {
         public const string Name = GameTweakNames.FmodStealFix;

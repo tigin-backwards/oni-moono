@@ -754,6 +754,8 @@ namespace OniMoono.GameTweaks
             entry.gameObject.SetActive(true);
         }
 
+        static readonly System.Text.RegularExpressions.Regex colorTags = new("<[^<>]*>");
+
         /// What a search looks in: the row's title, its one-liner, its tooltip (without its
         /// color tags) and choices, in the game's language, and its name (its `--game-tweak` name
         /// is in the tooltip's launch option line), lowercased as the game's searches lowercase
@@ -761,7 +763,7 @@ namespace OniMoono.GameTweaks
         static string Searchable(int i)
         {
             var parts = new List<string> { MoonoTweaksMenu.Ids[i], MoonoTweaksMenu.Titles[i], MoonoTweaksMenu.Effects[i],
-                System.Text.RegularExpressions.Regex.Replace(Tooltip(i), "<[^<>]*>", "") };
+                colorTags.Replace(Tooltip(i), "") };
             if (MoonoTweaksMenu.Choices[i] != null) parts.AddRange(MoonoTweaksMenu.Choices[i]);
             return string.Join("\n", parts).ToLowerInvariant();
         }

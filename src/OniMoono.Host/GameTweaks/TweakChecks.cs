@@ -73,6 +73,7 @@ namespace OniMoono.Host.GameTweaks
     ///    (Fingerprints.Of) is one it declares as reviewed.
     /// (4, the sites each transpiler rewrote, is checked as it installs: GameTweaks; 5 and 6, the
     /// declarations against the code, offline: TweakDrift.)
+    [RunsRarely("at start-up")]
     internal static class TweakChecks
     {
         /// Every tweak's declarations in an assembly, by tweak name; `classes` the classes whose

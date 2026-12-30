@@ -135,9 +135,7 @@ namespace OniMoono.Host
             // object. GPU objects, contexts, swap chains and windows are not released one by
             // one: the process ends without exit handlers (ProcessExit), and the system takes
             // them back.
-            if (options.BuiltinReport != null)
-                File.WriteAllLines(options.BuiltinReport, OniMoono.Engine.Assets.ObjectLoader.BuiltinLoads()
-                    .Select(b => $"{b.File}\t{b.PathId}\t{b.ClassId}\t{b.Type}\t{b.Name}"));
+            if (options.BuiltinReport != null) WriteBuiltinReport(options.BuiltinReport);
             var quitClock = Stopwatch.StartNew();
             EngineLog.Engine(PatchedTiering.Summary());
             EngineLog.Engine(DetourRoom.Summary());
@@ -179,7 +177,7 @@ namespace OniMoono.Host
             QuitStats.Mark("tweaks");
             double total = quitClock.Elapsed.TotalMilliseconds;
             EngineLog.Engine($"Quit took {total:0} ms");
-            foreach (var line in QuitStats.Lines()) EngineLog.Engine(line);
+            QuitStats.Log();
             OniMoono.Engine.UI.CanvasSystem.LogSkipTotals();
             OniMoono.Engine.UI.TextScaleWatch.LogTotals();
             EngineLog.Engine($"Exiting after {frame} frames with code {PlayerLoop.ExitCode}");
@@ -195,10 +193,17 @@ namespace OniMoono.Host
             return PlayerLoop.ExitCode;
         }
 
+        /// The builtin objects the game's files loaded (`--report-builtin-assets`).
+        [RunsRarely("for a report from the command line")]
+        static void WriteBuiltinReport(string path) =>
+            File.WriteAllLines(path, OniMoono.Engine.Assets.ObjectLoader.BuiltinLoads()
+                .Select(b => $"{b.File}\t{b.PathId}\t{b.ClassId}\t{b.Type}\t{b.Name}"));
+
         /// No renderer could start (Renderers.Open tried each): the player is told why, with each
         /// renderer's reason, and the game ends with exit code 1, a quit and no crash. No window
         /// exists: the crash window tells it, with the log to report, once the process has ended, or
         /// without one a message as at a quit for an error (TellBeforeQuit).
+        [RunsRarely("at start-up and exit")]
         static int NoGraphics(OniMoono.Desktop.GraphicsUnavailableException e)
         {
             EngineLog.Engine($"renderer: none could start ({string.Join("; ", e.Reasons)})");
@@ -244,6 +249,7 @@ namespace OniMoono.Host
         }
 
         /// Diagnostics (`--dump-hierarchy`): the subtree at a path, one line per GameObject.
+        [RunsRarely("for a dump from the command line")]
         static string HierarchyDump(string path)
         {
             var root = FindIncludingInactive(path);
@@ -282,15 +288,16 @@ namespace OniMoono.Host
             }
             for (int n = parts.Length; n > 0; n--)
             {
-                if (parts[..n].Contains("*")) continue;
+                if (parts.AsSpan(0, n).Contains("*")) continue;
                 var found = GameObject.Find("/" + string.Join('/', parts[..n]));
-                if (found != null) return Descend(found.transform, parts[n..])?.gameObject;
+                if (found != null) return Descend(found.transform, parts.AsSpan(n))?.gameObject;
             }
             return null;
         }
 
         /// Diagnostics (`--dump-component`): a component's serialized fields (public or
         /// [SerializeField], not [NonSerialized]) and their current values.
+        [RunsRarely("for a dump from the command line")]
         static string ComponentDump(string spec)
         {
             int bar = spec.LastIndexOf('|');
@@ -427,6 +434,7 @@ namespace OniMoono.Host
 
         RuntimeInitializeHooks((int, string, string, string)[] e) => entries = e;
 
+        [RunsRarely("at start-up and exit")]
         public static RuntimeInitializeHooks Load(string dataDir)
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(dataDir, "RuntimeInitializeOnLoads.json")));
@@ -439,6 +447,7 @@ namespace OniMoono.Host
             return new RuntimeInitializeHooks(list);
         }
 
+        [RunsRarely("at start-up and exit")]
         public void Run(RuntimeInitializeLoadType phase)
         {
             foreach (var (p, asmName, typeName, methodName) in entries)

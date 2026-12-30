@@ -63,6 +63,7 @@ namespace OniMoono.Host.GameTweaks
 
         /// GameTweaks.Install: the load's summary (and verify mode's comparisons) after the grids
         /// are built.
+        [RunsRarely("at start-up")]
         public static void Install(Harmony harmony)
         {
             harmony.Patch(AccessTools.Method("Pathfinding:FlushNavGridsOnLoad") ?? throw new MissingMethodException("Pathfinding", "FlushNavGridsOnLoad"),
@@ -76,6 +77,7 @@ namespace OniMoono.Host.GameTweaks
         }
 
         /// Whether the method's IL calls the NavGridLinks helper of that name.
+        [RunsRarely("at start-up")]
         static bool Calls(MethodBase method, string helper)
         {
             try
@@ -99,6 +101,7 @@ namespace OniMoono.Host.GameTweaks
         }
 
         [NameLookupReviewed("The methods in `hotMethods`, for the log's note; one missing is left out of it")]
+        [RunsRarely("at start-up")]
         static string? Reason(out List<string> notes)
         {
             notes = new List<string>();
@@ -162,6 +165,7 @@ namespace OniMoono.Host.GameTweaks
         }
 
         /// Whether the method's signature, locals or IL name the link type.
+        [RunsRarely("at start-up")]
         static bool Touches(MethodBase method, Type link)
         {
             bool Names(Type? type)
@@ -208,6 +212,7 @@ namespace OniMoono.Host.GameTweaks
             return result + "; " + ApplyReviewed(mods);
         }
 
+        [RunsRarely("at start-up")]
         static string WalksOnly()
         {
             var path = System.IO.Path.Combine(AssemblyPolicy.ReferenceDirectories[0], "Assembly-CSharp.dll");
@@ -253,6 +258,7 @@ namespace OniMoono.Host.GameTweaks
 
         /// The reviewed transpilers applied to the loaded methods: what each did.
         [NameLookupReviewed("Mods' transpiler types and the targets in `reviewed`, by those names; one missing is skipped")]
+        [RunsRarely("at start-up")]
         static string ApplyReviewed(string[] mods)
         {
             ModAccess.Install();
@@ -309,7 +315,8 @@ namespace OniMoono.Host.GameTweaks
         }
 
         [NameLookupReviewed("The targets in `reviewed`, for mods' reviewed transpilers; one missing is skipped")]
-        static MethodBase TargetOf(string target)
+        [RunsRarely("at start-up")]
+        static MethodInfo TargetOf(string target)
         {
             var dot = target.IndexOf('.');
             var type = AccessTools.TypeByName(target[..dot]);
@@ -320,6 +327,7 @@ namespace OniMoono.Host.GameTweaks
         }
 
         /// The grids' stores, by grid id.
+        [RunsRarely("at start-up")]
         static List<(string Id, INavLinkStore Store)> Stores()
         {
             var result = new List<(string, INavLinkStore)>();
@@ -375,6 +383,7 @@ namespace OniMoono.Host.GameTweaks
 
         static bool dumped;
 
+        [RunsRarely("at start-up")]
         static void Dump()
         {
             if (dumped || Environment.GetEnvironmentVariable("ONI_NAVLINKS_DUMP") is not { Length: > 0 } dir) return;

@@ -27,6 +27,7 @@ namespace OniMoono.Host.GameTweaks
 
         /// GameTweaks.Install: nothing to patch; says whether the game's worldgen was widened
         /// (the load's log names each assembly).
+        [RunsRarely("at start-up")]
         public static void Install(Harmony harmony)
         {
             var probe = AccessTools.Method("SeededRandom:RandomValue");

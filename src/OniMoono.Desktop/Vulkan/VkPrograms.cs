@@ -273,6 +273,7 @@ namespace OniMoono.Desktop.Vulkan
             return (null, default);
         }
 
+        [RunsRarely("once for each program")]
         DeviceProgram BuildShipped(ShaderNative shader, int blobIndex)
         {
             var program = new DeviceProgram();
@@ -405,6 +406,7 @@ namespace OniMoono.Desktop.Vulkan
         /// does not take the edit. Made once, by the probe or the first build.
         static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ShaderNative, Dictionary<int, (byte[] Spirv, ShaderTextureParameter[] Added)?>> humanEdits = new();
 
+        [RunsRarely("once for each program")]
         static (byte[] Spirv, ShaderTextureParameter[] Added)? HumanEdit(ShaderNative shader, int blobIndex)
         {
             var edits = humanEdits.GetOrCreateValue(shader);
@@ -438,6 +440,7 @@ namespace OniMoono.Desktop.Vulkan
         /// The Vulkan device's probe (HumanAtlases.Decide): every program of the shader the device
         /// draws takes the edit (its GLCore text's on the GLCore route), and the edited programs
         /// fit the device's per-stage limits (every binding is seen by both stages).
+        [RunsRarely("once, at start-up")]
         public static bool HumanProbe(ShaderNative shader, VkPhysicalDeviceLimits limits)
         {
             if (PlatformOf(shader) != ShaderNative.VulkanPlatform) return HumanAtlases.GlCoreProbe(shader);
@@ -494,6 +497,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// A GLCore variant compiled to SPIR-V (VkGlsl): its loose uniforms and blocks in set 1,
         /// samplers and storage buffers in set 0, inputs at their channels' locations.
+        [RunsRarely("once for each program")]
         DeviceProgram BuildCompiled(ShaderNative shader, int blobIndex)
         {
             var program = new DeviceProgram();

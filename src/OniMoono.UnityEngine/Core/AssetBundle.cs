@@ -117,14 +117,24 @@ namespace UnityEngine
             return null;
         }
 
-        public string[] GetAllAssetNames() => Data.Container.Select(c => c.Path).Distinct().ToArray();
+        public string[] GetAllAssetNames() => Paths(Data);
 
         /// The scenes of a streamed-scene bundle; none for an asset bundle (measured).
-        public string[] GetAllScenePaths() => Data.IsStreamedSceneBundle ? Data.Container.Select(c => c.Path).Distinct().ToArray() : Array.Empty<string>();
+        public string[] GetAllScenePaths() => Data.IsStreamedSceneBundle ? Paths(Data) : Array.Empty<string>();
+
+        /// The container's paths in its order, each once.
+        static string[] Paths(AssetBundleNative data)
+        {
+            var seen = new HashSet<string>();
+            var paths = new List<string>();
+            foreach (var (path, _) in data.Container)
+                if (seen.Add(path)) paths.Add(path);
+            return paths.ToArray();
+        }
 
         public Object[] LoadAllAssets() => LoadAllAssets(typeof(Object));
 
-        public T[] LoadAllAssets<T>() where T : Object => LoadAllAssets(typeof(T)).Cast<T>().ToArray();
+        public T[] LoadAllAssets<T>() where T : Object => Array.ConvertAll(LoadAllAssets(typeof(T)), static o => (T)o);
 
         /// Every asset of the bundle of the type, sub-assets included, in the bundle's order.
         public Object[] LoadAllAssets(Type type)
@@ -216,12 +226,12 @@ namespace OniMoono.Engine.Assets
                     var bundle = (AssetBundle)ObjectLoader.Load(file, info.PathId);
                     var native = (AssetBundleNative)bundle.NativeOrThrow;
                     native.File = file;
-                    native.NodeKeys = nodes.Select(n => n.Key).ToList();
+                    native.NodeKeys = nodes.ConvertAll(static n => n.Key);
                     Loaded.Add(bundle);
                     return bundle;
                 }
             }
-            AssetSystem.UnmountBundle(nodes.Select(n => n.Key));
+            AssetSystem.UnmountBundle(nodes.ConvertAll(static n => n.Key));
             Debug.LogError("Unable to open archive file: " + path);
             return null;
         }

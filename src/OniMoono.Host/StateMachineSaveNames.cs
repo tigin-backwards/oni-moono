@@ -20,6 +20,7 @@ namespace OniMoono.Host
     /// host has the serializer use the names the original player writes (MonoTypeNames), so
     /// saves from either player load fully in both. This, ModVersionStamp and ModAccess are the
     /// host's only changes to game code.
+    [RunsRarely("at start-up")]
     internal static class StateMachineSaveNames
     {
         static string managedDir = "", engineDir = "";

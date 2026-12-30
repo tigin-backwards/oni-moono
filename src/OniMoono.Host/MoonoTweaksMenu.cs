@@ -19,6 +19,7 @@ namespace OniMoono.Host
     /// and references before it patches MainMenu, its install all or nothing. Off, the main menu
     /// has no entry and one log line says why; the settings file and the tweaks it chose are
     /// read and applied before this, without it (Program, EffectiveOptions).
+    [RunsRarely("at start-up, and when a setting changes")]
     internal static class MoonoTweaksMenu
     {
         /// The Harmony ID of the menu's patch (ours, never a mod overlap: ModOverlapsCore.IsOurs).

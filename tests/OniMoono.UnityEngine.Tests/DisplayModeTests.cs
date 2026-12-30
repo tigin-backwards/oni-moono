@@ -28,7 +28,7 @@ namespace OniMoono.Tests
             Assert.NotNull(read);
             Assert.Equal((2560, 1440, 144, 108.8f), (read.Width, read.Height, read.Refresh, read.Dpi));
             var desktop = new DisplayMode(read.Width, read.Height, (uint)read.Refresh, 1);
-            var modes = GlfwPlatform.DisplayModesOf(read.Modes.Select(m => new DisplayMode(m.Width, m.Height, (uint)m.Refresh, 1)), desktop);
+            var modes = GlfwPlatform.DisplayModesOf(read.Modes.Select(m => new DisplayMode(m.Width, m.Height, (uint)m.Refresh, 1)).ToList(), desktop);
             Assert.Equal("1920x1080@60 2560x1440@60 2560x1440@144", string.Join(" ", modes.Select(m => $"{m.Width}x{m.Height}@{m.RefreshNumerator}")));
             // A launcher on a virtual display that lists only its current mode: Unity's table up to it.
             var standard = GlfwPlatform.DisplayModesOf([desktop], desktop);
@@ -49,7 +49,7 @@ namespace OniMoono.Tests
             var read = OniMoono.Desktop.Gl.RemoteDisplay.FromJson(System.Text.Json.Nodes.JsonNode.Parse(sent.ToJson().ToJsonString())!.AsObject());
             Assert.NotNull(read);
             Assert.Equal((2880, 1800), (read.Width, read.Height));
-            var modes = GlfwPlatform.DisplayModesOf(read.Modes.Select(m => new DisplayMode(m.Width, m.Height, (uint)m.Refresh, 1)), desktop);
+            var modes = GlfwPlatform.DisplayModesOf(read.Modes.Select(m => new DisplayMode(m.Width, m.Height, (uint)m.Refresh, 1)).ToList(), desktop);
             Assert.Equal("1024x640 1440x900 1680x1050 2880x1800", string.Join(" ", modes.Select(m => $"{m.Width}x{m.Height}")));
             // The launcher's window takes a 960x540 game window as 480x270 points.
             Assert.Equal((480, 270), (GlfwPlatform.PixelsToPoints(new Int2(960, 540), 2f).X, GlfwPlatform.PixelsToPoints(new Int2(960, 540), 2f).Y));

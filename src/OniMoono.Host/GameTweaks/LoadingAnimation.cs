@@ -226,6 +226,7 @@ namespace OniMoono.Host.GameTweaks
 
         /// SaveManager.Load starts (main thread): its part of the bar follows its reader through
         /// the save's body, unless another mod transpiles it (its loop may read otherwise).
+        [RunsRarely("once a load")]
         static void ObjectsLoading(object reader)
         {
             if (LoadProgress.Phase < 0) return;

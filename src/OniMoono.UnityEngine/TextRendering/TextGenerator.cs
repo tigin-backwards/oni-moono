@@ -836,7 +836,7 @@ namespace OniMoono.Engine.Text
 
         static string Unquote(string s) => s.Length >= 2 && (s[0] == '"' || s[0] == '\'') && s[^1] == s[0] ? s[1..^1] : s;
 
-        static IEnumerable<(string Key, string Value)> Attributes(ReadOnlySpan<char> s)
+        static List<(string Key, string Value)> Attributes(ReadOnlySpan<char> s)
         {
             var list = new List<(string, string)>();
             int i = 0;

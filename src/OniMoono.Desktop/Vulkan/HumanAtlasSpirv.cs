@@ -30,6 +30,7 @@ namespace OniMoono.Desktop.Vulkan
     /// (`firstBinding`), and turns %R into three more selections of the same form (z &lt; 13.5,
     /// 14.5, 15.5, each read with atlas12's sampler), the red stores in the last else, each
     /// selection with its own merge block. A module of any other shape is not edited (null).
+    [RunsRarely("once for each of the Duplicants' programs")]
     internal static class HumanAtlasSpirv
     {
         /// The edited stage and the textures it adds (for the parameter table the device binds

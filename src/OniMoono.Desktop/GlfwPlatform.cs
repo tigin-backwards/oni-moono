@@ -953,17 +953,22 @@ namespace OniMoono.Desktop
             }
         }
 
+        static double Hz(OniMoono.Engine.Platform.DisplayMode m) => (double)m.RefreshNumerator / Math.Max(1u, m.RefreshDenominator);
+
         /// Screen.resolutions from the modes a monitor lists: those, without repeats, by width,
         /// height and refresh rate. A display that reports only its current mode (virtual displays
         /// such as Xvfb or WSLg): Unity's Linux player then offers its table of standard
         /// resolutions that fit the desktop.
-        internal static OniMoono.Engine.Platform.DisplayMode[] DisplayModesOf(IEnumerable<OniMoono.Engine.Platform.DisplayMode> listed, OniMoono.Engine.Platform.DisplayMode desktop)
+        internal static OniMoono.Engine.Platform.DisplayMode[] DisplayModesOf(List<OniMoono.Engine.Platform.DisplayMode> listed, OniMoono.Engine.Platform.DisplayMode desktop)
         {
             var list = new List<OniMoono.Engine.Platform.DisplayMode>();
             foreach (var mode in listed)
                 if (!list.Contains(mode)) list.Add(mode);
             if (list.Count > 1)
-                return list.OrderBy(m => m.Width).ThenBy(m => m.Height).ThenBy(m => (double)m.RefreshNumerator / Math.Max(1u, m.RefreshDenominator)).ToArray();
+            {
+                list.Sort(static (a, b) => a.Width != b.Width ? a.Width.CompareTo(b.Width) : a.Height != b.Height ? a.Height.CompareTo(b.Height) : Hz(a).CompareTo(Hz(b)));
+                return list.ToArray();
+            }
             var standard = StandardModes(desktop);
             return standard.Length > 0 ? standard : list.ToArray();
         }
@@ -1555,13 +1560,17 @@ namespace OniMoono.Desktop
                         remoteFocused = e.A != 0;
                         // As GLFW does for its own window: the keys held are released.
                         if (!remoteFocused)
-                            foreach (var key in remoteKeys.ToArray())
+                        {
+                            var released = new GlfwKey[remoteKeys.Count];
+                            remoteKeys.CopyTo(released);
+                            foreach (var key in released)
                             {
                                 remoteKeys.Remove(key);
                                 var code = keysHeld.Of(key, 0, GlfwAction.Release);
                                 Gl.RemotePresent.KeyAt((int)code, false, Gl.RemotePresent.InputTakenAt);
                                 KeyEvent(key, code, GlfwAction.Release, 0);
                             }
+                        }
                         ContentsDamaged?.Invoke();
                         break;
                     case Gl.RemoteKind.Size:

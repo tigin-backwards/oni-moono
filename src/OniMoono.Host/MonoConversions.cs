@@ -223,6 +223,7 @@ namespace OniMoono.Host
         }
 
         /// Rewrites every method of the module; returns the conversions replaced.
+        [RunsRarely("as an assembly loads")]
         internal static int RewriteModule(Cecil.ModuleDefinition module, out int methods, out int unsure)
         {
             var references = new Dictionary<Cil.Code, Cecil.MethodReference>();

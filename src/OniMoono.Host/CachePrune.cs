@@ -18,6 +18,7 @@ namespace OniMoono.Host
     /// folder's cap. An entry used this session is never deleted. Use is recorded without I/O on
     /// the load path: a hit or write adds the entry's name to a set, and the prune sets the
     /// entry's time to now (one update per entry per session); an entry's time is its last use.
+    [RunsRarely("at start-up")]
     internal static class CachePrune
     {
         /// This host build, as the caches' keys name it: the first 16 hex digits of its module

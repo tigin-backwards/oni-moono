@@ -144,8 +144,12 @@ namespace OniMoono.GameTweaks
                     m.timeSinceBridgeRefresh = 0f;
                 }
             }
-            foreach (LogicCircuitNetwork network in Game.Instance.logicCircuitSystem.GetNetworks())
+            var networks = Game.Instance.logicCircuitSystem.GetNetworks();
+            for (int i = 0; i < networks.Count; i++)
+            {
+                var network = (LogicCircuitNetwork)networks[i];
                 m.CheckCircuitOverloaded(dt, network.id, network.GetBitsUsed());
+            }
             return false;
         }
     }

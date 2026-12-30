@@ -127,6 +127,7 @@ namespace OniMoono.Engine.Assets
         /// (`unity default resources`, `unity_builtin_extra`): file, path id, class id, type, name.
         static readonly HashSet<(string File, long PathId, int ClassId, string Type, string Name)> builtinLoads = new();
 
+        [RunsRarely("for a report at exit")]
         public static List<(string File, long PathId, int ClassId, string Type, string Name)> BuiltinLoads()
         {
             lock (builtinLoads) return builtinLoads.OrderBy(b => b.File).ThenBy(b => b.Type).ThenBy(b => b.Name).ToList();

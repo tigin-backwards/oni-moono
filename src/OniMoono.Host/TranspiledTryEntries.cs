@@ -17,6 +17,7 @@ namespace OniMoono.Host
     /// `throw` empty the stack, the only ways out of a try. The host pops them before the try, in the
     /// instructions Harmony's transpilers produce (CodeTranspiler.GetResult); a method whose try
     /// does consume them, or that this analysis cannot follow, is left as it is.
+    [RunsRarely("as a mod patches")]
     internal static class TranspiledTryEntries
     {
         public static void Install()

@@ -51,6 +51,7 @@ namespace OniMoono.Host
 
         /// A static method of the delegate's signature that throws NullReferenceException, as
         /// invoking Mono's delegate without a method does.
+        [RunsRarely("once for each delegate type")]
         static MethodInfo Stub(Type type)
         {
             var invoke = type.GetMethod("Invoke") ?? throw new MissingMethodException(type.FullName, "Invoke");

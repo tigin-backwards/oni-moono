@@ -156,6 +156,7 @@ namespace OniMoono.Host
 
         /// Sends the module's calls of Thread.Abort and ResetAbort here and, when it has a call of
         /// Thread.Abort, has its catches raise the abort again. Returns the calls replaced.
+        [RunsRarely("as an assembly loads")]
         internal static int RewriteModule(Cecil.ModuleDefinition module, out int catchEnds)
         {
             catchEnds = 0;

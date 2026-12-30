@@ -8,7 +8,7 @@ namespace TMPro
     public partial class TextMeshPro
     {
         MeshFilter m_MeshFilter;
-        Material[] m_RendererMaterials = new Material[0];
+        Material[] m_RendererMaterials = [];
 
         public Renderer renderer
         {

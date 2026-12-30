@@ -8,9 +8,9 @@ namespace OniMoono.Engine
     internal static class Finder
     {
         /// Every GameObject in loaded scenes and DontDestroyOnLoad, in hierarchy order.
-        public static IEnumerable<GameObject> AllSceneGameObjects() => Collect(activeOnly: false);
+        public static List<GameObject> AllSceneGameObjects() => Collect(activeOnly: false);
 
-        public static IEnumerable<GameObject> ActiveGameObjects() => Collect(activeOnly: true);
+        public static List<GameObject> ActiveGameObjects() => Collect(activeOnly: true);
 
         /// The scenes' GameObjects in hierarchy order (pre-order from each root), collected before
         /// they are returned so callers may change the hierarchy. With activeOnly, inactive
@@ -19,8 +19,8 @@ namespace OniMoono.Engine
         {
             var result = new List<GameObject>();
             var stack = new Stack<Transform>();
-            foreach (var scene in Scenes.WithDontDestroyOnLoad())
-                foreach (var root in scene.Roots.ToArray())
+            for (int s = 0; s < Scenes.WorldCount; s++)
+                foreach (var root in Scenes.World(s).Roots.ToArray())
                 {
                     if (root?.Transform is not { } rootTransform) continue;
                     stack.Push(rootTransform);
@@ -49,7 +49,7 @@ namespace OniMoono.Engine
         /// GameObject that holds it, as measured in the original (each HideFlags bit on a Canvas
         /// and on its GameObject; UniverseLib marks its canvases HideAndDontSave). Its children
         /// are found.
-        public static IEnumerable<UnityEngine.Object> SceneObjects(Type type, bool includeInactive, FindObjectsSortMode sortMode)
+        public static List<UnityEngine.Object> SceneObjects(Type type, bool includeInactive, FindObjectsSortMode sortMode)
         {
             var results = new List<UnityEngine.Object>();
             bool gameObjects = type.IsAssignableFrom(typeof(GameObject));
@@ -111,7 +111,7 @@ namespace OniMoono.Engine
             foreach (var child in from.Children)
             {
                 // A transform's own name was its record's, always "": its GameObject's counts.
-                if (parts[index] != "" && child.GameObject.Name != parts[index]) continue;
+                if (parts[index].Length > 0 && child.GameObject.Name != parts[index]) continue;
                 var found = FindPath(child, parts, index + 1);
                 if (found is not null) return found;
             }

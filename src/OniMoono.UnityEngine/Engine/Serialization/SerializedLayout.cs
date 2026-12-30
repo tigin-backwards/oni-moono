@@ -108,6 +108,7 @@ namespace OniMoono.Engine.Serialization
         static readonly ConcurrentDictionary<Type, HashSet<Type>> reachable = new();
 
         /// Composite types reachable from `type` through serialized fields (including itself).
+        [RunsRarely("once for each type")]
         static HashSet<Type> ReachableComposites(Type type)
         {
             if (reachable.TryGetValue(type, out var set)) return set;

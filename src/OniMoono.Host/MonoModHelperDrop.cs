@@ -17,6 +17,7 @@ namespace OniMoono.Host
     /// main thread's load of an assembly failed with FileNotFoundException. The game's 0Harmony (and a mod's copy of
     /// MonoMod) is rewritten as it loads, in MonoConversions' pass: the FileStream does not own the
     /// descriptor (`FileStream(fd, access, ownsHandle: false)`), so it is closed once, by MonoMod.
+    [RunsRarely("as an assembly loads")]
     internal static class MonoModHelperDrop
     {
         const string Namespace = "MonoMod.Core.Platforms.Systems", Name = "PosixNativeLibraryDrop";

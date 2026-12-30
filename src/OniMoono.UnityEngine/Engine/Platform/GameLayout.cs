@@ -18,6 +18,7 @@ namespace OniMoono.Engine.Platform
     ///   is the library.
     /// The layout is told from the files, not from the OS the host runs on, so a Mac install can be
     /// read (and checked) on Linux.
+    [RunsRarely("at start-up, and once for each native plugin")]
     internal sealed class GameLayout
     {
         /// The folder of the serialized data, ScriptingAssemblies.json and Managed/.

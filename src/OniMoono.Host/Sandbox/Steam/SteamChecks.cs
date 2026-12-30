@@ -23,7 +23,7 @@ namespace OniMoono.Host.Sandbox.Steam
         /// The app's achievements' API names (empty before the stats arrived).
         IReadOnlyCollection<string> Achievements();
         /// The app's own ID and its DLCs'.
-        IReadOnlyCollection<uint> Apps();
+        HashSet<uint> Apps();
         /// The Steam ID at the other end of a connection (0: not a Steam ID, or no connection).
         ulong ConnectionPeer(uint connection);
         /// The listen socket a connection came in on (0: one the game opened itself).
@@ -135,8 +135,14 @@ namespace OniMoono.Host.Sandbox.Steam
         bool Peer(ulong user)
         {
             if (user == 0 || user == Live.Me) return false;
-            foreach (var lobby in Lobbies.ToArray())
-                if (Live.LobbyMembers(lobby).Contains(user)) return true;
+            var lobbies = new ulong[Lobbies.Count];
+            Lobbies.CopyTo(lobbies);
+            foreach (var lobby in lobbies)
+            {
+                var members = Live.LobbyMembers(lobby);
+                for (int i = 0; i < members.Count; i++)
+                    if (members[i] == user) return true;
+            }
             return false;
         }
 
@@ -155,11 +161,12 @@ namespace OniMoono.Host.Sandbox.Steam
         string? AppAllowed(uint app) => Live.Apps().Contains(app) ? null : $"app {app} is not the game or one of its DLCs";
 
         /// The lobby a command line or a rich presence "connect" names (`+connect_lobby ID`), or 0.
-        internal static ulong ConnectLobby(IEnumerable<string> words)
+        internal static ulong ConnectLobby(IReadOnlyList<string> words)
         {
             bool next = false;
-            foreach (var word in words)
+            for (int i = 0; i < words.Count; i++)
             {
+                var word = words[i];
                 if (next) return ulong.TryParse(word, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? id : 0;
                 next = word == "+connect_lobby";
             }

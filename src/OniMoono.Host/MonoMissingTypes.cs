@@ -200,6 +200,7 @@ namespace OniMoono.Host
 
         static readonly ConcurrentDictionary<string, Assembly> loaded = new(StringComparer.OrdinalIgnoreCase);
 
+        [RunsRarely("as an assembly loads")]
         internal static Assembly? Loaded(string simpleName)
         {
             if (loaded.TryGetValue(simpleName, out var known)) return known;
@@ -224,6 +225,7 @@ namespace OniMoono.Host
             return assembly.Location is not { Length: > 0 } location || !location.StartsWith(RuntimeEnvironment.GetRuntimeDirectory(), StringComparison.Ordinal);
         }
 
+        [RunsRarely("as an assembly loads")]
         static byte[]? Rewrite(byte[] image, ref byte[]? symbols, string path, Dictionary<(string Assembly, string Namespace, string Name), int> tokens,
             Dictionary<(string Assembly, string Namespace, string Name), Gap> gaps, Dictionary<int, MonoMissingMembers.Missing> members)
         {
@@ -293,6 +295,7 @@ namespace OniMoono.Host
         /// locals of a gap type hold objects (an enum's, its underlying type). The rest of the
         /// method runs as it did, and a catch around the instruction sees the exception, as it sees
         /// Mono's from a call that fails.
+        [RunsRarely("as an assembly loads")]
         static void ThrowAtUses(Cecil.MethodDefinition method, List<(Cecil.Cil.Instruction At, Scan.GapUse Use)> uses, List<(Cecil.Cil.VariableDefinition Local, Cecil.TypeReference Type)> locals,
             Func<Type, bool, Cecil.MethodReference> constructor)
         {
@@ -351,6 +354,7 @@ namespace OniMoono.Host
 
         /// Where Mono's compilation of a method first fails on a missing type or member, and its
         /// message.
+        [RunsRarely("as an assembly loads")]
         internal sealed class Scan(Dictionary<(string Assembly, string Namespace, string Name), int> tokens, Dictionary<int, MonoMissingMembers.Missing> members,
             Dictionary<(string Assembly, string Namespace, string Name), Gap>? gaps = null)
         {

@@ -31,6 +31,7 @@ namespace OniMoono.Engine.Platform
             public float Value;
         }
 
+        [RunsRarely("at start-up")]
         public void InstallAxes(IEnumerable<ProjectSettings.InputAxis> definitions)
         {
             axes.Clear();

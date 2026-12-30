@@ -26,6 +26,7 @@ namespace OniMoono.Host
     /// MonoConversions' pass: the method calls `LoadedFiles`, which gives the same list, and when
     /// that list throws Win32Exception, one read in this process module by module
     /// (K32EnumProcessModules, GetModuleFileNameW) that leaves out the modules with no file name.
+    [RunsRarely("when MonoMod looks up a native library")]
     public static class MonoModModuleList
     {
         const string Namespace = "MonoMod.Core.Platforms.Systems", Name = "WindowsSystem", Method = "EnumerateLoadedModuleFiles";

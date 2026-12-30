@@ -125,9 +125,19 @@ namespace OniMoono.Engine.Assets
         /// objects and other bundles' externals use).
         public static List<(string Key, NodeData Data)> ReadNodes(UnityFsArchive archive)
         {
-            var main = archive.Nodes.FirstOrDefault(n => !IsResourceNode(n.Path))?.Path ?? archive.Nodes.FirstOrDefault()?.Path ?? "";
-            var nodes = new List<(string, NodeData)>();
-            foreach (var node in archive.Nodes) nodes.Add(("archive:/" + main + "/" + node.Path, archive.Slice(node)));
+            string main = archive.Nodes.Count > 0 ? archive.Nodes[0].Path : "";
+            for (int i = 0; i < archive.Nodes.Count; i++)
+                if (!IsResourceNode(archive.Nodes[i].Path))
+                {
+                    main = archive.Nodes[i].Path;
+                    break;
+                }
+            var nodes = new List<(string, NodeData)>(archive.Nodes.Count);
+            for (int i = 0; i < archive.Nodes.Count; i++)
+            {
+                var node = archive.Nodes[i];
+                nodes.Add(("archive:/" + main + "/" + node.Path, archive.Slice(node)));
+            }
             return nodes;
         }
 
@@ -149,7 +159,7 @@ namespace OniMoono.Engine.Assets
         }
 
         /// Forgets a bundle's nodes and the files parsed from them.
-        public static void UnmountBundle(IEnumerable<string> nodeKeys)
+        public static void UnmountBundle(List<string> nodeKeys)
         {
             lock (gate)
                 foreach (var key in nodeKeys)

@@ -490,7 +490,7 @@ namespace OniMoono.Engine
             return output.ToArray();
         }
 
-        static void Chunk(Stream s, string type, byte[] data)
+        static void Chunk(MemoryStream s, string type, byte[] data)
         {
             Span<byte> word = stackalloc byte[4];
             PngWriter.BigEndian(word, data.Length);

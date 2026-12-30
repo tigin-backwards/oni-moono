@@ -363,15 +363,14 @@ namespace OniMoono.Engine.Rendering
         public string[] ToArray() => list.ToArray();
 
         /// Replaces the set; Unity drops empty names and duplicates.
-        public void Set(IEnumerable<string> keywords)
+        public void Set(ReadOnlySpan<string> keywords)
         {
             list.Clear();
-            if (keywords != null)
-                foreach (var k in keywords)
-                    if (!string.IsNullOrEmpty(k) && !list.Contains(k)) list.Add(k);
+            foreach (var k in keywords)
+                if (!string.IsNullOrEmpty(k) && !list.Contains(k)) list.Add(k);
             Version++;
         }
 
-        public IReadOnlyList<string> Items => list;
+        public List<string> Items => list;
     }
 }

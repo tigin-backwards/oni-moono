@@ -192,6 +192,7 @@ namespace OniMoono.GameTweaks
         }
 
         [NameLookupReviewed("ReportEntry's, DailyReport's and ArrayRef's own fields, listed to check they are all the store keeps")]
+        [RunsRarely("as the tweak installs")]
         static string Reason()
         {
             const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;

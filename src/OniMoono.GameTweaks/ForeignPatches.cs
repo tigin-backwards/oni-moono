@@ -7,6 +7,7 @@ namespace OniMoono.GameTweaks
     /// Every tweak's stand-down check: whether a Harmony owner that is not ours
     /// (ModOverlapsCore.IsForeign) patches a method the tweak replaces or relies on. The tweaks
     /// call it from patched methods, at their recheck intervals.
+    [RunsRarely("as a tweak installs, and every few thousand calls")]
     public static class ForeignPatches
     {
         /// The first foreign patch of `method` that counts under `kinds`, as
@@ -60,7 +61,7 @@ namespace OniMoono.GameTweaks
             return false;
         }
 
-        static string First(IReadOnlyList<Patch> patches, PatchKind kind, ProbeRepairPolicy.GuardedKinds kinds)
+        static string First(System.Collections.ObjectModel.ReadOnlyCollection<Patch> patches, PatchKind kind, ProbeRepairPolicy.GuardedKinds kinds)
         {
             if (!ProbeRepairPolicy.Counts(kinds, kind)) return null;
             for (int i = 0; i < patches.Count; i++)

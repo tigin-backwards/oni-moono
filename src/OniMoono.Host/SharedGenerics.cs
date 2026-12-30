@@ -79,6 +79,7 @@ namespace OniMoono.Host
 
         /// The methods in the order Harmony detoured them, the latest last (any it did not detour
         /// first, in their order).
+        [RunsRarely("as a mod patches")]
         internal static List<MethodBase> InDetourOrder(IEnumerable<MethodBase> methods)
         {
             lock (detourOrder)
@@ -102,6 +103,7 @@ namespace OniMoono.Host
             }
         }
 
+        [RunsRarely("as a mod patches")]
         static Dictionary<IntPtr, List<MethodBase>> Index()
         {
             lock (detours)

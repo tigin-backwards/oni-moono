@@ -19,6 +19,7 @@ namespace OniMoono.Host.GameTweaks
     /// options and paths are not translated. Plain .NET with no game types (the tests compile it
     /// in); the game side (OniMoono.GameTweaks.MoonoTweaksMenu) reads the .po for the game's
     /// language and resolves it with Resolve.
+    [RunsRarely("at start-up")]
     internal static class TweakStrings
     {
         public const string Prefix = "STRINGS.MOONO.TWEAKS.";

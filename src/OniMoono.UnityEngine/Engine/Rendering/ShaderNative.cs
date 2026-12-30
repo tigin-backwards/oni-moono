@@ -328,9 +328,9 @@ namespace OniMoono.Engine.Rendering
             FallbackName = parsed.String("m_FallbackName");
             // Shaders built before Unity 2021.2 (a mod's bundle) name their keywords per pass.
             bool legacy = ShaderPrograms.IsLegacy(f);
-            KeywordNames = legacy ? Array.Empty<string>() : parsed.Array("m_KeywordNames").Cast<string>().ToArray();
+            KeywordNames = legacy ? Array.Empty<string>() : parsed.ArrayOf<string>("m_KeywordNames");
 
-            var props = parsed.Struct("m_PropInfo").Array("m_Props").Cast<Fields>().Select(p =>
+            var props = parsed.Struct("m_PropInfo").ArrayOf("m_Props", (Fields p) =>
             {
                 var tex = p.Struct("m_DefTexture");
                 var name = p.String("m_Name");
@@ -344,18 +344,18 @@ namespace OniMoono.Engine.Rendering
                     DefaultTexture = tex.String("m_DefaultName"),
                     TextureDimension = tex.Int("m_TexDim"),
                     Description = p.Contains("m_Description") ? p.String("m_Description") : "",
-                    PropertyAttributes = p.Contains("m_Attributes") ? p.Array("m_Attributes").Cast<string>().ToArray() : Array.Empty<string>(),
+                    PropertyAttributes = p.Contains("m_Attributes") ? p.ArrayOf<string>("m_Attributes") : Array.Empty<string>(),
                 };
-            }).ToArray();
+            });
             Properties = props;
             PropertiesById = new Dictionary<int, ShaderProperty>();
             foreach (var p in props) PropertiesById.TryAdd(p.Id, p);
 
-            SubShaders = parsed.Array("m_SubShaders").Cast<Fields>().Select(s => new SubShader
+            SubShaders = parsed.ArrayOf("m_SubShaders", (Fields s) => new SubShader
             {
                 Tags = TagMap(s.Struct("m_Tags")),
                 Lod = s.Int("m_LOD"),
-                Passes = s.Array("m_Passes").Cast<Fields>().Select(p => new ShaderPass
+                Passes = s.ArrayOf("m_Passes", (Fields p) => new ShaderPass
                 {
                     ShaderName = ShaderName,
                     Name = p.Struct("m_State").String("m_Name"),
@@ -368,8 +368,8 @@ namespace OniMoono.Engine.Rendering
                     MetalFragmentVariants = legacy ? Array.Empty<ProgramVariant>() : ShaderPrograms.StageVariants(p, "progFragment", KeywordNames, MetalPlatform),
                     KeywordNames = KeywordNames,
                     Legacy = legacy,
-                }).ToArray(),
-            }).ToArray();
+                }),
+            });
 
             Platforms = f.Get<uint[]>("platforms");
             lock (this)
@@ -382,7 +382,7 @@ namespace OniMoono.Engine.Rendering
                 d3d11ProgramsLoaded = false;
                 D3d11Readable = -1;
             }
-            HasOpenGLCorePrograms = Platforms.Contains(OpenGLCorePlatform);
+            HasOpenGLCorePrograms = Array.IndexOf(Platforms, OpenGLCorePlatform) >= 0;
             ShaderRegistry.Register(this);
         }
 

@@ -14,6 +14,7 @@ namespace OniMoono.Host
     /// (D3d11Device.WarmupShaders); on Metal every Metal program is compiled and made a function,
     /// and each program gets a render pipeline (MetalDevice.WarmupShaders).
     /// Failures are counted, and the run goes on to the end.
+    [RunsRarely("for a check from the command line")]
     internal static class ShaderCheck
     {
         internal static readonly string[] Files =

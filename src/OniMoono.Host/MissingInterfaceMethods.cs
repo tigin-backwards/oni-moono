@@ -21,6 +21,7 @@ namespace OniMoono.Host
     /// assemblies already loaded, collects the methods CoreCLR finds missing, and gives each such
     /// class an explicit implementation that throws the TypeLoadException CoreCLR would have: the
     /// class loads as on Mono, and using the missing method fails.
+    [RunsRarely("as an assembly loads")]
     internal static class MissingInterfaceMethods
     {
         static readonly Regex Missing = new(@"^Method '(?<method>[^']+)' in type '(?<type>[^']+)' from assembly '[^']*' does not have an implementation\.$", RegexOptions.CultureInvariant);

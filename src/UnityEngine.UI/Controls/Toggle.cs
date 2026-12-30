@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using UnityEngine.EventSystems;
 
 namespace UnityEngine.UI
@@ -193,18 +192,25 @@ namespace UnityEngine.UI
                 m_Toggles[0].isOn = true;
                 NotifyToggleOn(m_Toggles[0]);
             }
-            var on = ActiveToggles().ToList();
-            if (on.Count <= 1) return;
+            int count = 0;
+            foreach (var t in m_Toggles)
+                if (t.isOn) count++;
+            if (count <= 1) return;
+            var on = m_Toggles.FindAll(static t => t.isOn);
             var first = GetFirstActiveToggle();
             foreach (var t in on)
                 if (t != first) t.isOn = false;
         }
 
-        public bool AnyTogglesOn() => m_Toggles.Find(t => t.isOn) != null;
+        public bool AnyTogglesOn() => m_Toggles.Find(static t => t.isOn) != null;
 
-        public IEnumerable<Toggle> ActiveToggles() => m_Toggles.Where(t => t.isOn);
+        public IEnumerable<Toggle> ActiveToggles()
+        {
+            foreach (var t in m_Toggles)
+                if (t.isOn) yield return t;
+        }
 
-        public Toggle GetFirstActiveToggle() => ActiveToggles().FirstOrDefault();
+        public Toggle GetFirstActiveToggle() => m_Toggles.Find(static t => t.isOn);
 
         /// Every toggle off, allowed for the moment even without allowSwitchOff.
         public void SetAllTogglesOff(bool sendCallback = true)

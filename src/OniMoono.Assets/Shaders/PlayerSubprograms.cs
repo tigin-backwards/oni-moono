@@ -16,6 +16,7 @@ namespace OniMoono.Assets.Shaders
     }
 
     /// Reads the player subprograms of a pass (Unity 2021.2 and later: shader-wide keyword names).
+    [RunsRarely("once for each shader")]
     public static class PlayerSubprograms
     {
         /// SerializedPass stage fields, in pipeline order.

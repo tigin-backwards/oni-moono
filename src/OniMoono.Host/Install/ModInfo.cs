@@ -26,7 +26,7 @@ namespace OniMoono.Host.Install
             try
             {
                 foreach (var file in Directory.EnumerateFiles(dir))
-                    if (Path.GetFileName(file).ToLowerInvariant() == FileName) { path = file; break; }
+                    if (Path.GetFileName(file).Equals(FileName, StringComparison.OrdinalIgnoreCase)) { path = file; break; }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
             if (path == null) return null;

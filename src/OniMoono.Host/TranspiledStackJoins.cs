@@ -20,6 +20,7 @@ namespace OniMoono.Host
     /// produce (CodeTranspiler.GetResult), each path that brings values to a join reached with an
     /// empty stack elsewhere pops them on its way there. A method whose depths differ otherwise,
     /// or whose code after such a join would take the values, is left as it is.
+    [RunsRarely("as a mod patches")]
     internal static class TranspiledStackJoins
     {
         /// A path into a join: from the instruction at Source (by its branch, or falling through)

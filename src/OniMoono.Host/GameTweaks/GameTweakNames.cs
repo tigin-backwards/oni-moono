@@ -43,6 +43,7 @@ namespace OniMoono.Host.GameTweaks
     /// thread pinning), the one this row needs: grayed out while that row shows another.
     /// `Range`: a row whose value is a typed number, from its first to its last (the FPS limit); 0,
     /// an empty field, is none of it.
+    [RunsRarely("at start-up, and when the tweaks are shown")]
     internal sealed record TweakInfo(string Id, TweakGroup Group, string Title, string Effect, string Detail = "", TweakGain? Gain = null, bool IsTweak = true,
         string[]? Choices = null, bool ChangesBehaviour = false, bool OnByDefault = false, string[]? CatalogChoices = null, bool WindowsOnly = false, bool CostsSpeed = false,
         string[]? OnlyOn = null, string? Requires = null, string? RequiresChoice = null, (int Min, int Max)? Range = null)
@@ -86,6 +87,7 @@ namespace OniMoono.Host.GameTweaks
     /// for docs/TWEAKS.md's list (generated from this; GameTweakCatalogTests fails when they
     /// disagree, `ONI_UPDATE_DOCS=1` rewrites it). Plain .NET with no game types: options are read
     /// before the game's assemblies (Harmony among them) can be resolved, and the tests compile it in.
+    [RunsRarely("at start-up")]
     internal static class GameTweakNames
     {
         public const string SplashRow = "splash", FrameStatsRow = "frame-stats", LogPathsRow = "log-paths", GpuRow = "gpu", MaxFrameRateRow = "max-frame-rate", BackgroundMaxFrameRateRow = "background-max-frame-rate", BackgroundDrawLessRow = "background-draw-less", RendererRow = "renderer", DxgiRow = "dxgi", StallRepeatsRow = "stall-repeats", AsyncCameraRow = "smooth-camera", SmoothCameraMarginRow = "smooth-camera-margin",

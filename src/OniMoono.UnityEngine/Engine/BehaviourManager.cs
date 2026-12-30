@@ -295,6 +295,7 @@ namespace OniMoono.Engine
 
         /// Frame stats: the scripts' update callbacks that took the most wall time since the last
         /// call, as "Type.Phase ms" per frame over the given frames; the totals restart.
+        [RunsRarely("with --frame-stats, once a report")]
         public static string TakeScriptTimes(int frames, int count)
         {
             var all = new List<(string Name, double Ms)>();

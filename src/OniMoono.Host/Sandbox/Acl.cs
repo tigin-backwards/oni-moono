@@ -161,7 +161,7 @@ namespace OniMoono.Host.Sandbox
         /// Whether entries that apply to the object itself allow `sids` together all of `mask`
         /// (an AppContainer's process: its container's SID, its capabilities and ALL RESTRICTED
         /// APPLICATION PACKAGES, whose rights Windows adds up).
-        public bool AllowsAny(IEnumerable<byte[]> sids, uint mask)
+        public bool AllowsAny(IReadOnlyList<byte[]> sids, uint mask)
         {
             uint granted = 0;
             foreach (var e in Entries)

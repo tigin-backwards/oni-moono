@@ -34,6 +34,7 @@ namespace OniMoono.GameTweaks
     /// A member a MissingMethodException, MissingFieldException or TypeLoadException says is
     /// missing, from the runtime's own message forms (CoreCLR's and Mono's, which Moono's
     /// MonoMissingMembers and MonoMissingTypes reproduce).
+    [RunsRarely("after a crash")]
     public sealed class MissingMember
     {
         public enum Kinds { Method, Field, Type }
@@ -112,7 +113,7 @@ namespace OniMoono.GameTweaks
             string full = split < 0 ? head : head.Substring(split + 1);
             // Generic method arguments ("RemoveOffscreenTargets<!0>") are not part of the name.
             int lt = full.IndexOf('<');
-            if (lt > 0 && full.EndsWith(">")) full = full.Substring(0, lt);
+            if (lt > 0 && full.EndsWith('>')) full = full.Substring(0, lt);
             string type, name;
             int ctor = full.LastIndexOf("..", StringComparison.Ordinal);
             if (ctor >= 0 && (full.EndsWith("..ctor") || full.EndsWith("..cctor")))
@@ -214,7 +215,7 @@ namespace OniMoono.GameTweaks
         {
             t = t.Trim();
             string suffix = "";
-            while (t.EndsWith("&") || t.EndsWith("*") || t.EndsWith("[]"))
+            while (t.EndsWith('&') || t.EndsWith('*') || t.EndsWith("[]"))
             {
                 int n = t.EndsWith("[]") ? 2 : 1;
                 suffix = t.Substring(t.Length - n) + suffix;
@@ -242,7 +243,7 @@ namespace OniMoono.GameTweaks
         }
 
         // A generic parameter ("!0", "T") matches any type: the message and the reference name it differently.
-        static bool SameType(string a, string b) => a == b || a.StartsWith("!") || b.StartsWith("!") || a.Length == 1 || b.Length == 1;
+        static bool SameType(string a, string b) => a == b || a.StartsWith('!') || b.StartsWith('!') || a.Length == 1 || b.Length == 1;
     }
 
     /// The crash blame's rules (docs/tweaks/fix-crash-blame.md): which mods a crash's exception
@@ -250,6 +251,7 @@ namespace OniMoono.GameTweaks
     /// methods, types or mods, and no count tuned to past crashes. Plain .NET: the game's,
     /// Harmony's and the metadata reader's parts are given (CrashBlame), and the unit tests give
     /// their own.
+    [RunsRarely("after a crash")]
     public sealed class CrashBlameCore
     {
         /// Whether an assembly is the runtime's, the player's (Moono's engine) or the patch
@@ -288,11 +290,11 @@ namespace OniMoono.GameTweaks
             if (exception != null)
             {
                 foreach (var e in chain)
-                    foreach (var f in new StackTrace(e, false).GetFrames() ?? new StackFrame[0])
+                    foreach (var f in new StackTrace(e, false).GetFrames() ?? Array.Empty<StackFrame>())
                         if (f != null) frames.Add(Classify(f));
             }
             else if (logSite != null)
-                foreach (var f in logSite.GetFrames() ?? new StackFrame[0])
+                foreach (var f in logSite.GetFrames() ?? Array.Empty<StackFrame>())
                     if (f != null) frames.Add(Classify(f));
 
             // The throw site: the first frame that is neither the runtime's, the player's nor the
@@ -410,9 +412,9 @@ namespace OniMoono.GameTweaks
 
         IEnumerable<(MethodInfo Patch, string Kind)> Patches(MethodBase original)
         {
-            if (PatchesOf == null) return new (MethodInfo, string)[0];
+            if (PatchesOf == null) return Array.Empty<(MethodInfo, string)>();
             try { return new List<(MethodInfo, string)>(PatchesOf(original)); }
-            catch (Exception) { return new (MethodInfo, string)[0]; }
+            catch (Exception) { return Array.Empty<(MethodInfo, string)>(); }
         }
 
         static List<BlameMod> Owners(IReadOnlyList<BlameMod> mods, MethodBase method)
@@ -462,7 +464,7 @@ namespace OniMoono.GameTweaks
             return list;
         }
 
-        static IEnumerable<string> AssemblyNames(BlameMod m)
+        static HashSet<string> AssemblyNames(BlameMod m)
         {
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var a in m.Assemblies)

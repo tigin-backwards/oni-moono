@@ -24,6 +24,7 @@ namespace OniMoono.Host
     /// code is compiled, so optimized code of the frames calls them as tier 0 does. They are called
     /// once per mod or once per start, so a call each costs nothing measurable; the same methods
     /// run in the same order.
+    [RunsRarely("at start-up")]
     internal static class ModLoaderInlining
     {
         /// "Type:Method", types of Assembly-CSharp or its firstpass; every overload is marked. The

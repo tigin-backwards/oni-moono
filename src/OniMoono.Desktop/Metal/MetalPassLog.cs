@@ -14,6 +14,7 @@ namespace OniMoono.Desktop.Metal
     /// logged: target, size, attachments (MTLPixelFormat, bytes a texel, cleared or loaded),
     /// draws, indices and the programs drawn most. Device thread only; off, it costs a flag test
     /// a pass and a draw.
+    [RunsRarely("with the pass log on")]
     internal sealed class MetalPassLog
     {
         public static readonly bool On = Environment.GetEnvironmentVariable("ONI_METAL_PASS_LOG") == "1";

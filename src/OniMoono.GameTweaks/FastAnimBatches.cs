@@ -148,6 +148,7 @@ namespace OniMoono.GameTweaks
         static readonly Action<int> deferBody = DeferBody;
         static long deferred;
 
+        [RunsRarely("at start-up")]
         public static void Install(Harmony harmony)
         {
             if (writeInstanceMethod == null || writeSymbolsMethod == null || writeOverridesMethod == null || trackerPosition == null)

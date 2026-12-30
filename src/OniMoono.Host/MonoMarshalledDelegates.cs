@@ -103,6 +103,7 @@ namespace OniMoono.Host
         }
 
         /// Sends the module's delegates for native code through Keep. Returns the calls changed.
+        [RunsRarely("as an assembly loads")]
         internal static int RewriteModule(Cecil.ModuleDefinition module)
         {
             Cecil.MethodReference? keep = null, pointer = null, pointerOf = null;

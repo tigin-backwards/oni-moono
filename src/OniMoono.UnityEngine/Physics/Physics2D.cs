@@ -253,7 +253,7 @@ namespace OniMoono.Engine
         public override void CopyStateFrom(NativeObject source)
         {
             base.CopyStateFrom(source);
-            Paths = ((PolygonCollider2DNative)source).Paths.Select(p => (Vector2[])p.Clone()).ToList();
+            Paths = ((PolygonCollider2DNative)source).Paths.ConvertAll(static p => (Vector2[])p.Clone());
         }
 
         public override void Bind(Fields data, IReferenceResolver resolver)
@@ -261,10 +261,23 @@ namespace OniMoono.Engine
             base.Bind(data, resolver);
             Paths = new List<Vector2[]>();
             foreach (var path in data.Struct("m_Points").Array("m_Paths"))
-                Paths.Add(((object[])path).Cast<Fields>().Select(TransformBinder.ToVector2).ToArray());
+                Paths.Add(Array.ConvertAll((object[])path, static p => TransformBinder.ToVector2((Fields)p)));
         }
 
-        public override Bounds WorldBounds(Matrix4x4 m) => PointBounds(m, Paths.SelectMany(p => p).ToArray(), Offset, 0f);
+        public override Bounds WorldBounds(Matrix4x4 m)
+        {
+            if (Paths.Count == 1) return PointBounds(m, Paths[0], Offset, 0f);
+            int count = 0;
+            foreach (var path in Paths) count += path.Length;
+            var points = new Vector2[count];
+            int at = 0;
+            foreach (var path in Paths)
+            {
+                path.CopyTo(points, at);
+                at += path.Length;
+            }
+            return PointBounds(m, points, Offset, 0f);
+        }
     }
 
     /// An EdgeCollider2D's open line (points in local space) and its radius.
@@ -285,7 +298,7 @@ namespace OniMoono.Engine
         public override void Bind(Fields data, IReferenceResolver resolver)
         {
             base.Bind(data, resolver);
-            Points = data.Array("m_Points").Cast<Fields>().Select(TransformBinder.ToVector2).ToArray();
+            Points = data.ArrayOf<Fields, Vector2>("m_Points", TransformBinder.ToVector2);
             EdgeRadius = data.Float("m_EdgeRadius");
         }
 

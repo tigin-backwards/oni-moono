@@ -39,6 +39,7 @@ namespace OniMoono.Host
         /// recorded. `scrubber`: the log's (null with --log-paths full). `version`: this build's
         /// release or commit, `dialog`: on or off (Dialog), for the crash window. `testRun`: a run
         /// home of its own, whose watcher removes the helper's registry value it added (Wer).
+        [RunsRarely("at start-up")]
         public static string Install(string logPath, string dumps, LogScrubber? scrubber, string version, string dialog, bool testRun = false)
         {
             var forced = Environment.GetEnvironmentVariable("ONI_CRASH_DUMPS");
@@ -133,7 +134,7 @@ namespace OniMoono.Host
             return hidden;
         }
 
-        static IEnumerable<(string Path, string Replacement)> Folders()
+        static List<(string Path, string Replacement)> Folders()
         {
             string profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             if (!OperatingSystem.IsWindows())
@@ -222,6 +223,7 @@ namespace OniMoono.Host
             }
         }
 
+        [RunsRarely("at start-up")]
         static void GameDescribed()
         {
             try

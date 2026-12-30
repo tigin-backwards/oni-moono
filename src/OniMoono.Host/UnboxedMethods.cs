@@ -192,6 +192,7 @@ namespace OniMoono.Host
 
         /// Where MonoMod's detours of `method` are applied (PlatformTripleDetourFactory.Detour's
         /// table of related detours: each ManagedDetourBox's SimpleNativeDetour).
+        [RunsRarely("as a mod patches")]
         internal static List<IntPtr> DetourSources(MethodBase method)
         {
             var found = new List<IntPtr>();

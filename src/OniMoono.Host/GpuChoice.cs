@@ -26,6 +26,7 @@ namespace OniMoono.Host
     /// never reads) and in .NET's, for processes the player starts. One the user set is never
     /// changed; those Moono set are named in ONI_MOONO_GPU_ENV, so that the run App.Restart starts
     /// (which inherits them) replaces them with its own choice.
+    [RunsRarely("at start-up")]
     internal static class GpuChoice
     {
         public const string Default = "default", Discrete = "discrete", Integrated = "integrated";

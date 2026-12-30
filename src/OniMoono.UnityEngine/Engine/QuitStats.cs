@@ -10,6 +10,7 @@ namespace OniMoono.Engine
     /// or more, the engine's side of destroying each object, the garbage collections meanwhile
     /// and the process's memory before. Counted only while the player quits (On).
     /// ONI_QUIT_STATS=1 adds the script types whose callbacks took longest in all.
+    [RunsRarely("at exit")]
     internal static class QuitStats
     {
         public static bool On;
@@ -78,6 +79,11 @@ namespace OniMoono.Engine
             if (!byType) return;
             types.TryGetValue(type, out var t);
             types[type] = (t.Ticks + ticks, t.Calls + 1);
+        }
+
+        public static void Log()
+        {
+            foreach (var line in Lines()) EngineLog.Engine(line);
         }
 
         /// The log lines: the steps in order, then the destruction's parts.

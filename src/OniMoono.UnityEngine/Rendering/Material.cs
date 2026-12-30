@@ -563,7 +563,7 @@ namespace OniMoono.Engine.Rendering
                 DisabledPasses.UnionWith(other.DisabledPasses);
             }
             Properties.CopyFrom(other.Properties);
-            Keywords.Set(other.Keywords.Items);
+            Keywords.Set(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(other.Keywords.Items));
             CustomRenderQueue = other.CustomRenderQueue;
             GlobalIlluminationFlags = other.GlobalIlluminationFlags;
             if (!includeShader && Shader) AddShaderDefaults((ShaderNative)Shader.NativeOrThrow);
@@ -593,7 +593,7 @@ namespace OniMoono.Engine.Rendering
             // Unity 2021.2 split the keywords into valid and invalid lists; a material from an
             // earlier version (a mod's bundle) has them space-separated in one string.
             if (f.Contains("m_ValidKeywords"))
-                Keywords.Set(f.Array("m_ValidKeywords").Cast<string>().Concat(f.Array("m_InvalidKeywords").Cast<string>()));
+                Keywords.Set([.. f.ArrayOf<string>("m_ValidKeywords"), .. f.ArrayOf<string>("m_InvalidKeywords")]);
             else
                 Keywords.Set(f.String("m_ShaderKeywords").Split(' ', StringSplitOptions.RemoveEmptyEntries));
             GlobalIlluminationFlags = (MaterialGlobalIlluminationFlags)f.Get<uint>("m_LightmapFlags");

@@ -19,6 +19,7 @@ namespace OniMoono.GameTweaks
     /// methods whose patching by another owner makes a tweak step aside (Guards). Graded and
     /// worded by ModOverlapsCore. Player.log gets the block when it differs from the last one.
     /// Anything that throws leaves no overlaps, with a log line.
+    [RunsRarely("once, and when the Moono Tweaks screen opens")]
     public static class ModOverlaps
     {
         static HashSet<string> enabled = new HashSet<string>(StringComparer.Ordinal);

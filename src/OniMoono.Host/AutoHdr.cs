@@ -31,6 +31,7 @@ namespace OniMoono.Host
     /// from the next start; the Moono Tweaks screen applies one as it saves, before its restart.
     /// HKCU only, never HKLM; failures are logged and never stop the game.
     /// tools/HdrCheck/auto-hdr-reg.ps1 is the measured reference. ARCHITECTURE §3.5 ("Auto HDR on OniMoono.exe").
+    [RunsRarely("at start-up")]
     internal static class AutoHdr
     {
         public const string Follow = "follow", On = "on", Off = "off";

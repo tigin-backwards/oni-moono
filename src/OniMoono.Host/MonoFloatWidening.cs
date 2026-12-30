@@ -28,6 +28,7 @@ namespace OniMoono.Host
     ///
     /// Only worldgen is rewritten (Scope): it runs once, before a game starts, so doubles cost
     /// nothing in play. The simulation's hot code keeps its float32 arithmetic.
+    [RunsRarely("as an assembly loads")]
     internal static class MonoFloatWidening
     {
         /// The tweak's switch (Program sets it before any assembly loads).

@@ -130,18 +130,20 @@ namespace OniMoono.Desktop.Gl
 
         /// The lines of a finished warm-up: the builds and where their time went; what they cost
         /// the frames; and the builds at first use since the last warm-up, when there were any.
-        internal static IEnumerable<string> Summary(long ran, long skipped, long ticks, double sinceAskedMs, ProgramBuildLog warmed, ProgramBuildLog firstUse,
+        internal static List<string> Summary(long ran, long skipped, long ticks, double sinceAskedMs, ProgramBuildLog warmed, ProgramBuildLog firstUse,
             long heldFrames, long heldTicks, long batches, long spanTicks, double processCpuMs, int processors)
         {
             static string Ms(long t) => ProgramBuildLog.Ms(t);
             var c = System.Globalization.CultureInfo.InvariantCulture;
-            yield return $"shader warm-up: {ran} programs built in {Ms(ticks)} ms on the GL thread while it was idle ({warmed.Sum.CpuText()} on that thread), "
-                + $"{skipped} queued twice or built at first use already, done {sinceAskedMs.ToString("F0", c)} ms after the warm-up was asked";
+            var lines = new List<string>();
+            lines.Add($"shader warm-up: {ran} programs built in {Ms(ticks)} ms on the GL thread while it was idle ({warmed.Sum.CpuText()} on that thread), "
+                + $"{skipped} queued twice or built at first use already, done {sinceAskedMs.ToString("F0", c)} ms after the warm-up was asked");
             if (ran > 0)
-                yield return $"shader warm-up: {warmed.Describe()}; {heldFrames} frames or calls were handed over during a build and waited {Ms(heldTicks)} ms in all; "
-                    + $"over the warm-up's {Ms(spanTicks)} ms the GL thread executed {batches} frames or calls and the process used {processCpuMs.ToString("F0", c)} ms of CPU on {processors} logical processors";
+                lines.Add($"shader warm-up: {warmed.Describe()}; {heldFrames} frames or calls were handed over during a build and waited {Ms(heldTicks)} ms in all; "
+                    + $"over the warm-up's {Ms(spanTicks)} ms the GL thread executed {batches} frames or calls and the process used {processCpuMs.ToString("F0", c)} ms of CPU on {processors} logical processors");
             if (firstUse.Count > 0)
-                yield return $"shader programs at first use: {firstUse.Count} built in {Ms(firstUse.Sum.Total)} ms while the main thread waited ({firstUse.Sum.CpuText()} on the GL thread): {firstUse.Describe()}";
+                lines.Add($"shader programs at first use: {firstUse.Count} built in {Ms(firstUse.Sum.Total)} ms while the main thread waited ({firstUse.Sum.CpuText()} on the GL thread): {firstUse.Describe()}");
+            return lines;
         }
 
         /// GL thread, from GlPrograms.Get (the main thread waits): a variant built here and not yet

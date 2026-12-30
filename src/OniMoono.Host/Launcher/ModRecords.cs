@@ -107,7 +107,7 @@ namespace OniMoono.Mods
                 if (System.IO.File.Exists(source))
                 {
                     using (var zip = OniMoono.Host.Launcher.ModArchive.OpenZip(source))
-                        foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith("/", StringComparison.Ordinal) && !e.FullName.EndsWith("\\", StringComparison.Ordinal))
+                        foreach (var entry in zip.Entries.Where(e => !e.FullName.EndsWith('/') && !e.FullName.EndsWith('\\'))
                                      .OrderBy(e => Normal(e.FullName), StringComparer.Ordinal))
                             using (var s = entry.Open())
                                 Add(sha, Normal(entry.FullName), entry.Length, s);

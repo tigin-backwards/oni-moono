@@ -8,6 +8,7 @@ namespace OniMoono.Engine.Rendering
     /// Diagnostics (ONI_TEXTURE_MEMORY_LOG=N): every N frames, the texel memory held on the CPU
     /// side and the bytes of the texel textures that have a device copy, with the largest
     /// textures; and each Resources.UnloadAsset call with what it was handed.
+    [RunsRarely("with its log option on")]
     internal static class TextureMemoryLog
     {
         static readonly int Every = int.TryParse(Environment.GetEnvironmentVariable("ONI_TEXTURE_MEMORY_LOG"), out var n) ? n : 0;

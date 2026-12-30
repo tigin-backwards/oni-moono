@@ -190,6 +190,7 @@ namespace OniMoono.Desktop.Vulkan
         /// discrete GPU as they steer the original. Otherwise an old discrete GPU's driver
         /// (Vulkan 1.2, say) would put the game on the integrated GPU. On Linux under "default"
         /// only when the discrete GPU is the first listed (the driver's default, OpenGL's GPU).
+        [RunsRarely("at start-up")]
         public static int Choose(IReadOnlyList<VkCandidate> candidates, string gpuChoice, bool allowSoftware, bool defaultInDriverOrder, out string reason)
         {
             bool driverOrder = defaultInDriverOrder && gpuChoice is not ("integrated" or "discrete");
@@ -262,6 +263,7 @@ namespace OniMoono.Desktop.Vulkan
         /// Instance, device and allocator; throws VulkanUnavailableException with the reason,
         /// having released whatever it made. `admit`, given the chosen GPU and driver before the
         /// device is made, returns why not to go on (the deny list, the start-up guard) or null.
+        [RunsRarely("at start-up")]
         public VkContext(string gpuChoice, bool allowSoftware, string cacheDirectory, Func<VkGpuIdentity, string> admit = null)
         {
             pipelineCachePath = cacheDirectory == null ? null : System.IO.Path.Combine(cacheDirectory, "vulkan-pipelines.bin");
@@ -277,6 +279,7 @@ namespace OniMoono.Desktop.Vulkan
             }
         }
 
+        [RunsRarely("at start-up")]
         void Create(string gpuChoice, bool allowSoftware, Func<VkGpuIdentity, string> admit)
         {
             if (!LoaderPresent(out var loader)) throw new VulkanUnavailableException(loader);
@@ -609,6 +612,7 @@ namespace OniMoono.Desktop.Vulkan
         /// renderer: DXGI also lists remote, indirect and virtual displays. Microsoft's own
         /// adapters (Basic Render Driver, WARP) and software ones are left out, and nothing is
         /// said when a Vulkan device gives no LUID (it might be any of them).
+        [RunsRarely("at start-up")]
         public static IEnumerable<string> UnlistedByVulkan(IReadOnlyList<OniMoono.Desktop.Gl.Dxgi.Adapter> dxgi, IReadOnlyList<VkCandidate> vulkan)
         {
             if (vulkan.Any(c => !c.Software && c.Luid == 0)) return [];
@@ -698,6 +702,7 @@ namespace OniMoono.Desktop.Vulkan
 
         /// The GPUs from a count call and a fill call of vkEnumeratePhysicalDevices, the
         /// loader's wrapped handles only.
+        [RunsRarely("at start-up")]
         VulkanGpu[] LoaderPhysicalDevices()
         {
             var enumerate = Instance.Fn.vkEnumeratePhysicalDevices;
@@ -723,6 +728,7 @@ namespace OniMoono.Desktop.Vulkan
         /// The handles of a vkEnumeratePhysicalDevices fill call that the loader wrapped: none
         /// unless it succeeded (VK_SUCCESS or VK_INCOMPLETE), and then the first `written`, the
         /// count it reported; never a null one.
+        [RunsRarely("at start-up")]
         internal static nint[] LoaderWrapped(VkResult result, int written, IReadOnlyList<nint> handles)
             => result is VkResult.Success or VkResult.Incomplete
                 ? handles.Take(Math.Clamp(written, 0, handles.Count)).Where(h => h != 0).ToArray()

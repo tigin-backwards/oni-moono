@@ -11,7 +11,7 @@ namespace TMPro
     public partial class TextMeshProUGUI
     {
         bool m_VerticesDirty, m_MaterialDirty;
-        TMP_SubMeshUI[] m_SubMeshes = new TMP_SubMeshUI[0];
+        TMP_SubMeshUI[] m_SubMeshes = [];
         Vector2 m_LastRectSize;
         Canvas m_CanvasCache;
         CanvasRenderer m_canvasRenderer;

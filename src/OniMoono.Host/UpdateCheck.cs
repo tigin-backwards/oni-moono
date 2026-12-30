@@ -16,6 +16,7 @@ namespace OniMoono.Host
     /// One release of Moono, as GitHub's releases API lists it.
     /// `Assets`: its assets' names and sizes (the GitHub updater installs only a release with
     /// moono-release.json); `Published`: when it was published (ISO 8601), "" when not known.
+    [RunsRarely("once, for the update check")]
     internal sealed record MoonoRelease(string Tag, string Title, bool Prerelease, string Url, string Body, IReadOnlyList<(string Name, long Size)>? Assets = null,
         string Published = "")
     {
@@ -50,6 +51,7 @@ namespace OniMoono.Host
     ///
     /// The list it read also gives the "Updated" badge its notes (UpdatedNotice), on GitHub
     /// installs, the first launches after Moono updated.
+    [RunsRarely("once, for the update check")]
     internal static class UpdateCheck
     {
         public const string ReleasesUrl = "https://api.github.com/repos/tigin-backwards/oni-moono/releases";

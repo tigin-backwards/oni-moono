@@ -90,7 +90,7 @@ namespace OniMoono.Engine.Particles
 
         public int ParticleCount => count;
         public ReadOnlySpan<Particle> Particles => particles.AsSpan(0, count);
-        public IReadOnlyList<TrailPath> OrphanTrails => orphanTrails;
+        public List<TrailPath> OrphanTrails => orphanTrails;
 
         public override void Bind(Fields data, IReferenceResolver resolver)
         {

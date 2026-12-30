@@ -130,7 +130,8 @@ namespace OniMoono.Engine
         /// DontDestroyOnLoad ones included.
         public static void UnloadAll()
         {
-            foreach (var scene in Scenes.WithDontDestroyOnLoad().ToArray()) Unload(scene, notify: false);
+            foreach (var scene in Scenes.Loaded.ToArray()) Unload(scene, notify: false);
+            Unload(Scenes.DontDestroyOnLoadScene, notify: false);
         }
 
         /// Destroys a scene's objects (DontDestroyOnLoad objects live in their own scene); a scene

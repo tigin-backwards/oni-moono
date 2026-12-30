@@ -9,6 +9,7 @@ namespace OniMoono.Desktop.Gl
     /// queries around each operation read back three frames later (some drivers return equal
     /// timestamps within a batch: Mesa's D3D12 backend under WSL), reported with the frame
     /// counters, by GL thread time. Adds a query pair per operation; for measurement runs only.
+    [RunsRarely("with the GPU profile on")]
     internal static unsafe class GlGpuProfile
     {
         public static bool Enabled;

@@ -413,7 +413,7 @@ namespace OniMoono.Host.Launcher
                 var c = at.C;
                 if (right && at.Save < 0)
                 {
-                    if (!loadOpen.Contains(c.Folder)) { loadOpen.Add(c.Folder); m.C.Log($"launcher: Load: {c.Name} opened"); }
+                    if (loadOpen.Add(c.Folder)) m.C.Log($"launcher: Load: {c.Name} opened");
                     else if (c.Loadable(0, 1) is >= 0 and var i) ui.FocusTo(c.SaveIds[i]);
                 }
                 else if (left && at.Save < 0 && loadOpen.Remove(c.Folder)) m.C.Log($"launcher: Load: {c.Name} closed");

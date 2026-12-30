@@ -74,7 +74,7 @@ namespace OniMoono.Host.Install
         /// keeps its copy of the Workshop item, are in them); on Windows also LocalLow's folder and the sandbox policy's read-write folders, on
         /// Linux the sandbox's cache and temporary folders and the policy's read-write ones. A
         /// mod could put a Moono there for a later start to install, outside the sandbox.
-        static IReadOnlyList<string> GameWrites(string? runHome)
+        static List<string> GameWrites(string? runHome)
         {
             var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             bool windows = OperatingSystem.IsWindows();

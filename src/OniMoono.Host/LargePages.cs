@@ -23,6 +23,7 @@ namespace OniMoono.Host
     /// advised too (MADV_HUGEPAGE): what it takes later is large from its first use where the
     /// system allows. Only how memory is mapped changes, never what is in it, so ranges that
     /// went or changed since they were listed do no harm: the call fails, or merges what is there.
+    [RunsRarely("at start-up")]
     internal static unsafe class LargePages
     {
         [DllImport("libc", SetLastError = true)] static extern int madvise(nint address, nuint size, int advice);

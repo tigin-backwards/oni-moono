@@ -170,6 +170,7 @@ namespace OniMoono.Host
 
         public SerializedMethod(MethodInfo method) => Method = method;
 
+        [RunsRarely("when a delegate is serialized")]
         public void GetObjectData(SerializationInfo info, StreamingContext context)
         {
             ArgumentNullException.ThrowIfNull(info);
@@ -229,6 +230,7 @@ namespace OniMoono.Host
     {
         readonly MethodInfo method;
 
+        [RunsRarely("when a delegate is serialized")]
         SerializedMemberHolder(SerializationInfo info, StreamingContext context)
         {
             string name = info.GetString("Name")!, className = info.GetString("ClassName")!, assemblyName = info.GetString("AssemblyName")!;
@@ -259,6 +261,7 @@ namespace OniMoono.Host
         /// The return type, name and parameter types, each as its ToString() prints it (Mono's
         /// FormatTypeName(true): TypeNameKind.SerializationName), by-ref ones with their '&', and
         /// the type arguments as MethodInfo.ToString() prints them ("Same[Int32]", measured).
+        [RunsRarely("when a delegate is serialized")]
         public static string Serialization(MethodInfo method)
         {
             var sb = new StringBuilder();

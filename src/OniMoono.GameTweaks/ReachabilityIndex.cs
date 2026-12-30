@@ -104,9 +104,9 @@ namespace OniMoono.GameTweaks
     {
         public readonly int Width, CellCount;
         readonly int[] head;
-        int[] next = new int[0], prev = new int[0], cellOf = new int[0], stamp = new int[0];
-        OffsetBounds[] bounds = new OffsetBounds[0];
-        object[] owner = new object[0];
+        int[] next = Array.Empty<int>(), prev = Array.Empty<int>(), cellOf = Array.Empty<int>(), stamp = Array.Empty<int>();
+        OffsetBounds[] bounds = Array.Empty<OffsetBounds>();
+        object[] owner = Array.Empty<object>();
         readonly Stack<int> free = new Stack<int>();
         int used, currentStamp;
         OffsetBounds union;

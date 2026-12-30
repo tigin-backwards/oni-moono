@@ -11,6 +11,7 @@ namespace OniMoono.Host
     /// Rendering-data gate: every texture, shader, material, mesh, sprite and sprite atlas in the
     /// player data loads through the engine's binders, and texel data matches the size implied
     /// by its format and dimensions.
+    [RunsRarely("for a check from the command line")]
     internal static class BindCheck
     {
         static readonly string[] files =

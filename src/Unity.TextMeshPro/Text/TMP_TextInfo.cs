@@ -8,13 +8,13 @@ namespace TMPro
     public partial class TMP_TextInfo
     {
         // Initial capacities of the arrays of a new text info.
-        const int InitialCharacters = 16, InitialWords = 8, InitialLinks = 0, InitialLines = 4, InitialPages = 4;
+        const int InitialCharacters = 16, InitialWords = 8, InitialLines = 4, InitialPages = 4;
 
         public TMP_TextInfo()
         {
             characterInfo = new TMP_CharacterInfo[InitialCharacters];
             wordInfo = new TMP_WordInfo[InitialWords];
-            linkInfo = new TMP_LinkInfo[InitialLinks];
+            linkInfo = [];
             lineInfo = new TMP_LineInfo[InitialLines];
             pageInfo = new TMP_PageInfo[InitialPages];
             meshInfo = new TMP_MeshInfo[1];

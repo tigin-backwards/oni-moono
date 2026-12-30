@@ -42,6 +42,7 @@ namespace OniMoono.Host
 
         /// Rewrites `Sim`'s two entry points; returns how many (0 when either is not the P/Invoke
         /// expected: the module is left as it is, and the tweak stays off).
+        [RunsRarely("as an assembly loads")]
         internal static int RewriteModule(Cecil.ModuleDefinition module)
         {
             if (module.GetType("Sim") is not { } sim) return 0;

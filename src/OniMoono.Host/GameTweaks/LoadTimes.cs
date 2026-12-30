@@ -13,6 +13,7 @@ namespace OniMoono.Host.GameTweaks
     /// (game tweak loading-animation) moves about evenly from a save's second load on. At most
     /// `Capacity` saves, the least recently loaded dropped first. Read once at start-up; written
     /// on a worker after a load, never during one. A file that does not parse is started anew.
+    [RunsRarely("once a load")]
     internal sealed class LoadTimes
     {
         public const int Capacity = 32;

@@ -92,6 +92,7 @@ namespace OniMoono.Desktop.Vulkan
             public readonly uint Count;
             public readonly byte** Pointers;
 
+            [RunsRarely("at start-up")]
             public Names(IReadOnlyCollection<string> names)
             {
                 Count = (uint)names.Count;

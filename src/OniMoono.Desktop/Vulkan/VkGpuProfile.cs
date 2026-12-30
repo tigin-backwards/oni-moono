@@ -14,6 +14,7 @@ namespace OniMoono.Desktop.Vulkan
     /// A batch's upload command buffer runs ahead of its rendering, so a later batch's uploads land
     /// in the segment before its first mark. Reported with the frame counters (--frame-stats),
     /// largest first. Adds two timestamps per pass; for measurement runs only.
+    [RunsRarely("with the GPU profile on")]
     internal sealed unsafe class VkGpuProfile : IDisposable
     {
         /// Timestamps a frame may write; a frame with more leaves the rest unmeasured (counted).

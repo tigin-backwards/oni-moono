@@ -14,6 +14,7 @@ namespace OniMoono.Host
     /// kernel, such as dxg's for a fence on WSL's /dev/dxg), elsewhere the IDs and states the
     /// process's thread list gives. The files are read directly (no ptrace, no tools), within a
     /// time budget, and nothing here throws.
+    [RunsRarely("when the game hangs or crashes")]
     internal static class ThreadDump
     {
         /// The whole dump's time, on a thread of its own: the log may be held by a hung thread.

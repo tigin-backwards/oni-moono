@@ -50,6 +50,7 @@ namespace OniMoono.Host
             }
         }
 
+        [RunsRarely("as an assembly loads")]
         static byte[]? Rewrite(byte[] image, ref byte[]? symbols, string path)
         {
             // Writing the module back resolves types of its references (an enum default value's).

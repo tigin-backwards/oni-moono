@@ -9,6 +9,7 @@ namespace OniMoono.Host
     /// Rows' values into the settings file, for both screens that write it: the main menu's Moono
     /// Tweaks (MoonoTweaksMenu) and the launcher's (Launcher.LauncherModel). Each value is a
     /// row's: 0 or 1 for a toggle, else the index in its Choices, or the number for a row with a Range.
+    [RunsRarely("when a setting changes")]
     internal static class SettingsEdit
     {
         /// A number row's value from its field: the number in its range, 0 for an empty field; null

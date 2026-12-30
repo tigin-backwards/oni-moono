@@ -11,6 +11,7 @@ namespace OniMoono.Host.GameTweaks
     /// produces. Each is documented in its class with what it changes and what was measured. Which
     /// are on comes from the Moono Tweaks screen's settings file or the command line
     /// (`--game-tweak`; EffectiveOptions); the defaults are GameTweakNames'.
+    [RunsRarely("at start-up")]
     internal static class GameTweaks
     {
         static bool backgroundSave;

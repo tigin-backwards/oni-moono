@@ -24,6 +24,7 @@ namespace OniMoono.Host
     /// SteamAPI_ManualDispatch_Init (an export older Steamworks SDKs lack) and the game ran
     /// without Steam, its DLCs unseen. A resolver set per assembly (SetDllImportResolver) runs
     /// before that probing.
+    [RunsRarely("once for each native plugin")]
     internal sealed class GamePlugins
     {
         readonly GameLayout layout;

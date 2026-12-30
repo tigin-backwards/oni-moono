@@ -155,7 +155,7 @@ namespace OniMoono.Engine
 
         /// Replaces the GameObject's Transform with one of TYPE (Transform or RectTransform), keeping
         /// its local placement and its place in the hierarchy.
-        static Component ConvertTransform(GameObject go, Type type)
+        static Transform ConvertTransform(GameObject go, Type type)
         {
             var old = (Transform)go.Components[0];
             var oldNative = old.TransformNative;

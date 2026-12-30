@@ -177,6 +177,7 @@ namespace OniMoono.Desktop.Vulkan
             public readonly List<Statement> Statements = new();
         }
 
+        static readonly Regex Spaces = new(@"\s+"), Main = new(@"^void main\s*\(\s*(void)?\s*\)$"), InstanceId = new(@"\bgl_InstanceID\b");
         static readonly Regex LayoutPrefix = new(@"^layout\s*\(([^)]*)\)\s*", RegexOptions.Compiled);
         static readonly Regex Declarator = new(@"^(\w+)\s+(\w+)\s*(?:\[\s*(\d+)\s*\])?$", RegexOptions.Compiled);
         static readonly HashSet<string> Interpolations = new(StringComparer.Ordinal) { "flat", "noperspective", "smooth", "centroid", "invariant", "precise", "highp", "mediump", "lowp" };
@@ -220,7 +221,7 @@ namespace OniMoono.Desktop.Vulkan
         static void Classify(Stage stage, int start, int end, bool opensBlock)
         {
             var raw = stage.Source[start..end];
-            var text = Regex.Replace(raw, @"\s+", " ").Trim();
+            var text = Spaces.Replace(raw, " ").Trim();
             if (text.Length == 0) return;
             var s = new Statement { Start = start, End = end, Text = text };
             string layout = "";
@@ -238,7 +239,7 @@ namespace OniMoono.Desktop.Vulkan
                 if (words.Length == 2 && words[0] == "uniform") { s.Kind = StatementKind.UniformBlock; s.Name = words[1]; }
                 else if (words.Length >= 2 && words[^2] == "buffer" && Array.TrueForAll(words[..^2], w => w is "readonly" or "writeonly" or "coherent" or "restrict" or "volatile"))
                 { s.Kind = StatementKind.StorageBuffer; s.Name = words[^1]; }
-                else if (Regex.IsMatch(rest, @"^void main\s*\(\s*(void)?\s*\)$")) s.Kind = StatementKind.Main;
+                else if (Main.IsMatch(rest)) s.Kind = StatementKind.Main;
                 else return;
                 stage.Statements.Add(s);
                 return;
@@ -332,7 +333,7 @@ namespace OniMoono.Desktop.Vulkan
                 int binding = vertex ? VertexGlobalsBinding : FragmentGlobalsBinding;
                 o.Insert(globalsAt, $"\nlayout(std140, set = 1, binding = {binding}) uniform {block} {{\n{globals}}};\n");
             }
-            var text = Regex.Replace(o.ToString(), @"\bgl_InstanceID\b", "gl_InstanceIndex");
+            var text = InstanceId.Replace(o.ToString(), "gl_InstanceIndex");
             if (vertex)
                 text += "\nvoid main()\n{\n    oni_main();\n"
                     + "    gl_Position.z = 0.5 * (gl_Position.w - gl_Position.z);\n"

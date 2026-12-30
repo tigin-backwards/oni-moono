@@ -79,6 +79,7 @@ namespace OniMoono.Host.GameTweaks
             return reason;
         }
 
+        [RunsRarely("at start-up")]
         static string? Reason()
         {
             // Its checks against the game (TweakInstall): off, the session keeps the game's flat arrays.
@@ -107,6 +108,7 @@ namespace OniMoono.Host.GameTweaks
             return null;
         }
 
+        [RunsRarely("at start-up")]
         static bool CallsHelpers(MethodBase method)
         {
             try

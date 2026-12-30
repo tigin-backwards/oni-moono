@@ -25,7 +25,7 @@ namespace OniMoono.Host
         }
 
         /// `ldarg.1 (directoryName); callvirt object::GetHashCode` becomes a call to Mono's hash.
-        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        static List<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             var getHashCode = typeof(object).GetMethod(nameof(GetHashCode), Type.EmptyTypes)!;
             var monoHash = typeof(MonoHash).GetMethod(nameof(MonoHash.OfString))!;

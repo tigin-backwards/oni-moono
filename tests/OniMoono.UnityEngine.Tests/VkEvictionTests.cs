@@ -14,7 +14,7 @@ namespace OniMoono.Tests
         sealed record Tex(string Name, long Stamp, long Bytes, bool Evictable = true);
 
         static List<string> Choose(IEnumerable<Tex> textures, long before, long needed)
-            => VkEvictionPlan.Choose(textures, t => t.Stamp, t => t.Bytes, t => t.Evictable, before, needed).Select(t => t.Name).ToList();
+            => VkEvictionPlan.Choose(textures.ToHashSet(), t => t.Stamp, t => t.Bytes, t => t.Evictable, before, needed).Select(t => t.Name).ToList();
 
         [Fact]
         public void TheLeastRecentlyUsedIdleTexturesGoFirstUntilEnoughIsFound()

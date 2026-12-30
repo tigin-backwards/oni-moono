@@ -19,6 +19,7 @@ namespace OniMoono.Assets.Shaders
     /// Each edit matches the shape the game's program has (U60) and gives null for any other: a
     /// program of another shape is kept as shipped. Vulkan's SPIR-V edit needs SPIRV-Tools and
     /// lives with the Vulkan device (OniMoono.Desktop.Vulkan.HumanAtlasSpirv).
+    [RunsRarely("once for each of the Duplicants' programs")]
     public static class HumanAtlasPatch
     {
         /// The atlases the edited programs read, and the names of the three added.

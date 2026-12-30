@@ -607,7 +607,7 @@ namespace UnityEngine.UI
         {
             if (m_ReadOnly || caretPositionInternal == caretSelectPositionInternal) return;
             int start = Math.Min(caretPositionInternal, caretSelectPositionInternal), end = Math.Max(caretPositionInternal, caretSelectPositionInternal);
-            m_Text = text.Substring(0, start) + text.Substring(end);
+            m_Text = text.Remove(start, end - start);
             caretPositionInternal = caretSelectPositionInternal = start;
         }
 
@@ -811,7 +811,7 @@ namespace UnityEngine.UI
                 bool composing = EventSystem.current != null && gameObject == EventSystem.current.currentSelectedGameObject && Input.compositionString.Length > 0;
                 labelComposition = composing ? Input.compositionString : "";
                 string full = composing
-                    ? text.Substring(0, m_CaretPosition) + Input.compositionString + text.Substring(m_CaretPosition)
+                    ? text.Insert(m_CaretPosition, Input.compositionString)
                     : text;
                 string shown = inputType == InputType.Password ? new string(asteriskChar, full.Length) : full;
                 bool empty = string.IsNullOrEmpty(full);

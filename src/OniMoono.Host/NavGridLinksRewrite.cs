@@ -36,6 +36,7 @@ namespace OniMoono.Host
     /// Transit Tube Overlay, Travel Tubes Expanded) find every instruction they look for, local
     /// numbers and short branches included. Other IL there, or a short branch the longer reads
     /// would put out of reach, takes the generic helpers, and the log says so.
+    [RunsRarely("as an assembly loads")]
     internal static class NavGridLinksRewrite
     {
         /// The tweak's switch (Program sets it before any assembly loads).

@@ -60,6 +60,7 @@ namespace OniMoono.Host.GameTweaks
     ///    Mirrors declaration a marker.
     /// The code is each tweak's classes and every class they use (the reference scan's walk),
     /// stopping at other tweaks' classes: their lookups are theirs to declare.
+    [RunsRarely("for a check from the command line")]
     internal static class TweakDrift
     {
         public static Dictionary<string, DriftCheck> Run(GameFiles game, IReadOnlyList<TweakChecks.Assembly> assemblies, IReadOnlyDictionary<string, TweakCheck> checks, string label)

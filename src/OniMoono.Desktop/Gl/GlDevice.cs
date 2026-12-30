@@ -1305,6 +1305,7 @@ namespace OniMoono.Desktop.Gl
         /// The warm-up leaves them out: AMD's Windows driver lists GL_AMD_vertex_shader_layer, which
         /// STEREO_INSTANCING_ON requires, but its compiler rejects it, and the failure was logged
         /// as an error on every start (issue #20). Should one be selected, it compiles then.
+        [RunsRarely("once for each variant warmed up")]
         internal static bool StereoOnly(IEnumerable<string> keywords)
         {
             foreach (var k in keywords)

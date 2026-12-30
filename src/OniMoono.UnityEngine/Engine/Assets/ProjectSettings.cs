@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using OniMoono.Assets.Files;
 using OniMoono.Assets.TypeTrees;
 using UnityEngine;
@@ -18,7 +17,7 @@ namespace OniMoono.Engine.Assets
 
         public static SerializedFile Managers { get; private set; }
         public static IReadOnlyList<string> BuildScenes { get; private set; } = Array.Empty<string>();
-        public static IReadOnlyList<ResourceEntry> ResourceContainer { get; private set; } = Array.Empty<ResourceEntry>();
+        public static ResourceEntry[] ResourceContainer { get; private set; } = Array.Empty<ResourceEntry>();
         public static IReadOnlyList<InputAxis> InputAxes { get; private set; } = Array.Empty<InputAxis>();
         /// The Input Manager's "Use Physical Keys" (m_UsePhysicalKeys): KeyCodes name key positions
         /// (a US layout's) when set, the active layout's keys when not. This game's builds (Linux
@@ -36,9 +35,9 @@ namespace OniMoono.Engine.Assets
             EngineConfig.UnityVersion = Managers.UnityVersion;
 
             var tags = Read("TagManager");
-            Layers.Install(tags.Array("layers").Cast<string>().ToArray());
-            Tags.InstallList(tags.Array("tags").Cast<string>().ToArray());
-            Rendering.SortingLayers.Install(tags.Array("m_SortingLayers").Cast<Fields>().Select(l => (l.String("name"), (int)l.Get<uint>("uniqueID"))));
+            Layers.Install(tags.ArrayOf<string>("layers"));
+            Tags.InstallList(tags.ArrayOf<string>("tags"));
+            Rendering.SortingLayers.Install(tags.ArrayOf("m_SortingLayers", (Fields l) => (l.String("name"), (int)l.Get<uint>("uniqueID"))));
 
             var time = Read("TimeManager");
             var fixedStep = time.Struct("Fixed Timestep");
@@ -46,16 +45,15 @@ namespace OniMoono.Engine.Assets
             float fixedSeconds = (float)((double)fixedStep.Get<long>("m_Count") * rate.Get<uint>("m_Denominator") / rate.Get<uint>("m_Numerator"));
             Time.Configure(fixedSeconds, time.Float("Maximum Allowed Timestep"), time.Float("m_TimeScale"), time.Float("Maximum Particle Timestep"));
 
-            BuildScenes = Read("BuildSettings").Array("scenes").Cast<string>().ToArray();
+            BuildScenes = Read("BuildSettings").ArrayOf<string>("scenes");
 
-            ResourceContainer = Read("ResourceManager").Array("m_Container").Cast<Fields>()
-                .Select(p => new ResourceEntry(p.String("first"), p.PPtr("second"))).ToArray();
+            ResourceContainer = Read("ResourceManager").ArrayOf("m_Container", (Fields p) => new ResourceEntry(p.String("first"), p.PPtr("second")));
 
             var inputManager = Read("InputManager");
             UsePhysicalKeys = inputManager.Bool("m_UsePhysicalKeys");
-            InputAxes = inputManager.Array("m_Axes").Cast<Fields>().Select(a => new InputAxis(
+            InputAxes = inputManager.ArrayOf("m_Axes", (Fields a) => new InputAxis(
                 a.String("m_Name"), a.String("negativeButton"), a.String("positiveButton"), a.String("altNegativeButton"), a.String("altPositiveButton"),
-                a.Float("gravity"), a.Float("dead"), a.Float("sensitivity"), a.Bool("snap"), a.Bool("invert"), a.Int("type"), a.Int("axis"), a.Int("joyNum"))).ToArray();
+                a.Float("gravity"), a.Float("dead"), a.Float("sensitivity"), a.Bool("snap"), a.Bool("invert"), a.Int("type"), a.Int("axis"), a.Int("joyNum")));
 
             PlayerSettings = Read("PlayerSettings");
             EngineConfig.CompanyName = PlayerSettings.String("companyName");
@@ -80,9 +78,9 @@ namespace OniMoono.Engine.Assets
         static Fields Read(string managerName)
         {
             int id = TypeTreeDatabase.GetByName(managerName).Id;
-            var obj = Managers.Objects.FirstOrDefault(o => Managers.TypeOf(o).ClassId == id)
-                      ?? throw new InvalidDataException("globalgamemanagers has no " + managerName);
-            return TypeTreeReader.ReadNative(id, Managers.OpenObject(obj));
+            foreach (var obj in Managers.Objects)
+                if (Managers.TypeOf(obj).ClassId == id) return TypeTreeReader.ReadNative(id, Managers.OpenObject(obj));
+            throw new InvalidDataException("globalgamemanagers has no " + managerName);
         }
 
         /// Script execution order comes from each MonoScript's m_ExecutionOrder.

@@ -755,6 +755,39 @@ refuses to run outside CI without `--scratch-mac`. Drawn with every texture on t
 device either player loses the runner; the captures run on the player bundle with the stripped
 bundle's data.
 
+## Slow C#
+
+The build fails on C# that is slow or allocates for no reason, in all code under `src/`:
+
+| Rule | What it finds | Instead |
+| --- | --- | --- |
+| MOONO010 | a LINQ call or query | a loop |
+| MOONO011 | `foreach` over an interface (`IEnumerable<T>`, `IReadOnlyList<T>`, …) | take the `List`, array, set or span itself, or index it |
+| MOONO012 | `Regex.IsMatch` and the other static calls, and a `new Regex` that isn't kept | a `static readonly Regex` |
+| .NET's CA18xx | calls with a faster form that does the same (the list is in `.editorconfig`) | the form the message names |
+
+The first three are `SpeedAnalyzer` in `src/OniMoono.Analyzers`. They leave alone what runs once by its
+form: static constructors and static fields' initializers, Harmony transpilers, and the building of
+an exception that is thrown.
+
+Other code that runs once (at start-up, for each shader or file), or only when someone asks for it,
+says so:
+
+```csharp
+[RunsRarely("at start-up")]
+static string Describe() => string.Join(", ", names.Select(n => n.Trim()));
+```
+
+It goes on a method, a property or a type, and the text says when the code runs. It is not for code
+that only seems cheap: what a frame or a game tick can reach again and again writes the loop.
+
+The three rules are off for whole folders that don't run while the game plays: the launcher, the installer,
+the sandbox's set-up, the test hooks and the loader mod (`.editorconfig`).
+
+The build does not look for closures, boxing or strings, which most code that logs or sets something
+up has. The nightly game tests catch those where they matter: they fail when a paused frame
+allocates more than the last release's (docs/PERFORMANCE.md, "Perf gates in the nightly").
+
 ## The OniMoono rename
 
 The internals were renamed from OniBrutal to OniMoono. `scripts/rename-internals.py` does that

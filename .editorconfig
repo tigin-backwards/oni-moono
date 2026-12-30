@@ -37,6 +37,77 @@ csharp_new_line_before_members_in_anonymous_types = false
 csharp_new_line_between_query_expression_clauses = false
 csharp_indent_case_contents_when_block = false
 
+# Slow C# (docs/DEVELOPMENT.md, "Slow C#"): .NET's rules for calls with a faster form that does
+# the same. LINQ, foreach over an interface and Regex at each call are MOONO010 to 012
+# (src/OniMoono.Analyzers), errors wherever that analyzer is referenced.
+[src/**.cs]
+dotnet_diagnostic.CA1820.severity = error
+dotnet_diagnostic.CA1821.severity = error
+dotnet_diagnostic.CA1824.severity = error
+dotnet_diagnostic.CA1825.severity = error
+dotnet_diagnostic.CA1826.severity = error
+dotnet_diagnostic.CA1827.severity = error
+dotnet_diagnostic.CA1828.severity = error
+dotnet_diagnostic.CA1829.severity = error
+dotnet_diagnostic.CA1830.severity = error
+dotnet_diagnostic.CA1831.severity = error
+dotnet_diagnostic.CA1832.severity = error
+dotnet_diagnostic.CA1833.severity = error
+dotnet_diagnostic.CA1834.severity = error
+dotnet_diagnostic.CA1835.severity = error
+dotnet_diagnostic.CA1836.severity = error
+dotnet_diagnostic.CA1837.severity = error
+dotnet_diagnostic.CA1838.severity = error
+dotnet_diagnostic.CA1839.severity = error
+dotnet_diagnostic.CA1841.severity = error
+dotnet_diagnostic.CA1842.severity = error
+dotnet_diagnostic.CA1843.severity = error
+dotnet_diagnostic.CA1844.severity = error
+dotnet_diagnostic.CA1845.severity = error
+dotnet_diagnostic.CA1846.severity = error
+dotnet_diagnostic.CA1847.severity = error
+dotnet_diagnostic.CA1849.severity = error
+dotnet_diagnostic.CA1850.severity = error
+dotnet_diagnostic.CA1851.severity = error
+dotnet_diagnostic.CA1852.severity = error
+dotnet_diagnostic.CA1853.severity = error
+dotnet_diagnostic.CA1854.severity = error
+dotnet_diagnostic.CA1855.severity = error
+dotnet_diagnostic.CA1856.severity = error
+dotnet_diagnostic.CA1857.severity = error
+dotnet_diagnostic.CA1858.severity = error
+dotnet_diagnostic.CA1859.severity = error
+dotnet_diagnostic.CA1860.severity = error
+dotnet_diagnostic.CA1862.severity = error
+dotnet_diagnostic.CA1864.severity = error
+dotnet_diagnostic.CA1865.severity = error
+dotnet_diagnostic.CA1866.severity = error
+dotnet_diagnostic.CA1867.severity = error
+dotnet_diagnostic.CA1868.severity = error
+dotnet_diagnostic.CA1869.severity = error
+dotnet_diagnostic.CA1870.severity = error
+dotnet_diagnostic.CA1871.severity = error
+dotnet_diagnostic.CA1872.severity = error
+dotnet_diagnostic.CA1874.severity = error
+dotnet_diagnostic.CA1875.severity = error
+dotnet_diagnostic.CA1877.severity = error
+
+# Not running while the game plays: the launcher and the installer (their own screens), what
+# sets the sandbox up, and the test hooks.
+[src/OniMoono.Host/{Launcher,Install,Launch}/**.cs]
+dotnet_diagnostic.MOONO010.severity = none
+dotnet_diagnostic.MOONO011.severity = none
+dotnet_diagnostic.MOONO012.severity = none
+
+[{src/OniMoono.Host/Sandbox/*.cs,src/OniMoono.TestHooks/**.cs,src/MoonoLoader/**.cs}]
+dotnet_diagnostic.MOONO010.severity = none
+dotnet_diagnostic.MOONO011.severity = none
+dotnet_diagnostic.MOONO012.severity = none
+
+# Built for the frameworks the game has (Mono's, .NET Standard 2.1): no string.Concat of spans.
+[src/{MoonoLoader,OniMoono.GameTweaks}/**.cs]
+dotnet_diagnostic.CA1845.severity = none
+
 # Vendored and generated code keeps the shape it comes in.
 [src/ThirdParty/**]
 charset = unset

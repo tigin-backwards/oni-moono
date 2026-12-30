@@ -69,6 +69,7 @@ namespace OniMoono.Host.GameTweaks
     /// getVersion), the module file's hash (FileHash) is one listed here, and every byte expected
     /// is (on Windows also the cave and the counter still zero, the slack's fill). Anything else,
     /// it does nothing but log.
+    [RunsRarely("at start-up")]
     internal static class FmodStealPatch
     {
         public const uint Version = 0x00020312, Build = 160365;

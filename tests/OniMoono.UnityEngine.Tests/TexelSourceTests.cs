@@ -83,7 +83,7 @@ namespace OniMoono.Tests
             }
             finally
             {
-                AssetSystem.UnmountBundle(nodes.Select(n => n.Key));
+                AssetSystem.UnmountBundle(nodes.Select(n => n.Key).ToList());
             }
             var expected = data.AsSpan(262_000, 300_000).ToArray();
             Assert.Equal(expected, source.Read());

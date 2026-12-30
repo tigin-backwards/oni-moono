@@ -15,6 +15,7 @@ namespace OniMoono.GameTweaks
     /// with each bucket's Update timed. The 600-frame window's line lists the costliest update
     /// kinds by rate: the bucket's name, its updater (the state's callback, or the scheduler's
     /// interface for components), the entries it holds and the time.
+    [RunsRarely("with its profile on")]
     public static class BucketProfile
     {
         public static bool Enabled { get; private set; }

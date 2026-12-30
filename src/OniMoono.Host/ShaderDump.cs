@@ -11,6 +11,7 @@ namespace OniMoono.Host
     /// `--dump-shader NAME:DIR` (diagnostics): writes the GLSL of every OpenGLCore variant of a
     /// shader, one file per pass and blob, named by its keywords, with each pass's render state and
     /// the shader's properties. NAME `*` writes every shader, each in a folder named after it.
+    [RunsRarely("for a dump from the command line")]
     internal static class ShaderDump
     {
         static readonly string[] files =

@@ -22,6 +22,7 @@ namespace OniMoono.Host
     /// ones) become internal so they still can. The types' names lose their "<Module>+" prefix and
     /// their DeclaringType is null where Mono's is <Module>; obfuscated code does not look itself
     /// up by name.
+    [RunsRarely("as an assembly loads")]
     internal static class ModuleNestedTypes
     {
         internal static byte[]? Adjust(byte[] image, ref byte[]? symbols, string path)

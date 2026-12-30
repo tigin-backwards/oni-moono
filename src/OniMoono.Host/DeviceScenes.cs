@@ -49,6 +49,7 @@ namespace OniMoono.Host
             }
         }
 
+        [RunsRarely("for a test scene")]
         public static int Run(string dataDir, Options options, string dir)
         {
             AssetSystem.Initialize(dataDir);

@@ -222,7 +222,7 @@ namespace OniMoono.Host.Sandbox
             while ((n = await stream.ReadAsync(chunk, cancel).ConfigureAwait(false)) > 0)
             {
                 if (buffer.Length + n > most) throw new InvalidDataException($"an answer of more than {most} bytes");
-                buffer.Write(chunk, 0, n);
+                buffer.Write(chunk.AsSpan(0, n));
             }
             return buffer.ToArray();
         }

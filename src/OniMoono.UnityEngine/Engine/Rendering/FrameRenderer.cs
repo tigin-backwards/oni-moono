@@ -265,7 +265,14 @@ namespace OniMoono.Engine.Rendering
         internal static long CullVisits;
 
         /// The candidate lists' lengths, holes included (tests).
-        internal static int CandidateSlots => candidates.Sum(l => l.Items.Count);
+        internal static int CandidateSlots => CountCandidateSlots();
+
+        static int CountCandidateSlots()
+        {
+            int count = 0;
+            foreach (var list in candidates) count += list.Items.Count;
+            return count;
+        }
 
         /// Candidates whose kept culling bounds differ from their WorldBounds now, and those
         /// with kept bounds (tests).
@@ -284,6 +291,7 @@ namespace OniMoono.Engine.Rendering
         }
 
         /// The cull candidates in their order (tests).
+        [RunsRarely("in tests")]
         internal static IEnumerable<RendererNative> Candidates
             => candidates.SelectMany(l => l.Items).Where(r => r is not null).OrderBy(r => r.CandidateStamp);
 
@@ -1220,6 +1228,7 @@ namespace OniMoono.Engine.Rendering
         public static int DumpFrame = -1;
         public static string DumpDirectory;
 
+        [RunsRarely("for a dump someone asks for")]
         static void DumpRenderTextures()
         {
             System.IO.Directory.CreateDirectory(DumpDirectory);

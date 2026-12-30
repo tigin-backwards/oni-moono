@@ -36,6 +36,7 @@ namespace OniMoono.Host
     /// lock on it, as Fast Track's `lock (grid.Cells)` does, which the one-element stand-in keeps.
     /// Any other use (none in the 3,547 Workshop DLLs and Fast Track) is a problem that makes the
     /// session flat (PagedPathGrids).
+    [RunsRarely("as an assembly loads")]
     internal static class PathGridPagesRewrite
     {
         /// The tweak's switch (Program sets it before any assembly loads).

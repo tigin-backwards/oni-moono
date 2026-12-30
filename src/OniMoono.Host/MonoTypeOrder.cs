@@ -25,6 +25,7 @@ namespace OniMoono.Host
     /// Assembly.GetTypes and DefinedTypes, which call them, puts such an assembly's types back in it; types
     /// the rewrite added come last. A ReflectionTypeLoadException's Types are put back in order
     /// too, its nulls last. An assembly loaded as its file is left as it is.
+    [RunsRarely("as an assembly loads")]
     internal static class MonoTypeOrder
     {
         static Harmony harmony = null!;

@@ -18,7 +18,7 @@ namespace UnityEngine
         public string name => IDToName(m_Id);
         public int value => GetLayerValueFromID(m_Id);
 
-        public static SortingLayer[] layers => SortingLayers.Ids.Select(i => new SortingLayer { m_Id = i }).ToArray();
+        public static SortingLayer[] layers => Array.ConvertAll(SortingLayers.Ids, static i => new SortingLayer { m_Id = i });
 
         /// Position in the project's layer order relative to the Default layer (unknown ids sort
         /// as Default).
@@ -418,13 +418,9 @@ namespace OniMoono.Engine.Rendering
     {
         static (string Name, int Id)[] layers = [("Default", 0)];
 
-        public static void Install(IEnumerable<(string Name, int Id)> list)
-        {
-            var l = list.ToArray();
-            layers = l.Length > 0 ? l : [("Default", 0)];
-        }
+        public static void Install((string Name, int Id)[] list) => layers = list.Length > 0 ? list : [("Default", 0)];
 
-        public static IEnumerable<int> Ids => layers.Select(l => l.Id);
+        public static int[] Ids => Array.ConvertAll(layers, static l => l.Id);
 
         // A loop rather than Array.FindIndex with a lambda: draw items look layers up twice
         // each, and the capturing lambda allocated a closure and a delegate per lookup.
@@ -629,7 +625,7 @@ namespace OniMoono.Engine.Rendering
             RendererPriority = f.Int("m_RendererPriority");
             if (f.Contains("m_DynamicOccludee")) AllowOcclusionWhenDynamic = f.Get<byte>("m_DynamicOccludee") != 0;
             if (f.Contains("m_MotionVectors")) MotionVectors = (MotionVectorGenerationMode)f.Get<byte>("m_MotionVectors");
-            SetMaterials(f.Array("m_Materials").Cast<OniMoono.Assets.TypeTrees.PPtr>().Select(p => resolver.Resolve(p) as Material).ToArray());
+            SetMaterials(f.ArrayOf("m_Materials", (OniMoono.Assets.TypeTrees.PPtr p) => resolver.Resolve(p) as Material));
             SortingLayerId = f.Int("m_SortingLayerID");
             SortingOrder = f.Get<short>("m_SortingOrder");
         }

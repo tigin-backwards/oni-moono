@@ -237,7 +237,7 @@ namespace OniMoono.Engine.Platform
             void Delete(string valueName);
         }
 
-        static IKey OpenWin32(string path, bool write)
+        static Registry OpenWin32(string path, bool write)
             => OperatingSystem.IsWindows() ? Registry.Open(path, write) : throw new PlatformNotSupportedException("PlayerPrefs: the registry is Windows' alone");
 
         /// The few registry calls PlayerPrefs needs, with value types and sizes as they are (an

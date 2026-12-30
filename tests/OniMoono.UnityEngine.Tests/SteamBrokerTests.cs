@@ -219,7 +219,7 @@ namespace OniMoono.Tests
             public uint ItemState(ulong item) => State;
             public (uint Width, uint Height)? ImageSize(int image) => (184, 184);
             public IReadOnlyCollection<string> Achievements() => ["ACH_ONE"];
-            public IReadOnlyCollection<uint> Apps() => [457140, 1452490];
+            public HashSet<uint> Apps() => [457140, 1452490];
             public ulong ConnectionPeer(uint connection) => 9;
             /// The listen socket each connection came in on (an unknown handle: 0, as Steam's
             /// GetConnectionInfo failing reads).

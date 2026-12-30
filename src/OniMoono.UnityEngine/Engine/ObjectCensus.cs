@@ -23,6 +23,7 @@ namespace OniMoono.Engine
     /// calls it (by reflection) beside its own census of Resources.FindObjectsOfTypeAll, which
     /// reads the same in the original player (tests/e2e/leak-*.yaml, scripts/leak-report.py).
     /// Nothing here runs unless one of these is set or Probe is called.
+    [RunsRarely("for a census someone asks for")]
     internal static class ObjectCensus
     {
         static readonly string setting = Environment.GetEnvironmentVariable("ONI_OBJECT_CENSUS") ?? "";

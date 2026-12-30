@@ -40,6 +40,7 @@ namespace OniMoono.Host.Sandbox.Steam
         /// table (with the policy's choices and the installed bindings' changes), the checks'
         /// folders; `privateFolder` the launcher's own (macOS: the shared memory's file, made
         /// and deleted there). A broker that can't start Steam answers that it didn't.
+        [RunsRarely("at start-up")]
         public SteamBroker(string library, SandboxPolicy policy, SteamChecks checks, IReadOnlyDictionary<string, string> changed, Action<string> log, string? privateFolder = null)
         {
             this.log = log;
@@ -232,12 +233,12 @@ namespace OniMoono.Host.Sandbox.Steam
             return names;
         }
 
-        List<uint>? apps;
+        HashSet<uint>? apps;
 
-        public IReadOnlyCollection<uint> Apps()
+        public HashSet<uint> Apps()
         {
             if (apps != null) return apps;
-            var list = new List<uint> { SteamChecks.OniApp };
+            var list = new HashSet<uint> { SteamChecks.OniApp };
             int n = (int)Value("SteamAPI_ISteamApps_GetDLCCount");
             for (int i = 0; i < n && i < 1000; i++)
             {
@@ -292,6 +293,7 @@ namespace OniMoono.Host.Sandbox.Steam
         /// handle put in it; Linux and macOS: `fd`, the descriptor sent after this answer), the
         /// classes, Steam's state as found at start. A new game (a restart) starts clean: the
         /// earlier one's handles forgotten, the ring emptied.
+        [RunsRarely("at start-up")]
         public JsonObject Hello(nint child, int pid)
         {
             if (pid != gamePid)
@@ -433,6 +435,15 @@ namespace OniMoono.Host.Sandbox.Steam
             }
         }
 
+        /// A set's items, nothing allocated for an empty one (the pump asks every round).
+        static T[] Copy<T>(HashSet<T> set)
+        {
+            if (set.Count == 0) return [];
+            var items = new T[set.Count];
+            set.CopyTo(items);
+            return items;
+        }
+
         void Network()
         {
             uint[] groups, single;
@@ -440,10 +451,18 @@ namespace OniMoono.Host.Sandbox.Steam
             lock (Core.Sync)
             {
                 var c = Core.Checks;
-                groups = c.PollGroups.ToArray();
-                single = c.Connections.Where(x => !c.ConnectionGroup.ContainsKey(x)).ToArray();
-                channels = c.P2PChannels.ToArray();
-                userChannels = c.UserChannels.ToArray();
+                groups = Copy(c.PollGroups);
+                single = [];
+                if (c.Connections.Count > 0)
+                {
+                    int n = 0;
+                    single = new uint[c.Connections.Count];
+                    foreach (var x in c.Connections)
+                        if (!c.ConnectionGroup.ContainsKey(x)) single[n++] = x;
+                    Array.Resize(ref single, n);
+                }
+                channels = Copy(c.P2PChannels);
+                userChannels = Copy(c.UserChannels);
             }
             foreach (var g in groups) Receive("SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnPollGroup", g, SteamStandIn.ByGroup);
             foreach (var conn in single) Receive("SteamAPI_ISteamNetworkingSockets_ReceiveMessagesOnConnection", conn, SteamStandIn.ByConnection);
@@ -517,8 +536,8 @@ namespace OniMoono.Host.Sandbox.Steam
             lock (Core.Sync)
             {
                 if (!Core.Checks.InputStarted) return;
-                digital = Core.Checks.ActionHandles.ToArray();
-                analog = Core.Checks.AnalogHandles.ToArray();
+                digital = Copy(Core.Checks.ActionHandles);
+                analog = Copy(Core.Checks.AnalogHandles);
             }
             Value("SteamAPI_ISteamInput_RunFrame", 1);
             var handles = Own("SteamAPI_ISteamInput_GetConnectedControllers", [0], c => c.Buffer(1, 16 * 8), (c, r) =>
@@ -527,7 +546,8 @@ namespace OniMoono.Host.Sandbox.Steam
                 int n = Math.Clamp((int)(uint)r.Value, 0, 16);
                 return new ReadOnlySpan<ulong>(c.Pointer(1), n).ToArray();
             });
-            var types = handles.Select(h => (int)Value("SteamAPI_ISteamInput_GetInputTypeForHandle", h)).ToArray();
+            var types = handles.Length == 0 ? [] : new int[handles.Length];
+            for (int i = 0; i < types.Length; i++) types[i] = (int)Value("SteamAPI_ISteamInput_GetInputTypeForHandle", handles[i]);
             var states = new List<SteamShared.ActionState>();
             foreach (var h in handles)
             {

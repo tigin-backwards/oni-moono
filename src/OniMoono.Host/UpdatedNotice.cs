@@ -41,6 +41,7 @@ namespace OniMoono.Host
     ///
     /// ONI_UPDATE_NOTES: a notes file to read instead of the item's (tests). ONI_UPDATE_PREVIOUS:
     /// the version recorded as last run, in place of the file's (tests).
+    [RunsRarely("once, after an update")]
     internal static class Updated
     {
         /// How many launches show the badge when it is never hovered or clicked.

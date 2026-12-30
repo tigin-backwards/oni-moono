@@ -330,7 +330,7 @@ namespace OniMoono.Engine.IMGUI
             var chars = measure.characters;
             var lines = measure.lines;
             lineStarts.Clear();
-            foreach (var l in lines) lineStarts.Add(l.startCharIdx);
+            for (int i = 0; i < lines.Count; i++) lineStarts.Add(lines[i].startCharIdx);
             if (lineStarts.Count == 0) lineStarts.Add(0);
             int line = 0;
             for (int i = 0; i <= text.Length; i++)

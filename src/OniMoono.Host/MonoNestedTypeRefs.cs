@@ -173,6 +173,7 @@ namespace OniMoono.Host
                 && (game.StringComparer.Equals(reference.Name, "ValueType") || game.StringComparer.Equals(reference.Name, "Enum"));
         }
 
+        [RunsRarely("as an assembly loads")]
         static byte[]? Rewrite(byte[] image, ref byte[]? symbols, string path, Dictionary<int, (string Namespace, string Name, string Missing)> bindings)
         {
             // Writing the module back resolves types of its references (an enum default value's).

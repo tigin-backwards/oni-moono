@@ -42,6 +42,7 @@ namespace OniMoono.Host
     /// through the address of a location of such a type (C# for a struct's field or method), it
     /// reaches it through the location's value; a constructor called on an address constructs
     /// into the location. On Mono that reads unrelated memory or crashes the player.
+    [RunsRarely("as an assembly loads")]
     internal static class MonoTypeKinds
     {
         /// The image with Mono's failures and the types' own tags, or null when no signature tags a
@@ -568,7 +569,7 @@ namespace OniMoono.Host
                     return null;
                 }
 
-                static IEnumerable<Cil.Instruction> Targets(Cil.Instruction instruction) => instruction.Operand switch
+                static Cil.Instruction[] Targets(Cil.Instruction instruction) => instruction.Operand switch
                 {
                     Cil.Instruction target when instruction.OpCode.Code is not Cil.Code.Leave and not Cil.Code.Leave_S => [target],
                     Cil.Instruction[] targets => targets,
@@ -876,6 +877,7 @@ namespace OniMoono.Host
     /// The tokens of a mod's file, which Mono's messages name, for references of the image an
     /// earlier pass rewrote (Cecil renumbers member references as it writes): matched by full
     /// name, read only when a message needs one.
+    [RunsRarely("as an assembly loads")]
     internal sealed class OriginalTokens(string path) : IDisposable
     {
         Cecil.ModuleDefinition? module;
@@ -918,6 +920,7 @@ namespace OniMoono.Host
     }
 
     /// Names as Mono's messages print them (metadata/debug-helpers.c).
+    [RunsRarely("as an assembly loads")]
     internal static class MonoIlNames
     {
         /// mono_method_full_name (method, TRUE): "Ns.Class:Name (int,string)".

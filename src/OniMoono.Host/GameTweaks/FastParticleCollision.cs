@@ -112,7 +112,6 @@ namespace OniMoono.Host.GameTweaks
 
         /// GameScenePartitioner.GatherEntries(x, y, width, height, layer, list), made only when another
         /// radbolt has a collider registered in the area.
-        [NameLookupReviewed("ScenePartitionerEntry.obj, declared")]
         static void GatherIfNeeded(object partitioner, int x, int y, int width, int height, object layer, object list, UnityEngine.Component self)
         {
             if (MergeableParticleIn(self, x, y, width, height))
@@ -122,7 +121,15 @@ namespace OniMoono.Host.GameTweaks
                 return;
             }
             skipped++;
-            if (!verify) return;
+            if (verify) CheckSkipped(partitioner, x, y, width, height, layer, list, self);
+        }
+
+        /// The check of a skipped gather: it is made after all, and must hold no radbolt this one
+        /// would have merged with.
+        [NameLookupReviewed("ScenePartitionerEntry.obj, declared")]
+        [RunsRarely("only when checking the tweak")]
+        static void CheckSkipped(object partitioner, int x, int y, int width, int height, object layer, object list, UnityEngine.Component self)
+        {
             gather(partitioner, x, y, width, height, layer, list);
             foreach (var entry in (System.Collections.IEnumerable)list)
             {
@@ -190,6 +197,7 @@ namespace OniMoono.Host.GameTweaks
             return System.Linq.Expressions.Expression.Lambda<Func<object, UnityEngine.Vector2, bool>>(call, arg, pos).Compile();
         }
 
+        [RunsRarely("at start-up")]
         static Action<object, int, int, int, int, object, object> CompileGather()
         {
             var ps = new[] { typeof(object), typeof(int), typeof(int), typeof(int), typeof(int), typeof(object), typeof(object) }

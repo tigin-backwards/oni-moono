@@ -255,6 +255,7 @@ namespace OniMoono.Engine.Rendering
 
         /// A pass stage's player programs for a platform whose programs hold one stage each
         /// (Metal: `progVertex`, `progFragment`), with their parameter blobs.
+        [RunsRarely("once for each shader pass")]
         public static ProgramVariant[] StageVariants(Fields pass, string stage, string[] shaderKeywords, uint platform)
         {
             var result = new List<ProgramVariant>();

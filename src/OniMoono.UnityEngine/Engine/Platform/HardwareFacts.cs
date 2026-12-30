@@ -17,6 +17,7 @@ namespace OniMoono.Engine
     /// "[engine] ram: ..."; the memory's type and speed also go to the crash window's details
     /// after the RAM size ("32 GB DDR4-3600 (XMP/EXPO or OC)"). Linux needs root for the sticks
     /// (dmidecode), so the line says so; macOS logs nothing.
+    [RunsRarely("once, for the log's hardware lines")]
     internal static class HardwareFacts
     {
         /// One memory device record (a slot); SizeMb 0: an empty slot, -1: unknown. Speeds MT/s
