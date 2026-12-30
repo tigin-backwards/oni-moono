@@ -1338,6 +1338,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
 msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
 msgstr "Una criatura que estaba atada o la llevaban al guardar ya no hace que el juego falle más tarde."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.TITLE"
+msgid "No crash with items in a Sweepy's dock"
+msgstr "Sin cierres por objetos de la base de un Sweepy"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
+msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
+msgstr "Los duplicantes ya no toman de los Rieles Transportadores objetos que venían de un Sweepy. Eso podía hacer que el juego fallara más tarde."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicantes sin recuadros rojos"

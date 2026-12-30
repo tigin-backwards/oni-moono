@@ -1810,6 +1810,16 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
 msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
 msgstr ""
 
+#. Row title (fix-sweepy-dock-crash)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.TITLE"
+msgid "No crash with items in a Sweepy's dock"
+msgstr ""
+
+#. The line under the title (fix-sweepy-dock-crash)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
+msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
+msgstr ""
+
 #. Row title (fix-duplicant-atlases)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"

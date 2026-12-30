@@ -1337,6 +1337,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
 msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
 msgstr "Sinh vật đang bị trói hoặc được mang đi lúc lưu sẽ không còn làm game bị văng về sau."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.TITLE"
+msgid "No crash with items in a Sweepy's dock"
+msgstr "Không còn lỗi văng game với vật phẩm từ trạm của Sweepy"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
+msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
+msgstr "Duplicant không còn lấy khỏi đường ray băng tải những vật phẩm đến từ Sweepy. Điều đó có thể làm game bị văng về sau."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicant không còn ô đỏ"

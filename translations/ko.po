@@ -1338,6 +1338,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_BAGGED_CRITTER_CRASH.EFFECT"
 msgid "A critter that was wrangled or carried when you saved no longer crashes the game later."
 msgstr "저장할 때 포획되었거나 운반 중이던 생물 때문에 나중에 게임이 충돌하지 않습니다."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.TITLE"
+msgid "No crash with items in a Sweepy's dock"
+msgstr "Sweepy 도크의 물품으로 인한 충돌 방지"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
+msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
+msgstr "Sweepy가 모은 물품을 복제체가 컨베이어 레일에서 집어 가지 않습니다. 이전에는 이 때문에 나중에 게임이 충돌할 수 있었습니다."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "빨간 상자 없는 복제체"

@@ -1,0 +1,31 @@
+# The fix-sweepy-dock-crash game tweak (src/OniMoono.GameTweaks/SweepyDockCrash.cs, on by default;
+# docs/tweaks/fix-sweepy-dock-crash.md, issue #242): 3 of 10 Sleet Wheat Grain go from a Storage
+# Bin into a Sweepy's dock, so a new item is split off and stored in one step, and then into a
+# Refrigerator. In the dock the item is marked for sweeping. In the Refrigerator it is not, and
+# no sweep errand is left. The original loses the mark in the dock and leaves the errand, so
+# periodic.txt runs this in ours only. e2e runs ours with `exact`, which leaves the tweak out, so
+# `game_tweaks` turns it on.
+from: early-base
+game_tweaks: [fix-sweepy-dock-crash]
+allowed_signatures: []
+setup:
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"StorageLocker\")", method: Build, args: [131122, Neutral, null, [SandStone], 293.15]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"SweepBotStation\")", method: Build, args: [131118, Neutral, null, [Copper], 293.15]}}
+  - driver: {setup.call: {type: Util, method: KInstantiate, args: [{"$": "Assets.GetPrefab(\"ColdWheatSeed\")"}, [109.5, 206.3, -19]]}}
+  - driver: {setup.call: {target: "last:", method: SetActive, args: [true]}}
+  - driver: {setup.set: {target: "last:PrimaryElement", member: Units, value: 10}}
+  - driver: {setup.call: {target: "all:StorageLocker::[0].GetComponent<Storage>", method: Store, args: [{"$": "last:"}]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"Refrigerator\")", method: Build, args: [131125, Neutral, null, [SandStone], 293.15]}}
+  - run: {seconds: 1, speed: 1}
+  - driver: {setup.call: {target: "all:StorageLocker::[0].GetComponent<Storage>", method: TransferMass, args: [{"$": "all:SweepBotStation::[0].sweepStorage"}, ColdWheatSeed, 3]}}
+  - run: {seconds: 1, speed: 1}
+  - expect_state:
+      "all:SweepBotStation::[0].sweepStorage.items.Count": 1
+      "all:SweepBotStation::[0].sweepStorage.items[0].GetComponent<Clearable>.isMarkedForClear": true
+      "type:GlobalChoreProvider::Instance.clearableManager.markedClearables.Count": 1
+  - driver: {setup.call: {target: "all:SweepBotStation::[0].sweepStorage", method: TransferMass, args: [{"$": "all:Refrigerator::[0].GetComponent<Storage>"}, ColdWheatSeed, 3]}}
+steps:
+  - expect_state:
+      "all:Refrigerator::[0].GetComponent<Storage>.items.Count": 1
+      "all:Refrigerator::[0].GetComponent<Storage>.items[0].GetComponent<Clearable>.isMarkedForClear": false
+      "type:GlobalChoreProvider::Instance.clearableManager.markedClearables.Count": 0
