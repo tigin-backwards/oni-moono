@@ -10,8 +10,10 @@ the frame rate: on a map of 256,944 cells it was most of a paused frame.
 **With the tweak** a paused frame calls the simulation only when something could have changed
 (`PausedSimCore`):
 
-- for three frames after the last frame with game time, after any message the game or a mod
-  sends the simulation, and after a key or mouse press;
+- for 17 frames after the last frame with game time (the flow rate on the hover card is a total
+  over 15 calls, and goes to 0 in a pause);
+- for three frames after any message the game or a mod sends the simulation, and after a key or
+  mouse press;
 - on every frame the left mouse button is held (a tool being dragged);
 - otherwise five times a second.
 
@@ -46,6 +48,9 @@ Other work on the machine made the late-game run uneven.
 - **Three calls are enough.** A dug tile, a placed tile, a tile's insulation and water each
   came back with the second call after the message. Debris from the dug tile sent messages of
   its own, which start the count again.
+- **The flow rate goes to 0.** In a colony paused six times mid-play, the flow of every cell went to
+  0 at once, 3 to 12 calls into the pause, and stayed there. With three calls a pause, the tweak
+  delayed that by up to 3 seconds (found by CI's verify run).
 - **Verify mode** (`ONI_TWEAK_VERIFY=1`): each frame the tweak would leave out calls the
   simulation, and its grids and textures must come back as they were.
 - [`paused-sim.yaml`](../../tests/e2e/paused-sim.yaml) digs and builds in a paused colony.

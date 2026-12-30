@@ -14,11 +14,11 @@ namespace OniMoono.GameTweaks
     /// cost follows the map's size and the frame rate. Nothing comes of it unless the game sent
     /// the sim a message (docs/tweaks/paused-sim.md, "What was checked").
     ///
-    /// With the tweak, a paused frame calls the sim (PausedSimCore) for three frames after the
-    /// last frame with time, message to the sim, key or mouse press, on every frame the left
-    /// button is held (a tool dragged), and otherwise five times a second. The first frame after
-    /// a pause calls it before its own work if the last paused one did not. Messages are counted
-    /// where they enter SimDLL (the host's SimMessageCount).
+    /// With the tweak, a paused frame calls the sim (PausedSimCore) for 17 frames after the last
+    /// frame with time, for three after a message to the sim or a key or mouse press, on every
+    /// frame the left button is held (a tool dragged), and otherwise five times a second. The
+    /// first frame after a pause calls it before its own work if the last paused one did not.
+    /// Messages are counted where they enter SimDLL (the host's SimMessageCount).
     ///
     /// The prefix is SimEveryTickLoop's, shared with sim-step-pace and low-fps-timing. Off for the
     /// session once another Harmony owner patches SimEveryTick, UnsafeSim200ms or StepTheSim

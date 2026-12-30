@@ -13,6 +13,16 @@ namespace OniMoono.Tests
     /// rewrite that counts the messages the game sends it (SimMessageCount).
     public class PausedSimTests
     {
+        const int Window = PausedSimCore.FlowWindow, Rested = Window + 2;
+
+        /// The game was just paused.
+        static PausedSimCore Paused()
+        {
+            var core = new PausedSimCore();
+            core.Resume();
+            return core;
+        }
+
         /// Paused frames at 100 fps from `now`; returns which called the sim.
         static List<int> Frames(ref PausedSimCore core, int count, ref float now, ref int sent, int messageAt = -1, Func<int, bool> input = null)
         {
@@ -28,32 +38,32 @@ namespace OniMoono.Tests
         [Fact]
         public void AQuietPauseCallsFiveTimesASecond()
         {
-            var core = new PausedSimCore();
+            var core = Paused();
             float now = 10;
             int sent = 0;
             var called = Frames(ref core, 1000, ref now, ref sent);
-            Assert.Equal(new[] { 0, 1, 2 }, called.Take(3));
-            Assert.InRange(called.Count, 48, 53);
-            Assert.All(called.Skip(3).Zip(called.Skip(4)), p => Assert.InRange(p.Second - p.First, 19, 21));
+            Assert.Equal(Enumerable.Range(0, Window), called.Take(Window));
+            Assert.InRange(called.Count, Window + 45, Window + 50);
+            Assert.All(called.Skip(Window).Zip(called.Skip(Window + 1)), p => Assert.InRange(p.Second - p.First, 19, 21));
         }
 
         [Fact]
         public void AMessageCallsAtOnceAndUntilItsResultsAreIn()
         {
-            var core = new PausedSimCore();
+            var core = Paused();
             float now = 10;
             int sent = 0;
-            Frames(ref core, 5, ref now, ref sent);
+            Frames(ref core, Rested, ref now, ref sent);
             Assert.Equal(new[] { 2, 3, 4 }, Frames(ref core, 15, ref now, ref sent, messageAt: 2));
         }
 
         [Fact]
         public void AMessageSentForTheResultsStartsAgain()
         {
-            var core = new PausedSimCore();
+            var core = Paused();
             float now = 10;
             int sent = 0;
-            Frames(ref core, 5, ref now, ref sent);
+            Frames(ref core, Rested, ref now, ref sent);
             sent++; // a dug tile: its results come back with the second call and make debris
             Assert.True(core.Call(sent, false, now));
             Assert.True(core.Call(sent, false, now));
@@ -65,10 +75,10 @@ namespace OniMoono.Tests
         [Fact]
         public void InputCallsAtOnceAndADragEveryFrame()
         {
-            var core = new PausedSimCore();
+            var core = Paused();
             float now = 10;
             int sent = 0;
-            Frames(ref core, 5, ref now, ref sent);
+            Frames(ref core, Rested, ref now, ref sent);
             Assert.Equal(new[] { 1, 2, 3 }, Frames(ref core, 10, ref now, ref sent, input: i => i == 1));
             Assert.Equal(Enumerable.Range(1, 12), Frames(ref core, 15, ref now, ref sent, input: i => i is >= 1 and <= 10));
         }
@@ -76,16 +86,16 @@ namespace OniMoono.Tests
         [Fact]
         public void TheFirstFrameAfterAPauseOwesTheCallLeftOut()
         {
-            var core = new PausedSimCore();
+            var core = Paused();
             float now = 10;
             int sent = 0;
-            Frames(ref core, 3, ref now, ref sent);
+            Frames(ref core, Window, ref now, ref sent);
             Assert.False(core.Resume()); // the last paused frame called the sim
-            Frames(ref core, 5, ref now, ref sent);
+            Frames(ref core, Rested, ref now, ref sent);
             Assert.True(core.Resume());
             Assert.False(core.Resume());
-            // Pausing again calls the sim at once, for the last step's results.
-            Assert.Equal(new[] { 0, 1, 2 }, Frames(ref core, 5, ref now, ref sent));
+            // Pausing again calls the sim at once, until the flow's window has ended.
+            Assert.Equal(Enumerable.Range(0, Window), Frames(ref core, Rested, ref now, ref sent));
         }
 
         [Fact]

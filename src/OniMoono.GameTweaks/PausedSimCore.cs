@@ -1,16 +1,20 @@
 namespace OniMoono.GameTweaks
 {
     /// Which of a paused game's frames call the sim (PausedSim), without the game types: the first
-    /// `Settle` after a frame with time, a message to the sim or input, then one every `Refresh`
-    /// seconds of real time. What a message does comes back with the second call after it, and
+    /// `FlowWindow` after a frame with time and the first `Settle` after a message to the sim or
+    /// input, then one every `Refresh` seconds of real time. The sim totals each cell's flow (the
+    /// hover card's rate) over a window of calls, with time or without, so the total goes to 0
+    /// within a window of the last frame with time. What a message does comes back with the second call after it, and
     /// what the game then does about it (debris from a dug tile) sends messages itself, which
     /// start the count again.
     internal struct PausedSimCore
     {
         public const int Settle = 3;
+        /// The flow's 3 seconds of 0.2 s steps, and two calls for the result to come back.
+        public const int FlowWindow = 17;
         public const float Refresh = 0.2f;
 
-        int calls, sent;
+        int left, sent;
         float last;
         bool skipped;
 
@@ -20,7 +24,7 @@ namespace OniMoono.GameTweaks
         public bool Resume()
         {
             bool owed = skipped;
-            calls = 0;
+            left = FlowWindow;
             skipped = false;
             return owed;
         }
@@ -29,9 +33,9 @@ namespace OniMoono.GameTweaks
         /// time in seconds.
         public bool Call(int sent, bool input, float now)
         {
-            if (sent != this.sent || input) calls = 0;
+            if ((sent != this.sent || input) && left < Settle) left = Settle;
             this.sent = sent;
-            if (calls < Settle) calls++;
+            if (left > 0) left--;
             else if (now - last < Refresh && now >= last)
             {
                 skipped = true;
