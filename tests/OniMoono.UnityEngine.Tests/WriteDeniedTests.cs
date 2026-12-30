@@ -105,6 +105,20 @@ namespace OniMoono.Tests
             Assert.True(told.Wait(10000, TestContext.Current.CancellationToken));
         }
 
+        /// #243: opening a folder as a file throws the same exception, with nothing refused. The
+        /// next real refusal is still told.
+        [Fact]
+        public void AFolderOpenedAsAFileIsNotToldAbout()
+        {
+            int reported = 0;
+            var w = new WriteDenied(folder, windows: false, "/x/OniMoono") { Report = _ => { reported++; return true; } };
+            var opened = Assert.Throws<UnauthorizedAccessException>(() => File.OpenRead(Path.Combine(folder, "mods")));
+            Assert.False(w.Handle(opened));
+            Assert.Equal(0, reported);
+            Assert.True(w.Handle(new UnauthorizedAccessException(Denied(Path.Combine(folder, "mods", "mods.json")))));
+            Assert.Equal(1, reported);
+        }
+
         /// A real refused write (a read-only file; not as root, which may write anyway) is told
         /// once; one outside the folder never.
         [Fact]

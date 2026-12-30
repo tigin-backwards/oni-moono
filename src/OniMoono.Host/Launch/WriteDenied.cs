@@ -37,6 +37,11 @@ namespace OniMoono.Host.Launch
         /// Whether Controlled folder access blocks (null: unknown).
         public Func<bool?> FolderAccessOn = ControlledFolderAccessOn;
         public Func<string, bool> ReadOnly = IsReadOnly;
+        /// #243. Whether the path is a folder that is there: .NET gives this exception for opening
+        /// a folder as a file too, with every right to it, so it says nothing about a refused
+        /// write. The game does that with a paused mod (it opens Steam's copy as a zip, and is
+        /// given its own copy's folder: Steamworks.MoonoModHolds) and catches it.
+        public Func<string, bool> IsFolder = Directory.Exists;
         /// The player's message (a message box, a desktop dialog): null when none is shown.
         public Action<string>? Show;
         /// The crash window for a refusal whose reason isn't known (WriteDeniedOther), given the
@@ -75,7 +80,7 @@ namespace OniMoono.Host.Launch
         /// first time: true when it was one.
         public bool Handle(UnauthorizedAccessException e)
         {
-            if (PathIn(e.Message) is not { } path || Interlocked.Exchange(ref told, 1) != 0) return false;
+            if (PathIn(e.Message) is not { } path || IsFolder(path) || Interlocked.Exchange(ref told, 1) != 0) return false;
             if (Launcher is { } launcher)
             {
                 Log($"write denied: {e.Message} (in the sandbox: the launcher tells the player)");
