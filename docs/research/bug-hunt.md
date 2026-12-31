@@ -113,7 +113,7 @@ damage like any other.
 
 None found.
 
-## Round 5: old, large colonies (area 2)
+## Round 5 (2026-12-31, build 1c82cb5f4): area 2, old and large colonies
 
 Tested on v2026.12.30.03 and the original game, build 766861 on Linux, default tweaks. A colony
 of 2,391 cycles and one of 50 Duplicants and 1,992 cycles, each loaded, played, saved and loaded
@@ -128,3 +128,29 @@ No bug of ours. What the second save changed, and why:
   (`PressureMonitor`).
 - The effect of eating rehydrated food is lost on load. The game's own bug: the effect is never
   registered in `Db.effects` (`FoodRehydratorConfig`), so any load drops it.
+
+## Round 6 (2026-12-31, rounds 1 to 3's fixes): area 4, failed downloads and a full disk
+
+### Tested
+
+- Every download the launcher makes, read for what happens when the answer stops, breaks off or is
+  somebody else's page: the updater, GitHub mods, Add mod, security ratings, preview pictures,
+  release notes and the release list.
+- The launcher on a disk with 0 to 40 KB free, 12 runs over its pages with a mod, a tweak and the
+  sandbox level changed: no file of the player's was lost or cut short, and each home started again
+  once there was space.
+- Both players on a disk full from the start, and one that fills up at the main menu. Full from
+  the start, the original ends with code 1 after 14 seconds. Full at the menu, it plays on.
+
+### Bugs of ours
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| A GitHub answer that stops partway leaves "Checking" for up to 5 minutes, then nothing is said; one that breaks off, or a filtering proxy's page, says nothing at all | a server that sends half an answer | `ModSourcesTests` |
+| Security ratings cut short count as good for a day; ratings that can't be saved are dropped for the broken file | half of `catalog-BUILD.json`, or a full disk | `LauncherCacheTests` |
+| A preview picture cut short stays missing until the mod's next update | half of `previews/ID.img` | `LauncherCacheTests` |
+| The launcher crashes as it closes on a full disk (4 of 4 runs), Play included | no byte free | full-disk runs |
+| Moono crashes at the start on a full disk, and any line the game logs throws in the game's code once the disk is full | no byte free | `CappedLogFileTests` |
+
+After the fix, Moono on a disk full from the start gets to the game's own error and ends with
+code 1, as the original does.

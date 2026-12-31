@@ -30,6 +30,36 @@ namespace OniMoono.Tests
             finally { File.Delete(path); }
         }
 
+        /// A disk that fills up: a write then stops halfway and throws, as a file's does.
+        sealed class FillingDisk : MemoryStream
+        {
+            public bool Full;
+
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                base.Write(buffer, offset, Full ? count / 2 : count);
+                if (Full) throw new IOException("No space left on device");
+            }
+        }
+
+        [Fact]
+        public void AFullDiskLosesLinesButNeverThrows()
+        {
+            var disk = new FillingDisk();
+            var log = new CappedLogFile(disk, 4096, 1024, 64);
+            log.WriteLine("first");
+            disk.Full = true;
+            log.WriteLine("lost, and longer than the line after it");
+            log.Write("lost");
+            log.Write('\n');
+            disk.Full = false;
+            log.WriteLine("after");
+            disk.Full = true;
+            log.Write(new string('x', 100));
+            log.Dispose();
+            Assert.Equal("first" + Environment.NewLine + "after" + Environment.NewLine, System.Text.Encoding.UTF8.GetString(disk.ToArray()));
+        }
+
         [Fact]
         public void SpamKeepsTheHeadABannerAndTheLastLines()
         {

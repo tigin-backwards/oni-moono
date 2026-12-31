@@ -15,6 +15,10 @@ namespace OniMoono.Engine
     /// game blocked the main thread long enough for Windows to call it hung (crash-repo #2).
     /// ONI_LOG_FULL=1 turns both caps off.
     ///
+    /// A write that fails (a full disk, an unplugged drive) loses its text and nothing else, as in
+    /// the original player: the exception would come out of the game's own Debug.Log calls. The
+    /// next write tries again.
+    ///
     /// A write costs what the log's StreamWriter (AutoFlush) cost: one encode and one write call.
     /// The file's length is kept here, not asked of the file system; cutting the tail, a copy of
     /// `tailBytes`, happens once per `tailBytes` written past the head.
@@ -25,7 +29,7 @@ namespace OniMoono.Engine
 
         static readonly UTF8Encoding utf8 = new(false);
 
-        readonly FileStream stream;
+        readonly Stream stream;
         readonly long headBytes, tailBytes;
         byte[] buffer = new byte[4096];
         long length;
@@ -41,8 +45,12 @@ namespace OniMoono.Engine
 
         public CappedLogFile(string path, long headBytes = DefaultHeadBytes, long tailBytes = DefaultTailBytes,
             int lineBytes = DefaultLineBytes)
+            : this(new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite, 1), headBytes, tailBytes, lineBytes) { }
+
+        /// `stream`: the empty file (tests: a disk that fills up).
+        internal CappedLogFile(Stream stream, long headBytes, long tailBytes, int lineBytes)
         {
-            stream = new FileStream(path, FileMode.Create, FileAccess.ReadWrite, FileShare.ReadWrite, 1);
+            this.stream = stream;
             bool full = Environment.GetEnvironmentVariable("ONI_LOG_FULL") == "1";
             this.headBytes = full ? long.MaxValue : headBytes;
             this.tailBytes = tailBytes;
@@ -80,14 +88,29 @@ namespace OniMoono.Engine
                 n = Capped(then, n);
             }
             if (n == 0) return;
-            stream.Write(buffer, 0, n);
-            length += n;
-            if (tailStart < 0)
+            try
             {
-                // The head ends at the first line break past its size.
-                if (length >= headBytes && endsLine) tailStart = Banner(length);
+                stream.Write(buffer, 0, n);
+                length += n;
+                if (tailStart < 0)
+                {
+                    // The head ends at the first line break past its size.
+                    if (length >= headBytes && endsLine) tailStart = Banner(length);
+                }
+                else if (length - tailStart > 2 * tailBytes) CutTail();
             }
-            else if (length - tailStart > 2 * tailBytes) CutTail();
+            catch (IOException) { DropPartial(); }
+        }
+
+        /// After a failed write: the file ends where its last whole write did.
+        void DropPartial()
+        {
+            try
+            {
+                stream.SetLength(length);
+                stream.Position = length;
+            }
+            catch (IOException) { }
         }
 
         /// Encodes `text` into the buffer at `n`, each line cut at the line cap, and returns the
@@ -204,9 +227,11 @@ namespace OniMoono.Engine
             if (leftOut >= 0)
             {
                 int n = Marker(0);
-                stream.Write(buffer, 0, n);
+                try { stream.Write(buffer, 0, n); }
+                catch (IOException) { DropPartial(); }
             }
-            stream.Dispose();
+            try { stream.Dispose(); }
+            catch (IOException) { }
         }
     }
 }

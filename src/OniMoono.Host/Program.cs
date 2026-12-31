@@ -29,18 +29,18 @@ namespace OniMoono.Host
             Launch.LaunchStep.Log.Add($"launcher: {(show ? "shown" : "not shown")} ({why})");
             if (!show) return null;
             var logPath = Path.Combine(EngineConfig.PersistentDataPath, "oni-moono", "launcher.log");
-            StreamWriter? log = null;
+            CappedLogFile? log = null;
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
-                log = new StreamWriter(logPath, append: false) { AutoFlush = true };
+                log = new CappedLogFile(logPath);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
             void Log(string line)
             {
                 lock (Launch.LaunchStep.Log)
                 {
-                    try { log?.WriteLine($"{DateTime.Now:HH:mm:ss} {line}"); } catch (IOException) { }
+                    log?.WriteLine($"{DateTime.Now:HH:mm:ss} {line}");
                     Launch.LaunchStep.Log.Add(line);
                 }
             }
