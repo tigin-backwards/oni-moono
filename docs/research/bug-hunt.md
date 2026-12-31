@@ -154,3 +154,30 @@ No bug of ours. What the second save changed, and why:
 
 After the fix, Moono on a disk full from the start gets to the game's own error and ends with
 code 1, as the original does.
+
+## Round 7 (2026-12-31, build ce93c066e): areas 5 and 7, engine functions newer mods use; #248
+
+### Tested
+
+- The sweep of 3,200 mods for engine functions ours lacks (`scripts/apisurface.sh`): each of the 61
+  missing references looked up in the mod's code, to see what fails for a player.
+- Two mods in both games: MultiCore Optimizer and Blueprints Expanded. The web request settings a
+  trading mod's chat uses, by UnityProbe against a loopback server over 8 redirect statuses; the
+  mod itself was not run.
+- The colony of Round 5 left alone, in ours too: after 2.5 cycles 19 of 19 Duplicants live in both,
+  six of them below 2,000 kcal in each. The later losses are the colony's.
+
+### Bugs of ours, fixed
+
+- With MultiCore Optimizer (3836529420) the game quit while loading: a patch attribute names a text
+  class (`TMP_UpdateManager`) that ours lacked. It loads now, 54 of its 55 patches applied; the last
+  patches how the original's text class works inside, and the mod skips it.
+- Letters with a wide shadow stood in dark boxes (Blueprints Expanded's counts, #248). 33.7% of the
+  pixels around a count differed from the original's before, 3.7% after, by 19 levels at most.
+- Web requests after a redirect: `url`, the error past the limit, the method and body, and a login
+  header on the same host now go as in the original; `redirectLimit` was missing.
+- Small members, each used by one mod: unity-api-gaps.md, "Since then".
+
+### Left open
+
+- Unity's own audio output, scene loading with a mode, and what unity-api-gaps.md lists as open.

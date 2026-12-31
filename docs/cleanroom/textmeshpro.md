@@ -132,6 +132,8 @@ VerticalGradient, FourCornersGradient).
   `GetPadding`; not when a material's properties change, nor for a new text, `ForceMeshUpdate`,
   `SetMaterialDirty` or the same material set again. NotoSans with an underlay of dilate 1
   and softness 1: C goes from 0.7604167 to 0.380208343.
+  One difference left: the original keeps a quad's padding from then on, while ours works it out
+  for each new mesh, so a material changed in place gets wider quads here once the text changes.
 
 ### Text layout (`TMP_Text`)
 

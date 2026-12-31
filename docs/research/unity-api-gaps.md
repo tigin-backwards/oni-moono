@@ -214,6 +214,9 @@ ParticleSystem.ShapeModule (92), AudioSource (91). The full list, member by memb
     `ParticleSystem.MainModule.useUnscaledTime` (3807965885), `Display.Activate`, `Canvas.targetDisplay` (set)
     (Unity Explorer).
 
+  A screenshot taken in `Update` can be a few frames old here; at the end of the frame it is this
+  frame's, as in the original.
+
   No loss in play: `ProfilerRecorder`'s samples (Resource Hub 3847408270 finds the `GC.Alloc` recorder
   invalid in the original too). Open: `SceneManager.LoadScene(string, LoadSceneMode)` (Unity Explorer's
   scene buttons), `UnityWebRequestMultimedia` and `AudioSource.PlayOneShot` (Jlib; no Unity audio output),
