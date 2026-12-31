@@ -519,19 +519,6 @@ if what == 'ready':
 x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]; x.XFlush.argtypes = [ctypes.c_void_p]
 xt.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 dpy = x.XOpenDisplay(display.encode())
-if what == 'paste':
-    # As a program that pastes and closes at once: asks the clipboard's owner for the text and
-    # destroys the window the answer goes to. Prints whether there was an owner.
-    U = ctypes.c_ulong; P = ctypes.c_void_p
-    x.XInternAtom.restype = x.XDefaultRootWindow.restype = x.XCreateSimpleWindow.restype = x.XGetSelectionOwner.restype = U
-    x.XInternAtom.argtypes = [P, ctypes.c_char_p, ctypes.c_int]; x.XDefaultRootWindow.argtypes = [P]
-    x.XCreateSimpleWindow.argtypes = [P, U] + [ctypes.c_int] * 2 + [ctypes.c_uint] * 3 + [U, U]
-    x.XGetSelectionOwner.argtypes = [P, U]; x.XConvertSelection.argtypes = [P] + [U] * 5; x.XDestroyWindow.argtypes = [P, U]
-    clipboard = x.XInternAtom(dpy, b'CLIPBOARD', 0)
-    window = x.XCreateSimpleWindow(dpy, x.XDefaultRootWindow(dpy), 0, 0, 1, 1, 0, 0, 0)
-    print('yes' if x.XGetSelectionOwner(dpy, clipboard) else 'no')
-    x.XConvertSelection(dpy, clipboard, x.XInternAtom(dpy, b'UTF8_STRING', 0), clipboard, window, 0)
-    x.XDestroyWindow(dpy, window); x.XFlush(dpy); time.sleep(0.5); sys.exit()
 shift = x.XKeysymToKeycode(dpy, x.XStringToKeysym(b'Shift_L'))
 control = x.XKeysymToKeycode(dpy, x.XStringToKeysym(b'Control_L'))
 def press(sym, shifted=False, held=None):
@@ -916,7 +903,7 @@ linux_crash_window() {
     xvfb "$display" keys "text:Checking the crash window two words" ctrl+BackSpace ctrl+BackSpace BackSpace ctrl+a ctrl+c; sleep 0.5
     # A program that pastes the copied text and closes before the answer: X's error for it once
     # ended the window with exit code 1.
-    [ "$(xvfb "$display" paste)" = yes ] && kill -0 $gpid 2> /dev/null && pass "linux crash window live: open after a paste whose window has gone" \
+    [ "$(python3 -I "$root/scripts/x11-paste-gone.py" "$display")" = yes ] && kill -0 $gpid 2> /dev/null && pass "linux crash window live: open after a paste whose window has gone" \
         || fail "linux crash window live: nothing copied, or closed by a paste whose window has gone"
     xvfb "$display" keys Return; sleep 1.5
     xvfb "$display" keys Escape

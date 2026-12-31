@@ -245,6 +245,16 @@ check "and checks its files again" bash -c '[ "$(grep -c "(Workshop 3468585385):
 run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblclick:sel:title;wait:3;key:ctrl+c;wait:2;clipboard;key:ctrl+a;wait:2;key:ctrl+c;wait:2;clipboard;capture:$out/selection.png;quit"
 check "a double click selects a word, Ctrl+C copies it" grep -q "script clipboard: Blueprints$" "$log"
 check "Ctrl+A selects the whole text" grep -q "script clipboard: Blueprints Expanded$" "$log"
+# Programs that paste the copied text and close before the answer (Linux): X's error for it once
+# ended the launcher.
+if [ -z "$mac" ]; then
+    : > "$log"
+    while sleep 0.3; do python3 -I "$root/scripts/x11-paste-gone.py" "$disp" || true; done > "$out/paste-gone.txt" 2>&1 & pasting=$!
+    run ONI_LAUNCHER_SCRIPT="page:mods;wait:20;click:mod:1:3468585385;wait:10;dblclick:sel:title;wait:3;key:ctrl+c;wait:300;clipboard;quit" || true
+    kill "$pasting"; wait "$pasting" 2> /dev/null || true
+    check "a program that pastes and closes was answered" grep -q yes "$out/paste-gone.txt"
+    check "and the launcher stays open" grep -q "script clipboard: Blueprints$" "$log"
+fi
 # A drag goes on from the title into the lines under it, up as well as down; Shift+click takes the
 # selection there.
 : > "$log"

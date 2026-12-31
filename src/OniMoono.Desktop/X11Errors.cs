@@ -5,57 +5,46 @@ using OniMoono.Desktop.D3d11;
 
 namespace OniMoono.Desktop
 {
-    /// Xlib's error handlers for the process. Xlib's default handler for a protocol error prints
-    /// it and calls exit(1), so one failed request ends the player. A RandR request can fail
-    /// whenever a monitor is unplugged, sleeps or changes: one naming an output or CRTC the
-    /// server has just removed, before GLFW has handled the server's RRNotify for it
-    /// (ScreenDpi.ReadX11's XRRGetOutputInfo, GLFW's XRRGetCrtcInfo for a monitor's mode or
-    /// position; #129). Ours logs such an error and goes on: the request returns its failure
-    /// (XRRGetOutputInfo and XRRGetCrtcInfo NULL, which ScreenDpi and GLFW's mode and position
-    /// queries check). Other errors go to the handler before ours (Xlib's default, which ends
-    /// the process, as before). GLFW's own handler, which it puts in around requests whose
-    /// errors it reads, saves and puts back the one before it, so ours stays.
+    /// Xlib's error handlers for the process, the game's and the launcher's. Xlib's default handler
+    /// for a protocol error prints it and calls exit(1), so one failed request ends the player.
+    /// Requests fail through no fault of the player's: a RandR one naming a monitor the server has
+    /// just removed, before GLFW has seen it go (#129); the answer to a program that pastes from the
+    /// player and has closed its window by then, which GLFW and SDL send without a handler of their
+    /// own. Ours logs the error and goes on: the request returns its failure (XRRGetOutputInfo and
+    /// XRRGetCrtcInfo NULL, which ScreenDpi and GLFW check). GLFW's and SDL's own handlers, put in
+    /// around requests whose errors they read, save and put back the one before, so ours stays.
     ///
     /// A lost connection (the X server or XWayland gone) still ends the process, as Xlib does
     /// after any IO error handler returns; ours logs it first, so the log says why it ended.
     ///
-    /// Unity's player sets its own handlers too (UnityPlayer.so looks up XSetErrorHandler and
-    /// XSetIOErrorHandler); what they do is unmeasured.
+    /// Unity's player does not go on after a paste whose window has gone: the original hangs in
+    /// the exit (measured on U60).
     internal static unsafe class X11Errors
     {
         /// The errors logged one by one; after them, only how many.
         const int Logged = 20;
 
-        static int installed, count, randrOpcode = -1;
+        static int installed, count;
 
-        /// The handler before ours (Xlib's default), for the errors ours does not take.
-        [NotNative("a Linux library (libX11, libXrandr, libxkbcommon, libc), not in the Windows SDK")]
-        static delegate* unmanaged<nint, XErrorEvent*, int> previous;
-
-        /// The RandR errors handled so far.
+        /// The errors handled so far.
         internal static int Count => Volatile.Read(ref count);
 
-        /// Installs the handlers, once a process, for `display`'s RandR requests.
-        internal static void Install(nint display)
+        /// Installs the handlers, once a process: after GLFW or SDL has started on X11.
+        internal static void Install()
         {
-            if (display == 0 || Interlocked.Exchange(ref installed, 1) != 0) return;
-            if (XQueryExtension(display, "RANDR", out var opcode, out _, out _) != 0) randrOpcode = opcode;
-            previous = XSetErrorHandler(&OnError);
+            if (Interlocked.Exchange(ref installed, 1) != 0) return;
+            XSetErrorHandler(&OnError);
             XSetIOErrorHandler(&OnIOError);
         }
 
-        /// Whether an error is one ours takes: a RandR request's.
-        internal static bool Handles(byte requestCode, int randr) => randr > 0 && requestCode == randr;
-
         /// One error's log line.
         internal static string Describe(byte errorCode, byte requestCode, byte minorCode, nuint resource, int seen)
-            => $"x11: X error {errorCode} on RandR request {requestCode}.{minorCode} (resource 0x{resource:x}), ignored (a monitor changed before GLFW saw it)"
+            => $"x11: X error {errorCode} on request {requestCode}.{minorCode} (resource 0x{resource:x}), ignored"
                 + (seen == Logged ? "; further ones are counted, not logged" : "");
 
         [UnmanagedCallersOnly]
         static int OnError(nint display, XErrorEvent* e)
         {
-            if (!Handles(e->RequestCode, randrOpcode)) return previous != null ? previous(display, e) : 0;
             try
             {
                 int seen = Interlocked.Increment(ref count);
@@ -95,9 +84,5 @@ namespace OniMoono.Desktop
         [NotNative("a Linux library (libX11, libXrandr, libxkbcommon, libc), not in the Windows SDK")]
         [DllImport("libX11.so.6")]
         static extern nint XSetIOErrorHandler(delegate* unmanaged<nint, int> handler);
-
-        [NotNative("a Linux library (libX11, libXrandr, libxkbcommon, libc), not in the Windows SDK")]
-        [DllImport("libX11.so.6")]
-        static extern int XQueryExtension(nint display, [MarshalAs(UnmanagedType.LPStr)] string name, out int majorOpcode, out int firstEvent, out int firstError);
     }
 }

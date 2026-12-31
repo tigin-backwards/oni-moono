@@ -7,12 +7,12 @@ using Xunit;
 
 namespace OniMoono.Tests
 {
-    /// A failed RandR request does not end the process (#129): Xlib's default handler would print the
+    /// A failed X request does not end the process (#129): Xlib's default handler would print the
     /// error and exit(1), as for a RandR output gone before GLFW saw it go.
     public class X11ErrorsTests
     {
         [Fact]
-        public void A_request_for_a_removed_output_fails_without_ending_the_process()
+        public void A_request_for_a_removed_output_or_window_fails_without_ending_the_process()
         {
             if (!OperatingSystem.IsLinux()) Assert.Skip("X11 is Linux's.");
             if (!File.Exists("/usr/bin/Xvfb")) Assert.Skip("needs Xvfb");
@@ -22,7 +22,7 @@ namespace OniMoono.Tests
             {
                 try
                 {
-                    X11Errors.Install(display);
+                    X11Errors.Install();
                     int before = X11Errors.Count;
                     var resources = XRRGetScreenResourcesCurrent(display, XDefaultRootWindow(display));
                     Assert.NotEqual(0, resources);
@@ -31,6 +31,10 @@ namespace OniMoono.Tests
                     XRRFreeScreenResources(resources);
                     Assert.Equal(0, info);
                     Assert.Equal(before + 1, X11Errors.Count);
+                    // An answer to a program whose window has gone: BadWindow.
+                    XDestroyWindow(display, 0x7ffff1);
+                    XSync(display, 0);
+                    Assert.Equal(before + 2, X11Errors.Count);
                 }
                 finally
                 {
@@ -72,17 +76,9 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void Only_RandR_errors_are_taken()
-        {
-            Assert.True(X11Errors.Handles(140, 140));
-            Assert.False(X11Errors.Handles(14, 140));  // X_GetGeometry: Xlib's default handler, as before
-            Assert.False(X11Errors.Handles(140, -1)); // no RandR on the display
-        }
-
-        [Fact]
         public void An_error_is_logged_with_its_codes_and_resource()
         {
-            Assert.Equal("x11: X error 147 on RandR request 140.9 (resource 0x7ffff0), ignored (a monitor changed before GLFW saw it)",
+            Assert.Equal("x11: X error 147 on request 140.9 (resource 0x7ffff0), ignored",
                 X11Errors.Describe(147, 140, 9, 0x7ffff0, 1));
             Assert.EndsWith("; further ones are counted, not logged", X11Errors.Describe(147, 140, 9, 0x7ffff0, 20));
         }
@@ -95,6 +91,12 @@ namespace OniMoono.Tests
 
         [DllImport("libX11.so.6")]
         static extern nuint XDefaultRootWindow(nint display);
+
+        [DllImport("libX11.so.6")]
+        static extern int XDestroyWindow(nint display, nuint window);
+
+        [DllImport("libX11.so.6")]
+        static extern int XSync(nint display, int discard);
 
         [DllImport("libXrandr.so.2")]
         static extern nint XRRGetScreenResourcesCurrent(nint display, nuint window);

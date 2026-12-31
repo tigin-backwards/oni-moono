@@ -138,9 +138,8 @@ namespace OniMoono.Desktop
                 if (!Glfw.Init()) glfwInitHint(GLFW_PLATFORM, GLFW_ANY_PLATFORM);
             }
             if (!Glfw.Init()) throw new InvalidOperationException("GLFW could not initialize (no display available).");
-            // Xlib's default handler ends the process on any failed request: a RandR one fails
-            // when a monitor goes before GLFW sees it go (#129).
-            if (glfwGetPlatform() == GLFW_PLATFORM_X11) X11Errors.Install(glfwGetX11Display());
+            // Xlib's default handler ends the process on any failed request (#129).
+            if (glfwGetPlatform() == GLFW_PLATFORM_X11) X11Errors.Install();
         }
 
         /// macOS: the player runs from an app bundle (OniMoono.app, for Game Mode: ARCHITECTURE §2,

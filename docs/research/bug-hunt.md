@@ -211,13 +211,19 @@ code 1, as the original does.
 | --- | --- | --- |
 | On a network that drops everything, the mod reviews ask for ten catalogs in turn, 10 seconds each | a default route that leads nowhere | `LauncherCacheTests` |
 | "Up to date" though the update check got no answer; What's new stays empty until a restart | the launcher offline | no-network runs |
-| The Linux crash window ended with exit code 1, not the game's, when an X request failed: 3 of 40 times on closing, and at once when a program pasting from it closed first | copy in the window, paste from a window that closes | `check-native-crash.sh`, "open after a paste whose window has gone" |
+| On Linux the launcher closed, and the crash window closed early with exit code 1, when a program pasting from it had closed its own window by the time the answer came; the crash window's exit code was wrong for such a request on closing too, 3 of 40 times | copy in the window, paste from a window that closes at once (`scripts/x11-paste-gone.py`) | `check-launcher.sh`, `check-native-crash.sh`, `X11ErrorsTests` |
 | Setting `rotation`, or a new parent that keeps the place in the world, under a mirrored or unevenly scaled parent leaves the object turned or sized wrong; under a scale of 0 its position is lost | parent scale (-1, 1, 1) or (1, 2, 1) | `RandomCallsTests` |
 | `JsonUtility.FromJson` drops AnimationCurve, Gradient and RectOffset fields, and a Vector3 as the root | a mod's settings with a curve | `RandomCallsTests` |
 | `GetPixelBilinear` is half a texel off; `GetPixel` and `SetPixel` mirror where the original clamps; formats without green, blue or alpha read 0 there, not 1 | any texture | `RandomCallsTests` |
 | Mip levels made by `Apply` round differently, and odd sizes take the wrong texels | a 5x3 texture | `RandomCallsTests` |
 | Curves: wrap mode Default clamped, not looped; `AddKey(time, value)` left the tangents flat | `new AnimationCurve().AddKey(1, 2)` | `RandomCallsTests` |
 | `FromToRotation`, `Slerp` between opposite directions, `Random.insideUnitSphere` and `rotation`, `HSVToRGB` far outside 0 to 1, `IntersectRay` from inside, gradient key times, and numbers too big in JSON | | `RandomCallsTests` |
+
+### The original's own
+
+- On Linux a colony freezes for good when a program pasting text copied in the game has closed its window
+  by the time the answer comes: Xlib's `exit(1)` never finishes. The original did, 1 of 1 runs, as ours,
+  1 of 1. Ours goes on since the launcher's fix, whose X error handler both use (25 such pastes).
 
 ### Left different
 

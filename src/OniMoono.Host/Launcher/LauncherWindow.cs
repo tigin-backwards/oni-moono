@@ -114,6 +114,12 @@ namespace OniMoono.Host.Launcher
                 model.C.Log($"launcher: SDL could not start ({Sdl.Error()}); the game starts without it");
                 return Outcome.Failed;
             }
+            // Xlib's own handlers would end the launcher when a program pastes from it and closes.
+            if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("DISPLAY") is { Length: > 0 })
+            {
+                try { OniMoono.Desktop.X11Errors.Install(); }
+                catch (DllNotFoundException) { } // (no libX11: SDL runs on Wayland)
+            }
             nint window = 0, renderer = 0;
             try
             {
