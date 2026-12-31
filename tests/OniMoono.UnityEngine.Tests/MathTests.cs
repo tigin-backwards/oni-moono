@@ -35,6 +35,17 @@ namespace OniMoono.Tests
             Near(dir.x, f.x); Near(dir.y, f.y); Near(dir.z, f.z);
         }
 
+        [Theory]
+        [InlineData(0f, 90f, 30f, 30f)]
+        [InlineData(90f, 0f, 30f, 60f)]
+        [InlineData(10f, 350f, 5f, 5f)]
+        [InlineData(350f, 10f, 15f, 365f)]
+        [InlineData(350f, 10f, 30f, 10f)]
+        [InlineData(0f, 180f, 10f, 10f)]
+        [InlineData(45f, 45f, 0f, 45f)]
+        public void MoveTowardsAngleGoesTheShortWay(float current, float target, float maxDelta, float expected) =>
+            Near(expected, Mathf.MoveTowardsAngle(current, target, maxDelta));
+
         [Fact]
         public void MatrixInverseUndoesTrs()
         {

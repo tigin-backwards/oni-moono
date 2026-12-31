@@ -49,6 +49,8 @@
 //   spritemask SpriteRenderer.maskInteraction in a scene without a SpriteMask, over a sprite whose
 //           material writes the stencil (U60's vistas): where each setting draws, with a material
 //           that tests the stencil and with the default sprite material.
+//   angle   Mathf.MoveTowardsAngle (and DeltaAngle) over angles past a turn, both ways round, at
+//           and beside the limit, with a negative, infinite and NaN limit: each value's bits.
 //   text    Input.inputString while a spec types (tests/e2e/probe-inputstring.yaml): each frame a
 //           key went down or the string is not empty, the string, the keys down and the
 //           selected object; with no field focused, in a uGUI InputField and in a
@@ -147,7 +149,7 @@ namespace SemanticsProbe
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
                 ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("srgb", SrgbParts), ("volume", VolumeParts),
                 ("tempsrgb", TempSrgbParts), ("texclone", TexCloneParts), ("texarray", TexArrayParts), ("cubemap", CubemapParts),
-                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("text", TextParts),
+                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("text", TextParts),
             };
             foreach (var (name, run) in steps)
             {
@@ -177,6 +179,21 @@ namespace SemanticsProbe
             DontDestroyOnLoad(done);
             done.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
             L("done");
+        }
+
+        // ----- angle -----
+
+        static string Bits(float f) => F(f) + ":" + BitConverter.ToInt32(BitConverter.GetBytes(f), 0).ToString("x8");
+
+        IEnumerator AngleParts()
+        {
+            float[] angles = { 0f, 0.1f, 10f, 45f, 90f, 179.9f, 180f, 180.1f, 270f, 350f, 359.99f, 360f, 370f, 725.3f, -0.1f, -10f, -180f, -350f, -725.3f, 1e6f };
+            float[] limits = { 0f, 0.016f, 5f, 20f, 180f, 1000f, -5f, float.PositiveInfinity, float.NaN };
+            foreach (var a in angles)
+                foreach (var b in angles)
+                    L(F(a) + " " + F(b) + " delta " + Bits(Mathf.DeltaAngle(a, b)) + " move " + string.Join(" ", limits.Select(l => Bits(Mathf.MoveTowardsAngle(a, b, l)))));
+            L("nan " + Bits(Mathf.MoveTowardsAngle(float.NaN, 1f, 1f)) + " " + Bits(Mathf.MoveTowardsAngle(1f, float.NaN, 1f)) + " " + Bits(Mathf.MoveTowardsAngle(float.PositiveInfinity, 1f, 1f)));
+            yield break;
         }
 
         // ----- rt -----

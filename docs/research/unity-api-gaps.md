@@ -194,3 +194,8 @@ Physics (195), Mesh (183), Graphics (121), Animator (117), QualitySettings (115)
 (114), VisualElement (112), Camera (110), Rigidbody (103), SystemInfo (101), Light (96),
 ParticleSystem.ShapeModule (92), AudioSource (91). The full list, member by member, is
 `out/apisurface.txt` after `scripts/apisurface.sh`.
+
+## Since then
+
+- `Mathf.MoveTowardsAngle` (#247; 更多智能飞寻机, uploaded after the sweep above). The `angle` part of
+  `apigaps`: 4,003 values over 400 pairs of angles have the same bits in both players.

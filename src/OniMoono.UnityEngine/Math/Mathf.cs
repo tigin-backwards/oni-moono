@@ -97,6 +97,14 @@ namespace UnityEngine
         public static float MoveTowards(float current, float target, float maxDelta)
             => Abs(target - current) <= maxDelta ? target : current + Sign(target - current) * maxDelta;
 
+        /// MoveTowards in degrees, the short way around the circle. A result short of `target` is
+        /// not wrapped: 350 toward 10 by 15 is 365.
+        public static float MoveTowardsAngle(float current, float target, float maxDelta)
+        {
+            float delta = DeltaAngle(current, target);
+            return -maxDelta < delta && delta < maxDelta ? target : MoveTowards(current, current + delta, maxDelta);
+        }
+
         public static float SmoothStep(float from, float to, float t)
         {
             t = Clamp01(t);
