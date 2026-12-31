@@ -443,7 +443,8 @@ namespace OniMoono.Host.Launcher
         /// English; and its translations for the launcher's language.
         void ReadTexts(ModuleDefinition module, string folder)
         {
-            LocStrings(module, texts);
+            var names = new List<(string[] Keys, string Text)>();
+            LocStrings(module, texts, names);
             foreach (var method in module.GetTypes().SelectMany(t => t.Methods).Where(x => x.HasBody))
                 foreach (var i in method.Body.Instructions)
                     if (i.OpCode == OpCodes.Ldstr && i.Operand is string { Length: > 2 } mark && mark[0] == '{' && mark[^1] == '}')
@@ -469,6 +470,15 @@ namespace OniMoono.Host.Launcher
                 if (code.Length == 0 || !file.EndsWith(".po", StringComparison.OrdinalIgnoreCase) || !Regex.IsMatch(name, $"(^|[_-]){Regex.Escape(code)}([_-]|$)", RegexOptions.IgnoreCase)) continue;
                 try { foreach (var (k, v) in PoStrings.Read(text)) translated.TryAdd(k, v); }
                 catch (FormatException) { }
+            }
+            // A field has several keys, and a translation may be under another than an option names
+            // (MyMod.STRINGS.A for STRINGS.A).
+            foreach (var (keys, english) in names)
+            {
+                if (keys.Select(k => translated.GetValueOrDefault(k)).FirstOrDefault(t => t != null) is not { } text) continue;
+                // (Not a key that is another field's: two classes of the same name.)
+                foreach (var key in keys)
+                    if (texts[key] == english) translated.TryAdd(key, text);
             }
         }
 
@@ -544,8 +554,9 @@ namespace OniMoono.Host.Launcher
             }
         }
 
-        /// `static LocString NAME = "text"` in static constructors, by the keys the game gives them.
-        static void LocStrings(ModuleDefinition module, Dictionary<string, string> into)
+        /// `static LocString NAME = "text"` in static constructors, by the keys the game gives them;
+        /// `names`: each field's keys together.
+        static void LocStrings(ModuleDefinition module, Dictionary<string, string> into, List<(string[] Keys, string Text)>? names = null)
         {
             foreach (var type in module.GetTypes())
             {
@@ -558,7 +569,11 @@ namespace OniMoono.Host.Launcher
                     else if (i.OpCode == OpCodes.Stsfld && i.Operand is FieldReference field)
                     {
                         if (made.LastOrDefault() is { } text && field.FieldType.Name == "LocString")
-                            foreach (var key in Keys(type, field.Name)) into.TryAdd(key, text);
+                        {
+                            var keys = Keys(type, field.Name).ToArray();
+                            foreach (var key in keys) into.TryAdd(key, text);
+                            names?.Add((keys, text));
+                        }
                         made.Clear();
                     }
                     else if (i.OpCode == OpCodes.Call && i.Operand is MethodReference call)

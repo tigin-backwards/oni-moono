@@ -41,7 +41,7 @@ namespace OniMoono.Tests
             var form = Form();
             Assert.Equal(Path.Combine(folder, "Sample.json"), form.File);
             Assert.True(form.Indented);
-            Assert.Equal(["On", "Count", "Color", "Inner/Deep", "Computed", "Loop/X"], form.Options.Select(o => o.Id));
+            Assert.Equal(["On", "Count", "Color", "Inner/Deep", "Computed", "Loop/X", "Plain"], form.Options.Select(o => o.Id));
             var count = Option(form, "Count");
             Assert.Equal((ModOptionKind.Integer, 1d, 9d), (count.Kind, count.Min!.Value, count.Max!.Value));
             Assert.Equal(["Red", "Deep blue"], Option(form, "Color").Choices.Select(c => c.Text));
@@ -57,6 +57,18 @@ namespace OniMoono.Tests
             // A key without a text, and a blank title: the property's name.
             Assert.Equal("Computed", Option(form, "Computed").Title);
             Assert.Equal("Deep", Option(form, "Inner/Deep").Title);
+        }
+
+        [Theory]
+        [InlineData("ModSettingsSample.STRINGS.ON", "ModSettingsSample.STRINGS.ON_TIP")]
+        [InlineData("STRINGS.ON", "STRINGS.ON_TIP")]
+        public void ATranslationIsFoundUnderAnyOfItsFieldsKeys(string on, string tip)
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "translations"));
+            File.WriteAllText(Path.Combine(folder, "translations", "zh.po"), $"msgid \"\"\nmsgstr \"\"\n\nmsgctxt \"{on}\"\nmsgid \"Use\"\nmsgstr \"使用\"\n\nmsgctxt \"{tip}\"\nmsgid \"Tip\"\nmsgstr \"提示\"\n");
+            var form = Assert.Single(ModSettingsReader.Read(folder, mods, folder, "zh", _ => true));
+            Assert.Equal(("使用", "提示"), (Option(form, "On").Title, Option(form, "On").Tooltip));
+            Assert.Equal(("使用", "提示"), (Option(form, "Plain").Title, Option(form, "Plain").Tooltip));
         }
 
         [Fact]
@@ -245,6 +257,7 @@ namespace ModSettingsSample
         [Option("Inner")] public Inner Inner { get; set; } = new();
         [Option("Sample.Texts.Nowhere")] public int Computed { get; set; } = Environment.ProcessorCount;
         [Option("Loop")] public Loop Loop { get; set; } = new();
+        [Option("STRINGS.ON", "STRINGS.ON_TIP")] public bool Plain { get; set; }
     }
 
     public static class Load
