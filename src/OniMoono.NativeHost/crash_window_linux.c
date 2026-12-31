@@ -2111,6 +2111,42 @@ int crash_spawn_window(const char *exe, const char *number)
     return !failed;
 }
 
+#ifndef __APPLE__
+/* Xlib's own handlers end the process with 1: for a failed request (an answer to a program that
+ * pastes from the window and has just closed its own, #129's kind), and for a lost connection.
+ * The window goes on after the first and ends with the game's exit code after the second. */
+static int x_exit_code;
+
+static int x_error(void *display, void *event)
+{
+    (void)display;
+    /* XErrorEvent: type, display, resource, serial, then the codes. */
+    struct { int type; void *display; unsigned long resource, serial; unsigned char error, request, minor; } e;
+    static int seen;
+    memcpy(&e, event, sizeof e);
+    if (seen++ < 20) fprintf(stderr, "[OniMoono] the crash window goes on after X error %d on request %d.%d\n", e.error, e.request, e.minor);
+    return 0;
+}
+
+static int x_lost(void *display)
+{
+    (void)display;
+    fprintf(stderr, "[OniMoono] the crash window closed: the connection to the X server is gone\n");
+    _exit(x_exit_code);
+}
+
+static void take_x_errors(int exit_code)
+{
+    void *x11 = strcmp(SDL_GetCurrentVideoDriver() ? SDL_GetCurrentVideoDriver() : "", "x11") == 0 ? dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL) : NULL;
+    if (!x11) return;
+    void *(*on_error)(int (*)(void *, void *)) = (void *(*)(int (*)(void *, void *)))dlsym(x11, "XSetErrorHandler");
+    void *(*on_lost)(int (*)(void *)) = (void *(*)(int (*)(void *)))dlsym(x11, "XSetIOErrorHandler");
+    x_exit_code = exit_code;
+    if (on_error) on_error(x_error);
+    if (on_lost) on_lost(x_lost);
+}
+#endif
+
 int crash_window_main(int argc, char **argv)
 {
     if (argc < 3) return 1;
@@ -2164,6 +2200,9 @@ int crash_window_main(int argc, char **argv)
         fprintf(stderr, "[OniMoono] the crash window could not open: %s\n", SDL_GetError());
         return exit_code;
     }
+#ifndef __APPLE__
+    take_x_errors(exit_code);
+#endif
     cw.text = text_scale();
     apply_theme();
     cw.scale = 1;
