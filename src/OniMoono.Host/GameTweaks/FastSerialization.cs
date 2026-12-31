@@ -7,6 +7,7 @@ using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
+using OniMoono.Engine;
 using OniMoono.Tweaks;
 
 namespace OniMoono.Host.GameTweaks
@@ -70,6 +71,8 @@ namespace OniMoono.Host.GameTweaks
             public Action<object, BinaryWriter>? PropertiesWriter;
             public MethodInfo? OnSerializing, OnSerialized, CustomSerialize;
             public string TypeName = "";
+            /// The game's method writes this template's objects (GameWrites).
+            public bool Game;
         }
 
         static readonly ConditionalWeakTable<object, Plan> plans = new();
@@ -122,8 +125,39 @@ namespace OniMoono.Host.GameTweaks
             foreach (var (member, found) in members)
                 if (found == null) throw new MissingMemberException($"{Name}: the game has no {member}");
             writeSingle = (Action<BinaryWriter, float>)writeSingleFast.CreateDelegate(typeof(Action<BinaryWriter, float>));
-            harmony.Patch(AccessTools.Method(templateType, "SerializeData", [typeof(object), typeof(BinaryWriter)]),
-                prefix: new HarmonyMethod(typeof(FastSerialization), nameof(SerializeData)));
+            serializeData = AccessTools.Method(templateType, "SerializeData", [typeof(object), typeof(BinaryWriter)]);
+            // Last: the mods' prefixes come first, as they come before the game's code (one that
+            // hides a value from the save); after one that writes the object itself, returning
+            // false, Harmony doesn't call this one.
+            harmony.Patch(serializeData, prefix: new HarmonyMethod(typeof(FastSerialization), nameof(SerializeData)) { priority = Priority.Last });
+        }
+
+        static MethodInfo serializeData = null!;
+        static long patchesChecked;
+        static bool gameWrites;
+
+        /// The mods' patches a compiled writer would pass by: a transpiler of SerializeData (or
+        /// one inside it), and any patch of Helper.WriteValue, which plain fields skip. Asked
+        /// again a second after the last answer: once a save, whose templates are new.
+        static bool GameWrites()
+        {
+            long now = Environment.TickCount64;
+            if (patchesChecked != 0 && now - patchesChecked < 1000) return gameWrites;
+            patchesChecked = now;
+            // (Not ours: ModOverlapsCore.IsOurs, which the host can't reference.)
+            static bool Foreign(IReadOnlyList<Patch> patches)
+            {
+                for (int i = 0; i < patches.Count; i++)
+                    if (patches[i].owner?.StartsWith("OniMoono.", StringComparison.Ordinal) == false) return true;
+                return false;
+            }
+            var body = Harmony.GetPatchInfo(serializeData);
+            var value = Harmony.GetPatchInfo(writeValue);
+            bool found = body != null && (Foreign(body.Transpilers) || Foreign(body.InnerPrefixes) || Foreign(body.InnerPostfixes))
+                || value != null && (Foreign(value.Prefixes) || Foreign(value.Postfixes) || Foreign(value.Transpilers) || Foreign(value.Finalizers)
+                    || Foreign(value.InnerPrefixes) || Foreign(value.InnerPostfixes));
+            if (found != gameWrites) EngineLog.Engine($"{Name}: {(found ? "steps aside, a mod patches how values are saved" : "on again")}");
+            return gameWrites = found;
         }
 
         /// SerializationTemplate.SerializeData(object, BinaryWriter), in the template's order.
@@ -131,6 +165,7 @@ namespace OniMoono.Host.GameTweaks
         {
             if (!Enabled) return true;
             var plan = plans.GetValue(__instance, MakePlan);
+            if (plan.Game) return true;
             plan.OnSerializing?.Invoke(obj, null);
             plan.Fields(obj, writer);
             if (plan.PropertiesWriter != null && !BypassGarbage) plan.PropertiesWriter(obj, writer);
@@ -176,6 +211,7 @@ namespace OniMoono.Host.GameTweaks
         [RunsRarely("once for each saved type")]
         static Plan MakePlan(object template)
         {
+            if (GameWrites()) return new Plan { Game = true };
             var type = (Type)serializableTypeField.GetValue(template)!;
             var properties = new List<(PropertyInfo, object)>();
             foreach (var entry in (IEnumerable)propertiesField.GetValue(template)!)

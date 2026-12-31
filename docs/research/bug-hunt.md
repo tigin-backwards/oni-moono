@@ -1,0 +1,76 @@
+# Bug hunt
+
+Rounds of testing over seven areas, weakest first. A bug counts when it is real and happens
+again on a second try. The original game is run too: a bug it shares is recorded as the game's.
+
+Areas: 1 setups unlike ours, 2 old large colonies, 3 long Windows sessions on a real graphics
+card, 4 launcher and sandbox, 5 tweaks with popular mods, 6 the periodic e2e tests, 7 complex
+code with few tests.
+
+## Round 1 (2026-12-30 to 31, build 1c82cb5f4): areas 1, 2, 6 and 7
+
+### Tested, no bug
+
+- The launcher installed in and run from a folder with spaces, accents, Chinese, `#`, `%20`,
+  `'` and `&` in its name.
+- The unit tests with German, Thai, Arabic, Turkish, Persian and US English as the system
+  language: 17, 15, 51, 17, 52 and 0 differences. All but the data folder's dates (below) are
+  numbers in log lines and in the tests' text, or the test library's own searches. The launcher's
+  sizes use the player's format, as they should.
+- Thai text searches: .NET finds `"*"`, `"/"`, `"("` and `"\n"` at position 0 of any text under a
+  Thai culture. The game sets the invariant culture as it starts (ARCHITECTURE D60), before mods
+  load, and the host's code compares ordinally, so nothing is exposed.
+- Two old colonies (617 cycles with 17 Duplicants, 1,273 with 19) with the default tweaks, each
+  saved, loaded and saved again three times with a cycle of play between. Of the first, the
+  first save and its reload's were compared, of the second the last: no cell differs, and no
+  object or stored item is lost or doubled. What differs is what a load does in the game:
+  errands end (carried things are dropped), stacks merge, and a pitcher pump's water, a
+  mirror of the liquid under it, is empty until the game runs.
+- Two more (323 and 1,240 cycles) can't be played without their mods, here or in the original:
+  it aborts while loading the first and stops on its crash screen after loading the second.
+- Read, nothing to test: the sandbox's Windows launcher (`SandboxLauncher.cs`) and the
+  launcher's save list. A save folder that can't be read hides the saves in the game too.
+
+### Bugs of ours
+
+Each has a test that fails before its fix and passes after it.
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| The launcher shows symbols for Chinese, Japanese and Korean when Steam's Linux container starts it | The launcher in Chinese inside the sniper container, which has only DejaVu | `LauncherFontTests` |
+| A mod's YAML is misread when it is added or updated in the launcher | `minimumSupportedBuild: 471531 # comment` reads as 0, a `\|` description as its marker | `ModSourcesTests`, `MarkedTextTests` |
+| The sandbox's mod watcher reads a file's ID from the wrong place | A changed file over 16 MB in the mods folder | `SandboxTests` |
+| A `mods.json` holding an array stops a sandboxed start's mod check | Replace the file's content with `[]` | `SandboxTests` |
+| On Linux and macOS the preferences file is written in place | A full disk while saving empties it | `PlayerPrefsStoreTests` |
+| `fast-serialization` runs before mods' patches of `SerializeData` | Festive Halloween Spices can't keep its spices out of the save | `save-hooks` |
+| Two mods from one GitHub zip can't update together | Update all with both offered: they write one file, and the first to end deletes it | `ModSourcesTests` |
+| A moved data folder's kept copy is dated in the system language's calendar (2569 in Thai) | Move the game data folder on a Thai system | `DataFolderTests` |
+| Adding a bundle that fails partway doesn't show the mods it installed | A bundle whose second mod's folder is taken | `ModSourcesTests` |
+
+### Decided
+
+- A damaged sandbox settings file started the game with the sandbox off, as docs/SANDBOX.md
+  said. The user chose to refuse the start: the launcher opens and asks for a level.
+
+## Round 3 (2026-12-31, build 1c82cb5f4 with round 1's fixes): area 4, damaged files
+
+### Tested
+
+- The launcher started with each of its 17 files damaged in up to 18 ways (empty, cut, binary,
+  zeros, a folder in its place, unreadable, wrong types, nulls, huge and negative numbers, a
+  byte order mark, a name twice), and a save with eight broken headers. Each start opened Play,
+  the Load picker, Mods with a mod's details and check box, Sandbox with a level, and a tweak's
+  switch. 266 starts; 261 without a fault. `settings.json` and `policy.json` were added after:
+  36 more starts, 2 with the repeated-name fault below.
+- Random keys, clicks, text, wheel turns and dropped files over every page, 60 to 220 steps each:
+  476 sessions, no fault. (A first batch named pages that don't exist and doesn't count.)
+
+### Bugs of ours
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| A name twice in one of the launcher's JSON files (an edited file) skips the launcher, and in `data-folder.json`, `settings.json` or `policy.json` ends Moono at the start | `{"folder":"/a","folder":"/b"}` | `DataFolderTests` |
+| A NUL in `data-folder.json`'s folder ends Moono at the start | `{"folder":"/a\u0000b"}` | `DataFolderTests` |
+
+Swept: every file the host reads as JSON goes through `JsonText.cs` now, where a repeated name is
+damage like any other.

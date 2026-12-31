@@ -1,0 +1,23 @@
+# fast-serialization beside mods that change what is saved (tools/SaveHooksTestMod): one hides a value
+# from the save with a prefix and postfix on SerializationTemplate.SerializeData, as Festive
+# Halloween Spices (2877478087) hides its spices so that the save loads without it; one changes
+# values in Helper.WriteValue, where Fast Save has its option's prefix. The save holds what the
+# original's does, and the colony that was saved keeps its own values.
+from: early-base
+test_mods: [SaveHooksTestMod]
+env: {ONI_TWEAK_SETTINGS: "1"}
+setup:
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"StorageLocker\")", method: Build, args: [131118, Neutral, null, [SandStone], 293.15]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"StorageLocker\")", method: Build, args: [131121, Neutral, null, [SandStone], 293.15]}}
+  - run: {seconds: 1, speed: 1}
+  - driver: {setup.set: {target: "all:StorageLocker::[0].GetComponent<UserNameable>", member: savedName, value: hide me}}
+  - driver: {setup.set: {target: "all:StorageLocker::[1].GetComponent<UserNameable>", member: savedName, value: swap me}}
+steps:
+  - save: hooked
+  - expect_state:
+      "all:StorageLocker::[0].GetComponent<UserNameable>.savedName": hide me
+      "all:StorageLocker::[1].GetComponent<UserNameable>.savedName": swap me
+  - load: hooked
+  - expect_state:
+      "count:all:StorageLocker::[*] if .GetComponent<UserNameable>.savedName == \"hidden\"": 1
+      "count:all:StorageLocker::[*] if .GetComponent<UserNameable>.savedName == \"swapped\"": 1
