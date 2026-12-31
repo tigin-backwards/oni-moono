@@ -6,7 +6,7 @@
 #   time; its stage sets the "Beachy" status item (BuildingStatusItems.SandBoxLookingSandy). The
 #   sand sculptures leave the artable stages (7 for SandboxBuilding in 761654) and so the Supply
 #   Closet's sculpture subcategory.
-# - Trampoline: Rubber requested at 5 kg (refillMass 12.5 to 5), a visits-remaining status item.
+# - Trampoline: Rubber requested at 1 kg (refillMass 12.5 to 5, 1 since 766861), a visits-remaining status item.
 # - Merpip (SquirrelAquatic): tagged SwimmingCreature before its bagged-creature setup, so the
 #   Fish Pick-Up lists it; the Fish Feeder's filters add the swimming Pips' food.
 # - Pip and Cuddle Pip tagged Walker in their own configs, no longer in BaseSquirrelConfig.
@@ -33,7 +33,7 @@ steps:
       "Db.Get().BuildingStatusItems.TrampolineBouncesRemaining.Name": "== original"
       "Db.GetArtableStages().TryGet(\"sandsculpture_merpip\")": missing
       "count:Db.GetArtableStages().resources[*] if .prefabId == SandboxBuilding": [0, "== original"]
-      "Assets.GetPrefab(\"Trampoline\").GetComponent<ManualDeliveryKG>().refillMass": [5, "== original"]
+      "Assets.GetPrefab(\"Trampoline\").GetComponent<ManualDeliveryKG>().refillMass": [1, "== original"]
       "Assets.GetPrefab(\"SquirrelAquatic\").GetComponent<KPrefabID>().Tags": [{contains: SwimmingCreature}, "== original"]
       "Assets.GetPrefab(\"Squirrel\").GetComponent<KPrefabID>().Tags": [{contains: Walker}, "== original"]
       "Assets.GetPrefab(\"SquirrelHug\").GetComponent<KPrefabID>().Tags": [{contains: Walker}, "== original"]

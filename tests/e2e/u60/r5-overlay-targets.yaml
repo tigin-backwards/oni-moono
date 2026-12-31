@@ -68,6 +68,10 @@ steps:
   - click: {ui: "**/LoadScreen/Panel/ColonyView/ListView/Files/Viewport/Content/SaveTemplate(Clone)/LoadButton"}
   - ui_wait: {path: "**/LoadScreen", cond: gone, frames: 6000}
   - ui_wait: {path: "**/BottomPanelRight/ToolMenu", cond: stable, frames: 6000}
+  # The fixture was saved without Jlib, which OniMcp now brings: the load says so, over the keys.
+  - ui_wait: {path: "**/ConfirmDialog/GameObject/Panel/OKButton", cond: stable}
+  - click: {ui: "**/ConfirmDialog/GameObject/Panel/OKButton"}
+  - ui_wait: {path: "**/ConfirmDialog", cond: gone}
   - key: {code: F3}
   - ui_wait: {path: "**/OverlayLegend", cond: stable}
   - world_shot: {name: temperature-reloaded, ortho: 12, at: [124, 209]}
