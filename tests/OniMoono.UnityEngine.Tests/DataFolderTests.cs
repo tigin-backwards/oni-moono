@@ -170,6 +170,24 @@ namespace OniMoono.Tests
             Assert.False(File.Exists(DataFolder.JournalPath(moono)));
         }
 
+        /// The kept folder's name has the common calendar's date, whatever the system's language
+        /// (Thai's is 543 years ahead, Saudi Arabia's counts from 622).
+        [Theory]
+        [InlineData("th-TH")]
+        [InlineData("ar-SA")]
+        public void TheKeptFoldersDateIsTheSameInEveryLanguage(string culture)
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new(culture);
+                var m = Move(new CopyFs());
+                var r = m.Run(source, target, false, m.PreCheck(source, target, T), new DataFolderMove.Progress(), T);
+                Assert.Equal(source + ".moved-2026-12-15", r.Kept);
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+        }
+
         [Fact]
         public void AcrossVolumesEveryFileIsCopiedWithItsTimesAndTheOldFolderKept()
         {

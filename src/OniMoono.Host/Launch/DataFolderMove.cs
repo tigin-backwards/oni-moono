@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -729,18 +730,21 @@ namespace OniMoono.Host.Launch
         static bool HasFiles(string path) =>
             File.Exists(path) || Directory.Exists(path) && Directory.EnumerateFiles(path, "*", new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 }).Any();
 
+        /// (The common calendar, not the system language's own.)
+        string Today() => Now().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
         string KeptName(string source)
         {
-            var name = $"{source}.moved-{Now():yyyy-MM-dd}";
-            for (int i = 2; Directory.Exists(name) || File.Exists(name); i++) name = $"{source}.moved-{Now():yyyy-MM-dd}-{i}";
+            var name = $"{source}.moved-{Today()}";
+            for (int i = 2; Directory.Exists(name) || File.Exists(name); i++) name = $"{source}.moved-{Today()}-{i}";
             return name;
         }
 
         /// The folder a merge moves the target's displaced files to: `TARGET.replaced-DATE`.
         string ReplacedName(string target)
         {
-            var name = $"{target}.replaced-{Now():yyyy-MM-dd}";
-            for (int i = 2; Directory.Exists(name) || File.Exists(name); i++) name = $"{target}.replaced-{Now():yyyy-MM-dd}-{i}";
+            var name = $"{target}.replaced-{Today()}";
+            for (int i = 2; Directory.Exists(name) || File.Exists(name); i++) name = $"{target}.replaced-{Today()}-{i}";
             return name;
         }
 
