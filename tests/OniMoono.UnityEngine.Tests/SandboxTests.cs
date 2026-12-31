@@ -1301,6 +1301,33 @@ namespace OniMoono.Tests
             finally { Directory.Delete(workshop, true); }
         }
 
+        /// BY_HANDLE_FILE_INFORMATION's fields: times of two 32-bit halves, so none is padded
+        /// (52 bytes, the file's index at 44): a file made anew in another's place has another ID.
+        [Fact]
+        public void TheFileIdIsReadFromItsPlace()
+        {
+            Assert.Equal(52, System.Runtime.InteropServices.Marshal.SizeOf<ModsManifest.FileInformation>());
+            Assert.Equal(44, (int)System.Runtime.InteropServices.Marshal.OffsetOf<ModsManifest.FileInformation>("IndexHigh"));
+        }
+
+        /// A mod in the sandbox can write mods.json: whatever it holds, the launcher reads on.
+        [Theory]
+        [InlineData("[1]")]
+        [InlineData("1")]
+        [InlineData("{\"mods\":[],\"mods\":[]}")]
+        [InlineData("{\"mods\":[{\"enabled\":true,\"label\":{\"id\":\"a\",\"id\":\"b\"}}]}")]
+        [InlineData("{\"mods\":")]
+        public void ADamagedModsJsonEnablesNothing(string json)
+        {
+            var file = System.IO.Path.GetTempFileName();
+            try
+            {
+                System.IO.File.WriteAllText(file, json);
+                Assert.Empty(ModsManifest.EnabledIn(file));
+            }
+            finally { System.IO.File.Delete(file); }
+        }
+
         /// The mods folder at a sandboxed start against later: program files added or changed and
         /// mods enabled are listed, but a Workshop item's copy that is Steam's own download is not.
         [Fact]

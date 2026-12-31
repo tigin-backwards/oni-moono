@@ -225,8 +225,9 @@ namespace OniMoono.Host.Sandbox
         [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
         static extern unsafe bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint code, void* input, uint inputSize, void* output, uint outputSize, out uint returned, nint overlapped);
 
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        struct FileInformation
+        /// BY_HANDLE_FILE_INFORMATION (Pack: its times are pairs of 32-bit halves).
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential, Pack = 4)]
+        internal struct FileInformation
         {
             public uint Attributes;
             public long Created, Accessed, Written;
@@ -264,25 +265,26 @@ namespace OniMoono.Host.Sandbox
 
         /// mods.json's enabled mods (KMod.Manager's file: `mods`, each with its `label`'s
         /// `distribution_platform`, `id` and `title`, and `enabledForDlc` or the older `enabled`).
-        public static IEnumerable<(string Key, string Title)> EnabledIn(string modsJson)
+        public static List<(string Key, string Title)> EnabledIn(string modsJson)
         {
-            JsonNode? root;
+            var found = new List<(string, string)>();
             try
             {
                 var info = new FileInfo(modsJson);
-                if (!info.Exists || info.Length > MostModsJson) yield break;
-                root = JsonNode.Parse(File.ReadAllText(modsJson, Encoding.UTF8));
+                if (!info.Exists || info.Length > MostModsJson) return found;
+                if (JsonNode.Parse(File.ReadAllText(modsJson, Encoding.UTF8)) is not JsonObject root || root["mods"] is not JsonArray mods) return found;
+                foreach (var mod in mods.OfType<JsonObject>())
+                {
+                    bool enabled = mod["enabledForDlc"] is JsonArray dlcs ? dlcs.Count > 0 : mod["enabled"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
+                    if (!enabled || mod["label"] is not JsonObject label) continue;
+                    var id = Clean(Text(label["id"]));
+                    if (id.Length == 0) continue;
+                    found.Add(($"{Clean(Text(label["distribution_platform"]), 8)}:{id}", Clean(Text(label["title"]))));
+                }
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { yield break; }
-            if (root?["mods"] is not JsonArray mods) yield break;
-            foreach (var mod in mods.OfType<JsonObject>())
-            {
-                bool enabled = mod["enabledForDlc"] is JsonArray dlcs ? dlcs.Count > 0 : mod["enabled"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
-                if (!enabled || mod["label"] is not JsonObject label) continue;
-                var id = Clean(Text(label["id"]));
-                if (id.Length == 0) continue;
-                yield return ($"{Clean(Text(label["distribution_platform"]), 8)}:{id}", Clean(Text(label["title"])));
-            }
+            // (ArgumentException: a key twice in one object, found when the object is first read.)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { }
+            return found;
         }
 
         static string Text(JsonNode? node) => node is JsonValue v ? v.ToString() : "";
@@ -291,7 +293,7 @@ namespace OniMoono.Host.Sandbox
         {
             var programs = new JsonObject();
             foreach (var (path, e) in Programs.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase))
-                programs[path] = new JsonObject { ["size"] = e.Size, ["sha256"] = e.Hash, ["id"] = e.Id, ["written"] = e.Written, ["usn"] = e.Usn };
+                programs[path] = new JsonObject { ["size"] = e.Size, ["sha256"] = e.Hash, ["fileId"] = e.Id, ["written"] = e.Written, ["usn"] = e.Usn };
             var links = new JsonObject();
             foreach (var (path, target) in Links.OrderBy(p => p.Key, StringComparer.OrdinalIgnoreCase)) links[path] = target;
             var enabled = new JsonObject();
@@ -306,7 +308,7 @@ namespace OniMoono.Host.Sandbox
             if (DateTime.TryParse(Text(o["taken"]), null, System.Globalization.DateTimeStyles.RoundtripKind, out var taken)) m.Taken = taken;
             foreach (var (path, value) in programs)
                 if (value is JsonObject p && p["sha256"] is JsonValue h && p["size"] is JsonValue s)
-                    m.Programs[path] = new Entry(s.GetValue<long>(), h.GetValue<string>(), p["id"]?.GetValue<ulong>() ?? 0, p["written"]?.GetValue<long>() ?? 0, p["usn"]?.GetValue<long>() ?? 0);
+                    m.Programs[path] = new Entry(s.GetValue<long>(), h.GetValue<string>(), p["fileId"]?.GetValue<ulong>() ?? 0, p["written"]?.GetValue<long>() ?? 0, p["usn"]?.GetValue<long>() ?? 0);
             if (o["links"] is JsonObject links)
                 foreach (var (path, target) in links) m.Links[path] = Text(target);
             if (o["enabled"] is JsonObject enabled)

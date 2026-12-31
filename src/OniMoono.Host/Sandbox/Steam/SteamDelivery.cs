@@ -180,7 +180,7 @@ namespace OniMoono.Host.Sandbox.Steam
         [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetSecurityDescriptorDacl(nint sd, out bool present, out nint dacl, out bool defaulted);
         [DllImport("kernel32.dll")] static extern nint LocalFree(nint memory);
 
-        [StructLayout(LayoutKind.Sequential)]
+        [StructLayout(LayoutKind.Sequential, Pack = 4)]
         struct FileInfo
         {
             public uint Attributes;
