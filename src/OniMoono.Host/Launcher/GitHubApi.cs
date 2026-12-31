@@ -44,7 +44,8 @@ namespace OniMoono.Host.Launcher
         public const string Api = "https://api.github.com";
         /// The most an API answer may be.
         public const long MaxAnswer = 16_000_000;
-        public static readonly TimeSpan Stall = TimeSpan.FromSeconds(30);
+        /// How long an answer or a download may bring nothing (tests: shorter).
+        public TimeSpan Stall { get; init; } = TimeSpan.FromSeconds(30);
 
         readonly HttpClient http;
         readonly string cache;
@@ -67,7 +68,7 @@ namespace OniMoono.Host.Launcher
         public async Task<List<GitHubRelease>> Releases(GitHubRepo repo, CancellationToken cancel)
         {
             var json = await Get($"{api}/repos/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Name)}/releases?per_page=30", cancel);
-            var list = JsonText.Parse(json) as JsonArray ?? throw new GitHubException(GitHubProblem.Damaged, "GitHub's release list isn't a list");
+            var list = json as JsonArray ?? throw new GitHubException(GitHubProblem.Damaged, "GitHub's release list isn't a list");
             return list.OfType<JsonObject>().Select(ParseRelease).Where(r => r != null).Select(r => r!).OrderByDescending(r => r.Published).ToList();
         }
 
@@ -75,7 +76,7 @@ namespace OniMoono.Host.Launcher
         public async Task<GitHubRelease> Release(GitHubRepo repo, string tag, CancellationToken cancel)
         {
             var json = await Get($"{api}/repos/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Name)}/releases/tags/{Uri.EscapeDataString(tag)}", cancel);
-            return (JsonText.Parse(json) is JsonObject o ? ParseRelease(o) : null) ?? throw new GitHubException(GitHubProblem.NotFound, $"no release {tag}");
+            return (json is JsonObject o ? ParseRelease(o) : null) ?? throw new GitHubException(GitHubProblem.NotFound, $"no release {tag}");
         }
 
         internal static GitHubRelease? ParseRelease(JsonObject o)
@@ -105,17 +106,19 @@ namespace OniMoono.Host.Launcher
             if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_OFFLINE") == "1") throw new GitHubException(GitHubProblem.Unreachable, "offline (ONI_LAUNCHER_OFFLINE)");
         }
 
-        /// An API answer: the kept one when GitHub answers 304 to its ETag.
-        async Task<string> Get(string url, CancellationToken cancel)
+        /// An API answer: the kept one when GitHub answers 304 to its ETag. An answer that isn't
+        /// JSON isn't GitHub's (a network's login page): Unreachable, and not kept.
+        async Task<JsonNode?> Get(string url, CancellationToken cancel)
         {
             Offline();
             var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)))[..24].ToLowerInvariant();
             var kept = Path.Combine(cache, key + ".json");
-            string? etag = null, body = null;
+            string? etag = null;
+            JsonNode? body = null;
             try
             {
                 if (File.Exists(kept) && JsonText.Parse(await File.ReadAllTextAsync(kept, cancel)) is JsonObject k)
-                    (etag, body) = (k["etag"]?.GetValue<string>(), k["body"]?.GetValue<string>());
+                    (etag, body) = (k["etag"]?.GetValue<string>(), k["body"]?.GetValue<string>() is { } b ? JsonText.Parse(b) : null);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
@@ -143,6 +146,9 @@ namespace OniMoono.Host.Launcher
                 if (answer.StatusCode == HttpStatusCode.NotFound) throw new GitHubException(GitHubProblem.NotFound, "GitHub has no such repository or release");
                 if (status != 200) throw new GitHubException(GitHubProblem.Unreachable, $"api.github.com answered {status}");
                 var text = Encoding.UTF8.GetString(await ReadAll(answer, MaxAnswer, cancel));
+                JsonNode? json;
+                try { json = JsonText.Parse(text); }
+                catch (JsonException e) { throw new GitHubException(GitHubProblem.Unreachable, $"api.github.com's answer isn't JSON: {e.Message}", e); }
                 var newTag = answer.Headers.ETag?.ToString();
                 if (newTag != null)
                     try
@@ -152,19 +158,29 @@ namespace OniMoono.Host.Launcher
                         File.Move(kept + ".tmp", kept, overwrite: true);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                return text;
+                return json;
             }
         }
 
-        static async Task<byte[]> ReadAll(HttpResponseMessage answer, long max, CancellationToken cancel)
+        /// An answer's whole body, at most `max` bytes. HttpClient's timeout ends with the headers:
+        /// a body that brings nothing for `Stall`, or breaks off, is Unreachable.
+        async Task<byte[]> ReadAll(HttpResponseMessage answer, long max, CancellationToken cancel)
         {
             if (answer.Content.Headers.ContentLength > max) throw new GitHubException(GitHubProblem.Damaged, $"the answer is larger than {max / 1_000_000} MB");
+            using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
             using var body = await answer.Content.ReadAsStreamAsync(cancel);
             var buffer = new MemoryStream();
             var block = new byte[1 << 15];
-            int n;
-            while ((n = await body.ReadAsync(block, cancel)) > 0)
+            while (true)
             {
+                stall.CancelAfter(Stall);
+                int n;
+                try { n = await body.ReadAsync(block, stall.Token); }
+                catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException && !cancel.IsCancellationRequested)
+                {
+                    throw new GitHubException(GitHubProblem.Unreachable, $"the answer broke off: {e.Message}", e);
+                }
+                if (n == 0) break;
                 if (buffer.Length + n > max) throw new GitHubException(GitHubProblem.Damaged, $"the answer is larger than {max / 1_000_000} MB");
                 buffer.Write(block.AsSpan(0, n));
             }

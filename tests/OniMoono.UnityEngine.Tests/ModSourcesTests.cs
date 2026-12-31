@@ -386,6 +386,60 @@ namespace OniMoono.Tests
             await Assert.ThrowsAsync<GitHubException>(() => api.Download(new ReleaseAsset("a.zip", url, 3, Sha(bytes)), path, 1000, null, CancellationToken.None));
         }
 
+        /// A body that ends early: it stalls (never answers again) or its connection breaks.
+        sealed class CutBody(byte[] start, bool stalls) : HttpContent
+        {
+            protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => throw new NotSupportedException();
+            protected override bool TryComputeLength(out long length) { length = 0; return false; }
+            protected override Task<Stream> CreateContentReadStreamAsync() => Task.FromResult<Stream>(new Cut(start, stalls));
+
+            sealed class Cut(byte[] start, bool stalls) : MemoryStream(start)
+            {
+                public override async ValueTask<int> ReadAsync(Memory<byte> into, CancellationToken cancel = default)
+                {
+                    if (Position < Length) return Read(into.Span);
+                    if (stalls) await Task.Delay(Timeout.Infinite, cancel);
+                    throw new IOException("The response ended prematurely.");
+                }
+            }
+        }
+
+        sealed class CutGitHub(bool stalls) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel) =>
+                Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new CutBody("[{\"tag_name\":"u8.ToArray(), stalls) });
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task AnAnswerThatStopsPartwayIsGitHubUnreachable(bool stalls)
+        {
+            var api = new GitHubApi(new HttpClient(new CutGitHub(stalls)), Path.Combine(dir, "cache"), () => null, _ => { }) { Stall = TimeSpan.FromMilliseconds(200) };
+            using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            var list = await Assert.ThrowsAsync<GitHubException>(() => api.Releases(new GitHubRepo("o", "r"), cancel.Token));
+            Assert.Equal(GitHubProblem.Unreachable, list.Kind);
+            var manifest = await Assert.ThrowsAsync<GitHubException>(() => api.Unverified("https://example.org/m.json", 1000, cancel.Token));
+            Assert.Equal(GitHubProblem.Unreachable, manifest.Kind);
+            var zip = await Assert.ThrowsAsync<GitHubException>(() => api.Download(new ReleaseAsset("a.zip", "https://github.com/o/r/releases/download/v1/a.zip", 0, new string('0', 64)), Path.Combine(dir, "a.zip"), 1000, null, cancel.Token));
+            Assert.Equal(GitHubProblem.Unreachable, zip.Kind);
+            Assert.False(cancel.IsCancellationRequested);
+        }
+
+        /// A network's login page answers 200 with HTML.
+        [Fact]
+        public async Task ALoginPageInsteadOfGitHubIsGitHubUnreachable()
+        {
+            var fake = new FakeGitHub();
+            foreach (var u in new[] { "releases?per_page=30", "releases/tags/v1" })
+                fake.Answers["https://api.example/repos/o/r/" + u] = (HttpStatusCode.OK, "<!DOCTYPE html><title>Log in to the Wi-Fi</title>"u8.ToArray(), "\"x\"");
+            var api = new GitHubApi(new HttpClient(fake), Path.Combine(dir, "cache"), () => null, _ => { }, "https://api.example");
+            Assert.Equal(GitHubProblem.Unreachable, (await Assert.ThrowsAsync<GitHubException>(() => api.Releases(new GitHubRepo("o", "r"), CancellationToken.None))).Kind);
+            Assert.Equal(GitHubProblem.Unreachable, (await Assert.ThrowsAsync<GitHubException>(() => api.Release(new GitHubRepo("o", "r"), "v1", CancellationToken.None))).Kind);
+            // Not kept as GitHub's answer.
+            Assert.False(Directory.Exists(Path.Combine(dir, "cache")) && Directory.EnumerateFiles(Path.Combine(dir, "cache")).Any());
+        }
+
         [Fact]
         public async Task AMirrorCanServeTheBytesButNotSwapThem()
         {

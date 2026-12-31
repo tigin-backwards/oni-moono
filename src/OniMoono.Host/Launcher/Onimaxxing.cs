@@ -95,36 +95,56 @@ namespace OniMoono.Host.Launcher
         static async Task<ModCatalog> LoadBuild(string persistentDataPath, uint build, Action<string> log)
         {
             var cache = CachePath(persistentDataPath, build);
-            string? json = null;
+            var (kept, young) = await ReadKept(cache);
+            if (young || Environment.GetEnvironmentVariable("ONI_ONIMAXXING") == "off") return kept ?? ModCatalog.Empty;
+            var url = Environment.GetEnvironmentVariable("ONI_ONIMAXXING_CATALOG") ?? $"{Data}/{build}/catalog.json";
+            string json;
             try
             {
-                if (File.Exists(cache) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < KeepFor) json = await File.ReadAllTextAsync(cache);
+                if (url.StartsWith("http", StringComparison.Ordinal))
+                {
+                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-launcher");
+                    json = await http.GetStringAsync(url);
+                }
+                else json = await File.ReadAllTextAsync(url);
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-            if (json == null && Environment.GetEnvironmentVariable("ONI_ONIMAXXING") != "off")
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
             {
-                var url = Environment.GetEnvironmentVariable("ONI_ONIMAXXING_CATALOG") ?? $"{Data}/{build}/catalog.json";
-                try
-                {
-                    if (url.StartsWith("http", StringComparison.Ordinal))
-                    {
-                        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-                        http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-launcher");
-                        json = await http.GetStringAsync(url);
-                    }
-                    else json = await File.ReadAllTextAsync(url);
-                    Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
-                    await File.WriteAllTextAsync(cache, json);
-                    log($"launcher: onimaxxing's catalog for build {build} read ({json.Length / 1000} KB)");
-                }
-                catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
-                {
-                    log($"launcher: onimaxxing's catalog for build {build} not read: {e.Message}");
-                    try { if (File.Exists(cache)) json = await File.ReadAllTextAsync(cache); }
-                    catch (Exception e2) when (e2 is IOException or UnauthorizedAccessException) { }
-                }
+                log($"launcher: onimaxxing's catalog for build {build} not read: {e.Message}");
+                return kept ?? ModCatalog.Empty;
             }
-            return json == null ? ModCatalog.Empty : Parse(json);
+            var catalog = Parse(json);
+            if (catalog.Reviews.Count == 0)
+            {
+                log($"launcher: onimaxxing's catalog for build {build} is damaged ({json.Length / 1000} KB)");
+                return kept ?? catalog;
+            }
+            log($"launcher: onimaxxing's catalog for build {build} read ({json.Length / 1000} KB)");
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+                await File.WriteAllTextAsync(cache + ".tmp", json);
+                File.Move(cache + ".tmp", cache, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log($"launcher: onimaxxing's catalog for build {build} not kept: {e.Message}");
+            }
+            return catalog;
+        }
+
+        /// The kept catalog (null: none, or a damaged one, such as one a full disk cut short), and
+        /// whether it is young enough to use without asking.
+        static async Task<(ModCatalog? Catalog, bool Young)> ReadKept(string cache)
+        {
+            try
+            {
+                if (!File.Exists(cache)) return default;
+                var kept = Parse(await File.ReadAllTextAsync(cache));
+                return kept.Reviews.Count == 0 ? default : (kept, DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < KeepFor);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return default; }
         }
 
         /// The catalog's columns (`cols`: one array per field, one entry per mod) as reviews, and
@@ -135,7 +155,7 @@ namespace OniMoono.Host.Launcher
             var reviews = catalog.Reviews;
             try
             {
-                if (JsonText.Parse(json)?["cols"] is not JsonObject cols || cols["id"] is not JsonArray ids) return catalog;
+                if ((JsonText.Parse(json) as JsonObject)?["cols"] is not JsonObject cols || cols["id"] is not JsonArray ids) return catalog;
                 static string? T(JsonArray? col, int at) => col != null && at < col.Count ? col[at]?.ToString() : null;
                 var names = cols["creatorName"] as JsonArray;
                 var owners = cols["creatorId"] as JsonArray;

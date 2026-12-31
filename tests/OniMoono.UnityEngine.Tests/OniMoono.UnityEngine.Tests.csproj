@@ -140,6 +140,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/GameStore.cs" Link="Host/Launcher/GameStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/SandboxData.cs" Link="Host/Launcher/SandboxData.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModList.cs" Link="Host/Launcher/ModList.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/PreviewFile.cs" Link="Host/Launcher/PreviewFile.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/Onimaxxing.cs" Link="Host/Launcher/Onimaxxing.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/LauncherSteam.cs" Link="Host/Launcher/LauncherSteam.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModUpdates.cs" Link="Host/Launcher/ModUpdates.cs" />

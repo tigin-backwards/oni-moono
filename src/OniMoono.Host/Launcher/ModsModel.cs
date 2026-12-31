@@ -931,24 +931,17 @@ namespace OniMoono.Host.Launcher
                 var cache = row.WorkshopId != 0 ? Path.Combine(m.C.PersistentDataPath, "oni-moono", "previews", row.WorkshopId + ".img") : null;
                 // (Nothing to read: known at once, so its panel never keeps a place for a picture.)
                 pictures[key] = task = cache == null && url == null && local == null ? Task.FromResult<DecodedPicture?>(null)
-                    : Task.Run(async () => DecodedPicture.From(await Bytes()));
-                async Task<byte[]?> Bytes()
+                    : Task.Run(Load);
+                async Task<DecodedPicture?> Load()
                 {
                     // ONI_LAUNCHER_SLOW_PREVIEWS=MS (captures of the loading state): each preview later.
                     if (int.TryParse(Environment.GetEnvironmentVariable("ONI_LAUNCHER_SLOW_PREVIEWS"), out var slow)) await Task.Delay(slow);
+                    bool online = url != null && Environment.GetEnvironmentVariable("ONI_LAUNCHER_OFFLINE") != "1";
                     try
                     {
-                        if (cache != null && System.IO.File.Exists(cache) && row.Details is { } d && System.IO.File.GetLastWriteTimeUtc(cache) > DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime)
-                            return await System.IO.File.ReadAllBytesAsync(cache);
-                        if (url != null && Environment.GetEnvironmentVariable("ONI_LAUNCHER_OFFLINE") != "1")
-                        {
-                            var bytes = await http.GetByteArrayAsync(url);
-                            if (bytes.Length > 8_000_000) return null;
-                            Directory.CreateDirectory(Path.GetDirectoryName(cache!)!);
-                            await System.IO.File.WriteAllBytesAsync(cache!, bytes);
-                            return bytes;
-                        }
-                        if (local != null) return await System.IO.File.ReadAllBytesAsync(local);
+                        if (cache != null && await PreviewFile.Load(cache, row.Details is { } d ? DateTimeOffset.FromUnixTimeSeconds(d.Updated).UtcDateTime : null,
+                                online ? () => http.GetByteArrayAsync(url!) : null, DecodedPicture.From) is { } picture) return picture;
+                        if (local != null) return DecodedPicture.From(await System.IO.File.ReadAllBytesAsync(local));
                     }
                     catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException) { }
                     return null;
