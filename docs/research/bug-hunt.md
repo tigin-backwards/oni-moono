@@ -82,6 +82,8 @@ Each has a test that fails before its fix and passes after it.
   36 more starts, 2 with the repeated-name fault below.
 - Random keys, clicks, text, wheel turns and dropped files over every page, 60 to 220 steps each:
   476 sessions, no fault. (A first batch named pages that don't exist and doesn't count.)
+- Correction: the profile these used had no saves and an empty mod list, so the Load picker and Mods
+  had little to show. Round 8 ran them again with both.
 
 ### Bugs of ours
 
@@ -138,7 +140,7 @@ No bug of ours. What the second save changed, and why:
   release notes and the release list.
 - The launcher on a disk with 0 to 40 KB free, 12 runs over its pages with a mod, a tweak and the
   sandbox level changed: no file of the player's was lost or cut short, and each home started again
-  once there was space.
+  once there was space. (Without saves, as in round 3; again in round 8 with them.)
 - Both players on a disk full from the start, and one that fills up at the main menu. Full from
   the start, the original ends with code 1 after 14 seconds. Full at the menu, it plays on.
 
@@ -181,3 +183,41 @@ code 1, as the original does.
 ### Left open
 
 - Unity's own audio output, scene loading with a mode, and what unity-api-gaps.md lists as open.
+
+## Round 8 (2026-12-31, build 2b3c15b9a): areas 4, 6 and 7, no network; random calls to the engine
+
+### Tested
+
+- The launcher without a network, 3 ways: no interface, a network that drops everything, and a sign-in
+  page that answers every request. Every page opened and closed at once.
+- Round 3 and 6's launcher runs again, now with mods and saves: 284 starts with damaged files, 1,324
+  sessions of random input, 18 on a full disk. No fault.
+- 33 groups of engine functions (transforms, rects, quaternions, vectors, colors, curves, gradients,
+  random numbers, bounds, meshes, textures, UI layout, JSON) with the same random arguments in both
+  players, 60 calls each (UnityProbe `random`, `tools/UnityProbe/random-check.py`), and 125 single
+  questions on what differed.
+- The Workshop specs (`launcher-added-subscription`, `u60-m1-*`, `u60-m2-corrupt-zip`), both players: they
+  need the Steam double built with `--dlc --ugc` in `QA_U57_STEAM` and in `E2E_ORIGINAL`'s copy, and
+  time out at the restart dialog without it. `u60-w2-restart` ends in a failure by design.
+
+### Bugs of ours, fixed
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| On a network that drops everything, the mod reviews ask for ten catalogs in turn, 10 seconds each | a default route that leads nowhere | `LauncherCacheTests` |
+| "Up to date" though the update check got no answer; What's new stays empty until a restart | the launcher offline | no-network runs |
+| Setting `rotation`, or a new parent that keeps the place in the world, under a mirrored or unevenly scaled parent leaves the object turned or sized wrong; under a scale of 0 its position is lost | parent scale (-1, 1, 1) or (1, 2, 1) | `RandomCallsTests` |
+| `JsonUtility.FromJson` drops AnimationCurve, Gradient and RectOffset fields, and a Vector3 as the root | a mod's settings with a curve | `RandomCallsTests` |
+| `GetPixelBilinear` is half a texel off; `GetPixel` and `SetPixel` mirror where the original clamps; formats without green, blue or alpha read 0 there, not 1 | any texture | `RandomCallsTests` |
+| Mip levels made by `Apply` round differently, and odd sizes take the wrong texels | a 5x3 texture | `RandomCallsTests` |
+| Curves: wrap mode Default clamped, not looped; `AddKey(time, value)` left the tangents flat | `new AnimationCurve().AddKey(1, 2)` | `RandomCallsTests` |
+| `FromToRotation`, `Slerp` between opposite directions, `Random.insideUnitSphere` and `rotation`, `HSVToRGB` far outside 0 to 1, `IntersectRay` from inside, gradient key times, and numbers too big in JSON | | `RandomCallsTests` |
+
+### Left different
+
+- Where `PackTextures` puts each texture (33 of 60): the rects it returns are right for its atlas.
+- `LookRotation` with an up vector within 0.001 degrees of forward: which side counts as parallel follows no
+  threshold found.
+- Odd-sized integer mip levels: one texel in ten is one step higher.
+- The pixels of an RGB9e5Float texture can't be read or set.
+- Positions far out (around 1,000,000) differ in the last digits.
