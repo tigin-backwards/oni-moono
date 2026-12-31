@@ -1578,6 +1578,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
 msgstr "Le jeu n'a pas pu ouvrir :\n{0}\n\nC'est un lien vers {1}, hors du dossier du jeu. Le bac à sable de Moono ne suit un tel lien que s'il le trouve au démarrage du jeu. Relancez le jeu pour qu'il soit suivi."
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_SETTINGS_UNREADABLE"
+msgid "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher."
+msgstr "Impossible de lire les réglages du bac à sable : {0} ({1})\n\nChoisissez à nouveau un niveau de bac à sable dans le lanceur Moono."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono tourne déjà dans son bac à sable. Fermez-le avant de le relancer."
@@ -2375,8 +2379,12 @@ msgid "Mods can't start programs or read your files outside the game. Choose whi
 msgstr "Les mods ne peuvent ni lancer de programmes ni lire vos fichiers hors du jeu. Choisissez les sites web et les dossiers qu'ils peuvent joindre. Les changements s'appliquent quand vous appuyez sur Jouer."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
-msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
-msgstr "Le fichier de règles du bac à sable est illisible, le bac à sable est donc désactivé : {0}"
+msgid "Couldn't read sandbox settings. Select a sandbox level again."
+msgstr "Impossible de lire les réglages du bac à sable. Choisissez à nouveau un niveau de bac à sable."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_PLAY_UNREADABLE"
+msgid "Select a sandbox level again."
+msgstr "Choisissez à nouveau un niveau de bac à sable."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
 msgid "{0} can't be read: {1}"

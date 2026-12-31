@@ -1578,6 +1578,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
 msgstr "游戏无法打开：\n{0}\n\n它是指向游戏文件夹之外的 {1} 的链接。Moono 的沙盒只跟随游戏启动时找到的此类链接。请重新启动游戏以跟随该链接。"
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_SETTINGS_UNREADABLE"
+msgid "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher."
+msgstr "无法读取沙盒设置：{0}（{1}）\n\n请在 Moono 启动器中重新选择沙盒级别。"
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono 已经在沙盒中运行。请先关闭它，再重新启动。"
@@ -2375,8 +2379,12 @@ msgid "Mods can't start programs or read your files outside the game. Choose whi
 msgstr "模组无法在游戏外启动程序或读取你的文件。选择它们可以访问哪些网站和文件夹。更改在你按下开始游戏时生效。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
-msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
-msgstr "无法读取沙盒的策略文件，因此沙盒已关闭：{0}"
+msgid "Couldn't read sandbox settings. Select a sandbox level again."
+msgstr "无法读取沙盒设置。请重新选择沙盒级别。"
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_PLAY_UNREADABLE"
+msgid "Select a sandbox level again."
+msgstr "请重新选择沙盒级别。"
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
 msgid "{0} can't be read: {1}"

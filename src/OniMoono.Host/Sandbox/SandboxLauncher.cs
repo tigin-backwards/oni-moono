@@ -44,7 +44,7 @@ namespace OniMoono.Host.Sandbox
             string localAppData = o.RunHome != null ? Path.Combine(Path.GetFullPath(o.RunHome), "AppData", "Local") : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             var policyPath = SandboxPolicy.PathIn(localAppData);
             var policy = SandboxPolicy.Read(policyPath, out var policyProblem);
-            if (policyProblem != null) LaunchStep.Log.Add($"sandbox: {policyPath} could not be read, so the sandbox is off: {policyProblem}");
+            if (policyProblem != null) LaunchStep.Log.Add($"sandbox: {policyPath} could not be read: {policyProblem}");
             string? notHere = o.Headless || o.BatchMode ? "a headless run"
                 : o.CheckTypes || o.CheckTweaks != null || o.CheckAssets || o.CheckBind || o.CheckShaders || o.CheckNatives || o.DumpShader != null || o.DumpScript != null || o.DeviceScenes != null ? "a check run"
                 : o.TestNativeCrash != null && o.TestNativeCrashFrame < 0 ? "a native crash test before the game"
@@ -57,7 +57,8 @@ namespace OniMoono.Host.Sandbox
             }
             bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
             string? commandLine = o.Sandbox;
-            var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere);
+            var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere, policyProblem);
+            if (decision.Refused) return RefuseUnreadable(c, policyPath, policyProblem!, quiet);
             var level = decision.Level;
             string why = decision.Why;
             // A "sandbox" entry in the game's settings file (an older Moono Tweaks', or a mod's):
@@ -73,7 +74,7 @@ namespace OniMoono.Host.Sandbox
             {
                 LaunchStep.Log.Add($"sandbox: off ({why})");
                 // Turned off (or the policy says off): the kept grants and the profile go, once.
-                if (policy.Level == SandboxLevel.Off && File.Exists(GrantLedger.PathIn(localAppData))) RevokeAll(o.RunHome, LaunchStep.Log);
+                if (policyProblem == null && policy.Level == SandboxLevel.Off && File.Exists(GrantLedger.PathIn(localAppData))) RevokeAll(o.RunHome, LaunchStep.Log);
                 return null;
             }
             // The launch step's lines (Steam, the version) go to the game's log with the launcher's.
@@ -179,6 +180,18 @@ namespace OniMoono.Host.Sandbox
             {
                 running.ReleaseMutex();
             }
+        }
+
+        /// The policy file can't be read: the game doesn't start, and the message says where to
+        /// choose a level again.
+        static int RefuseUnreadable(LaunchContext c, string policyPath, string problem, bool quiet)
+        {
+            var message = StartText.TextWithEnglish(StartText.SandboxSettingsUnreadable, [policyPath, problem]);
+            LaunchStep.Log.Add($"sandbox: the game was not started: {policyPath} can't be read; the launcher's Sandbox page makes a new one");
+            foreach (var line in LaunchStep.Log) Console.Error.WriteLine(line);
+            AppendToLog(c.LogPath, LaunchStep.Log.Select(c.Scrub));
+            if (!quiet) MessageBoxW(IntPtr.Zero, message, "Moono", 0x30 | 0x40000 /* OK, WARNING, TOPMOST */);
+            return 2;
         }
 
         /// The game was started once: a failure after that is no setup failure.

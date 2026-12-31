@@ -25,7 +25,7 @@ namespace OniMoono.Host
             var policy = Sandbox.SandboxPolicy.Read(policyPath, out var policyProblem);
             var dataState = Launch.DataFolder.Resolve(defaultGameSettings, Launch.DataFolder.MoonoFolder(folder));
             var (show, why) = Launcher.LauncherDecision.Decide(options, settings, policyProblem == null ? policy.Level : Sandbox.SandboxLevel.Off,
-                Environment.GetEnvironmentVariable, Launch.DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false), dataState.Missing || dataState.Problem != null);
+                Environment.GetEnvironmentVariable, Launch.DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false), dataState.Missing || dataState.Problem != null, policyUnreadable: policyProblem != null);
             Launch.LaunchStep.Log.Add($"launcher: {(show ? "shown" : "not shown")} ({why})");
             if (!show) return null;
             var logPath = Path.Combine(EngineConfig.PersistentDataPath, "oni-moono", "launcher.log");
@@ -81,9 +81,9 @@ namespace OniMoono.Host
                 if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_NO_GAME") == "1") return 0;
                 if (switched != null) return Launcher.LauncherStart.RunGame(args, Log, switched);
                 // The sandbox's launcher runs the game in the sandbox (Program.Main goes on to it):
-                // the policy's level, or --sandbox LEVEL's for this start.
+                // the policy's level, or --sandbox LEVEL's for this start (it refuses a policy it can't read).
                 bool sandboxed = options.Sandbox != null ? options.Sandbox != Sandbox.SandboxLevels.Off
-                    : Sandbox.SandboxPolicy.Read(policyPath, out var problem) is { } now && problem == null && now.Level != Sandbox.SandboxLevel.Off;
+                    : Sandbox.SandboxPolicy.Read(policyPath, out var problem) is { } now && (problem != null || now.Level != Sandbox.SandboxLevel.Off);
                 if (sandboxed) return null;
                 return Launcher.LauncherStart.RunGame(args, Log);
             }

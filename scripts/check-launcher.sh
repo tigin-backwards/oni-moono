@@ -860,5 +860,15 @@ if [ -z "$mac" ] && command -v dbus-launch > /dev/null && [ -x /usr/libexec/at-s
     check "no bus: no tree, nothing logged about it" bash -c '! grep -q "screen reader" "$1"' _ "$log"
     check "no bus: start-up not held up (under 20 s)" test "$ms" -lt 20000
 fi
+# A damaged sandbox policy: Play doesn't start the game, it opens the Sandbox page; a level chosen
+# there makes a new policy and keeps the damaged one.
+rm -f "$sb/policy.json"*
+printf '{"version":1,"level":"str' > "$sb/policy.json"
+: > "$log"
+run ONI_LAUNCHER_SCRIPT="page:play;wait:20;click:play;wait:5;has:sel:sandbox-policy-problem;visible:sel:sandbox-policy-problem;capture:$out/policy-unreadable.png;click:level:Strict;wait:5;has:sel:sandbox-policy-problem;capture:$out/policy-new.png;quit"
+# shellcheck disable=SC2016  # (expanded by the inner bash)
+check "Play with a damaged sandbox policy opens the Sandbox page" bash -c 'grep -q "Play refused" "$1" && grep -q "visible sel:sandbox-policy-problem: yes" "$1"' _ "$log"
+check "a level chosen makes a new policy" grep -q '"level": "strict"' "$sb/policy.json"
+check "the damaged policy is kept" grep -q '"level":"str$' "$sb/policy.json.unreadable"
 [ "$fail" = 0 ] || { echo "== launcher.log"; tail -30 "$gs/oni-moono/launcher.log"; }
 exit $fail

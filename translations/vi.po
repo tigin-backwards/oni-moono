@@ -1577,6 +1577,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
 msgstr "Trò chơi không mở được:\n{0}\n\nĐây là liên kết tới {1}, nằm ngoài thư mục của trò chơi. Sandbox của Moono chỉ đi theo liên kết như vậy khi tìm thấy nó lúc trò chơi khởi động. Hãy khởi động lại trò chơi để liên kết được đi theo."
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_SETTINGS_UNREADABLE"
+msgid "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher."
+msgstr "Không đọc được cài đặt hộp cát: {0} ({1})\n\nHãy chọn lại một mức hộp cát trong trình khởi chạy Moono."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono đang chạy trong hộp cát của nó. Hãy đóng nó trước khi mở lại."
@@ -2374,8 +2378,12 @@ msgid "Mods can't start programs or read your files outside the game. Choose whi
 msgstr "Mod không thể khởi động chương trình hay đọc file của bạn bên ngoài game. Hãy chọn những trang web và thư mục mà mod được truy cập. Thay đổi có hiệu lực khi bạn nhấn Chơi."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
-msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
-msgstr "Không đọc được file chính sách của hộp cát, nên hộp cát đang tắt: {0}"
+msgid "Couldn't read sandbox settings. Select a sandbox level again."
+msgstr "Không đọc được cài đặt hộp cát. Hãy chọn lại một mức hộp cát."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_PLAY_UNREADABLE"
+msgid "Select a sandbox level again."
+msgstr "Hãy chọn lại một mức hộp cát."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
 msgid "{0} can't be read: {1}"

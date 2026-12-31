@@ -594,6 +594,38 @@ namespace OniMoono.Tests
             Assert.False(SandboxStart.Decide(true, null, SandboxLevel.Strict, "off", "a check run").TakesRequest);
         }
 
+        /// A policy file that can't be read doesn't say whether the player wants the sandbox: the
+        /// game doesn't start, but at a level the command line names, or for a check.
+        [Theory]
+        [InlineData("{\"version\":1,\"level\":\"str")]
+        [InlineData("")]
+        [InlineData("[]")]
+        [InlineData("{\"level\":\"tight\"}")]
+        [InlineData("{\"level\":3}")]
+        public void ADamagedPolicyStartsNoGame(string text)
+        {
+            var dir = Directory.CreateTempSubdirectory("policy-").FullName;
+            try
+            {
+                var path = Path.Combine(dir, "policy.json");
+                File.WriteAllText(path, text);
+                SandboxPolicy.Read(path, out var problem);
+                Assert.NotNull(problem);
+                Assert.True(SandboxStart.Decide(true, null, SandboxLevel.Off, null, null, problem).Refused);
+                Assert.False(SandboxStart.Decide(true, "strict", SandboxLevel.Off, null, null, problem).Refused);
+                Assert.False(SandboxStart.Decide(true, "off", SandboxLevel.Off, null, null, problem).Refused);
+                Assert.False(SandboxStart.Decide(true, null, SandboxLevel.Off, null, "a check run", problem).Refused);
+                Assert.Equal(path + ".unreadable", SandboxPolicy.KeepUnreadable(path));
+                File.WriteAllText(path, text);
+                Assert.Equal(path + ".unreadable-2", SandboxPolicy.KeepUnreadable(path));
+                Assert.Equal(text, File.ReadAllText(path + ".unreadable"));
+                // No file: the sandbox is off, as in a new install.
+                SandboxPolicy.Read(path, out problem);
+                Assert.Null(problem);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
         /// The game's settings file holds a request: a level, or from before the levels true
         /// (strict, what that was) or false (off). Choosing the level the game runs at takes a
         /// request back.

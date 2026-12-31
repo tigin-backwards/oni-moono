@@ -30,7 +30,7 @@ namespace OniMoono.Host.Launcher
             // Windows keeps Player.log and Moono's settings apart (LocalLow); elsewhere they are
             // in the default data folder, where the data may go back.
             if (OperatingSystem.IsWindows()) forbidden.Add(C.PersistentDataPath);
-            return new DataFolderMove(fs, DataMoonoFolder, C.Log) { SandboxOn = SandboxLevel != Sandbox.SandboxLevel.Off, Forbidden = forbidden };
+            return new DataFolderMove(fs, DataMoonoFolder, C.Log) { SandboxOn = SandboxLevel != Sandbox.SandboxLevel.Off || PolicyProblem != null, Forbidden = forbidden };
         }
 
         /// The launcher's pages after a move: the data folder's paths read again.

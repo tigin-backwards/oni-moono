@@ -441,8 +441,10 @@ next start.
 ## The policy file
 
 `%LOCALAPPDATA%\oni-moono\sandbox\policy.json`. The sandbox is never given that folder, so only
-what runs outside it changes the file: the launcher, or the player in a text editor. A file that
-can't be read leaves the sandbox off, and the log says why.
+what runs outside it changes the file: the launcher, or the player in a text editor. When it
+can't be read (a damaged file), the game doesn't start: the launcher opens, and choosing a level on
+its Sandbox page writes a new file and keeps the damaged one as `policy.json.unreadable`. With
+`--launcher off` a message says so; `--sandbox LEVEL` starts the game at that level for once.
 
 Blocks stay blocked while the game runs: Moono never asks during play. Allowing a host or a
 folder is the player's choice, made outside the game, in the launcher's Sandbox section

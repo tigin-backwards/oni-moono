@@ -303,7 +303,8 @@ namespace OniMoono.Host.Launcher
 
             // The Sandbox page.
             ("SANDBOX_INTRO", "Mods can't start programs or read your files outside the game. Choose which websites and folders they can reach. Changes apply when you press Play.", "Under the Sandbox page's heading"),
-            ("POLICY_PROBLEM", "The sandbox's policy file can't be read, so the sandbox is off: {0}", "The Sandbox page; {0}: the error, in English"),
+            ("POLICY_PROBLEM", "Couldn't read sandbox settings. Select a sandbox level again.", "The Sandbox page, over the levels"),
+            ("SANDBOX_PLAY_UNREADABLE", "Select a sandbox level again.", "A short message when Play is pressed while the sandbox's settings file is damaged; the Sandbox page opens"),
             ("POLICY_UNREADABLE", "{0} can't be read: {1}", "A short message; {0}: the policy file, {1}: the error, in English"),
             ("LEVEL_OFF_LINE", "No sandbox", "Under the Off level's name"),
             ("LEVEL_RELAXED_LINE", "Any website", "Under the Relaxed level's name"),

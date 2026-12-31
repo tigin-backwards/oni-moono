@@ -25,7 +25,7 @@ namespace OniMoono.Host.Launch
             WriteDenied = "WRITE_DENIED", WriteDeniedBlocked = "WRITE_DENIED_CFA", WriteDeniedReadOnly = "WRITE_DENIED_READ_ONLY",
             WriteDeniedOther = "WRITE_DENIED_OTHER", WriteDeniedStays = "WRITE_DENIED_STAYS", GameFilesMissing = "GAME_FILES_MISSING", NoGraphics = "NO_GRAPHICS",
             SandboxFailed = "SANDBOX_FAILED", SandboxNoAccess = "SANDBOX_NO_ACCESS", SandboxRunning = "SANDBOX_RUNNING", SandboxNoPermissions = "SANDBOX_NO_PERMISSIONS",
-            SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
+            SandboxUnreadable = "SANDBOX_UNREADABLE", SandboxSettingsUnreadable = "SANDBOX_SETTINGS_UNREADABLE", SandboxLinkOutside = "SANDBOX_LINK_OUTSIDE", GameFilesUnreadable = "GAME_FILES_UNREADABLE",
             GameFileDamaged = "GAME_FILE_DAMAGED", GameFileInUse = "GAME_FILE_IN_USE", OwnFileBlocked = "OWN_FILE_BLOCKED", OwnFileDamaged = "OWN_FILE_DAMAGED",
             EpicRestart = "EPIC_RESTART", DataFolderMissing = "DATA_FOLDER_MISSING", DataFolderUnreadable = "DATA_FOLDER_UNREADABLE",
             DataFolderOldVersion = "DATA_FOLDER_OLD_VERSION", DataFolderNoVersion = "DATA_FOLDER_NO_VERSION";
@@ -133,6 +133,9 @@ namespace OniMoono.Host.Launch
                 "The game couldn't open:\n{0}\n\n" +
                 "It is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed.",
                 "Linux or macOS dialog when the game in the sandbox was refused a file or folder in its own folder because it is a link the sandbox didn't follow: made after the game started (saves moved to another drive); {0}: the link, {1}: where it points"),
+            (SandboxSettingsUnreadable,
+                "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher.",
+                "Message box when the sandbox's settings file is damaged, so the game doesn't start; {0}: the file, {1}: the error, in English"),
             (SandboxRunning,
                 "Moono is already running in its sandbox. Close it before starting it again.",
                 "Message box when the game is started a second time while it runs in the sandbox"),

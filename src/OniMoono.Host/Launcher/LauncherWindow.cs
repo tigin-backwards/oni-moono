@@ -993,7 +993,7 @@ namespace OniMoono.Host.Launcher
             ui.Group("nav", AxRole.TabList, new Box(0, y, SidebarWidth, height - y - 60));
             y = Item(y, "play", L("PLAY"), null, 15, 36);
             y = Item(y, "mods", L("MODS"), ModsSummary(), 15, 36);
-            y = Item(y, "sandbox", L("SANDBOX"), LevelName(m.SandboxLevel), 15, 36);
+            y = Item(y, "sandbox", L("SANDBOX"), m.PolicyProblem == null ? LevelName(m.SandboxLevel) : null, 15, 36);
             foreach (var group in m.Groups.Where(GameTweakNames.IsOptions))
                 y = Item(y, "group:" + group.Key, GroupTitle(group), null, 15, 36, m.RowsOf(group).Any(m.Changed));
             ui.EndGroup();

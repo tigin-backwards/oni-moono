@@ -57,6 +57,15 @@ namespace OniMoono.Host.Launcher
                 dataScrollTo = true;
                 return;
             }
+            // The sandbox's level can't be read: the game wouldn't start; its page makes a new one.
+            if (m.SandboxUndecided)
+            {
+                m.C.Log("launcher: Play refused: " + m.PolicyPath + ": " + m.PolicyProblem);
+                SayProblem(L("SANDBOX_PLAY_UNREADABLE"));
+                page = "sandbox";
+                ui.ResetScroll("page");
+                return;
+            }
             // (Steam's start and the first check, when Play came before them.)
             if (Environment.GetEnvironmentVariable("ONI_LAUNCHER_STEAM") != "off") Mods.Start();
             // (While Steam starts, Updates isn't there yet: the decision waits for it too.)

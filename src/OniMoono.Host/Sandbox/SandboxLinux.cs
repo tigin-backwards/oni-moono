@@ -50,7 +50,7 @@ namespace OniMoono.Host.Sandbox
             string localData = LocalData(o.RunHome);
             var policyPath = SandboxPolicy.PathIn(localData);
             var policy = SandboxPolicy.Read(policyPath, out var policyProblem);
-            if (policyProblem != null) LaunchStep.Log.Add($"sandbox: {policyPath} could not be read, so the sandbox is off: {policyProblem}");
+            if (policyProblem != null) LaunchStep.Log.Add($"sandbox: {policyPath} could not be read: {policyProblem}");
             string? notHere = o.Headless || o.BatchMode ? "a headless run"
                 : o.CheckTypes || o.CheckTweaks != null || o.CheckAssets || o.CheckBind || o.CheckShaders || o.CheckNatives || o.DumpShader != null || o.DumpScript != null || o.DeviceScenes != null ? "a check run"
                 : o.TestNativeCrash != null && o.TestNativeCrashFrame < 0 ? "a native crash test before the game"
@@ -64,7 +64,8 @@ namespace OniMoono.Host.Sandbox
             var dialog = new DesktopDialog();
             bool quiet = DesktopDialog.Quiet(Environment.GetEnvironmentVariable, test: false);
             string? commandLine = o.Sandbox;
-            var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere);
+            var decision = SandboxStart.Decide(true, commandLine, policyLevel, c.Settings.Sandbox, notHere, policyProblem);
+            if (decision.Refused) return RefuseUnreadable(c, policyPath, policyProblem!, quiet);
             var level = decision.Level;
             string why = decision.Why;
             // A "sandbox" entry in the game's settings file (an older Moono Tweaks', or a mod's):
@@ -103,6 +104,18 @@ namespace OniMoono.Host.Sandbox
                 dialog.Tell(StartText.TextWithEnglish(StartText.SandboxFailed, [failure.Message]), error: true, test: false);
                 return 2;
             }
+        }
+
+        /// The policy file can't be read: the game doesn't start, and the message says where to
+        /// choose a level again.
+        static int RefuseUnreadable(LaunchContext c, string policyPath, string problem, bool quiet)
+        {
+            var message = StartText.TextWithEnglish(StartText.SandboxSettingsUnreadable, [policyPath, problem]);
+            LaunchStep.Log.Add($"sandbox: the game was not started: {policyPath} can't be read; the launcher's Sandbox page makes a new one");
+            foreach (var line in LaunchStep.Log) Console.Error.WriteLine(line);
+            AppendToLog(c.LogPath, LaunchStep.Log.Select(c.Scrub));
+            if (!quiet) new DesktopDialog().Tell(message, error: true, test: false);
+            return 2;
         }
 
         static void WritePolicy(SandboxPolicy policy, string path)

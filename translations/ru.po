@@ -1578,6 +1578,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
 msgstr "Игре не удалось открыть:\n{0}\n\nЭто ссылка на {1}, за пределами папки игры. Песочница Moono следует по такой ссылке, только если находит её при запуске игры. Запустите игру снова, чтобы ссылка заработала."
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_SETTINGS_UNREADABLE"
+msgid "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher."
+msgstr "Не удалось прочитать настройки песочницы: {0} ({1})\n\nВыберите уровень песочницы снова в лаунчере Moono."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono уже запущен в песочнице. Закройте его, прежде чем запускать снова."
@@ -2375,8 +2379,12 @@ msgid "Mods can't start programs or read your files outside the game. Choose whi
 msgstr "Моды не могут запускать программы и читать ваши файлы вне игры. Выберите, к каким сайтам и папкам они могут обращаться. Изменения вступят в силу, когда вы нажмёте «Играть»."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
-msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
-msgstr "Не удаётся прочитать файл правил песочницы, поэтому песочница выключена: {0}"
+msgid "Couldn't read sandbox settings. Select a sandbox level again."
+msgstr "Не удалось прочитать настройки песочницы. Выберите уровень песочницы снова."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_PLAY_UNREADABLE"
+msgid "Select a sandbox level again."
+msgstr "Выберите уровень песочницы снова."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
 msgid "{0} can't be read: {1}"

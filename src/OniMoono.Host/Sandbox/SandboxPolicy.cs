@@ -162,6 +162,16 @@ namespace OniMoono.Host.Sandbox
         }
 
         /// The file written whole (a temporary file moved over it).
+        /// A policy file that can't be read, kept beside its place (policy.json.unreadable) before
+        /// a new one is written: the player's sites and folders are in it. The name it has now.
+        public static string KeepUnreadable(string path)
+        {
+            var aside = path + ".unreadable";
+            for (int i = 2; File.Exists(aside); i++) aside = $"{path}.unreadable-{i}";
+            File.Move(path, aside);
+            return aside;
+        }
+
         public void Write(string path)
         {
             Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);

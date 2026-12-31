@@ -115,9 +115,8 @@ namespace OniMoono.Host.Launcher
             y += ui.SelectableText("sel:sandbox-intro", L("SANDBOX_INTRO"), x, y, Face.Regular, 14, t.Muted, w).H + 18;
             if (m.PolicyProblem != null)
             {
-                y += ui.SelectableText("sel:sandbox-policy-problem", L("POLICY_PROBLEM", m.PolicyProblem), x, y, Face.Regular, 14, t.Amber, w).H + 8;
-                ui.SelectableText("sel:policy-path", m.PolicyPath, x, y, Face.Mono, 12, t.Muted, w);
-                return;
+                y += ui.SelectableText("sel:sandbox-policy-problem", L("POLICY_PROBLEM"), x, y, Face.Regular, 14, t.Amber, w).H + 8;
+                y += ui.SelectableText("sel:policy-path", m.PolicyPath, x, y, Face.Mono, 12, t.Muted, w).H + 18;
             }
             // The levels, as four cards.
             float cw = (w - 30) / 4;
@@ -129,7 +128,7 @@ namespace OniMoono.Host.Launcher
             {
                 var (level, name, line) = levels[i];
                 var b = new Box(x + i * (cw + 10), y, cw, cardH);
-                bool chosen = m.SandboxLevel == level;
+                bool chosen = m.PolicyProblem == null && m.SandboxLevel == level;
                 if (ui.Clicked("level:" + name, b, group: "levels", radius: 8) && !chosen)
                 {
                     // A looser level after sandboxed runs changed mods: the list first.
@@ -146,6 +145,7 @@ namespace OniMoono.Host.Launcher
             }
             ui.EndGroup();
             y += cardH + 28;
+            if (m.PolicyProblem != null) return;
             float col = (w - 24) / 2;
             RefusedColumn(new Box(x, y, col, height - y - 24));
             AllowedColumn(new Box(x + col + 24, y, col, height - y - 24));

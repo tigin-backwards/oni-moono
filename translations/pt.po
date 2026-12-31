@@ -1578,6 +1578,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
 msgstr "O jogo não conseguiu abrir:\n{0}\n\nÉ um link para {1}, fora da pasta do jogo. A sandbox do Moono só segue um link assim se o encontrar quando o jogo inicia. Inicie o jogo novamente para que ele seja seguido."
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_SETTINGS_UNREADABLE"
+msgid "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher."
+msgstr "Não foi possível ler as configurações da sandbox: {0} ({1})\n\nEscolha de novo um nível da sandbox no launcher do Moono."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "O Moono já está rodando na sandbox. Feche-o antes de iniciá-lo de novo."
@@ -2375,8 +2379,12 @@ msgid "Mods can't start programs or read your files outside the game. Choose whi
 msgstr "Os mods não podem iniciar programas nem ler seus arquivos fora do jogo. Escolha quais sites e pastas eles podem acessar. As mudanças valem quando você aperta Jogar."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
-msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
-msgstr "Não é possível ler o arquivo de política da sandbox, então a sandbox está desligada: {0}"
+msgid "Couldn't read sandbox settings. Select a sandbox level again."
+msgstr "Não foi possível ler as configurações da sandbox. Escolha de novo um nível da sandbox."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_PLAY_UNREADABLE"
+msgid "Select a sandbox level again."
+msgstr "Escolha de novo um nível da sandbox."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
 msgid "{0} can't be read: {1}"

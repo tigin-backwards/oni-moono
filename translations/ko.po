@@ -1578,6 +1578,10 @@ msgctxt "STRINGS.MOONO.START.SANDBOX_LINK_OUTSIDE"
 msgid "The game couldn't open:\n{0}\n\nIt is a link to {1}, outside the game's folder. Moono's sandbox follows such a link only when it finds it as the game starts. Start the game again to have it followed."
 msgstr "게임이 열 수 없었습니다:\n{0}\n\n게임 폴더 밖의 {1}(으)로 연결되는 링크입니다. Moono의 샌드박스는 게임이 시작될 때 찾은 링크만 따라갑니다. 링크를 따라가게 하려면 게임을 다시 시작하세요."
 
+msgctxt "STRINGS.MOONO.START.SANDBOX_SETTINGS_UNREADABLE"
+msgid "Couldn't read sandbox settings: {0} ({1})\n\nSelect a sandbox level again in the Moono launcher."
+msgstr "샌드박스 설정을 읽지 못했습니다: {0} ({1})\n\nMoono 런처에서 샌드박스 단계를 다시 고르세요."
+
 msgctxt "STRINGS.MOONO.START.SANDBOX_RUNNING"
 msgid "Moono is already running in its sandbox. Close it before starting it again."
 msgstr "Moono가 이미 샌드박스에서 실행 중입니다. 다시 시작하기 전에 닫아 주세요."
@@ -2375,8 +2379,12 @@ msgid "Mods can't start programs or read your files outside the game. Choose whi
 msgstr "모드는 게임 밖에서 프로그램을 시작하거나 파일을 읽을 수 없습니다. 모드가 접속할 수 있는 웹사이트와 폴더를 고르세요. 변경 사항은 플레이를 누르면 적용됩니다."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_PROBLEM"
-msgid "The sandbox's policy file can't be read, so the sandbox is off: {0}"
-msgstr "샌드박스 정책 파일을 읽을 수 없어 샌드박스가 꺼져 있습니다: {0}"
+msgid "Couldn't read sandbox settings. Select a sandbox level again."
+msgstr "샌드박스 설정을 읽지 못했습니다. 샌드박스 단계를 다시 고르세요."
+
+msgctxt "STRINGS.MOONO.LAUNCHER.SANDBOX_PLAY_UNREADABLE"
+msgid "Select a sandbox level again."
+msgstr "샌드박스 단계를 다시 고르세요."
 
 msgctxt "STRINGS.MOONO.LAUNCHER.POLICY_UNREADABLE"
 msgid "{0} can't be read: {1}"

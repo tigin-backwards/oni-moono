@@ -29,6 +29,10 @@ namespace OniMoono.Host.Launcher
             }
         }
 
+        /// The policy file can't be read: the game doesn't start until a level is chosen
+        /// (SandboxStart), but with --sandbox LEVEL for this start.
+        public bool SandboxUndecided => Policy != null && PolicyProblem != null && C.Options.Sandbox == null;
+
         /// The policy file's level (off when it can't be read).
         public SandboxLevel SandboxLevel => PolicyProblem == null && Policy is var p ? p.Level : SandboxLevel.Off;
 
@@ -37,9 +41,16 @@ namespace OniMoono.Host.Launcher
         /// not be saved, or null.
         public string? SetSandboxLevel(SandboxLevel level)
         {
-            if (PolicyProblem != null) return LauncherText.T("POLICY_UNREADABLE", PolicyPath, PolicyProblem);
             var p = Policy;
-            if (p.Level == level) return null;
+            if (PolicyProblem != null)
+            {
+                // A new file: the one that can't be read is kept beside it.
+                try { C.Log($"launcher: the unreadable policy ({PolicyProblem}) kept as {SandboxPolicy.KeepUnreadable(PolicyPath)}"); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return e.Message; }
+                p = policy = new SandboxPolicy();
+                PolicyProblem = null;
+            }
+            else if (p.Level == level) return null;
             var before = p.Level;
             p.Level = level;
             if (WritePolicy() is { } problem) { p.Level = before; return problem; }
@@ -60,7 +71,8 @@ namespace OniMoono.Host.Launcher
         /// (ModsManifest.Question); "" when nothing did, or for a tighter level.
         public string LooserChanges(SandboxLevel level)
         {
-            if (!SandboxLevels.Looser(level, SandboxLevel)) return "";
+            // (A level that can't be read may have been the tightest.)
+            if (!SandboxLevels.Looser(level, PolicyProblem != null ? SandboxLevel.Strict : SandboxLevel)) return "";
             var workshop = Path.GetFullPath(Path.Combine(C.GameDir, "..", "..", "workshop", "content", "457140"));
             var lines = new List<string>();
             try

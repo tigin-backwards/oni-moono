@@ -16,8 +16,9 @@ namespace OniMoono.Host.Launcher
 
         /// Whether to show the launcher, and why (for the log). `policyLevel`: the policy file's
         /// level; `quiet`: a test run that shows no window unless `--launcher on` asks;
-        /// `dataFolderProblem`: the game data folder is missing or its record unreadable.
-        public static (bool Show, string Why) Decide(Options o, PlayerSettings settings, SandboxLevel policyLevel, Func<string, string?> env, bool quiet, bool dataFolderProblem = false)
+        /// `dataFolderProblem`: the game data folder is missing or its record unreadable;
+        /// `policyUnreadable`: the sandbox's policy file can't be read.
+        public static (bool Show, string Why) Decide(Options o, PlayerSettings settings, SandboxLevel policyLevel, Func<string, string?> env, bool quiet, bool dataFolderProblem = false, bool policyUnreadable = false)
         {
             if (env(LaunchedVariable) == "1") return (false, "the game it started");
             if (o.Headless || o.BatchMode) return (false, "a headless run");
@@ -36,6 +37,8 @@ namespace OniMoono.Host.Launcher
             // The game data folder missing or its record unreadable: the game wouldn't start, and
             // the System page is where the player chooses one (#210).
             if (dataFolderProblem) return (true, "the game data folder needs a choice");
+            // The same for the sandbox's level, on its page.
+            if (policyUnreadable) return (true, "the sandbox's policy file can't be read");
             if (policyLevel != SandboxLevel.Off) return (true, $"the sandbox is {SandboxLevels.Name(policyLevel)}, which needs it");
             return (false, "off");
         }
