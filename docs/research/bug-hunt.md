@@ -199,6 +199,11 @@ code 1, as the original does.
 - The Workshop specs (`launcher-added-subscription`, `u60-m1-*`, `u60-m2-corrupt-zip`), both players: they
   need the Steam double built with `--dlc --ugc` in `QA_U57_STEAM` and in `E2E_ORIGINAL`'s copy, and
   time out at the restart dialog without it. `u60-w2-restart` ends in a failure by design.
+- The periodic tests that had no recent result. Three failed as the original does or by its frame rate:
+  `u60-w2-restart`, `a3-vista-starts`, `i3-key-pan`. Two were outdated and are corrected:
+  `u60-x5-aquatic-logic` (the Trampoline asks for 1 kg of Rubber since 766861) and
+  `r5-overlay-targets` (a reload's Mod Differences dialog, about the test tools' own Jlib, took
+  its keys). `issue-48-fast-track` is skipped: Fast Track does not run on U60.
 
 ### Bugs of ours, fixed
 
@@ -206,6 +211,7 @@ code 1, as the original does.
 | --- | --- | --- |
 | On a network that drops everything, the mod reviews ask for ten catalogs in turn, 10 seconds each | a default route that leads nowhere | `LauncherCacheTests` |
 | "Up to date" though the update check got no answer; What's new stays empty until a restart | the launcher offline | no-network runs |
+| The Linux crash window ended with exit code 1, not the game's, when an X request failed: 3 of 40 times on closing, and at once when a program pasting from it closed first | copy in the window, paste from a window that closes | `check-native-crash.sh`, "open after a paste whose window has gone" |
 | Setting `rotation`, or a new parent that keeps the place in the world, under a mirrored or unevenly scaled parent leaves the object turned or sized wrong; under a scale of 0 its position is lost | parent scale (-1, 1, 1) or (1, 2, 1) | `RandomCallsTests` |
 | `JsonUtility.FromJson` drops AnimationCurve, Gradient and RectOffset fields, and a Vector3 as the root | a mod's settings with a curve | `RandomCallsTests` |
 | `GetPixelBilinear` is half a texel off; `GetPixel` and `SetPixel` mirror where the original clamps; formats without green, blue or alpha read 0 there, not 1 | any texture | `RandomCallsTests` |
