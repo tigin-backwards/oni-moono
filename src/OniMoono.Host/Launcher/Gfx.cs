@@ -26,7 +26,7 @@ namespace OniMoono.Host.Launcher
         readonly Dictionary<(int Radius, int Ring), nint> shapes = new();
         readonly Dictionary<(Face, int), nint> fonts = new();
         readonly Dictionary<Face, (nint Data, int Length)> faceData = new();
-        readonly List<(nint Data, int Length)> fallbacks = new();
+        readonly List<(nint Data, int Length, int Face)> fallbacks = new();
         readonly Dictionary<(nint Font, string Text, int Wrap), TextEntry> texts = new();
         readonly Stack<Box> clips = new();
         int frame;
@@ -41,13 +41,13 @@ namespace OniMoono.Host.Launcher
             Sdl.SetRenderDrawBlendMode(renderer, Sdl.BlendModeBlend);
             foreach (var (face, name) in new[] { (Face.Regular, "Gabarito-Regular.ttf"), (Face.Medium, "Gabarito-Medium.ttf"), (Face.SemiBold, "Gabarito-SemiBold.ttf"), (Face.Mono, "RedHatMono-Regular.ttf") })
                 faceData[face] = Embedded(name);
-            foreach (var path in FallbackFonts())
+            foreach (var (path, face) in FallbackFonts())
                 try
                 {
                     var bytes = File.ReadAllBytes(path);
                     var mem = Marshal.AllocHGlobal(bytes.Length);
                     Marshal.Copy(bytes, 0, mem, bytes.Length);
-                    fallbacks.Add((mem, bytes.Length));
+                    fallbacks.Add((mem, bytes.Length, face));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
@@ -62,33 +62,12 @@ namespace OniMoono.Host.Launcher
             return (mem, bytes.Length);
         }
 
-        /// The system's fonts for the scripts Gabarito lacks (Cyrillic, Vietnamese's letters, and
-        /// Chinese, Japanese and Korean for the translations and mod names), the first found of
-        /// each group: the system's own UI fonts, as the game ships no font files SDL_ttf could
-        /// read (its CJK fonts are TextMeshPro atlases). The launcher's language's CJK font comes
-        /// first (LauncherText.Code), so its shared Han characters take that language's shapes
-        /// (Japanese kanji from a Japanese font, not a Chinese one).
-        static IEnumerable<string> FallbackFonts()
+        static IEnumerable<(string Path, int Face)> FallbackFonts()
         {
-            var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
-            string[] Win(params string[] names) => names.Select(n => Path.Combine(fonts, n)).ToArray();
-            // (latin and cyrillic, zh, ja, ko)
-            string[][] candidates = OperatingSystem.IsWindows()
-                ? [Win("segoeui.ttf"), Win("msyh.ttc", "simsun.ttc"), Win("YuGothM.ttc", "msgothic.ttc"), Win("malgun.ttf")]
-                : OperatingSystem.IsMacOS()
-                ? [["/System/Library/Fonts/Supplemental/Arial Unicode.ttf"], ["/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc"],
-                   ["/System/Library/Fonts/ヒラギノ角ゴシック W3.ttc"], ["/System/Library/Fonts/AppleSDGothicNeo.ttc"]]
-                : [["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf"],
-                   // (Noto Sans CJK's first face is its Japanese one; it covers the three.)
-                   ["/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
-                    "/usr/share/fonts/google-noto-sans-cjk-vf-fonts/NotoSansCJK-VF.ttc", "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/wenquanyi/wqy-microhei/wqy-microhei.ttc",
-                    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc"]];
-            int first = candidates.Length < 4 ? -1 : LauncherText.Code switch { "zh" => 1, "ja" => 2, "ko" => 3, _ => -1 };
-            var order = Enumerable.Range(0, candidates.Length).ToList();
-            if (first > 0) { order.Remove(first); order.Insert(1, first); }
-            foreach (var group in order.Select(i => candidates[i]))
-                foreach (var path in group)
-                    if (File.Exists(path)) { yield return path; break; }
+            var system = OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
+            foreach (var group in FallbackFont.Groups(system, Environment.GetFolderPath(Environment.SpecialFolder.Fonts), LauncherText.Code))
+                foreach (var font in group)
+                    if (File.Exists(font.Path)) { yield return font; break; }
         }
 
         /// A white square with rounded corners and smooth edges: the nine-slice every rounded
@@ -324,9 +303,11 @@ namespace OniMoono.Host.Launcher
             font = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)data, (nuint)length), 1, px);
             if (font != 0)
             {
-                foreach (var (fd, fl) in fallbacks)
+                foreach (var (fd, fl, face0) in fallbacks)
                 {
-                    var fb = Sdl.TtfOpenFontIO(Sdl.IOFromConstMem((void*)fd, (nuint)fl), 1, px);
+                    var fb = Sdl.OpenFontFace(Sdl.IOFromConstMem((void*)fd, (nuint)fl), px, face0);
+                    // (A collection with fewer fonts than expected: its first.)
+                    if (fb == 0 && face0 != 0) fb = Sdl.OpenFontFace(Sdl.IOFromConstMem((void*)fd, (nuint)fl), px, 0);
                     if (fb == 0) continue;
                     Sdl.TtfAddFallbackFont(font, fb);
                 }

@@ -110,6 +110,12 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<nint, byte> MaximizeWindow;
         public static delegate* unmanaged<nint, uint> GetWindowProperties;
         public static delegate* unmanaged<uint, byte*, nint, nint> GetPointerProperty;
+        public static delegate* unmanaged<uint> CreateProperties;
+        public static delegate* unmanaged<uint, void> DestroyProperties;
+        public static delegate* unmanaged<uint, byte*, nint, byte> SetPointerProperty;
+        public static delegate* unmanaged<uint, byte*, byte, byte> SetBooleanProperty;
+        public static delegate* unmanaged<uint, byte*, float, byte> SetFloatProperty;
+        public static delegate* unmanaged<uint, byte*, long, byte> SetNumberProperty;
         public static delegate* unmanaged<nint, int*, int*, byte> GetWindowPosition;
         public static delegate* unmanaged<nint, int*, int*, int*, int*, byte> GetWindowBordersSize;
         public static delegate* unmanaged<uint, uint> RegisterEvents;
@@ -123,6 +129,7 @@ namespace OniMoono.Host.Launcher
         public static delegate* unmanaged<void> TtfQuit;
         public static delegate* unmanaged<nint, byte, float, nint> TtfOpenFontIO;
         public static delegate* unmanaged<byte*, float, nint> TtfOpenFont;
+        public static delegate* unmanaged<uint, nint> TtfOpenFontWithProperties;
         public static delegate* unmanaged<nint, void> TtfCloseFont;
         public static delegate* unmanaged<nint, nint, byte> TtfAddFallbackFont;
         public static delegate* unmanaged<nint, int> TtfGetFontHeight;
@@ -216,6 +223,12 @@ namespace OniMoono.Host.Launcher
                 MaximizeWindow = (delegate* unmanaged<nint, byte>)S("SDL_MaximizeWindow");
                 GetWindowProperties = (delegate* unmanaged<nint, uint>)S("SDL_GetWindowProperties");
                 GetPointerProperty = (delegate* unmanaged<uint, byte*, nint, nint>)S("SDL_GetPointerProperty");
+                CreateProperties = (delegate* unmanaged<uint>)S("SDL_CreateProperties");
+                DestroyProperties = (delegate* unmanaged<uint, void>)S("SDL_DestroyProperties");
+                SetPointerProperty = (delegate* unmanaged<uint, byte*, nint, byte>)S("SDL_SetPointerProperty");
+                SetBooleanProperty = (delegate* unmanaged<uint, byte*, byte, byte>)S("SDL_SetBooleanProperty");
+                SetFloatProperty = (delegate* unmanaged<uint, byte*, float, byte>)S("SDL_SetFloatProperty");
+                SetNumberProperty = (delegate* unmanaged<uint, byte*, long, byte>)S("SDL_SetNumberProperty");
                 GetWindowPosition = (delegate* unmanaged<nint, int*, int*, byte>)S("SDL_GetWindowPosition");
                 GetWindowBordersSize = (delegate* unmanaged<nint, int*, int*, int*, int*, byte>)S("SDL_GetWindowBordersSize");
                 RegisterEvents = (delegate* unmanaged<uint, uint>)S("SDL_RegisterEvents");
@@ -229,6 +242,7 @@ namespace OniMoono.Host.Launcher
                 TtfQuit = (delegate* unmanaged<void>)T("TTF_Quit");
                 TtfOpenFontIO = (delegate* unmanaged<nint, byte, float, nint>)T("TTF_OpenFontIO");
                 TtfOpenFont = (delegate* unmanaged<byte*, float, nint>)T("TTF_OpenFont");
+                TtfOpenFontWithProperties = (delegate* unmanaged<uint, nint>)T("TTF_OpenFontWithProperties");
                 TtfCloseFont = (delegate* unmanaged<nint, void>)T("TTF_CloseFont");
                 TtfAddFallbackFont = (delegate* unmanaged<nint, nint, byte>)T("TTF_AddFallbackFont");
                 TtfGetFontHeight = (delegate* unmanaged<nint, int>)T("TTF_GetFontHeight");
@@ -263,6 +277,23 @@ namespace OniMoono.Host.Launcher
             uint props = GetWindowProperties(window);
             if (props == 0) return 0;
             fixed (byte* name = Utf8(property)) return GetPointerProperty(props, name, 0);
+        }
+
+        /// Opens a collection's font number `face` from `io` (closed with the font), 0 on failure.
+        public static nint OpenFontFace(nint io, float size, int face)
+        {
+            uint props = CreateProperties();
+            if (props == 0) return TtfOpenFontIO(io, 1, size);
+            fixed (byte* stream = "SDL_ttf.font.create.iostream"u8, close = "SDL_ttf.font.create.iostream.autoclose"u8, points = "SDL_ttf.font.create.size"u8, number = "SDL_ttf.font.create.face"u8)
+            {
+                SetPointerProperty(props, stream, io);
+                SetBooleanProperty(props, close, 1);
+                SetFloatProperty(props, points, size);
+                SetNumberProperty(props, number, face);
+            }
+            nint font = TtfOpenFontWithProperties(props);
+            DestroyProperties(props);
+            return font;
         }
 
         public static string Error() => GetError == null ? "" : Marshal.PtrToStringUTF8((nint)GetError()) ?? "";

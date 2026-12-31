@@ -6,7 +6,7 @@
 # into mods.json;
 # and without Steam (an Epic copy's state) the Mods page leaves the Workshop's parts out; then
 # the same by the keyboard alone (Tab, the arrows, Enter, Space, Escape); the Load picker; and the
-# pages in German, Japanese and Russian (every string translated, no button label cut).
+# pages in German, Japanese, Korean, Chinese and Russian (every string translated, no button label cut).
 #   scripts/check-launcher.sh [OUT]       (OUT: where the PNGs go; default out/check-launcher)
 # Linux: needs Xvfb and a built host (ONI_CONFIG, default debug); queues itself as a linux-player
 # job. macOS (the runner, .github/workflows/macos-launcher.yml): PLAYER and ONI_GAME_DIR name the
@@ -707,13 +707,14 @@ check "and once" test ! -e "$(dirname "$sb")/data-folder-recovered.json"
 # (A local mod naming its GitHub updates: its row and panel in the languages below.)
 printf '{"UpdateIndexName":"Mods by me","UpdateIndexURL":"https://github.com/me/mods/releases/download/all/_ReleaseVersionInfoData.json","RepoURL":"https://github.com/me/mods",}\n' > "$gs/mods/Local/MyLocalMod/LauncherMetadata.json"
 # Other languages (docs/LAUNCHER.md, "Translations"): the game's choice in kplayerprefs.yaml, as
-# the game writes it (Russian, which the game ships; German and Japanese from translation mods,
+# the game writes it (Russian, which the game ships; the others from translation mods,
 # whose strings.po names the language). Each page drawn, the Load picker open: every string has
 # its translation, and no button's label is cut.
-mkdir -p "$gs/mods/Local/lang-de" "$gs/mods/Local/lang-ja"
-printf 'msgid ""\nmsgstr ""\n"Language: de\\n"\n' > "$gs/mods/Local/lang-de/strings.po"
-printf 'msgid ""\nmsgstr ""\n"Language: ja\\n"\n' > "$gs/mods/Local/lang-ja/strings.po"
-for lang in de ja ru; do
+for lang in de ja ko zh; do
+    mkdir -p "$gs/mods/Local/lang-$lang"
+    printf 'msgid ""\nmsgstr ""\n"Language: %s\\n"\n' "$lang" > "$gs/mods/Local/lang-$lang/strings.po"
+done
+for lang in de ja ko zh ru; do
     case $lang in
         ru) prefs='  SelectedLanguageType: Preinstalled\n  SelectedLanguageCode: ru_klei' ;;
         *) prefs="  SelectedLanguageType: UGC\n  InstalledLanguage: lang-$lang" ;;

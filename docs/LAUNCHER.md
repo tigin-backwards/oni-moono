@@ -1004,8 +1004,9 @@ starts no Steam there, and the same holds for a Steam copy while Steam doesn't a
 - **Fonts.** Gabarito has Latin only. Cyrillic, Vietnamese's letters and CJK come from the
   system's fonts after it, as for mod names in other scripts: Segoe UI, Microsoft YaHei, Yu
   Gothic and Malgun Gothic on Windows; DejaVu Sans and Noto Sans CJK (or WenQuanYi) on Linux;
-  Arial Unicode, PingFang, Hiragino and Apple SD Gothic Neo on macOS. The language's own CJK
-  font comes first, so shared Han characters take its shapes. The game's own CJK fonts are
+  Arial, PingFang or Hiragino, Apple SD Gothic Neo and last Arial Unicode on macOS. The
+  language's own CJK font (on Linux, Noto Sans CJK's own face for it) comes before the others, so
+  shared Han characters take its shapes. The game's own CJK fonts are
   TextMeshPro atlases SDL_ttf can't read, so no font is shipped for them. A Linux system without
   a CJK font shows boxes for Chinese, Japanese and Korean.
 - **Fitting.** Buttons grow to their label; a label that still doesn't fit is cut with an
