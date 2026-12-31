@@ -343,7 +343,7 @@ namespace OniMoono.Host.Sandbox.Steam
                 Console.WriteLine($"check-steam: wrote {path} (copy it to src/OniMoono.Host/Sandbox/Steam/{ResourceOf(platform)})");
                 return 0;
             }
-            var record = JsonNode.Parse(Embedded(platform)) as JsonObject ?? new JsonObject();
+            var record = JsonText.Parse(Embedded(platform)) as JsonObject ?? new JsonObject();
             var problems = Differences(record, dataDir, platform);
             var file = Path.GetFileName(GameLibrary(dataDir, platform));
             if (problems.Count == 0)

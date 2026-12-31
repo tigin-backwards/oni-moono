@@ -87,7 +87,7 @@ namespace OniMoono.Host.Sandbox
             string? why;
             try
             {
-                var given = JsonNode.Parse(json ?? "") as JsonObject ?? throw new FormatException("not a JSON object");
+                var given = JsonText.Parse(json ?? "") as JsonObject ?? throw new FormatException("not a JSON object");
                 var text = given["text"]?.GetValue<string>() ?? throw new FormatException("no profile");
                 var parameters = (given["parameters"] as JsonArray ?? throw new FormatException("no parameters")).Select(p => p?.GetValue<string>() ?? "").ToArray();
                 why = SandboxMac.DropExceptionPorts() is { } x ? "the exception ports it was started with: " + x

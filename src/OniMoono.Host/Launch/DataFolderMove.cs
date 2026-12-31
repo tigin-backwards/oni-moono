@@ -865,7 +865,7 @@ namespace OniMoono.Host.Launch
         {
             if (!File.Exists(JournalFile)) return null;
             Journal j;
-            try { j = Journal.Parse(JsonNode.Parse(File.ReadAllText(JournalFile))!.AsObject()); }
+            try { j = Journal.Parse(JsonText.Parse(File.ReadAllText(JournalFile))!.AsObject()); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or NullReferenceException or FormatException)
             {
                 // Unreadable: nothing is undone blind; it is kept aside for a look.
@@ -909,7 +909,7 @@ namespace OniMoono.Host.Launch
             try
             {
                 var path = DataFolder.RecoveredPath(moonoFolder);
-                if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path)) is not JsonObject o) return null;
+                if (!File.Exists(path) || JsonText.Parse(File.ReadAllText(path)) is not JsonObject o) return null;
                 return new RecoveryNote(o["kind"]?.GetValue<string>() ?? "", o["source"]?.GetValue<string>() ?? "", o["target"]?.GetValue<string>() ?? "", o["kept"]?.GetValue<string>());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException) { return null; }

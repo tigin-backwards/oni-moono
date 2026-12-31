@@ -644,7 +644,6 @@ namespace OniMoono.Host.Launcher
     internal sealed class ModSettingsFile
     {
         const long MaxSize = 8 << 20;
-        static readonly JsonDocumentOptions lenient = new() { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
         readonly JsonObject root;
 
         ModSettingsFile(JsonObject root) => this.root = root;
@@ -661,7 +660,7 @@ namespace OniMoono.Host.Launcher
                 if (new FileInfo(path).Length > MaxSize) throw new FormatException("the file is too large");
                 var text = File.ReadAllText(path);
                 if (text.Trim().Length == 0) return new ModSettingsFile([]);
-                var root = JsonNode.Parse(text, documentOptions: lenient) as JsonObject ?? throw new FormatException("not a JSON object");
+                var root = JsonText.ParseEdited(text) as JsonObject ?? throw new FormatException("not a JSON object");
                 Check(root);
                 return new ModSettingsFile(root);
             }

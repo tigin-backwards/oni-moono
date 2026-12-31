@@ -243,7 +243,7 @@ namespace OniMoono.Host.Sandbox
         {
             try
             {
-                if (JsonNode.Parse(json) is not JsonObject root || root["sid"]?.GetValue<string>() is not { } sid) return null;
+                if (JsonText.Parse(json) is not JsonObject root || root["sid"]?.GetValue<string>() is not { } sid) return null;
                 List<Grant> List(string key)
                 {
                     var grants = new List<Grant>();

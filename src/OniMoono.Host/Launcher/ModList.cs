@@ -50,7 +50,7 @@ namespace OniMoono.Host.Launcher
             try
             {
                 if (!File.Exists(path)) return new ModsFile(path, new JsonObject { ["version"] = 1, ["mods"] = new JsonArray() });
-                return new ModsFile(path, JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new FormatException("not a JSON object"));
+                return new ModsFile(path, JsonText.Parse(File.ReadAllText(path)) as JsonObject ?? throw new FormatException("not a JSON object"));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or FormatException)
             {

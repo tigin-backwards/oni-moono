@@ -132,7 +132,7 @@ namespace OniMoono.Host.Launcher
             s.Position = version >= 1 ? 16 : 12;
             var json = new byte[size];
             if (s.Read(json, 0, size) != size) return null;
-            if (JsonNode.Parse(Encoding.UTF8.GetString(json)) is not JsonObject g) return null;
+            if (JsonText.Parse(Encoding.UTF8.GetString(json)) is not JsonObject g) return null;
             int I(string k) => g[k] is JsonValue v && v.TryGetValue<int>(out var n) ? n : 0;
             string S(string k) => g[k] is JsonValue v && v.TryGetValue<string>(out var t) ? t : "";
             int major = I("saveMajorVersion"), minor = I("saveMinorVersion");

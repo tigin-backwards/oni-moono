@@ -64,7 +64,7 @@ namespace OniMoono.Host.Launcher
             var all = new Dictionary<string, InstalledMod>(StringComparer.Ordinal);
             try
             {
-                if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path)) is not JsonObject root || root["installed"] is not JsonObject installed) return all;
+                if (!File.Exists(path) || JsonText.Parse(File.ReadAllText(path)) is not JsonObject root || root["installed"] is not JsonObject installed) return all;
                 foreach (var (key, node) in installed)
                     if (node is JsonObject o) all[key] = FromJson(key, o);
             }
@@ -76,7 +76,7 @@ namespace OniMoono.Host.Launcher
         public static void Write(string path, IReadOnlyDictionary<string, InstalledMod> all)
         {
             JsonObject root;
-            try { root = File.Exists(path) && JsonNode.Parse(File.ReadAllText(path)) is JsonObject o ? o : new JsonObject(); }
+            try { root = File.Exists(path) && JsonText.Parse(File.ReadAllText(path)) is JsonObject o ? o : new JsonObject(); }
             catch (JsonException) { root = new JsonObject(); }
             root["version"] = 2;
             root["mods"] ??= new JsonObject();

@@ -87,12 +87,12 @@ namespace OniMoono.Host.Launch
                 try
                 {
                     if (!File.Exists(path)) return s;
-                    if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject root) throw new FormatException("not a JSON object");
+                    if (JsonText.Parse(File.ReadAllText(path)) is not JsonObject root) throw new FormatException("not a JSON object");
                     if (root["folder"] is JsonNode f && f.GetValue<string>() is { Length: > 0 } folder)
-                        s.Folder = Path.IsPathFullyQualified(folder) ? folder : throw new FormatException($"folder \"{folder}\" is not a full path");
+                        s.Folder = Usable(folder) ? folder : throw new FormatException($"folder \"{folder}\" is not a full path");
                     if (root["kept"] is JsonArray kept)
                         foreach (var k in kept.OfType<JsonObject>())
-                            if (k["path"]?.GetValue<string>() is { Length: > 0 } p && Path.IsPathFullyQualified(p))
+                            if (k["path"]?.GetValue<string>() is { Length: > 0 } p && Usable(p))
                                 s.Left.Add(new Kept(p, k["from"]?.GetValue<string>() ?? "", k["moved"]?.GetValue<DateTime>() ?? DateTime.MinValue, k["kind"]?.GetValue<string>() ?? "moved"));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
@@ -101,6 +101,9 @@ namespace OniMoono.Host.Launch
                 }
                 return s;
             }
+
+            /// (Path.GetFullPath throws on a NUL, which IsPathFullyQualified takes.)
+            static bool Usable(string path) => Path.IsPathFullyQualified(path) && !path.Contains('\0');
 
             /// Written whole through a temporary file beside it.
             public void Write(string path)

@@ -77,6 +77,25 @@ namespace OniMoono.Tests
 
         // ----- The pre-check -----
 
+        /// A record with a name twice (an edited file) or a folder no path can be is a damaged
+        /// one: the start says so. Both ended the player with an exception.
+        [Theory]
+        [InlineData("{\"folder\":\"/a\",\"folder\":\"/b\"}")]
+        [InlineData("{\"folder\":\"/a\\u0000b\"}")]
+        public void ARecordThatCannotBeReadIsAProblemNotACrash(string record)
+        {
+            var folder = Directory.CreateTempSubdirectory("moono-record-").FullName;
+            try
+            {
+                if (OperatingSystem.IsWindows()) record = record.Replace("/a", "C:/a").Replace("/b", "C:/b");
+                File.WriteAllText(DataFolder.StatePath(folder), record);
+                var (used, isDefault, _, problem) = DataFolder.Resolve(Path.Combine(folder, "default"), folder);
+                Assert.Equal((Path.Combine(folder, "default"), true), (used, isDefault));
+                Assert.NotNull(problem);
+            }
+            finally { Directory.Delete(folder, true); }
+        }
+
         [Fact]
         public void TheTargetInsideTheSourceOrHoldingItIsRefused()
         {

@@ -109,7 +109,7 @@ namespace OniMoono.Host.Sandbox.Steam
             IReadOnlyDictionary<string, string> changed = new Dictionary<string, string>();
             try
             {
-                var record = JsonNode.Parse(SteamRecord.Embedded()) as JsonObject ?? new JsonObject();
+                var record = JsonText.Parse(SteamRecord.Embedded()) as JsonObject ?? new JsonObject();
                 changed = SteamRecord.Changed(record, SteamRecord.Bindings(SteamRecord.GameBindings(dataDir)));
                 var (_, version) = SteamRecord.Library(SteamRecord.GameLibrary(dataDir));
                 var recorded = SteamRecord.LibraryOf(record)?["version"]?.GetValue<string>();

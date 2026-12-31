@@ -98,7 +98,7 @@ namespace OniMoono.Host.Sandbox
             try
             {
                 if (!File.Exists(path)) return [];
-                return (JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8))?["changes"] as JsonArray ?? [])
+                return (JsonText.Parse(File.ReadAllText(path, Encoding.UTF8))?["changes"] as JsonArray ?? [])
                     .Select(n => n is JsonValue v && v.TryGetValue<string>(out var line) ? line : null).OfType<string>().ToList();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
@@ -272,7 +272,7 @@ namespace OniMoono.Host.Sandbox
             {
                 var info = new FileInfo(modsJson);
                 if (!info.Exists || info.Length > MostModsJson) return found;
-                if (JsonNode.Parse(File.ReadAllText(modsJson, Encoding.UTF8)) is not JsonObject root || root["mods"] is not JsonArray mods) return found;
+                if (JsonText.Parse(File.ReadAllText(modsJson, Encoding.UTF8)) is not JsonObject root || root["mods"] is not JsonArray mods) return found;
                 foreach (var mod in mods.OfType<JsonObject>())
                 {
                     bool enabled = mod["enabledForDlc"] is JsonArray dlcs ? dlcs.Count > 0 : mod["enabled"] is JsonValue v && v.TryGetValue<bool>(out var b) && b;
@@ -323,7 +323,7 @@ namespace OniMoono.Host.Sandbox
             try
             {
                 if (!File.Exists(path)) return (null, null);
-                var root = JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8));
+                var root = JsonText.Parse(File.ReadAllText(path, Encoding.UTF8));
                 return (FromJson(root?["start"]), FromJson(root?["end"]));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
@@ -417,7 +417,7 @@ namespace OniMoono.Host.Sandbox
             try
             {
                 if (!File.Exists(path)) return [];
-                return (JsonNode.Parse(File.ReadAllText(path, Encoding.UTF8))?["items"] as JsonArray ?? [])
+                return (JsonText.Parse(File.ReadAllText(path, Encoding.UTF8))?["items"] as JsonArray ?? [])
                     .Select(n => n is JsonValue v && v.TryGetValue<ulong>(out var id) ? id : 0).Where(id => id != 0).ToList();
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)

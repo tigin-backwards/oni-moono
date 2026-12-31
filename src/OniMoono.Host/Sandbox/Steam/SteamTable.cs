@@ -49,7 +49,7 @@ namespace OniMoono.Host.Sandbox.Steam
         /// The rows of `json`: export -> (class, why).
         public static Dictionary<string, (ExportClass Class, string Why)> Rows(string json, out HashSet<int> callbacks)
         {
-            var root = JsonNode.Parse(json) as JsonObject ?? throw new FormatException("the Steam table is not a JSON object");
+            var root = JsonText.Parse(json) as JsonObject ?? throw new FormatException("the Steam table is not a JSON object");
             var rows = new Dictionary<string, (ExportClass, string)>(StringComparer.Ordinal);
             foreach (var (name, value) in root["exports"] as JsonObject ?? throw new FormatException("the Steam table has no exports"))
             {

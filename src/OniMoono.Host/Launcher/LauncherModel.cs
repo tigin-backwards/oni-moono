@@ -66,7 +66,7 @@ namespace OniMoono.Host.Launcher
             var set = new HashSet<string>(StringComparer.Ordinal);
             try
             {
-                if (File.Exists(path) && System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) is System.Text.Json.Nodes.JsonArray names)
+                if (File.Exists(path) && JsonText.Parse(File.ReadAllText(path)) is System.Text.Json.Nodes.JsonArray names)
                     foreach (var n in names)
                         if (n?.GetValue<string>() is { } name) set.Add(name);
             }

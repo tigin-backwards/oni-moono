@@ -92,7 +92,7 @@ namespace OniMoono.Host.Sandbox
 
         public static SandboxPolicy Parse(string json)
         {
-            var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+            var root = JsonText.ParseEdited(json) as JsonObject
                        ?? throw new FormatException("the policy is not a JSON object");
             var policy = new SandboxPolicy();
             if (root["version"] is JsonNode version && version.GetValue<int>() > FormatVersion)

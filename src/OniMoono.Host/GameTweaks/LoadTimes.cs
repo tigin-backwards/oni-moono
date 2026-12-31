@@ -29,7 +29,7 @@ namespace OniMoono.Host.GameTweaks
             try
             {
                 if (!File.Exists(path)) return;
-                var root = JsonNode.Parse(File.ReadAllText(path)) as JsonObject;
+                var root = JsonText.Parse(File.ReadAllText(path)) as JsonObject;
                 if (root?["saves"] is not JsonArray saves) return;
                 foreach (var item in saves)
                 {

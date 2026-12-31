@@ -135,7 +135,7 @@ namespace OniMoono.Host
         public static PlayerSettings Parse(string json)
         {
             var settings = new PlayerSettings();
-            var root = JsonNode.Parse(json, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
+            var root = JsonText.ParseEdited(json) as JsonObject
                        ?? throw new FormatException("the settings file is not a JSON object");
             if (root["gameTweaks"] is JsonObject tweaks)
                 foreach (var (name, value) in tweaks)

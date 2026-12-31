@@ -23,7 +23,7 @@ namespace OniMoono.Host.Launcher
             try
             {
                 var path = PathIn(persistent);
-                if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path)) is not JsonObject o) return;
+                if (!File.Exists(path) || JsonText.Parse(File.ReadAllText(path)) is not JsonObject o) return;
                 if (o["modSort"] is JsonValue v && v.TryGetValue<string>(out var s) && Enum.TryParse<ModsModel.ModSort>(s, out var sort)) ModSort = sort;
                 Window = WindowPlace.From(o["window"]);
             }

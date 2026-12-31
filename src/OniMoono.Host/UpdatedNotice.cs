@@ -104,7 +104,7 @@ namespace OniMoono.Host
         {
             try
             {
-                if (!File.Exists(path) || JsonNode.Parse(File.ReadAllText(path)) is not JsonObject root) return null;
+                if (!File.Exists(path) || JsonText.Parse(File.ReadAllText(path)) is not JsonObject root) return null;
                 UpdatedNotice? pending = null;
                 if (root["pending"] is JsonObject p && UpdateCheck.Version(p["from"]!.GetValue<string>()) is { } from
                     && UpdateCheck.Version(p["to"]!.GetValue<string>()) is { } to)

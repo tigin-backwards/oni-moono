@@ -455,7 +455,7 @@ namespace OniMoono.Host.Launcher
         {
             try
             {
-                if (!File.Exists(RemotePath) || JsonNode.Parse(File.ReadAllText(RemotePath)) is not JsonObject o) return;
+                if (!File.Exists(RemotePath) || JsonText.Parse(File.ReadAllText(RemotePath)) is not JsonObject o) return;
                 foreach (var (key, node) in o)
                 {
                     if (node is not JsonObject s || !Enum.TryParse<RemoteKind>(s["kind"]?.GetValue<string>(), out var kind)) continue;

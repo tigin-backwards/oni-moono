@@ -7,6 +7,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using OniMoono.Host;
 
 namespace OniMoono.Mods
 {
@@ -82,7 +83,7 @@ namespace OniMoono.Mods
             string installed = null;
             try
             {
-                if (System.IO.File.Exists(path) && System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(path)) is System.Text.Json.Nodes.JsonObject old
+                if (System.IO.File.Exists(path) && JsonText.Parse(System.IO.File.ReadAllText(path)) is System.Text.Json.Nodes.JsonObject old
                     && old["installed"] is System.Text.Json.Nodes.JsonObject kept)
                     installed = kept.ToJsonString();
             }

@@ -577,7 +577,7 @@ namespace OniMoono.Host.Launcher
             try
             {
                 if (System.IO.File.Exists(AuthorsPath)
-                    && System.Text.Json.Nodes.JsonNode.Parse(System.IO.File.ReadAllText(AuthorsPath)) is System.Text.Json.Nodes.JsonObject o)
+                    && JsonText.Parse(System.IO.File.ReadAllText(AuthorsPath)) is System.Text.Json.Nodes.JsonObject o)
                     return o.Where(p => ulong.TryParse(p.Key, out _) && p.Value?.ToString() is { Length: > 0 })
                         .ToDictionary(p => ulong.Parse(p.Key), p => p.Value!.ToString());
             }

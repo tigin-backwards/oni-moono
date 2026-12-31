@@ -135,7 +135,7 @@ namespace OniMoono.Host.Launcher
             var reviews = catalog.Reviews;
             try
             {
-                if (JsonNode.Parse(json)?["cols"] is not JsonObject cols || cols["id"] is not JsonArray ids) return catalog;
+                if (JsonText.Parse(json)?["cols"] is not JsonObject cols || cols["id"] is not JsonArray ids) return catalog;
                 static string? T(JsonArray? col, int at) => col != null && at < col.Count ? col[at]?.ToString() : null;
                 var names = cols["creatorName"] as JsonArray;
                 var owners = cols["creatorId"] as JsonArray;

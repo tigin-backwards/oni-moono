@@ -40,7 +40,7 @@ namespace OniMoono.Host.Sandbox
         public static (JsonObject Header, byte[] Body) Read(Stream stream, int mostBody)
         {
             var head = Frame(stream, MostHeader);
-            var header = JsonNode.Parse(head) as JsonObject ?? throw new InvalidDataException("the header is not a JSON object");
+            var header = JsonText.Parse(head) as JsonObject ?? throw new InvalidDataException("the header is not a JSON object");
             return (header, Frame(stream, mostBody));
         }
 

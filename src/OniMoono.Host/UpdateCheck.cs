@@ -72,7 +72,7 @@ namespace OniMoono.Host
         public static List<MoonoRelease> Parse(string json)
         {
             var list = new List<MoonoRelease>();
-            if (JsonNode.Parse(json) is not JsonArray releases) throw new FormatException("the releases list is not a JSON array");
+            if (JsonText.Parse(json) is not JsonArray releases) throw new FormatException("the releases list is not a JSON array");
             foreach (var node in releases)
             {
                 if (node is not JsonObject r) continue;
@@ -324,7 +324,7 @@ namespace OniMoono.Host
         {
             try
             {
-                if (JsonNode.Parse(File.ReadAllText(path)) is not JsonObject root) return null;
+                if (JsonText.Parse(File.ReadAllText(path)) is not JsonObject root) return null;
                 var checkedAt = root["checked"]!.GetValue<DateTime>().ToUniversalTime();
                 if (now - checkedAt > CacheFor || checkedAt > now) return null;
                 return Parse(root["releases"]!.ToJsonString());

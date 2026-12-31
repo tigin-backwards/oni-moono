@@ -67,7 +67,7 @@ namespace OniMoono.Host.Launcher
         public async Task<List<GitHubRelease>> Releases(GitHubRepo repo, CancellationToken cancel)
         {
             var json = await Get($"{api}/repos/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Name)}/releases?per_page=30", cancel);
-            var list = JsonNode.Parse(json) as JsonArray ?? throw new GitHubException(GitHubProblem.Damaged, "GitHub's release list isn't a list");
+            var list = JsonText.Parse(json) as JsonArray ?? throw new GitHubException(GitHubProblem.Damaged, "GitHub's release list isn't a list");
             return list.OfType<JsonObject>().Select(ParseRelease).Where(r => r != null).Select(r => r!).OrderByDescending(r => r.Published).ToList();
         }
 
@@ -75,7 +75,7 @@ namespace OniMoono.Host.Launcher
         public async Task<GitHubRelease> Release(GitHubRepo repo, string tag, CancellationToken cancel)
         {
             var json = await Get($"{api}/repos/{Uri.EscapeDataString(repo.Owner)}/{Uri.EscapeDataString(repo.Name)}/releases/tags/{Uri.EscapeDataString(tag)}", cancel);
-            return (JsonNode.Parse(json) is JsonObject o ? ParseRelease(o) : null) ?? throw new GitHubException(GitHubProblem.NotFound, $"no release {tag}");
+            return (JsonText.Parse(json) is JsonObject o ? ParseRelease(o) : null) ?? throw new GitHubException(GitHubProblem.NotFound, $"no release {tag}");
         }
 
         internal static GitHubRelease? ParseRelease(JsonObject o)
@@ -114,7 +114,7 @@ namespace OniMoono.Host.Launcher
             string? etag = null, body = null;
             try
             {
-                if (File.Exists(kept) && JsonNode.Parse(await File.ReadAllTextAsync(kept, cancel)) is JsonObject k)
+                if (File.Exists(kept) && JsonText.Parse(await File.ReadAllTextAsync(kept, cancel)) is JsonObject k)
                     (etag, body) = (k["etag"]?.GetValue<string>(), k["body"]?.GetValue<string>());
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { }

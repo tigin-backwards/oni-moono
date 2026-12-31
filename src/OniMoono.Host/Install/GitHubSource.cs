@@ -241,7 +241,7 @@ namespace OniMoono.Host.Install
         public static ReleaseFile ParseRelease(byte[] json, string version, string platform)
         {
             JsonObject root;
-            try { root = JsonNode.Parse(json) as JsonObject ?? throw new FormatException("not an object"); }
+            try { root = JsonText.Parse(json) as JsonObject ?? throw new FormatException("not an object"); }
             catch (Exception e) when (e is JsonException or FormatException) { throw new UpdateException(UpdateFailure.Damaged, $"{ReleaseFileName} of {version} is malformed: {e.Message}"); }
             try
             {
@@ -273,7 +273,7 @@ namespace OniMoono.Host.Install
         static JsonObject ReadState(VersionedInstall install)
         {
             var path = Path.Combine(install.StateDir, StateFile);
-            try { return File.Exists(path) && JsonNode.Parse(VersionedInstall.ReadCapped(path, 4 << 20)) is JsonObject o ? o : new JsonObject(); }
+            try { return File.Exists(path) && JsonText.Parse(VersionedInstall.ReadCapped(path, 4 << 20)) is JsonObject o ? o : new JsonObject(); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new JsonObject(); }
         }
 

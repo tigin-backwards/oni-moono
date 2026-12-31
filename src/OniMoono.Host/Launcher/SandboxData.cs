@@ -141,7 +141,7 @@ namespace OniMoono.Host.Launcher
                 foreach (var line in lines)
                 {
                     JsonObject? r;
-                    try { r = JsonNode.Parse(line) as JsonObject; }
+                    try { r = JsonText.Parse(line) as JsonObject; }
                     catch (System.Text.Json.JsonException) { continue; }
                     if (r == null) continue;
                     static string? Text(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
