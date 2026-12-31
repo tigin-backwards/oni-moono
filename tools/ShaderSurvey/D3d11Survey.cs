@@ -302,6 +302,9 @@ static class D3d11Survey
         ("TANGENT", 0) => 2,
         ("COLOR", 0) => 3,
         ("TEXCOORD", <= 7) => 4 + (int)index,
+        // (VertexAttribute's BlendWeight and BlendIndices: skinned programs, as URP's SKINNED_SPRITE.)
+        ("BLENDWEIGHTS", 0) => 12,
+        ("BLENDINDICES", 0) => 13,
         _ => -1,
     };
 
