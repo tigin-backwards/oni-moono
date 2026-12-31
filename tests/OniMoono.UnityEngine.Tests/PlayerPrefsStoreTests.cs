@@ -13,6 +13,30 @@ namespace OniMoono.Tests
     // store each run uses, and the import of Moono's old prefs file.
     public class PlayerPrefsStoreTests
     {
+        /// A save is a new file moved over the old one, never the old one emptied and filled again:
+        /// a full disk or a kill in between leaves the preferences as they were. (The old file,
+        /// held open here, keeps its bytes.) A link to the file stays one.
+        [Fact]
+        public void ASaveNeverEmptiesTheFile()
+        {
+            var dir = Directory.CreateTempSubdirectory("prefs-");
+            try
+            {
+                var real = Path.Combine(dir.FullName, "real");
+                var path = Path.Combine(dir.FullName, "prefs");
+                File.WriteAllText(real, "<unity_prefs version_major=\"1\" version_minor=\"1\">\n\t<pref name=\"a\" type=\"int\">1</pref>\n</unity_prefs>");
+                if (OperatingSystem.IsWindows()) File.Copy(real, path); else File.CreateSymbolicLink(path, real);
+                var before = File.ReadAllText(path);
+                using var old = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+                new FilePrefsStore(path).Save(new() { ["a"] = new PrefsEntry(PrefsKind.Int, 2, null) }, ["a"], ["a"], [], false);
+                Assert.Equal(before, old.ReadToEnd());
+                Assert.Contains(">2<", File.ReadAllText(path));
+                if (!OperatingSystem.IsWindows()) Assert.NotNull(new FileInfo(path).LinkTarget);
+                Assert.Empty(Directory.GetFiles(dir.FullName, "*.tmp"));
+            }
+            finally { dir.Delete(true); }
+        }
+
         // An in-memory registry: keys by path, each a list of (value name, type, data).
         sealed class FakeRegistry
         {

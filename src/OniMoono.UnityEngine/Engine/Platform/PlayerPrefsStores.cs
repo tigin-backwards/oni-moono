@@ -122,8 +122,13 @@ namespace OniMoono.Engine.Platform
                     .Append(Escape(Format(entry))).Append("</pref>\n");
             }
             text.Append("</unity_prefs>");
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, text.ToString(), new UTF8Encoding(false));
+            // A new file moved over the old one: a full disk or a kill mid-write leaves the old
+            // preferences. (A link stays: the file it names is replaced.)
+            var to = File.Exists(path) ? File.ResolveLinkTarget(path, returnFinalTarget: true)?.FullName ?? path : path;
+            Directory.CreateDirectory(Path.GetDirectoryName(to)!);
+            var temporary = to + ".tmp";
+            File.WriteAllText(temporary, text.ToString(), new UTF8Encoding(false));
+            File.Move(temporary, to, overwrite: true);
         }
 
         static string Escape(string s) => System.Security.SecurityElement.Escape(s) ?? "";
