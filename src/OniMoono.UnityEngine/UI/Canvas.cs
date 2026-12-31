@@ -171,7 +171,13 @@ namespace UnityEngine
         /// Position of the canvas in the frame's canvas render order.
         public int renderOrder => Data.RenderOrder;
 
-        public int targetDisplay => RootData.TargetDisplay;
+        /// The root's; setting a nested canvas's changes nothing it reads. Kept as set (the
+        /// player has one display).
+        public int targetDisplay
+        {
+            get => RootData.TargetDisplay;
+            set => Data.TargetDisplay = value;
+        }
 
         public AdditionalCanvasShaderChannels additionalShaderChannels
         {

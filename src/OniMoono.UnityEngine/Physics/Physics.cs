@@ -30,6 +30,17 @@ namespace UnityEngine
         public static void SyncTransforms()
         {
         }
+
+        /// When Unity steps the simulation; kept as set, whatever the value, since nothing is
+        /// simulated here (UnityProbe apigaps "newer").
+        public static SimulationMode simulationMode { get; set; }
+
+        /// The older form of it: anything but Script.
+        public static bool autoSimulation
+        {
+            get => simulationMode != SimulationMode.Script;
+            set => simulationMode = value ? SimulationMode.FixedUpdate : SimulationMode.Script;
+        }
     }
 
     public partial struct RaycastHit

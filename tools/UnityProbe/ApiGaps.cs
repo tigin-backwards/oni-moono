@@ -51,6 +51,18 @@
 //           that tests the stencil and with the default sprite material.
 //   angle   Mathf.MoveTowardsAngle (and DeltaAngle) over angles past a turn, both ways round, at
 //           and beside the limit, with a negative, infinite and NaN limit: each value's bits.
+//   redirect UnityWebRequest.redirectLimit: its default and what it takes, then redirects of each
+//           status, chains at, under and over a limit, a POST's method and body after one, a
+//           redirect without a Location, and which headers follow to the same and another host.
+//   newer   members mods of late 2026 use: ScreenCapture.CaptureScreenshotAsTexture,
+//           SpriteRenderer.tileMode, MainModule.useUnscaledTime, Display.Activate,
+//           Canvas.targetDisplay (set), Physics and Physics2D.simulationMode, ProfilerRecorder over GC.Alloc, TMP_UpdateManager's
+//           members.
+//   ratios  when TextMeshPro sets a material's scale ratios (_ScaleRatioA, B, C), which keep an
+//           outline, glow or shadow inside each letter's box: a material with an underlay given
+//           to a text through fontMaterial or fontSharedMaterial, changed in place, before and
+//           after the mesh is made, on an active, inactive and masked text, and in the shared
+//           material of the font (Blueprints Expanded's outlined counts, #248).
 //   text    Input.inputString while a spec types (tests/e2e/probe-inputstring.yaml): each frame a
 //           key went down or the string is not empty, the string, the keys down and the
 //           selected object; with no field focused, in a uGUI InputField and in a
@@ -149,7 +161,7 @@ namespace SemanticsProbe
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
                 ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("srgb", SrgbParts), ("volume", VolumeParts),
                 ("tempsrgb", TempSrgbParts), ("texclone", TexCloneParts), ("texarray", TexArrayParts), ("cubemap", CubemapParts),
-                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("text", TextParts),
+                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("redirect", RedirectParts), ("newer", NewerParts), ("ratios", RatiosParts), ("text", TextParts),
             };
             foreach (var (name, run) in steps)
             {
@@ -194,6 +206,283 @@ namespace SemanticsProbe
                     L(F(a) + " " + F(b) + " delta " + Bits(Mathf.DeltaAngle(a, b)) + " move " + string.Join(" ", limits.Select(l => Bits(Mathf.MoveTowardsAngle(a, b, l)))));
             L("nan " + Bits(Mathf.MoveTowardsAngle(float.NaN, 1f, 1f)) + " " + Bits(Mathf.MoveTowardsAngle(1f, float.NaN, 1f)) + " " + Bits(Mathf.MoveTowardsAngle(float.PositiveInfinity, 1f, 1f)));
             yield break;
+        }
+
+        // ----- redirect -----
+
+        static UnityWebRequest Get(string url, int? limit = null, string method = "GET", string body = null)
+        {
+            var r = new UnityWebRequest(url, method) { downloadHandler = new DownloadHandlerBuffer() };
+            if (body != null) r.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body)) { contentType = "application/json" };
+            if (limit.HasValue) r.redirectLimit = limit.Value;
+            return r;
+        }
+
+        /// The outcome, the address after it, and how many requests the server saw, with the first
+        /// and last of them.
+        IEnumerator Follow(LoopbackServer server, string what, UnityWebRequest r)
+        {
+            yield return r.SendWebRequest();
+            yield return new WaitForSecondsRealtime(0.1f);
+            L(what + ": " + Outcome(r) + " url=" + Try(() => r.url) + " Location=" + Try(() => r.GetResponseHeader("Location")));
+            lock (server.Requests)
+            {
+                L(what + " requests=" + server.Requests.Count + (server.Requests.Count == 0 ? "" : " last: " + server.Requests[server.Requests.Count - 1]));
+                server.Requests.Clear();
+            }
+            r.Dispose();
+        }
+
+        IEnumerator RedirectParts()
+        {
+            var server = new LoopbackServer();
+            var other = new LoopbackServer();
+            string at = "http://127.0.0.1:" + server.Port + "/redirect/";
+            var plain = new UnityWebRequest(at);
+            L("default=" + Try(() => plain.redirectLimit));
+            foreach (int limit in new[] { 0, 1, 32, 128, 129, 100000, -1, -2, int.MinValue })
+                L("set " + limit + ": " + Try(() => { plain.redirectLimit = limit; return plain.redirectLimit; }));
+            plain.Dispose();
+            L("disposed: " + Try(() => plain.redirectLimit) + " set: " + Try(() => { plain.redirectLimit = 1; return "ok"; }));
+            var sent = Get(at + "302/1");
+            var op = sent.SendWebRequest();
+            L("sent: " + Try(() => { sent.redirectLimit = 1; return "ok " + sent.redirectLimit; }));
+            yield return op;
+            L("done: " + Try(() => { sent.redirectLimit = 1; return "ok " + sent.redirectLimit; }));
+            sent.Dispose();
+            yield return new WaitForSecondsRealtime(0.1f);
+            lock (server.Requests) server.Requests.Clear();
+
+            foreach (int code in new[] { 300, 301, 302, 303, 304, 305, 307, 308 })
+            {
+                yield return Follow(server, "GET " + code, Get(at + code + "/1"));
+                yield return Follow(server, "GET " + code + " limit 0", Get(at + code + "/1", 0));
+                yield return Follow(server, "POST " + code, Get(at + code + "/1", null, "POST", "{}"));
+                yield return Follow(server, "PUT " + code, Get(at + code + "/1", null, "PUT", "{}"));
+                yield return Follow(server, "GET " + code + " no Location", Get(at + code + "/none"));
+                yield return Follow(server, "GET " + code + " no Location limit 0", Get(at + code + "/none", 0));
+            }
+            yield return Follow(server, "HEAD 302", Get(at + "302/1", null, "HEAD"));
+            foreach (var (hops, limit) in new (int, int?)[] { (1, 1), (2, 1), (3, 3), (4, 3), (32, null), (33, null), (40, 64), (2, -1) })
+                yield return Follow(server, hops + " hops limit " + (limit.HasValue ? limit.ToString() : "default"), Get(at + "302/" + hops, limit));
+            yield return Follow(server, "POST limit 0 200", Get("http://127.0.0.1:" + server.Port + "/x", 0, "POST", "{}"));
+            foreach (var to in new[] { "", "/" + other.Port })
+            {
+                var r = Get(at + "302/1" + to);
+                r.SetRequestHeader("Authorization", "Bearer secret");
+                r.SetRequestHeader("X-Mine", "1");
+                yield return Follow(server, "headers" + (to == "" ? " same host" : " other port"), r);
+                lock (other.Requests)
+                {
+                    foreach (var q in other.Requests) L("other port saw: " + q);
+                    other.Requests.Clear();
+                }
+            }
+            var nobody = new UnityWebRequest(at + "302/1") { redirectLimit = 0 };
+            yield return Follow(server, "no handler limit 0", nobody);
+            server.Stop();
+            other.Stop();
+        }
+
+        // ----- newer -----
+
+        static string Shape(Texture2D t) => t == null ? "null" : t.width + "x" + t.height + " screen=" + (t.width == Screen.width && t.height == Screen.height) + " " + t.format + " " + t.graphicsFormat
+            + " mips=" + t.mipmapCount + " readable=" + t.isReadable + " name='" + t.name + "' filter=" + t.filterMode + " wrap=" + t.wrapMode + " srgb=" + t.isDataSRGB + " hide=" + t.hideFlags;
+
+        static string Corners(Texture2D t)
+        {
+            Color32 P(int x, int y) => t.GetPixels32()[y * t.width + x];
+            string H(Color32 c) => c.r.ToString("x2") + c.g.ToString("x2") + c.b.ToString("x2") + c.a.ToString("x2");
+            return "bottomleft=" + H(P(2, 2)) + " topleft=" + H(P(2, t.height - 3)) + " bottomright=" + H(P(t.width - 3, 2)) + " topright=" + H(P(t.width - 3, t.height - 3));
+        }
+
+        static string OnThread(Func<object> f)
+        {
+            string result = null;
+            var t = new Thread(() => result = Try(f));
+            t.Start();
+            t.Join();
+            return result;
+        }
+
+        static IEnumerator Shot(string when)
+        {
+            Texture2D shot = null;
+            L("CaptureScreenshotAsTexture " + when + ": " + Try(() => Shape(shot = ScreenCapture.CaptureScreenshotAsTexture())));
+            if (shot != null) L("  " + when + " " + Try(() => Corners(shot)));
+            if (shot != null) Destroy(shot);
+            yield break;
+        }
+
+        IEnumerator NewerParts()
+        {
+            // Four corner patches over everything, so a capture's rows, columns and alpha show.
+            var root = new GameObject("ApiGapsPatches", typeof(RectTransform));
+            var canvas = root.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = 30000;
+            var patches = new[] { (new Vector2(0, 0), Color.red), (new Vector2(0, 1), Color.green), (new Vector2(1, 0), Color.blue), (new Vector2(1, 1), new Color(1, 1, 1, 0.5f)) };
+            foreach (var (corner, color) in patches)
+            {
+                var p = new GameObject("patch", typeof(RectTransform), typeof(Image));
+                var rect = (RectTransform)p.transform;
+                rect.SetParent(root.transform, false);
+                rect.anchorMin = rect.anchorMax = rect.pivot = corner;
+                rect.anchoredPosition = Vector2.zero;
+                rect.sizeDelta = new Vector2(20, 20);
+                p.GetComponent<Image>().color = color;
+            }
+            yield return null;
+            yield return null;
+            yield return Shot("in update");
+            yield return new WaitForEndOfFrame();
+            yield return Shot("at end of frame");
+            Texture2D super = null;
+            L("CaptureScreenshotAsTexture(2) at end of frame: " + Try(() => Shape(super = ScreenCapture.CaptureScreenshotAsTexture(2))));
+            if (super != null) { L("  2 " + Try(() => Corners(super))); Destroy(super); }
+            // Not from a thread: that ends the original player.
+            L("Canvas targetDisplay default=" + canvas.targetDisplay);
+            foreach (int d in new[] { 1, 7, 8, -1, 0 }) L("  set " + d + ": " + Try(() => { canvas.targetDisplay = d; return canvas.targetDisplay; }));
+            var child = new GameObject("child", typeof(RectTransform)).AddComponent<Canvas>();
+            child.transform.SetParent(root.transform, false);
+            L("  child set 1: " + Try(() => { child.targetDisplay = 1; return child.targetDisplay + " root " + canvas.targetDisplay; }));
+            canvas.targetDisplay = 0;
+            Destroy(root);
+
+            L("Display count=" + Display.displays.Length + " active=" + Display.main.active + " Activate: " + Try(() => { Display.main.Activate(); return "ok"; }) + " active=" + Display.main.active);
+
+            var sr = new GameObject("ApiGapsTile").AddComponent<SpriteRenderer>();
+            L("tileMode default=" + Try(() => sr.tileMode));
+            foreach (int m in new[] { 1, 0, 7 }) L("  set " + m + ": " + Try(() => { sr.tileMode = (SpriteTileMode)m; return (int)sr.tileMode; }));
+            L("  clone after 1: " + Try(() => { sr.tileMode = SpriteTileMode.Adaptive; var c = Instantiate(sr); var r = c.tileMode; Destroy(c.gameObject); return r; }));
+            Destroy(sr.gameObject);
+
+            var ps = new GameObject("ApiGapsUnscaled").AddComponent<ParticleSystem>();
+            var main = ps.main;
+            L("useUnscaledTime default=" + Try(() => ps.main.useUnscaledTime) + " set: " + Try(() => { var m = ps.main; m.useUnscaledTime = true; return ps.main.useUnscaledTime; }));
+            Destroy(ps.gameObject);
+
+            string Values(Type t) => t.Name + " " + string.Join(",", Enum.GetValues(t).Cast<object>().Select(v => v + "=" + Convert.ToInt32(v)));
+            L(Values(typeof(SimulationMode)) + " | " + Values(typeof(SimulationMode2D)) + " | " + Values(typeof(SpriteTileMode)));
+            L("Physics.simulationMode default=" + Try(() => Physics.simulationMode) + " autoSimulation=" + Try(() => Physics.autoSimulation) + "; 2D default=" + Try(() => Physics2D.simulationMode));
+            foreach (int m in new[] { 2, 1, 7, 0 })
+                L("  set " + m + ": 3D " + Try(() => { Physics.simulationMode = (SimulationMode)m; return (int)Physics.simulationMode + " auto=" + Physics.autoSimulation; })
+                  + " 2D " + Try(() => { Physics2D.simulationMode = (SimulationMode2D)m; return (int)Physics2D.simulationMode; }));
+            L("  from a thread: 3D " + OnThread(() => Physics.simulationMode) + " 2D " + OnThread(() => Physics2D.simulationMode));
+
+            L("GC.Alloc recorder: " + Try(() =>
+            {
+                var r = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Internal, "GC.Alloc", 128, (Unity.Profiling.ProfilerRecorderOptions)28);
+                var text = "valid=" + r.Valid;
+                r.Dispose();
+                return text;
+            }));
+            L("TMP_UpdateManager: " + Try(() => string.Join("; ", typeof(TMP_UpdateManager).GetMembers(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.DeclaredOnly).Select(m => m.ToString()).OrderBy(m => m, StringComparer.Ordinal))));
+        }
+
+        // ----- ratios -----
+
+        static string Ratios(Material m) => m == null ? "null" : "A=" + F(m.GetFloat("_ScaleRatioA")) + " B=" + (m.HasProperty("_ScaleRatioB") ? F(m.GetFloat("_ScaleRatioB")) : "-") + " C=" + F(m.GetFloat("_ScaleRatioC"));
+
+        static Material Shadowed(Material from, float dilate = 1f, float softness = 1f, bool keyword = true)
+        {
+            var m = new Material(from);
+            if (keyword) m.EnableKeyword("UNDERLAY_ON");
+            m.SetColor("_UnderlayColor", Color.black);
+            m.SetFloat("_UnderlayDilate", dilate);
+            m.SetFloat("_UnderlaySoftness", softness);
+            return m;
+        }
+
+        static float QuadWidth(TMP_Text t)
+        {
+            var v = t.textInfo.meshInfo[0].vertices;
+            return v == null || v.Length < 3 ? float.NaN : v[2].x - v[0].x;
+        }
+
+        IEnumerator RatiosParts()
+        {
+            var root = new GameObject("ApiGapsRatios", typeof(RectTransform));
+            root.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            foreach (var name in new[] { "NotoSans-Regular", "GRAYSTROKE REGULAR SDF" })
+            {
+                var font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().First(f => f.name == name);
+                TextMeshProUGUI Make(string what, bool active = true, Transform parent = null)
+                {
+                    var go = new GameObject(what, typeof(RectTransform));
+                    go.SetActive(active);
+                    go.transform.SetParent(parent ?? root.transform, false);
+                    var t = go.AddComponent<TextMeshProUGUI>();
+                    t.font = font;
+                    t.text = "x11";
+                    return t;
+                }
+                L(name + " " + font.material.shader.name + " asset " + Ratios(font.material) + " gradient=" + F(font.material.GetFloat("_GradientScale")));
+                foreach (var how in new[] { "fontMaterial", "fontSharedMaterial" })
+                    foreach (bool active in new[] { true, false })
+                        foreach (var (dilate, softness, keyword) in new[] { (1f, 1f, true), (0.2f, 0.1f, true), (1f, 1f, false) })
+                        {
+                            var t = Make("t", active);
+                            yield return null;
+                            float plain = QuadWidth(t);
+                            var m = Shadowed(t.fontMaterial, dilate, softness, keyword);
+                            string made = Ratios(m);
+                            if (how == "fontMaterial") t.fontMaterial = m; else t.fontSharedMaterial = m;
+                            string set = Ratios(m);
+                            yield return null;
+                            yield return null;
+                            L(name + " " + how + " active=" + active + " dilate=" + F(dilate) + " softness=" + F(softness) + " keyword=" + keyword + ": made " + made + " | set " + set + " | drawn " + Ratios(m) + " same=" + (t.fontSharedMaterial == m)
+                              + " rendering " + (active ? Ratios(t.materialForRendering) : "-") + " quad " + plain.ToString("F3") + " -> " + QuadWidth(t).ToString("F3"));
+                            Destroy(t.gameObject);
+                        }
+                // Changed in place once drawn, then told in each way.
+                foreach (var how in new[] { "nothing", "SetMaterialDirty", "SetVerticesDirty", "UpdateMeshPadding", "text", "ForceMeshUpdate", "same material" })
+                {
+                    var t = Make("t");
+                    var m = Shadowed(t.fontMaterial, 0.1f, 0.1f);
+                    t.fontMaterial = m;
+                    yield return null;
+                    yield return null;
+                    string before = Ratios(m) + " quad " + QuadWidth(t).ToString("F3");
+                    m.SetFloat("_UnderlayDilate", 1f);
+                    m.SetFloat("_UnderlaySoftness", 1f);
+                    switch (how)
+                    {
+                        case "SetMaterialDirty": t.SetMaterialDirty(); break;
+                        case "SetVerticesDirty": t.SetVerticesDirty(); break;
+                        case "UpdateMeshPadding": t.UpdateMeshPadding(); break;
+                        case "text": t.text = "x12"; break;
+                        case "ForceMeshUpdate": t.ForceMeshUpdate(); break;
+                        case "same material": t.fontMaterial = m; break;
+                    }
+                    string now = Ratios(m);
+                    yield return null;
+                    yield return null;
+                    L(name + " in place, " + how + ": " + before + " | now " + now + " | drawn " + Ratios(m) + " quad " + QuadWidth(t).ToString("F3"));
+                    Destroy(t.gameObject);
+                }
+                // In a mask: the material drawn is a stencil copy.
+                var mask = new GameObject("mask", typeof(RectTransform), typeof(Image), typeof(Mask));
+                mask.transform.SetParent(root.transform, false);
+                var masked = Make("masked", true, mask.transform);
+                var mm = Shadowed(masked.fontMaterial);
+                masked.fontMaterial = mm;
+                yield return null;
+                yield return null;
+                L(name + " masked: " + Ratios(mm) + " rendering " + Ratios(masked.materialForRendering) + " copy=" + (masked.materialForRendering != mm));
+                Destroy(mask);
+                // Off: the ratios are 1.
+                var off = Make("off");
+                var om = Shadowed(off.fontMaterial);
+                om.EnableKeyword("RATIOS_OFF");
+                off.fontMaterial = om;
+                yield return null;
+                L(name + " RATIOS_OFF: " + Ratios(om));
+                Destroy(off.gameObject);
+                var direct = Shadowed(font.material);
+                L(name + " GetPadding: made " + Ratios(direct) + " padding=" + F(ShaderUtilities.GetPadding(direct, false, false)) + " then " + Ratios(direct));
+            }
+            Destroy(root);
         }
 
         // ----- rt -----
@@ -642,6 +931,23 @@ namespace SemanticsProbe
                     var path = lines[0].Split(' ')[1];
                     byte[] payload;
                     string type;
+                    if (path.StartsWith("/redirect/"))
+                    {
+                        // /redirect/STATUS/HOPS[/PORT]: HOPS more redirects, then /x; no Location for HOPS "none".
+                        var bits = path.Split('/');
+                        int code = int.Parse(bits[2]);
+                        string next = "";
+                        if (bits[3] != "none")
+                        {
+                            int hops = int.Parse(bits[3]);
+                            string at = bits.Length > 4 ? "http://127.0.0.1:" + bits[4] : "";
+                            next = "Location: " + (hops <= 1 ? at + "/x" : "/redirect/" + code + "/" + (hops - 1)) + "\r\n";
+                        }
+                        var moved = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " Moved\r\n" + next + "Content-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nmoved");
+                        s.Write(moved, 0, moved.Length);
+                        s.Flush();
+                        return;
+                    }
                     int status = 200;
                     if (path.StartsWith("/png")) { payload = Png; type = "image/png"; }
                     else if (path.StartsWith("/404")) { payload = Encoding.UTF8.GetBytes("missing"); type = "text/plain"; status = 404; }

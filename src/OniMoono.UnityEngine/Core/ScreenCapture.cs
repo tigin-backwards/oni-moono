@@ -14,5 +14,16 @@ namespace UnityEngine
         }
 
         public static void CaptureScreenshot(string filename) => CaptureScreenshot(filename, 1);
+
+        /// The screen as it is now, opaque, in a new readable texture; whatever the active render
+        /// texture (UnityProbe's apigaps "newer").
+        public static Texture2D CaptureScreenshotAsTexture()
+        {
+            Threads.AssertMainThread("CaptureScreenshotAsTexture");
+            var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGBA32, false, true);
+            FrameRenderer.ReadScreen((Texture2DNative)texture.NativeOrThrow);
+            texture.Apply(false);
+            return texture;
+        }
     }
 }

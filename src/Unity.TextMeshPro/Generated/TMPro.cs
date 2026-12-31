@@ -1025,6 +1025,9 @@ namespace TMPro
     public static partial class TMP_TextUtilities
     {
     }
+    public partial class TMP_UpdateManager
+    {
+    }
     public partial struct TMP_Vertex
     {
         public global::UnityEngine.Vector3 position;

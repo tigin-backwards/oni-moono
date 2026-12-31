@@ -288,6 +288,13 @@ namespace UnityEngine
             set => Data.DrawMode = (SpriteDrawKind)value;
         }
 
+        /// How Tiled repeats the sprite; kept like it (tiling is not drawn).
+        public SpriteTileMode tileMode
+        {
+            get => (SpriteTileMode)Data.TileMode;
+            set => Data.TileMode = (int)value;
+        }
+
         /// Whether the sprite draws inside or outside sprite masks (ResolvedState.Masked).
         public SpriteMaskInteraction maskInteraction
         {

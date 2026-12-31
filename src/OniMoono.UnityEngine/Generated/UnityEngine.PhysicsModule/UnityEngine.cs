@@ -27,4 +27,10 @@ namespace UnityEngine
     public partial class Rigidbody : global::UnityEngine.Component
     {
     }
+    public enum SimulationMode
+    {
+        FixedUpdate = 0,
+        Update = 1,
+        Script = 2,
+    }
 }

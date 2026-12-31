@@ -40,6 +40,9 @@ namespace UnityEngine
         /// simulates 2D contacts here, so it is only kept, as GetIgnoreLayerCollision reports it.
         static readonly uint[] ignoredLayers = new uint[32];
 
+        /// Kept as set, as Physics.simulationMode.
+        public static SimulationMode2D simulationMode { get; set; }
+
         public static void IgnoreLayerCollision(int layer1, int layer2, bool ignore)
         {
             CheckLayer(layer1, nameof(layer1));

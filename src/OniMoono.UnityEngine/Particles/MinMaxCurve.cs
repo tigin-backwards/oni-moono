@@ -120,6 +120,13 @@ namespace UnityEngine
                 set => m_ParticleSystem.Data.Config.SimulationSpeed = value;
             }
 
+            /// Whether the system runs on Time.unscaledDeltaTime, so also while the game is paused.
+            public bool useUnscaledTime
+            {
+                get => m_ParticleSystem.Data.Config.UseUnscaledTime;
+                set => m_ParticleSystem.Data.Config.UseUnscaledTime = value;
+            }
+
             public bool prewarm
             {
                 get => m_ParticleSystem.Data.Config.Prewarm;

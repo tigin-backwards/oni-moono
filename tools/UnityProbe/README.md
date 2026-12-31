@@ -120,7 +120,8 @@ lifetime, collider bounds, VideoPlayer URL sources, IMGUI's SelectionGrid and Pa
 (`srgb`), temporary render textures' color space (`tempsrgb`), Texture2D clones (`texclone`),
 Texture2DArray (`texarray`), Cubemap (`cubemap`), the build scenes (`scenes`), `Resources.UnloadAsset` by kind of
 object (`unload`), `SpriteRenderer.maskInteraction` over a stencil-writing sprite (`spritemask`),
-`AudioSource.volume` (`volume`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, with
+`AudioSource.volume` (`volume`), redirects (`redirect`), small members of newer mods (`newer`), when a
+text sets its material's scale ratios (`ratios`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, with
 `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text`).
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and

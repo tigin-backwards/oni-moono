@@ -37,6 +37,8 @@ namespace OniMoono.Engine
         public string Url = "";
         public string Method = "GET";
         public int TimeoutMsec;
+        /// -1: no limit.
+        public int RedirectLimit = 32;
         readonly List<KeyValuePair<string, string>> requestHeaders = new();
         byte[] uploadData;
         string uploadContentType;
@@ -222,10 +224,27 @@ namespace OniMoono.Engine
             if (TimeoutMsec > 0) cancel.CancelAfter(TimeoutMsec);
             var token = cancel.Token;
             bool sending = true;
+            HttpRequestMessage request = null;
+            HttpResponseMessage response = null;
             try
             {
-                using var request = BuildRequest(uri);
-                using var response = await WebRequests.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                for (int followed = 0; ; followed++)
+                {
+                    request = BuildRequest(uri);
+                    response = await WebRequests.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+                    var error = Redirect(response, followed, ref uri);
+                    if (error == null) break;
+                    if (error != WebRequestError.OK)
+                    {
+                        responded = true;
+                        ResponseHeaders = CollectHeaders(response);
+                        Interlocked.Exchange(ref responseCode, (long)response.StatusCode);
+                        Fail(handler, error.Value);
+                        return;
+                    }
+                    response.Dispose();
+                    request.Dispose();
+                }
                 sending = false;
                 responded = true;
                 ResponseHeaders = CollectHeaders(response);
@@ -268,6 +287,11 @@ namespace OniMoono.Engine
             {
                 Fail(handler, WebRequestError.Unknown);
             }
+            finally
+            {
+                response?.Dispose();
+                request?.Dispose();
+            }
         }
 
         /// A connection error: responseCode 0 when no response came (as the original's curl
@@ -291,6 +315,42 @@ namespace OniMoono.Engine
             Finish(UnityWebRequest.Result.Success, WebRequestError.OK);
         }
 
+        /// Whether a response is a redirect to follow: null when it is the request's answer, OK with
+        /// uri the next address (and Url, Method and the body changed for it), else the error the
+        /// request ends with. As the original (UnityProbe's apigaps "redirect"): 302 and 303 turn
+        /// any method but HEAD into a GET, 307 sends the body again, the others keep the method
+        /// and send an empty body; a 300 without a Location is an answer. One difference: login
+        /// headers do not follow to another host, or from https to http.
+        WebRequestError? Redirect(HttpResponseMessage response, int followed, ref Uri uri)
+        {
+            int status = (int)response.StatusCode;
+            if (status is not (300 or 301 or 302 or 303 or 305 or 307 or 308)) return null;
+            string location = response.Headers.TryGetValues("Location", out var values) ? string.Join(", ", values) : null;
+            if (status == 300 && string.IsNullOrEmpty(location)) return null;
+            if (RedirectLimit >= 0 && followed >= RedirectLimit) return WebRequestError.TooManyRedirects;
+            if (string.IsNullOrEmpty(location) || !Uri.TryCreate(uri, location, out var next)) return WebRequestError.InvalidRedirect;
+            if (next.Scheme != Uri.UriSchemeHttp && next.Scheme != Uri.UriSchemeHttps) return WebRequestError.UnsupportedProtocol;
+            if (!string.Equals(next.Host, uri.Host, StringComparison.OrdinalIgnoreCase) || (uri.Scheme == Uri.UriSchemeHttps && next.Scheme == Uri.UriSchemeHttp))
+                withheldLogin = true;
+            if (status is 302 or 303)
+            {
+                if (!string.Equals(Method, "HEAD", StringComparison.Ordinal)) Method = "GET";
+                uploadData = null;
+                uploadContentType = null;
+                bodyDropped = true;
+            }
+            else if (status != 307 && uploadData != null) uploadData = Array.Empty<byte>();
+            // The next request counts from the start.
+            Interlocked.Exchange(ref uploaded, 0);
+            Interlocked.Exchange(ref uploadTotal, 0);
+            uri = next;
+            Url = next.AbsoluteUri;
+            return WebRequestError.OK;
+        }
+
+        // What a redirect changed of the request (its thread's).
+        bool withheldLogin, bodyDropped;
+
         /// Default headers as Unity's curl backend sends them, then the script's headers. The
         /// body's Content-Type is the script's Content-Type header when set, else the upload's.
         HttpRequestMessage BuildRequest(Uri uri)
@@ -308,6 +368,8 @@ namespace OniMoono.Engine
             var contentHeaders = new List<KeyValuePair<string, string>>();
             foreach (var (name, value) in requestHeaders)
             {
+                if (withheldLogin && (string.Equals(name, "Authorization", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "Cookie", StringComparison.OrdinalIgnoreCase))) continue;
+                if (bodyDropped && IsContentHeader(name)) continue;
                 if (string.Equals(name, "Content-Type", StringComparison.OrdinalIgnoreCase)) contentType = value;
                 else if (IsContentHeader(name)) contentHeaders.Add(new(name, value));
                 else
@@ -362,7 +424,6 @@ namespace OniMoono.Engine
             HttpRequestError.ProxyTunnelError => WebRequestError.CannotResolveProxy,
             HttpRequestError.SecureConnectionError => WebRequestError.SSLCannotConnect,
             HttpRequestError.ResponseEnded => sending ? WebRequestError.ReceivedNoData : WebRequestError.FailedToReceiveData,
-            HttpRequestError.ConfigurationLimitExceeded => WebRequestError.TooManyRedirects,
             _ => sending ? WebRequestError.FailedToSendData : WebRequestError.FailedToReceiveData,
         };
 
@@ -491,12 +552,11 @@ namespace OniMoono.Engine
     /// The shared HTTP client and the main-thread completion of request operations.
     internal static class WebRequests
     {
-        /// One connection pool for all requests, like Unity's curl multi handle: redirects
-        /// followed up to Unity's default limit of 32, gzip/deflate decoded, cookies kept.
+        /// One connection pool for all requests, like Unity's curl multi handle: gzip/deflate
+        /// decoded, cookies kept. Each request follows its own redirects (WebRequestNative.Redirect).
         public static readonly HttpClient Client = new(new SocketsHttpHandler
         {
-            AllowAutoRedirect = true,
-            MaxAutomaticRedirections = 32,
+            AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
             UseCookies = true,
             CookieContainer = new CookieContainer(),

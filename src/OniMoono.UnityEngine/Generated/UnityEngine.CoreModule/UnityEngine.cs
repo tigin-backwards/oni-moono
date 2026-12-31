@@ -665,6 +665,9 @@ namespace UnityEngine
     public sealed partial class Light : global::UnityEngine.Behaviour
     {
     }
+    public sealed partial class LightProbeProxyVolume : global::UnityEngine.Behaviour
+    {
+    }
     public enum LineAlignment
     {
         View = 0,
@@ -1037,6 +1040,11 @@ namespace UnityEngine
     [global::UnityEngine.RequireComponent(typeof(global::UnityEngine.Transform))]
     public sealed partial class SpriteRenderer : global::UnityEngine.Renderer
     {
+    }
+    public enum SpriteTileMode
+    {
+        Continuous = 0,
+        Adaptive = 1,
     }
     public sealed partial class SystemInfo
     {

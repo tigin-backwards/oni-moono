@@ -199,3 +199,22 @@ ParticleSystem.ShapeModule (92), AudioSource (91). The full list, member by memb
 
 - `Mathf.MoveTowardsAngle` (#247; 更多智能飞寻机, uploaded after the sweep above). The `angle` part of
   `apigaps`: 4,003 values over 400 pairs of angles have the same bits in both players.
+- The sweep of 2026-12-31 (3,200 mods, in both catalogs and newer): 61 references of 14 types were missing.
+  Fixed, measured in the original (UnityProbe `apigaps`, parts `redirect` and `newer`):
+  - `TMP_UpdateManager` (MultiCore Optimizer 3836529420): a patch attribute names it, and the mod reads
+    its attributes outside its `try`, so its load failed and the game quit. The type is there and empty;
+    a patch of its private methods is skipped by the mod, as after a game update.
+  - `Graphics.DrawMesh` with a `LightProbeProxyVolume` (the same mod, which draws every animation with it),
+    `Physics.simulationMode`, `Physics2D.simulationMode`, `Physics.autoSimulation`.
+  - `UnityWebRequest.redirectLimit` (a trading mod's AI chat 3850136988). Ours left redirects to .NET's
+    handler, which differed further: `url` stayed the first one, past the limit the 3xx was a success, a POST
+    kept its body on no status but 307 and 308, and an `Authorization` header never followed. Now as the
+    original on every status, but for login headers, which stay with their host.
+  - `ScreenCapture.CaptureScreenshotAsTexture()` (3843557037), `SpriteRenderer.tileMode` (3734826909),
+    `ParticleSystem.MainModule.useUnscaledTime` (3807965885), `Display.Activate`, `Canvas.targetDisplay` (set)
+    (Unity Explorer).
+
+  No loss in play: `ProfilerRecorder`'s samples (Resource Hub 3847408270 finds the `GC.Alloc` recorder
+  invalid in the original too). Open: `SceneManager.LoadScene(string, LoadSceneMode)` (Unity Explorer's
+  scene buttons), `UnityWebRequestMultimedia` and `AudioSource.PlayOneShot` (Jlib; no Unity audio output),
+  `LowLevelPhysics2D.PhysicsQuery` (3630759126, whose decompiled code never names it), and those in the table above.

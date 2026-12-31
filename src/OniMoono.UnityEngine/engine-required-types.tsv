@@ -103,3 +103,7 @@ UnityEngine.ParticleSystemModule	UnityEngine.ParticleSystemShapeType	# mods (Blo
 UnityEngine.CoreModule	UnityEngine.Cubemap	# mods (Unity Explorer): isinst Cubemap in its inspector for every Unity object
 UnityEngine.CoreModule	UnityEngine.CubemapFace	# Cubemap.GetPixel and GetPixels' face
 UnityEngine.CoreModule	UnityEngine.SceneManagement.SceneUtility	# mods (Unity Explorer): GetScenePathByBuildIndex by reflection, for each of sceneCountInBuildSettings
+UnityEngine.CoreModule	UnityEngine.SpriteTileMode	# mods (Material Search Overlay): SpriteRenderer.tileMode
+UnityEngine.CoreModule	UnityEngine.LightProbeProxyVolume	# mods (MultiCore Optimizer): an argument of Graphics.DrawMesh
+UnityEngine.PhysicsModule	UnityEngine.SimulationMode	# mods (MultiCore Optimizer): Physics.simulationMode
+UnityEngine.Physics2DModule	UnityEngine.SimulationMode2D	# as above: Physics2D.simulationMode

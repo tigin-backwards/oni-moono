@@ -119,6 +119,9 @@ namespace UnityEngine
         public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties, ShadowCastingMode castShadows, bool receiveShadows, Transform probeAnchor, LightProbeUsage lightProbeUsage)
             => DrawMesh(mesh, matrix, material, layer, camera, submeshIndex, properties);
 
+        public static void DrawMesh(Mesh mesh, Matrix4x4 matrix, Material material, int layer, Camera camera, int submeshIndex, MaterialPropertyBlock properties, ShadowCastingMode castShadows, bool receiveShadows, Transform probeAnchor, LightProbeUsage lightProbeUsage, LightProbeProxyVolume lightProbeProxyVolume)
+            => DrawMesh(mesh, matrix, material, layer, camera, submeshIndex, properties);
+
         // ----- DrawMeshNow (immediate, with the pass set by Material.SetPass) -----
 
         public static void DrawMeshNow(Mesh mesh, Vector3 position, Quaternion rotation)

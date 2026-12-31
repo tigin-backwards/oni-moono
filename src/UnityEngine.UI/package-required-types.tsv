@@ -5,3 +5,4 @@ UnityEngine.UI	UnityEngine.UI.DefaultControls	# mods (Ony's shared library: DGSM
 UnityEngine.UI	UnityEngine.UI.DefaultControls+Resources	# DefaultControls' argument
 UnityEngine.UI	UnityEngine.UI.DefaultControls+IFactoryControls	# DefaultControls.factory
 UnityEngine.UI	UnityEngine.EventSystems.IPointerMoveHandler	# mods (Resource Dashboard's graph view): OnPointerMove
+Unity.TextMeshPro	TMPro.TMP_UpdateManager	# mods (MultiCore Optimizer): named in a patch attribute, without which the mod does not load

@@ -46,4 +46,10 @@ namespace UnityEngine
         Kinematic = 1,
         Static = 2,
     }
+    public enum SimulationMode2D
+    {
+        FixedUpdate = 0,
+        Update = 1,
+        Script = 2,
+    }
 }

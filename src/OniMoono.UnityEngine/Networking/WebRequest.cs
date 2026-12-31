@@ -304,6 +304,19 @@ namespace UnityEngine.Networking
             }
         }
 
+        /// How many redirects the request follows, 32 unless set; one more is an error, "Redirect
+        /// limit exceeded". Negative: any number (UnityProbe's apigaps "redirect").
+        public int redirectLimit
+        {
+            get => Native.RedirectLimit;
+            set
+            {
+                if (!isModifiable) throw new InvalidOperationException("UnityWebRequest has already been sent and its redirect limit cannot be altered");
+                if (value > 128) throw new ArgumentException("Cannot set a redirect limit higher than 128 redirects");
+                Native.RedirectLimit = Math.Max(value, -1);
+            }
+        }
+
         public void SetRequestHeader(string name, string value)
         {
             if (string.IsNullOrEmpty(name)) throw new ArgumentException("Cannot set a Request Header with a null or empty name");

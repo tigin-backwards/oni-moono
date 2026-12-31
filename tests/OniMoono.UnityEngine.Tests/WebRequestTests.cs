@@ -33,6 +33,7 @@ namespace OniMoono.Tests
                 int port = FreePort();
                 Url = $"http://127.0.0.1:{port}/";
                 listener.Prefixes.Add(Url);
+                listener.Prefixes.Add(Url.Replace("127.0.0.1", "localhost"));
                 listener.Start();
                 Task.Run(async () =>
                 {
@@ -113,6 +114,116 @@ namespace OniMoono.Tests
             Assert.Throws<InvalidOperationException>(() => request.SetRequestHeader("A", "b"));
             request.Dispose();
             Assert.Throws<NullReferenceException>(() => request.downloadHandler.text);
+        }
+
+        /// /STATUS/HOPS: that many more redirects, then /end; HOPS "none": no Location.
+        static void Redirecting(HttpListenerContext ctx)
+        {
+            var parts = ctx.Request.Url.AbsolutePath.Trim('/').Split('/');
+            if (parts[0] == "end")
+            {
+                Reply(ctx, 200, "end");
+                return;
+            }
+            ctx.Response.StatusCode = int.Parse(parts[0]);
+            if (parts[1] != "none") ctx.Response.AddHeader("Location", parts[1] == "1" ? "/end" : $"/{parts[0]}/{int.Parse(parts[1]) - 1}");
+            ctx.Response.OutputStream.Write("moved"u8);
+            ctx.Response.Close();
+        }
+
+        static UnityWebRequest Sent(string url, string method = "GET", int? limit = null, params (string Name, string Value)[] headers)
+        {
+            var request = new UnityWebRequest(url, method) { downloadHandler = new DownloadHandlerBuffer() };
+            if (method is "POST" or "PUT") request.uploadHandler = new UploadHandlerRaw("{}"u8.ToArray()) { contentType = "application/json" };
+            if (limit.HasValue) request.redirectLimit = limit.Value;
+            foreach (var (name, value) in headers) request.SetRequestHeader(name, value);
+            Pump(request.SendWebRequest());
+            return request;
+        }
+
+        /// UnityProbe's apigaps "redirect", in the original: how the request goes on after each
+        /// status, and what the script reads then.
+        [Theory]
+        [InlineData(301, "GET", "GET", "", 0)]
+        [InlineData(302, "GET", "GET", "", 0)]
+        [InlineData(302, "HEAD", "HEAD", "", 0)]
+        [InlineData(302, "POST", "GET", "", 0)]
+        [InlineData(303, "PUT", "GET", "", 0)]
+        [InlineData(301, "POST", "POST", "", 0)]
+        [InlineData(308, "PUT", "PUT", "", 0)]
+        [InlineData(307, "POST", "POST", "{}", 2)]
+        public void ARedirectIsFollowed(int status, string method, string then, string body, int uploaded)
+        {
+            string last = null;
+            using var server = new Server(ctx => { last = ctx.Request.HttpMethod; Redirecting(ctx); });
+            using var request = Sent(server.Url + status + "/1", method);
+            Assert.Equal(UnityWebRequest.Result.Success, request.result);
+            Assert.Equal(200, request.responseCode);
+            Assert.Equal(method == "HEAD" ? "" : "end", request.downloadHandler.text);
+            Assert.Equal(server.Url + "end", request.url);
+            Assert.Equal((then, body), (last, server.LastBody));
+            Assert.Equal((ulong)uploaded, request.uploadedBytes);
+        }
+
+        /// AI chat in a trading mod (3850136988) sends its key with redirectLimit 0, so that no
+        /// redirect takes it elsewhere.
+        [Theory]
+        [InlineData("302/1", 0, "Redirect limit exceeded")]
+        [InlineData("302/none", 0, "Redirect limit exceeded")]
+        [InlineData("302/3", 2, "Redirect limit exceeded")]
+        [InlineData("302/33", null, "Redirect limit exceeded")]
+        [InlineData("302/none", null, "Encountered invalid redirect (missing Location header?)")]
+        [InlineData("302/3", 3, null)]
+        [InlineData("302/32", null, null)]
+        [InlineData("302/40", -5, null)]
+        public void RedirectsStopAtTheLimit(string path, int? limit, string error)
+        {
+            using var server = new Server(Redirecting);
+            using var request = Sent(server.Url + path, limit: limit);
+            Assert.Equal(error, request.error);
+            Assert.Equal(error == null ? UnityWebRequest.Result.Success : UnityWebRequest.Result.ConnectionError, request.result);
+            Assert.Equal(error == null ? 200 : 302, request.responseCode);
+            Assert.Equal(error == null ? "end" : "", request.downloadHandler.text);
+        }
+
+        [Fact]
+        public void ARedirectAnswerWithoutAChoiceIsTheAnswer()
+        {
+            using var server = new Server(Redirecting);
+            using var request = Sent(server.Url + "300/none");
+            Assert.Equal((UnityWebRequest.Result.Success, 300L, "moved"), (request.result, request.responseCode, request.downloadHandler.text));
+        }
+
+        [Fact]
+        public void RedirectLimitTakesWhatTheOriginalTakes()
+        {
+            var request = new UnityWebRequest("http://127.0.0.1:1/");
+            Assert.Equal(32, request.redirectLimit);
+            request.redirectLimit = 128;
+            Assert.Throws<ArgumentException>(() => request.redirectLimit = 129);
+            Assert.Equal(128, request.redirectLimit);
+            request.redirectLimit = -7;
+            Assert.Equal(-1, request.redirectLimit);
+            request.Dispose();
+            Assert.Throws<NullReferenceException>(() => request.redirectLimit);
+        }
+
+        /// A login header follows on the same host, as in the original; not to another one.
+        [Fact]
+        public void ALoginStaysWithItsHost()
+        {
+            using var server = new Server(Redirecting);
+            (string, string)[] headers = [("Authorization", "Bearer key"), ("X-Mine", "1")];
+            using var same = Sent(server.Url + "302/1", headers: headers);
+            Assert.Equal(("Bearer key", "1"), (server.LastHeaders["Authorization"], server.LastHeaders["X-Mine"]));
+            using var elsewhere = new Server(ctx =>
+            {
+                ctx.Response.StatusCode = 302;
+                ctx.Response.AddHeader("Location", server.Url.Replace("127.0.0.1", "localhost") + "end");
+                ctx.Response.Close();
+            });
+            using var other = Sent(elsewhere.Url, headers: headers);
+            Assert.Equal((null, "1"), (server.LastHeaders["Authorization"], server.LastHeaders["X-Mine"]));
         }
 
         /// Mod Manager's Steam Web API lookup blocks the main thread on operation.isDone with

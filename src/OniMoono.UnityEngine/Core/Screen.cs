@@ -79,6 +79,9 @@ namespace UnityEngine
         public int systemHeight => PlatformServices.Current.DesktopMode.Height;
         public bool active => true;
 
+        /// The main display is active from the start.
+        public void Activate() { }
+
         /// Screen position relative to the display under it, display index in z. With one display
         /// that is the position itself on display 0.
         public static Vector3 RelativeMouseAt(Vector3 inputMouseCoordinates) => new(inputMouseCoordinates.x, inputMouseCoordinates.y, 0f);

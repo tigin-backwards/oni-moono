@@ -386,6 +386,15 @@ namespace OniMoono.Engine.Rendering
             if (GraphicsDevice.Current.RendersFrames) RenderScreenLate?.Invoke();
         }
 
+        /// The screen's texels, opaque, into a readable RGBA32 texture of its size.
+        internal static void ReadScreen(Texture2DNative texture)
+        {
+            DrawUndrawn();
+            GraphicsDevice.Current.ReadPixels(ScreenTexture, new RectInt(0, 0, texture.Width, texture.Height), texture, 0, 0);
+            var texels = texture.Memory.Span;
+            for (int i = 3; i < texels.Length; i += 4) texels[i] = 255;
+        }
+
         static void DropUndrawn()
         {
             queued.RemoveRange(0, undrawnQueued);
