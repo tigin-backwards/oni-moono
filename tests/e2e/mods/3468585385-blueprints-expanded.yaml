@@ -41,6 +41,8 @@ steps:
   - ui_wait: {path: "**/blueprintSelector", cond: stable}
   - ui_dump: {name: details, root: "**/blueprintSelector"}
   - shot: {name: details, crop: "**/blueprintSelector", threshold: 0.04}
+  # The building list's counts: white text with a soft shadow, not in dark boxes (#248).
+  - shot: {name: count, crop: "**/blueprintSelector/**/Amount", threshold: 0.02}
   - click: {text: "Place Blueprint", under: "**/blueprintSelector"}
   - ui_wait: {path: "**/blueprintSelector", cond: gone}
   - expect_ui: {"**/InfoItemsContainer/CurrentBP/Label": {text: "e2e"}}

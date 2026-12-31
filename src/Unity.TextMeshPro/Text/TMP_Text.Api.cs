@@ -45,6 +45,7 @@ namespace TMPro
         // Recomputes the padding the material needs and regenerates the mesh.
         public virtual void UpdateMeshPadding()
         {
+            ShaderUtilities.UpdateShaderRatios(m_sharedMaterial);
             m_Padding = 0f;
             m_havePropertiesChanged = true;
             SetVerticesDirty();

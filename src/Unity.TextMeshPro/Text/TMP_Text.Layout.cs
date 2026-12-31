@@ -136,7 +136,7 @@ namespace TMPro
             Place(rect);
         }
 
-        float MaterialPadding() => m_sharedMaterial == null ? 0f : ShaderUtilities.GetPadding(m_sharedMaterial, m_enableExtraPadding, (m_fontStyle & FontStyles.Bold) != 0);
+        float MaterialPadding() => m_sharedMaterial == null ? 0f : ShaderUtilities.PaddingOf(m_sharedMaterial, m_enableExtraPadding, (m_fontStyle & FontStyles.Bold) != 0);
 
         // ----- Font size -----
 

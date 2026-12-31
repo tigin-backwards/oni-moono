@@ -126,7 +126,12 @@ VerticalGradient, FourCornersGradient).
   `ID_StencilID` and `ID_StencilComp`.
 - `GetPadding(material, enableExtraPadding, isBold)`: the extra pixels the material's outline,
   dilate, glow and underlay need around a glyph, in atlas units.
-- `UpdateShaderRatios(material)`, `IsMaskingEnabled` and `GetFontStyle`.
+- `UpdateShaderRatios(material)`, `IsMaskingEnabled` and `GetFontStyle`. *Measured* (UnityProbe
+  `apigaps`, part `ratios`, #248): the ratios are set at once when a text takes a material through
+  `fontMaterial` or `fontSharedMaterial` (active or not), by `UpdateMeshPadding` and by
+  `GetPadding`; not when a material's properties change, nor for a new text, `ForceMeshUpdate`,
+  `SetMaterialDirty` or the same material set again. NotoSans with an underlay of dilate 1
+  and softness 1: C goes from 0.7604167 to 0.380208343.
 
 ### Text layout (`TMP_Text`)
 

@@ -86,10 +86,18 @@ namespace TMPro
 
         static float Float(Material m, int id, float fallback = 0f) => m.HasProperty(id) ? m.GetFloat(id) : fallback;
 
+        // Most materials have their ratios already: those stay unchanged.
+        static void Set(Material m, int id, float value)
+        {
+            if (m.GetFloat(id) != value) m.SetFloat(id, value);
+        }
+
         // The scale ratios keep the material's effects inside the distance field's range: the
         // range is (gradient scale - 1) / gradient scale of the field; A scales the face weight,
         // dilate, outline and softness, B the glow and C the underlay, each by the reach of its
-        // effect, and B and C by what the face's own weight and dilation leave.
+        // effect, and B and C by what the face's own weight and dilation leave. As the original
+        // (UnityProbe's apigaps "ratios"), a text sets them on a material it is given, and
+        // UpdateMeshPadding and GetPadding do; a change to the material or the text alone does not.
         public static void UpdateShaderRatios(Material mat)
         {
             if (mat == null) return;
@@ -103,19 +111,19 @@ namespace TMPro
             float softness = Float(mat, ID_OutlineSoftness);
             float faceLeft = Mathf.Max(0f, 1f - weight - dilate);
             float a = ratiosOff ? 1f : range / Mathf.Max(1f, weight + dilate + outline + softness);
-            mat.SetFloat(ID_ScaleRatio_A, a);
+            Set(mat, ID_ScaleRatio_A, a);
             if (mat.HasProperty(ID_GlowOffset))
             {
                 float reach = Float(mat, ID_GlowOffset) + Float(mat, ID_GlowOuter);
                 float b = ratiosOff ? 1f : range * faceLeft / Mathf.Max(1f, reach);
-                mat.SetFloat(ID_ScaleRatio_B, b);
+                Set(mat, ID_ScaleRatio_B, b);
             }
             if (mat.HasProperty(ID_UnderlayOffsetX))
             {
                 float offset = Mathf.Max(Mathf.Abs(Float(mat, ID_UnderlayOffsetX)), Mathf.Abs(Float(mat, ID_UnderlayOffsetY)));
                 float reach = offset + Float(mat, ID_UnderlayDilate) + Float(mat, ID_UnderlaySoftness);
                 float c = ratiosOff ? 1f : range * faceLeft / Mathf.Max(1f, reach);
-                mat.SetFloat(ID_ScaleRatio_C, c);
+                Set(mat, ID_ScaleRatio_C, c);
             }
         }
 
@@ -125,6 +133,13 @@ namespace TMPro
         // in field units as the shader scales them (the field spans the gradient scale's texels
         // on either side of the edge). Extra padding covers at least the whole distance field.
         public static float GetPadding(Material material, bool enableExtraPadding, bool isBold)
+        {
+            UpdateShaderRatios(material);
+            return PaddingOf(material, enableExtraPadding, isBold);
+        }
+
+        // GetPadding with the ratios the material has.
+        internal static float PaddingOf(Material material, bool enableExtraPadding, bool isBold)
         {
             if (material == null) return 0f;
             float gradient = Float(material, ID_GradientScale, 5f);

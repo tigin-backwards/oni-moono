@@ -267,6 +267,7 @@ namespace TMPro
             {
                 if (m_sharedMaterial == value) return;
                 m_sharedMaterial = value;
+                ShaderUtilities.UpdateShaderRatios(value);
                 m_Padding = 0f;
                 m_ParseRequired = true;
                 m_havePropertiesChanged = true;
@@ -313,6 +314,7 @@ namespace TMPro
                 if (value == null || m_sharedMaterial == value) return;
                 m_fontMaterial = value;
                 m_sharedMaterial = value;
+                ShaderUtilities.UpdateShaderRatios(value);
                 m_Padding = 0f;
                 m_havePropertiesChanged = true;
                 InvalidateLayoutCache();

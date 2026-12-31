@@ -344,6 +344,45 @@ namespace OniMoono.Tests
             Assert.True(material.GetFloat(ShaderUtilities.ID_ScaleRatio_A) < a);
         }
 
+        /// Blueprints Expanded gives its counts a material with a wide soft shadow, whose reach the
+        /// original scales down as the text takes it (#248: a dark box behind each letter
+        /// here). Values and moments as in the original (UnityProbe's apigaps "ratios").
+        [Theory]
+        [InlineData("NotoSans-Regular", 0.7604167f, 0.380208343f)]
+        [InlineData("GRAYSTROKE REGULAR SDF", 0.6770833f, 0.338541657f)]
+        public void ATextFitsTheShadowOfAMaterialItIsGiven(string font, float stored, float fitted)
+        {
+            var asset = TmpTestSupport.FindAsset<TMP_FontAsset>(font);
+            Material Shadowed()
+            {
+                var m = new Material(asset.material);
+                m.EnableKeyword("UNDERLAY_ON");
+                m.SetFloat(ShaderUtilities.ID_UnderlayDilate, 1f);
+                m.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 1f);
+                Assert.Equal(stored, m.GetFloat(ShaderUtilities.ID_ScaleRatio_C), 6);
+                return m;
+            }
+            var instance = Shadowed();
+            TmpTestSupport.NewText("x11", asset, 14f, new Vector2(300f, 50f)).fontMaterial = instance;
+            Assert.Equal(fitted, instance.GetFloat(ShaderUtilities.ID_ScaleRatio_C), 6);
+            var shared = Shadowed();
+            var text = TmpTestSupport.NewText("x11", asset, 14f, new Vector2(300f, 50f));
+            text.fontSharedMaterial = shared;
+            Assert.Equal(fitted, shared.GetFloat(ShaderUtilities.ID_ScaleRatio_C), 6);
+
+            // Changed in place: a new text or mesh leaves the ratio, UpdateMeshPadding sets it.
+            shared.SetFloat(ShaderUtilities.ID_UnderlaySoftness, 0f);
+            text.text = "x12";
+            text.ForceMeshUpdate(true);
+            Assert.Equal(fitted, shared.GetFloat(ShaderUtilities.ID_ScaleRatio_C), 6);
+            text.UpdateMeshPadding();
+            Assert.Equal(stored, shared.GetFloat(ShaderUtilities.ID_ScaleRatio_C), 6);
+
+            var asked = Shadowed();
+            ShaderUtilities.GetPadding(asked, false, false);
+            Assert.Equal(fitted, asked.GetFloat(ShaderUtilities.ID_ScaleRatio_C), 6);
+        }
+
         [Fact]
         public void FormattedSetTextReplacesPlaceholders()
         {
