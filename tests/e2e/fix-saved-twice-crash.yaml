@@ -1,0 +1,37 @@
+# The fix-saved-twice-crash game tweak (src/OniMoono.GameTweaks/SavedTwiceCrash.cs, on by default;
+# docs/tweaks/fix-saved-twice-crash.md, issue #242): two fresh Mush Bars in two Sweepy's docks are
+# saved with one ID and loaded. The one the game has for that ID is deleted, then the other. In
+# the original the first one's rot timer points at the second, so its deletion throws a
+# NullReferenceException in Rottable.root.Fresh (periodic.txt runs this in ours only). e2e runs
+# ours with `exact`, which leaves the tweak out, so `game_tweaks` turns it on.
+from: early-base
+game_tweaks: [fix-saved-twice-crash]
+allowed_signatures: []
+setup:
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"SweepBotStation\")", method: Build, args: [131118, Neutral, null, [Copper], 293.15]}}
+  - driver: {setup.call: {target: "Assets.GetBuildingDef(\"SweepBotStation\")", method: Build, args: [131123, Neutral, null, [Copper], 293.15]}}
+  - driver: {setup.call: {type: Util, method: KInstantiate, args: [{"$": "Assets.GetPrefab(\"MushBar\")"}, [109.5, 206.3, -19]]}}
+  - driver: {setup.call: {target: "last:", method: SetActive, args: [true]}}
+  - driver: {setup.set: {target: "last:KPrefabID", member: InstanceID, value: 1999999999}}
+  - driver: {setup.call: {target: "all:SweepBotStation::[0].sweepStorage", method: Store, args: [{"$": "last:"}]}}
+  - driver: {setup.call: {type: Util, method: KInstantiate, args: [{"$": "Assets.GetPrefab(\"MushBar\")"}, [109.5, 206.3, -19]]}}
+  - driver: {setup.call: {target: "last:", method: SetActive, args: [true]}}
+  - driver: {setup.set: {target: "last:KPrefabID", member: InstanceID, value: 1999999999}}
+  - driver: {setup.call: {target: "all:SweepBotStation::[1].sweepStorage", method: Store, args: [{"$": "last:"}]}}
+  - save: twice
+  - load: twice
+  - run: {seconds: 1, speed: 1}
+  - expect_state:
+      "all:SweepBotStation::[0].sweepStorage.items.Count": 1
+      "all:SweepBotStation::[1].sweepStorage.items.Count": 1
+      "count:all:Edible::[*] if .GetComponent<KPrefabID>.InstanceID == 1999999999": 2
+  - driver: {setup.call: {type: TracesExtesions, method: DeleteObject, args: [{"$": "KPrefabIDTracker.Get().GetInstance(1999999999).gameObject"}]}}
+  - run: {seconds: 1, speed: 1}
+  - expect_state:
+      "count:all:Edible::[*] if .GetComponent<KPrefabID>.InstanceID == 1999999999": 1
+  - driver: {setup.call: {target: "all:SweepBotStation::[0].sweepStorage", method: ConsumeAllIgnoringDisease, args: []}}
+  - driver: {setup.call: {target: "all:SweepBotStation::[1].sweepStorage", method: ConsumeAllIgnoringDisease, args: []}}
+steps:
+  - run: {seconds: 1, speed: 1}
+  - expect_state:
+      "count:all:Edible::[*] if .GetComponent<KPrefabID>.InstanceID == 1999999999": 0

@@ -1820,6 +1820,16 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
 msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
 msgstr ""
 
+#. Row title (fix-saved-twice-crash)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.TITLE"
+msgid "No crash with items saved twice"
+msgstr ""
+
+#. The line under the title (fix-saved-twice-crash)
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.EFFECT"
+msgid "An item that ended up in the save twice no longer crashes the game when one copy is used up."
+msgstr ""
+
 #. Row title (fix-duplicant-atlases)
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"

@@ -22,6 +22,7 @@ post-load-gc-off ours               # ours only: its control, the pause with the
 fix-destroyed-item-memory ours           # the bug-fix tweak: destroyed items leave the inventory (#228)
 fix-bagged-critter-crash ours        # the bug-fix tweak: a critter bagged in the save, bagged again after the next save
 fix-sweepy-dock-crash ours         # the bug-fix tweak: an item from a Sweepy's dock is no sweep errand once stored elsewhere
+fix-saved-twice-crash ours         # the bug-fix tweak: of two items saved with one ID, either can go without the other
 fix-old-colony-memory               # the bug-fix tweak: a load lets go of the colony before it (#146)
 fix-duplicant-atlases ours          # ours only: the bug-fix tweak, Duplicants drawn from 16 atlases
 dig-marker-materials                # dig orders under sand keep one marker material (766861 fixes the copies)

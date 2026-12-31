@@ -1346,6 +1346,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
 msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
 msgstr "Sweepyが集めたアイテムを複製人間がコンベアレールから取らなくなります。以前は後でゲームがクラッシュすることがありました。"
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.TITLE"
+msgid "No crash with items saved twice"
+msgstr "二重に保存されたアイテムでクラッシュしない"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.EFFECT"
+msgid "An item that ended up in the save twice no longer crashes the game when one copy is used up."
+msgstr "セーブデータに二重に保存されたアイテムの片方がなくなっても、ゲームがクラッシュしなくなります。"
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "赤い四角のない複製人間"

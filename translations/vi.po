@@ -1345,6 +1345,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
 msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
 msgstr "Duplicant không còn lấy khỏi đường ray băng tải những vật phẩm đến từ Sweepy. Điều đó có thể làm game bị văng về sau."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.TITLE"
+msgid "No crash with items saved twice"
+msgstr "Không còn lỗi văng game với vật phẩm bị lưu hai lần"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.EFFECT"
+msgid "An item that ended up in the save twice no longer crashes the game when one copy is used up."
+msgstr "Vật phẩm bị lưu hai lần trong bản lưu không còn làm game bị văng khi một bản được dùng hết."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicant không còn ô đỏ"

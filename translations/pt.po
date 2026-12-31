@@ -1346,6 +1346,14 @@ msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SWEEPY_DOCK_CRASH.EFFECT"
 msgid "Duplicants no longer take a Sweepy's items off conveyor rails. That could crash the game later."
 msgstr "Os Duplicantes não tiram mais dos Trilhos Transportadores itens que vieram de um Sweepy. Isso podia fazer o jogo travar depois."
 
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.TITLE"
+msgid "No crash with items saved twice"
+msgstr "Sem travamentos com itens salvos duas vezes"
+
+msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_SAVED_TWICE_CRASH.EFFECT"
+msgid "An item that ended up in the save twice no longer crashes the game when one copy is used up."
+msgstr "Um item que ficou duas vezes no jogo salvo não faz mais o jogo travar quando uma das cópias é usada."
+
 msgctxt "STRINGS.MOONO.TWEAKS.ROWS.FIX_DUPLICANT_ATLASES.TITLE"
 msgid "Duplicants without red boxes"
 msgstr "Duplicantes sem caixas vermelhas"
