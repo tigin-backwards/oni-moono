@@ -1171,13 +1171,15 @@ namespace OniMoono.Host.Launcher
         void OpenNotes()
         {
             whatsNew = true;
-            notes ??= LoadNotes();
+            // (Asked again when the last answer brought none, such as offline.)
+            if (notes is null or { IsCompleted: true, Result.Count: 0 }) notes = LoadNotes();
         }
 
         string? VersionLine()
         {
             if (UpdateCheck.Done && UpdateCheck.Result is { } found) return L("VERSION_OUT", UpdateCheck.Version(found.Tag) ?? found.Tag);
-            if (m.Tag != null && UpdateCheck.Done && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return L("VERSION_CURRENT");
+            // (Nothing when the check got no answer, such as offline.)
+            if (m.Tag != null && UpdateCheck.Listed != null && m.Effective.UpdateCheck && Install.VersionedStart.UpdatesFrom == null) return L("VERSION_CURRENT");
             return null;
         }
 

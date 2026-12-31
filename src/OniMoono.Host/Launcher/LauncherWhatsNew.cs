@@ -22,7 +22,7 @@ namespace OniMoono.Host.Launcher
             {
                 if (t.IsCompletedSuccessfully) return t.Result;
                 var e = t.Exception?.GetBaseException();
-                m.C.Log($"launcher: release notes not read: {e?.GetType().Name}: {e?.Message}");
+                m.C.Log($"launcher: release notes not read: {(e == null ? "no answer in time" : $"{e.GetType().Name}: {e.Message}")}");
                 return new List<MoonoRelease>();
             });
         }

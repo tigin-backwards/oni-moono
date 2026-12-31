@@ -78,12 +78,15 @@ namespace OniMoono.Host.Launcher
         /// REVIEWED_BUILDS): a game build it has none for yet reads the newest one before it.
         public static readonly uint[] Builds = [766087, 764961, 764025, 763796, 763023, 761654, 761211, 761015, 744825];
 
-        /// The catalog for the game's build, else the newest one before it (Builds).
-        public static async Task<ModCatalog> Load(string persistentDataPath, uint build, Action<string> log)
+        /// The catalog for the game's build, else the newest one before it (Builds). Once the site
+        /// can't be reached, the older builds' kept copies are read without asking: on a network
+        /// that drops everything, each ask took 10 seconds. `fetch`: the tests' own.
+        public static async Task<ModCatalog> Load(string persistentDataPath, uint build, Action<string> log, Func<string, Task<string>>? fetch = null)
         {
+            bool ask = Environment.GetEnvironmentVariable("ONI_ONIMAXXING") != "off";
             foreach (var b in Builds.Where(b => b < build).Prepend(build).Distinct())
             {
-                var catalog = await LoadBuild(persistentDataPath, b, log);
+                (var catalog, ask) = await LoadBuild(persistentDataPath, b, log, ask, fetch ?? Fetch);
                 if (catalog.Reviews.Count > 0) return catalog;
                 if (Environment.GetEnvironmentVariable("ONI_ONIMAXXING_CATALOG") != null) break;
             }
@@ -91,34 +94,26 @@ namespace OniMoono.Host.Launcher
         }
 
         /// One build's catalog by Workshop ID: the cached copy when young enough, else fetched
-        /// (the cached copy, however old, when that fails). Empty when there is neither.
-        static async Task<ModCatalog> LoadBuild(string persistentDataPath, uint build, Action<string> log)
+        /// (the cached copy, however old, when that fails or `ask` is false). Empty when there is
+        /// neither. And whether to ask for the next one: not after no answer at all.
+        static async Task<(ModCatalog Catalog, bool Ask)> LoadBuild(string persistentDataPath, uint build, Action<string> log, bool ask, Func<string, Task<string>> fetch)
         {
             var cache = CachePath(persistentDataPath, build);
             var (kept, young) = await ReadKept(cache);
-            if (young || Environment.GetEnvironmentVariable("ONI_ONIMAXXING") == "off") return kept ?? ModCatalog.Empty;
+            if (young || !ask) return (kept ?? ModCatalog.Empty, ask);
             var url = Environment.GetEnvironmentVariable("ONI_ONIMAXXING_CATALOG") ?? $"{Data}/{build}/catalog.json";
             string json;
-            try
-            {
-                if (url.StartsWith("http", StringComparison.Ordinal))
-                {
-                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-                    http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-launcher");
-                    json = await http.GetStringAsync(url);
-                }
-                else json = await File.ReadAllTextAsync(url);
-            }
+            try { json = await fetch(url); }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException or UnauthorizedAccessException)
             {
                 log($"launcher: onimaxxing's catalog for build {build} not read: {e.Message}");
-                return kept ?? ModCatalog.Empty;
+                return (kept ?? ModCatalog.Empty, e is not (TaskCanceledException or HttpRequestException { StatusCode: null }));
             }
             var catalog = Parse(json);
             if (catalog.Reviews.Count == 0)
             {
                 log($"launcher: onimaxxing's catalog for build {build} is damaged ({json.Length / 1000} KB)");
-                return kept ?? catalog;
+                return (kept ?? catalog, true);
             }
             log($"launcher: onimaxxing's catalog for build {build} read ({json.Length / 1000} KB)");
             try
@@ -131,7 +126,15 @@ namespace OniMoono.Host.Launcher
             {
                 log($"launcher: onimaxxing's catalog for build {build} not kept: {e.Message}");
             }
-            return catalog;
+            return (catalog, true);
+        }
+
+        static async Task<string> Fetch(string url)
+        {
+            if (!url.StartsWith("http", StringComparison.Ordinal)) return await File.ReadAllTextAsync(url);
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("OniMoono-launcher");
+            return await http.GetStringAsync(url);
         }
 
         /// The kept catalog (null: none, or a damaged one, such as one a full disk cut short), and

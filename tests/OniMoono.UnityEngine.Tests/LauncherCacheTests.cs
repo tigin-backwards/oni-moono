@@ -1,6 +1,8 @@
 #nullable enable
 using System;
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
 using OniMoono.Host.Launcher;
@@ -62,6 +64,30 @@ namespace OniMoono.Tests
         {
             Assert.Single((await Load(Catalog, "<html>Blocked by your network</html>", TimeSpan.FromDays(2))).Reviews);
             Assert.Equal(Catalog, File.ReadAllText(Onimaxxing.CachePath(dir, Build)));
+        }
+
+        /// With no network, one ask: ten took 100 seconds where nothing answers.
+        [Fact]
+        public async Task AnUnreachableSiteIsAskedOnce()
+        {
+            var older = Onimaxxing.CachePath(dir, Onimaxxing.Builds[3]);
+            Directory.CreateDirectory(Path.GetDirectoryName(older)!);
+            File.WriteAllText(older, Catalog);
+            File.SetLastWriteTimeUtc(older, DateTime.UtcNow.AddDays(-9));
+            int asked = 0;
+            var catalog = await Onimaxxing.Load(dir, Build, _ => { }, _ => { asked++; throw new HttpRequestException("no route"); });
+            Assert.Equal(1, asked);
+            Assert.Single(catalog.Reviews);
+        }
+
+        /// A build it has no catalog for (404) reads the one before.
+        [Fact]
+        public async Task AMissingCatalogReadsTheOneBefore()
+        {
+            int asked = 0;
+            var catalog = await Onimaxxing.Load(dir, Build, _ => { }, _ => ++asked < 3 ? throw new HttpRequestException("404", null, HttpStatusCode.NotFound) : Task.FromResult(Catalog));
+            Assert.Equal(3, asked);
+            Assert.Single(catalog.Reviews);
         }
 
         static string? Decode(byte[] b) => Encoding.UTF8.GetString(b) is "picture" ? "picture" : null;
