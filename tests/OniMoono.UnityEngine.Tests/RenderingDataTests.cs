@@ -29,13 +29,14 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void SingleChannelFormatsReadLikeAShader()
+        public void ASingleChannelReadsOnlyRedAsAShader()
         {
             var texel = new byte[1];
             TextureFormats.Encode(TextureFormat.Alpha8, texel, 1, 0, 0, new Color(0f, 0f, 0f, 0.5f));
             Assert.Equal(new Color(1f, 1f, 1f, 128 / 255f), TextureFormats.Decode(TextureFormat.Alpha8, texel, 1, 0, 0));
             TextureFormats.Encode(TextureFormat.R8, texel, 1, 0, 0, new Color(1f, 0.3f, 0.3f, 0.3f));
-            Assert.Equal(new Color(1f, 0f, 0f, 1f), TextureFormats.Decode(TextureFormat.R8, texel, 1, 0, 0));
+            Assert.Equal(new Color(1f, 1f, 1f, 1f), TextureFormats.Decode(TextureFormat.R8, texel, 1, 0, 0));
+            Assert.Equal(new Color(1f, 0f, 0f, 1f), TextureFormats.DecodeSampled(TextureFormat.R8, texel, 1, 0, 0));
         }
 
         [Fact]
@@ -83,12 +84,12 @@ namespace OniMoono.Tests
         }
 
         [Fact]
-        public void BilinearSamplesBetweenTexelCentres()
+        public void BilinearSamplesFromTexelCorners()
         {
             var t = new Texture2D(2, 1, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp };
             t.SetPixels32([new Color32(0, 0, 0, 255), new Color32(255, 0, 0, 255)]);
-            Assert.Equal(0.5f, t.GetPixelBilinear(0.5f, 0.5f).r, 3);
-            Assert.Equal(0f, t.GetPixelBilinear(0.25f, 0.5f).r, 3);
+            Assert.Equal(1f, t.GetPixelBilinear(0.5f, 0.5f).r, 3);
+            Assert.Equal(0.5f, t.GetPixelBilinear(0.25f, 0.5f).r, 3);
         }
 
         [Fact]

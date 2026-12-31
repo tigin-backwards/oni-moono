@@ -376,8 +376,8 @@ namespace OniMoono.Engine.Serialization
                 r.Align(4);
                 var curve = new AnimationCurve(keys)
                 {
-                    preWrapMode = InfinityToWrapMode(r.ReadInt32()),
-                    postWrapMode = InfinityToWrapMode(r.ReadInt32()),
+                    preWrapMode = AnimationCurve.FromInfinity(r.ReadInt32()),
+                    postWrapMode = AnimationCurve.FromInfinity(r.ReadInt32()),
                 };
                 r.ReadInt32(); // rotation order (rotation curves only)
                 return curve;
@@ -456,14 +456,5 @@ namespace OniMoono.Engine.Serialization
             s.m_StretchHeight = stretchHeight;
             return s;
         }
-
-        /// Unity stores curve wrap modes as its internal infinity enum: 0 PingPong, 1 Loop,
-        /// 2 ClampForever (the editor's "Clamp").
-        static WrapMode InfinityToWrapMode(int infinity) => infinity switch
-        {
-            0 => WrapMode.PingPong,
-            1 => WrapMode.Loop,
-            _ => WrapMode.ClampForever,
-        };
     }
 }

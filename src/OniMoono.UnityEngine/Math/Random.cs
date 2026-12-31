@@ -81,7 +81,7 @@ namespace UnityEngine
             get
             {
                 Vector3 dir = onUnitSphere;
-                float radius = Mathf.Pow(Range(0f, 1f), 1f / 3f);
+                float radius = Mathf.Pow(value, 1f / 3f);
                 return dir * radius;
             }
         }
@@ -97,7 +97,15 @@ namespace UnityEngine
             }
         }
 
-        public static Quaternion rotation => Quaternion.Normalize(new Quaternion(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)));
+        /// w is never negative (the same rotation either way).
+        public static Quaternion rotation
+        {
+            get
+            {
+                var q = Quaternion.Normalize(new Quaternion(Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f), Range(-1f, 1f)));
+                return q.w < 0f ? new Quaternion(-q.x, -q.y, -q.z, -q.w) : q;
+            }
+        }
 
         // Every overload draws hue, saturation, value and alpha in that order, alpha from 1 to 1
         // when not given (measured in the original player: four draws whatever the overload).

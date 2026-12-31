@@ -829,10 +829,10 @@ RectTransforms, every level logged. Each operation below rounds to float; no fus
   content that exactly fits its view read normalizedPosition x 1 in ours and 0 in the
   original ("ScrollRect: normalized position and scrollbars, measured", above).
 - **The same with rotations** (`IS8`: 1,000 chains of 1 to 8 levels with z-only or general
-  rotations on some levels) is not reproduced. The engine keeps its matrix products there,
-  which give the original's setter result in 15 of 1,000 chains and its
-  `InverseTransformPoint` in 66, within a few ulps otherwise (setter lanes: 24 % exact, 25 %
-  one ulp, 14 % two; more where a lane cancels).
+  rotations on some levels) is not reproduced. The engine uses the `worldToLocalMatrix`
+  product for both there, which gives the original's `InverseTransformPoint` in 66 of 1,000
+  chains, within a few ulps otherwise. The setter had used the inverted world matrix (15 of
+  1,000), which fails when a scale axis is 0: the original then gives 0 on that axis.
 - **Not reproduced** (searched, no formula matches every case):
   - `TransformDirection`, `TransformVector`, `TransformPoint` and `position` under rotation.
     The result for a basis vector is the local matrix's column, but for a general vector it is

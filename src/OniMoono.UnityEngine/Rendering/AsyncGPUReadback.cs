@@ -76,7 +76,7 @@ namespace UnityEngine.Rendering
                         var into = target.Memory.Span;
                         for (int y = 0; y < height; y++)
                             for (int x = 0; x < width; x++)
-                                TextureFormats.Encode(format, into, width, x, y, TextureFormats.Decode(texture.Format, level, width, x, y));
+                                TextureFormats.Encode(format, into, width, x, y, TextureFormats.DecodeSampled(texture.Format, level, width, x, y));
                         break;
                     default:
                         return false;

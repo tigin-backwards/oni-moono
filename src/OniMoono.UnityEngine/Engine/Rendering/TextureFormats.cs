@@ -161,9 +161,9 @@ namespace OniMoono.Engine.Rendering
         static float U4(int v) => v / 15f;
         static int ToU4(float f) => (int)(Mathf.Clamp01(f) * 15f + 0.5f);
 
-        /// Reads texel (x, y) of a mip level. Formats without alpha read alpha as 1; single-channel
-        /// formats read (r, 0, 0, 1) like a shader samples them, except Alpha8, which reads as white
-        /// with alpha.
+        /// Reads texel (x, y) of a mip level. The channels an uncompressed format lacks read
+        /// 1 (measured, UnityProbe `random`; a shader samples the color ones as 0: DecodeSampled),
+        /// so Alpha8 is white with alpha.
         public static Color Decode(TextureFormat format, ReadOnlySpan<byte> mip, int mipWidth, int x, int y)
         {
             if (IsPvrtc(format, out bool twoBpp))
@@ -174,8 +174,8 @@ namespace OniMoono.Engine.Rendering
             switch (format)
             {
                 case TextureFormat.Alpha8: return new Color(1f, 1f, 1f, U8(p[0]));
-                case TextureFormat.R8: return new Color(U8(p[0]), 0f, 0f, 1f);
-                case TextureFormat.RG16: return new Color(U8(p[0]), U8(p[1]), 0f, 1f);
+                case TextureFormat.R8: return new Color(U8(p[0]), 1f, 1f, 1f);
+                case TextureFormat.RG16: return new Color(U8(p[0]), U8(p[1]), 1f, 1f);
                 case TextureFormat.RGB24: return new Color(U8(p[0]), U8(p[1]), U8(p[2]), 1f);
                 case TextureFormat.RGBA32: return new Color(U8(p[0]), U8(p[1]), U8(p[2]), U8(p[3]));
                 case TextureFormat.ARGB32: return new Color(U8(p[1]), U8(p[2]), U8(p[3]), U8(p[0]));
@@ -195,21 +195,60 @@ namespace OniMoono.Engine.Rendering
                     int v = BinaryPrimitives.ReadUInt16LittleEndian(p);
                     return new Color((v >> 11) / 31f, ((v >> 5) & 63) / 63f, (v & 31) / 31f, 1f);
                 }
-                case TextureFormat.R16: return new Color(U16(BinaryPrimitives.ReadUInt16LittleEndian(p)), 0f, 0f, 1f);
-                case TextureFormat.RG32: return new Color(U16(BinaryPrimitives.ReadUInt16LittleEndian(p)), U16(BinaryPrimitives.ReadUInt16LittleEndian(p[2..])), 0f, 1f);
+                case TextureFormat.R16: return new Color(U16(BinaryPrimitives.ReadUInt16LittleEndian(p)), 1f, 1f, 1f);
+                case TextureFormat.RG32: return new Color(U16(BinaryPrimitives.ReadUInt16LittleEndian(p)), U16(BinaryPrimitives.ReadUInt16LittleEndian(p[2..])), 1f, 1f);
                 case TextureFormat.RGB48:
                     return new Color(U16(BinaryPrimitives.ReadUInt16LittleEndian(p)), U16(BinaryPrimitives.ReadUInt16LittleEndian(p[2..])), U16(BinaryPrimitives.ReadUInt16LittleEndian(p[4..])), 1f);
                 case TextureFormat.RGBA64:
                     return new Color(U16(BinaryPrimitives.ReadUInt16LittleEndian(p)), U16(BinaryPrimitives.ReadUInt16LittleEndian(p[2..])),
                         U16(BinaryPrimitives.ReadUInt16LittleEndian(p[4..])), U16(BinaryPrimitives.ReadUInt16LittleEndian(p[6..])));
-                case TextureFormat.RHalf: return new Color(H(p, 0), 0f, 0f, 1f);
-                case TextureFormat.RGHalf: return new Color(H(p, 0), H(p, 1), 0f, 1f);
+                case TextureFormat.RHalf: return new Color(H(p, 0), 1f, 1f, 1f);
+                case TextureFormat.RGHalf: return new Color(H(p, 0), H(p, 1), 1f, 1f);
                 case TextureFormat.RGBAHalf: return new Color(H(p, 0), H(p, 1), H(p, 2), H(p, 3));
-                case TextureFormat.RFloat: return new Color(F(p, 0), 0f, 0f, 1f);
-                case TextureFormat.RGFloat: return new Color(F(p, 0), F(p, 1), 0f, 1f);
+                case TextureFormat.RFloat: return new Color(F(p, 0), 1f, 1f, 1f);
+                case TextureFormat.RGFloat: return new Color(F(p, 0), F(p, 1), 1f, 1f);
                 case TextureFormat.RGBAFloat: return new Color(F(p, 0), F(p, 1), F(p, 2), F(p, 3));
             }
             throw UnsupportedFormat(format);
+        }
+
+        /// A texel as a shader samples it: red and red-green formats without the other colors.
+        public static Color DecodeSampled(TextureFormat format, ReadOnlySpan<byte> mip, int mipWidth, int x, int y)
+        {
+            var c = Decode(format, mip, mipWidth, x, y);
+            switch (format)
+            {
+                case TextureFormat.R8 or TextureFormat.R16 or TextureFormat.RHalf or TextureFormat.RFloat:
+                    c.g = c.b = 0f;
+                    break;
+                case TextureFormat.RG16 or TextureFormat.RG32 or TextureFormat.RGHalf or TextureFormat.RGFloat:
+                    c.b = 0f;
+                    break;
+            }
+            return c;
+        }
+
+        /// A texel as GetPixels32 gives it, where that is not Decode's value rounded (measured):
+        /// Alpha8 is black with alpha, R16 is gray, and RGB565 repeats its high bits below.
+        public static Color32 Decode32(TextureFormat format, ReadOnlySpan<byte> mip, int mipWidth, int x, int y)
+        {
+            int at = y * mipWidth + x;
+            switch (format)
+            {
+                case TextureFormat.Alpha8: return new Color32(0, 0, 0, mip[at]);
+                case TextureFormat.RGB565:
+                {
+                    int v = BinaryPrimitives.ReadUInt16LittleEndian(mip[(at * 2)..]);
+                    int r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+                    return new Color32((byte)(r << 3 | r >> 2), (byte)(g << 2 | g >> 4), (byte)(b << 3 | b >> 2), 255);
+                }
+                case TextureFormat.R16:
+                {
+                    byte gray = ToU8(U16(BinaryPrimitives.ReadUInt16LittleEndian(mip[(at * 2)..])));
+                    return new Color32(gray, gray, gray, 255);
+                }
+                default: return Decode(format, mip, mipWidth, x, y);
+            }
         }
 
         static float H(ReadOnlySpan<byte> p, int i) => (float)BinaryPrimitives.ReadHalfLittleEndian(p[(i * 2)..]);

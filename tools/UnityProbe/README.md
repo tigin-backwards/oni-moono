@@ -123,6 +123,8 @@ object (`unload`), `SpriteRenderer.maskInteraction` over a stencil-writing sprit
 `AudioSource.volume` (`volume`), redirects (`redirect`), small members of newer mods (`newer`), when a
 text sets its material's scale ratios (`ratios`) and `Input.inputString` (`text`, alone: `tests/e2e/probe-inputstring.yaml` types into it, with
 `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text`).
+`PROBE_AG_PARTS=random` makes seeded random calls to 33 groups of functions (`RandomCalls.cs`,
+`PROBE_RANDOM_SEEDS` each, 60), compared by `random-check.py ORIGINAL.log OURS.log [NAME…]`; it too runs only when named.
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and
 compare with `ag-check.py ORIGINAL.log OURS.log [PART…]`, which masks what differs between runs

@@ -257,13 +257,6 @@ namespace OniMoono.Engine.Rendering
             return memory.Slice(slice * t.SliceSize + TextureFormats.MipOffset(t.Format, t.Width, t.Height, mip), TextureFormats.MipSize(t.Format, Width(t, mip), Height(t, mip)));
         }
 
-        /// As TextureFormats.Decode, except that RFloat reads (r, 1, 1, 1) here (measured).
-        static Color Decode(TextureFormat format, ReadOnlySpan<byte> level, int width, int x, int y)
-        {
-            var c = TextureFormats.Decode(format, level, width, x, y);
-            return format == TextureFormat.RFloat ? new Color(c.r, 1f, 1f, 1f) : c;
-        }
-
         /// Cubemap.GetPixel: coordinates clamp or wrap by the wrap modes; an undefined face or mip
         /// level logs an error and reads white.
         public static Color GetPixel(Texture texture, TexelTextureNative t, int slice, int mip, int x, int y)
@@ -281,7 +274,7 @@ namespace OniMoono.Engine.Rendering
             }
             if (!TextureFormats.CanDecode(t.Format)) throw TextureFormats.UnsupportedFormat(t.Format);
             int w = Width(t, mip), h = Height(t, mip);
-            return Decode(t.Format, Level(t, slice, mip, false), w, TexelAddressing.Wrap(x, w, t.WrapU), TexelAddressing.Wrap(y, h, t.WrapV));
+            return TextureFormats.Decode(t.Format, Level(t, slice, mip, false), w, TexelAddressing.Wrap(x, w, t.WrapU), TexelAddressing.Wrap(y, h, t.WrapV));
         }
 
         /// Cubemap.SetPixel: coordinates clamp or wrap by the wrap modes; an undefined face or
@@ -311,7 +304,7 @@ namespace OniMoono.Engine.Rendering
             var result = new Color[w * h];
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
-                    result[y * w + x] = Decode(t.Format, level, w, x, y);
+                    result[y * w + x] = TextureFormats.Decode(t.Format, level, w, x, y);
             return result;
         }
 

@@ -229,7 +229,7 @@ namespace UnityEngine
         public static Color HSVToRGB(float H, float S, float V) => HSVToRGB(H, S, V, true);
 
         /// Inverse of RGBToHSV with alpha 1. Without hdr the components are clamped to [0, 1].
-        /// H is used as given: sectors outside [-1, 6] give white.
+        /// H is used as given: sectors outside [-1, 6] give black.
         public static Color HSVToRGB(float H, float S, float V, bool hdr)
         {
             Color result;
@@ -253,7 +253,7 @@ namespace UnityEngine
                     3 => new Color(p, q, V, 1f),
                     4 => new Color(t, p, V, 1f),
                     5 or -1 => new Color(V, p, q, 1f),
-                    _ => new Color(1f, 1f, 1f, 1f),
+                    _ => new Color(0f, 0f, 0f, 1f),
                 };
             }
             if (!hdr)

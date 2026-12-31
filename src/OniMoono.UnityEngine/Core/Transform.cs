@@ -56,8 +56,7 @@ namespace UnityEngine
             {
                 var t = TransformNative;
                 if (t.Parent is null) t.SetLocalPositionInternal(value);
-                else if (Hierarchy.TryInverseTransformPoint(t.Parent, value, out var local)) t.SetLocalPositionInternal(local);
-                else t.SetLocalPositionInternal(t.Parent.LocalToWorld.inverse.MultiplyPoint3x4(value));
+                else t.SetLocalPositionInternal(Hierarchy.LocalPosition(t.Parent, value));
             }
         }
 
@@ -67,7 +66,7 @@ namespace UnityEngine
             set
             {
                 var t = TransformNative;
-                var rotation = Quaternion.Normalize(t.Parent is null ? value : Quaternion.Inverse(t.Parent.WorldRotation) * value);
+                var rotation = Quaternion.Normalize(t.Parent is null ? value : Hierarchy.LocalRotation(t.Parent, value));
                 if (t.KeepsEqual(rotation)) return;
                 bool moved = rotation != t.LocalRotation;
                 t.LocalRotation = rotation;

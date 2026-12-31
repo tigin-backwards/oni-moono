@@ -131,10 +131,7 @@ namespace OniMoono.Engine.Serialization
                     var worldPos = position ?? Hierarchy.Position(originalTransform);
                     var worldRot = rotation ?? originalTransform.WorldRotation;
                     var worldScale = Hierarchy.LossyScale(originalTransform);
-                    t.LocalPosition = p.LocalToWorld.inverse.MultiplyPoint3x4(worldPos);
-                    t.LocalRotation = Quaternion.Inverse(p.WorldRotation) * worldRot;
-                    var ps = Hierarchy.LossyScale(p);
-                    t.LocalScale = new Vector3(ps.x == 0 ? 0 : worldScale.x / ps.x, ps.y == 0 ? 0 : worldScale.y / ps.y, ps.z == 0 ? 0 : worldScale.z / ps.z);
+                    Hierarchy.PlaceUnder(t, p, worldPos, worldRot, worldScale);
                 }
                 AttachUnder(t, p, keepWorld);
                 Scenes.SetSceneRecursive(rootClone, p.GameObject.Scene);

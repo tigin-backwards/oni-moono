@@ -164,12 +164,24 @@ namespace UnityEngine
             float dot = Vector3.Dot(from, to);
             if (dot < -1f + kEpsilon)
             {
-                Vector3 axis = Vector3.Cross(Vector3.right, from);
-                if (axis.sqrMagnitude < kEpsilon) axis = Vector3.Cross(Vector3.up, from);
-                return AngleAxis(180f, axis.normalized);
+                // Opposite: half a turn about x, or y for vectors along x, made square to them.
+                Vector3 axis = Vector3.right - from * from.x;
+                if (axis.sqrMagnitude < kEpsilon) axis = Vector3.up - from * from.y;
+                axis = axis.normalized;
+                return LargestPositive(new Quaternion(axis.x, axis.y, axis.z, 0f));
             }
             Vector3 c = Vector3.Cross(from, to);
-            return Normalize(new Quaternion(c.x, c.y, c.z, 1f + dot));
+            var q = Normalize(new Quaternion(c.x, c.y, c.z, 1f + dot));
+            // Past 120 degrees the original's answer has the sign of its largest axis component
+            // (measured, UnityProbe `random`), the same rotation as with w positive.
+            return q.w < 0.5f ? LargestPositive(q) : q;
+        }
+
+        static Quaternion LargestPositive(Quaternion q)
+        {
+            float x = Math.Abs(q.x), y = Math.Abs(q.y), z = Math.Abs(q.z);
+            float largest = x >= y && x >= z ? q.x : y >= z ? q.y : q.z;
+            return largest < 0f ? new Quaternion(-q.x, -q.y, -q.z, -q.w) : q;
         }
 
         public void SetFromToRotation(Vector3 fromDirection, Vector3 toDirection) => this = FromToRotation(fromDirection, toDirection);

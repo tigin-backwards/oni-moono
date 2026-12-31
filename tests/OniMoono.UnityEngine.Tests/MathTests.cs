@@ -221,8 +221,8 @@ namespace OniMoono.Tests
             // Slightly negative H is the sector just below red.
             var magenta = Color.HSVToRGB(-0.1f, 1f, 1f);
             Near(1f, magenta.r); Near(0f, magenta.g); Near(0.6f, magenta.b);
-            // Far outside the range: white.
-            Assert.Equal(Color.white, Color.HSVToRGB(2f, 1f, 1f));
+            // Far outside the range: black.
+            Assert.Equal(Color.black, Color.HSVToRGB(2f, 1f, 1f));
 
             // HDR values are kept unless clamped.
             Assert.Equal(2f, Color.HSVToRGB(0f, 0.5f, 2f).r);

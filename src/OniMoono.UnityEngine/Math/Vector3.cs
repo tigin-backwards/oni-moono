@@ -78,8 +78,8 @@ namespace UnityEngine
             Vector3 axis;
             if (dot < -1f + kEpsilon)
             {
-                // Antiparallel: any axis perpendicular to a.
-                axis = Cross(aDir, Math.Abs(aDir.x) < 0.9f ? right : up).normalized;
+                // Opposite: the way round the original takes (measured, UnityProbe `random`).
+                axis = (Math.Abs(aDir.z) > 0.70710677f ? new Vector3(0f, -aDir.z, aDir.y) : new Vector3(-aDir.y, aDir.x, 0f)).normalized;
             }
             else
             {

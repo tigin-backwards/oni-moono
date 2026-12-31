@@ -106,17 +106,10 @@ namespace OniMoono.Engine.Mecanim
                         k.Struct("inSlope").Float(names[d]), k.Struct("outSlope").Float(names[d]), k.Int("weightedMode"),
                         k.Struct("inWeight").Float(names[d]), k.Struct("outWeight").Float(names[d]));
                 }
-                result[d] = new AnimationCurve(frames) { preWrapMode = Wrap(curve.Int("m_PreInfinity")), postWrapMode = Wrap(curve.Int("m_PostInfinity")) };
+                result[d] = new AnimationCurve(frames) { preWrapMode = AnimationCurve.FromInfinity(curve.Int("m_PreInfinity")), postWrapMode = AnimationCurve.FromInfinity(curve.Int("m_PostInfinity")) };
             }
             return result;
         }
-
-        static WrapMode Wrap(int infinity) => infinity switch
-        {
-            0 => WrapMode.PingPong,
-            1 => WrapMode.Loop,
-            _ => WrapMode.ClampForever,
-        };
 
         /// The first and last key time over all curves; (0, 0) without keys.
         public (float First, float Last) KeyRange()

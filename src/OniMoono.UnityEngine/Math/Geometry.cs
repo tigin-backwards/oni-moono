@@ -59,7 +59,7 @@ namespace UnityEngine
 
         public bool IntersectRay(Ray ray) => IntersectRay(ray, out _);
 
-        /// Slab test; distance is to the entry point (0 when the origin is inside).
+        /// Slab test; distance is to the entry point (negative, behind the origin, when that is inside).
         public bool IntersectRay(Ray ray, out float distance)
         {
             float tMin = float.NegativeInfinity, tMax = float.PositiveInfinity;
@@ -79,7 +79,7 @@ namespace UnityEngine
                 if (tMin > tMax) { distance = 0f; return false; }
             }
             if (tMax < 0f) { distance = 0f; return false; }
-            distance = Math.Max(tMin, 0f);
+            distance = tMin;
             return true;
         }
 

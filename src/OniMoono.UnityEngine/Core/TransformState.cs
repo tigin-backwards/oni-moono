@@ -306,6 +306,17 @@ namespace UnityEngine
             }
         }
 
+        /// The lossy scale a child of this transform has at local scale (1, 1, 1).
+        internal Vector3 LossyScaleOfChild(Vector3 position, Quaternion rotation)
+        {
+            if (Volatile.Read(ref worldDirty)) ComputeLocalToWorld();
+            var local = HierarchyMath.Trs(position, rotation, Vector3.one);
+            var world = rotation;
+            for (var p = this; p is not null; p = p.Parent)
+                world = HierarchyMath.Mul(p.LocalRotation, HierarchyMath.Mirror(world, p.LocalScale));
+            return HierarchyMath.LossyScale(HierarchyMath.Mul(in localToWorldAffine, in local), world);
+        }
+
         /// Invalidates cached world data for this transform and its descendants, and marks
         /// them changed (Transform.hasChanged), for a change of their place in the world: a
         /// position, rotation, scale or parent set.

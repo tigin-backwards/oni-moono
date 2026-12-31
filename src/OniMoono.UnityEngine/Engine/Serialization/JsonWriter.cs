@@ -49,7 +49,6 @@ namespace OniMoono.Engine.Serialization
                 switch (shape?.Kind)
                 {
                     case ValueKind.BuiltinStruct:
-                    case ValueKind.BuiltinClass:
                         w.WriteValue(obj, shape, ScriptData.TopLevelDepth);
                         break;
                     case null:
@@ -62,7 +61,7 @@ namespace OniMoono.Engine.Serialization
                         SerializedLayout.BeforeSerialize(obj);
                         w.WriteFields(obj, fields, ScriptData.TopLevelDepth);
                         break;
-                    default:
+                    default: // A curve or gradient too (measured).
                         w.WriteFields(obj, Array.Empty<FieldShape>(), ScriptData.TopLevelDepth);
                         break;
                 }
@@ -318,8 +317,8 @@ namespace OniMoono.Engine.Serialization
                         EndObject();
                     }
                     EndArray();
-                    Member("m_PreInfinity", WrapModeToInfinity(curve.preWrapMode));
-                    Member("m_PostInfinity", WrapModeToInfinity(curve.postWrapMode));
+                    Member("m_PreInfinity", AnimationCurve.ToInfinity(curve.preWrapMode));
+                    Member("m_PostInfinity", AnimationCurve.ToInfinity(curve.postWrapMode));
                     Member("m_RotationOrder", 4); // Unity's default rotation order
                     EndObject();
                     break;
@@ -415,13 +414,6 @@ namespace OniMoono.Engine.Serialization
             Member("m_StretchHeight", s.m_StretchHeight);
             EndObject();
         }
-
-        static int WrapModeToInfinity(WrapMode mode) => mode switch
-        {
-            WrapMode.PingPong => 0,
-            WrapMode.Loop => 1,
-            _ => 2,
-        };
 
         // ---- Scalars ----
 

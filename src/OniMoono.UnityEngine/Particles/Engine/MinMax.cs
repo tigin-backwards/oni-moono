@@ -40,17 +40,10 @@ namespace OniMoono.Engine.Particles
             }
             return new AnimationCurve(keys)
             {
-                preWrapMode = Wrap(I(f, "m_PreInfinity")),
-                postWrapMode = Wrap(I(f, "m_PostInfinity")),
+                preWrapMode = AnimationCurve.FromInfinity(I(f, "m_PreInfinity")),
+                postWrapMode = AnimationCurve.FromInfinity(I(f, "m_PostInfinity")),
             };
         }
-
-        static WrapMode Wrap(int infinity) => infinity switch
-        {
-            0 => WrapMode.PingPong,
-            1 => WrapMode.Loop,
-            _ => WrapMode.ClampForever,
-        };
 
         /// A Gradient as stored natively: eight packed keys, times in 1/65535 units.
         public static Gradient Gradient(Fields f)

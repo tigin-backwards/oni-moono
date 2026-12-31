@@ -302,19 +302,21 @@ namespace UnityEngine
 
         public Color GetPixel(int x, int y) => GetPixel(x, y, 0);
 
-        /// Out-of-range coordinates wrap or clamp by the texture's wrap modes.
+        /// Out-of-range coordinates wrap for Repeat and clamp for every other wrap mode.
         public Color GetPixel(int x, int y, int mipLevel)
         {
             var t = Readable();
             CheckMip(t, mipLevel);
             if (!TextureFormats.CanDecode(t.Format)) throw TextureFormats.UnsupportedFormat(t.Format);
             int w = MipDim(t.Width, mipLevel), h = MipDim(t.Height, mipLevel);
-            return TextureFormats.Decode(t.Format, MipSpan(t, mipLevel), w, TexelAddressing.Wrap(x, w, t.WrapU), TexelAddressing.Wrap(y, h, t.WrapV));
+            return Texel(t, MipSpan(t, mipLevel), w, h, x, y);
         }
 
         public Color GetPixelBilinear(float u, float v) => GetPixelBilinear(u, v, 0);
 
-        /// Bilinear sample at normalized coordinates, texel centers at (i + 0.5) / size.
+        /// Bilinear sample at normalized coordinates with texel i at i / size, half a texel off
+        /// what a shader samples there; outside, only Repeat wraps and every other mode clamps
+        /// (measured, UnityProbe `random`).
         public Color GetPixelBilinear(float u, float v, int mipLevel)
         {
             var t = Readable();
@@ -322,7 +324,7 @@ namespace UnityEngine
             if (!TextureFormats.CanDecode(t.Format)) throw TextureFormats.UnsupportedFormat(t.Format);
             int w = MipDim(t.Width, mipLevel), h = MipDim(t.Height, mipLevel);
             var mip = MipSpan(t, mipLevel);
-            float fx = u * w - 0.5f, fy = v * h - 0.5f;
+            float fx = u * w, fy = v * h;
             int x0 = (int)Math.Floor(fx), y0 = (int)Math.Floor(fy);
             float tx = fx - x0, ty = fy - y0;
             var bottom = Color.LerpUnclamped(Texel(t, mip, w, h, x0, y0), Texel(t, mip, w, h, x0 + 1, y0), tx);
@@ -362,21 +364,32 @@ namespace UnityEngine
 
         public Color32[] GetPixels32(int miplevel)
         {
-            var colors = GetPixels(miplevel);
-            var result = new Color32[colors.Length];
-            for (int i = 0; i < colors.Length; i++) result[i] = colors[i];
+            var t = Readable();
+            CheckMip(t, miplevel);
+            if (!TextureFormats.CanDecode(t.Format)) throw TextureFormats.UnsupportedFormat(t.Format);
+            int w = MipDim(t.Width, miplevel), h = MipDim(t.Height, miplevel);
+            var mip = MipSpan(t, miplevel);
+            var result = new Color32[w * h];
+            if (t.Format == TextureFormat.RGBA32)
+            {
+                System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Color32>(mip)[..result.Length].CopyTo(result);
+                return result;
+            }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++) result[y * w + x] = TextureFormats.Decode32(t.Format, mip, w, x, y);
             return result;
         }
 
         static void CheckBlock(int x, int y, int blockWidth, int blockHeight, int w, int h)
         {
+            if (blockWidth == 0 || blockHeight == 0) return; // An empty block may lie anywhere.
             if (x < 0 || y < 0 || blockWidth < 0 || blockHeight < 0 || x + blockWidth > w || y + blockHeight > h)
                 throw new ArgumentException($"Texture rectangle is out of bounds ({x} + {blockWidth} > {w} or {y} + {blockHeight} > {h})");
         }
 
         public void SetPixel(int x, int y, Color color) => SetPixel(x, y, color, 0);
 
-        /// Out-of-range coordinates wrap or clamp by the texture's wrap modes.
+        /// Out-of-range coordinates as GetPixel's.
         public void SetPixel(int x, int y, Color color, int mipLevel)
         {
             var t = Readable();
@@ -597,31 +610,16 @@ namespace OniMoono.Engine.Rendering
 
     internal static class TexelAddressing
     {
-        /// A texel coordinate addressed by a wrap mode.
+        /// A texel coordinate as GetPixel and SetPixel address it: Repeat wraps and every other
+        /// mode clamps, the mirrored ones too (measured, UnityProbe `random`).
         public static int Wrap(int i, int size, TextureWrapMode mode)
         {
-            switch (mode)
-            {
-                case TextureWrapMode.Repeat:
-                    i %= size;
-                    return i < 0 ? i + size : i;
-                case TextureWrapMode.Mirror:
-                {
-                    int period = 2 * size;
-                    i %= period;
-                    if (i < 0) i += period;
-                    return i < size ? i : period - 1 - i;
-                }
-                case TextureWrapMode.MirrorOnce:
-                    if (i < 0) i = -1 - i;
-                    return Math.Min(i, size - 1);
-                default:
-                    return Math.Clamp(i, 0, size - 1);
-            }
+            if (mode != TextureWrapMode.Repeat) return Math.Clamp(i, 0, size - 1);
+            i %= size;
+            return i < 0 ? i + size : i;
         }
 
-        /// Rebuilds levels 1… of an uncompressed texture by averaging 2×2 texels of the level
-        /// above (edge texels repeat for odd sizes).
+        /// Rebuilds levels 1… of an uncompressed texture, each from the one above (MipLevels).
         public static void BuildMips(Texture2DNative t) => BuildMips(t, 0);
 
         /// BuildMips for one slice of an array or face of a cubemap (each a 2D mip chain).
@@ -635,17 +633,7 @@ namespace OniMoono.Engine.Rendering
                 int dw = Math.Max(1, t.Width >> m), dh = Math.Max(1, t.Height >> m);
                 var src = t.Memory.Slice(start + TextureFormats.MipOffset(t.Format, t.Width, t.Height, m - 1), TextureFormats.MipSize(t.Format, sw, sh));
                 var dst = t.Memory.Slice(start + TextureFormats.MipOffset(t.Format, t.Width, t.Height, m), TextureFormats.MipSize(t.Format, dw, dh));
-                for (int y = 0; y < dh; y++)
-                {
-                    int y0 = Math.Min(2 * y, sh - 1), y1 = Math.Min(2 * y + 1, sh - 1);
-                    for (int x = 0; x < dw; x++)
-                    {
-                        int x0 = Math.Min(2 * x, sw - 1), x1 = Math.Min(2 * x + 1, sw - 1);
-                        var c = (TextureFormats.Decode(t.Format, src, sw, x0, y0) + TextureFormats.Decode(t.Format, src, sw, x1, y0)
-                               + TextureFormats.Decode(t.Format, src, sw, x0, y1) + TextureFormats.Decode(t.Format, src, sw, x1, y1)) * 0.25f;
-                        TextureFormats.Encode(t.Format, dst, dw, x, y, c);
-                    }
-                }
+                MipLevels.Build(t.Format, src, sw, sh, dst, dw, dh);
             }
         }
     }

@@ -113,10 +113,7 @@ namespace OniMoono.Engine
                 }
                 else
                 {
-                    t.LocalPosition = newParent.LocalToWorld.inverse.MultiplyPoint3x4(worldPos);
-                    t.LocalRotation = Quaternion.Inverse(newParent.WorldRotation) * worldRot;
-                    var parentScale = LossyScale(newParent);
-                    t.LocalScale = new Vector3(Divide(worldScale.x, parentScale.x), Divide(worldScale.y, parentScale.y), Divide(worldScale.z, parentScale.z));
+                    PlaceUnder(t, newParent, worldPos, worldRot, worldScale);
                 }
             }
             t.ParentChangedInternal(worldPositionStays);
@@ -130,6 +127,41 @@ namespace OniMoono.Engine
         }
 
         static float Divide(float a, float b) => b == 0f ? 0f : a / b;
+
+        /// The local place under a parent that gives t this place in the world, as the original
+        /// player finds it (tools/UnityProbe `random`, reparent): the scale is the wanted lossy
+        /// scale over the one t would have there at local scale (1, 1, 1), so an uneven parent
+        /// scale is seen through t's own rotation. The caller marks t changed.
+        public static void PlaceUnder(Transform t, Transform parent, Vector3 worldPos, Quaternion worldRot, Vector3 worldScale)
+        {
+            t.LocalPosition = LocalPosition(parent, worldPos);
+            t.LocalRotation = LocalRotation(parent, worldRot);
+            var unit = parent.LossyScaleOfChild(t.LocalPosition, t.LocalRotation);
+            t.LocalScale = new Vector3(Divide(worldScale.x, unit.x), Divide(worldScale.y, unit.y), Divide(worldScale.z, unit.z));
+        }
+
+        /// A world point as a child of parent stores it.
+        public static Vector3 LocalPosition(Transform parent, Vector3 world)
+            => TryInverseTransformPoint(parent, world, out var local) ? local : parent.WorldToLocal.MultiplyPoint3x4(world);
+
+        /// A world rotation as a child of parent stores it. Every level with a mirrored axis
+        /// reverses the turns about the other two (HierarchyMath.Mirror, which undoes itself), so
+        /// from the first one up the levels are undone one by one, from the root down.
+        public static Quaternion LocalRotation(Transform parent, Quaternion world)
+        {
+            for (var p = parent; p is not null; p = p.Parent)
+            {
+                var s = p.LocalScale;
+                if (float.IsNegative(s.x) || float.IsNegative(s.y) || float.IsNegative(s.z)) return Unwind(parent, world);
+            }
+            return Quaternion.Inverse(parent.WorldRotation) * world;
+        }
+
+        static Quaternion Unwind(Transform t, Quaternion world)
+        {
+            if (t.Parent is not null) world = Unwind(t.Parent, world);
+            return HierarchyMath.Mirror(Quaternion.Inverse(t.LocalRotation) * world, t.LocalScale);
+        }
 
         public static Vector3 Position(Transform t)
         {

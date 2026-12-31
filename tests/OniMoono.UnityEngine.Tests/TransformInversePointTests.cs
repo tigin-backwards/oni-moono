@@ -96,10 +96,10 @@ namespace OniMoono.Tests
             }
         }
 
-        /// A rotated level anywhere in the chain keeps the matrix products: the
-        /// worldToLocalMatrix for InverseTransformPoint, the inverted world matrix for the setter.
+        /// A rotated level anywhere in the chain keeps the matrix product for both, the
+        /// worldToLocalMatrix (a parent scale axis of 0 gives 0, as in the original).
         [Fact]
-        public void RotatedChainsKeepTheMatrixProducts()
+        public void RotatedChainsKeepTheMatrixProduct()
         {
             var root = new GameObject("root").transform;
             root.localPosition = new Vector3(640f, 360f, 0f);
@@ -116,7 +116,7 @@ namespace OniMoono.Tests
             var child = new GameObject("child").transform;
             child.SetParent(leaf, false);
             child.position = point;
-            Assert.Equal(Hex(leaf.localToWorldMatrix.inverse.MultiplyPoint3x4(point)), Hex(child.localPosition));
+            Assert.Equal(Hex(leaf.worldToLocalMatrix.MultiplyPoint3x4(point)), Hex(child.localPosition));
             UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
     }

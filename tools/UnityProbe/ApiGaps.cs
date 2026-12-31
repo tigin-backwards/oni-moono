@@ -63,6 +63,7 @@
 //           to a text through fontMaterial or fontSharedMaterial, changed in place, before and
 //           after the mesh is made, on an active, inactive and masked text, and in the shared
 //           material of the font (Blueprints Expanded's outlined counts, #248).
+//   random  seeded random calls to 33 groups of functions (RandomCalls.cs); only when named.
 //   text    Input.inputString while a spec types (tests/e2e/probe-inputstring.yaml): each frame a
 //           key went down or the string is not empty, the string, the keys down and the
 //           selected object; with no field focused, in a uGUI InputField and in a
@@ -144,8 +145,8 @@ namespace SemanticsProbe
         static bool Wanted(string name)
         {
             var parts = Environment.GetEnvironmentVariable("PROBE_AG_PARTS");
-            // "text" waits for a spec's typing, so it runs only when named.
-            if (string.IsNullOrEmpty(parts)) return name != "text";
+            // "text" waits for a spec's typing and "random" is long: they run only when named.
+            if (string.IsNullOrEmpty(parts)) return name != "text" && name != "random";
             return parts.Split(',').Contains(name);
         }
 
@@ -161,7 +162,7 @@ namespace SemanticsProbe
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
                 ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("srgb", SrgbParts), ("volume", VolumeParts),
                 ("tempsrgb", TempSrgbParts), ("texclone", TexCloneParts), ("texarray", TexArrayParts), ("cubemap", CubemapParts),
-                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("redirect", RedirectParts), ("newer", NewerParts), ("ratios", RatiosParts), ("text", TextParts),
+                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("redirect", RedirectParts), ("newer", NewerParts), ("ratios", RatiosParts), ("random", () => RandomCalls.Run(L)), ("text", TextParts),
             };
             foreach (var (name, run) in steps)
             {

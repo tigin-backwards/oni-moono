@@ -82,8 +82,30 @@ namespace UnityEngine
         public Keyframe this[int index] => m_Keys[index];
         public int length => m_Keys.Length;
 
-        public WrapMode preWrapMode { get => m_PreWrapMode; set => m_PreWrapMode = value; }
-        public WrapMode postWrapMode { get => m_PostWrapMode; set => m_PostWrapMode = value; }
+        public WrapMode preWrapMode { get => m_PreWrapMode; set => m_PreWrapMode = Kept(value); }
+        public WrapMode postWrapMode { get => m_PostWrapMode; set => m_PostWrapMode = Kept(value); }
+
+        /// A curve keeps Loop, PingPong and Default (which loops); any other mode reads back as
+        /// ClampForever (measured, UnityProbe `random`).
+        static WrapMode Kept(WrapMode mode) => mode is WrapMode.Default or WrapMode.Loop or WrapMode.PingPong ? mode : WrapMode.ClampForever;
+
+        /// A curve's wrap mode as data stores it: 0 PingPong, 1 Loop, 2 ClampForever (the
+        /// editor's "Clamp"), 3 Default.
+        internal static WrapMode FromInfinity(int infinity) => infinity switch
+        {
+            0 => WrapMode.PingPong,
+            1 => WrapMode.Loop,
+            3 => WrapMode.Default,
+            _ => WrapMode.ClampForever,
+        };
+
+        internal static int ToInfinity(WrapMode mode) => mode switch
+        {
+            WrapMode.PingPong => 0,
+            WrapMode.Loop => 1,
+            WrapMode.Default => 3,
+            _ => 2,
+        };
 
         public static AnimationCurve Constant(float timeStart, float timeEnd, float value) => Linear(timeStart, value, timeEnd, value);
 
@@ -121,9 +143,9 @@ namespace UnityEngine
             if (length <= 0f) return before ? start : end;
             switch (mode)
             {
-                case WrapMode.Loop: return start + Mathf.Repeat(time - start, length);
+                case WrapMode.Loop or WrapMode.Default: return start + Mathf.Repeat(time - start, length);
                 case WrapMode.PingPong: return start + Mathf.PingPong(time - start, length);
-                default: return before ? start : end; // Clamp, ClampForever, Once, Default
+                default: return before ? start : end; // ClampForever
             }
         }
 
@@ -171,7 +193,14 @@ namespace UnityEngine
             return 3f * v * v * (p1 - p0) + 6f * v * u * (p2 - p1) + 3f * u * u * (p3 - p2);
         }
 
-        public int AddKey(float time, float value) => AddKey(new Keyframe(time, value));
+        /// Unlike AddKey(Keyframe), smooths the new key and its neighbors.
+        public int AddKey(float time, float value)
+        {
+            int index = AddKey(new Keyframe(time, value, 0f, 0f, Keyframe.DefaultWeight, Keyframe.DefaultWeight));
+            if (index < 0) return index;
+            for (int i = Math.Max(0, index - 1); i <= Math.Min(m_Keys.Length - 1, index + 1); i++) SmoothTangents(i, 0f);
+            return index;
+        }
 
         /// The other keys keep their tangents. An index out of range throws
         /// IndexOutOfRangeException("RemoveKey"), as in the original.
@@ -296,11 +325,20 @@ namespace UnityEngine
             {
                 if (value == null || value.Length == 0) throw new ArgumentException("Gradient needs at least one color key");
                 var keys = (GradientColorKey[])value.Clone();
+                if (keys.Length == 1) keys = [new(keys[0].color, 0f), new(keys[0].color, 1f)]; // (as the original keeps one)
                 if (keys.Length > 8) Array.Resize(ref keys, 8);
+                for (int i = 0; i < keys.Length; i++)
+                {
+                    keys[i].time = KeptTime(keys[i].time);
+                    keys[i].color.a = 1f;
+                }
                 Array.Sort(keys, (a, b) => a.time.CompareTo(b.time));
                 m_ColorKeys = keys;
             }
         }
+
+        /// Times are held as 16-bit fractions of 0 to 1.
+        static float KeptTime(float time) => (ushort)(Mathf.Clamp01(time) * 65535f + 0.5f) / 65535f;
 
         public int colorKeyCount => m_ColorKeys.Length;
         public int alphaKeyCount => m_AlphaKeys.Length;
@@ -312,7 +350,9 @@ namespace UnityEngine
             {
                 if (value == null || value.Length == 0) throw new ArgumentException("Gradient needs at least one alpha key");
                 var keys = (GradientAlphaKey[])value.Clone();
+                if (keys.Length == 1) keys = [new(keys[0].alpha, 0f), new(keys[0].alpha, 1f)];
                 if (keys.Length > 8) Array.Resize(ref keys, 8);
+                for (int i = 0; i < keys.Length; i++) keys[i].time = KeptTime(keys[i].time);
                 Array.Sort(keys, (a, b) => a.time.CompareTo(b.time));
                 m_AlphaKeys = keys;
             }

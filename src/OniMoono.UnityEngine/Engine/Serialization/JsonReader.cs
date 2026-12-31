@@ -197,7 +197,9 @@ namespace OniMoono.Engine.Serialization
                     if (!char.IsAsciiDigit(Peek)) throw Error("Miss exponent in number.");
                     while (char.IsAsciiDigit(Peek)) pos++;
                 }
-                return new Node { Kind = 'n', Text = text.Substring(start, pos - start) };
+                string number = text.Substring(start, pos - start);
+                if (double.IsInfinity(double.Parse(number, NumberStyles.Float, CultureInfo.InvariantCulture))) throw Error("Number too big to be stored in double.");
+                return new Node { Kind = 'n', Text = number };
             }
         }
 
@@ -207,6 +209,7 @@ namespace OniMoono.Engine.Serialization
         {
             var root = Parse(json);
             object target = Cloner.NewInstance(type);
+            if (SerializedLayout.ShapeOf(type)?.Kind == ValueKind.BuiltinStruct) return BuiltinStruct(root, target);
             EmptyLists(target);
             Fill(target, root);
             return target;
@@ -249,11 +252,8 @@ namespace OniMoono.Engine.Serialization
             else
             {
                 var shape = SerializedLayout.ShapeOf(type);
-                if (shape?.Kind is ValueKind.BuiltinStruct or ValueKind.BuiltinClass)
-                {
-                    // A built-in value as the root: its members as the writer names them.
-                    return;
-                }
+                // A curve or gradient as the root is written as {} and read as nothing (measured).
+                if (shape?.Kind is ValueKind.BuiltinClass or ValueKind.BuiltinStruct) return;
                 fields = SerializedLayout.CompositeFields(new ValueShape { Type = type, Kind = ValueKind.Composite, IsValueType = type.IsValueType });
             }
             SetFields(target, fields, node);
@@ -297,6 +297,8 @@ namespace OniMoono.Engine.Serialization
                 case ValueKind.BuiltinStruct:
                     return node.Kind == 'o' ? BuiltinStruct(node, current ?? Activator.CreateInstance(shape.Type)) : Activator.CreateInstance(shape.Type);
                 case ValueKind.BuiltinClass:
+                    current ??= Activator.CreateInstance(shape.Type);
+                    if (node.Kind == 'o') BuiltinClass(node, current);
                     return current;
                 case ValueKind.Composite:
                 {
@@ -331,17 +333,18 @@ namespace OniMoono.Engine.Serialization
         static double Double(Node node)
         {
             string text = node.Kind == 'n' ? node.Text : node.Kind == 's' ? node.Text.TrimStart() : null;
-            return text != null && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+            return text != null && double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && !double.IsNaN(d) ? d : 0;
         }
 
-        /// Integers keep every digit (a long's 9000000000); fractions truncate.
+        /// Integers keep every digit (a long's 9000000000); fractions truncate, and one too
+        /// big for a long reads 0.
         static long Integer(Node node)
         {
             string text = node.Kind == 'n' ? node.Text : node.Kind == 's' ? node.Text.TrimStart() : null;
             if (text == null) return 0;
             if (long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l)) return l;
             if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return 0;
-            return d >= long.MinValue && d < 9.2233720368547758E18 ? (long)d : long.MinValue;
+            return d >= long.MinValue && d < 9.2233720368547758E18 ? (long)d : 0;
         }
 
         static float Float(Node obj, string name, float current)
@@ -354,6 +357,57 @@ namespace OniMoono.Engine.Serialization
         {
             var m = obj.Member(name);
             return m == null ? current : unchecked((int)Integer(m));
+        }
+
+        /// The built-in classes, filled in place by the member names JsonUtility.ToJson writes. A
+        /// GUIStyle keeps what it has.
+        static void BuiltinClass(Node n, object target)
+        {
+            switch (target)
+            {
+                case AnimationCurve curve:
+                {
+                    if (n.Member("m_Curve") is { } keys)
+                    {
+                        var read = new Keyframe[keys.Kind == 'a' ? keys.Items.Count : 0];
+                        for (int i = 0; i < read.Length; i++)
+                        {
+                            var k = keys.Items[i];
+                            if (k.Kind != 'o') k = new Node { Members = [] };
+                            read[i] = Keyframe.FromSerialized(Float(k, "time", 0f), Float(k, "value", 0f), Float(k, "inSlope", 0f), Float(k, "outSlope", 0f),
+                                    Int(k, "weightedMode", 0), Float(k, "inWeight", Keyframe.DefaultWeight), Float(k, "outWeight", Keyframe.DefaultWeight));
+                        }
+                        curve.keys = read;
+                    }
+                    curve.preWrapMode = AnimationCurve.FromInfinity(Int(n, "m_PreInfinity", AnimationCurve.ToInfinity(curve.preWrapMode)));
+                    curve.postWrapMode = AnimationCurve.FromInfinity(Int(n, "m_PostInfinity", AnimationCurve.ToInfinity(curve.postWrapMode)));
+                    break;
+                }
+                case Gradient gradient:
+                {
+                    var colors = new Color[8];
+                    var colorTimes = new ushort[8];
+                    var alphaTimes = new ushort[8];
+                    var hadColors = gradient.colorKeys;
+                    var hadAlphas = gradient.alphaKeys;
+                    for (int i = 0; i < 8; i++)
+                    {
+                        var had = i < hadColors.Length ? hadColors[i].color : default;
+                        had.a = i < hadAlphas.Length ? hadAlphas[i].alpha : 0f;
+                        colors[i] = n.Member("key" + i) is { Kind: 'o' } key ? (Color)BuiltinStruct(key, had) : had;
+                        colorTimes[i] = (ushort)Int(n, "ctime" + i, i < hadColors.Length ? (int)MathF.Round(hadColors[i].time * 65535f) : 0);
+                        alphaTimes[i] = (ushort)Int(n, "atime" + i, i < hadAlphas.Length ? (int)MathF.Round(hadAlphas[i].time * 65535f) : 0);
+                    }
+                    gradient.SetFromSerialized(colors, colorTimes, alphaTimes, Int(n, "m_Mode", gradient.Mode), Int(n, "m_NumColorKeys", hadColors.Length), Int(n, "m_NumAlphaKeys", hadAlphas.Length));
+                    break;
+                }
+                case RectOffset r:
+                    r.left = Int(n, "m_Left", r.left);
+                    r.right = Int(n, "m_Right", r.right);
+                    r.top = Int(n, "m_Top", r.top);
+                    r.bottom = Int(n, "m_Bottom", r.bottom);
+                    break;
+            }
         }
 
         /// The built-in structs by the member names JsonUtility.ToJson writes.
