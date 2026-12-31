@@ -145,6 +145,8 @@ namespace OniMoono.Tests
         [InlineData("description: plain text  # a comment", "plain text")]
         [InlineData("description: \"a\\nb \\\"c\\\"\"", "a\nb \"c\"")]
         [InlineData("description: 'it''s'", "it's")]
+        [InlineData("description: \"Search Overlay\"  # set this to your mod's \"name\"", "Search Overlay")]
+        [InlineData("description: 'a # b' # c", "a # b")]
         [InlineData("description: |\n  one\n\n    two\ntitle: x", "one\n\n  two")]
         [InlineData("description: >-\n  one\n  two\n\n  three", "one two\nthree")]
         [InlineData("description: one\n  two\ntitle: x", "one two")]

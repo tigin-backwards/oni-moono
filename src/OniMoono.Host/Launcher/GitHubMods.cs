@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -123,6 +124,7 @@ namespace OniMoono.Host.Launcher
         /// The last check's problem (GitHub unreachable, its limit used up).
         public GitHubException? CheckProblem;
         long lastCheck = long.MinValue / 2;
+        public const long CheckEveryMs = 60_000;
 
         /// Asks GitHub about every local mod with a source: one release list per repository and
         /// one release per manifest (conditional requests). False when there is nothing to ask or
@@ -131,7 +133,7 @@ namespace OniMoono.Host.Launcher
         {
             var sources = rows.Where(r => r.Source != null).Select(r => (r.Source!, r.Version)).ToList();
             long now = Environment.TickCount64;
-            if (sources.Count == 0 || checking != null || now - lastCheck < ModsModel.CheckEveryMs) return false;
+            if (sources.Count == 0 || checking != null || now - lastCheck < CheckEveryMs) return false;
             lastCheck = now;
             CheckProblem = null;
             long? build = gameBuild();
@@ -246,14 +248,25 @@ namespace OniMoono.Host.Launcher
             return tooNew ?? new RemoteState { Kind = RemoteKind.Current, Version = version ?? "", Page = repo.Page };
         }
 
-        /// A release file, downloaded once (kept by its SHA-256 until it is installed).
+        /// A release file, downloaded once (kept by its SHA-256 until it is installed): one
+        /// download at a time, so mods of one zip, updated together, share it.
         async Task<string> Fetch(ReleaseAsset asset, Action<long>? progress, CancellationToken cancel)
         {
-            var path = Path.Combine(Downloads, (asset.Sha256 ?? "x") + ".zip");
-            if (asset.Sha256 != null && File.Exists(path)) return path;
-            await Api.Download(asset, path, ModArchive.MaxZip, progress, cancel);
-            return path;
+            var path = ZipPath(asset);
+            var gate = fetching.GetOrAdd(path, _ => new SemaphoreSlim(1));
+            await gate.WaitAsync(cancel);
+            try
+            {
+                if (asset.Sha256 == null || !File.Exists(path)) await Api.Download(asset, path, ModArchive.MaxZip, progress, cancel);
+                return path;
+            }
+            finally { gate.Release(); }
         }
+
+        string ZipPath(ReleaseAsset asset) => Path.Combine(Downloads, (asset.Sha256 ?? "x") + ".zip");
+        readonly ConcurrentDictionary<string, SemaphoreSlim> fetching = new(StringComparer.Ordinal);
+        /// How many updates still need each zip: the last one deletes it.
+        readonly ConcurrentDictionary<string, int> needed = new(StringComparer.Ordinal);
 
         // ----- Update -----
 
@@ -265,6 +278,8 @@ namespace OniMoono.Host.Launcher
             var key = source.Key;
             var change = changes[key] = new LocalChange { Total = state.Asset!.Size };
             string folder = row.Folder!, title = row.Name;
+            var shared = ZipPath(state.Asset);
+            needed.AddOrUpdate(shared, 1, (_, n) => n + 1);
             log($"launcher: updating {title} from GitHub ({state.Asset.Url})");
             running.Add(Task.Run(async () =>
             {
@@ -282,7 +297,6 @@ namespace OniMoono.Host.Launcher
                     if (origin != null) (origin.Tag, origin.Date, origin.Root) = (state.Tag, state.Date.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture), mod.Root);
                     Install(key, folder, zip, mod, source.Manifest != null ? InstalledMod.FromManifest : InstalledMod.FromGitHub, origin);
                     change.After = new RemoteState { Kind = RemoteKind.Current, Version = mod.Version ?? state.Version, MinBuild = state.MinBuild, Asset = state.Asset, Tag = state.Tag, Date = state.Date, Page = state.Page };
-                    TryDelete(zip);
                     change.Phase = UpdatePhase.Updated;
                     log($"launcher: {title} updated to {mod.Version} from GitHub");
                 }
@@ -292,6 +306,11 @@ namespace OniMoono.Host.Launcher
                     change.GitHub = e as GitHubException;
                     change.Phase = UpdatePhase.Failed;
                     log($"launcher: {title} couldn't update from GitHub: {e.Message}");
+                }
+                finally
+                {
+                    // (Kept after a failure: the next try needs no download.)
+                    if (needed.AddOrUpdate(shared, 0, (_, n) => n - 1) == 0 && change.Phase == UpdatePhase.Updated) TryDelete(shared);
                 }
             }));
         }

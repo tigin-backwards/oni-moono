@@ -201,6 +201,17 @@ namespace OniMoono.Tests
             Assert.Equal(["a", "b"], mods.Select(m => m.StaticId));
         }
 
+        /// Comments after a value, as in the mod template many mods start from, block and quoted text,
+        /// and a file name in other letter case (as Windows reads it).
+        [Fact]
+        public void AnAddedModsYamlReadsAsTheGameReadsIt()
+        {
+            var zip = Zip("comments.zip", ("M/Mod.yaml", "title: \"Say \\\"hi\\\"\"  # its name\ndescription: |-\n  one\n  two\nstaticID: me.mod # never change it\n"),
+                ("M/mod_info.yaml", "minimumSupportedBuild: 471531 # the lowest game version that will load the mod\nversion: 2.0.0 # version of your mod\n"), ("M/m.dll", "x"));
+            var mod = Assert.Single(ModArchive.Scan(zip));
+            Assert.Equal(("me.mod", "Say \"hi\"", "one\ntwo", "2.0.0", 471531L), (mod.StaticId, mod.Title, mod.Description, mod.Version, mod.MinBuild));
+        }
+
         [Fact]
         public void ModInfoAloneMarksAModAndNothingIsNone()
         {
@@ -260,6 +271,74 @@ namespace OniMoono.Tests
             var c = Zip("c.zip", ("mod.yaml", ""), ("C.dll", "z"), ("strings/en.po", "s"));
             Assert.Equal(ModArchive.ContentKinds(a), ModArchive.ContentKinds(b));
             Assert.NotEqual(ModArchive.ContentKinds(a), ModArchive.ContentKinds(c));
+        }
+
+        // ----- Updates and adding (GitHubMods, AddMods) -----
+
+        static async Task Until(Func<bool> done)
+        {
+            for (int i = 0; i < 500; i++)
+            {
+                if (done()) return;
+                await Task.Delay(20);
+            }
+            Assert.Fail("not done in 10 s");
+        }
+
+        [Fact]
+        public async Task TwoModsOfOneZipUpdateTogether()
+        {
+            var bytes = File.ReadAllBytes(Zip("both.zip", ("A/mod.yaml", "staticID: a\n"), ("A/mod_info.yaml", "version: 2\n"), ("A/big.dll", new string('x', 3_000_000)),
+                ("B/mod.yaml", "staticID: b\n"), ("B/mod_info.yaml", "version: 2\n")));
+            string settings = Path.Combine(dir, "settings"), url = "https://github.com/o/r/releases/download/v2/both.zip";
+            var asset = new ReleaseAsset("both.zip", url, bytes.Length, Sha(bytes));
+            var remote = new JsonObject();
+            var rows = new List<ModRow>();
+            foreach (var id in new[] { "a", "b" })
+            {
+                var folder = Path.Combine(settings, "mods", "Local", id);
+                Directory.CreateDirectory(folder);
+                File.WriteAllText(Path.Combine(folder, "mod.yaml"), $"staticID: {id}\n");
+                File.WriteAllText(Path.Combine(folder, "mod_info.yaml"), "version: 1\n");
+                remote["Local/" + id] = new JsonObject { ["kind"] = "Available", ["version"] = "2", ["asset"] = new JsonObject { ["name"] = asset.Name, ["url"] = url, ["size"] = asset.Size, ["sha256"] = asset.Sha256 } };
+                rows.Add(LocalRow(id, folder));
+            }
+            Directory.CreateDirectory(Path.Combine(dir, "oni-moono"));
+            File.WriteAllText(Path.Combine(dir, "oni-moono", "github-updates.json"), remote.ToJsonString());
+            var fake = new FakeGitHub();
+            fake.Answers[url] = (HttpStatusCode.OK, bytes, null);
+            var mods = new GitHubMods(dir, settings, () => null, () => null, new HttpClient(fake), _ => { });
+            foreach (var row in rows) mods.Update(row, () => false);
+            await Until(() => !mods.Busy);
+            Assert.All(rows, r => Assert.Null(mods.ChangeOf(r)!.Failure));
+            Assert.All(rows, r => Assert.Contains("version: 2", File.ReadAllText(Path.Combine(r.Folder!, "mod_info.yaml"))));
+            Assert.Single(fake.Requests);
+            Assert.Empty(Directory.EnumerateFiles(Path.Combine(dir, "oni-moono", "mod-updates", "github")));
+        }
+
+        static ModRow LocalRow(string id, string folder)
+        {
+            var entry = new ModsFile.Entry(new JsonObject(), ModsFile.Local, id, id, id, 1, 0);
+            return new ModRow { Entry = entry, Title = id, Folder = folder, Source = new ModSource(InstalledMod.KeyOf(entry), id, null, new GitHubOrigin { Repo = "o/r", Asset = "both" }, null) };
+        }
+
+        [Fact]
+        public async Task ABundleThatStopsHalfwayStillShowsWhatItInstalled()
+        {
+            var settings = Path.Combine(dir, "settings");
+            var taken = Path.Combine(settings, "mods", "Local", "b");
+            Directory.CreateDirectory(taken);
+            File.WriteAllText(Path.Combine(taken, "mod.yaml"), "staticID: other\n");
+            var zip = Zip("two.zip", ("A/mod.yaml", "staticID: a\n"), ("B/mod.yaml", "staticID: b\n"));
+            var add = new AddMods(new GitHubMods(dir, settings, () => null, () => null, new HttpClient(new FakeGitHub()), _ => { }), dir, settings, _ => { });
+            add.OpenFiles([zip]);
+            await Until(() => add.Tick(out _) && add.Opened != null);
+            add.Install(add.Opened!.Mods, () => false);
+            bool reload = false;
+            await Until(() => add.Tick(out reload));
+            Assert.NotNull(add.Problem);
+            Assert.True(Directory.Exists(Path.Combine(settings, "mods", "Local", "a")));
+            Assert.True(reload);
         }
 
         // ----- Digests (GitHubApi) -----

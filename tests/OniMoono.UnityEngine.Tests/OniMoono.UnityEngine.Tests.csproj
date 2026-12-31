@@ -151,6 +151,9 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/ModArchive.cs" Link="Host/Launcher/ModArchive.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ModHistory.cs" Link="Host/Launcher/ModHistory.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/GitHubApi.cs" Link="Host/Launcher/GitHubApi.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/GitHubMods.cs" Link="Host/Launcher/GitHubMods.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/AddMods.cs" Link="Host/Launcher/AddMods.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/ModRow.cs" Link="Host/Launcher/ModRow.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/ReleaseNotesStore.cs" Link="Host/Launcher/ReleaseNotesStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/SaveFiles.cs" Link="Host/Launcher/SaveFiles.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/FallbackFont.cs" Link="Host/Launcher/FallbackFont.cs" />

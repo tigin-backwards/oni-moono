@@ -76,13 +76,8 @@ namespace OniMoono.Host.Launcher
                 .Where(root => !root.Split('/').Any(p => p.Equals("archived_versions", StringComparison.OrdinalIgnoreCase)))
                 .ToList();
 
-        /// A key's value in a mod's YAML ("key: value", quotes taken off), as ModFolder reads it.
-        public static string? Field(string? yaml, string key)
-        {
-            if (yaml == null) return null;
-            var m = Regex.Match(yaml, $@"(?m)^{Regex.Escape(key)}:\s*(.+?)\s*$");
-            return m.Success ? m.Groups[1].Value.Trim().Trim('"', '\'') is { Length: > 0 } v ? v : null : null;
-        }
+        /// A key's value in a mod's YAML, read as an installed mod's is (ModFolder.Value).
+        public static string? Field(string? yaml, string key) => yaml == null ? null : ModFolder.Value(yaml.TrimStart('\uFEFF'), key);
 
         /// A name safe as one folder on every system: letters, digits, '.', '-', '_' and spaces
         /// kept, the rest '_', no leading dots, at most 100 characters.
@@ -214,8 +209,10 @@ namespace OniMoono.Host.Launcher
                 return z;
             }
 
+            /// A file's text, its name in any letter case (as Windows, and Candidates, find it).
             public string? Text(string file)
             {
+                file = Files.Find(f => f.Equals(file, StringComparison.OrdinalIgnoreCase)) ?? file;
                 try
                 {
                     if (zip != null)

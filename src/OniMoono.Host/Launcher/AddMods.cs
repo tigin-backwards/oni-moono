@@ -320,11 +320,12 @@ namespace OniMoono.Host.Launcher
             if (Installing is { IsCompleted: true } i)
             {
                 Installing = null;
+                // (A failure too: the mods before it are installed.)
+                reload = true;
                 if (i.IsCompletedSuccessfully)
                 {
                     Installed = i.Result;
                     ClearOpened();
-                    reload = true;
                 }
                 else Fail(i.Exception);
                 return true;

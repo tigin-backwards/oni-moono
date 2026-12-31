@@ -181,9 +181,10 @@ namespace OniMoono.Host.Launcher
                 return kept.Length > 0 ? kept : null;
             }
             var value = Joined(more.Select(l => l.Trim()).Prepend(first)).Trim();
-            if (value.Length >= 2 && value[0] == '"' && value[^1] == '"')
-                value = Regex.Replace(value[1..^1], @"\\(.)", e => e.Groups[1].Value switch { "n" => "\n", "t" => "\t", "r" => "", var c => c });
-            else if (value.Length >= 2 && value[0] == '\'' && value[^1] == '\'') value = value[1..^1].Replace("''", "'");
+            // (A comment can follow the closing quote.)
+            if (Regex.Match(value, @"^""((?:[^""\\]|\\.)*)""(\s+#.*)?$", RegexOptions.Singleline) is { Success: true } quoted)
+                value = Regex.Replace(quoted.Groups[1].Value, @"\\(.)", e => e.Groups[1].Value switch { "n" => "\n", "t" => "\t", "r" => "", var c => c });
+            else if (Regex.Match(value, @"^'((?:[^']|'')*)'(\s+#.*)?$", RegexOptions.Singleline) is { Success: true } single) value = single.Groups[1].Value.Replace("''", "'");
             else value = Regex.Replace(value, @"\s+#.*$", "");
             value = value.Trim();
             return value.Length > 0 ? value : null;
