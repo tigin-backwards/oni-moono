@@ -7,8 +7,8 @@ namespace OverlapTestMod
 {
     /// One patch of each kind the Moono Tweaks screen grades, on methods the default tweaks
     /// change; none changes what the game does:
-    /// - a transpiler on JobManager.Run (fast-jobs replaces it): high;
-    /// - a prefix returning bool on KBatchedAnimUpdater.CleanUp (fast-anim-cleanup replaces it): high;
+    /// - a transpiler on HighEnergyParticle.CheckCollision (fast-particle-collision rewrites it): high;
+    /// - a prefix returning bool on KFMOD.BeginOneShot (fix-sound-piles replaces it): high;
     /// - a postfix on Sublimates.OnSpawn (fast-sublimation patches it): low;
     /// - a postfix on StateMachineController.GetSMI(Type): fast-smi-lookups steps aside for it.
     ///
@@ -42,8 +42,8 @@ namespace OverlapTestMod
                 harmony.Patch(AccessTools.Method(typeof(World), "LateUpdate"),
                     transpiler: new HarmonyMethod(typeof(CameraTest), nameof(CameraTest.Reroute)) { priority = Priority.First });
             var self = typeof(Mod);
-            harmony.Patch(AccessTools.Method(typeof(JobManager), nameof(JobManager.Run)), transpiler: new HarmonyMethod(self, nameof(Same)));
-            harmony.Patch(AccessTools.Method(typeof(KBatchedAnimUpdater), "CleanUp"), prefix: new HarmonyMethod(self, nameof(Go)));
+            harmony.Patch(AccessTools.Method(typeof(HighEnergyParticle), nameof(HighEnergyParticle.CheckCollision)), transpiler: new HarmonyMethod(self, nameof(Same)));
+            harmony.Patch(AccessTools.Method(typeof(KFMOD), nameof(KFMOD.BeginOneShot), new[] { typeof(FMODUnity.EventReference), typeof(UnityEngine.Vector3), typeof(float) }), prefix: new HarmonyMethod(self, nameof(Go)));
             harmony.Patch(AccessTools.Method(typeof(Sublimates), "OnSpawn"), postfix: new HarmonyMethod(self, nameof(After)));
             harmony.Patch(AccessTools.Method(typeof(StateMachineController), nameof(StateMachineController.GetSMI), new[] { typeof(Type) }),
                 postfix: new HarmonyMethod(self, nameof(After)));

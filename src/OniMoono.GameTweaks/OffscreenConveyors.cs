@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using OniMoono.Tweaks;
@@ -37,9 +38,15 @@ namespace OniMoono.GameTweaks
 
         public static void Install(Harmony harmony)
         {
-            harmony.Patch(AccessTools.Method(typeof(SolidConduitFlow), nameof(SolidConduitFlow.RenderEveryTick)), prefix: new HarmonyMethod(typeof(OffscreenConveyors), nameof(RenderEveryTick)));
+            harmony.Patch(AccessTools.Method(typeof(SolidConduitFlow), nameof(SolidConduitFlow.RenderEveryTick)), prefix: new HarmonyMethod(typeof(OffscreenConveyors), nameof(RenderEveryTick)) { priority = Priority.Last });
             harmony.Patch(AccessTools.Method(typeof(SolidConduitFlow), nameof(SolidConduitFlow.RemovePickupable)), prefix: new HarmonyMethod(typeof(OffscreenConveyors), nameof(RemovingPickupable)));
         }
+
+        /// The method another owner's patch turns the tweak off for (postfixes run after it all the same).
+        internal static IEnumerable<MethodBase> Guarded() => new[] { AccessTools.Method(typeof(SolidConduitFlow), nameof(SolidConduitFlow.RenderEveryTick)) };
+        internal static ProbeRepairPolicy.GuardedKinds KindsOf(MethodBase method) => ProbeRepairPolicy.GuardedKinds.AllButPostfixes;
+
+        internal static readonly StandAside Aside = new StandAside(Name, 1024, Guarded, KindsOf);
 
         /// SolidConduitFlow.RemovePickupable(cell), every way an item leaves the rail (taken by a
         /// consumer, bridge or filter, emptied, or dumped when the conveyor is deconstructed): a
@@ -77,8 +84,19 @@ namespace OniMoono.GameTweaks
                 skipped.Clear();
                 skippedFor = __instance;
             }
-            var updater = Singleton<KBatchedAnimUpdater>.Instance;
             var soa = __instance.GetSOAInfo();
+            if (Aside.On)
+            {
+                // The game's code moves the items under way; the skipped ones at rest are placed here.
+                for (int i = 0; i < soa.NumEntries && skipped.Count > 0; i++)
+                {
+                    var conduit = soa.GetConduit(i);
+                    if (conduit.GetLastFlowInfo(__instance).direction == SolidConduitFlow.FlowDirection.None) PlaceIfSkipped(__instance, conduit.GetCell(__instance));
+                }
+                skipped.Clear();
+                return true;
+            }
+            var updater = Singleton<KBatchedAnimUpdater>.Instance;
             float lerp = __instance.ContinuousLerpPercent;
             for (int i = 0; i < soa.NumEntries; i++)
             {

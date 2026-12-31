@@ -52,6 +52,24 @@ Each has a test that fails before its fix and passes after it.
 - A damaged sandbox settings file started the game with the sandbox off, as docs/SANDBOX.md
   said. The user chose to refuse the start: the launcher opens and asks for a level.
 
+## Round 2 (2026-12-31, build 0fd760a0f): area 5, the tweaks that didn't step aside for mods
+
+### Tested
+
+- `tests/e2e/tweaks-stand-aside.yaml`: a mod that counts its calls on the methods the eight older
+  tweaks patch. The original gave it every call; ours gave it none on the methods they replace.
+- `tests/e2e/fast-offset-tables-no-fetch.yaml`: items made and destroyed while a mod replaces
+  `FetchManager.UpdatePickups`, as Jlib does.
+- The Workshop mods we have, read for patches of these methods
+  ([tweak-step-aside-audit.md](tweak-step-aside-audit.md)).
+
+### Bugs of ours
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| Eight tweaks replace or skip a game method a mod patches, and the mod's code doesn't run | A mod with a prefix on `Sublimates.Sim200ms`, for one | `tweaks-stand-aside` |
+| `fast-offset-tables` keeps every item in memory while a mod replaces the fetch update | Jlib loaded, items made and destroyed | `fast-offset-tables-no-fetch` |
+
 ## Round 3 (2026-12-31, build 1c82cb5f4 with round 1's fixes): area 4, damaged files
 
 ### Tested
@@ -74,3 +92,23 @@ Each has a test that fails before its fix and passes after it.
 
 Swept: every file the host reads as JSON goes through `JsonText.cs` now, where a repeated name is
 damage like any other.
+
+## Round 4 (2026-12-31, build 0fd760a0f): area 3, long Windows sessions
+
+### Tested
+
+- A colony of 1,275 cycles playing at speed 3 with default tweaks on an RTX 3090 (610.88), once
+  each with Direct3D 11 (its debug layer on), Vulkan and OpenGL: 84,000 frames, 27 to 37 minutes.
+  Every 5 seconds a resize, a drag through ten sizes, a flight across the map, an overlay,
+  minimize and restore, maximized, borderless or back to a window. Never focused (`--no-focus`), so
+  alt-tab by keyboard, sleep and a monitor going away are not covered.
+- Memory (private) after the first ten minutes: 9.5 to 10.1 GB with Direct3D 11, 10.1 to 10.7 with
+  Vulkan, 10.6 to 11.3 with OpenGL; the growth is mostly the colony's managed heap and slows down.
+- Open handles by type, once a minute: events move between 740 and 1,013, no type keeps growing.
+- Direct3D 11's debug layer: no warning or error. No exception or error line in any log.
+- The same with the colony paused (a "Mod differences" window, by mistake): Vulkan twice and
+  Direct3D 11 once, clean too.
+
+### Bugs of ours
+
+None found.

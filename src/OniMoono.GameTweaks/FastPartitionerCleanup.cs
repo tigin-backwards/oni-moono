@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using OniMoono.Tweaks;
@@ -33,6 +34,7 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Prefix, "System.Void ScenePartitioner::Remove(HandleVector`1/Handle<System.Int32>)")]
     [GameMember(GameUse.Postfix | GameUse.Transpiler, "System.Void ScenePartitioner::Sim1000ms(System.Single)", "05fc3c89d3d74062 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "fd6073d6209c4325 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", Rewrites = 1)]
     [GameMember(GameUse.Uses, "System.Int32 HybridListHashSet`1::get_Count()")]
+    [GameMember(GameUse.Uses, "System.Void GameScenePartitioner::Free(HandleVector`1/Handle<System.Int32>&)")]
     public static class FastPartitionerCleanup
     {
         public const string Name = "fast-partitioner-cleanup";
@@ -48,10 +50,22 @@ namespace OniMoono.GameTweaks
                 transpiler: new HarmonyMethod(typeof(FastPartitionerCleanup), nameof(Transpiler)));
         }
 
+        /// The methods another owner's patch turns the tweak off for: the scan, and those every
+        /// freed handle has to pass through for the records to be complete.
+        internal static IEnumerable<MethodBase> Guarded() => new MethodBase[]
+        {
+            AccessTools.Method(typeof(ScenePartitioner), nameof(ScenePartitioner.Sim1000ms)),
+            AccessTools.Method(typeof(ScenePartitioner), nameof(ScenePartitioner.Remove)),
+            AccessTools.Method(typeof(GameScenePartitioner), nameof(GameScenePartitioner.Free)),
+        };
+        internal static ProbeRepairPolicy.GuardedKinds KindsOf(MethodBase method) => ProbeRepairPolicy.GuardedKinds.AllButPostfixes;
+
+        internal static readonly StandAside Aside = new StandAside(Name, 4096, Guarded, KindsOf);
+
         /// In each dirty node's scan, `entries.Count` (where the descending scan starts) becomes
         /// `Clean(entries, layer, y, x)`, which drops the freed entries itself and returns 0, so the
         /// scan's loop runs no times.
-        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, System.Reflection.MethodBase original)
+        static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
         {
             var list = new List<CodeInstruction>(instructions);
             var dirtyNode = AccessTools.Inner(typeof(ScenePartitioner), "DirtyNode");
@@ -82,8 +96,10 @@ namespace OniMoono.GameTweaks
             return list;
         }
 
+        /// How many entries the game's scan has left to look through: none, or all when the tweak is off.
         static int Clean(HybridListHashSet<Handle> entries, int layer, int y, int x)
         {
+            if (Aside.On) return entries.Count;
             nodes++;
             var lookup = GameScenePartitioner.Instance;
             dropped += PartitionerFreed.DropFreed(entries, layer, y, x);

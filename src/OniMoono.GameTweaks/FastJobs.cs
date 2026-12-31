@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using HarmonyLib;
@@ -31,6 +33,11 @@ namespace OniMoono.GameTweaks
     // The main thread, for the per-site plans and measurements (MainThread).
     [GameMember(GameUse.Postfix, "System.Void Game::OnPrefabInit()")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void JobManager::Run(IWorkItemCollection)", "dd3f5277f6a47c7f linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "355b5baec1f1de62 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Uses, "System.Boolean JobManager::DoNextWorkItem(System.Int32)")]
+    [GameMember(GameUse.Uses, "System.Void JobManager::DecrementActiveWorkerThreadCount()")]
+    [GameMember(GameUse.Uses, "JobManager/WorkerThread")]
+    [GameMember(GameUse.Uses, "System.Void JobManager/WorkerThread::Run()")]
+    [GameMember(GameUse.Uses, "System.Void JobManager/WorkerThread::PrintExceptions()")]
     public static class FastJobs
     {
         public const string Name = "fast-jobs";
@@ -39,13 +46,30 @@ namespace OniMoono.GameTweaks
         static readonly ConditionalWeakTable<JobManager, Scheduler> schedulers = new ConditionalWeakTable<JobManager, Scheduler>();
         static long runs, wrong;
 
-        // Default priority, no stand-down check yet (docs/research/tweak-step-aside-audit.md, #4).
         public static void Install(Harmony harmony)
         {
             MainThread.Install(harmony);
             if (FastJobsStats.Enabled) stats = new FastJobsStats(line => global::Debug.Log(line));
-            harmony.Patch(AccessTools.Method(typeof(JobManager), nameof(JobManager.Run)), prefix: new HarmonyMethod(typeof(FastJobs), nameof(Run)));
+            harmony.Patch(AccessTools.Method(typeof(JobManager), nameof(JobManager.Run)), prefix: new HarmonyMethod(typeof(FastJobs), nameof(Run)) { priority = Priority.Last });
         }
+
+        /// The methods another owner's patch turns the tweak off for: Run, and what it no longer
+        /// calls (JobManager's items and worker loop).
+        internal static IEnumerable<MethodBase> Guarded()
+        {
+            yield return AccessTools.Method(typeof(JobManager), nameof(JobManager.Run));
+            yield return AccessTools.Method(typeof(JobManager), nameof(JobManager.DoNextWorkItem));
+            yield return AccessTools.Method(typeof(JobManager), nameof(JobManager.DecrementActiveWorkerThreadCount));
+            var worker = AccessTools.Inner(typeof(JobManager), "WorkerThread");
+            yield return AccessTools.Method(worker, "Run");
+            yield return AccessTools.Method(worker, "PrintExceptions");
+        }
+
+        /// A postfix of JobManager.Run runs after the tweak's prefix all the same.
+        internal static ProbeRepairPolicy.GuardedKinds KindsOf(MethodBase method) =>
+            method.DeclaringType == typeof(JobManager) && method.Name == nameof(JobManager.Run) ? ProbeRepairPolicy.GuardedKinds.AllButPostfixes : ProbeRepairPolicy.GuardedKinds.All;
+
+        internal static readonly StandAside Aside = new StandAside(Name, 4096, Guarded, KindsOf);
 
         /// One Run: its items, the next index to take and how many have not finished.
         sealed class Batch : HeldBatch
@@ -241,7 +265,7 @@ namespace OniMoono.GameTweaks
         {
             var threads = __instance.threads;
             // Single-threaded managers (one core) run as the game does.
-            if (threads == null || threads.Count == 0) return true;
+            if (threads == null || threads.Count == 0 || Aside.On) return true;
             schedulers.GetValue(__instance, m => new Scheduler(m.threads.Count)).Run(work_items);
             return false;
         }

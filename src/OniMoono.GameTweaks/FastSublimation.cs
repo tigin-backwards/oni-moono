@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using Linq = System.Linq.Expressions;
 using HarmonyLib;
 using UnityEngine;
@@ -80,6 +81,14 @@ namespace OniMoono.GameTweaks
             harmony.Patch(AccessTools.Method(typeof(Sublimates), "OnCleanUp"), prefix: new HarmonyMethod(typeof(FastSublimation), nameof(CleanedUp)));
         }
 
+        /// The methods another owner's patch turns the tweak off for: those a skipped item doesn't reach.
+        internal static IEnumerable<MethodBase> Guarded() => new[]
+        {
+            AccessTools.Method(typeof(Sublimates), nameof(Sublimates.Sim200ms)), AccessTools.Method(typeof(SimTemperatureTransfer), "OnGetTemperature"),
+        };
+
+        internal static readonly StandAside Aside = new StandAside(Name, 1024, Guarded);
+
         static Func<Sublimates, int> CompileEmitState()
         {
             var item = Linq.Expression.Parameter(typeof(Sublimates));
@@ -126,6 +135,7 @@ namespace OniMoono.GameTweaks
             int count = items.Count;
             if (mirror.Rows.Length < count) Array.Resize(ref mirror.Rows, Math.Max(count, mirror.Rows.Length * 2));
             var rows = mirror.Rows;
+            bool all = Aside.On;
             for (int i = 0; i < count; i++)
             {
                 var entry = items[i];
@@ -135,7 +145,7 @@ namespace OniMoono.GameTweaks
                 items[i] = entry;
                 ref var row = ref rows[i];
                 // The row is this entry's only if it holds the same item (a reference compare).
-                if (row.Skippable && ReferenceEquals(row.Item, entry.data) && !changed[row.Watch] && Unchanged(ref row))
+                if (!all && row.Skippable && ReferenceEquals(row.Item, entry.data) && !changed[row.Watch] && Unchanged(ref row))
                 {
                     if (!verify)
                     {

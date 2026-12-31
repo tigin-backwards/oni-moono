@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using OniMoono.Tweaks;
@@ -20,6 +21,7 @@ namespace OniMoono.GameTweaks
     /// swept are swept anyway and any entry dropped there is logged.
     [GameMember(GameUse.Prefix, "System.Void KBatchedAnimController::OnDestroy()")]
     [GameMember(GameUse.Prefix | GameUse.Replaces, "System.Void KBatchedAnimUpdater::CleanUp()", "c7ab6262d3b6aaf6 linux-744825 win-744825 linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861", "791aedce58afce33 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612")]
+    [GameMember(GameUse.Uses, "System.Boolean KBatchedAnimUpdater::DoGridProcessing()")]
     public static class FastAnimCleanup
     {
         public const string Name = "fast-anim-cleanup";
@@ -34,16 +36,34 @@ namespace OniMoono.GameTweaks
         public static void Install(Harmony harmony)
         {
             harmony.Patch(AccessTools.Method(typeof(KBatchedAnimController), "OnDestroy"), prefix: new HarmonyMethod(typeof(FastAnimCleanup), nameof(Destroyed)));
-            // Default priority, no stand-down check yet (docs/research/tweak-step-aside-audit.md, #8).
-            harmony.Patch(AccessTools.Method(typeof(KBatchedAnimUpdater), "CleanUp"), prefix: new HarmonyMethod(typeof(FastAnimCleanup), nameof(CleanUp)));
+            harmony.Patch(AccessTools.Method(typeof(KBatchedAnimUpdater), "CleanUp"), prefix: new HarmonyMethod(typeof(FastAnimCleanup), nameof(CleanUp)) { priority = Priority.Last });
         }
 
-        static void Destroyed(KBatchedAnimController __instance) => destroyed.Add((__instance.GetInstanceID(), int.MaxValue));
+        /// The methods another owner's patch turns the tweak off for: CleanUp, and the check it copies.
+        internal static IEnumerable<MethodBase> Guarded() => new[]
+        {
+            AccessTools.Method(typeof(KBatchedAnimUpdater), "CleanUp"), AccessTools.Method(typeof(KBatchedAnimUpdater), "DoGridProcessing"),
+        };
+
+        /// A postfix of CleanUp runs after the tweak's prefix all the same.
+        internal static ProbeRepairPolicy.GuardedKinds KindsOf(MethodBase method) =>
+            method.Name == "CleanUp" ? ProbeRepairPolicy.GuardedKinds.AllButPostfixes : ProbeRepairPolicy.GuardedKinds.All;
+
+        internal static readonly StandAside Aside = new StandAside(Name, 4096, Guarded, KindsOf);
+
+        /// Asked here too: a mod's prefix that skips CleanUp skips the tweak's, and nothing would
+        /// let go of the ids.
+        static void Destroyed(KBatchedAnimController __instance)
+        {
+            if (Aside.On) destroyed.Clear();
+            else destroyed.Add((__instance.GetInstanceID(), int.MaxValue));
+        }
 
         /// KBatchedAnimUpdater.CleanUp: the same 16 chunks in the same order, swept only where a
         /// recently destroyed controller's entry may remain.
         static bool CleanUp(KBatchedAnimUpdater __instance)
         {
+            if (Aside.On) return true;
             var controllers = __instance.controllerGrid;
             if (controllers == null)
             {

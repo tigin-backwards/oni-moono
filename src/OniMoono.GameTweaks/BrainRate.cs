@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
 using OniMoono.Tweaks;
@@ -76,9 +77,8 @@ namespace OniMoono.GameTweaks
             dupeGroup = typeof(BrainScheduler.DupeBrainGroup);
             critterGroup = typeof(BrainScheduler.CreatureBrainGroup);
             probeCount = AccessTools.MethodDelegate<Func<BrainGroup, int>>(AccessTools.Method(typeof(BrainGroup), "InitialProbeCount"));
-            // Default priority, no stand-down check yet: a mod's later bool prefix is skipped
-            // (docs/research/tweak-step-aside-audit.md, #15).
-            harmony.Patch(AccessTools.Method(typeof(BrainScheduler), nameof(BrainScheduler.RenderEveryTick)), prefix: new HarmonyMethod(typeof(BrainRate), nameof(RenderEveryTick)));
+            // Last: a mod's prefix that skips the game's code skips this too.
+            harmony.Patch(AccessTools.Method(typeof(BrainScheduler), nameof(BrainScheduler.RenderEveryTick)), prefix: new HarmonyMethod(typeof(BrainRate), nameof(RenderEveryTick)) { priority = Priority.Last });
             var cap = new HarmonyMethod(typeof(BrainRate), nameof(InitialProbeCount));
             harmony.Patch(AccessTools.Method(dupeGroup, "InitialProbeCount"), postfix: cap);
             harmony.Patch(AccessTools.Method(critterGroup, "InitialProbeCount"), postfix: cap);
@@ -86,10 +86,17 @@ namespace OniMoono.GameTweaks
             CritterNeedsFirst.Install(harmony);
         }
 
+        /// The method another owner's patch turns the tweak off for (postfixes run after it all the same).
+        internal static IEnumerable<MethodBase> Guarded() => new[] { AccessTools.Method(typeof(BrainScheduler), nameof(BrainScheduler.RenderEveryTick)) };
+        internal static ProbeRepairPolicy.GuardedKinds KindsOf(MethodBase method) => ProbeRepairPolicy.GuardedKinds.AllButPostfixes;
+
+        internal static readonly StandAside Aside = new StandAside(Name, 1024, Guarded, KindsOf);
+
         /// BrainScheduler.RenderEveryTick: each group as the game runs it, with this frame's
         /// allowance as its probe count; a group with none this frame is not run.
         static bool RenderEveryTick(BrainScheduler __instance, float dt)
         {
+            if (Aside.On) return true;
             if (Game.IsQuitting() || KMonoBehaviour.isLoadingScene) return false;
             if (!ReferenceEquals(scheduler, __instance)) { scheduler = __instance; allowances.Clear(); }
             float real = Time.unscaledDeltaTime;

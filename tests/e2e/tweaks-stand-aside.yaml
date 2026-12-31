@@ -1,0 +1,28 @@
+# Game tweaks that replace a method of the game, or call it less often, beside a mod that patches
+# it (tools/StandAsideTestMod counts the calls): the mod's patch has to run as in the original, so
+# the tweak turns itself off and names the patch. A late-game colony in both players, with these
+# tweaks alone on in ours.
+from: U57
+memory_gb: 7
+test_mods: [StandAsideTestMod]
+game_tweaks: [brain-rate, off-screen-conveyors, fast-jobs, fast-anim-cleanup, fast-sublimation, fast-symbol-overrides, fast-offset-tables, fast-partitioner-cleanup]
+steps:
+  - run: {seconds: 5}
+  - expect_state:
+      "type:StandAsideTestMod.Mod::Brains": {save_as: brains}
+      "type:StandAsideTestMod.Mod::Rails": {save_as: rails}
+      "type:StandAsideTestMod.Mod::Cleanups": {save_as: cleanups}
+      "type:StandAsideTestMod.Mod::Items": {save_as: items}
+      "type:StandAsideTestMod.Mod::Sublimations": {save_as: sublimations}
+      "type:StandAsideTestMod.Mod::Setters": {save_as: setters}
+      "type:StandAsideTestMod.Mod::Offsets": {save_as: offsets}
+  - run: {seconds: 30}
+  # Each pass runs once a frame or so in the game; the last three have thousands of items a pass.
+  - expect_state:
+      "type:StandAsideTestMod.Mod::Brains": ">= brains + 100"
+      "type:StandAsideTestMod.Mod::Rails": ">= rails + 100"
+      "type:StandAsideTestMod.Mod::Cleanups": ">= cleanups + 100"
+      "type:StandAsideTestMod.Mod::Items": ">= items + 1000"
+      "type:StandAsideTestMod.Mod::Setters": ">= setters + 1000"
+      "type:StandAsideTestMod.Mod::Sublimations": [">= sublimations + 1000", ">= 0.8 * original"]
+      "type:StandAsideTestMod.Mod::Offsets": ">= offsets + 100000"

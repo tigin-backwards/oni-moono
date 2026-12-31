@@ -20,9 +20,10 @@ namespace OniMoono.Host.GameTweaks
         /// `compress`: false when background-save does the compressing (with this zlib).
         public static void Install(Harmony harmony, bool compress)
         {
-            // Mods' prefixes run first (Better Save takes the body itself).
+            // Mods' prefixes run first (Better Save takes the body itself; one that reads its own
+            // format would otherwise be passed by).
             if (compress) harmony.Patch(AccessTools.Method("SaveLoader:CompressContents"), prefix: new HarmonyMethod(typeof(FastSaveCompression), nameof(Compress)) { priority = Priority.Last });
-            harmony.Patch(AccessTools.Method("SaveLoader:DecompressContents"), prefix: new HarmonyMethod(typeof(FastSaveCompression), nameof(Decompress)));
+            harmony.Patch(AccessTools.Method("SaveLoader:DecompressContents"), prefix: new HarmonyMethod(typeof(FastSaveCompression), nameof(Decompress)) { priority = Priority.Last });
         }
 
         /// SaveLoader.CompressContents(BinaryWriter, byte[], int): the compressed body follows the

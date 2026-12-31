@@ -161,8 +161,8 @@ namespace OniMoono.Tests
         /// mod-overlaps-zh.yaml expect these rows, counts and tooltips.
         static readonly (string Tweak, string Type, string Method, PatchKind Kind, bool CanSkip, OverlapGrade Grade)[] TestModPatches =
         [
-            ("fast-jobs", "JobManager", "Run", PatchKind.Transpiler, false, OverlapGrade.High),
-            ("fast-anim-cleanup", "KBatchedAnimUpdater", "CleanUp", PatchKind.Prefix, true, OverlapGrade.High),
+            ("fast-particle-collision", "HighEnergyParticle", "CheckCollision", PatchKind.Transpiler, false, OverlapGrade.High),
+            ("fix-sound-piles", "KFMOD", "BeginOneShot", PatchKind.Prefix, true, OverlapGrade.High),
             ("fast-sublimation", "Sublimates", "OnSpawn", PatchKind.Postfix, false, OverlapGrade.Low),
             ("fast-smi-lookups", "StateMachineController", "GetSMI", PatchKind.Postfix, false, OverlapGrade.StepsAside),
         ];
@@ -186,6 +186,7 @@ namespace OniMoono.Tests
             var sources = new[] { "OniMoono.GameTweaks", Path.Combine("OniMoono.Host", "GameTweaks") }
                 .SelectMany(d => Directory.GetFiles(Path.Combine(Src(), d), "*.cs")).Order(StringComparer.Ordinal)
                 .Select(f => (File: Path.GetRelativePath(Src(), f), Text: File.ReadAllText(f))).ToArray();
+            var names = File.ReadAllText(Path.Combine(Src(), "OniMoono.Host", "GameTweaks", "GameTweakNames.cs"));
             var problems = new List<string>();
             foreach (var p in TestModPatches)
             {
@@ -197,7 +198,9 @@ namespace OniMoono.Tests
                     foreach (Match m in declared.Matches(text))
                         if (Regex.IsMatch(m.Groups[1].Value, @"\b(Prefix|Postfix|Transpiler|Finalizer)\b"))
                         {
-                            var name = Regex.Match(text, @"const string Name = ""([a-z0-9-]+)""");
+                            // Name = "fast-x", or GameTweakNames.FastX with the text there.
+                            var name = Regex.Match(text, @"const string Name = (?:""([a-z0-9-]+)""|GameTweakNames\.(\w+))");
+                            if (name.Groups[2].Success) name = Regex.Match(names, @"\b" + name.Groups[2].Value + @" = ""([a-z0-9-]+)""");
                             patching.Add(name.Success ? name.Groups[1].Value : file);
                         }
                 patching = patching.Distinct().Order(StringComparer.Ordinal).ToList();
@@ -288,9 +291,9 @@ namespace OniMoono.Tests
                 s => $"<color=#FFB040>{Ui(s)("NOT_AVAILABLE_TIP")}</color>\n\n{GainTip(s, "fast-jobs")}"),
             ("mod-overlaps-en.yaml", "2 overlaps", s => string.Format(Ui(s)("OVERLAPS_MANY"), ModOverlapsCore.HighCount(TestModOverlaps()))),
             ("mod-overlaps-en.yaml", "~Open Moono Tweaks", s => Ui(s)("OVERLAPS_TIP")),
-            ("mod-overlaps-en.yaml", "~Overlap Test also patches JobManager.Run (it rewrites the game's code).", s => OverlapTip(s, "fast-jobs")),
-            ("mod-overlaps-en.yaml", @"/JobManager.Run \(it rewrites the game's code\).<\/color>\nIf something looks wrong, turn this tweak off.$/", s => OverlapTip(s, "fast-jobs")),
-            ("mod-overlaps-en.yaml", "~Overlap Test also patches KBatchedAnimUpdater.CleanUp (it can skip the game's code).", s => OverlapTip(s, "fast-anim-cleanup")),
+            ("mod-overlaps-en.yaml", "~Overlap Test also patches HighEnergyParticle.CheckCollision (it rewrites the game's code).", s => OverlapTip(s, "fast-particle-collision")),
+            ("mod-overlaps-en.yaml", @"/HighEnergyParticle.CheckCollision \(it rewrites the game's code\).<\/color>\nIf something looks wrong, turn this tweak off.$/", s => OverlapTip(s, "fast-particle-collision")),
+            ("mod-overlaps-en.yaml", "~Overlap Test also patches KFMOD.BeginOneShot (it can skip the game's code).", s => OverlapTip(s, "fix-sound-piles")),
             ("mod-overlaps-en.yaml", "~Overlap Test also patches Sublimates.OnSpawn.\nIf something looks wrong, turn this tweak off.", s => OverlapTip(s, "fast-sublimation")),
             ("mod-overlaps-en.yaml", "~Off while Overlap Test is loaded, as it patches StateMachineController.GetSMI.", s => OverlapTip(s, "fast-smi-lookups")),
             ("github-update.yaml", "MOONO UPDATE", s => Ui(s)("GITHUB_TITLE")),
@@ -315,7 +318,7 @@ namespace OniMoono.Tests
             ("mod-overlaps-badges.yaml", "2 overlaps", s => string.Format(Ui(s)("OVERLAPS_MANY"), ModOverlapsCore.HighCount(TestModOverlaps()))),
             ("mod-overlaps-zh.yaml", "2 处重叠", s => string.Format(Ui(s)("OVERLAPS_MANY"), ModOverlapsCore.HighCount(TestModOverlaps()))),
             ("mod-overlaps-zh.yaml", "~打开 Moono 调整项", s => Ui(s)("OVERLAPS_TIP")),
-            ("mod-overlaps-zh.yaml", "~Overlap Test 也修补了 JobManager.Run（它会改写游戏的代码）。", s => OverlapTip(s, "fast-jobs")),
+            ("mod-overlaps-zh.yaml", "~Overlap Test 也修补了 HighEnergyParticle.CheckCollision（它会改写游戏的代码）。", s => OverlapTip(s, "fast-particle-collision")),
             ("mod-overlaps-zh.yaml", "~Overlap Test 也修补了 Sublimates.OnSpawn。", s => OverlapTip(s, "fast-sublimation")),
             ("mod-overlaps-zh.yaml", "~加载 Overlap Test 时关闭", s => OverlapTip(s, "fast-smi-lookups")),
             ("workshop-loader.yaml", "Play with Moono?", s => Loader(s, "TITLE")),

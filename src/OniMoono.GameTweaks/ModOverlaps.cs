@@ -224,6 +224,13 @@ namespace OniMoono.GameTweaks
             Add(FastArmBatches.Name, FastArmBatches.Guarded);
             Add(CullAnimBatches.Name, CullAnimBatches.Guarded);
             Add(FastConveyorSteps.Name, FastConveyorSteps.Guarded);
+            Add(OffscreenConveyors.Name, OffscreenConveyors.Guarded, OffscreenConveyors.KindsOf);
+            Add(BrainRate.Name, BrainRate.Guarded, BrainRate.KindsOf);
+            Add(FastJobs.Name, FastJobs.Guarded, FastJobs.KindsOf);
+            Add(FastAnimCleanup.Name, FastAnimCleanup.Guarded, FastAnimCleanup.KindsOf);
+            Add(FastSublimation.Name, FastSublimation.Guarded);
+            Add(FastOffsetTables.Name, FastOffsetTables.Guarded);
+            Add(FastPartitionerCleanup.Name, FastPartitionerCleanup.Guarded, FastPartitionerCleanup.KindsOf);
             Add(DirectRailBridges.Name, DirectRailBridges.Guarded);
             Add(OffWorldFallers.Name, OffWorldFallers.Guarded, OffWorldFallers.KindsOf);
             Add(InstantReachability.Name, InstantReachability.Guarded);

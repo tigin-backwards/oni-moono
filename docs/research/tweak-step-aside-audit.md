@@ -4,7 +4,8 @@ Which game methods each game tweak replaces, calls less often, copies or wraps, 
 steps aside when another Harmony owner patches them, and which real mods do. An audit only: no
 tweak changed. Branches: origin/master (U59, 5f945509) and origin/u60 (U60, 2c2c6a7e).
 
-The tweaks added or changed after that are in
+Most of the gaps it lists are closed: [Guards added](#guards-added-2026-12-31). The tweaks added
+or changed after it are in
 [Tweaks added or changed since](#tweaks-added-or-changed-since-2026-11-14), audited 2026-11-14.
 
 ## Sources and limits
@@ -423,6 +424,27 @@ guard yet, so their mods stay on the list. #2 left it: `fast-anim-events` stands
   Cooperative Colonies' of `UtilityNetworkManager.Update` were not read; the tweak's skip
   relies on those methods' bodies and does not guard them.
 - On U60 the mods' patches were not re-read against U60 builds of the mods.
+
+## Guards added (2026-12-31)
+
+The eight tweaks above that replaced or skipped a game method without looking for other owners
+step aside now: `fast-jobs` (#4), `fast-sublimation` (#3), `fast-symbol-overrides`' setters (#6),
+`fast-anim-cleanup` (#8), `fast-offset-tables` (#9), `fast-partitioner-cleanup` (#10),
+`brain-rate` (#15) and `off-screen-conveyors` (#16). `src/OniMoono.GameTweaks/StandAside.cs` holds
+the check: at the tweak's first call, then every so many, whether another owner patches a method
+on its `Guarded` list; once off it stays off until the game restarts, with a line in Player.log.
+Their replacing prefixes run last, and the Moono Tweaks screen says "Off while ... is loaded".
+
+`fast-serialization` (#1) runs last too, and leaves a save's objects to the game while a mod
+transpiles `SerializeData` or patches `Helper.WriteValue`. `fast-save-compression`'s
+`DecompressContents` prefix (#11) runs last.
+
+Tests: `tweaks-stand-aside` (a mod that counts its calls gets the original's) and `save-hooks`.
+
+`fast-offset-tables` also kept every item it had marked when a mod replaced
+`FetchManager.UpdatePickups` or skipped `PickupableSensor.Update`: its list was emptied only
+there, so it grew for as long as the colony was played. Jlib (3835083839) replaces that method.
+`fast-offset-tables-no-fetch` checks it.
 
 ## Guard shapes
 

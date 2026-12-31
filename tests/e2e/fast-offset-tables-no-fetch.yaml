@@ -1,0 +1,12 @@
+# fast-offset-tables beside a mod that skips the game's fetch update (tools/StandAsideTestMod with
+# ONI_STAND_ASIDE_TEST=fetch, as Fast Track did on U59): the tweak's pass over its marked items
+# never runs, so it must mark none, or the marks keep every item there ever was, destroyed ones
+# too. Ours only (`--player ours`): the original has no such tweak.
+from: U57
+memory_gb: 7
+test_mods: [StandAsideTestMod]
+env: {ONI_TWEAK_SETTINGS: "1", ONI_STAND_ASIDE_TEST: fetch}
+steps:
+  - run: {seconds: 30}
+  - expect_state:
+      "type:OniMoono.GameTweaks.FastOffsetTables::marked.Count": 0

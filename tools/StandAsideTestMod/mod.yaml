@@ -1,0 +1,3 @@
+title: "Stand Aside Test"
+description: "Moono test mod: counts the calls of methods that game tweaks replace or call less often"
+staticID: StandAsideTestMod

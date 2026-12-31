@@ -93,10 +93,10 @@ namespace OniMoono.GameTweaks
             var type = typeof(SymbolOverrideInfoGpuData);
             harmony.Patch(AccessTools.Method(type, nameof(SymbolOverrideInfoGpuData.SetSymbolOverrideInfo),
                     new[] { typeof(int), typeof(int), typeof(int), typeof(KBatchGroupData), typeof(int), typeof(int) }),
-                prefix: new HarmonyMethod(typeof(FastSymbolOverrides), nameof(SetRange)));
+                prefix: new HarmonyMethod(typeof(FastSymbolOverrides), nameof(SetRange)) { priority = Priority.Last });
             harmony.Patch(AccessTools.Method(type, nameof(SymbolOverrideInfoGpuData.SetSymbolOverrideInfo),
                     new[] { typeof(int), typeof(KAnim.Build.SymbolFrameInstance).MakeByRefType() }),
-                prefix: new HarmonyMethod(typeof(FastSymbolOverrides), nameof(SetOne)));
+                prefix: new HarmonyMethod(typeof(FastSymbolOverrides), nameof(SetOne)) { priority = Priority.Last });
             if (plans || timing)
             {
                 foreach (var method in KeptCalls())
@@ -129,12 +129,19 @@ namespace OniMoono.GameTweaks
             yield return AccessTools.Method(atlas, nameof(KAnimBatch.AtlasList.GetAtlasIdx));
             yield return AccessTools.Method(atlas, nameof(KAnimBatch.AtlasList.Add));
             yield return AccessTools.Method(atlas, nameof(KAnimBatch.AtlasList.Clear));
-            var type = typeof(SymbolOverrideInfoGpuData);
-            yield return AccessTools.Method(type, nameof(SymbolOverrideInfoGpuData.SetSymbolOverrideInfo),
-                new[] { typeof(int), typeof(int), typeof(int), typeof(KBatchGroupData), typeof(int), typeof(int) });
-            yield return AccessTools.Method(type, nameof(SymbolOverrideInfoGpuData.SetSymbolOverrideInfo),
-                new[] { typeof(int), typeof(KAnim.Build.SymbolFrameInstance).MakeByRefType() });
+            foreach (var setter in Setters()) yield return setter;
         }
+
+        /// Patched by another owner, the setters run for the entries that already hold their values too.
+        internal static System.Reflection.MethodBase[] Setters() => new System.Reflection.MethodBase[]
+        {
+            AccessTools.Method(typeof(SymbolOverrideInfoGpuData), nameof(SymbolOverrideInfoGpuData.SetSymbolOverrideInfo),
+                new[] { typeof(int), typeof(int), typeof(int), typeof(KBatchGroupData), typeof(int), typeof(int) }),
+            AccessTools.Method(typeof(SymbolOverrideInfoGpuData), nameof(SymbolOverrideInfoGpuData.SetSymbolOverrideInfo),
+                new[] { typeof(int), typeof(KAnim.Build.SymbolFrameInstance).MakeByRefType() }),
+        };
+
+        internal static readonly StandAside SettersAside = new StandAside(Name, 100000, Setters);
 
         static bool checkedPatches, off;
         static int callsSincePatchCheck;
@@ -193,10 +200,11 @@ namespace OniMoono.GameTweaks
         static bool SetRange(SymbolOverrideInfoGpuData __instance, int symbol_start_idx, int symbol_num_frames, int atlas_idx, KBatchGroupData source_data, int source_start_idx, int source_num_frames)
         {
             var infos = __instance.symbolOverrideInfoConverter.symbolOverrideInfos;
+            bool all = SettersAside.On;
             for (int i = 0; i < symbol_num_frames; i++)
             {
                 var frame = source_data.symbolFrameInstances[source_start_idx + Math.Min(source_num_frames - 1, i)];
-                if (!Holds(infos[symbol_start_idx + i], atlas_idx, frame))
+                if (all || !Holds(infos[symbol_start_idx + i], atlas_idx, frame))
                 {
                     Writing(__instance, symbol_start_idx, symbol_num_frames);
                     return true;
@@ -208,7 +216,7 @@ namespace OniMoono.GameTweaks
         /// SetSymbolOverrideInfo(index, ref frame): false (skipped) when the entry already holds it.
         static bool SetOne(SymbolOverrideInfoGpuData __instance, int symbol_idx, ref KAnim.Build.SymbolFrameInstance symbol_frame_instance)
         {
-            if (Holds(__instance.symbolOverrideInfoConverter.symbolOverrideInfos[symbol_idx], symbol_frame_instance.buildImageIdx, symbol_frame_instance)) return false;
+            if (!SettersAside.On && Holds(__instance.symbolOverrideInfoConverter.symbolOverrideInfos[symbol_idx], symbol_frame_instance.buildImageIdx, symbol_frame_instance)) return false;
             Writing(__instance, symbol_idx, 1);
             return true;
         }

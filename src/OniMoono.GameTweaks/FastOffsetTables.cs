@@ -44,6 +44,9 @@ namespace OniMoono.GameTweaks
     [GameMember(GameUse.Mirrors, "System.Void FetchManager/UpdateOffsetTables::Finish()", "6d489f3399685a4a linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "3bbfe55f1302d5ed linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Mirrors, "HandleVector`1/Handle<!0> HandleVector`1::PackHandle(System.Int32)", "a4cfb35ec41a1f88 linux-761015 linux-761211 linux-761654 linux-762107 linux-762230 linux-763023 linux-763325 linux-763612 win-761015 win-761211 win-761654 win-762107 win-762230 win-763023 win-763325 win-763612", "9e3fc90495fba39f linux-763796 win-763796 linux-764025 win-764025 linux-764961 win-764961 linux-766087 win-766087 linux-766861 win-766861")]
     [GameMember(GameUse.Uses, "System.Void GlobalJobManager::Run(IWorkItemCollection)")]
+    [GameMember(GameUse.Uses, "System.Collections.Generic.IReadOnlyList`1<CellOffset> OffsetTracker::GetOffsets(System.Int32)")]
+    [GameMember(GameUse.Uses, "System.Boolean OffsetTracker::ValidateOffsets(System.Int32)")]
+    [GameMember(GameUse.Uses, "System.Void FetchManager/FetchablesByPrefabId::UpdateOffsetTables()")]
     public static class FastOffsetTables
     {
         public const string Name = "fast-offset-tables";
@@ -80,6 +83,20 @@ namespace OniMoono.GameTweaks
             harmony.Patch(AccessTools.Method(typeof(FetchManager), nameof(FetchManager.Remove)), prefix: new HarmonyMethod(typeof(FastOffsetTables), nameof(Removing)));
             harmony.Patch(AccessTools.Method(typeof(FetchManager), nameof(FetchManager.UpdatePickups)), transpiler: new HarmonyMethod(typeof(FastOffsetTables), nameof(UpdatePickupsTranspiler)));
         }
+
+        /// The methods another owner's patch turns the tweak off for: those the unmarked items don't reach.
+        internal static IEnumerable<MethodBase> Guarded() => new[]
+        {
+            AccessTools.Method(typeof(Workable), nameof(Workable.GetOffsets), new[] { typeof(int) }),
+            AccessTools.Method(typeof(Workable), nameof(Workable.ValidateOffsets), new[] { typeof(int) }),
+            AccessTools.Method(typeof(OffsetTracker), nameof(OffsetTracker.GetOffsets)),
+            AccessTools.Method(typeof(OffsetTracker), nameof(OffsetTracker.ValidateOffsets)),
+            AccessTools.Method(typeof(FetchManager.FetchablesByPrefabId), nameof(FetchManager.FetchablesByPrefabId.UpdateOffsetTables)),
+            AccessTools.Method(typeof(FetchManager.UpdateOffsetTables), nameof(FetchManager.UpdateOffsetTables.Run)),
+            AccessTools.Method(typeof(FetchManager.UpdateOffsetTables), nameof(FetchManager.UpdateOffsetTables.Finish)),
+        };
+
+        internal static readonly StandAside Aside = new StandAside(Name, 1024, Guarded);
 
         /// After each `this.offsetTracker = …` in Workable: TrackerAssigned(this).
         static IEnumerable<CodeInstruction> TrackerAssignments(IEnumerable<CodeInstruction> instructions, MethodBase original)
@@ -118,8 +135,12 @@ namespace OniMoono.GameTweaks
             return list;
         }
 
+        /// Nothing is marked before the first pass, which marks every item: with a mod that
+        /// replaces the game's fetch update no pass is made, and the marks would keep
+        /// every item there ever was.
         static void Mark(Pickupable item)
         {
+            if (boundTo is null || Aside.Why != null) return;
             lock (marked) marked.Add(item);
         }
 
@@ -175,8 +196,16 @@ namespace OniMoono.GameTweaks
         /// The offset pass, in place of the job.
         [MirrorsGame("System.Void FetchManager/UpdateOffsetTables::Run(System.Object,System.Int32)")]
         [MirrorsGame("System.Void FetchManager/UpdateOffsetTables::Finish()")]
-        static void FixOffsets(IWorkItemCollection _, FetchManager manager)
+        static void FixOffsets(IWorkItemCollection job, FetchManager manager)
         {
+            if (Aside.On)
+            {
+                lock (marked) marked.Clear();
+                registered.Clear();
+                boundTo = null;
+                GlobalJobManager.Run(job);
+                return;
+            }
             updates++;
             if (!ReferenceEquals(manager, boundTo)) Bind(manager);
             if (duplicates)
