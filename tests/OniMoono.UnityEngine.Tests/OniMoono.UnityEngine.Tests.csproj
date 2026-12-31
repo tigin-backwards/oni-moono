@@ -154,6 +154,7 @@
     <Compile Include="../../src/OniMoono.Host/Launcher/ReleaseNotesStore.cs" Link="Host/Launcher/ReleaseNotesStore.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/SaveFiles.cs" Link="Host/Launcher/SaveFiles.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/FallbackFont.cs" Link="Host/Launcher/FallbackFont.cs" />
+    <Compile Include="../../src/OniMoono.Host/Launcher/FontConfig.cs" Link="Host/Launcher/FontConfig.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/UiRules.cs" Link="Host/Launcher/UiRules.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/TitleBar.cs" Link="Host/Launcher/TitleBar.cs" />
     <Compile Include="../../src/OniMoono.Host/Launcher/TaskbarProgress.cs" Link="Host/Launcher/TaskbarProgress.cs" />

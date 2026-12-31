@@ -65,9 +65,15 @@ namespace OniMoono.Host.Launcher
         static IEnumerable<(string Path, int Face)> FallbackFonts()
         {
             var system = OperatingSystem.IsWindows() ? OSPlatform.Windows : OperatingSystem.IsMacOS() ? OSPlatform.OSX : OSPlatform.Linux;
-            foreach (var group in FallbackFont.Groups(system, Environment.GetFolderPath(Environment.SpecialFolder.Fonts), LauncherText.Code))
+            var used = new HashSet<string>();
+            foreach (var group in FallbackFont.Groups(system, Environment.GetFolderPath(Environment.SpecialFolder.Fonts), LauncherText.Code, FontConfig.Match))
                 foreach (var font in group)
-                    if (File.Exists(font.Path)) { yield return font; break; }
+                    if (File.Exists(font.Path))
+                    {
+                        // (One file can hold every script: once.)
+                        if (used.Add(font.Path)) yield return font;
+                        break;
+                    }
         }
 
         /// A white square with rounded corners and smooth edges: the nine-slice every rounded

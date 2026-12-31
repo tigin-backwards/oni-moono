@@ -52,5 +52,28 @@ namespace OniMoono.Tests
             var cjk = FallbackFont.Groups(OSPlatform.Linux, "", language)[1];
             Assert.All(cjk, f => Assert.Equal(f.Path.Contains("Noto") ? face : 0, f.Face));
         }
+
+        /// fontconfig's fonts come before the known places, the language's own first: in Steam's
+        /// container and on NixOS nothing is at those places.
+        [Theory]
+        [InlineData("zh", "zh-cn", "ja", "ko")]
+        [InlineData("ja", "ja", "zh-cn", "ko")]
+        [InlineData("ko", "ko", "zh-cn", "ja")]
+        [InlineData("ru", "zh-cn", "ja", "ko")]
+        public void LinuxAsksFontconfig(string language, params string[] order)
+        {
+            var groups = FallbackFont.Groups(OSPlatform.Linux, "", language, wanted => ("/run/host/fonts/" + wanted, 2));
+            Assert.Equal("/run/host/fonts/ru", groups[0][^1].Path);
+            Assert.Equal(order.Select(o => ("/run/host/fonts/" + o, 2)), groups.Skip(1).Select(g => g[0]));
+        }
+
+        /// The installed fontconfig's answers are files that exist, and a language it doesn't know has none.
+        [Fact]
+        public void FontconfigsAnswerIsAFile()
+        {
+            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Linux)) return;
+            if (FontConfig.Match("ru") is { } found) Assert.True(File.Exists(found.Path));
+            Assert.Null(FontConfig.Match("xx-none"));
+        }
     }
 }

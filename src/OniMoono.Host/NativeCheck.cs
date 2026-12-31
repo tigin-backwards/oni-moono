@@ -31,6 +31,7 @@ namespace OniMoono.Host
             // Xlib and XRandR, which GLFW's X11 backend has loaded (KeyboardLayout reads the keymap
             // through Xlib, ScreenDpi the monitor's size through XRandR).
             if (name is "libx11.so.6" or "libxrandr.so.2") return "X11 client library";
+            if (name is "libfontconfig.so.1") return "Linux font library (optional: FontConfig.cs)";
             if (name.EndsWith(".dll") || name is "kernel32" or "kernelbase" or "advapi32" or "gdi32" or "gdiplus" or "user32" or "ole32" or "shell32" or "ntdll" or "powrprof") return "Windows library";
             if (name is "glfw" or "freetype" or "stb" or "vma" or "shaderc" or "shaderc_shared") return "the player's own native library, beside the host";
             // The Vulkan loader is the system's (VkContext.LoaderPresent; without it, OpenGL).
