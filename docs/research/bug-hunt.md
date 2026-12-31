@@ -112,3 +112,19 @@ damage like any other.
 ### Bugs of ours
 
 None found.
+
+## Round 5: old, large colonies (area 2)
+
+Tested on v2026.12.30.03 and the original game, build 766861 on Linux, default tweaks. A colony
+of 2,391 cycles and one of 50 Duplicants and 1,992 cycles, each loaded, played, saved and loaded
+again. The logs held no errors and no duplicate-ID warnings. The second colony then ran the same
+steps in both players: 60 seconds of play, save, load, save again without unpausing.
+
+No bug of ours. What the second save changed, and why:
+
+- Germ counts of about 150 objects, Duplicants among them, and germs on 60 to 70 that had none:
+  the original changes 145 and 62. The totals in the map's cells stay the same in both.
+- "Popped ear drums" is gone from Duplicants no longer under high pressure: the original too
+  (`PressureMonitor`).
+- The effect of eating rehydrated food is lost on load. The game's own bug: the effect is never
+  registered in `Db.effects` (`FoodRehydratorConfig`), so any load drops it.
