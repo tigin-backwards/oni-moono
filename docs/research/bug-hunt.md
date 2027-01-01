@@ -327,6 +327,7 @@ spec looked for the Planter Box in the Food category; it is in Farming now.
 - `UnityWebRequest` at 27 file names with spaces, `#`, `%`, `?`, `+`, accents and the like, each by
   10 ways of writing its address, in both players (UnityProbe `fileurl`); folders, missing and locked
   files, other methods, and downloads to a full disk.
+- 12,000 damaged mod zips read and unpacked (`ModArchive`): each failure is one the launcher shows.
 
 ### Bugs of ours
 
@@ -344,3 +345,8 @@ later start, and the running version plays.
 Left different in file addresses: a backslash in a name on Linux (the original takes it for a
 slash), the kind of exception for `file:/path` with accents, and a small download to a full disk,
 which the original calls a success though nothing is written. The rules were measured on Linux.
+
+**Seen once, not reproduced.** On a macOS runner (e740a20be, build job "Metal device") the player
+aborted 5 s into a start: a NullReferenceException in `ConcurrentDictionary.TryAddInternal`, called
+from `AllocMemDelegateHolder.GetRealInvokePtr`, Harmony's hook into the JIT. No other failed macOS
+run since 2026-12-14 (97 of them) has it.
