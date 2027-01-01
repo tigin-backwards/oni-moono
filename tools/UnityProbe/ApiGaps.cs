@@ -54,6 +54,9 @@
 //   redirect UnityWebRequest.redirectLimit: its default and what it takes, then redirects of each
 //           status, chains at, under and over a limit, a POST's method and body after one, a
 //           redirect without a Location, and which headers follow to the same and another host.
+//   fileurl UnityWebRequest at files whose names hold characters an address gives a meaning
+//           (space, #, %, ?, +, accents), by plain path, "file://" + path and Uri: the
+//           address it makes and whether the file is read.
 //   newer   members mods of late 2026 use: ScreenCapture.CaptureScreenshotAsTexture,
 //           SpriteRenderer.tileMode, MainModule.useUnscaledTime, Display.Activate,
 //           Canvas.targetDisplay (set), Physics and Physics2D.simulationMode, ProfilerRecorder over GC.Alloc, TMP_UpdateManager's
@@ -162,7 +165,7 @@ namespace SemanticsProbe
                 ("copy", CopyParts), ("misc", MiscParts), ("ps", ParticleParts), ("bounds", BoundsParts), ("video", VideoParts),
                 ("gui", GuiParts), ("sync", SyncParts), ("mipmap", MipmapParts), ("srgb", SrgbParts), ("volume", VolumeParts),
                 ("tempsrgb", TempSrgbParts), ("texclone", TexCloneParts), ("texarray", TexArrayParts), ("cubemap", CubemapParts),
-                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("redirect", RedirectParts), ("newer", NewerParts), ("ratios", RatiosParts), ("random", () => RandomCalls.Run(L)), ("text", TextParts),
+                ("scenes", ScenesParts), ("unload", UnloadParts), ("spritemask", SpriteMaskParts), ("angle", AngleParts), ("redirect", RedirectParts), ("fileurl", FileUrlParts), ("newer", NewerParts), ("ratios", RatiosParts), ("random", () => RandomCalls.Run(L)), ("text", TextParts),
             };
             foreach (var (name, run) in steps)
             {
@@ -283,6 +286,72 @@ namespace SemanticsProbe
             yield return Follow(server, "no handler limit 0", nobody);
             server.Stop();
             other.Stop();
+        }
+
+        // ----- fileurl -----
+
+        IEnumerator FileUrlParts()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "probe-fileurl");
+            Directory.CreateDirectory(dir);
+            foreach (var name in new[]
+            {
+                "plain", "a b", "c#1", "100%", "a%20b", "a%2", "a%zz", "plus+", "a+b c", "a+b%20c", "q?x", "é", "日本", "semi;x", "amp&x", "[x]", "{x}", "a'b", "a\\b", "a:b", "a|b", "~x", "@x", "a\"b", "a^b`", "..x", "e\u0301",
+            })
+            {
+                string path = dir + "/" + name;
+                L("file '" + name + "': " + Try(() => { File.WriteAllText(path, "<" + name + ">"); return "ok"; }));
+                foreach (var (how, url) in new (string, string)[]
+                {
+                    ("path", path), ("file://", "file://" + path), ("file:///", "file:///" + path), ("file:", "file:" + path), ("FILE://", "FILE://" + path), ("localhost", "file://localhost" + path),
+                    ("escaped", "file://" + Uri.EscapeUriString(path)), ("escaped data", "file://" + dir + "/" + Uri.EscapeDataString(name)),
+                })
+                    yield return ReadFile(how, () => Get(url));
+                yield return ReadFile("Uri", () => UnityWebRequest.Get(new Uri(path)));
+                yield return ReadFile("AbsoluteUri", () => Get(new Uri(path).AbsoluteUri));
+            }
+            File.WriteAllText(dir + "/empty", "");
+            yield return ReadFile("empty", () => Get("file://" + dir + "/empty"));
+            yield return ReadFile("folder", () => Get("file://" + dir));
+            yield return ReadFile("folder/", () => Get("file://" + dir + "/"));
+            yield return ReadFile("missing", () => Get("file://" + dir + "/none"));
+            yield return ReadFile("dots", () => Get("file://" + dir + "/../probe-fileurl/./plain"));
+            yield return ReadFile("double slash", () => Get("file://" + dir + "//plain"));
+            yield return ReadFile("HEAD", () => Get("file://" + dir + "/plain", null, "HEAD"));
+            yield return ReadFile("no handler", () => new UnityWebRequest("file://" + dir + "/plain"));
+            foreach (var method in new[] { "POST", "PUT", "DELETE", "get" })
+                yield return ReadFile(method, () => Get("file://" + dir + "/plain", null, method, method == "PUT" ? "{}" : null));
+            foreach (var (how, name) in new[] { ("missing", "/none"), ("folder", ""), ("empty", "/empty"), ("bad escape", "/a%zz"), ("escaped slash", "%2Fplain") })
+                yield return ReadFile("file:/// " + how, () => Get("file:///" + dir + name));
+            yield return ReadFile("file:/// HEAD", () => Get("file:///" + dir + "/plain", null, "HEAD"));
+            yield return ReadFile("file:/// no handler", () => new UnityWebRequest("file:///" + dir + "/plain"));
+            File.Delete(dir + "/locked");
+            File.WriteAllText(dir + "/locked", "x");
+            using (var chmod = System.Diagnostics.Process.Start("chmod", "000 " + dir + "/locked")) chmod.WaitForExit();
+            yield return ReadFile("locked", () => Get("file://" + dir + "/locked"));
+            yield return ReadFile("file:/// locked", () => Get("file:///" + dir + "/locked"));
+            // A download into a file on a full disk.
+            File.WriteAllBytes(dir + "/big", new byte[3000000]);
+            foreach (var (how, url) in new[] { ("small", "file://" + dir + "/plain"), ("big", "file://" + dir + "/big"), ("file:/// small", "file:///" + dir + "/plain"), ("file:/// big", "file:///" + dir + "/big") })
+                yield return ReadFile("full disk " + how, () => new UnityWebRequest(url) { downloadHandler = new DownloadHandlerFile("/dev/full") });
+            yield return ReadFile("unknown scheme", () => Get("foo://" + dir + "/plain"));
+            yield return ReadFile("empty address", () => Get(""));
+            yield return ReadFile("file:// alone", () => Get("file://"));
+        }
+
+        IEnumerator ReadFile(string how, Func<UnityWebRequest> make)
+        {
+            UnityWebRequest r = null;
+            string made = Try(() => { r = make(); return r.url; });
+            if (r == null)
+            {
+                L("  " + how + ": " + made);
+                yield break;
+            }
+            yield return r.SendWebRequest();
+            L("  " + how + ": " + made + " " + r.result + " " + r.responseCode + " error=" + Try(() => r.error) + " bytes=" + r.downloadedBytes + " text=" + Try(() => r.downloadHandler?.text)
+                + " headers=" + Try(() => r.GetResponseHeaders() is { } h ? string.Join("|", h) : null) + " down=" + F(r.downloadProgress) + " up=" + F(r.uploadProgress));
+            r.Dispose();
         }
 
         // ----- newer -----

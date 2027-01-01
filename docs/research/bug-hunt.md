@@ -321,12 +321,26 @@ spec looked for the Planter Box in the Food category; it is in Farming now.
 - Every place the host and launcher write a settings, state or cache file, read for what happens
   when the write fails (a full disk, files of another user). The settings, the sandbox's policy,
   the mods' records and the caches are handled.
+- A Workshop install started on a full disk, for real, with the fix: as it was, without
+  `state/current`, and with an update waiting. All three open the launcher; the update installs once
+  there is room.
+- `UnityWebRequest` at 27 file names with spaces, `#`, `%`, `?`, `+`, accents and the like, each by
+  10 ways of writing its address, in both players (UnityProbe `fileurl`); folders, missing and locked
+  files, other methods, and downloads to a full disk.
 
 ### Bugs of ours
 
 | Bug | How to see it | Test |
 | --- | --- | --- |
 | A versioned install (the Workshop's or GitHub's) doesn't start when its `state` folder can't be written: each start rewrote `state/current`, and nothing caught the failure. Play and Restart after an update failed the same way | no room on the install's disk, or `state` owned by another user | `InstallTests.AStateThatCantBeWrittenPlaysOn`, `GitHubUpdaterTests.UpdateInstallsLatestUnpinsAndSwitches` |
+| On Linux and macOS a mod's file asked for as `"file:///" + path` is not found | `UnityWebRequest.Get("file:///" + "/tmp/x")` | `WebRequestTests.FileAddresses` |
+| A file whose name or folder holds `#`, `?` or `%20` is not found by `new Uri(path)`, or another file is read | a mod folder named `My Mod #2` | `WebRequestTests.FileByUriReadsAnyName` |
+| A file read answers with code 0, and a missing one with a connection error; the original says 200 and 404 | | `WebRequestTests.FileAddresses`, `FileRequestsTakeGetAlone` |
+| A download to a file on a full disk never ends | `DownloadHandlerFile("/dev/full")` | `WebRequestTests.DownloadToAFullDiskEnds` |
 
 A state that hasn't changed is no longer written. A switch that can't be recorded waits for a
 later start, and the running version plays.
+
+Left different in file addresses: a backslash in a name on Linux (the original takes it for a
+slash), the kind of exception for `file:/path` with accents, and a small download to a full disk,
+which the original calls a success though nothing is written. The rules were measured on Linux.

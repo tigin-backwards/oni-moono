@@ -273,6 +273,105 @@ namespace OniMoono.Tests
             Assert.Equal("missing", request.downloadHandler.text);
         }
 
+        /// UnityProbe's apigaps "fileurl", in the original on Linux: a file by each way of writing
+        /// its address. {0} is the folder, which holds files named as their text says.
+        [Theory]
+        [InlineData("file://{0}/plain", 200, "plain")]
+        [InlineData("file://{0}/a b", 200, "a b")]
+        [InlineData("file://{0}/a%20b", 200, "a b")]
+        [InlineData("file://{0}/c%231", 200, "c#1")]
+        [InlineData("file://{0}/q%3Fx", 200, "q?x")]
+        [InlineData("file://{0}/a%2520b", 200, "a%20b")]
+        [InlineData("file://{0}/100%", 200, "100%")]
+        [InlineData("file://{0}/日本", 200, "日本")]
+        [InlineData("file://{0}/c#1", 404, null)]
+        [InlineData("file://{0}/none", 404, null)]
+        // "file:///" + path, as mods write it: one slash too many here, read all the same.
+        [InlineData("file:///{0}/plain", 0, "plain")]
+        [InlineData("file:///{0}/a%20b", 0, "a b")]
+        [InlineData("file:///{0}/100%", 0, "100%")]
+        [InlineData("file:///{0}/日本", 0, "日本")]
+        [InlineData("file:///{0}/a b", 0, null, "Malformed URL")]
+        [InlineData("file:///{0}/c#1", 0, null, "Unknown Error")]
+        [InlineData("file:///{0}/none", 0, null, "Unknown Error")]
+        [InlineData("file://{0}", 200, null, "Unable to read data")]
+        [InlineData("file:///{0}", 0, null, "Unable to read data")]
+        public void FileAddresses(string address, int code, string text, string error = null)
+        {
+            if (OperatingSystem.IsWindows()) return;
+            var dir = Directory.CreateTempSubdirectory("oni-fileurl-").FullName;
+            try
+            {
+                foreach (var name in new[] { "plain", "a b", "c#1", "q?x", "a%20b", "100%", "日本" }) File.WriteAllText(Path.Combine(dir, name), name);
+                var request = UnityWebRequest.Get(string.Format(address, dir));
+                Pump(request.SendWebRequest());
+                Assert.Equal(code, request.responseCode);
+                Assert.Equal(text ?? "", request.downloadHandler.text);
+                Assert.Equal(text != null ? UnityWebRequest.Result.Success : code == 404 ? UnityWebRequest.Result.ProtocolError : UnityWebRequest.Result.ConnectionError, request.result);
+                Assert.Equal(text != null ? null : error ?? "HTTP/1.1 404 Not Found", request.error);
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        /// A mod's file by Uri (new Uri(path)): its name may hold what an address gives a meaning.
+        [Fact]
+        public void FileByUriReadsAnyName()
+        {
+            var dir = Directory.CreateTempSubdirectory("oni-fileurl-").FullName;
+            try
+            {
+                foreach (var name in new[] { "plain", "My Mod #2", "50% more", "a%20b", "a+b" })
+                {
+                    File.WriteAllText(Path.Combine(dir, name), name);
+                    var request = UnityWebRequest.Get(new Uri(Path.Combine(dir, name)));
+                    Pump(request.SendWebRequest());
+                    Assert.Equal((name, 200L, (string)null), (request.downloadHandler.text, request.responseCode, request.error));
+                }
+            }
+            finally { Directory.Delete(dir, true); }
+        }
+
+        [Fact]
+        public void FileRequestsTakeGetAlone()
+        {
+            var file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(file, "text");
+                foreach (var method in new[] { "HEAD", "POST", "PUT", "DELETE" })
+                {
+                    var request = new UnityWebRequest(new Uri(file), method);
+                    Pump(request.SendWebRequest());
+                    Assert.Equal((UnityWebRequest.Result.ConnectionError, 0L, "Invalid HTTP Method"), (request.result, request.responseCode, request.error));
+                }
+                var bare = new UnityWebRequest(new Uri(file));
+                Pump(bare.SendWebRequest());
+                Assert.Equal((UnityWebRequest.Result.Success, 0ul), (bare.result, bare.downloadedBytes));
+            }
+            finally { File.Delete(file); }
+        }
+
+        /// A download the handler can't write (a full disk) ends the request; it does not stay
+        /// in progress for good.
+        [Fact]
+        public void DownloadToAFullDiskEnds()
+        {
+            if (!File.Exists("/dev/full")) return;
+            using var server = new Server(ctx => Reply(ctx, 200, new string('x', 100000)));
+            var file = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllText(file, new string('x', 100000));
+                foreach (var url in new[] { "file://" + file, server.Url })
+                {
+                    var request = new UnityWebRequest(url, "GET", new DownloadHandlerFile("/dev/full"), null);
+                    Pump(request.SendWebRequest());
+                    Assert.Equal((UnityWebRequest.Result.ConnectionError, "Unable to write data"), (request.result, request.error));
+                }
+            }
+            finally { File.Delete(file); }
+        }
+
         [Fact]
         public void FileRequestThatCannotBeReadStillCompletes()
         {
@@ -280,7 +379,7 @@ namespace OniMoono.Tests
             // not leave it in progress.
             var request = UnityWebRequest.Get("file:///tmp/oni%00brutal");
             Pump(request.SendWebRequest());
-            Assert.Equal(UnityWebRequest.Result.ConnectionError, request.result);
+            Assert.Equal(404, request.responseCode);
         }
 
         [Fact]

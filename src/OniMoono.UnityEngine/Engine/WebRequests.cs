@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -205,19 +206,28 @@ namespace OniMoono.Engine
                 Finish(UnityWebRequest.Result.ConnectionError, WebRequestError.Aborted);
                 return;
             }
-            if (!Uri.TryCreate(Url, UriKind.Absolute, out var uri))
+            const string fileScheme = "file://";
+            bool parsed = Uri.TryCreate(Url, UriKind.Absolute, out var uri);
+            // A file on another computer (Windows).
+            string uncPath = OperatingSystem.IsWindows() && parsed && uri.IsUnc ? uri.LocalPath : null;
+            if (uncPath != null || Url.StartsWith(fileScheme, StringComparison.OrdinalIgnoreCase))
             {
-                Finish(UnityWebRequest.Result.ConnectionError, WebRequestError.MalformattedUrl);
+                try { RunFile(uncPath == null ? Url.Substring(fileScheme.Length) : null, uncPath, handler); }
+                // The download handler's: a file it can't write.
+                catch (Exception)
+                {
+                    Fail(handler, WebRequestError.WriteError);
+                }
                 return;
             }
-            if (uri.IsFile)
+            if (!parsed)
             {
-                RunFile(uri, handler);
+                Fail(handler, WebRequestError.MalformattedUrl);
                 return;
             }
             if (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
             {
-                Finish(UnityWebRequest.Result.ConnectionError, WebRequestError.UnsupportedProtocol);
+                Fail(handler, WebRequestError.Unknown);
                 return;
             }
 
@@ -260,7 +270,12 @@ namespace OniMoono.Engine
                     int read;
                     while ((read = await stream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
                     {
-                        handler?.OnReceive(buffer, read);
+                        try { handler.OnReceive(buffer, read); }
+                        catch (IOException)
+                        {
+                            Fail(handler, WebRequestError.WriteError);
+                            return;
+                        }
                         Interlocked.Add(ref downloaded, read);
                     }
                 }
@@ -427,28 +442,81 @@ namespace OniMoono.Engine
             _ => sending ? WebRequestError.FailedToSendData : WebRequestError.FailedToReceiveData,
         };
 
-        /// file:// URLs are read directly; the response code is 0 and a missing or unreadable
-        /// file is "Cannot connect to destination host", as with Unity's curl backend.
-        void RunFile(Uri uri, DownloadHandler handler)
+        /// A file: address, as the original reads it (UnityProbe's apigaps "fileurl"). "file:///path"
+        /// answers as a web server would: 200, or 404 for a file that can't be read, for GET
+        /// alone, and the path is taken as it is ('#', '?' and '%' are part of a name; MakeUriString
+        /// has unescaped it). "file:////path" ("file:///" + path, which mods write) goes to curl:
+        /// the response code stays 0, %XX is a byte, '#' and '?' end the path, and a space is an error.
+        void RunFile(string rest, string uncPath, DownloadHandler handler)
         {
+            bool plain = uncPath == null && rest.Length > 0 && rest[0] == '/' && !rest.StartsWith("//", StringComparison.Ordinal);
+            bool head = string.Equals(Method, "HEAD", StringComparison.OrdinalIgnoreCase);
+            string path = uncPath ?? rest;
+            if (plain)
+            {
+                if (!string.Equals(Method, "GET", StringComparison.OrdinalIgnoreCase))
+                {
+                    Fail(handler, WebRequestError.InvalidMethod);
+                    return;
+                }
+                // "/C:/folder" on Windows.
+                if (OperatingSystem.IsWindows() && path.Length > 2 && path[2] == ':') path = path.Substring(1);
+            }
+            else if (uncPath == null)
+            {
+                int end = path.AsSpan().IndexOfAny('#', '?');
+                if (end >= 0) path = path.Substring(0, end);
+                if (!path.StartsWith('/') || rest.AsSpan().IndexOfAnyInRange('\0', ' ') >= 0)
+                {
+                    Fail(handler, WebRequestError.MalformattedUrl);
+                    return;
+                }
+                path = Uri.UnescapeDataString(path);
+            }
+
             byte[] bytes;
             try
             {
-                bytes = File.ReadAllBytes(uri.LocalPath);
+                if (Directory.Exists(path))
+                {
+                    if (plain) Interlocked.Exchange(ref responseCode, 200);
+                    responded = plain;
+                    Fail(handler, WebRequestError.ReadError);
+                    return;
+                }
+                bytes = File.ReadAllBytes(path);
             }
             // Any path the file cannot be read from (missing, unreadable, or one the runtime
             // rejects, such as one with a NUL character).
             catch (Exception)
             {
-                Fail(handler, WebRequestError.CannotConnectToHost);
+                if (!plain)
+                {
+                    Fail(handler, WebRequestError.Unknown);
+                    return;
+                }
+                Interlocked.Exchange(ref responseCode, 404);
+                handler?.OnEnd(false);
+                Finish(UnityWebRequest.Result.ProtocolError, WebRequestError.OK);
                 return;
             }
-            Interlocked.Exchange(ref responseCode, 0);
+            Interlocked.Exchange(ref responseCode, plain ? 200 : 0);
             Interlocked.Exchange(ref downloadTotal, bytes.Length);
             responded = true;
+            if (!plain)
+                ResponseHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Content-Length"] = bytes.Length.ToString(CultureInfo.InvariantCulture),
+                    ["Accept-ranges"] = "bytes",
+                    ["Last-Modified"] = File.GetLastWriteTimeUtc(path).ToString("R", CultureInfo.InvariantCulture),
+                };
             handler?.OnBegin(null);
-            handler?.OnReceive(bytes, bytes.Length);
-            Interlocked.Exchange(ref downloaded, bytes.Length);
+            // Without a download handler the body is not read: downloadedBytes stays 0.
+            if (handler != null && !head)
+            {
+                handler.OnReceive(bytes, bytes.Length);
+                Interlocked.Exchange(ref downloaded, bytes.Length);
+            }
             Complete(handler);
         }
 

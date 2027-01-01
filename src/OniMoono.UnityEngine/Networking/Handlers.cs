@@ -113,7 +113,8 @@ namespace UnityEngine.Networking
             this.path = path;
             var dir = Path.GetDirectoryName(Path.GetFullPath(path));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            file = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete);
+            // Unbuffered: what a full disk refuses fails in OnReceive, not when the file closes.
+            file = new FileStream(path, append ? FileMode.Append : FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete, bufferSize: 0);
         }
 
         public bool removeFileOnAbort { get; set; }
