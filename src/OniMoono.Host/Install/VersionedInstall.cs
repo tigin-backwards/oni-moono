@@ -82,11 +82,28 @@ namespace OniMoono.Host.Install
 
         public void WriteState(string name, string? value)
         {
+            if (value != null && ReadState(name) == value) return;
             Directory.CreateDirectory(StateDir);
             if (value == null) { File.Delete(State(name)); return; }
             var temp = State(name + ".tmp");
             File.WriteAllText(temp, value + "\n");
             File.Move(temp, State(name), overwrite: true);
+        }
+
+        /// WriteState for a start, which goes on without it: false, and logged, when the state
+        /// can't be written (a full disk, a folder of another user).
+        public bool TryWriteState(string name, string? value)
+        {
+            try
+            {
+                WriteState(name, value);
+                return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                log($"install: could not write {State(name)}: {e.Message}");
+                return false;
+            }
         }
 
         /// moono.json of a version: what VersionedInstall needs of it.

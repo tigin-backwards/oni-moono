@@ -313,3 +313,20 @@ Three mods it called working were broken by later U60 builds, in both players: B
 Tile, Rational Priority and Material Selection Properties. Their results were from October. More
 of the results from before build 762107 may be out of date in the same way. No Research Alerts'
 spec looked for the Planter Box in the Food category; it is in Farming now.
+
+## Round 12 (2027-01-01, build c943cb36c): areas 7 and 4, writes that fail
+
+### Tested
+
+- Every place the host and launcher write a settings, state or cache file, read for what happens
+  when the write fails (a full disk, files of another user). The settings, the sandbox's policy,
+  the mods' records and the caches are handled.
+
+### Bugs of ours
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| A versioned install (the Workshop's or GitHub's) doesn't start when its `state` folder can't be written: each start rewrote `state/current`, and nothing caught the failure. Play and Restart after an update failed the same way | no room on the install's disk, or `state` owned by another user | `InstallTests.AStateThatCantBeWrittenPlaysOn`, `GitHubUpdaterTests.UpdateInstallsLatestUnpinsAndSwitches` |
+
+A state that hasn't changed is no longer written. A switch that can't be recorded waits for a
+later start, and the running version plays.

@@ -251,6 +251,12 @@ namespace OniMoono.Tests
             Assert.Equal("done", (string?)status["phase"]);
             Assert.Equal("2026.12.05.01", updater.SwitchTo);
             Assert.Null(Install().ReadState("pin"));
+            // A state that can't be written (a full disk): this version plays on.
+            Directory.CreateDirectory(Path.Combine(Root, "state", "current.tmp"));
+            Assert.Null(updater.StartAfterLauncher());
+            Assert.False(updater.RestartInto());
+            Assert.Null(Install().ReadState("switch"));
+            Directory.Delete(Path.Combine(Root, "state", "current.tmp"));
             Assert.True(updater.RestartInto());
             Assert.Equal("2026.12.05.01", Install().ReadState("switch"));
             Assert.Equal("2026.12.05.01", Install().ReadState("current"));

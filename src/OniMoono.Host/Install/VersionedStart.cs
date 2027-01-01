@@ -144,8 +144,8 @@ namespace OniMoono.Host.Install
             }
             if (useVersion != null)
             {
-                install.WriteState("pin", useVersion == "latest" ? null : useVersion);
-                log.Add(useVersion == "latest" ? "install: --use-version latest: no version pinned" : $"install: --use-version: {useVersion} pinned");
+                if (install.TryWriteState("pin", useVersion == "latest" ? null : useVersion))
+                    log.Add(useVersion == "latest" ? "install: --use-version latest: no version pinned" : $"install: --use-version: {useVersion} pinned");
             }
             var custom = dataFolder?.Invoke();
             if (install.ReadState("origin") == GitHubOrigin) return RunGitHub(install, build.Value, running, bootstrap, log, tell, custom);
@@ -204,7 +204,7 @@ namespace OniMoono.Host.Install
             var record = steamCopy ?? (string.IsNullOrEmpty(given) ? null : Path.GetFullPath(given));
             if (record != null && (recorded == null || !SamePath(recorded, record)))
             {
-                install.WriteState("source", record);
+                install.TryWriteState("source", record);
                 if (steamCopy != null) log.Add($"install: updates come from Steam's copy of the Workshop item, {steamCopy}{(string.IsNullOrEmpty(recorded) ? "" : $" (was {recorded})")}");
             }
 
@@ -256,15 +256,15 @@ namespace OniMoono.Host.Install
             {
                 if (install.ReadState("no-updates") != build.Value.ToString())
                 {
-                    install.WriteState("no-updates", build.Value.ToString());
+                    install.TryWriteState("no-updates", build.Value.ToString());
                     tell($"{OlderGame(build.Value, needsBuild.Value)} Version {chosen.Name} plays on, without updates from the Workshop. Moono for your game is on GitHub: {ReleasesFor(build.Value)}", false);
                 }
             }
-            else if (install.ReadState("no-updates") != null) install.WriteState("no-updates", null);
+            else if (install.ReadState("no-updates") != null) install.TryWriteState("no-updates", null);
             // A refused version is told once (state/refused), as the version installed plays on.
             if (refused != null && install.ReadState("refused") != refused)
             {
-                install.WriteState("refused", refused);
+                install.TryWriteState("refused", refused);
                 tell($"{refused} Version {chosen.Name} plays on; Player.log says why.", true);
             }
             // A version missing files of its saved manifest doesn't start: the player is told
@@ -276,13 +276,8 @@ namespace OniMoono.Host.Install
                 return 2;
             }
             Entry.Install(install, chosen.Dir, log);
-            install.WriteState("current", chosen.Name);
-            if (chosen.Name != running)
-            {
-                install.WriteState("switch", chosen.Name);
-                log.Add($"install: game build {build}: switching to version {chosen.Name}");
-                return VersionedInstall.SwitchExitCode;
-            }
+            if (chosen.Name != running) return Switch(install, chosen.Name, build.Value, running, bootstrap, log, tell);
+            install.TryWriteState("current", chosen.Name);
             held?.Dispose();
             held = VersionedInstall.Hold(chosen.Dir);
             install.Prune(chosen.Name, build.Value, NoDlc);
@@ -301,7 +296,7 @@ namespace OniMoono.Host.Install
             if (install.ReadState("pin") is { Length: > 0 } pin && install.InstalledVersions().FirstOrDefault(v => v.Name == pin) is { } pinned
                 && install.Latest(build, NoDlc) is { } latest && (pinned.Info.MinimumSupportedBuild > build || pinned.Info.MinimumSupportedBuild < latest.Info.MinimumSupportedBuild))
             {
-                install.WriteState("pin", null);
+                install.TryWriteState("pin", null);
                 log.Add($"install: the pinned version {pin} is for game build {pinned.Info.MinimumSupportedBuild}, not this game's {build}; unpinned");
                 tell($"Moono {pin}, the version you chose, is not for this game update (build {build}). Moono {latest.Name} plays instead.", false);
             }
@@ -320,13 +315,8 @@ namespace OniMoono.Host.Install
                 return 2;
             }
             Entry.Install(install, chosen.Dir, log);
-            install.WriteState("current", chosen.Name);
-            if (chosen.Name != running)
-            {
-                install.WriteState("switch", chosen.Name);
-                log.Add($"install: game build {build}: switching to version {chosen.Name}");
-                return VersionedInstall.SwitchExitCode;
-            }
+            if (chosen.Name != running) return Switch(install, chosen.Name, build, running, bootstrap, log, tell);
+            install.TryWriteState("current", chosen.Name);
             held?.Dispose();
             held = VersionedInstall.Hold(chosen.Dir);
             install.Prune(chosen.Name, build, NoDlc);
@@ -352,7 +342,7 @@ namespace OniMoono.Host.Install
             exit = null;
             if (custom == null || DataFolderGate.Supports(chosen.Name, running))
             {
-                if (install.ReadState(DataFolderState) != null) install.WriteState(DataFolderState, null);
+                if (install.ReadState(DataFolderState) != null) install.TryWriteState(DataFolderState, null);
                 return chosen;
             }
             bool pinned = install.ReadState("pin") == chosen.Name;
@@ -367,7 +357,7 @@ namespace OniMoono.Host.Install
             log.Add($"install: version {chosen.Name}{(pinned ? " (pinned)" : "")} predates the game data folder setting and would not use {custom}; playing {instead.Name}");
             if (install.ReadState(DataFolderState) != chosen.Name)
             {
-                install.WriteState(DataFolderState, chosen.Name);
+                install.TryWriteState(DataFolderState, chosen.Name);
                 tell(Launch.StartText.Text(Launch.StartText.DataFolderOldVersion, chosen.Name, custom, instead.Name), false);
             }
             return instead;
@@ -410,6 +400,20 @@ namespace OniMoono.Host.Install
             >= 744825 => $"the U59 update (build {build})",
             _ => $"build {build}",
         };
+
+        /// The exit code that has the entry point start `version`, recorded for it in the state. When
+        /// that can't be written the running version plays (null), and a later start switches.
+        static int? Switch(VersionedInstall install, string version, uint build, string running, bool bootstrap, List<string> log, Action<string, bool> tell)
+        {
+            if (install.TryWriteState("current", version) && install.TryWriteState("switch", version))
+            {
+                log.Add($"install: game build {build}: switching to version {version}");
+                return VersionedInstall.SwitchExitCode;
+            }
+            if (bootstrap) return Fail(log, tell, $"its state can't be saved in {install.StateDir}");
+            log.Add($"install: the switch to version {version} waits for a start that can record it; playing {running}");
+            return null;
+        }
 
         static int Fail(List<string> log, Action<string, bool> tell, string why)
         {

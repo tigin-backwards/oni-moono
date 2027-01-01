@@ -326,6 +326,53 @@ namespace OniMoono.Tests
             Assert.Equal(Path.GetFullPath(Source), VersionedStart.UpdatesFrom);
         }
 
+        /// A state folder that can't be written (a full disk, files of another user): the installed
+        /// version plays on, an update waits for a start that can record it, and a first start
+        /// says why it goes no further.
+        [Fact]
+        public void AStateThatCantBeWrittenPlaysOn()
+        {
+            var game = Game((uint)U60);
+            Workshop();
+            var told = new List<(string Message, bool Error)>();
+            var bootstrap = Path.Combine(Root, "player", VersionedInstall.BootstrapPrefix + "1");
+            Directory.CreateDirectory(bootstrap);
+            int? Start(string playerDir)
+            {
+                Environment.SetEnvironmentVariable(VersionedInstall.SourceVariable, playerDir == bootstrap ? Source : null);
+                try { return VersionedStart.Run(Install(), game, null, log, playerDir, (m, e) => told.Add((m, e))); }
+                finally { Environment.SetEnvironmentVariable(VersionedInstall.SourceVariable, null); }
+            }
+            // A folder where each state's temporary file goes: no write gets through.
+            string[] states = ["current", "switch", "source", "pin", "refused"];
+            void Block() { foreach (var s in states) Directory.CreateDirectory(Path.Combine(Root, "state", s + ".tmp")); }
+            void Unblock() { foreach (var s in states) Directory.Delete(Path.Combine(Root, "state", s + ".tmp")); }
+
+            Block();
+            Assert.Equal(2, Start(bootstrap));
+            Assert.Equal(("Moono could not be installed: its state can't be saved in " + Path.Combine(Root, "state") + ".", true), Assert.Single(told));
+            told.Clear();
+            Unblock();
+            Assert.Equal(VersionedInstall.SwitchExitCode, Start(bootstrap));
+            var installed = Path.Combine(Root, "player", "2026.11.08.01-u60");
+
+            Block();
+            Assert.Null(Start(installed));
+            Assert.Empty(told);
+
+            // An update from the item: installed, and this version plays until it can be recorded.
+            Directory.Delete(Path.Combine(Source, VersionedInstall.ThisPlatform), true);
+            Version("", "2026.11.09.01-u60", U60);
+            log.Clear();
+            Assert.Null(Start(installed));
+            Assert.Empty(told);
+            Assert.Contains(log, l => l.Contains("playing 2026.11.08.01-u60"));
+            Assert.Equal("2026.11.08.01-u60", Install().ReadState("current"));
+            Unblock();
+            Assert.Equal(VersionedInstall.SwitchExitCode, Start(installed));
+            Assert.Equal("2026.11.09.01-u60", Install().ReadState("current"));
+        }
+
         /// The item without a U59 build (the U60 build alone, as it is since U59 left it): an
         /// install on a U59 game keeps playing its U59 version, installs nothing from the item,
         /// and is told once where its updates are; when the game updates to U60 it takes the

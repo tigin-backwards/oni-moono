@@ -290,7 +290,7 @@ namespace OniMoono.Host.Install
         public string? StartAfterLauncher()
         {
             if (SwitchTo is not { } version || (PlainDir == null && version == running) || HeldBack(version)) return null;
-            install.WriteState("current", version);
+            if (!install.TryWriteState("current", version)) return null;
             return Entry.PathIn(install.Root);
         }
 
@@ -303,11 +303,11 @@ namespace OniMoono.Host.Install
         public bool RestartInto()
         {
             if (SwitchTo is not { } version || HeldBack(version)) return false;
-            install.WriteState("current", version);
+            if (!install.TryWriteState("current", version)) return false;
             // A release's player isn't started by the entry point: its restart starts the entry
             // point itself (PlainPlayer.Pending in the sandbox's launcher, a forward outside).
-            if (PlainDir == null) install.WriteState("switch", version);
-            else PlainPlayer.Pending = Entry.PathIn(install.Root);
+            if (PlainDir == null) return install.TryWriteState("switch", version);
+            PlainPlayer.Pending = Entry.PathIn(install.Root);
             return true;
         }
     }
