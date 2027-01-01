@@ -83,10 +83,11 @@ expect() { if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matc
 refuse() { if grep -Eq -- "$3" "$2"; then fail "$1: $(grep -Em1 -- "$3" "$2" | cut -c1-300)"; else pass "$1"; fi; }
 # no_game_errors CASE: the game logged no error (Klei's "[ERROR]" lines: a SaveGame exception, a
 # missing sound event), each of which opens KCrashReporter's error dialog (with mods, the one that
-# names them); the dialog logs no line of its own, but its ReportErrorDialog shows in stacks.
+# names them); the dialog logs no line of its own, but its ReportErrorDialog shows in stacks
+# ("patch dependents" lines name its methods too: no dialog).
 no_game_errors() {
     refuse "$1: no error of the game's" "$log" '^\[[0-9:.]+\] \[[0-9]+\] \[ERROR\]'
-    refuse "$1: no error dialog" "$log" 'ReportErrorDialog'
+    refuse "$1: no error dialog" "$log" '(^| at )ReportErrorDialog[.:]'
 }
 player="$root/out/bin/OniMoono.Host/debug/OniMoono"
 [ -x "$player" ] || { echo "no $player (dotnet build src/OniMoono.Host)"; exit 1; }

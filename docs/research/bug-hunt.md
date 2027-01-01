@@ -357,6 +357,11 @@ run since 2026-12-14 (97 of them) has it.
 
 - Round 12's file addresses on Windows, in both players: 27 names by 10 ways, `C:\` paths with
   backslashes, locked files, folders and network paths to this computer.
+- The sandboxed game on Windows with its folder and the player's profile named with accents, Chinese,
+  `#`, `+`, `%`, `&`, `^`, brackets and the like: a colony loads, plays, autosaves, saves and loads
+  again, every save whole, and the sandbox's grants are taken back (`sandbox-check-windows.sh local`).
+  With a `;` in Moono's own folder .NET doesn't start, as no .NET program does: it separates the
+  runtime's list of files. Windows allows none in an account's name.
 
 ### Bugs of ours, fixed
 

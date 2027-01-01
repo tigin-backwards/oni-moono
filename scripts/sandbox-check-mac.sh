@@ -63,12 +63,13 @@ within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 refuse() { if grep -qE "$3" "$2" 2> /dev/null; then fail "$1: $(grep -m1 -E "$3" "$2" | cut -c1-200)"; else pass "$1"; fi; }
 # no_game_errors CASE: the game logged no error (Klei's "[ERROR]" lines: a SaveGame exception, a
 # missing sound event), each of which opens KCrashReporter's error dialog (with mods, the one that
-# names them); the dialog logs no line of its own, but its ReportErrorDialog shows in stacks.
+# names them); the dialog logs no line of its own, but its ReportErrorDialog shows in stacks
+# ("patch dependents" lines name its methods too: no dialog).
 # STEAM_DOUBLE is the all-DLC one (tools/SteamStub/build.sh --dlc): the fixture is a Spaced Out
 # colony.
 no_game_errors() {
     refuse "$1: no error of the game's" "$log" '^\[[0-9:.]+\] \[[0-9]+\] \[ERROR\]'
-    refuse "$1: no error dialog" "$log" 'ReportErrorDialog'
+    refuse "$1: no error dialog" "$log" '(^| at )ReportErrorDialog[.:]'
 }
 
 # A run home with the fixture save to resume (kplayerprefs.yaml's AutoResumeSaveFile), muted.
