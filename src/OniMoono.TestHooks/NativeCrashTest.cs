@@ -19,7 +19,8 @@ namespace OniMoono.TestHooks
         /// (scripts/check-native-crash.sh). `main` and `worker` fault in native code called from
         /// managed code (the main thread; a managed thread), `thread` and `stack-overflow` on a
         /// native thread (`thread-async` without waiting for it: the main thread goes on), `main-stack-overflow` a native recursion called from the main thread, `sim` a fault inside SimDLL (SimFault), `fastfail`, `heap`, `gs`, `abort` and `terminate` as named
-        /// (`fastfail-reported`, `gs` and `abort` with Windows Error Reporting on, as in play), `earlier-fault` a
+        /// (`fastfail-reported`, `gs` and `abort` with Windows Error Reporting on, as in play), `raised-again` a
+        /// fault native code catches and raises again, `earlier-fault` a
         /// stack overflow a native thread handles, then TerminateProcess with 0xC0000005,
         /// `failfast` is Environment.FailFast; `managed-null` is a null reference the runtime turns
         /// into a NullReferenceException that is caught, and the run goes on; `managed-av` a write

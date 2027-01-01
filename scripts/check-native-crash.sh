@@ -38,7 +38,7 @@ file_size() { wc -c < "$1" | tr -d ' '; }
 # within SECONDS CMD...: CMD, ended after SECONDS (coreutils' timeout, which macOS lacks).
 within() { perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 expect() { # expect NAME FILE REGEX: a line of FILE matches
-    if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; fi
+    if grep -Eq -- "$3" "$2"; then pass "$1"; else fail "$1: no line matching $3"; grep -aE -m 3 'native crash: (0x|SIG|the process)' -- "$2" | cut -c 1-400 || true; fi
 }
 refuse() { # refuse NAME FILE REGEX: no line of FILE matches
     if grep -Eq -- "$3" "$2"; then fail "$1: $(grep -Em1 -- "$3" "$2")"; else pass "$1"; fi
@@ -1415,6 +1415,11 @@ if [ "$which" = windows ] || [ "$which" = both ]; then
             expect "windows earlier-fault: its stack" "$log" 'native crash stack: .*OniMoonoHost\.dll\+0x[0-9A-F]+ \(x[0-9]{2,}\)'
             expect "windows earlier-fault: end" "$log" 'native crash: the process ended with 0xC0000005 \(access violation\); no handler saw it[[:space:]]*$'
             [ -z "$dump" ] && pass "windows earlier-fault: no dump" || fail "windows earlier-fault: a dump"; }
+        # A fault native code catches and raises again, as SimDLL does at times: the first's place,
+        # not RaiseException's.
+        run raised-again && { crashed raised-again 0xC0000005 ' \(main\)'
+            expect "windows raised-again: the fault's own place" "$log" 'native crash: 0xC0000005 .* in OniMoonoHost\.dll\+0x'
+            refuse "windows raised-again: not RaiseException's" "$log" 'native crash: 0xC0000005 .* in KERNELBASE'; }
         run failfast && { expect "windows failfast: runtime text" "$log" 'native crash: runtime: Process terminated\.'
             expect "windows failfast: end" "$log" 'native crash: the process ended with 0x80131623'; dumped failfast none; }
         # Windows' application control refusing a player assembly (#135): the runtime's text, and

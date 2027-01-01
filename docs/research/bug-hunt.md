@@ -250,3 +250,15 @@ code 1, as the original does.
 | Bug | How to see it | Test |
 | --- | --- | --- |
 | In the sandbox on Linux and macOS the game lost the launcher's answer now and then: 4 of 41 starts, after which it ran without the network, browser and Steam, or quit at once as without Steam (1 of them). A message ended with a write of no bytes, which fails when the launcher has answered and closed already | 3,000 messages: 20 lost, 0 since | `SandboxTests.AMessageEndsWithItsLastByte` |
+
+**A crash named after the wrong file (Windows).** The full check failed one line in three runs of
+four: a fault made on purpose in SimDLL was recorded in KERNELBASE.dll. SimDLL catches a fault in a
+part of its messages and raises it again (a C++ `throw;`); the recorder replaced the first record
+with the second, whose place is RaiseException's. It now keeps the first (`raised_again` in
+crash.c): 6 of 6 name SimDLL.dll after it, 0 of 2 before. `--test-native-crash raised-again` makes
+one every time and fails with the old code. One past report names KERNELBASE.dll
+(oni-moono-crashes#3), for another reason: the runtime's own raise after a null reference.
+
+**Event messages, a colony in play (area 3).** Alt-tab, sleep, display, lock and theme messages
+posted to the window: Vulkan 318, D3D11 352, both exit 0 with no errors and nothing from the debug
+layer. OpenGL is still to run.

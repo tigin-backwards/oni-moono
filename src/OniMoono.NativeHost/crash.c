@@ -498,22 +498,43 @@ static DWORD WINAPI formatter(void *unused)
     return 0;
 }
 
-/* Copies the fault into the shared record and has the formatter write it out; with `how`
- * SEEN_UNHANDLED (it ends the process), the watcher then writes the minidump. */
+/* KERNELBASE.dll, where RaiseException raises. */
+static void *raise_base;
+
+/* The noted fault raised again by native code that caught it: a C++ `throw;` in a `catch (...)`, as
+ * SimDLL's around a part of its messages, calls RaiseException with the fault's code and
+ * parameters. Its place is RaiseException's, which says nothing of the fault. */
+static int raised_again(const EXCEPTION_RECORD *r)
+{
+    void *base = NULL;
+    return shared->seen_thread == GetCurrentThreadId() && shared->text_length
+           && shared->record.ExceptionCode == r->ExceptionCode && shared->record.ExceptionAddress != r->ExceptionAddress
+           && shared->record.NumberParameters == r->NumberParameters
+           && memcmp(shared->record.ExceptionInformation, r->ExceptionInformation, r->NumberParameters * sizeof r->ExceptionInformation[0]) == 0
+           && raise_base && RtlPcToFileHeader(r->ExceptionAddress, &base) && base == raise_base;
+}
+
+/* Copies the fault into the shared record and has the formatter write it out (one raised again
+ * keeps the first's); with `how` SEEN_UNHANDLED (it ends the process), the watcher then writes the
+ * minidump. */
 static void note(EXCEPTION_POINTERS *e, LONG how)
 {
     if (GetCurrentThreadId() == formatter_thread) return;
     if (InterlockedCompareExchange(&noting, 1, 0) != 0) return; /* another thread's fault is being noted */
-    shared->record = *e->ExceptionRecord;
-    shared->record.ExceptionRecord = NULL;
-    shared->context = *e->ContextRecord;
-    shared->seen_code = e->ExceptionRecord->ExceptionCode;
-    shared->seen_thread = GetCurrentThreadId();
-    shared->seen_tick = GetTickCount64();
-    shared->text_length = 0;
-    shared->text[0] = 0;
-    SetEvent(format_wanted);
-    WaitForSingleObject(format_done, how == SEEN_UNHANDLED ? 10000 : 2000);
+    if (raised_again(e->ExceptionRecord)) shared->seen_tick = GetTickCount64();
+    else
+    {
+        shared->record = *e->ExceptionRecord;
+        shared->record.ExceptionRecord = NULL;
+        shared->context = *e->ContextRecord;
+        shared->seen_code = e->ExceptionRecord->ExceptionCode;
+        shared->seen_thread = GetCurrentThreadId();
+        shared->seen_tick = GetTickCount64();
+        shared->text_length = 0;
+        shared->text[0] = 0;
+        SetEvent(format_wanted);
+        WaitForSingleObject(format_done, how == SEEN_UNHANDLED ? 10000 : 2000);
+    }
     InterlockedExchange(&shared->seen, how);
     if (how == SEEN_UNHANDLED && watcher && shared->dumps)
     {
@@ -1165,6 +1186,7 @@ __declspec(dllexport) int moono_crash_install(const wchar_t *log_path, DWORD mai
         }
         AddVectoredExceptionHandler(1, first_of_all);
     }
+    raise_base = GetModuleHandleW(L"kernelbase.dll");
     AddVectoredExceptionHandler(0, first_chance);
     runtime_filter = SetUnhandledExceptionFilter(unhandled);
     keep_ours_first();
@@ -1460,6 +1482,20 @@ static void load_tick(void)
     shared->crumbs.load = v ? v : 1;
 }
 
+/* `raised-again`: as a C++ `catch (...) { throw; }` around a fault. */
+static void catch_and_raise(void)
+{
+    EXCEPTION_RECORD r = { 0 };
+    __try
+    {
+        *nowhere = 1;
+    }
+    __except (r = *GetExceptionInformation()->ExceptionRecord, EXCEPTION_EXECUTE_HANDLER)
+    {
+        RaiseException(r.ExceptionCode, r.ExceptionFlags, r.NumberParameters, r.ExceptionInformation);
+    }
+}
+
 /* Faults on purpose, in native code: `access-violation` and `recursion` (a stack overflow) on the
  * calling thread, `thread` on a new native thread, `thread-async` there without waiting for it (the
  * main thread goes on, as for a crash on a worker thread of the game's), `stack-overflow` there too, `fastfail`, `heap`,
@@ -1468,7 +1504,8 @@ static void load_tick(void)
  * as in play (SEM_NOGPFAULTERRORBOX turns it off, and with it the helper), as are `gs` and
  * `abort`; `earlier-fault` a stack overflow a native thread handles (noted at first chance),
  * then TerminateProcess with 0xC0000005, an end with
- * another code than the noted fault's that no handler saw (#117); `hang` a window (test_window)
+ * another code than the noted fault's that no handler saw (#117); `raised-again` an access
+ * violation caught and raised again (raised_again); `hang` a window (test_window)
  * whose thread stops taking its messages until it is ended with 0xCFFFFFFF, `hang-file` the same
  * while it waits for a file (wait_for_file), `hang-recover` one
  * that stops for 9 s and goes on (returning once the watcher has ended the episode, 25 s at most),
@@ -1486,6 +1523,7 @@ __declspec(dllexport) int moono_crash_test(const wchar_t *what)
     if (wcscmp(what, L"abort") == 0) abort();
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     if (wcscmp(what, L"access-violation") == 0) *nowhere = 1;
+    else if (wcscmp(what, L"raised-again") == 0) catch_and_raise();
     else if (wcscmp(what, L"thread") == 0 || wcscmp(what, L"stack-overflow") == 0)
     {
         HANDLE thread = CreateThread(NULL, 0, faulting_thread, (void *)(ULONG_PTR)(what[0] == L's'), 0, NULL);
