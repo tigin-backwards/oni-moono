@@ -141,6 +141,8 @@ Before a release, run the full gate, `scripts/check.sh --full` (a plain `check.s
 what the changes need). Its e2e run is the core list, both players on two lanes (about 40 minutes):
 `scripts/e2e.py --player both --lanes 2 --list tests/e2e/release.txt`. The specs it leaves out,
 in `tests/e2e/periodic.txt`, run periodically and do not block a release.
+`scripts/periodic.py --run N` runs the N whose result is oldest and records them in
+`tests/e2e/periodic-results.tsv`; `scripts/periodic.py --days 14` lists those with no newer one.
 
 Releases are built by GitHub Actions, never on a workstation: run the **Release** workflow
 (`.github/workflows/release.yml`) on `master` with the release's tag:
