@@ -350,3 +350,19 @@ which the original calls a success though nothing is written. The rules were mea
 aborted 5 s into a start: a NullReferenceException in `ConcurrentDictionary.TryAddInternal`, called
 from `AllocMemDelegateHolder.GetRealInvokePtr`, Harmony's hook into the JIT. No other failed macOS
 run since 2026-12-14 (97 of them) has it.
+
+## Round 13 (2027-01-01, build 8f926050c): areas 1 and 3, Windows
+
+### Tested
+
+- Round 12's file addresses on Windows, in both players: 27 names by 10 ways, `C:\` paths with
+  backslashes, locked files, folders and network paths to this computer.
+
+### Bugs of ours, fixed
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| On Windows a mod's file by its path or `new Uri(path)` is "Malformed URL" when the path holds a `+` and a space (or another character an address escapes) | `C:\Users\A B\mods\x+y\z.png` | `WebRequestTests.PathsKeptAsWritten`, `FileByUriReadsAnyName` on Windows |
+
+A folder asked for as a file answers 404 on Windows, not 200 with an error as on Linux. Left
+different: a name with a colon, which .NET opens as a file's second stream and Mono refuses.

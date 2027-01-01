@@ -327,6 +327,29 @@ namespace SemanticsProbe
             yield return ReadFile("file:/// no handler", () => new UnityWebRequest("file:///" + dir + "/plain"));
             File.Delete(dir + "/locked");
             File.WriteAllText(dir + "/locked", "x");
+            if (Path.DirectorySeparatorChar == '\\')
+            {
+                // Windows: a file another handle keeps to itself, and a network path.
+                using (new FileStream(dir + "/locked", FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    yield return ReadFile("locked", () => Get("file://" + dir + "/locked"));
+                    yield return ReadFile("file:/// locked", () => Get("file:///" + dir + "/locked"));
+                }
+                string full = Path.GetFullPath(dir), unc = "\\\\localhost\\" + full[0] + "$" + full.Substring(2);
+                foreach (var name in new[] { "plain", "a b", "c#1", "none" })
+                {
+                    string path = unc + "\\" + name;
+                    yield return ReadFile("network " + name, () => Get(path));
+                    yield return ReadFile("network file:", () => Get("file:" + path.Replace('\\', '/')));
+                    yield return ReadFile("network file:///", () => Get("file:///" + path));
+                    yield return ReadFile("network Uri", () => UnityWebRequest.Get(new Uri(path)));
+                    string backslashes = full + "\\" + name;
+                    yield return ReadFile("backslashes", () => Get(backslashes));
+                    yield return ReadFile("backslashes file://", () => Get("file://" + backslashes));
+                    yield return ReadFile("backslashes file:///", () => Get("file:///" + backslashes));
+                }
+                yield break;
+            }
             using (var chmod = System.Diagnostics.Process.Start("chmod", "000 " + dir + "/locked")) chmod.WaitForExit();
             yield return ReadFile("locked", () => Get("file://" + dir + "/locked"));
             yield return ReadFile("file:/// locked", () => Get("file:///" + dir + "/locked"));

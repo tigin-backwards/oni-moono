@@ -320,7 +320,7 @@ namespace OniMoono.Tests
             var dir = Directory.CreateTempSubdirectory("oni-fileurl-").FullName;
             try
             {
-                foreach (var name in new[] { "plain", "My Mod #2", "50% more", "a%20b", "a+b" })
+                foreach (var name in new[] { "plain", "My Mod #2", "50% more", "a%20b", "a+b", "a+b c" })
                 {
                     File.WriteAllText(Path.Combine(dir, name), name);
                     var request = UnityWebRequest.Get(new Uri(Path.Combine(dir, name)));
@@ -329,6 +329,14 @@ namespace OniMoono.Tests
                 }
             }
             finally { Directory.Delete(dir, true); }
+        }
+
+        /// UnityProbe's apigaps "fileurl", in the original on Windows and on Linux.
+        [Fact]
+        public void PathsKeptAsWritten()
+        {
+            Assert.Equal("file:///C:/My Mods/a+b c", OniMoono.Engine.WebRequestUrls.OfPath("C:\\My Mods\\a+b c", windows: true));
+            Assert.Equal("file:///tmp/a+b c", OniMoono.Engine.WebRequestUrls.OfPath("/tmp/a+b c", windows: false));
         }
 
         [Fact]

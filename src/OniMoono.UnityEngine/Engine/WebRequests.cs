@@ -477,7 +477,8 @@ namespace OniMoono.Engine
             byte[] bytes;
             try
             {
-                if (Directory.Exists(path))
+                // (On Windows a folder is a file that can't be read: 404.)
+                if (!OperatingSystem.IsWindows() && Directory.Exists(path))
                 {
                     if (plain) Interlocked.Exchange(ref responseCode, 200);
                     responded = plain;
@@ -707,6 +708,9 @@ namespace OniMoono.Engine
             return MakeUriString(target, targetUrl, prependProtocol);
         }
 
+        /// The address of a path kept as it was written ("C:\folder" on Windows).
+        internal static string OfPath(string path, bool windows) => windows ? "file:///" + path.Replace('\\', '/') : "file://" + path;
+
         public static string MakeUriString(Uri targetUri, string targetUrl, bool prependProtocol)
         {
             if (targetUri.IsFile)
@@ -716,7 +720,7 @@ namespace OniMoono.Engine
                 string original = targetUri.OriginalString;
                 if (path.Contains('%'))
                 {
-                    if (path.Contains('+') && !original.StartsWith("file:", StringComparison.Ordinal)) return "file://" + original;
+                    if (path.Contains('+') && !original.StartsWith("file:", StringComparison.Ordinal)) return OfPath(original, OperatingSystem.IsWindows());
                     path = UrlDecode(path);
                 }
                 if (path.Length > 0 && path[0] != '/') path = "/" + path;
