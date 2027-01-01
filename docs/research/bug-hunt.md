@@ -282,3 +282,34 @@ posted to the window: Vulkan 318, D3D11 352, OpenGL 300. All three exit 0, with 
 
 A plain `Stream.Read` of an answer heeds no token. The launcher's and the sandbox's other
 downloads read with `ReadAsync` and a token.
+
+## Round 11 (2027-01-01, build 7cbfcf7cf): areas 5 and 2, many mods at once; every tweak with popular mods
+
+### Tested
+
+On Linux with the game's build 766861.
+
+- Four sets of 24 to 30 popular mods at once (111 from the table's first 185 ranks), with a
+  player's default tweaks, in both players: a cycle of play, a save, a load, a save without
+  unpausing, half a cycle more. Two of the sets again in a colony of 19 Duplicants and 1,274
+  cycles, with half as much play. All pass, and our logs have no error that the original's lack.
+- What loading changes between the two saves, compared for one set in the small colony and one in
+  the old one: the same kinds of fields in both players, for about as many objects.
+- The specs of 88 popular mods in Moono with `--game-tweak performance`. They run with
+  `--game-tweak exact` otherwise, so without `instant-reachability` and the bug fixes that players
+  have by default. 87 pass; the other mod no longer works in the original either.
+
+Mods left out of the sets because the original fails with them too: Buildable Natural Tile and
+Rational Priority (below), and one of two Free Resource Buildings mods, which add the same
+building.
+
+### Bugs of ours
+
+None found.
+
+### The mod table
+
+Three mods it called working were broken by later U60 builds, in both players: Buildable Natural
+Tile, Rational Priority and Material Selection Properties. Their results were from October. More
+of the results from before build 762107 may be out of date in the same way. No Research Alerts'
+spec looked for the Planter Box in the Food category; it is in Farming now.
