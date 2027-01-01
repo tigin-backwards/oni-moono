@@ -3,12 +3,12 @@
  "mods": [
   "2632758219"
  ],
- "verdict": "played",
- "why": "passed once in the original and twice in ours",
+ "verdict": "pending",
+ "why": "the spec fails in the original: a broken spec, or a mod broken upstream",
  "findings": [],
- "note": "a smaller spec (which errand wins depends on positions): an idle Duplicant's Errands tab entry reads in the mod's words (\"Idle priority\"), the game's priority breakdown gone",
- "updated": "2026-10-23",
- "commit": "46251f3",
+ "note": "broken by a U60 update: it patches GlobalChoreProvider.FetchComparer, which the game no longer has, so the game quits before the colony loads",
+ "updated": "2027-01-01",
+ "commit": "7cbfcf7cf",
  "mod_dlls": {
   "2632758219": {
    "RationalPriority.dll": "552bcb0be6f9a73e8f9503574c7bc604416a4440c74f6ed2d409972d2b890972"
@@ -17,12 +17,15 @@
  "runs": {
   "original": [
    {
-    "run": "20261023-042102-a633d0",
+    "run": "20270101-035456-6e2dd65f",
     "index": 1,
-    "verdict": "pass",
-    "date": "2026-10-23T05:14:30",
-    "lane": 17,
-    "signatures": 0
+    "verdict": "fail",
+    "date": "2027-01-01T03:54:56",
+    "lane": 1,
+    "reasons": [
+     "step start: the player exited (1) while loading (the player exited with code 1)"
+    ],
+    "signatures": 2
    }
   ],
   "ours": [

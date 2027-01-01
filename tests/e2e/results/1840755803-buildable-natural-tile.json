@@ -3,12 +3,12 @@
  "mods": [
   "1840755803"
  ],
- "verdict": "played",
- "why": "passed once in the original and twice in ours",
+ "verdict": "pending",
+ "why": "the spec fails in the original: a broken spec, or a mod broken upstream",
  "findings": [],
- "note": "a Natural Tile of sandstone built from its prefab becomes a natural sandstone cell of the same mass as in the original; world shot of it, the walkway above masked",
- "updated": "2026-10-23",
- "commit": "0feba58",
+ "note": "broken by a U60 update: it calls a form of Cmps.GetEnumerator the game no longer has, so every building fails as it appears",
+ "updated": "2027-01-01",
+ "commit": "7cbfcf7cf",
  "mod_dlls": {
   "1840755803": {
    "BuildableNaturalTile-merged.dll": "0899a8b45dc41b21875659423bce0f31870bed493530660eecb05b134f4aacc0"
@@ -17,12 +17,15 @@
  "runs": {
   "original": [
    {
-    "run": "20261022-235451-fe01eb",
+    "run": "20270101-035232-fee33b74",
     "index": 1,
-    "verdict": "pass",
-    "date": "2026-10-22T23:56:06",
-    "lane": 12,
-    "signatures": 0
+    "verdict": "fail",
+    "date": "2027-01-01T03:52:32",
+    "lane": 1,
+    "reasons": [
+     "step start: Canvas/ConfirmDialog/GameObject/Panel/OKButton is occluded by ErrorCanvas/CrashReportScreen(Clone)/InfoBox/ModsInfo/ModsList/Files/Viewport/Content/Entry (hits there: ErrorCanvas/CrashReportScreen(Clone)/InfoBox/ModsInfo/ModsList/Files/Viewport/Content/Entry, ErrorCanvas/CrashReportScree"
+    ],
+    "signatures": 12
    }
   ],
   "ours": [
