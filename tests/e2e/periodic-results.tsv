@@ -6,6 +6,7 @@ dig-marker-materials	2026-12-31	pass
 direct-rail-bridges	2026-12-30	pass
 fast-anim-events-restart	2026-12-30	pass
 fast-anim-events-stand-down	2026-12-30	pass
+fast-offset-tables-no-fetch	2027-01-01	pass
 fix-bagged-critter-crash	2026-12-31	pass
 fix-destroyed-item-memory	2026-12-31	pass
 fix-duplicant-atlases	2026-12-31	pass
@@ -16,6 +17,7 @@ gas-boundary	2026-12-31	pass
 instant-reachability-stress	2026-12-30	pass
 issue-233-critter-crowd	2026-12-31	pass
 issue-45-space-tree-branch	2026-12-31	pass
+issue-48-fast-track	2026-12-31	skip	Fast Track does not run on U60 (the mod gate skips it)
 issue-48-pipes	2026-12-31	pass
 issue-48-stack2	2026-12-31	pass
 issue-54-debug-element-filter	2026-12-31	pass
@@ -43,10 +45,12 @@ post-load-gc-off	2026-12-31	pass
 quit-to-desktop	2026-12-31	pass
 rail-heat-off-screen	2026-12-30	pass
 rocket-launch	2026-12-30	pass
+save-hooks	2027-01-01	pass
 stray-plugin-folder	2026-12-31	pass
 table-screens	2026-12-30	pass
 thermal-gas-fissure	2026-12-30	pass
 timelapse-background-writes	2026-12-31	pass
+tweaks-stand-aside	2027-01-01	pass
 u60-a4-cosmetic2-not-owned	2026-12-31	pass
 u60-a4-cosmetic2-owned	2026-12-31	pass
 u60-a4-metal-traits	2026-12-31	pass
@@ -132,4 +136,3 @@ u60/u9-sandbox-tools	2026-12-31	pass
 u60/vk-smoke	2026-12-31	pass
 vanilla-base	2026-12-30	pass
 vista-toggle	2026-12-31	pass
-issue-48-fast-track	2026-12-31	skip	Fast Track does not run on U60 (the mod gate skips it)
