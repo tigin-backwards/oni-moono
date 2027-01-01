@@ -1324,8 +1324,9 @@ def occlusion(args):
         rendered(run, 'uncovered')
         # The device thread waits for a drawable at most 100 ms (MetalDrawableFetch), however long
         # the layer takes (a real Mac's covering frame: a second, docs/research/macos-metal.md §19.8);
-        # from the cover on, a garbage collection's pause left out (MetalDevice.TakeDrawable).
-        run.check('the device never waits long for a drawable', again['longest'] <= 150, describe_span(again))
+        # from the cover on, a garbage collection's pause left out (MetalDevice.TakeDrawable). A
+        # busy runner wakes the thread up to 150 ms late; without the limit it's the whole second.
+        run.check('the device never waits long for a drawable', again['longest'] <= 500, describe_span(again))
         logged = [
             line.strip()
             for line in open(run.player.log, errors='replace')

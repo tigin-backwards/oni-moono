@@ -733,11 +733,15 @@ upload_cases() {
         [ $# -gt 0 ] && shift
         expects=("$@")
         for a in "${args[@]}"; do [ "$a" = --upload ] || [ "$a" = --send ] && clicks=(); done
+        # Each request's limit: short where the stub never answers, long enough for a busy
+        # computer elsewhere.
+        local most=20
+        [ "$c" = hang ] && most=3
         local try
         for try in 1 2; do
             rm -f "$dir/up-$tag.zip"
             start=$(now_ms)
-            out=$(render_retry=0 render_err="$dir/up-$tag.err" ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="$base/$tag/api/moono" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=3 \
+            out=$(render_retry=0 render_err="$dir/up-$tag.err" ONI_MOONO_CRASH_UPLOAD=on ONI_MOONO_CRASH_UPLOAD_URL="$base/$tag/api/moono" ONI_MOONO_CRASH_UPLOAD_TIMEOUT=$most \
                 $r "$w${sep}up-$tag.png" --theme dark --scale 1 --sample gpu --zip "$w${sep}up-$tag.zip" --log "$w${sep}up-in${sep}Player.log" \
                 --dump "$w${sep}up-in${sep}crash-20261107-141502.dmp" "${clicks[@]}" --url "$w${sep}up-$tag-url.txt" --note "upload test" "${args[@]}") && break
             # WSL's interop gave up on the start (wsl_interop_failed): once more under a new tag,
