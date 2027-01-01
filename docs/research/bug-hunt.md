@@ -261,3 +261,24 @@ one every time and fails with the old code. One past report names KERNELBASE.dll
 
 **Event messages, a colony in play (area 3).** Alt-tab, sleep, display, lock and theme messages
 posted to the window: Vulkan 318, D3D11 352, OpenGL 300. All three exit 0, with no errors.
+
+## Round 10 (2027-01-01, build da8ef4cb6): area 4, the Strict sandbox with mods; the updater
+
+### Tested
+
+- The 36 most used mods with a spec, in Moono at Strict (until now only Standard was played). 29
+  pass, and one is skipped by the mod gate. None of the 6 failures is Strict's: Blueprints,
+  Multiplayer Mod and Speed Control are broken upstream, Geyser Calculated Average Output Tooltip
+  is broken by U60 (it quits the original too; the table said it works), and the specs of Mod
+  Updater and No Drop were at fault (a row count that fails in the original too; too short a wait
+  for a Duplicant's next errand, 4 of 4 after).
+- The updater, read for a full disk and a connection that breaks or goes silent.
+
+### Bugs of ours
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| An update whose connection goes silent never ends: Cancel and the limit of 30 seconds without data do nothing, and no other update can start | a server that sends 40 KB of the zip and stays open | `GitHubUpdaterTests.ASilentAnswerCanBeCanceled`, `ASilentAnswerEndsByItself` |
+
+A plain `Stream.Read` of an answer heeds no token. The launcher's and the sandbox's other
+downloads read with `ReadAsync` and a token.

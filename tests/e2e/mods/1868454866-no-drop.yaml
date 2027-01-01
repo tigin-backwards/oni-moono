@@ -19,7 +19,7 @@ setup:
 steps:
   - expect_state:
       "Components.LiveMinionIdentities.Items[0].GetComponent<Storage>.MassStored()": ">= 40"
-  - run: {seconds: 60}
+  - run: {seconds: 180}   # long enough for a next errand
   - expect_state:
       "Components.LiveMinionIdentities.Items[0].GetComponent<Ony.OxygenNotIncluded.NoDrop.CarriedItemsComponent>": exists
       "Components.LiveMinionIdentities.Items[0].GetComponent<Storage>.MassStored()": "< 1"

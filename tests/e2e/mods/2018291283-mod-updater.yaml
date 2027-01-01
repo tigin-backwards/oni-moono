@@ -10,7 +10,7 @@
 # What changes: the Mods screen's rows.
 #
 # Every mod of a run is a local one (Workshop builds installed as local mods), so each of the
-# four rows (the mod, OniMcp, E2eDriver) gets the disabled check mark, and no Update All
+# four rows (the mod, Jlib, OniMcp, E2eDriver) gets the disabled check mark, and no Update All
 # button appears. The row's Options opens the mod's PLib options dialog, and Cancel closes it.
 from: early-base
 mods: [2018291283]
@@ -24,7 +24,7 @@ steps:
   - click: {text: "MODS", under: "**/MainMenuButtons"}
   - ui_wait: {path: "**/ModsScreen/Panel", cond: stable}
   - expect_ui:
-      "**/ModsScreen/Panel/ListView/Files/Viewport/Content/*/UpdateMod": {count: 3, interactable: false}
+      "**/ModsScreen/Panel/ListView/Files/Viewport/Content/*/UpdateMod": {count: 4, interactable: false}
       "**/ModsScreen/Panel/ListView/Files/Viewport/Content/Mod Updater/UpdateMod": {interactable: false}
       "**/ModsScreen/**/UpdateAll": {exists: false}
   - ui_dump: {name: row, root: "**/ModsScreen/Panel/ListView/Files/Viewport/Content/Mod Updater"}

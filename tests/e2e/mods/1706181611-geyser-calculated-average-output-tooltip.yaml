@@ -9,6 +9,9 @@
 # early-base has no geyser in sight (its one is buried in rock): setup places a cool steam
 # vent in the dug-out corridor west of the printing pod. Analyzing it needs a Duplicant with
 # the Field Research skill, which early-base lacks, so the unanalyzed line is checked.
+#
+# Broken by U60: it patches Geyser.GetDescriptors, which the game no longer has, so Harmony throws
+# and both players quit before the colony loads.
 from: early-base
 mods: [1706181611]
 setup:
