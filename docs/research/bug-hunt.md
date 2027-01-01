@@ -362,6 +362,10 @@ run since 2026-12-14 (97 of them) has it.
   again, every save whole, and the sandbox's grants are taken back (`sandbox-check-windows.sh local`).
   With a `;` in Moono's own folder .NET doesn't start, as no .NET program does: it separates the
   runtime's list of files. Windows allows none in an account's name.
+- A colony in the sandbox (Standard) on an RTX 3090 with Vulkan and with D3D11 and its debug layer:
+  36,000 frames at 60 a second, most of them at speed 3, with resizes, minimizing, maximizing,
+  borderless, overlays, and Windows' alt-tab, sleep, lock, display and theme messages. The window
+  always answered, the logs held no errors, the memory stayed level and the pictures are right.
 
 ### Bugs of ours, fixed
 
