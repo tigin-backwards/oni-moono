@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -83,7 +82,9 @@ namespace OniMoono.Host.Install
         /// Ranges closer than this are fetched as one.
         public const long MergeGap = 256 << 10;
         public const int ParallelRanges = 4;
-        public static readonly TimeSpan Stall = TimeSpan.FromSeconds(30), BusyFor = TimeSpan.FromHours(1);
+        public static readonly TimeSpan BusyFor = TimeSpan.FromHours(1);
+        /// How long GitHub may send nothing before a job gives up (a test's shorter).
+        public TimeSpan Stall { get; init; } = TimeSpan.FromSeconds(30);
         static readonly Regex VersionForm = new(@"^\d{4}\.\d{2}\.\d{2}\.\d{2}$", RegexOptions.CultureInvariant);
 
         readonly VersionedInstall install;
@@ -91,8 +92,8 @@ namespace OniMoono.Host.Install
         readonly GitHubEndpoints endpoints;
         readonly HttpClient http;
         readonly Action<string> log;
-        /// Bytes fetched, and to fetch; the time of the last byte (for the stall check).
-        long fetched, toFetch, lastByte = Stopwatch.GetTimestamp();
+        /// Bytes fetched, and to fetch.
+        long fetched, toFetch;
         /// What the job does now, for the game's progress dialog (StepProgress), and the bytes
         /// that step has done and has in all, outside the download (0 in all: not known).
         volatile string step = "checking";
@@ -181,7 +182,9 @@ namespace OniMoono.Host.Install
         HttpResponseMessage Send(HttpRequestMessage request, CancellationToken cancel, bool web)
         {
             HttpResponseMessage answer;
-            try { answer = http.Send(request, HttpCompletionOption.ResponseHeadersRead, cancel); }
+            using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            stall.CancelAfter(Stall);
+            try { answer = http.Send(request, HttpCompletionOption.ResponseHeadersRead, stall.Token); }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
             catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
             {
@@ -203,11 +206,11 @@ namespace OniMoono.Host.Install
             using var answer = Send(new HttpRequestMessage(HttpMethod.Get, url), cancel, web: false);
             if (answer.StatusCode != HttpStatusCode.OK) throw new UpdateException(UpdateFailure.Unreachable, $"{name} answered {(int)answer.StatusCode}");
             if (answer.Content.Headers.ContentLength > max) throw new UpdateException(UpdateFailure.Damaged, $"{name} is larger than {max} bytes");
-            using var body = answer.Content.ReadAsStream(cancel);
+            using var body = Body(answer, cancel);
             var buffer = new MemoryStream();
             var block = new byte[1 << 15];
             int n;
-            while ((n = Read(body, block, cancel)) > 0)
+            while ((n = body.Read(block, 0, block.Length)) > 0)
             {
                 if (buffer.Length + n > max) throw new UpdateException(UpdateFailure.Damaged, $"{name} is larger than {max} bytes");
                 buffer.Write(block, 0, n);
@@ -215,11 +218,44 @@ namespace OniMoono.Host.Install
             return buffer.ToArray();
         }
 
-        static int Read(Stream s, byte[] block, CancellationToken cancel)
+        AnswerBody Body(HttpResponseMessage answer, CancellationToken cancel) => new AnswerBody(answer.Content.ReadAsStream(cancel), Stall, cancel);
+
+        /// An answer's bytes, every read of which ends: on Cancel, once nothing has come for
+        /// Stall (`patience`), and when the connection breaks (Unreachable both). A plain Read of an answer
+        /// waits for as long as the server is silent, whatever becomes of the token.
+        sealed class AnswerBody(Stream inner, TimeSpan patience, CancellationToken cancel) : Stream
         {
-            cancel.ThrowIfCancellationRequested();
-            try { return s.Read(block, 0, block.Length); }
-            catch (IOException e) when (!cancel.IsCancellationRequested) { throw new UpdateException(UpdateFailure.Unreachable, $"the answer broke off: {e.Message}", e); }
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                stall.CancelAfter(patience);
+                try { return inner.ReadAsync(buffer.AsMemory(offset, count), stall.Token).AsTask().GetAwaiter().GetResult(); }
+                catch (Exception e) when (cancel.IsCancellationRequested && e is OperationCanceledException or IOException or ObjectDisposedException)
+                {
+                    throw new OperationCanceledException(cancel);
+                }
+                catch (Exception) when (stall.IsCancellationRequested)
+                {
+                    throw new UpdateException(UpdateFailure.Unreachable, $"no data from GitHub for {patience.TotalSeconds:0} s");
+                }
+                catch (IOException e) { throw new UpdateException(UpdateFailure.Unreachable, $"the answer broke off: {e.Message}", e); }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) inner.Dispose();
+                base.Dispose(disposing);
+            }
         }
 
         // ---- moono-release.json ----
@@ -476,37 +512,20 @@ namespace OniMoono.Host.Install
             Interlocked.Exchange(ref fetched, 0);
             Interlocked.Exchange(ref toFetch, 0);
             Begin("downloading", 0);
-            using var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            using var watch = new Timer(_ =>
+            string? whyWhole = null;
+            try { FetchRanges(release, fetch, incoming, cancel); }
+            catch (RangesRefused e) { whyWhole = e.Message; }
+            if (whyWhole != null)
             {
-                if (Stopwatch.GetElapsedTime(Interlocked.Read(ref lastByte)) > Stall) stall.Cancel();
-            }, null, 1000, 1000);
-            Interlocked.Exchange(ref lastByte, Stopwatch.GetTimestamp());
-            try
-            {
-                string? whyWhole = null;
-                try { FetchRanges(release, fetch, incoming, stall.Token); }
-                catch (RangesRefused e) { whyWhole = e.Message; }
-                if (whyWhole != null)
-                {
-                    log($"github: the whole zip instead of ranges: {whyWhole}");
-                    FetchWhole(release, fetch, incoming, stall.Token);
-                }
-            }
-            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
-            {
-                throw new UpdateException(UpdateFailure.Unreachable, $"no data from GitHub for {Stall.TotalSeconds:0} s");
+                log($"github: the whole zip instead of ranges: {whyWhole}");
+                FetchWhole(release, fetch, incoming, cancel);
             }
         }
 
         /// The asset host didn't answer a range as asked, or the zip's directory is malformed: the whole zip.
         sealed class RangesRefused(string why) : Exception(why);
 
-        void Got(int n)
-        {
-            Interlocked.Add(ref fetched, n);
-            Interlocked.Exchange(ref lastByte, Stopwatch.GetTimestamp());
-        }
+        void Got(int n) => Interlocked.Add(ref fetched, n);
 
         /// The zip's asset URL on the asset host, resolved again after a 403 (its signature expired).
         sealed class Asset(GitHubSource source, ReleaseFile release, CancellationToken cancel)
@@ -549,15 +568,13 @@ namespace OniMoono.Host.Install
         byte[] RangeBytes(Asset asset, long from, long to, long size, CancellationToken cancel)
         {
             using var answer = Range(asset, from, to, size, cancel);
-            using var body = answer.Content.ReadAsStream(cancel);
+            using var body = Body(answer, cancel);
             var bytes = new byte[to - from + 1];
             int at = 0;
             while (at < bytes.Length)
             {
                 cancel.ThrowIfCancellationRequested();
-                int n;
-                try { n = body.Read(bytes, at, bytes.Length - at); }
-                catch (IOException e) when (!cancel.IsCancellationRequested) { throw new UpdateException(UpdateFailure.Unreachable, $"the answer broke off: {e.Message}", e); }
+                int n = body.Read(bytes, at, bytes.Length - at);
                 if (n <= 0) throw new UpdateException(UpdateFailure.Unreachable, "the answer ended early");
                 at += n;
                 Got(n);
@@ -653,7 +670,7 @@ namespace OniMoono.Host.Install
         {
             long from = group[0].Entry!.Offset, to = end(group[^1].Entry!) - 1;
             using var answer = Range(asset, from, to, size, cancel);
-            using var body = answer.Content.ReadAsStream(cancel);
+            using var body = Body(answer, cancel);
             long at = from;
             var head = new byte[30];
             foreach (var n in group)
@@ -680,9 +697,7 @@ namespace OniMoono.Host.Install
             while (at < into.Length)
             {
                 cancel.ThrowIfCancellationRequested();
-                int n;
-                try { n = s.Read(into, at, into.Length - at); }
-                catch (IOException e) when (!cancel.IsCancellationRequested) { throw new UpdateException(UpdateFailure.Unreachable, $"the answer broke off: {e.Message}", e); }
+                int n = s.Read(into, at, into.Length - at);
                 if (n <= 0) throw new UpdateException(UpdateFailure.Unreachable, "the answer ended early");
                 at += n;
             }
@@ -702,14 +717,14 @@ namespace OniMoono.Host.Install
                 using var answer = Send(new HttpRequestMessage(HttpMethod.Get, url), cancel, web: false);
                 if (answer.StatusCode == HttpStatusCode.Forbidden && attempt == 0) { asset.Expired(url); continue; }
                 if (answer.StatusCode != HttpStatusCode.OK) throw new UpdateException(UpdateFailure.Unreachable, $"the zip answered {(int)answer.StatusCode}");
-                using var body = answer.Content.ReadAsStream(cancel);
+                using var body = Body(answer, cancel);
                 using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
                 long length = 0;
                 using (var output = File.Create(path))
                 {
                     var block = new byte[1 << 16];
                     int n;
-                    while ((n = Read(body, block, cancel)) > 0)
+                    while ((n = body.Read(block, 0, block.Length)) > 0)
                     {
                         length += n;
                         if (length > release.ArchiveSize) throw new UpdateException(UpdateFailure.Damaged, $"{release.Archive} is larger than {ReleaseFileName} says");

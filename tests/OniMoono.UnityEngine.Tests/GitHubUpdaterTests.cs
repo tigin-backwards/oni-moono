@@ -140,6 +140,64 @@ namespace OniMoono.Tests
             Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "player")));
         }
 
+        /// The zip's answer breaks off in a file's data: GitHub's connection, not "something else".
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void AnAnswerThatBreaksOffIsUnreachable(bool ranges)
+        {
+            server.Add("2026.12.04.01", Files(10));
+            server.Ranges = ranges;
+            server.StopAfter = 40_000;
+            if (ranges) server.StopFrom = 2; // the size and the directory; then the files
+            using var s = Source();
+            var e = Assert.Throws<UpdateException>(() => s.Install(s.Release("2026.12.04.01", Ct), Ct));
+            Assert.Equal(UpdateFailure.Unreachable, e.Kind);
+            Assert.Empty(Directory.GetDirectories(Path.Combine(Root, "player")));
+        }
+
+        /// The zip's answer stays open and silent: Cancel ends it at once.
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task ASilentAnswerCanBeCanceled(bool ranges)
+        {
+            server.Add("2026.12.04.01", Files(10));
+            server.Ranges = ranges;
+            server.StopAfter = 40_000;
+            if (ranges) server.StopFrom = 2; // the size and the directory; then the files
+            server.Hangs = true;
+            using var s = Source();
+            var release = s.Release("2026.12.04.01", Ct);
+            using var cancel = new CancellationTokenSource();
+            var install = Task.Run(() => s.Install(release, cancel.Token), Ct);
+            for (int i = 0; i < 200 && s.Progress.Done < (ranges ? server.Zip("2026.12.04.01").Bytes.Length + 20_000 : 20_000); i++) await Task.Delay(50, Ct);
+            await cancel.CancelAsync();
+            Assert.Same(install, await Task.WhenAny(install, Task.Delay(10_000, Ct)));
+            var e = await Assert.ThrowsAsync<UpdateException>(() => install);
+            Assert.Equal(UpdateFailure.Canceled, e.Kind);
+        }
+
+        /// ... and ends by itself after Stall, in the small files before the zip too.
+        [Theory]
+        [InlineData("zip")]
+        [InlineData("manifest")]
+        public async Task ASilentAnswerEndsByItself(string silent)
+        {
+            server.Add("2026.12.04.01", Files(10));
+            server.StopAfter = silent == "zip" ? 40_000 : -1;
+            server.StopFrom = 2;
+            server.Hangs = true;
+            using var s = new GitHubSource(Install(), Platform, log.Add, server.Endpoints) { Stall = TimeSpan.FromSeconds(1) };
+            var release = s.Release("2026.12.04.01", Ct);
+            server.SilentManifest = silent == "manifest";
+            var install = Task.Run(() => s.Install(release, Ct), Ct);
+            Assert.Same(install, await Task.WhenAny(install, Task.Delay(20_000, Ct)));
+            var e = await Assert.ThrowsAsync<UpdateException>(() => install);
+            Assert.Equal(UpdateFailure.Unreachable, e.Kind);
+            Assert.Contains("no data from GitHub", e.Message);
+        }
+
         [Fact]
         public void ARedirectToAnotherHostIsRefused()
         {
@@ -717,6 +775,14 @@ namespace OniMoono.Tests
             public int ChunkDelayMs;
             /// The zip's first request answers 403, as an expired link does.
             public bool ExpireZipOnce;
+            /// The zip's answers stop after this many bytes (-1: never), from its StopFrom-th request
+            /// on: the connection breaks, or with Hangs stays open and silent.
+            public int StopAfter = -1, StopFrom;
+            int zipAnswers;
+            public bool Hangs;
+            /// The manifest's answer stops in the middle and stays open.
+            public bool SilentManifest;
+            readonly ManualResetEventSlim closed = new();
             public GitHubEndpoints Endpoints { get; }
 
             public sealed record BuiltZip(byte[] Bytes, Dictionary<string, (long Offset, long End)> Entries);
@@ -741,14 +807,14 @@ namespace OniMoono.Tests
                         _ = Task.Run(() =>
                         {
                             try { Serve(ctx); }
-                            catch { }
+                            catch { try { ctx.Response.Abort(); } catch { } }
                             finally { try { ctx.Response.Close(); } catch { } }
                         });
                     }
                 });
             }
 
-            public void Dispose() => listener.Close();
+            public void Dispose() { closed.Set(); listener.Close(); }
 
             public BuiltZip Zip(string version) => zips[version];
 
@@ -848,6 +914,12 @@ namespace OniMoono.Tests
                     Requests.Enqueue((path, null));
                     response.StatusCode = 200;
                     response.ContentLength64 = bytes.Length;
+                    if (SilentManifest && path.EndsWith(".SHA256SUMS", StringComparison.Ordinal))
+                    {
+                        response.OutputStream.Write(bytes, 0, 100);
+                        response.OutputStream.Flush();
+                        closed.Wait();
+                    }
                     Write(response.OutputStream, bytes, 0, bytes.Length, zip);
                     return;
                 }
@@ -856,6 +928,13 @@ namespace OniMoono.Tests
 
             void Write(Stream to, byte[] bytes, int from, int count, bool slow)
             {
+                if (slow && Interlocked.Increment(ref zipAnswers) > StopFrom && StopAfter >= 0 && count > StopAfter)
+                {
+                    to.Write(bytes, from, StopAfter);
+                    to.Flush();
+                    if (Hangs) closed.Wait();
+                    throw new IOException("the test's server stops here");
+                }
                 if (!slow || ChunkDelayMs == 0) { to.Write(bytes, from, count); return; }
                 for (int at = 0; at < count; at += 16 << 10)
                 {

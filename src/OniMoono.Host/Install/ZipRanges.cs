@@ -136,7 +136,7 @@ namespace OniMoono.Host.Install
             {
                 if (left <= 0) return 0;
                 int n = inner.Read(buffer[..(int)Math.Min(buffer.Length, left)]);
-                if (n <= 0) throw new EndOfStreamException("the answer ended early");
+                if (n <= 0) throw new UpdateException(UpdateFailure.Unreachable, "the answer ended early");
                 left -= n;
                 read(n);
                 return n;
