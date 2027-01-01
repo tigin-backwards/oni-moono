@@ -9,7 +9,7 @@
 #
 # setup completes Agriculture (FarmingTech) through the research queue, the way the research
 # station would, with Prevent Notification on. The build menu still records the Planter Box as
-# newly researched (the call the mod silences was made), but neither the Food category nor
+# newly researched (the call the mod silences was made), but neither the Farming category nor
 # the Planter Box shows the badge, and no research message joins early-base's two videos.
 from: early-base
 mods: [1872885565]
@@ -21,14 +21,14 @@ setup:
 steps:
   - expect_state:
       "Research.Instance.GetTechInstance(\"FarmingTech\").IsComplete()": true
-      "PlanScreen.Instance.toggleEntries[3].pendingResearchAttentions": {contains: PlanterBox}
-      "ui:**/PlanScreen/Toggle:Food::GetComponent<PlanCategoryNotifications>.AttentionImage.gameObject.activeSelf": false
+      "PlanScreen.Instance.toggleEntries[4].pendingResearchAttentions": {contains: PlanterBox}
+      "ui:**/PlanScreen/Toggle:Farming::GetComponent<PlanCategoryNotifications>.AttentionImage.gameObject.activeSelf": false
       "Messenger.Instance.Count": 2
   - expect_ui:
-      "**/PlanScreen/Toggle:Food/AttentionIcon": {exists: false}
+      "**/PlanScreen/Toggle:Farming/AttentionIcon": {exists: false}
   - ui_dump: {name: categories, root: "**/OldPlanScreen/ScollPanel/Viewport/PlanScreen"}
-  - click: {ui: "**/PlanScreen/Toggle:Food"}
+  - click: {ui: "**/PlanScreen/Toggle:Farming"}
   - ui_wait: {path: "**/PlanBuildingSelectionPanel", cond: stable}
   - expect_ui:
       "**/PlanBuildingSelectionPanel/**/PlanterBox*/**/AttentionIcon": {exists: false}
-  - shot: {name: food, crop: "**/PlanBuildingSelectionPanel/BuildingGroups", threshold: 0.04}
+  - shot: {name: farming, crop: "**/PlanBuildingSelectionPanel/BuildingGroups", threshold: 0.04}

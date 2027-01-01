@@ -3,12 +3,12 @@
  "mods": [
   "2600818338"
  ],
- "verdict": "played",
- "why": "passed once in the original and twice in ours",
+ "verdict": "pending",
+ "why": "the spec fails in the original: a broken spec, or a mod broken upstream",
  "findings": [],
- "note": "the Tile is picked in the Base menu after a short run; the material panel lists sandstone's specific heat capacity and other properties, and is shot",
- "updated": "2026-10-23",
- "commit": "6105830",
+ "note": "broken by a U60 update: it adds its lines to GameUtil.GetSignificantMaterialPropertyDescriptors, which the game no longer calls, so the material panel shows none of them",
+ "updated": "2027-01-01",
+ "commit": "dac9aec5b",
  "mod_dlls": {
   "2600818338": {
    "MaterialSelectionProperties.dll": "e2d317a3ed241c3ba2f3323cf42aa9778b6909c13160a2a753d851633b710ff7"
@@ -17,11 +17,14 @@
  "runs": {
   "original": [
    {
-    "run": "20261023-042128-2bb68b",
+    "run": "20270101-054725-6e0b27e9",
     "index": 1,
-    "verdict": "pass",
-    "date": "2026-10-23T05:16:14",
-    "lane": 14,
+    "verdict": "fail",
+    "date": "2027-01-01T05:47:25",
+    "lane": 1,
+    "reasons": [
+     "step 7: **/ProductInfoScreen/**/MaterialEffects/DescLabel: no element with text '~Specific Heat Capacity' among 2"
+    ],
     "signatures": 0
    }
   ],
