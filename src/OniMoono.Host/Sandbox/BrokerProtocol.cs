@@ -23,16 +23,19 @@ namespace OniMoono.Host.Sandbox
         /// A request's body (an upload) and an answer's (a download).
         public const int MostRequestBody = 64 << 20, MostResponseBody = 256 << 20;
 
+        /// One write, and a second for a body. An empty body gets none: the reader has the whole
+        /// message by then and may have answered and closed, and on Linux and macOS a write of no
+        /// bytes to a closed socket fails, which lost the answer.
         public static void Write(Stream stream, JsonObject header, ReadOnlySpan<byte> body)
         {
-            var head = Encoding.UTF8.GetBytes(header.ToJsonString());
-            Span<byte> length = stackalloc byte[4];
-            BinaryPrimitives.WriteInt32LittleEndian(length, head.Length);
-            stream.Write(length);
+            var json = header.ToJsonString();
+            int size = Encoding.UTF8.GetByteCount(json);
+            var head = new byte[4 + size + 4];
+            BinaryPrimitives.WriteInt32LittleEndian(head, size);
+            Encoding.UTF8.GetBytes(json, head.AsSpan(4));
+            BinaryPrimitives.WriteInt32LittleEndian(head.AsSpan(4 + size), body.Length);
             stream.Write(head);
-            BinaryPrimitives.WriteInt32LittleEndian(length, body.Length);
-            stream.Write(length);
-            stream.Write(body);
+            if (body.Length > 0) stream.Write(body);
             stream.Flush();
         }
 

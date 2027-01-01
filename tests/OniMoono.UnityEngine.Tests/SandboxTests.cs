@@ -1154,6 +1154,37 @@ namespace OniMoono.Tests
             Assert.Equal(allowed, Allowlist.Match(new Uri(url), new SandboxPolicy().OpenEntries(SandboxLevel.Strict)) != null);
         }
 
+        /// The launcher may have answered and closed once it has a whole message: a write of no
+        /// bytes after that fails on a Unix socket, and the game lost the answer (1 start in 10).
+        [Fact]
+        public void AMessageEndsWithItsLastByte()
+        {
+            foreach (var body in new[] { Array.Empty<byte>(), new byte[] { 1, 2, 3 } })
+            {
+                var stream = new ClosesAfterAMessage();
+                BrokerProtocol.Write(stream, new JsonObject { ["op"] = "hello", ["who"] = "Łódź" }, body);
+                stream.Position = 0;
+                var (header, read) = BrokerProtocol.Read(stream, 10);
+                Assert.Equal("Łódź", header["who"]!.GetValue<string>());
+                Assert.Equal(body, read);
+            }
+        }
+
+        /// A socket whose reader closes as soon as it has read a whole message.
+        sealed class ClosesAfterAMessage : MemoryStream
+        {
+            public override void Write(ReadOnlySpan<byte> buffer)
+            {
+                var bytes = ToArray();
+                if (bytes.Length >= 8)
+                {
+                    int header = BitConverter.ToInt32(bytes, 0);
+                    if (bytes.Length >= 8 + header && bytes.Length == 8 + header + BitConverter.ToInt32(bytes, 4 + header)) throw new IOException("Broken pipe");
+                }
+                base.Write(buffer);
+            }
+        }
+
         [Fact]
         public void ProtocolMessagesRoundTripAndRefuseOversizedParts()
         {

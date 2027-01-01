@@ -233,3 +233,20 @@ code 1, as the original does.
 - Odd-sized integer mip levels: one texel in ten is one step higher.
 - The pixels of an RGB9e5Float texture can't be read or set.
 - Positions far out (around 1,000,000) differ in the last digits.
+
+## Round 9 (2026-12-31, build 89e5014f5): areas 1 and 3 again
+
+### Tested
+
+- The launcher (30 starts) and the sandboxed game to its main menu (30) on Linux under setups unlike
+  ours: an X server without RANDR, GLX, MIT-SHM, RENDER, XInput, XKB, Composite, SYNC or XTEST, 640x480,
+  16-bit color, 300 dpi; C, Turkish and unknown locales; `HOME` missing, unset or read-only; no usable
+  `TMPDIR`, cache, data or runtime folder; a dead D-Bus, an empty `PATH`, a bad time zone, no display.
+  Only a missing display and, for the game, missing GLX stop it, with a message that says so.
+  (Xvfb itself crashes without XFIXES, so that one says nothing.)
+
+### Bugs of ours, fixed
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| In the sandbox on Linux and macOS the game lost the launcher's answer now and then: 4 of 41 starts, after which it ran without the network, browser and Steam, or quit at once as without Steam (1 of them). A message ended with a write of no bytes, which fails when the launcher has answered and closed already | 3,000 messages: 20 lost, 0 since | `SandboxTests.AMessageEndsWithItsLastByte` |
