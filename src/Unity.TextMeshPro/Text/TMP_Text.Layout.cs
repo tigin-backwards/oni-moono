@@ -28,9 +28,27 @@ namespace TMPro
             public float XScale;         // horizontal factor (character width adjustment)
             public float BaselineShift;  // superscript, subscript and <voffset>
             public float Ascender, Descender;  // font metrics at the size
+            // The character's part in its line's ascender and descender: a raised or lowered
+            // character, and a superscript or subscript, still takes the room it would have on the
+            // baseline at its full size.
+            public float LineAscender, LineDescender;
+            // The spacing after the character that its style and a <cspace> add, which Advance
+            // includes, and what is left of it where the line ends there.
+            public float StyleSpacing, TagSpacing;
+            public float TakenBack;      // by a closing <cspace>
+            public double GivenBack;     // what a wrap after the character took from its Advance
+            // <mspace> centers the glyph's box in its cell: its origin moves, not its cell.
+            public bool Monospaced;
+            // In a <scale>: NaturalAdvance is without it.
+            public bool Scaled;
+            public float OriginShift;
+            // How far from the pen the glyph itself reaches: what must fit the width.
+            public double Reach => Monospaced ? OriginShift + NaturalAdvance : GlyphAdvance;
+            public double NaturalAdvance;
             // The character's part in its line's height: its ascender less its descender, plus
             // the primary font's line gap at the text's size (Gap).
             public float Height, Gap;
+            public float Interval;       // the same with the room a raised or lowered character takes
             public float Top, Bottom, Left, Right;  // glyph box (pixels, from origin and baseline)
             public float MonoOffset;
             public float KernY;          // glyph placement from kerning pairs (y)
@@ -72,6 +90,11 @@ namespace TMPro
             public bool Below;
             // Height: the largest of the characters' Height (lineInfo.lineHeight).
             public float Ascender, Descender, Height, MaxAscent;
+            public float Interval;       // the largest of the characters' Interval
+            public float TextDescender;  // the characters' own (what the preferred height goes down to)
+            // What alignment counts after the last visible character's glyph advance: the spacing
+            // of synthesized bold.
+            public float Trail;
             // The descender without a soft hyphen drawn where the line breaks: what the line
             // must fit in the rect (the hyphen is drawn after the line was found to fit).
             public float FitDescender;
@@ -87,6 +110,8 @@ namespace TMPro
             public float Baseline;
             public float LineHeight;
             public bool EndsWithLineFeed;
+            public bool Driven;          // a <line-height> sets where its baseline is
+            public int WrappedAt;        // the character that did not fit, where the line wrapped (-1: none)
             public HorizontalAlignmentOptions Align;
             public int Page;
             public float OffsetX;
@@ -268,6 +293,8 @@ namespace TMPro
             // measured without one (measured on the shipped package: "<indent=10%>" in a
             // 400-wide rect is 40 in both).
             m_IndentPercentOf = LayoutRect.width - m_margin.x - m_margin.z;
+            // So is every other percentage ("<pos=50%>" in an 80-wide rect is 40 in both).
+            float percentOf = float.IsInfinity(width) || float.IsNaN(width) ? m_IndentPercentOf : width;
 
             // 1. Characters.
             int count = 0;
@@ -280,14 +307,20 @@ namespace TMPro
                 switch (el.Kind)
                 {
                     case ElementKind.Space:
-                        space += el.Amount.Resolve(PointSizeOf(el.State, baseSize), width);
+                    {
+                        float by = el.Amount.Resolve(PointSizeOf(el.State, baseSize), percentOf);
+                        if (float.IsNaN(pos)) space += by;
+                        else pos += by;
                         continue;
+                    }
                     case ElementKind.Position:
-                        pos = el.Amount.Resolve(PointSizeOf(el.State, baseSize), width);
+                        pos = el.Amount.Resolve(PointSizeOf(el.State, baseSize), percentOf);
+                        space = 0f;
                         indentPen = false;
                         continue;
                     case ElementKind.Indent:
                         pos = ResolveIndent(el.Amount, PointSizeOf(el.State, baseSize));
+                        space = 0f;
                         indentPen = true;
                         continue;
                     case ElementKind.PageBreak:
@@ -299,12 +332,12 @@ namespace TMPro
                 bool end3 = el.Kind == ElementKind.Character && el.Unicode == 3;
                 if (end3 && count == 0) break;
                 ref var p = ref pl[count++];
-                Measure(ref el, ref p, baseSize, width);
+                Measure(ref el, ref p, baseSize, percentOf, emptyLine: count == 1 || pl[count - 2].LineBreak);
                 p.Element = e;
                 p.PreSpace = space;
                 p.SetPen = pos;
                 p.IndentPen = indentPen;
-                p.PageBreak = page;
+                p.PageBreak = page && m_overflowMode == TextOverflowModes.Page;
                 space = 0f;
                 pos = float.NaN;
                 page = false;
@@ -325,6 +358,7 @@ namespace TMPro
                     var second = pair.secondAdjustmentRecord.glyphValueRecord;
                     ref var pa = ref pl[i];
                     ref var pb = ref pl[i + 1];
+                    if (pa.Monospaced || pb.Monospaced) continue;
                     pa.Advance += (double)first.xAdvance * pa.Scale * pa.XScale;
                     pa.GlyphAdvance += (double)first.xAdvance * pa.Scale * pa.XScale;
                     pa.MonoOffset += first.xPlacement * pa.Scale * pa.XScale;
@@ -346,7 +380,9 @@ namespace TMPro
                 if ((p.Whitespace && c != 0xA0) || c == 0x200B) { p.BreakAfter = true; continue; }
                 // A line may break after a hyphen-minus or a soft hyphen (not after the hyphen
                 // U+2010 or the non-breaking hyphen U+2011; measured on the shipped package).
-                if (c == 0x2D || c == 0xAD) { p.BreakAfter = true; continue; }
+                // A hyphen-minus after white space, a minus sign, keeps to what follows it ("-{1}%").
+                if (c == 0xAD || (c == 0x2D && (i == 0 || !pl[i - 1].Whitespace))) { p.BreakAfter = true; continue; }
+                if (c == 0x2D) { p.BreakAfter = false; continue; }
                 if (i + 1 >= count) continue;
                 uint next = parsed.Elements[pl[i + 1].Element].Unicode;
                 if ((IsCjk(c) || IsCjk(next)) && !pl[i + 1].NoBreak)
@@ -370,7 +406,8 @@ namespace TMPro
             // wide on the line it wraps to.
             bool cutWide = m_overflowMode == TextOverflowModes.Truncate || m_overflowMode == TextOverflowModes.Ellipsis;
             int horizontalCut = -1;
-            int start = 0;
+            int start = 0, wrappedFrom = -1;
+            bool driven = false;
             while (start < count || (lineCount == 0 && count == 0))
             {
                 if (count == 0) break;
@@ -378,29 +415,30 @@ namespace TMPro
                 line = default;
                 line.First = start;
                 ref var first = ref pl[start];
-                line.MarginLeft = first.MarginLeft;
-                line.MarginRight = first.MarginRight;
-                line.Align = first.Align;
-                bool paragraphStart = start == 0 || pl[start - 1].LineBreak;
-                line.StartX = first.Indent + (paragraphStart ? first.LineIndent : 0f);
-                float lineWidth = width - line.MarginLeft - line.MarginRight;
-                if (!float.IsNaN(first.WidthLimit)) lineWidth = Mathf.Min(lineWidth, first.WidthLimit);
-                line.Width = lineWidth;
+                // After a line feed a line starts at the indent and line indent open at it, and the
+                // text at its left edge; an indent opened later moves the pen at its tag (measured on
+                // the shipped package: in "<indent=15>A\n</indent>B" the "B" is at 15).
+                // One begun by wrapping starts at the indent open at the character that did not fit.
+                ref var before = ref pl[Mathf.Max(0, start - 1)];
+                line.StartX = start == 0 ? 0f : before.LineBreak ? before.Indent + before.LineIndent : pl[wrappedFrom >= 0 ? wrappedFrom : start].Indent;
+                if (start > 0) line.StartX -= before.TakenBack;
+                if (first.IndentPen) line.StartX = first.SetPen;
                 float x = line.StartX;
-                int lastBreak = -1;
-                int end = count - 1;
+                int lastBreak = -1, unbrokenSpace = -1;
+                int end = count - 1, wrappedAt = -1;
                 bool lineFeed = false;
                 for (int i = start; i < count; i++)
                 {
                     ref var p = ref pl[i];
                     if (i > start && p.PageBreak) { end = i - 1; break; }
+                    // Each character is checked against the width and margins open at it.
+                    float lineWidth = WidthAt(in p, width);
                     x += p.PreSpace;
                     // <pos> and an indent opened part-way along the line set the pen from the
                     // line's left edge, not from its indent (measured on the shipped package:
                     // "<indent=1em>•<pos=1.75em>A" and "<indent=1em>•<indent=1.75em>A" both
-                    // have the "A" at 1.75 em). A line that starts at an indent's tag already
-                    // starts at it, with its line indent.
-                    if (!float.IsNaN(p.SetPen) && !(p.IndentPen && i == start)) x = p.SetPen;
+                    // have the "A" at 1.75 em).
+                    if (!float.IsNaN(p.SetPen)) x = p.SetPen;
                     if (p.LineBreak)
                     {
                         p.X = x;
@@ -410,9 +448,11 @@ namespace TMPro
                     }
                     if (parsed.Elements[p.Element].Unicode == 13 && parsed.Elements[p.Element].Kind == ElementKind.Character)
                     {
-                        // CR keeps the pen where it is; its record still spans its glyph's
-                        // advance (measured on the shipped package: "\rA" has its "A" at 0).
+                        // CR takes the pen back to the indent, not the line indent; its record
+                        // spans its glyph's advance where the pen was (measured on the shipped
+                        // package: in "AB\rC" the "C" is over the "A").
                         p.X = x;
+                        x = p.Indent;
                         if (p.BreakAfter) lastBreak = i;
                         continue;
                     }
@@ -431,8 +471,17 @@ namespace TMPro
                     // A visible character that would advance the pen past the line's width
                     // starts a new line: at the last break opportunity, or before it when there
                     // is none.
-                    if (wrap && p.Visible && i > start && x + p.GlyphAdvance > lineWidth + 0.0001f)
+                    bool wide = p.Visible && x + p.Reach > lineWidth + 0.0001f;
+                    if (wrap && wide && i > start)
                     {
+                        // A line without another place to break breaks at a space inside <nobr>.
+                        // Auto-size takes that for a break inside a word, and preferred sizes do not
+                        // break there (measured on the shipped package).
+                        if (lastBreak < start && !m_MeasuringPreferred)
+                        {
+                            lastBreak = unbrokenSpace;
+                            if (lastBreak >= start && m_FittingAutoSize) fits = false;
+                        }
                         if (lastBreak >= start)
                         {
                             end = lastBreak;
@@ -443,20 +492,51 @@ namespace TMPro
                                 last.Visible = true;
                                 last.GlyphAdvance = last.Advance = last.SoftHyphen;
                             }
+                            wrappedAt = i;
                             break;
                         }
                         end = i - 1;
+                        wrappedAt = i;
                         if (m_FittingAutoSize) fits = false;
                         break;
                     }
-                    if (cutWide && horizontalCut < 0 && p.Visible && x + p.GlyphAdvance > lineWidth + 0.0001f) horizontalCut = i;
+                    if (cutWide && wide && horizontalCut < 0) horizontalCut = i;
+                    // A line wider than the rect without wrapping does not fit (for auto-size), but
+                    // it is not an overflow: isTextOverflowing stays false (measured on the shipped
+                    // package).
+                    if (!wrap && wide) fits = false;
                     p.X = x;
                     x = (float)(x + p.Advance);
                     if (p.BreakAfter) lastBreak = i;
+                    else if (p.NoBreak && p.Whitespace && parsed.Elements[p.Element].Unicode != 0xA0) unbrokenSpace = i;
                 }
                 line.Last = end;
                 line.EndsWithLineFeed = lineFeed;
+                // Once a line ends in a <line-height>, a line's baseline no longer makes room for a
+                // character taller than what it starts with, up to the next line feed outside one
+                // (measured on the shipped package).
+                bool tagged = (wrappedAt >= 0 || lineFeed) && !float.IsNaN(pl[wrappedAt >= 0 ? wrappedAt : end].LineHeightOverride);
+                driven = tagged || (driven && !lineFeed);
+                line.Driven = driven && !m_MeasuringPreferred;
                 FinishLine(ref line, pl, baseSize);
+                if (line.LastVisible >= 0)
+                {
+                    ref var last = ref pl[line.LastVisible];
+                    if (wrappedAt >= 0 && last.SoftHyphen <= 0f)
+                    {
+                        // The character a line wraps after gives back the spacing that the
+                        // character which did not fit would have (measured on the shipped package:
+                        // a regular ")" before a wrapped bold "W" ends 7 hundredths of an em
+                        // short).
+                        ref var wrapped = ref pl[wrappedAt];
+                        last.GivenBack = (double)m_characterSpacing * 0.01f * baseSize + wrapped.StyleSpacing + wrapped.TagSpacing;
+                        last.Advance -= last.GivenBack;
+                        line.Trail = (float)(last.Advance - last.GlyphAdvance);
+                    }
+                    else line.Trail = TrailOf(line, pl);
+                }
+                SetWidth(ref line, pl, width, wrappedAt);
+                line.WrappedAt = wrappedFrom = wrappedAt;
                 lineCount++;
                 start = end + 1;
             }
@@ -506,22 +586,18 @@ namespace TMPro
                 }
                 line.Page = pageIndex;
             }
-            // A line wider than the rect without wrapping does not fit (for auto-size), but it is
-            // not an overflow: isTextOverflowing stays false (measured on the shipped package).
-            if (!wrap)
-                for (int k = 0; k < lineCount; k++)
-                    if (lines[k].Length > lines[k].Width + 0.0001f) fits = false;
             s_LineCount = lineCount;
             m_LayoutOverflowIndex = overflowIndex;
             m_LayoutHorizontalCut = horizontalCut;
             m_LayoutCharacterCount = count;
             m_LayoutBaseSize = baseSize;
+            m_LayoutWidth = width;
             m_LayoutHeight = height;
             return fits;
         }
 
         int m_LayoutOverflowIndex = -1, m_LayoutHorizontalCut = -1, m_LayoutCharacterCount;
-        float m_LayoutBaseSize, m_LayoutHeight;
+        float m_LayoutBaseSize, m_LayoutWidth, m_LayoutHeight;
 
         // The distance from line k-1's baseline down to line k's, for line k's ascender: line
         // k-1's height less its ascender, plus line k's ascender (measured on the shipped
@@ -531,8 +607,12 @@ namespace TMPro
             var pl = s_Placements;
             ref var prev = ref s_Lines[k - 1];
             ref var line = ref s_Lines[k];
-            float interval = prev.Height - prev.Ascender + ascender;
-            if (!float.IsNaN(pl[line.First].LineHeightOverride)) interval = pl[line.First].LineHeightOverride;
+            if (line.Driven) ascender = pl[prev.EndsWithLineFeed ? prev.Last : line.First].LineAscender;
+            float interval = prev.Interval - prev.Ascender + ascender;
+            // <line-height> as it is at what ends the line before, its line feed or the character
+            // that did not fit.
+            float tagged = pl[prev.EndsWithLineFeed ? prev.Last : prev.WrappedAt >= 0 ? prev.WrappedAt : line.First].LineHeightOverride;
+            if (!float.IsNaN(tagged)) interval = tagged;
             interval += (m_lineSpacing - m_LineSpacingAdjustment) * 0.01f * baseSize;
             if (prev.EndsWithLineFeed) interval += m_paragraphSpacing * 0.01f * baseSize;
             return interval;
@@ -561,8 +641,8 @@ namespace TMPro
                 seenVisible |= p.Visible;
                 if (!(p.SoftHyphen > 0f && !p.Visible && !onlySoftHyphens) && !excluded)
                 {
-                    asc = Mathf.Max(asc, p.Ascender);
-                    if (p.SoftHyphen <= 0f || onlySoftHyphens) desc = Mathf.Min(desc, p.Descender);
+                    asc = Mathf.Max(asc, p.LineAscender);
+                    if (p.SoftHyphen <= 0f || onlySoftHyphens) desc = Mathf.Min(desc, p.LineDescender);
                 }
                 p.Below = false;
                 if (float.IsInfinity(asc) || float.IsInfinity(desc)) continue;
@@ -580,6 +660,7 @@ namespace TMPro
         {
             float asc = float.NegativeInfinity, desc = float.PositiveInfinity, height = float.NegativeInfinity, maxAscent = float.NegativeInfinity;
             float fitDesc = float.PositiveInfinity, reach = float.NegativeInfinity;
+            float interval = float.NegativeInfinity, textDesc = float.PositiveInfinity, spaceDesc = float.PositiveInfinity;
             line.FirstVisible = -1;
             line.LastVisible = -1;
             line.LastChecked = -1;
@@ -605,15 +686,29 @@ namespace TMPro
                 if (p.SoftHyphen > 0f && !p.Visible && !onlySoftHyphens) continue;
                 if (!p.Excluded)
                 {
-                    if (p.SoftHyphen <= 0f || onlySoftHyphens) fitDesc = Mathf.Min(fitDesc, p.Descender);
-                    asc = Mathf.Max(asc, p.Ascender);
-                    desc = Mathf.Min(desc, p.Descender);
-                    maxAscent = Mathf.Max(maxAscent, p.Ascender);
+                    if (p.SoftHyphen <= 0f || onlySoftHyphens) fitDesc = Mathf.Min(fitDesc, p.LineDescender);
+                    asc = Mathf.Max(asc, p.LineAscender);
+                    desc = Mathf.Min(desc, p.LineDescender);
+                    maxAscent = Mathf.Max(maxAscent, p.LineAscender);
+                    if (p.Checked) textDesc = Mathf.Min(textDesc, p.Descender);
+                    else spaceDesc = Mathf.Min(spaceDesc, p.LineDescender);
                 }
+                // White space before or within the text counts with its line's descender, trailing
+                // white space does not.
+                else spaceDesc = desc;
+                if (p.Checked) textDesc = Mathf.Min(textDesc, spaceDesc);
                 // White space that reports its line's ascender and descender (as they stand
                 // where it is) takes part in the height with them.
-                if (p.Excluded) height = Mathf.Max(height, asc - desc + p.Gap);
-                else height = Mathf.Max(height, p.Height);
+                if (p.Excluded)
+                {
+                    height = Mathf.Max(height, asc - desc + p.Gap);
+                    interval = Mathf.Max(interval, asc - desc + p.Gap);
+                }
+                else
+                {
+                    height = Mathf.Max(height, p.Height);
+                    interval = Mathf.Max(interval, p.Interval);
+                }
                 if (p.Checked) line.LastChecked = i;
                 if (p.TabStop > 0f)
                 {
@@ -625,7 +720,7 @@ namespace TMPro
                     if (line.FirstVisible < 0) line.FirstVisible = i;
                     line.LastVisible = i;
                     line.Visible++;
-                    reach = Math.Max(reach, (float)(p.X + p.GlyphAdvance));
+                    reach = Math.Max(reach, (float)(p.Scaled ? Math.Abs(p.X) + p.NaturalAdvance : p.Monospaced ? Math.Abs(p.X + p.OriginShift) + p.NaturalAdvance : Math.Abs(p.X) + p.GlyphAdvance) + p.MarginLeft + p.MarginRight);
                 }
                 else if (p.Whitespace) line.Spaces++;
             }
@@ -633,16 +728,74 @@ namespace TMPro
             line.Descender = desc;
             line.FitDescender = fitDesc;
             line.Height = height;
+            line.Interval = interval;
+            line.TextDescender = float.IsInfinity(textDesc) ? desc : textDesc;
             line.MaxAscent = maxAscent;
             line.Length = line.LastVisible >= 0 ? (float)(pl[line.LastVisible].X + pl[line.LastVisible].GlyphAdvance - line.StartX) : 0f;
             // As far as any of its characters reached: an indent that moved the pen back leaves
             // the line as wide as it was ("abcdefghijkl<indent=2em>mn" is as wide as
             // "abcdefghijkl", 80.03 in NotoSans 14 pt; measured in the original, UnityProbe's
             // richtext scenario).
+            // A pen left of the line's edge counts as far right of it, and a character in a <scale> with
+            // its own width. Each character reaches with the margins open at it ("A<margin=10>B</margin>C" is as wide
+            // as "AB" and both margins where that is more).
             line.End = line.LastVisible >= 0 ? reach : 0f;
         }
 
-        float PointSizeOf(TextState state, float baseSize) => state.SizeScale * baseSize + state.SizeOffset;
+        // The width open to a character: the text's less the margins open at it, no more than its
+        // <width>.
+        static float WidthAt(in Placement p, float width)
+        {
+            float w = width - p.MarginLeft - p.MarginRight;
+            return float.IsNaN(p.WidthLimit) ? w : Mathf.Min(w, p.WidthLimit);
+        }
+
+        // The spacing that alignment counts after a line's last visible character: what its style
+        // and tags add, less what those of the line's last character would (measured on the shipped
+        // package: a bold "breathe" at the end of the text is centered as it looks, one with a
+        // regular space after it is not).
+        static float TrailOf(in LineData line, Placement[] pl)
+        {
+            ref var visible = ref pl[line.LastVisible];
+            ref var last = ref pl[line.Last];
+            return last.Blank || line.LastVisible == line.Last ? 0f : visible.StyleSpacing + visible.TagSpacing - last.StyleSpacing - last.TagSpacing;
+        }
+
+        // A line starts at the margin open at its last visible character. Where it wrapped, it is as
+        // wide as is open at the character that did not fit; else the margins are those of its last
+        // visible character, and the <width> that of its last. It is aligned as its last character
+        // but a line feed is (measured on the shipped package: "<margin=10>é</margin> WAVE" has no
+        // margin, "<align=right>é</align> " is not aligned right).
+        static void SetWidth(ref LineData line, Placement[] pl, float width, int wrappedAt)
+        {
+            ref var by = ref pl[line.LastVisible >= 0 ? line.LastVisible : line.First];
+            line.MarginLeft = by.MarginLeft;
+            line.MarginRight = by.MarginRight;
+            if (wrappedAt >= 0) line.Width = WidthAt(in pl[wrappedAt], width);
+            else
+            {
+                line.Width = width - by.MarginLeft - by.MarginRight;
+                float limit = pl[line.Last].WidthLimit;
+                if (!float.IsNaN(limit)) line.Width = Mathf.Min(line.Width, limit);
+            }
+            int last = line.Last;
+            if (last > line.First && (pl[last].LineBreak || pl[last].Blank)) last--;
+            line.Align = pl[last].Align;
+        }
+
+        float PointSizeOf(TextState state, float baseSize)
+        {
+            if (state.SizeScale == 1f && state.SizeOffset == 0f) return baseSize;
+            return state.SizeScale * (m_TagSizeBase > 0f ? m_TagSizeBase : baseSize) + state.SizeOffset;
+        }
+
+        // The size <size> tags are relative to, where it is not the one laid out at: an auto-sized
+        // text's preferred sizes are at its maximum size, but its tags' sizes stay those of the size
+        // it has (measured on the shipped package). 0: none.
+        float m_TagSizeBase;
+
+        // Laying out for a preferred size, which the shipped package does a little differently.
+        bool m_MeasuringPreferred;
 
         float m_IndentPercentOf;
 
@@ -659,7 +812,7 @@ namespace TMPro
 
         // The size, advance and glyph box of a character or sprite.
         // metricsFont, when given, scales the glyph instead of its own font.
-        void Measure(ref ParsedElement el, ref Placement p, float baseSize, float width, TMP_FontAsset metricsFont = null)
+        void Measure(ref ParsedElement el, ref Placement p, float baseSize, float width, TMP_FontAsset metricsFont = null, bool emptyLine = false)
         {
             p = default;
             var state = el.State;
@@ -667,34 +820,22 @@ namespace TMPro
             // metrics stay those of the text (as the shipped package reports them).
             float fullSize = PointSizeOf(state, baseSize);
             float size = fullSize * el.CaseScale;
-            float shift = 0f;
+            float shift = 0f, script = state.Script;
             var font = el.Asset as TMP_FontAsset ?? state.Font ?? m_fontAsset;
             var face = (metricsFont ?? font).faceInfo;
-            // A superscript's or subscript's offset is at its reduced size (measured, UnityProbe
-            // suptext: NotoSans 14 pt, superscriptOffset 25.625 and size 0.5 of a 24 pt face,
-            // raise the baseline 7.47 = 25.625 x 7 / 24; subscriptOffset -2.40 lowers it 0.70).
-            if ((state.Style & FontStyles.Superscript) != 0)
-            {
-                size *= face.superscriptSize > 0f ? face.superscriptSize : 1f;
-                fullSize *= face.superscriptSize > 0f ? face.superscriptSize : 1f;
-                shift += face.superscriptOffset * (size / face.pointSize * face.scale);
-            }
-            else if ((state.Style & FontStyles.Subscript) != 0)
-            {
-                size *= face.subscriptSize > 0f ? face.subscriptSize : 1f;
-                fullSize *= face.subscriptSize > 0f ? face.subscriptSize : 1f;
-                shift += face.subscriptOffset * (size / face.pointSize * face.scale);
-            }
-            if (!state.VerticalOffset.IsZero) shift += state.VerticalOffset.Resolve(size, 0f);
+            var primary = state.Font ?? m_fontAsset;
+            var gapFace = primary.faceInfo;
+            size *= script;
+            shift += state.ScriptRise.OfText * baseSize + state.ScriptRise.OfTagged * (m_TagSizeBase > 0f ? m_TagSizeBase : baseSize) + state.ScriptRise.Pixels;
             float fontScale = size / face.pointSize * face.scale;
-            float metricScale = el.CaseScale != 1f ? fullSize / face.pointSize * face.scale : fontScale;
+            float metricScale = el.CaseScale != 1f ? fullSize * script / face.pointSize * face.scale : fontScale;
             // White space in a <size> takes no part in its line's height: its ascender and
             // descender are those of the text's own size (measured on the shipped package; a
             // tab is not such white space here, it is checked).
             uint code = el.Unicode;
-            bool sizedWhitespace = el.Kind == ElementKind.Character && code != 9 && (IsWhitespace(code) || IsLineBreak(code))
+            // A line feed alone on its line has its tag's size.
+            bool sizedWhitespace = el.Kind == ElementKind.Character && code != 9 && (IsLineBreak(code) ? !emptyLine : IsWhitespace(code))
                 && (state.SizeScale != 1f || state.SizeOffset != 0f);
-            var primary = state.Font ?? m_fontAsset;
             p.OwnWhitespace = el.Kind == ElementKind.Character && code != 9 && (IsWhitespace(code) || IsLineBreak(code))
                 && (el.Asset == null || el.Asset == primary);
             if (sizedWhitespace)
@@ -705,16 +846,25 @@ namespace TMPro
             p.PointSize = fullSize;
             p.FontScale = fontScale;
             p.BaselineShift = shift;
-            p.XScale = (1f - m_CharWidthAdjustment) * m_characterHorizontalScale;
+            p.XScale = (1f - m_CharWidthAdjustment) * m_characterHorizontalScale * state.XScale;
             p.Ascender = face.ascentLine * metricScale + shift;
             p.Descender = face.descentLine * metricScale + shift;
+            p.LineAscender = Mathf.Max(p.Ascender, face.ascentLine * metricScale / script);
+            p.LineDescender = Mathf.Min(p.Descender, face.descentLine * metricScale / script);
             // The line gap is the primary font's at the text's size, whatever font the glyph
             // comes from and whatever size tags say (measured on the shipped package).
-            var gapFace = primary.faceInfo;
             p.Gap = (gapFace.lineHeight - gapFace.ascentLine + gapFace.descentLine) * (baseSize / gapFace.pointSize * gapFace.scale);
             p.Height = p.Ascender - p.Descender + p.Gap;
+            p.Interval = p.LineAscender - p.LineDescender + p.Gap;
             p.SetPen = float.NaN;
-            p.LineHeightOverride = state.HasLineHeight ? state.LineHeight.Resolve(size, face.lineHeight * fontScale) : float.NaN;
+            p.LineHeightOverride = float.NaN;
+            if (state.HasLineHeight)
+            {
+                // Its em and percentages are of the size open at its tag and the text's own font
+                // (measured on the shipped package).
+                float of = PointSizeOf(state.LineHeightAt, baseSize);
+                p.LineHeightOverride = state.LineHeight.Resolve(of, gapFace.lineHeight * (of / gapFace.pointSize * gapFace.scale));
+            }
             p.WidthLimit = state.HasWidth ? state.Width.Resolve(size, width) : float.NaN;
             p.MarginLeft = state.MarginLeft.Resolve(size, width);
             p.MarginRight = state.MarginRight.Resolve(size, width);
@@ -732,7 +882,22 @@ namespace TMPro
             // The spacing properties are in hundredths of the text's font size, whatever size
             // tags say (measured on the shipped package).
             float em = baseSize * 0.01f;
-            if (p.LineBreak || c == 3) return;
+            if (p.LineBreak || c == 3)
+            {
+                // Its record advances by the spacing alone (measured on the shipped package).
+                p.Advance = EndSpacing(state, size, em, font);
+                if (!el.SpacingBack.IsZero) p.Advance -= p.TakenBack = el.SpacingBack.Resolve(size, 0f);
+                if ((state.Style & FontStyles.Bold) != 0) p.StyleSpacing = font.boldSpacing * em;
+                if (!state.CharacterSpacing.IsZero) p.TagSpacing = state.CharacterSpacing.Resolve(size, 0f);
+                if (!state.Monospace.IsZero)
+                {
+                    float cell = state.Monospace.Resolve(size, 0f);
+                    p.Monospaced = true;
+                    p.OriginShift = cell * 0.5f;
+                    p.Advance += cell;
+                }
+                return;
+            }
 
             double advance, spacing = 0.0;
             if (el.Kind == ElementKind.Sprite)
@@ -763,12 +928,17 @@ namespace TMPro
                 float s = fontScale * (character?.scale ?? 1f) * (glyph?.scale ?? 1f);
                 p.Scale = s;
                 var gm = glyph?.metrics ?? default;
-                p.Bold = (state.Style & FontStyles.Bold) != 0 && !el.AlternateTypeface || (state.Weight >= FontWeight.Bold && !el.AlternateTypeface);
+                p.Bold = (state.Style & FontStyles.Bold) != 0 && !el.AlternateTypeface;
                 p.Left = gm.horizontalBearingX * s * p.XScale;
                 p.Right = (gm.horizontalBearingX + gm.width) * s * p.XScale;
                 p.Top = gm.horizontalBearingY * s + shift;
                 p.Bottom = (gm.horizontalBearingY - gm.height) * s + shift;
                 advance = (double)gm.horizontalAdvance * s * p.XScale;
+                if (state.XScale != 1f)
+                {
+                    p.Scaled = true;
+                    p.NaturalAdvance = (double)gm.horizontalAdvance * s * (1f - m_CharWidthAdjustment) * m_characterHorizontalScale;
+                }
                 // Every character that is not white space draws its glyph's quad; the zero-width
                 // space only where white space is preserved (measured on the shipped package).
                 p.Visible = !p.Whitespace && glyph != null && (c != 0x200B || m_TextWrappingMode == TextWrappingModes.PreserveWhitespace || m_TextWrappingMode == TextWrappingModes.PreserveWhitespaceNoWrap);
@@ -780,6 +950,7 @@ namespace TMPro
                     && ((state.Style & FontStyles.Bold) != 0 || state.Weight >= FontWeight.Bold);
                 float styleSpacing = p.Bold ? font.boldSpacing : boldTypefaceEllipsis ? metricsFont.boldSpacing : font.normalSpacingOffset;
                 spacing = ((double)m_characterSpacing + styleSpacing) * em;
+                p.StyleSpacing = styleSpacing * em;
                 if (c == 32 || c == 0xA0) spacing += (double)m_wordSpacing * em;
                 if (c == 9 && el.Kind == ElementKind.Character)
                 {
@@ -791,11 +962,26 @@ namespace TMPro
                     spacing = 0.0;
                 }
             }
-            if (!state.CharacterSpacing.IsZero) spacing += state.CharacterSpacing.Resolve(size, 0f);
+            if (!state.CharacterSpacing.IsZero)
+            {
+                p.TagSpacing = state.CharacterSpacing.Resolve(size, 0f);
+                spacing += p.TagSpacing;
+            }
+            if (!el.SpacingBack.IsZero)
+            {
+                p.TakenBack = el.SpacingBack.Resolve(size, 0f);
+                spacing -= p.TakenBack;
+                // White space counts it still, in its line's alignment.
+                if (!p.Whitespace) p.TagSpacing -= p.TakenBack;
+            }
             if (!state.Monospace.IsZero)
             {
                 float mono = state.Monospace.Resolve(size, 0f);
-                p.MonoOffset = (float)((mono - advance) * 0.5);
+                // <mspace=… duospace=1> gives these half a cell (measured on the shipped package).
+                if (state.HalfPunctuation && !m_MeasuringPreferred && (c == '.' || c == ',' || c == ':')) mono *= 0.5f;
+                p.Monospaced = true;
+                p.OriginShift = mono * 0.5f - (p.Left + p.Right) * 0.5f;
+                p.NaturalAdvance = advance;
                 advance = mono;
             }
             p.GlyphAdvance = advance;
@@ -811,6 +997,16 @@ namespace TMPro
                 p.Visible = false;
                 p.GlyphAdvance = p.Advance = 0f;
             }
+        }
+
+        // The advance of a record without a glyph: the character spacing, synthesized bold's and a
+        // <cspace>'s.
+        double EndSpacing(TextState state, float size, float em, TMP_FontAsset font)
+        {
+            double spacing = (double)m_characterSpacing * em;
+            if ((state.Style & FontStyles.Bold) != 0) spacing += (double)font.boldSpacing * em;
+            if (!state.CharacterSpacing.IsZero) spacing += state.CharacterSpacing.Resolve(size, 0f);
+            return spacing;
         }
     }
 }

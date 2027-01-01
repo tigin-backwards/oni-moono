@@ -37,6 +37,7 @@ namespace TMPro
             int pages = lineCount == 0 ? 1 : lines[lineCount - 1].Page + 1;
             int shownPage = m_overflowMode == TextOverflowModes.Page ? Mathf.Clamp(m_pageToDisplay - 1, 0, pages - 1) : -1;
             m_FirstHiddenLine = lineCount;
+            m_LinksUpTo = int.MaxValue;
             // Truncate and Ellipsis cut the text at the earlier of the overflow and the cut at the
             // width (the overflow's when they fall on the same character).
             int vertical = m_LayoutOverflowIndex, horizontal = m_LayoutHorizontalCut;
@@ -45,6 +46,7 @@ namespace TMPro
                 bool atWidth = vertical < 0 || (horizontal >= 0 && horizontal < vertical);
                 // What follows a cut at the width is never laid out: it does not overflow.
                 if (atWidth) m_firstOverflowCharacterIndex = -1;
+                m_LinksUpTo = pl[atWidth ? horizontal : vertical].Element;
                 Cut(atWidth ? horizontal : vertical, ref count, ref lineCount);
                 info.EnsureCharacters(count + 1);
                 info.EnsureLines(lineCount + 1);
@@ -68,6 +70,14 @@ namespace TMPro
                 for (int k = 0; k < lineCount; k++)
                     if (lines[k].Page == shownPage) { if (firstLine < 0) firstLine = k; lastLine = k; }
                 if (firstLine < 0) firstLine = 0;
+            }
+
+            // Lines past the last visible character (the line begun by a visible line feed is not)
+            // take no part in the vertical alignment (measured on the shipped package).
+            if (m_MaxVisibleCharacters < count && lineCount > 0)
+            {
+                int lastShown = Mathf.Max(0, m_MaxVisibleCharacters - 1);
+                lastLine = Mathf.Min(lastLine, LineOf(lastShown, lineCount) + (pl[lastShown].LineBreak ? 1 : 0));
             }
 
             // Vertical alignment of the shown lines.
@@ -122,7 +132,7 @@ namespace TMPro
                 // width exactly).
                 float available = line.Width + 0.0001f;
                 // A tab counts to its end (measured: a centered "\t" spans -T/2 to T/2).
-                float used = line.StartX + Mathf.Max(line.LastVisible >= 0 ? line.Length : 0f, line.TabEnd);
+                float used = line.StartX + Mathf.Max(line.LastVisible >= 0 ? line.Length + line.Trail : 0f, line.TabEnd);
                 var align = line.Align;
                 bool lastOfParagraph = line.EndsWithLineFeed || k == lineCount - 1;
                 float extra = available - used;
@@ -147,7 +157,6 @@ namespace TMPro
             // Records.
             var chars = info.characterInfo;
             m_TextExtents = Extents.uninitialized;
-            int visibleSeen = 0;
             for (int k = 0; k < lineCount; k++)
             {
                 ref var line = ref lines[k];
@@ -171,16 +180,19 @@ namespace TMPro
                         // the character it stopped at and the pen position there, not drawn
                         // (measured on the shipped package; the input field's caret goes there).
                         // It reports the text's font asset.
-                        float at = p.X + offsetX, baselineAt = line.Baseline + offsetY;
+                        float at = p.X + offsetX, baselineAt = line.Baseline + (i > line.First ? pl[i - 1].BaselineShift : 0f) + offsetY;
                         ci.character = (char)3;
                         ci.fontAsset = m_fontAsset;
                         ci.index = el.SourceIndex;
                         ci.lineNumber = k;
                         ci.pageNumber = line.Page;
-                        ci.origin = ci.xAdvance = at;
+                        ci.origin = at;
+                        ci.style = el.State.Style;
+                        ci.pointSize = PointSizeOf(el.State, m_LayoutBaseSize);
+                        ci.xAdvance = (float)(at + EndSpacing(el.State, ci.pointSize, m_LayoutBaseSize * 0.01f, m_fontAsset));
                         ci.baseLine = baselineAt;
-                        ci.ascender = baselineAt + line.Ascender;
-                        ci.descender = baselineAt + line.Descender;
+                        ci.ascender = line.Baseline + offsetY + line.Ascender;
+                        ci.descender = line.Baseline + offsetY + line.Descender;
                         ci.bottomLeft = ci.topLeft = ci.topRight = ci.bottomRight = new Vector3(at, baselineAt, 0f);
                         ci.vertexIndex = -1;
                         continue;
@@ -207,7 +219,7 @@ namespace TMPro
                     p.BaselineRel = baselineRel;
                     p.OffsetX = offsetX;
                     p.OffsetY = offsetY;
-                    float origin = pen + offsetX;
+                    float origin = pen + p.OriginShift + offsetX;
                     ci.origin = origin;
                     // The advance includes the spacing after the character (measured on the
                     // shipped package).
@@ -233,17 +245,26 @@ namespace TMPro
                     }
                     else
                     {
-                        x0 = (float)((double)pen + p.MonoOffset + p.Left) + offsetX;
-                        x1 = (float)((double)pen + p.MonoOffset + p.Right) + offsetX;
+                        x0 = (float)((double)pen + p.OriginShift + p.MonoOffset + p.Left) + offsetX;
+                        x1 = (float)((double)pen + p.OriginShift + p.MonoOffset + p.Right) + offsetX;
                         y1 = (float)((double)line.Baseline + p.Top + p.KernY) + offsetY;
                         y0 = (float)((double)line.Baseline + p.Bottom + p.KernY) + offsetY;
                     }
-                    float shear = p.Italic && !el.AlternateTypeface ? ItalicShear(ci.fontAsset) : 0f;
-                    float pivot = shear != 0f && ci.fontAsset != null ? ci.fontAsset.faceInfo.capLine * 0.5f * p.FontScale : 0f;
-                    ci.bottomLeft = new Vector3(x0 + shear * (p.Bottom - p.BaselineShift - pivot), y0, 0f);
-                    ci.topLeft = new Vector3(x0 + shear * (p.Top - p.BaselineShift - pivot), y1, 0f);
-                    ci.topRight = new Vector3(x1 + shear * (p.Top - p.BaselineShift - pivot), y1, 0f);
-                    ci.bottomRight = new Vector3(x1 + shear * (p.Bottom - p.BaselineShift - pivot), y0, 0f);
+                    float leanTop = 0f, leanBottom = 0f;
+                    if (p.Italic && !el.AlternateTypeface && ci.fontAsset != null)
+                    {
+                        // The lean is that of the quad with its padding, as the mesh has it.
+                        float shear = ItalicShear(ci.fontAsset);
+                        float pivot = ci.baseLine + p.KernY + ItalicPivot(in p, el.State, ci.fontAsset);
+                        float bold = p.Bold ? BoldPadding(ci.fontAsset) * p.Scale : 0f;
+                        leanTop = shear * (y1 + bold - pivot);
+                        leanBottom = shear * (y0 - bold - pivot);
+                    }
+                    ci.bottomLeft = new Vector3(x0 + leanBottom, y0, 0f);
+                    ci.topLeft = new Vector3(x0 + leanTop, y1, 0f);
+                    ci.topRight = new Vector3(x1 + leanTop, y1, 0f);
+                    ci.bottomRight = new Vector3(x1 + leanBottom, y0, 0f);
+                    if (el.State.Rotation != 0f) Turn(el.State.Rotation, ref ci.bottomLeft, ref ci.topLeft, ref ci.topRight, ref ci.bottomRight);
                     ci.aspectRatio = y1 - y0 != 0f ? (x1 - x0) / (y1 - y0) : 0f;
                     ci.color = CharacterColor(ref el);
                     ci.underlineColor = Opaque(el.State.UnderlineColor, ci.color);
@@ -251,8 +272,7 @@ namespace TMPro
                     ci.highlightState = el.State.Highlight;
                     ci.highlightColor = el.State.Highlight.color;
                     ci.vertexIndex = -1;
-                    bool visible = p.Visible && shown && IsShown(i, k, visibleSeen);
-                    if (p.Visible) visibleSeen++;
+                    bool visible = p.Visible && shown && IsShown(i, k);
                     ci.isVisible = visible;
                     if (p.Visible)
                     {
@@ -308,9 +328,9 @@ namespace TMPro
                     {
                         var gm = lastEl.Element.glyph.metrics;
                         float bold = last.Bold ? BoldPadding(chars[line.LastVisible].fontAsset) : 0f;
-                        right = (float)((double)last.Pen + last.MonoOffset + ((double)gm.horizontalBearingX + gm.width + bold) * last.Scale * last.XScale) + last.OffsetX;
+                        right = (float)((double)last.Pen + last.OriginShift + last.MonoOffset + ((double)gm.horizontalBearingX + gm.width + bold) * last.Scale * last.XScale) + last.OffsetX;
                     }
-                    else right = (float)((double)last.Pen + last.MonoOffset + last.Right) + last.OffsetX;
+                    else right = (float)((double)last.Pen + last.OriginShift + last.MonoOffset + last.Right) + last.OffsetX;
                     // From the line's left edge, its indent included (measured on the shipped
                     // package: "<indent=1em>•Polluted Dirt" in NotoSans 12 pt is 87.125 long,
                     // "•Polluted Dirt" 75.125).
@@ -344,34 +364,35 @@ namespace TMPro
             }
         }
 
-        // Whether character i (on line k, the n-th visible one) is within the visibility limits.
-        bool IsShown(int i, int line, int visibleIndex)
+        // Whether character i (on line k) is within the visibility limits. White space and line feeds
+        // count as characters (measured on the shipped package).
+        bool IsShown(int i, int line)
         {
             if (i < m_firstVisibleCharacter) return false;
-            if (visibleIndex >= m_MaxVisibleCharacters) return false;
+            if (i >= m_MaxVisibleCharacters) return false;
             if (line >= m_MaxVisibleLines) return false;
             return true;
         }
 
+        // <rotate>: a character's quad turned about its center, counterclockwise.
+        static void Turn(float degrees, ref Vector3 bl, ref Vector3 tl, ref Vector3 tr, ref Vector3 br)
+        {
+            var center = (bl + tr) * 0.5f;
+            var turn = Quaternion.Euler(0f, 0f, degrees);
+            bl = turn * (bl - center) + center;
+            tl = turn * (tl - center) + center;
+            tr = turn * (tr - center) + center;
+            br = turn * (br - center) + center;
+        }
+
         static Color32 Opaque(Color32 tag, Color32 fallback) => tag.a == 0 && tag.r == 0 && tag.g == 0 && tag.b == 0 ? fallback : tag;
 
-        // The vertex color of a character: the text's color or a color tag, with <alpha>,
-        // and for sprites white unless tinted.
+        // The color of a character: the text's or a color tag's, with <alpha>.
         Color32 CharacterColor(ref ParsedElement el)
         {
             var state = el.State;
             Color32 c = m_overrideHtmlColors || !state.ColorFromTag ? m_fontColor32 : state.Color;
-            if (!m_overrideHtmlColors && state.ColorFromTag)
-            {
-                // A tag's color keeps the text's alpha unless the tag gives one.
-                c = state.Color;
-            }
             if (state.HasAlphaOverride) c.a = state.AlphaOverride;
-            if (el.Kind == ElementKind.Sprite)
-            {
-                if (el.HasSpriteColor) return el.SpriteColor;
-                if (!(m_tintAllSprites || el.SpriteTint)) return new Color32(255, 255, 255, c.a);
-            }
             return c;
         }
 
@@ -439,8 +460,8 @@ namespace TMPro
             for (int i = line.First; i <= line.Last; i++)
             {
                 if (!pl[i].Visible) continue;
-                left = Mathf.Min(left, pl[i].X + pl[i].MonoOffset + pl[i].Left);
-                right = Mathf.Max(right, pl[i].X + pl[i].MonoOffset + pl[i].Right);
+                left = Mathf.Min(left, pl[i].X + pl[i].OriginShift + pl[i].MonoOffset + pl[i].Left);
+                right = Mathf.Max(right, pl[i].X + pl[i].OriginShift + pl[i].MonoOffset + pl[i].Right);
             }
             if (float.IsInfinity(left)) left = right = 0f;
         }
@@ -500,11 +521,19 @@ namespace TMPro
                     end.Visible = false;
                     end.GlyphAdvance = end.Advance = 0f;
                 }
+                if (prev.LastVisible >= 0)
+                {
+                    ref var gave = ref pl0[prev.LastVisible];
+                    gave.Advance += gave.GivenBack;
+                    gave.GivenBack = 0.0;
+                }
                 float x = (float)(pl0[prev.Last].X + pl0[prev.Last].Advance);
                 for (; stop < count && stop <= next.Last; stop++)
                 {
                     ref var p = ref pl0[stop];
-                    if (p.LineBreak || (p.Visible && x + p.GlyphAdvance > prev.Width + 0.0001f)) break;
+                    x += p.PreSpace;
+                    if (!float.IsNaN(p.SetPen)) x = p.SetPen;
+                    if (p.LineBreak || (p.Visible && x + p.Reach > WidthAt(in p, m_LayoutWidth) + 0.0001f)) break;
                     p.X = x;
                     x = (float)(x + p.Advance);
                 }
@@ -519,18 +548,32 @@ namespace TMPro
             {
                 var pl0 = s_Placements;
                 recordX = c > lines[k].First ? (float)(pl0[c - 1].X + pl0[c - 1].Advance) : lines[k].StartX;
+                recordX += pl0[c].PreSpace;
+                if (!float.IsNaN(pl0[c].SetPen)) recordX = pl0[c].SetPen;
             }
             if (s_Placements.Length <= stop + 1) Array.Resize(ref s_Placements, stop + 2);
             var pl = s_Placements;
             if (m_overflowMode == TextOverflowModes.Ellipsis && m_Parsed.Ellipsis.Element != null)
             {
-                var ellipsis = MeasureEllipsis(lines[recordLine].Width, out float fit);
+                var ellipsis = default(Placement);
+                float fit = 0f;
+                TextState measured = null;
+                TMP_FontAsset measuredFont = null;
                 int at = stop - 1, atLine = recordLine;
                 for (; at >= 0; at--)
                 {
                     while (atLine > 0 && at < lines[atLine].First) atLine--;
                     ref var line = ref lines[atLine];
-                    if (!pl[at].Below && pl[at].X + fit <= line.Width + 0.0001f) break;
+                    // "…" takes the size, offset and spacing of the character it replaces
+                    // (measured on the shipped package: in a <size=150%> it is 150% too), and the
+                    // scale and line metrics of its font.
+                    // In place of a line feed, those of the character before it.
+                    int like = pl[at].LineBreak && at > line.First ? at - 1 : at;
+                    var state = m_Parsed.Elements[pl[like].Element].State;
+                    var replaced = m_Parsed.Elements[pl[like].Element].Asset as TMP_FontAsset;
+                    if (state != measured || replaced != measuredFont)
+                        ellipsis = MeasureEllipsis(measured = state, measuredFont = replaced, m_LayoutWidth, out fit);
+                    if (!pl[at].Below && pl[at].X + fit <= WidthAt(in pl[at], m_LayoutWidth) + 0.0001f) break;
                 }
                 if (at < 0)
                 {
@@ -540,25 +583,35 @@ namespace TMPro
                 }
                 ellipsis.X = pl[at].X;
                 ReplaceWithEllipsis(ref pl[at], ellipsis);
-                pl[at + 1] = new Placement { Blank = true, Element = pl[at + 1].Element, X = (float)(pl[at].X + pl[at].Advance) };
+                pl[at + 1] = BlankRecord(pl[at + 1], (float)(pl[at].X + pl[at].Advance));
                 ref var shown = ref lines[atLine];
                 shown.Last = at + 1;
                 shown.EndsWithLineFeed = false;
                 FinishLine(ref shown, pl, m_LayoutBaseSize);
+                SetWidth(ref shown, pl, m_LayoutWidth, -1);
                 Rebaseline(atLine);
                 count = at + 2;
                 lineCount = atLine + 1;
                 return;
             }
-            pl[stop] = new Placement { Blank = true, Element = pl[stop].Element, X = recordX };
+            pl[stop] = BlankRecord(pl[stop], recordX);
             ref var last = ref lines[recordLine];
             last.Last = stop;
             last.EndsWithLineFeed = false;
             FinishLine(ref last, pl, m_LayoutBaseSize);
+            SetWidth(ref last, pl, m_LayoutWidth, -1);
             Rebaseline(recordLine);
             count = stop + 1;
             lineCount = recordLine + 1;
         }
+
+        // The record where the text was cut, in the margins and the alignment of the character there.
+        static Placement BlankRecord(in Placement at, float x) => new()
+        {
+            Blank = true, Element = at.Element, X = x,
+            MarginLeft = at.MarginLeft, MarginRight = at.MarginRight, WidthLimit = at.WidthLimit, Align = at.Align,
+            LineHeightOverride = at.LineHeightOverride, LineIndent = at.LineIndent,
+        };
 
         // The line the cut ends is laid out with its characters before the cut only: its
         // baseline follows from its ascender as it stood there (measured on the shipped package:
@@ -571,8 +624,9 @@ namespace TMPro
         }
 
         // The ellipsis, as an element after the parsed ones. Its glyph (from whichever font has
-        // it) is scaled by the text's own font (measured on the shipped package: a fallback's
-        // ellipsis is drawn at the primary font's scale, unlike a typed one).
+        // it) is scaled by the font of the character it replaces (measured on the shipped package: a
+        // fallback's ellipsis among the text's own characters is drawn at the text font's scale,
+        // unlike a typed one).
         // The ellipsis takes the place of a character, and its source position (measured: the
         // shipped package records the replaced character's index for it).
         void ReplaceWithEllipsis(ref Placement replaced, Placement ellipsis)
@@ -587,17 +641,18 @@ namespace TMPro
         // fit: the advance "…" needs to fit where it goes, that of its glyph at its own font's
         // scale (measured on the shipped package: GRAYSTROKE 12 pt's "…", from a fallback, needs
         // 7.078125, as a typed "…" is wide).
-        Placement MeasureEllipsis(float width, out float fit)
+        Placement MeasureEllipsis(TextState state, TMP_FontAsset replaced, float width, out float fit)
         {
             var parsed = m_Parsed;
             int index = parsed.Count;
             if (parsed.Elements.Length <= index) Array.Resize(ref parsed.Elements, index + 1);
             parsed.Elements[index] = parsed.Ellipsis;
+            parsed.Elements[index].State = state;
             var ellipsis = default(Placement);
             Measure(ref parsed.Elements[index], ref ellipsis, m_LayoutBaseSize, width);
             fit = (float)ellipsis.GlyphAdvance;
             ellipsis = default;
-            Measure(ref parsed.Elements[index], ref ellipsis, m_LayoutBaseSize, width, parsed.Ellipsis.State.Font ?? m_fontAsset);
+            Measure(ref parsed.Elements[index], ref ellipsis, m_LayoutBaseSize, width, replaced ?? state.Font ?? m_fontAsset);
             ellipsis.Element = index;
             return ellipsis;
         }
@@ -658,6 +713,10 @@ namespace TMPro
             // A text without words is one word, with no record: the first keeps the previous
             // layout's.
             info.wordCount = words == 0 && count > 0 ? 1 : words;
+            // Nothing shows after the character that ended the last visible word (measured on the
+            // shipped package: of "aaa, bbb" one word is "aaa,").
+            if (m_MaxVisibleWords < words)
+                for (int i = m_MaxVisibleWords > 0 ? s_WordEnds[m_MaxVisibleWords - 1] + 1 : 0; i < count; i++) chars[i].isVisible = false;
             int lineCount = info.lineCount;
             for (int k = 0; k < lineCount; k++) info.lineInfo[k].wordCount = 0;
             for (int j = 0, k = 0; j < words; j++)
@@ -675,27 +734,30 @@ namespace TMPro
             info.linkCount = 0;
             if (links.Count == 0) return;
             info.EnsureLinks(links.Count);
-            var chars = info.characterInfo;
-            for (int l = 0; l < links.Count; l++)
+            int recorded = 0;
+            foreach (var link in links)
             {
-                int first = -1, last = -1;
-                for (int i = 0; i < count; i++)
-                {
-                    if (m_Parsed.Elements[s_Placements[i].Element].State.Link != l) continue;
-                    if (first < 0) first = i;
-                    last = i;
-                }
-                ref var li = ref info.linkInfo[l];
+                // A link that closes past where the text was cut is none (measured on the shipped
+                // package).
+                if (link.End > m_LinksUpTo) continue;
+                int first = 0, last = 0;
+                while (first < count && s_Placements[first].Element < link.Start) first++;
+                last = first;
+                while (last < count && s_Placements[last].Element < link.End) last++;
+                ref var li = ref info.linkInfo[recorded++];
                 li = default;
                 li.textComponent = this;
-                li.hashCode = TextHash.Of(links[l].Id);
-                li.linkIdFirstCharacterIndex = links[l].IdSourceIndex;
-                li.linkIdLength = links[l].IdLength;
-                li.linkTextfirstCharacterIndex = first < 0 ? 0 : first;
-                li.linkTextLength = first < 0 ? 0 : last - first + 1;
+                li.hashCode = TextHash.Of(link.Id);
+                li.linkIdFirstCharacterIndex = link.IdSourceIndex;
+                li.linkIdLength = link.IdLength;
+                li.linkTextfirstCharacterIndex = first;
+                li.linkTextLength = last - first;
             }
-            info.linkCount = links.Count;
+            info.linkCount = recorded;
         }
+
+        // The element the text was cut at.
+        int m_LinksUpTo;
 
         // The ID of the parsed link whose tag starts at that source index.
         internal string LinkId(int idSourceIndex, int hash)

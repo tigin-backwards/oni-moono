@@ -394,3 +394,42 @@ missing is the mirrored liquid of pitcher pumps (Round 1).
 0 K. A save made while still paused writes the default, 300 K, and the tiles close at it ("Invalid
 cell modification (zero temp with non-zero mass)"). The original does the same with the same save,
 at the same two doors.
+
+## Round 15 (2027-01-01, build 85a96ad3e): area 7, how text is laid out
+
+`Unity.TextMeshPro`'s layout is large, every label goes through it, and its tests covered the cases
+someone had run into. Both players laid out 3,935 texts: every rich-text tag in 26 forms, tags within
+tags, one tag round a few words, and mixes as the game and mods write them. Ours matched 1,048 of
+the 2,000 in the last two groups. Each difference below happens every time.
+
+**Ours, fixed:**
+- Colored words in a half-faded label were drawn fully solid. They fade with it now.
+- `<align>` without a value threw while the text was laid out.
+- `<color=yellow>` was the wrong yellow.
+- `<size=50%>` inside another was halved twice, and `<size=+4>` added twice.
+- After `<alpha>`, the next color tag kept the alpha.
+- `<rotate>` and `maxVisibleWords` did nothing, and `<scale>`, `<cr>`, `<shy>` and `<zwj>` were shown
+  as text.
+- `<pos=50%>` made a label's preferred width infinite.
+- A carriage return did not take the pen back.
+- `<page>` broke the line outside Page mode, and `<br />` lost its "/>".
+- Closing `<voffset>`, `<margin>`, `<line-height>`, `<mspace>` and others went back to the tag before
+  instead of to none.
+- The wrong place or height: superscripts within superscripts, italic superscripts, bold in centered
+  lines, indents after a line feed, margins on wrapped lines, percentages in `<line-height>`, and
+  auto-sized labels' preferred height with `<size>` in them.
+- Links that were cut off or never closed counted as links.
+- A line could break after a minus sign ("-", "25% Stress").
+
+Then the game's own 7,196 strings with a tag or a line break were laid out in both. Four differed,
+fixed above; the rest are the same to the character.
+
+`TmpMeasuredTests` lays out 2,325 of the texts and compares every character with the original's;
+1,113 of the 1,866 it could compare before the fix differed then. 98 of the 3,935 still differ: malformed numbers,
+texts cut at a line's first character, and mixes of three or more tags that change a line's height.
+The rules are in `docs/cleanroom/textmeshpro.md` ("Tags and lines against random texts").
+
+**Not ours to match:** 14 of the game's strings are highlighted here and plain in the original
+("Planetoid", "Green Signal"). The game builds them from `UI.PRE_KEYWORD` and the like, which are
+still null there: Mono runs a class's static constructor before the one that uses it has got that
+far, and .NET runs it at first use. Ours are what the game's code says.

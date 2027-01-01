@@ -200,7 +200,8 @@ transform.
   - placement: `<align>`, `<voffset>`, `<rotate>`;
   - other content: `<sprite …>`, `<link="…">`, `<nobr>`, `<noparse>`, `<style>`, `<br>`,
     `<page>`, `<zwsp>`.
-- Closing tags pop the stacks. Unknown tags are drawn as text.
+- What each closing tag goes back to, and which forms of a tag are tags at all: "Tags and lines
+  against random texts" below. Unknown tags are drawn as text.
 - Escape sequences (`\n`, `\t`, `\uXXXX`) are parsed when `TMP_Settings.enableParseEscapeCharacters`
   is set.
 - UTF-16 surrogate pairs are one character.
@@ -212,7 +213,7 @@ transform.
   character's scale, with sub and superscript adjustments. A script's baseline offset
   (`superscriptOffset`, `subscriptOffset`) is scaled at the script's reduced size (UnityProbe
   `suptext`; U60's Colony Summaries achievement "… RelicAAAA<sup>AAAGHH</sup>."). A line of
-  scripts alone has the full size's ascender and descender in Unity's player; ours not yet.
+  scripts alone has the full size's ascender and descender.
 - **Advance:** each character advances by its glyph's horizontal advance, plus:
   - `characterSpacing` (in em/100), and `wordSpacing` for spaces;
   - the font's normal or bold spacing offset;
@@ -3176,6 +3177,99 @@ the start of an indented line, percent indents with margins, and em indents insi
 **This implementation** now follows these rules. Against the shipped package all 248 preferred
 sizes match, and every pen of the 84 texts to the bit, with the pens summed as "Pens to the
 bit" says.
+
+### Tags and lines against random texts (measured 2026-12-31 and 2027-01-01)
+
+**Why:** nobody had compared tags systematically. Of 800 mixes of tags as the game and mods write
+them, this implementation laid out 278 as Unity's player does; of 1,200 texts with one tag round a
+few words, 770.
+
+**Measured** with `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=random` and `PROBE_RANDOM_ONLY` set to
+`texttags` (54 tag names in 26 forms), `tagtexts` (557 texts: tags within tags, odd forms, and
+questions the other groups raised), `textone` or `textcommon`. Each text logs its characters' codes,
+sizes, lines, pens, baselines, quads and colors, the links, and the preferred size.
+`TmpMeasuredTests` holds the rows. In the shipped package:
+
+**Which tags are tags**
+- A tag ends at its first `>`, in quotes too, at most 128 characters after its `<`. `"` quotes a
+  value, and its closing one may be missing; `'` is part of the value. No space may follow `<`,
+  `</` or a name that has a value.
+- A number is the first one in the value (`#80` is 80, `10/` is 10); a value without one is 0, and
+  only an empty one makes the tag text. Its unit is the character right after it: `%`, `e` (so
+  `1e1` is 1 em) or pixels. A quoted number has no unit: `<size="150%">` is 150 high.
+- Not with a percentage: `<cspace>`, `<mspace>`, `<voffset>`, `<space>`. Not with em: `<width>`.
+  `<margin=…>` takes an unquoted number, or `left` and `right` without a value of its own; no
+  margin is below 0.
+- `<alpha=…>` takes a value of three characters, of which the last two are the alpha. A character
+  that is no hexadecimal digit counts as F, here and in colors (`<#red>` is #FFEEDD). A quoted value
+  with a `#` is no color. Color names: red, lightblue, blue, grey (not gray), black, green, white,
+  orange, purple and yellow (#FFEB04).
+- `<br>`, `<cr>`, `<zwsp>`, `<zwj>`, `<nbsp>` and `<shy>` take one character after their names, and
+  the rest is text: `<br />` is a line feed and `/>`. `</style >` likewise.
+- `<strikethrough>` is text. `</alpha>`, `</margin-left>`, `</margin-right>` and `</space>` are
+  text; any other closing tag is taken, with nothing open too.
+- `<action>` shows nothing. `<scale=N>` makes characters N times as wide, but not their spacing or
+  their quads' padding.
+
+**What a closing tag goes back to**
+- The value before it: `<size>`, `<color>`, `<indent>`, `<align>`, `<font>`, `<font-weight>`.
+- None, however many are open: `<cspace>`, `<mspace>`, `<voffset>`, `<line-indent>`, `<margin>`,
+  `<line-height>`, `<rotate>`, `<scale>`, `<smallcaps>`.
+- `<sup>` and `<sub>` in each other get smaller and add their offsets; closing either goes back one
+  step. `<voffset>` replaces the offset.
+- Sizes are of the text's own size: a `<size=50%>` in a `<size=50%>` is no smaller.
+- `<alpha>` changes the current color until the next color tag, opened or closed.
+- `</cspace>` takes the pen back by the tag's spacing, also where that starts a line.
+
+**Color**
+- A character is drawn no more opaque than the text: `<color=red>` in a text with alpha 0x99 is
+  drawn FF000099. `characterInfo.color` keeps the tag's. Underlines, strikethroughs and highlights
+  are no more opaque than their first character. An untinted sprite is white with the text's alpha.
+
+**Links**
+- A link is recorded when it is closed, so one cut off or never closed is none, and one opened in
+  another replaces it. An empty one is at the next character, 0 long. An unquoted ID goes to the
+  tag's end.
+
+**Lines**
+- After a line feed a line starts at the indent and line indent open at the line feed. Where a line
+  wraps, the next one's indent, and the wrapped line's width, margins and `<line-height>`, are those
+  open at the character that did not fit. A line that ends otherwise has its last visible
+  character's margins.
+- A carriage return takes the pen back to the indent.
+- A hyphen-minus after white space is a minus sign: no line breaks after it.
+- A line feed alone on its line has the height of its `<size>`; other white space in one has the
+  text's.
+- In a `<nobr>` that is wider than its line, the line breaks at a space.
+- `<page>` starts a page only in Page mode.
+- `<line-height>`'s percentage is of the text's own font at the size open at its tag. Once a line
+  ends in one, taller characters no longer lower their line's baseline, up to a line feed outside one.
+- Lines after the last visible character (`maxVisibleCharacters`) take no part in vertical
+  alignment. `maxVisibleWords` hides what follows the character that ended the last visible word.
+
+**Glyphs**
+- `<rotate>` turns the quad around its center.
+- An italic quad leans around `(capLine - baseline offset) / 2` at the glyph's scale, times the
+  script's size once more in a `<sup>` or `<sub>`; a bold one as if it were higher by the bold
+  padding.
+- `<mspace>` centers the glyph's box in its cell; with `duospace` the cell of `.`, `,` and `:` is
+  half as wide.
+
+**Preferred sizes**
+- The width is the largest of: the distance of a character's pen from the left edge (left of it
+  too), its own advance without `<scale>`, and the margins open at it.
+- With auto-size, `<size>` tags are of the size the text has now.
+
+- They do not break a line inside a `<nobr>` at its spaces, always make room for taller characters
+  in a `<line-height>`, and ignore `duospace`.
+
+**This implementation** lays out 553 of the 557 tag texts as the shipped package does, 1,377 of
+the 1,379 forms it does not throw at, 1,188 of the 1,200 with one tag and 719 of the 799 mixes.
+Left alone:
+- malformed numbers (`1.5.5`, `5-3`);
+- texts cut at a line's first character;
+- `lineInfo.maxAdvance`, which includes an alignment offset, and the advance of a line feed;
+- mixes of three or more tags that change a line's height.
 
 ## Verification
 

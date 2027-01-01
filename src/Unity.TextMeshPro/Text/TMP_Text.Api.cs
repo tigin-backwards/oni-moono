@@ -154,15 +154,15 @@ namespace TMPro
                 ref var line = ref s_Lines[k];
                 if (line.LastVisible < 0 && line.TabStart < 0f) continue;
                 // The float pen at the end, from the line's left edge, its indent included; the
-                // line's margin is added to it. A tab counts at its start (measured on the shipped
+                // margins open at it are added to it. A tab counts at its start (measured on the shipped
                 // package: "\t" is 0.01 wide, "\t\t" one tab stop and 0.01). The end is the pen
                 // plus the advance rounded once from the left edge, not from the line's indent
                 // (measured: "<indent=1em>\u2022<indent=3em>Polluted Dirt" in NotoSans 16 pt ends
                 // at 142.499995, the float 142.5, and is 142.51 wide).
-                double length = Math.Max(line.LastVisible >= 0 ? line.End : 0f, (double)line.TabStart + line.StartX);
-                max = Math.Max(max, length + line.MarginLeft);
+                double length = Math.Max(line.LastVisible >= 0 ? line.End : 0f, (double)line.TabStart + line.StartX + line.MarginLeft + line.MarginRight);
+                max = Math.Max(max, length);
             }
-            return NextHundredth(max + m_margin.x + m_margin.z);
+            return NextHundredth(Math.Max(0.0, max) + m_margin.x + m_margin.z);
         }
 
         // Preferred sizes go to the next hundredth strictly above (measured on the shipped
@@ -179,7 +179,11 @@ namespace TMPro
             float lineAdjust = m_LineSpacingAdjustment, widthAdjust = m_CharWidthAdjustment;
             m_LineSpacingAdjustment = 0f;
             m_CharWidthAdjustment = 0f;
+            if (m_enableAutoSizing) m_TagSizeBase = m_fontSize;
+            m_MeasuringPreferred = true;
             Layout(PreferredSize, width, float.PositiveInfinity);
+            m_MeasuringPreferred = false;
+            m_TagSizeBase = 0f;
             m_LineSpacingAdjustment = lineAdjust;
             m_CharWidthAdjustment = widthAdjust;
         }
@@ -202,10 +206,14 @@ namespace TMPro
             {
                 float lineAdjust = m_LineSpacingAdjustment, widthAdjust = m_CharWidthAdjustment;
                 var rect = LayoutRect;
+                m_TagSizeBase = m_fontSize;
                 float size = ChooseFontSize(new Rect(rect.x, rect.y, width, float.PositiveInfinity));
                 m_LineSpacingAdjustment = 0f;
                 m_CharWidthAdjustment = 0f;
+                m_MeasuringPreferred = true;
                 Layout(size, width, float.PositiveInfinity);
+                m_MeasuringPreferred = false;
+                m_TagSizeBase = 0f;
                 m_LineSpacingAdjustment = lineAdjust;
                 m_CharWidthAdjustment = widthAdjust;
             }
@@ -222,23 +230,28 @@ namespace TMPro
             // The height is a float, as the widest line's length is (measured on the shipped
             // package: NotoSansCJKjp 24 pt's line is 35.5499992 high and gives 35.55, where the
             // same difference in double, 35.5500002, would give 35.56).
-            float bottom = last.Baseline + last.Descender;
+            // A raised character's own descender counts, no higher than the first baseline.
+            float bottom = Mathf.Min(0f, last.Baseline + last.TextDescender);
+            // A <line-height> can put a line above the one before.
+            for (int k = 0; k < lastLine; k++)
+                if (s_Lines[k].LastChecked >= 0) bottom = Mathf.Min(bottom, s_Lines[k].Baseline + s_Lines[k].TextDescender);
             // On a later line with a visible character after its first, the first character
             // also counts, its baseline lowered by L, the line before's ascender less its own,
-            // when L is positive (measured on the shipped package: "Line gaps and preferred
+            // when L is positive, where a line feed began the line (measured on the shipped package: "Line gaps and preferred
             // heights with fallback glyphs").
             var pl = s_Placements;
             for (int k = 1; k <= lastLine; k++)
             {
                 ref var line = ref s_Lines[k];
+                if (!s_Lines[k - 1].EndsWithLineFeed) continue;
                 bool visibleAfterFirst = false;
                 for (int i = line.First + 1; i <= line.Last && !visibleAfterFirst; i++) visibleAfterFirst = pl[i].Visible;
                 if (!visibleAfterFirst) continue;
                 ref var first = ref pl[line.First];
-                float lift = s_Lines[k - 1].Ascender - first.Ascender;
+                float lift = s_Lines[k - 1].Ascender - first.LineAscender;
                 if (lift > 0f) bottom = Mathf.Min(bottom, line.Baseline - lift + first.Descender);
             }
-            float height = s_Lines[0].Ascender - bottom;
+            float height = Mathf.Max(0f, s_Lines[0].Ascender - bottom);
             return NextHundredth((double)height + m_margin.y + m_margin.w);
         }
 

@@ -29,6 +29,25 @@ namespace TMPro
         };
     }
 
+    // A distance in the sizes open where its parts were added: the text's own size, and <size> tags'
+    // (SizeScale x the size + SizeOffset).
+    internal struct Rise
+    {
+        public float OfText, OfTagged, Pixels;
+
+        public readonly Rise Plus(float amount, TextState at)
+        {
+            var r = this;
+            if (at.SizeScale == 1f && at.SizeOffset == 0f) r.OfText += amount;
+            else
+            {
+                r.OfTagged += amount * at.SizeScale;
+                r.Pixels += amount * at.SizeOffset;
+            }
+            return r;
+        }
+    }
+
     // The formatting in effect for a run of characters, as rich text left it. States are
     // immutable: a tag that changes something makes a new state.
     internal sealed class TextState
@@ -48,17 +67,22 @@ namespace TMPro
         public TMP_ColorGradient Gradient;
         public Measure CharacterSpacing;
         public Measure Monospace;
-        public Measure VerticalOffset;
+        public bool HalfPunctuation;
         public Measure Indent;
         public Measure LineIndent;
         public Measure MarginLeft;
         public Measure MarginRight;
         public Measure LineHeight;
         public bool HasLineHeight;
+        public TextState LineHeightAt;  // the state its em and percentages are of
         public Measure Width;
         public bool HasWidth;
         public HorizontalAlignmentOptions Align;
-        public int Link = -1;
+        // How many times their own width <scale> makes the characters.
+        public float XScale = 1f;
+        // The size of the open <sup> and <sub>, and how far they or <voffset> raise the baseline.
+        public float Script = 1f;
+        public Rise ScriptRise;
         public float Rotation;
         public bool NoBreak;
         public TMP_FontAsset Font;
@@ -98,6 +122,8 @@ namespace TMPro
         // Font size factor of small caps (lowercase letters drawn as capitals).
         public float CaseScale;
         public bool AlternateTypeface;
+        // The spacing a closing <cspace> right after the character takes back.
+        public Measure SpacingBack;
         // <sprite tint=1> or the tag's color.
         public bool SpriteTint;
         public bool HasSpriteColor;
@@ -120,6 +146,8 @@ namespace TMPro
         public string Id;
         public int IdSourceIndex;
         public int IdLength;
+        // The elements it holds: [Start, End).
+        public int Start, End;
     }
 
     // The parsed text: elements and the materials they use.

@@ -125,6 +125,10 @@ text sets its material's scale ratios (`ratios`) and `Input.inputString` (`text`
 `PROBE_SCENARIO=apigaps PROBE_AG_PARTS=text`).
 `PROBE_AG_PARTS=random` makes seeded random calls to 33 groups of functions (`RandomCalls.cs`,
 `PROBE_RANDOM_SEEDS` each, 60), compared by `random-check.py ORIGINAL.log OURS.log [NAME…]`; it too runs only when named.
+`PROBE_RANDOM_ONLY=texttags`, `tagtexts`, `textone` or `textcommon` lays out texts instead
+(1,404, 557, 1,200 and 800 `PROBE_RANDOM_SEEDS`); `text-rows.py` makes the rows of `TmpMeasuredTests`
+from both players' logs, and lists the texts that differ. `textgame` (9999 seeds) lays out the
+game's own strings, in sums.
 `PROBE_AG_PARTS=rt,shader,…` runs only some parts (the gui part waits for OnGUI, so leave it out
 for a player without SelectionGrid). Run `tests/e2e/probe-apigaps.yaml` in each player and
 compare with `ag-check.py ORIGINAL.log OURS.log [PART…]`, which masks what differs between runs

@@ -127,21 +127,31 @@ namespace TMPro
             float pad = CharacterPadding(p.Bold, stylePad);
             float s = p.Scale;
             float xs = s * p.XScale;
-            double pen = (double)p.Pen + p.MonoOffset;
+            // <scale> does not widen the padding (measured on the shipped package).
+            float padXs = el.State.XScale == 1f ? xs : s * (1f - m_CharWidthAdjustment) * m_characterHorizontalScale;
+            double pen = (double)p.Pen + p.OriginShift + p.MonoOffset;
             double baseline = (double)p.BaselineRel + p.KernY;
             // Each value is one expression evaluated in double precision and stored as a float
             // (as the shipped package's arithmetic on the game's runtime is).
             // The top-left corner comes from the pen and the baseline; the others from it and the
             // quad's scaled size (measured: the shipped package's vertices round so).
-            float left = (float)(pen + ((double)gm.horizontalBearingX - pad - stylePad) * xs);
+            float left = padXs == xs ? (float)(pen + ((double)gm.horizontalBearingX - pad - stylePad) * xs)
+                : (float)(pen + (double)gm.horizontalBearingX * xs - ((double)pad + stylePad) * padXs);
             float top = (float)(baseline + ((double)gm.horizontalBearingY + pad) * s);
-            float width = (float)(((double)gm.width + 2.0 * (pad + stylePad)) * xs);
+            float width = padXs == xs ? (float)(((double)gm.width + 2.0 * (pad + stylePad)) * xs)
+                : (float)((double)gm.width * xs + 2.0 * (pad + stylePad) * padXs);
             float height = (float)(((double)gm.height + 2.0 * pad) * s);
             x0 = left + p.OffsetX;
             x1 = (left + width) + p.OffsetX;
             y1 = top + p.OffsetY;
             y0 = (top - height) + p.OffsetY;
         }
+
+        // How far above its baseline an italic glyph leans around: half its font's cap height less the
+        // baseline's rise, at the font's scale, and in a superscript or subscript at its size again
+        // (measured on the shipped package, UnityProbe tagtexts).
+        static float ItalicPivot(in Placement p, TextState state, TMP_FontAsset font) =>
+            (font.faceInfo.capLine - p.BaselineShift) * 0.5f * p.FontScale * state.Script;
 
         // The material padding of a character. With extra padding a bold character's is less by
         // the bold padding, which its quad then adds horizontally and its texture rect on every
@@ -166,17 +176,16 @@ namespace TMPro
             if (p.Italic && !el.AlternateTypeface)
             {
                 float shear = ItalicShear(font);
-                float lineBaseline = ci.baseLine + p.KernY;
-                // The glyph leans around half its font's cap height (measured on the shipped
-                // package).
-                float pivot = font.faceInfo.capLine * 0.5f * p.FontScale;
-                shearTop = shear * (y1 - lineBaseline - pivot);
-                shearBottom = shear * (y0 - lineBaseline - pivot);
+                float pivot = ci.baseLine + p.KernY + ItalicPivot(in p, el.State, font);
+                // A bold one leans as if its quad were higher by the bold padding too, top and bottom.
+                shearTop = shear * (y1 + stylePad * s - pivot);
+                shearBottom = shear * (y0 - stylePad * s - pivot);
             }
             mi.vertices[v] = new Vector3(x0 + shearBottom, y0, 0f);
             mi.vertices[v + 1] = new Vector3(x0 + shearTop, y1, 0f);
             mi.vertices[v + 2] = new Vector3(x1 + shearTop, y1, 0f);
             mi.vertices[v + 3] = new Vector3(x1 + shearBottom, y0, 0f);
+            if (el.State.Rotation != 0f) Turn(el.State.Rotation, ref mi.vertices[v], ref mi.vertices[v + 1], ref mi.vertices[v + 2], ref mi.vertices[v + 3]);
 
             float aw = font.atlasWidth, ah = font.atlasHeight;
             var atlas = glyph.atlasIndex > 0 && font.atlasTextures != null && glyph.atlasIndex < font.atlasTextures.Length ? font.atlasTextures[glyph.atlasIndex] : null;
@@ -190,7 +199,7 @@ namespace TMPro
             mi.uvs0[v + 2] = new Vector4(u1, v1, 0f, w);
             mi.uvs0[v + 3] = new Vector4(u1, v0, 0f, w);
             WriteMapping(ref ci, ref mi, v, x0, x1);
-            WriteColors(ref ci, ref mi, v);
+            WriteColors(ref ci, ref el, ref mi, v);
             ci.vertex_BL = new TMP_Vertex { position = mi.vertices[v], uv = mi.uvs0[v], uv2 = mi.uvs2[v], color = mi.colors32[v] };
             ci.vertex_TL = new TMP_Vertex { position = mi.vertices[v + 1], uv = mi.uvs0[v + 1], uv2 = mi.uvs2[v + 1], color = mi.colors32[v + 1] };
             ci.vertex_TR = new TMP_Vertex { position = mi.vertices[v + 2], uv = mi.uvs0[v + 2], uv2 = mi.uvs2[v + 2], color = mi.colors32[v + 2] };
@@ -206,7 +215,7 @@ namespace TMPro
             var gr = glyph.glyphRect;
             float s = p.Scale;
             float xs = s * p.XScale;
-            double pen = (double)p.Pen + p.MonoOffset;
+            double pen = (double)p.Pen + p.OriginShift + p.MonoOffset;
             double baseline = p.BaselineRel;
             float x0 = (float)(pen + (double)gm.horizontalBearingX * xs) + p.OffsetX;
             float x1 = (float)(pen + ((double)gm.horizontalBearingX + gm.width) * xs) + p.OffsetX;
@@ -216,6 +225,7 @@ namespace TMPro
             mi.vertices[v + 1] = new Vector3(x0, y1, 0f);
             mi.vertices[v + 2] = new Vector3(x1, y1, 0f);
             mi.vertices[v + 3] = new Vector3(x1, y0, 0f);
+            if (el.State.Rotation != 0f) Turn(el.State.Rotation, ref mi.vertices[v], ref mi.vertices[v + 1], ref mi.vertices[v + 2], ref mi.vertices[v + 3]);
             var sheet = asset.spriteSheet;
             float aw = sheet != null ? sheet.width : 1f, ah = sheet != null ? sheet.height : 1f;
             float u0 = gr.x / aw, u1 = (gr.x + gr.width) / aw, v0 = gr.y / ah, v1 = (gr.y + gr.height) / ah;
@@ -224,7 +234,7 @@ namespace TMPro
             mi.uvs0[v + 2] = new Vector4(u1, v1, 0f, 0f);
             mi.uvs0[v + 3] = new Vector4(u1, v0, 0f, 0f);
             WriteMapping(ref ci, ref mi, v, x0, x1);
-            WriteColors(ref ci, ref mi, v);
+            WriteColors(ref ci, ref el, ref mi, v);
             ci.vertex_BL = new TMP_Vertex { position = mi.vertices[v], uv = mi.uvs0[v], uv2 = mi.uvs2[v], color = mi.colors32[v] };
             ci.vertex_TL = new TMP_Vertex { position = mi.vertices[v + 1], uv = mi.uvs0[v + 1], uv2 = mi.uvs2[v + 1], color = mi.colors32[v + 1] };
             ci.vertex_TR = new TMP_Vertex { position = mi.vertices[v + 2], uv = mi.uvs0[v + 2], uv2 = mi.uvs2[v + 2], color = mi.colors32[v + 2] };
@@ -301,9 +311,19 @@ namespace TMPro
             mi.uvs2[v + 3] = new Vector2(uRight, vBottom);
         }
 
-        void WriteColors(ref TMP_CharacterInfo ci, ref TMP_MeshInfo mi, int v)
+        void WriteColors(ref TMP_CharacterInfo ci, ref ParsedElement el, ref TMP_MeshInfo mi, int v)
         {
             Color32 c = ci.color;
+            if (el.Kind == ElementKind.Sprite)
+            {
+                // White unless tinted.
+                if (el.HasSpriteColor) c = el.SpriteColor;
+                else if (!(m_tintAllSprites || el.SpriteTint)) c = new Color32(255, 255, 255, m_fontColor32.a);
+            }
+            // No more opaque than the text, whatever its tags say (measured on the shipped package: a
+            // <color=red> in a text with alpha 0x99 is drawn FF000099, and is FF0000FF in its
+            // characterInfo).
+            c.a = Math.Min(c.a, m_fontColor32.a);
             if (m_enableVertexGradient && ci.elementType == TMP_TextElementType.Character)
             {
                 var g = m_fontColorGradientPreset != null
@@ -401,19 +421,25 @@ namespace TMPro
                 float s = s_Placements[run.First].FontScale;
                 float baseline = info.lineInfo[first.lineNumber].baseline;
                 float x0 = first.origin, x1 = last.xAdvance;
+                // Lines and highlights are no more opaque than their first character (measured on the
+                // shipped package).
+                byte alpha = Math.Min(first.color.a, m_fontColor32.a);
                 if (run.Kind == 2)
                 {
                     // Highlight: a quad behind the characters, over the line's ascender to descender.
                     var hs = first.highlightState;
                     float top = info.lineInfo[first.lineNumber].ascender + hs.padding.top;
                     float bottom = info.lineInfo[first.lineNumber].descender - hs.padding.bottom;
-                    WriteSolidQuad(ref mi, font, x0 - hs.padding.left, bottom, x1 + hs.padding.right, top, hs.color, sdfFactor * s);
+                    var over = hs.color;
+                    over.a = Math.Min(over.a, alpha);
+                    WriteSolidQuad(ref mi, font, x0 - hs.padding.left, bottom, x1 + hs.padding.right, top, over, sdfFactor * s);
                     continue;
                 }
                 float offset = run.Kind == 0 ? face.underlineOffset : face.strikethroughOffset;
                 float thickness = run.Kind == 0 ? face.underlineThickness : face.strikethroughThickness;
                 if (run.Kind == 1 && thickness == 0f) thickness = face.underlineThickness;
                 var color = run.Kind == 0 ? first.underlineColor : first.strikethroughColor;
+                color.a = Math.Min(color.a, alpha);
                 float yCenter = baseline + offset * s;
                 WriteLineQuads(ref mi, font, x0, x1, yCenter, thickness * s, color, s, sdfFactor);
             }

@@ -10,8 +10,9 @@ namespace TMPro
     // to a glyph of a font asset (fallbacks searched) or to a sprite, with its material.
     internal sealed class TextParser
     {
-        // Rich-text tags are at most this long, attributes included.
-        const int MaxTagLength = 256;
+        // A tag's brackets are at most this far apart (measured on the shipped package: a link with an
+        // ID of 120 characters is a tag, one of 121 is shown as text).
+        const int MaxTagLength = 128;
 
         TMP_Text m_Text;
         ParsedText m_Out;
@@ -20,11 +21,13 @@ namespace TMPro
         readonly List<TextState> m_SizeStack = new();
         readonly List<(string Name, TextState State)> m_Stacks = new();
         readonly Stack<TMP_Style> m_StyleStack = new();
+        // The size and offset before each open <sup> and <sub>; a closing one of either kind goes back
+        // to the last (measured on the shipped package: in "<sup><sub>X</sup>Y" the "Y" stands where
+        // a superscript does).
+        readonly List<TextState> m_ScriptStack = new();
         int m_StyleDepth;
         int m_Bold, m_Italic, m_Underline, m_Strike, m_Superscript, m_Subscript, m_Highlight, m_SmallCaps, m_Lower, m_Upper, m_NoBreak;
         bool m_RichText, m_Escapes;
-        int m_CurrentLink = -1;
-        int m_LinkTextStart;
         int m_SourceBase;
 
         static readonly HashSet<uint> s_ReportedMissing = new();
@@ -46,7 +49,7 @@ namespace TMPro
             m_Stacks.Clear();
             m_StyleStack.Clear();
             m_StyleDepth = 0;
-            m_CurrentLink = -1;
+            m_Link = null;
 
             var primary = text.font;
             // A dynamic font asset gets "…" and "_" before the text's own characters, whatever
@@ -72,6 +75,9 @@ namespace TMPro
             m_State = s;
             m_ColorStack.Clear();
             m_SizeStack.Clear();
+            m_ScriptStack.Clear();
+            if ((s.Style & FontStyles.Superscript) != 0) OpenScript(s, true);
+            else if ((s.Style & FontStyles.Subscript) != 0) OpenScript(s, false);
 
             // The ellipsis of the Ellipsis overflow mode is resolved up front (its material
             // takes a slot whether or not the text overflows).
@@ -86,7 +92,6 @@ namespace TMPro
                 ParseRange(textStyle.styleClosingDefinition ?? "", source.Length, true, 0);
             }
             else ParseRange(source, 0, false, 0);
-            CloseLink(source.Length);
         }
 
         static bool IsNormalStyle(TMP_Style style) =>
@@ -176,11 +181,11 @@ namespace TMPro
         static bool MatchesClose(string s, int i, string name, out int end)
         {
             end = i;
-            int len = name.Length + 3;
-            if (i + len > s.Length || s[i + 1] != '/' || s[i + len - 1] != '>') return false;
+            int after = i + name.Length + 2;
+            if (after >= s.Length || s[i + 1] != '/' || s[after] is not ('>' or ' ' or '=')) return false;
             if (string.Compare(s, i + 2, name, 0, name.Length, StringComparison.OrdinalIgnoreCase) != 0) return false;
-            end = i + len;
-            return true;
+            end = s.IndexOf('>', after) + 1;
+            return end > 0;
         }
 
         // ----- Characters -----
@@ -510,40 +515,55 @@ namespace TMPro
                 case "b": return Flag(ref m_Bold, closing, FontStyles.Bold);
                 case "i": return Flag(ref m_Italic, closing, FontStyles.Italic);
                 case "u": return Flag(ref m_Underline, closing, FontStyles.Underline, underline: true);
-                case "s": case "strikethrough": return Flag(ref m_Strike, closing, FontStyles.Strikethrough, strike: true);
-                case "sup": return Flag(ref m_Superscript, closing, FontStyles.Superscript);
-                case "sub": return Flag(ref m_Subscript, closing, FontStyles.Subscript);
+                case "s": return Flag(ref m_Strike, closing, FontStyles.Strikethrough, strike: true);
+                case "sup": return Script(ref m_Superscript, closing, FontStyles.Superscript);
+                case "sub": return Script(ref m_Subscript, closing, FontStyles.Subscript);
                 case "lowercase": return Flag(ref m_Lower, closing, FontStyles.LowerCase);
                 case "uppercase": case "allcaps": return Flag(ref m_Upper, closing, FontStyles.UpperCase);
-                case "smallcaps": return Flag(ref m_SmallCaps, closing, FontStyles.SmallCaps);
+                case "smallcaps":
+                    // One closing tag ends them all (measured on the shipped package).
+                    if (closing) m_SmallCaps = 0;
+                    return Flag(ref m_SmallCaps, closing, FontStyles.SmallCaps);
                 case "mark":
                     if (closing) return Flag(ref m_Highlight, true, FontStyles.Highlight);
                     {
+                        bool padded = tag.TryAttribute("padding", out var pad);
+                        TMP_Offset offset = default;
+                        bool valid = !padded || TryPadding(pad.Text, out offset);
                         var st = Push("mark");
                         if (tag.HasValue && TryColor(tag.Value, out var mc)) st.Highlight = new HighlightState(mc, st.Highlight.padding);
-                        if (tag.TryAttribute("color", out var colorText) && TryColor(colorText, out var mc2)) st.Highlight = new HighlightState(mc2, st.Highlight.padding);
-                        if (tag.TryAttribute("padding", out var pad) && TryPadding(pad, out var offset)) st.Highlight = new HighlightState(st.Highlight.color, offset);
+                        if (tag.TryAttribute("color", out var colorText) && TryColor(colorText.Text, out var mc2)) st.Highlight = new HighlightState(mc2, st.Highlight.padding);
+                        if (padded && valid) st.Highlight = new HighlightState(st.Highlight.color, offset);
                         m_Highlight++;
                         st.Style |= FontStyles.Highlight;
-                        return true;
+                        // With a padding that is not four numbers the tag is shown, highlighted too
+                        // (measured on the shipped package).
+                        return valid;
                     }
                 case "font-weight":
                     if (closing) return Pop("font-weight");
-                    if (!int.TryParse(tag.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int w)) return false;
-                    Push("font-weight").Weight = (FontWeight)w;
+                    if (!TryMeasure(tag, out var weight)) return false;
+                    // A weight that is none is the regular one (measured on the shipped package).
+                    int w = (int)weight.Value;
+                    Push("font-weight").Weight = w is >= 100 and <= 900 && w % 100 == 0 ? (FontWeight)w : FontWeight.Regular;
                     return true;
                 case "color":
                     if (closing) return PopColor();
-                    if (!TryColor(tag.Value, out var color)) return false;
+                    if (!TryColor(tag.Quoted ? tag.Value : tag.UnquotedValueToEnd, out var color) || (tag.Quoted && tag.Value.StartsWith('#'))) return false;
                     PushColor(color);
                     return true;
                 case "alpha":
-                    if (closing) return Pop("alpha");
-                    if (!TryHexByte(tag.Value, out byte alpha)) return false;
-                    var stA = Push("alpha");
-                    stA.AlphaOverride = alpha;
+                {
+                    // It changes the current color: the next color tag, opened or closed, ends it,
+                    // and it has no closing tag. Its value has three characters, of which the last
+                    // two are the alpha (measured on the shipped package).
+                    if (closing || tag.Value == null || (StartsNumber(tag.Value) ? IdOf(tag) : tag.Value).Length != 3) return false;
+                    string digits = tag.Quoted ? "\"" + tag.Value : tag.Value;
+                    var stA = Modify();
+                    stA.AlphaOverride = (byte)(HexOrF(digits[1]) << 4 | HexOrF(digits[2]));
                     stA.HasAlphaOverride = true;
                     return true;
+                }
                 case "font":
                     if (closing) return Pop("font");
                     {
@@ -552,7 +572,7 @@ namespace TMPro
                         var stF = Push("font");
                         stF.Font = font;
                         stF.Material = null;
-                        if (tag.TryAttribute("material", out var matName)) stF.Material = FindMaterial(matName, font);
+                        if (tag.TryAttribute("material", out var matName)) stF.Material = FindMaterial(matName.Text, font);
                         return true;
                     }
                 case "material":
@@ -574,20 +594,32 @@ namespace TMPro
                     }
                 case "size":
                     if (closing) return PopSize();
-                    return PushSize(tag.Value);
+                    return PushSize(tag);
                 case "cspace":
-                    if (closing) return Pop("cspace");
-                    { if (!TryMeasure(tag.Value, out var m)) return false; Push("cspace").CharacterSpacing = m; return true; }
+                    if (closing)
+                    {
+                        // The pen goes back by the tag's spacing (measured on the shipped package:
+                        // "<cspace=2>é</cspace>" advances as "é", and a line that starts right after
+                        // the tag starts 2 to the left).
+                        for (int k = m_Out.Count - 1; k >= 0 && !m_State.CharacterSpacing.IsZero; k--)
+                        {
+                            if (m_Out.Elements[k].Kind > ElementKind.Sprite) continue;
+                            m_Out.Elements[k].SpacingBack = m_State.CharacterSpacing;
+                            break;
+                        }
+                        return Close("cspace");
+                    }
+                    { if (!TryMeasure(tag, out var m) || m.Unit == MeasureUnit.Percent) return false; Push("cspace").CharacterSpacing = m; return true; }
                 case "mspace":
-                    if (closing) return Pop("mspace");
-                    { if (!TryMeasure(tag.Value, out var m)) return false; Push("mspace").Monospace = m; return true; }
+                    if (closing) return Close("mspace");
+                    { if (!TryMeasure(tag, out var m) || m.Unit == MeasureUnit.Percent) return false; var st = Push("mspace"); st.Monospace = m; st.HalfPunctuation = tag.TryAttribute("duospace", out var duo) && duo.Text != "0"; return true; }
                 case "voffset":
-                    if (closing) return Pop("voffset");
-                    { if (!TryMeasure(tag.Value, out var m)) return false; Push("voffset").VerticalOffset = m; return true; }
+                    if (closing) return Close("voffset");
+                    { if (!TryMeasure(tag, out var m) || m.Unit == MeasureUnit.Percent) return false; Modify().ScriptRise = m.Unit == MeasureUnit.Em ? default(Rise).Plus(m.Value, m_State) : new Rise { Pixels = m.Value }; return true; }
                 case "indent":
                     if (closing) return Pop("indent");
                     {
-                        if (!TryMeasure(tag.Value, out var m)) return false;
+                        if (!TryMeasure(tag, out var m)) return false;
                         Push("indent").Indent = m;
                         // An indent opened part-way along a line moves the pen to it, ahead or
                         // back; one closed leaves the pen where it is (measured on the shipped
@@ -596,32 +628,45 @@ namespace TMPro
                         return true;
                     }
                 case "line-indent":
-                    if (closing) return Pop("line-indent");
-                    { if (!TryMeasure(tag.Value, out var m)) return false; Push("line-indent").LineIndent = m; return true; }
-                case "margin":
-                    if (closing) return Pop("margin");
+                    if (closing) return Close("line-indent");
                     {
+                        if (!TryMeasure(tag, out var m)) return false;
+                        Push("line-indent").LineIndent = m;
+                        // It moves the pen where it opens, and every line begun by a line feed
+                        // while it is open (measured on the shipped package).
+                        AddInstruction(ElementKind.Space, m, sourceIndex, tagLength);
+                        return true;
+                    }
+                case "margin":
+                    if (closing) return Close("margin");
+                    {
+                        // <margin=10>, or its sides as attributes; not both, and no quotes round the
+                        // number (measured on the shipped package).
+                        Measure both = default, left = default, right = default;
+                        bool value = !string.IsNullOrEmpty(tag.Value);
+                        if (value && (tag.Quoted || !StartsNumber(tag.Value) || !TryMeasure(tag, out both))) return false;
                         var st = Push("margin");
-                        if (tag.HasValue)
+                        if (value) st.MarginLeft = st.MarginRight = AtLeastZero(both);
+                        else
                         {
-                            if (!TryMeasure(tag.Value, out var m)) { Pop("margin"); return false; }
-                            st.MarginLeft = st.MarginRight = m;
+                            if (tag.TryAttribute("left", out var l) && TryMeasure(l, out left)) st.MarginLeft = AtLeastZero(left);
+                            if (tag.TryAttribute("right", out var r) && TryMeasure(r, out right)) st.MarginRight = AtLeastZero(right);
                         }
-                        if (tag.TryAttribute("left", out var l) && TryMeasure(l, out var ml)) st.MarginLeft = ml;
-                        if (tag.TryAttribute("right", out var r) && TryMeasure(r, out var mr)) st.MarginRight = mr;
                         return true;
                     }
                 case "margin-left":
-                    if (closing) return Pop("margin-left");
-                    { if (!TryMeasure(tag.Value, out var m)) return false; Push("margin-left").MarginLeft = m; return true; }
+                    if (closing) return false;
+                    { if (!TryMeasure(tag, out var m)) return false; Push("margin-left").MarginLeft = AtLeastZero(m); return true; }
                 case "margin-right":
-                    if (closing) return Pop("margin-right");
-                    { if (!TryMeasure(tag.Value, out var m)) return false; Push("margin-right").MarginRight = m; return true; }
+                    if (closing) return false;
+                    { if (!TryMeasure(tag, out var m)) return false; Push("margin-right").MarginRight = AtLeastZero(m); return true; }
                 case "line-height":
-                    if (closing) return Pop("line-height");
+                    if (closing) return Close("line-height");
                     {
-                        if (!TryMeasure(tag.Value, out var m)) return false;
+                        if (!TryMeasure(tag, out var m)) return false;
+                        var at = m_State;
                         var st = Push("line-height");
+                        st.LineHeightAt = at;
                         st.LineHeight = m;
                         st.HasLineHeight = true;
                         return true;
@@ -629,7 +674,7 @@ namespace TMPro
                 case "width":
                     if (closing) return Pop("width");
                     {
-                        if (!TryMeasure(tag.Value, out var m)) return false;
+                        if (!TryMeasure(tag, out var m) || m.Unit == MeasureUnit.Em) return false;
                         var st = Push("width");
                         st.Width = m;
                         st.HasWidth = true;
@@ -639,7 +684,7 @@ namespace TMPro
                     if (closing) return Pop("align");
                     {
                         HorizontalAlignmentOptions a;
-                        switch (tag.Value.ToLowerInvariant())
+                        switch (tag.Value?.ToLowerInvariant())
                         {
                             case "left": a = HorizontalAlignmentOptions.Left; break;
                             case "center": a = HorizontalAlignmentOptions.Center; break;
@@ -652,16 +697,25 @@ namespace TMPro
                         return true;
                     }
                 case "rotate":
-                    if (closing) return Pop("rotate");
+                    if (closing) return Close("rotate");
                     {
-                        if (!float.TryParse(tag.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float deg)) return false;
-                        Push("rotate").Rotation = deg;
+                        if (!TryMeasure(tag, out var degrees)) return false;
+                        Push("rotate").Rotation = degrees.Value;
                         return true;
                     }
+                case "scale":
+                    // How wide characters are, in their own widths (measured on the shipped package).
+                    if (closing) return Close("scale");
+                    {
+                        if (!TryMeasure(tag, out var wide)) return false;
+                        Modify().XScale = wide.Value;
+                        return true;
+                    }
+                case "action": return true;
                 case "nobr":
                     if (closing)
                     {
-                        if (m_NoBreak == 0) return false;
+                        if (m_NoBreak == 0) return true;
                         m_NoBreak--;
                         if (m_NoBreak == 0) Modify().NoBreak = false;
                         return true;
@@ -670,20 +724,20 @@ namespace TMPro
                     Modify().NoBreak = true;
                     return true;
                 case "noparse":
-                    if (closing) return false;
+                    if (closing) return true;
                     end = -end;
                     return true;
                 case "space":
                     if (closing) return false;
                     {
-                        if (!TryMeasure(tag.Value, out var m)) return false;
+                        if (!TryMeasure(tag, out var m) || m.Unit == MeasureUnit.Percent) return false;
                         AddInstruction(ElementKind.Space, m, sourceIndex, tagLength);
                         return true;
                     }
                 case "pos":
-                    if (closing) return false;
+                    if (closing) return true;
                     {
-                        if (!TryMeasure(tag.Value, out var m)) return false;
+                        if (!TryMeasure(tag, out var m)) return false;
                         AddInstruction(ElementKind.Position, m, sourceIndex, tagLength);
                         return true;
                     }
@@ -691,39 +745,34 @@ namespace TMPro
                     if (closing) return false;
                     AddInstruction(ElementKind.PageBreak, default, sourceIndex, tagLength);
                     return true;
-                case "br":
-                    if (closing) return false;
-                    AddCharacter(10, sourceIndex, tagLength);
-                    return true;
-                case "zwsp":
-                    if (closing) return false;
-                    AddCharacter(0x200B, sourceIndex, tagLength);
-                    return true;
-                case "nbsp":
-                    if (closing) return false;
-                    AddCharacter(0xA0, sourceIndex, tagLength);
-                    return true;
+                // These end one character after their names: the rest of a longer tag is text (measured
+                // on the shipped package: "<br />" is a line feed and "/>").
+                case "br": return Inserted(10, closing, i, sourceIndex, inserted, name, out end);
+                case "cr": return Inserted(13, closing, i, sourceIndex, inserted, name, out end);
+                case "zwsp": return Inserted(0x200B, closing, i, sourceIndex, inserted, name, out end);
+                case "zwj": return Inserted(0x200D, closing, i, sourceIndex, inserted, name, out end);
+                case "nbsp": return Inserted(0xA0, closing, i, sourceIndex, inserted, name, out end);
+                case "shy": return Inserted(0xAD, closing, i, sourceIndex, inserted, name, out end);
                 case "sprite":
                     if (closing) return false;
                     return AddSprite(tag, sourceIndex, tagLength);
                 case "link":
                     if (closing)
                     {
-                        if (m_CurrentLink < 0) return false;
-                        CloseLink(sourceIndex);
+                        CloseLink();
                         return true;
                     }
                     {
-                        CloseLink(sourceIndex);
-                        var link = new LinkRecord { Id = tag.Value ?? "", IdSourceIndex = inserted ? sourceIndex : i + 1 + tag.ValueStart, IdLength = inserted ? 0 : tag.ValueLength };
-                        m_Out.Links.Add(link);
-                        m_CurrentLink = m_Out.Links.Count - 1;
-                        Modify().Link = m_CurrentLink;
+                        // A link opened in another replaces it. An unquoted ID goes to the tag's end, a
+                        // number's without what follows it (measured on the shipped package).
+                        string id = tag.Value == null ? "" : IdOf(tag);
+                        m_Link = new LinkRecord { Id = id, IdSourceIndex = inserted ? sourceIndex : i + 1 + tag.ValueStart, IdLength = inserted ? 0 : id.Length, Start = m_Out.Count };
                         return true;
                     }
                 case "style":
                     if (closing)
                     {
+                        end = i + name.Length + 3;
                         if (m_StyleStack.Count == 0) return true;
                         var popped = m_StyleStack.Pop();
                         if (!string.IsNullOrEmpty(popped.styleClosingDefinition) && depth < 8)
@@ -742,7 +791,7 @@ namespace TMPro
                     }
             }
             // Shorthand color: <#RRGGBB>.
-            if (!closing && name.Length > 1 && name[0] == '#' && !tag.HasValue && TryColor(tag.RawName, out var shorthand))
+            if (s[i + 1] == '#' && TryColor(s.Substring(i + 1, close - i - 1), out var shorthand))
             {
                 PushColor(shorthand);
                 return true;
@@ -751,11 +800,37 @@ namespace TMPro
             return false;
         }
 
-        void CloseLink(int sourceIndex)
+        LinkRecord m_Link;
+
+        // A link is one once it is closed (measured on the shipped package: one that is not, at the
+        // text's end or where the text is cut, is no link).
+        void CloseLink()
         {
-            if (m_CurrentLink < 0) return;
-            m_CurrentLink = -1;
-            Modify().Link = -1;
+            if (m_Link == null) return;
+            m_Link.End = m_Out.Count;
+            m_Out.Links.Add(m_Link);
+            m_Link = null;
+        }
+
+        // A quoted value, or one that goes to the tag's end, less quotes in it; a number without what
+        // follows it.
+        static string IdOf(in TagReader tag)
+        {
+            if (tag.Quoted) return tag.Value;
+            string value = tag.UnquotedValueToEnd;
+            if (!StartsNumber(value)) return value.Replace("\"", "");
+            int n = 1;
+            while (n < value.Length && value[n] is not (' ' or '%' or 'p' or 'e')) n++;
+            return value.Substring(0, n);
+        }
+
+        bool Inserted(uint unicode, bool closing, int at, int sourceIndex, bool inserted, string name, out int end)
+        {
+            end = at;
+            if (closing) return false;
+            end = at + name.Length + 2;
+            AddCharacter(unicode, sourceIndex, inserted ? 0 : end - at);
+            return true;
         }
 
         void AddInstruction(ElementKind kind, Measure amount, int sourceIndex, int sourceLength)
@@ -776,7 +851,8 @@ namespace TMPro
             int index = -1;
             // An unquoted name runs to the tag's end (measured: <sprite=a index=0> names "a
             // index=0").
-            string assetName = tag.HasValue && !IsInteger(tag.Value) ? tag.UnquotedValueToEnd ?? tag.Value : null;
+            bool numbered = !tag.Quoted && tag.HasValue && StartsNumber(tag.Value);
+            string assetName = tag.HasValue && !numbered ? tag.UnquotedValueToEnd ?? tag.Value : null;
             if (assetName != null)
             {
                 asset = FindSpriteAsset(assetName);
@@ -784,11 +860,11 @@ namespace TMPro
             }
             else asset = defaultSprites;
             if (asset == null) return false;
-            if (tag.HasValue && IsInteger(tag.Value)) index = int.Parse(tag.Value, CultureInfo.InvariantCulture);
-            if (tag.TryAttribute("index", out var indexText) && int.TryParse(indexText, NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) index = idx;
+            if (numbered && TryMeasure(tag, out var number)) index = number.Unit == MeasureUnit.Percent ? -1 : (int)number.Value;
+            if (tag.TryAttribute("index", out var indexText) && int.TryParse(indexText.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int idx)) index = idx;
             if (tag.TryAttribute("name", out var spriteName))
             {
-                var found = TMP_SpriteAsset.SearchForSpriteByName(asset, spriteName, true, out index);
+                var found = TMP_SpriteAsset.SearchForSpriteByName(asset, spriteName.Text, true, out index);
                 if (found != null) asset = found;
                 // In an asset the tag names, a name it lacks gives sprite 0; in the default
                 // sprite asset the tag stays as text (measured).
@@ -798,7 +874,8 @@ namespace TMPro
             if (index < 0 || index >= asset.spriteCharacterTable.Count) return false;
             ref var e = ref m_Out.Add();
             e.Kind = ElementKind.Sprite;
-            e.Unicode = 0xE000 + (uint)index;
+            // The same character whichever sprite (measured on the shipped package).
+            e.Unicode = 0xE000;
             e.SourceUnicode = e.Unicode;
             e.SourceIndex = sourceIndex;
             e.SourceLength = sourceLength;
@@ -806,19 +883,12 @@ namespace TMPro
             e.Element = asset.spriteCharacterTable[index];
             e.Asset = asset;
             e.MaterialIndex = MaterialFor(asset, m_State, true);
-            if (tag.TryAttribute("tint", out var tint)) e.SpriteTint = tint == "1";
-            if (tag.TryAttribute("color", out var colorText) && TryColor(colorText, out var c))
+            if (tag.TryAttribute("tint", out var tint)) e.SpriteTint = tint.Text == "1";
+            if (tag.TryAttribute("color", out var colorText) && TryColor(colorText.Text, out var c))
             {
                 e.HasSpriteColor = true;
                 e.SpriteColor = c;
             }
-            return true;
-        }
-
-        static bool IsInteger(string s)
-        {
-            if (string.IsNullOrEmpty(s)) return false;
-            foreach (char c in s) if (c < '0' || c > '9') return false;
             return true;
         }
 
@@ -924,22 +994,22 @@ namespace TMPro
             {
                 case "mark": to.Highlight = from.Highlight; break;
                 case "font-weight": to.Weight = from.Weight; break;
-                case "alpha": to.AlphaOverride = from.AlphaOverride; to.HasAlphaOverride = from.HasAlphaOverride; break;
                 case "font": to.Font = from.Font; to.Material = from.Material; break;
                 case "material": to.Material = from.Material; break;
                 case "gradient": to.Gradient = from.Gradient; break;
                 case "cspace": to.CharacterSpacing = from.CharacterSpacing; break;
-                case "mspace": to.Monospace = from.Monospace; break;
-                case "voffset": to.VerticalOffset = from.VerticalOffset; break;
+                case "mspace": to.Monospace = from.Monospace; to.HalfPunctuation = from.HalfPunctuation; break;
+                case "voffset": to.ScriptRise = from.ScriptRise; break;
                 case "indent": to.Indent = from.Indent; break;
                 case "line-indent": to.LineIndent = from.LineIndent; break;
                 case "margin": to.MarginLeft = from.MarginLeft; to.MarginRight = from.MarginRight; break;
                 case "margin-left": to.MarginLeft = from.MarginLeft; break;
                 case "margin-right": to.MarginRight = from.MarginRight; break;
-                case "line-height": to.LineHeight = from.LineHeight; to.HasLineHeight = from.HasLineHeight; break;
+                case "line-height": to.LineHeight = from.LineHeight; to.LineHeightAt = from.LineHeightAt; to.HasLineHeight = from.HasLineHeight; break;
                 case "width": to.Width = from.Width; to.HasWidth = from.HasWidth; break;
                 case "align": to.Align = from.Align; break;
                 case "rotate": to.Rotation = from.Rotation; break;
+                case "scale": to.XScale = from.XScale; break;
             }
         }
 
@@ -961,52 +1031,88 @@ namespace TMPro
             return true;
         }
 
+        bool Script(ref int counter, bool closing, FontStyles flag)
+        {
+            if (!closing)
+            {
+                m_ScriptStack.Add(m_State);
+                Flag(ref counter, false, flag);
+                OpenScript(m_State, flag == FontStyles.Superscript);
+                return true;
+            }
+            bool open = counter > 0;
+            Flag(ref counter, true, flag);
+            if (!open || m_ScriptStack.Count == 0) return true;
+            var before = m_ScriptStack[^1];
+            m_ScriptStack.RemoveAt(m_ScriptStack.Count - 1);
+            var st = Modify();
+            st.Script = before.Script;
+            st.ScriptRise = before.ScriptRise;
+            return true;
+        }
+
+        // A superscript's or subscript's size and offset are the text's own font's, whatever font its
+        // glyphs come from; one in another is smaller again and offset from it. The offset is of the
+        // size open at the tag, at its reduced size (measured on the shipped package, with CJK
+        // fallbacks, and UnityProbe suptext: NotoSans 14 pt, superscriptOffset 25.625 and size 0.5 of
+        // a 24 pt face, raise the baseline 7.47 = 25.625 x 7 / 24; subscriptOffset -2.40 lowers it
+        // 0.70; a <size=150%> inside a <sup> stays at its height).
+        void OpenScript(TextState s, bool super)
+        {
+            var font = s.Font ?? m_Text.font;
+            if (font == null) return;
+            var face = font.faceInfo;
+            float size = super ? face.superscriptSize : face.subscriptSize;
+            if (size > 0f) s.Script *= size;
+            float rise = (super ? face.superscriptOffset : face.subscriptOffset) * (s.Script / face.pointSize * face.scale);
+            s.ScriptRise = s.ScriptRise.Plus(rise, s);
+        }
+
+        // A closing tag that ends every open one of its kind, back to none (measured on the shipped
+        // package: in "<voffset=5>A<voffset=-5>B</voffset>C" the "C" is not raised).
+        bool Close(string name)
+        {
+            for (int k = m_Stacks.Count - 1; k >= 0; k--)
+                if (m_Stacks[k].Name == name) m_Stacks.RemoveAt(k);
+            CopyProperty(name, s_Plain, Modify());
+            return true;
+        }
+
+        static readonly TextState s_Plain = new();
+
         void PushColor(Color32 color)
         {
             m_ColorStack.Add(m_State);
             var st = Modify();
             st.Color = color;
             st.ColorFromTag = true;
+            st.HasAlphaOverride = false;
         }
 
         bool PopColor()
         {
+            var st = Modify();
+            st.HasAlphaOverride = false;
             if (m_ColorStack.Count == 0) return true;
             var previous = m_ColorStack[^1];
             m_ColorStack.RemoveAt(m_ColorStack.Count - 1);
-            var st = Modify();
             st.Color = previous.Color;
             st.ColorFromTag = previous.ColorFromTag;
             return true;
         }
 
-        bool PushSize(string value)
+        // Every size is of the text's own, whatever size is open (measured on the shipped package: a
+        // <size=50%> in another is as large).
+        bool PushSize(in TagReader tag)
         {
-            if (string.IsNullOrEmpty(value)) return false;
-            float scale = m_State.SizeScale, offset = m_State.SizeOffset;
-            string v = value.Trim();
-            if (v.EndsWith('%'))
-            {
-                if (!TryFloat(v[..^1], out float p)) return false;
-                scale *= p / 100f;
-                offset *= p / 100f;
-            }
-            else if (v.EndsWith("em", StringComparison.OrdinalIgnoreCase))
-            {
-                if (!TryFloat(v[..^2], out float em)) return false;
-                scale *= em;
-                offset *= em;
-            }
+            if (!TryMeasure(tag, out var m)) return false;
+            float scale = 0f, offset = 0f;
+            if (m.Unit == MeasureUnit.Percent) scale = m.Value / 100f;
+            else if (m.Unit == MeasureUnit.Em) scale = m.Value;
             else
             {
-                if (v.EndsWith("px", StringComparison.OrdinalIgnoreCase)) v = v[..^2];
-                if (!TryFloat(v, out float px)) return false;
-                if (v[0] == '+' || v[0] == '-') offset += px;
-                else
-                {
-                    scale = 0f;
-                    offset = px;
-                }
+                offset = m.Value;
+                if (!tag.Quoted && tag.Value.TrimStart() is ['+' or '-', ..]) scale = 1f;
             }
             m_SizeStack.Add(m_State);
             var st = Modify();
@@ -1028,19 +1134,45 @@ namespace TMPro
 
         // ----- Values -----
 
-        static bool TryFloat(string s, out float value) =>
-            float.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+        static bool StartsNumber(string s) => s.Length > 0 && s[0] is (>= '0' and <= '9') or '+' or '-' or '.';
 
+        static Measure AtLeastZero(Measure m) => m.Value < 0f ? default : m;
+
+        static bool TryMeasure((string Text, bool Quoted) attribute, out Measure measure)
+        {
+            if (!TryMeasure(attribute.Text, out measure)) return false;
+            if (attribute.Quoted) measure = new Measure(measure.Value, MeasureUnit.Pixels);
+            return true;
+        }
+
+        // A quoted number has no unit (measured on the shipped package: <size="150%"> is 150 high).
+        static bool TryMeasure(in TagReader tag, out Measure measure)
+        {
+            measure = default;
+            if (tag.Quoted && tag.Value.Length == 0) return true;
+            if (!TryMeasure(tag.Quoted ? tag.Value : tag.UnquotedValueToEnd, out measure)) return false;
+            if (tag.Quoted) measure = new Measure(measure.Value, MeasureUnit.Pixels);
+            return true;
+        }
+
+        // The first number in the value, and the unit right after it: "%", "em" (its "e" is enough,
+        // a capital one is none) or pixels. A value without a number is 0; only an empty one is none (measured on the
+        // shipped package, UnityProbe texttags).
         static bool TryMeasure(string s, out Measure measure)
         {
             measure = default;
             if (string.IsNullOrEmpty(s)) return false;
-            s = s.Trim();
-            var unit = MeasureUnit.Pixels;
-            if (s.EndsWith("em", StringComparison.OrdinalIgnoreCase)) { unit = MeasureUnit.Em; s = s[..^2]; }
-            else if (s.EndsWith('%')) { unit = MeasureUnit.Percent; s = s[..^1]; }
-            else if (s.EndsWith("px", StringComparison.OrdinalIgnoreCase)) s = s[..^2];
-            if (!TryFloat(s, out float v)) return false;
+            int from = 0;
+            while (from < s.Length && !char.IsAsciiDigit(s[from])) from++;
+            if (from == s.Length) return true;
+            int to = from;
+            while (to < s.Length && (char.IsAsciiDigit(s[to]) || s[to] == '.')) to++;
+            int second = s.IndexOf('.', from, to - from);
+            if (second >= 0 && (second = s.IndexOf('.', second + 1, to - second - 1)) >= 0) to = second;
+            if (from > 0 && s[from - 1] == '.') from--;
+            if (!float.TryParse(s.AsSpan(from, to - from), NumberStyles.Float, CultureInfo.InvariantCulture, out float v)) return true;
+            if (from > 0 && s[from - 1] == '-') v = -v;
+            var unit = to == s.Length ? MeasureUnit.Pixels : s[to] switch { '%' => MeasureUnit.Percent, 'e' => MeasureUnit.Em, _ => MeasureUnit.Pixels };
             measure = new Measure(v, unit);
             return true;
         }
@@ -1050,27 +1182,19 @@ namespace TMPro
             offset = default;
             var parts = s.Split(',');
             var values = new float[4];
-            if (parts.Length != 4 && parts.Length != 1) return false;
+            if (parts.Length != 4) return false;
             for (int k = 0; k < parts.Length; k++)
             {
                 if (!TryMeasure(parts[k], out var m)) return false;
                 values[k] = m.Value;
             }
-            offset = parts.Length == 1 ? new TMP_Offset(values[0], values[0], values[0], values[0]) : new TMP_Offset(values[0], values[1], values[2], values[3]);
+            offset = new TMP_Offset(values[0], values[1], values[2], values[3]);
             return true;
         }
 
-        static bool TryHexByte(string s, out byte value)
-        {
-            value = 0;
-            if (s == null) return false;
-            if (s.StartsWith('#')) s = s[1..];
-            if (s.Length != 2) return false;
-            int hi = HexDigit(s[0]), lo = HexDigit(s[1]);
-            if (hi < 0 || lo < 0) return false;
-            value = (byte)(hi << 4 | lo);
-            return true;
-        }
+        // A character that is no hexadecimal digit counts as F (measured on the shipped package:
+        // <#red> is #FED).
+        static int HexOrF(char c) => HexDigit(c) is var d && d < 0 ? 15 : d;
 
         // Named colors and #RGB, #RGBA, #RRGGBB, #RRGGBBAA.
         internal static bool TryColor(string s, out Color32 color)
@@ -1080,12 +1204,9 @@ namespace TMPro
             if (s[0] == '#')
             {
                 int n = s.Length - 1;
+                if (n is not (3 or 4 or 6 or 8)) return false;
                 var d = new int[n];
-                for (int k = 0; k < n; k++)
-                {
-                    d[k] = HexDigit(s[k + 1]);
-                    if (d[k] < 0) return false;
-                }
+                for (int k = 0; k < n; k++) d[k] = HexOrF(s[k + 1]);
                 switch (n)
                 {
                     case 3: color = new Color32((byte)(d[0] * 17), (byte)(d[1] * 17), (byte)(d[2] * 17), 255); return true;
@@ -1100,13 +1221,13 @@ namespace TMPro
                 case "red": color = new Color32(255, 0, 0, 255); return true;
                 case "lightblue": color = new Color32(173, 216, 230, 255); return true;
                 case "blue": color = new Color32(0, 0, 255, 255); return true;
-                case "grey": case "gray": color = new Color32(128, 128, 128, 255); return true;
+                case "grey": color = new Color32(128, 128, 128, 255); return true;
                 case "black": color = new Color32(0, 0, 0, 255); return true;
                 case "green": color = new Color32(0, 255, 0, 255); return true;
                 case "white": color = new Color32(255, 255, 255, 255); return true;
                 case "orange": color = new Color32(255, 128, 0, 255); return true;
                 case "purple": color = new Color32(160, 32, 240, 255); return true;
-                case "yellow": color = new Color32(255, 255, 0, 255); return true;
+                case "yellow": color = new Color32(255, 235, 4, 255); return true;
             }
             return false;
         }
@@ -1124,7 +1245,9 @@ namespace TMPro
             // An unquoted value with everything after it to the tag's end ("a index=0" in
             // <sprite=a index=0>); null for a quoted one.
             public readonly string UnquotedValueToEnd;
-            readonly List<(string, string)> m_Attributes;
+            readonly List<(string, string, bool)> m_Attributes;
+
+            public readonly bool Quoted;
 
             public bool HasValue => Value != null;
 
@@ -1145,9 +1268,9 @@ namespace TMPro
                 if (i < to && s[i] == '=')
                 {
                     i++;
-                    bool quoted = i < to && (s[i] == '"' || s[i] == '\'');
-                    if (!ReadValue(s, ref i, to, out Value, out ValueStart, out ValueLength)) return;
-                    if (!quoted) UnquotedValueToEnd = s.Substring(ValueStart, to - ValueStart);
+                    Quoted = i < to && s[i] == '"';
+                    ReadValue(s, ref i, to, out Value, out ValueStart, out ValueLength);
+                    if (!Quoted) UnquotedValueToEnd = s.Substring(ValueStart, to - ValueStart);
                     ValueStart -= from;
                 }
                 m_Attributes = null;
@@ -1159,50 +1282,40 @@ namespace TMPro
                     while (i < to && s[i] != '=' && s[i] != ' ') i++;
                     var attr = s.Substring(a, i - a).ToLowerInvariant();
                     string value = "";
+                    bool valueQuoted = false;
                     if (i < to && s[i] == '=')
                     {
                         i++;
-                        if (!ReadValue(s, ref i, to, out value, out _, out _)) return;
+                        valueQuoted = i < to && s[i] == '"';
+                        ReadValue(s, ref i, to, out value, out _, out _);
                     }
-                    (m_Attributes ??= new List<(string, string)>()).Add((attr, value));
+                    (m_Attributes ??= new List<(string, string, bool)>()).Add((attr, value, valueQuoted));
                 }
                 if (Closing && Value != null) return;
                 Valid = true;
             }
 
-            static bool ReadValue(string s, ref int i, int to, out string value, out int start, out int length)
+            // A value in double quotes, which may lack the closing one, or one up to a space. A tag
+            // ends at its first ">", in quotes too (measured on the shipped package).
+            static void ReadValue(string s, ref int i, int to, out string value, out int start, out int length)
             {
-                value = null;
-                start = i;
-                length = 0;
-                if (i >= to) { value = ""; return true; }
-                char q = s[i];
-                if (q == '"' || q == '\'')
-                {
-                    int close = s.IndexOf(q, i + 1);
-                    if (close < 0 || close > to) return false;
-                    start = i + 1;
-                    length = close - start;
-                    value = s.Substring(start, length);
-                    i = close + 1;
-                    return true;
-                }
-                int b = i;
-                while (i < to && s[i] != ' ') i++;
-                start = b;
-                length = i - b;
-                value = s.Substring(b, length);
-                return true;
+                int quote = i < to && s[i] == '"' ? 1 : 0;
+                start = i + quote;
+                int end = start;
+                while (end < to && s[end] != (quote > 0 ? '"' : ' ')) end++;
+                length = end - start;
+                value = s.Substring(start, length);
+                i = end < to ? end + quote : to;
             }
 
-            public bool TryAttribute(string name, out string value)
+            public bool TryAttribute(string name, out (string Text, bool Quoted) value)
             {
-                value = null;
+                value = default;
                 if (m_Attributes == null) return false;
-                foreach (var (n, v) in m_Attributes)
+                foreach (var (n, v, quoted) in m_Attributes)
                     if (n == name)
                     {
-                        value = v;
+                        value = (v, quoted);
                         return true;
                     }
                 return false;
