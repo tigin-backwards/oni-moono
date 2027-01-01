@@ -1,0 +1,24 @@
+# New Skills (3836950960): Duplicants with its Neutronium skill dig out neutronium (a Workshop report:
+# a null reference crash when it happens under Moono).
+from: early-base
+mods: [3836950960]
+setup:
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[0].GetComponent<MinionResume>", method: MasterSkill, args: [NeutroniumSkill]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[1].GetComponent<MinionResume>", method: MasterSkill, args: [NeutroniumSkill]}}
+  - driver: {setup.call: {target: "Components.LiveMinionIdentities.Items[2].GetComponent<MinionResume>", method: MasterSkill, args: [NeutroniumSkill]}}
+  - driver: {setup.call: {target: SimMessages, method: ReplaceElement, args: [{"$": "Grid.XYToCell(119, 209)"}, {"$": "SimHashes.Unobtanium"}, {"$": "CellEventLogger.Instance.DebugTool"}, 1000, 293.15, 255, 0, -1]}}
+  - driver: {setup.call: {target: SimMessages, method: ReplaceElement, args: [{"$": "Grid.XYToCell(120, 209)"}, {"$": "SimHashes.Unobtanium"}, {"$": "CellEventLogger.Instance.DebugTool"}, 1000, 293.15, 255, 0, -1]}}
+  - driver: {setup.call: {target: SimMessages, method: ReplaceElement, args: [{"$": "Grid.XYToCell(119, 210)"}, {"$": "SimHashes.Unobtanium"}, {"$": "CellEventLogger.Instance.DebugTool"}, 1000, 293.15, 255, 0, -1]}}
+  - driver: {setup.call: {target: SimMessages, method: ReplaceElement, args: [{"$": "Grid.XYToCell(120, 210)"}, {"$": "SimHashes.Unobtanium"}, {"$": "CellEventLogger.Instance.DebugTool"}, 1000, 293.15, 255, 0, -1]}}
+steps:
+  - run: {seconds: 2}
+  - run: {seconds: 2}
+  - expect_state: {"Grid.Element[133043].id": Unobtanium, "Grid.Element[133680].id": Unobtanium}   # (119, 209), (120, 210)
+  - dig: [119, 209, 120, 210]
+  - driver: {camera.set: {cell: [119, 209], ortho: 6}}
+  - run: {seconds: 20}
+  - shot: {name: digging}
+  - run: {seconds: 600, until: {pending_digs: 0}}
+  - expect_state: {"Grid.Solid.get_Item(133043)": false, "Grid.Solid.get_Item(133680)": false}
+  - run: {seconds: 10}
+  - expect: {duplicants: 3}
