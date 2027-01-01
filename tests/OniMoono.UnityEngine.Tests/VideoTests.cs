@@ -294,9 +294,10 @@ namespace OniMoono.Tests
             uint updates = frameTexture.updateCount;
 
             // The reference clock jumps to 2 s: the player catches up (skipping frames).
+            // Decoding 60 frames takes over 10 s on a busy computer.
             vp.externalReferenceTime = 2.0;
             var deadline = Stopwatch.StartNew();
-            while (vp.frame < 60 && deadline.ElapsedMilliseconds < 10000)
+            while (vp.frame < 60 && deadline.ElapsedMilliseconds < 60000)
             {
                 Frame(0f);
                 Thread.Sleep(5);

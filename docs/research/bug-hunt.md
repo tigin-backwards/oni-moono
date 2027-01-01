@@ -260,5 +260,4 @@ one every time and fails with the old code. One past report names KERNELBASE.dll
 (oni-moono-crashes#3), for another reason: the runtime's own raise after a null reference.
 
 **Event messages, a colony in play (area 3).** Alt-tab, sleep, display, lock and theme messages
-posted to the window: Vulkan 318, D3D11 352, both exit 0 with no errors and nothing from the debug
-layer. OpenGL is still to run.
+posted to the window: Vulkan 318, D3D11 352, OpenGL 300. All three exit 0, with no errors.
