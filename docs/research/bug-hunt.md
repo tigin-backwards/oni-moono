@@ -375,3 +375,22 @@ run since 2026-12-14 (97 of them) has it.
 
 A folder asked for as a file answers 404 on Windows, not 200 with an error as on Linux. Left
 different: a name with a colon, which .NET opens as a file's second stream and Mono refuses.
+
+## Round 14 (2027-01-01, build 82f9a9597): area 2, the two largest colonies
+
+Tested on Linux with the default tweaks: a colony of 17,629 cycles with 107,000 objects and a Spaced
+Out one of 17,078 cycles with 86,000. Each was saved and loaded again three times with 240 seconds
+of play in between, and played for 60 seconds, saved, loaded and saved in the original. The logs
+held no errors and no duplicate-ID warnings.
+
+No bug of ours. In the first colony the last save and its reload's were compared object by object,
+and the reload changes the same kinds of things in the original: carried items are dropped, logic
+gates and valves start over, and a few cells of water above their boiling point turn to steam. In
+the second the totals were compared: the cells' mass is the same, no object is doubled, and what is
+missing is the mirrored liquid of pitcher pumps (Round 1).
+
+**The game's own: a hot airlock can lose its heat on a reload.** Two Mechanized Airlocks of 519 and
+523 K came back at 300 K. A load opens them, and until the game runs again their temperature reads
+0 K. A save made while still paused writes the default, 300 K, and the tiles close at it ("Invalid
+cell modification (zero temp with non-zero mass)"). The original does the same with the same save,
+at the same two doors.
