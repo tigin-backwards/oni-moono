@@ -1,14 +1,14 @@
 # name	date	verdict	note (scripts/periodic.py)
-compact-report-entries	2026-12-31	pass
-compact-report-history	2026-12-31	pass
-demolior-pointer	2026-12-31	pass
-dig-marker-materials	2026-12-31	pass
+compact-report-entries	2027-01-02	pass
+compact-report-history	2027-01-02	pass
+demolior-pointer	2027-01-02	pass
+dig-marker-materials	2027-01-02	pass
 direct-rail-bridges	2027-01-01	pass
 fast-anim-events-restart	2027-01-01	pass
 fast-anim-events-stand-down	2027-01-01	pass
 fast-offset-tables-no-fetch	2027-01-01	pass
-fix-bagged-critter-crash	2026-12-31	pass
-fix-destroyed-item-memory	2026-12-31	pass
+fix-bagged-critter-crash	2027-01-02	pass
+fix-destroyed-item-memory	2027-01-02	pass
 fix-duplicant-atlases	2026-12-31	pass
 fix-old-colony-memory	2026-12-31	pass
 fix-saved-twice-crash	2027-01-01	pass
@@ -44,11 +44,11 @@ post-load-gc	2027-01-01	pass
 post-load-gc-off	2026-12-31	pass
 quit-to-desktop	2026-12-31	pass
 rail-heat-off-screen	2027-01-01	pass
-rocket-launch	2026-12-30	pass
+rocket-launch	2027-01-02	pass
 save-hooks	2027-01-01	pass
 stray-plugin-folder	2026-12-31	pass
-table-screens	2026-12-30	pass
-thermal-gas-fissure	2026-12-30	pass
+table-screens	2027-01-02	pass
+thermal-gas-fissure	2027-01-02	pass
 timelapse-background-writes	2026-12-31	pass
 tweaks-stand-aside	2027-01-01	pass
 u60-a4-cosmetic2-not-owned	2026-12-31	pass
@@ -134,5 +134,5 @@ u60/u6-tutorial-hiding	2026-12-31	pass
 u60/u8-front-end	2026-12-31	pass
 u60/u9-sandbox-tools	2026-12-31	pass
 u60/vk-smoke	2026-12-31	pass
-vanilla-base	2026-12-30	pass
+vanilla-base	2027-01-02	pass
 vista-toggle	2026-12-31	pass
