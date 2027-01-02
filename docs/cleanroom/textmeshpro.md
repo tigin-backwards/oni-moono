@@ -228,6 +228,10 @@ transform.
     line-breaking rules decide which characters cannot start or end a line. U+00A0 gives no
     break; U+2007 and U+202F do (measured: "Words and their separators" below, which also
     gives `textInfo`'s words).
+  - After a CJK character that may end a line, the line may break unless the next may not start
+    one. After any other character it may break only before a CJK one that isn't Hangul.
+    Full-width forms (U+FF00 to U+FFEF) don't count as CJK (measured on all pairs of 80
+    characters: UnityProbe `breaks`).
   - A word wider than the line is broken at characters.
   - `<nobr>` prevents breaks.
 - **Line height:** the line height is the font's line height, scaled to the size, plus
@@ -249,7 +253,8 @@ transform.
 - **Auto-size:** with `enableAutoSizing`, the size is searched between `fontSizeMin` and
   `fontSizeMax` for the largest one at which the text fits. Character width and line spacing
   are adjusted within their limits first, as documented. The size used is reported by
-  `fontSize`.
+  `fontSize`. Turning auto-size off keeps the size the label has then, set or chosen (measured:
+  UnityProbe `sizes`).
 - **Preferred sizes:**
   - `preferredWidth` and `preferredHeight` (and `GetPreferredValues(…)`) are the size of the
     laid-out text: without wrapping for the width, wrapped at the given width for the height.

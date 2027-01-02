@@ -586,6 +586,7 @@ namespace TMPro
             {
                 if (m_enableAutoSizing == value) return;
                 m_enableAutoSizing = value;
+                if (!value) m_fontSizeBase = m_fontSize; // The size it has now stays.
                 Changed();
             }
         }

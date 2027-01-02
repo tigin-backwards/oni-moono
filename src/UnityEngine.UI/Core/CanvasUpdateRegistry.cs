@@ -99,13 +99,15 @@ namespace UnityEngine.UI
 
         public static bool TryRegisterCanvasElementForGraphicRebuild(ICanvasElement element) => instance.QueueGraphic(element, quiet: true);
 
-        /// Queues an element once; refused while the layout queue is being rebuilt.
+        /// Queues an element once. While the layout queue is being rebuilt the plain form refuses it with
+        /// an error, and the quiet one adds it to the same pass: a ContentSizeFitter that the pass
+        /// stretches fits again at its end (measured on the shipped package).
         bool QueueLayout(ICanvasElement element, bool quiet)
         {
             if (element == null) return false;
-            if (inLayout)
+            if (inLayout && !quiet)
             {
-                if (!quiet) Debug.LogError($"Trying to add {element} for layout rebuild while we are already inside a layout rebuild loop. This is not supported.");
+                Debug.LogError($"Trying to add {element} for layout rebuild while we are already inside a layout rebuild loop. This is not supported.");
                 return false;
             }
             return layoutQueue.Add(element);

@@ -99,8 +99,9 @@ raises once per frame before canvases render, and on `Canvas.ForceUpdateCanvases
 
 **Registering:**
 - `RegisterCanvasElementForLayoutRebuild` and `…ForGraphicRebuild` add an element once.
-- `TryRegister…` returns false when the registry is in the middle of that kind of rebuild; the
-  plain forms log an error instead.
+- The plain forms log an error when the registry is in the middle of that kind of rebuild. During
+  the layout phase `TryRegisterCanvasElementForLayoutRebuild` is accepted, and the element is laid
+  out in the same pass (measured: UnityProbe `driven` and `panels`).
 - Registering during the layout phase for a graphic rebuild is allowed and takes effect in the
   same pass.
 - `UnRegisterCanvasElementForRebuild` and `DisableCanvasElementForRebuild` behave alike
@@ -349,11 +350,16 @@ Unity's manual describes.
   - The cell count per row or column comes from the constraint, or from the width or height
     available.
   - The children's sizes are set to the cell size.
+  - Fixed rows filled along the horizontal axis (or fixed columns along the vertical one) leave no
+    line empty: a line takes as many cells as leave one for each line after it (measured:
+    UnityProbe `grids`).
 - **Re-layout:** `LayoutGroup` re-lays out when its children, their active state, its own rect
   or its settings change, in that frame's pass. `SetDirty()` re-lays out in the next pass when
   called during a rebuild. Moving a child or the group (position or scale only) re-lays out
   nothing; the child keeps its place until the next re-layout ("Moved children of layout groups
-  (measured)" below).
+  (measured)" below). A child whose rect changes size from code is laid out again
+  (`OnChildRectTransformDimensionsChange`), but not while the layout pass itself sets it. A child the
+  group doesn't size has its size read after its anchors are set (measured: UnityProbe `driven`).
 
 **`ContentSizeFitter`:** `horizontalFit` and `verticalFit`, each Unconstrained, MinSize or
 PreferredSize. It sets the rect's size along the axis to the GameObject's layout minimum or

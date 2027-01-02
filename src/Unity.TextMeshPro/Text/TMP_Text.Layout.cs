@@ -384,15 +384,14 @@ namespace TMPro
                 if (c == 0xAD || (c == 0x2D && (i == 0 || !pl[i - 1].Whitespace))) { p.BreakAfter = true; continue; }
                 if (c == 0x2D) { p.BreakAfter = false; continue; }
                 if (i + 1 >= count) continue;
+                if (pl[i + 1].NoBreak) continue;
                 uint next = parsed.Elements[pl[i + 1].Element].Unicode;
-                if ((IsCjk(c) || IsCjk(next)) && !pl[i + 1].NoBreak)
-                {
-                    // Leading characters (opening brackets) stay with what follows them;
-                    // following characters (closing punctuation) with what precedes them.
-                    bool keepWithNext = rules != null && rules.leadingCharacters != null && rules.leadingCharacters.Contains(c);
-                    bool keepWithPrevious = rules != null && rules.followingCharacters != null && rules.followingCharacters.Contains(next);
-                    p.BreakAfter = !keepWithNext && !keepWithPrevious;
-                }
+                // After a CJK character, unless it opens something; after any other, before a Chinese or
+                // Japanese one alone, not a Korean one. Never before one that closes something. The
+                // full-width forms are not CJK here (measured on the shipped package for every pair of
+                // 80 characters, UnityProbe breaks).
+                if (rules?.followingCharacters != null && rules.followingCharacters.Contains(next)) continue;
+                p.BreakAfter = IsCjk(c) ? rules?.leadingCharacters == null || !rules.leadingCharacters.Contains(c) : IsCjk(next) && !IsHangul(next);
             }
 
             // 2. Lines.
@@ -653,8 +652,10 @@ namespace TMPro
             }
         }
 
+        static bool IsHangul(uint c) => (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0x3130 && c <= 0x318F);
+
         static bool IsCjk(uint c) =>
-            (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0xFF00 && c <= 0xFFEF) || (c >= 0x20000 && c <= 0x2FA1F) || (c >= 0x3000 && c <= 0x303F);
+            (c >= 0x2E80 && c <= 0x9FFF) || (c >= 0xAC00 && c <= 0xD7AF) || (c >= 0xF900 && c <= 0xFAFF) || (c >= 0x20000 && c <= 0x2FA1F) || (c >= 0x3000 && c <= 0x303F);
 
         static void FinishLine(ref LineData line, Placement[] pl, float baseSize)
         {

@@ -124,7 +124,7 @@ namespace UnityEngine.UI
         protected void SetChildAlongAxisWithScale(RectTransform rect, int axis, float pos, float scaleFactor)
         {
             if (rect == null) return;
-            Place(rect, axis, pos, rect.sizeDelta[axis], scaleFactor, false);
+            Place(rect, axis, pos, 0f, scaleFactor, false);
         }
 
         protected void SetChildAlongAxis(RectTransform rect, int axis, float pos, float size) => SetChildAlongAxisWithScale(rect, axis, pos, size, 1f);
@@ -150,6 +150,8 @@ namespace UnityEngine.UI
                 sizeDelta[axis] = size;
                 rect.sizeDelta = sizeDelta;
             }
+            // Its own size as it is now: the anchors can have changed it (an AspectRatioFitter's).
+            else size = rect.sizeDelta[axis];
             var position = rect.anchoredPosition;
             position[axis] = axis == 0
                 ? pos + size * rect.pivot[axis] * scale
@@ -174,6 +176,14 @@ namespace UnityEngine.UI
         }
 
         protected virtual void OnTransformChildrenChanged() => SetDirty();
+
+        /// A child's rect set from elsewhere is laid out again (measured on the shipped package: by
+        /// its size, pivot or offsets, whatever components it has; not by its position or scale). A
+        /// rebuild's own changes to the children are not.
+        protected virtual void OnChildRectTransformDimensionsChange()
+        {
+            if (!CanvasUpdateRegistry.IsRebuildingLayout()) SetDirty();
+        }
 
         protected void SetProperty<T>(ref T currentValue, T newValue)
         {
@@ -394,6 +404,8 @@ namespace UnityEngine.UI
 
         int Count => rectChildren.Count;
 
+        bool FixedLines(Constraint lines) => m_Constraint == lines;
+
         /// Lines needed for the children with `perLine` cells per line.
         static int Lines(int count, int perLine) => Mathf.CeilToInt(count / (float)perLine - Slack);
 
@@ -474,27 +486,36 @@ namespace UnityEngine.UI
 
             bool fromRight = (int)m_StartCorner % 2 == 1;
             bool fromBottom = (int)m_StartCorner / 2 == 1;
-            int perLine, usedColumns, usedRows;
+            int perLine, usedColumns, usedRows, lines;
             if (m_StartAxis == Axis.Horizontal)
             {
                 perLine = columns;
                 usedColumns = Mathf.Clamp(columns, 1, count);
-                usedRows = Mathf.Clamp(rows, 1, Mathf.CeilToInt(count / (float)perLine));
+                lines = usedRows = Mathf.Clamp(rows, 1, FixedLines(Constraint.FixedRowCount) ? count : Mathf.CeilToInt(count / (float)perLine));
             }
             else
             {
                 perLine = rows;
                 usedRows = Mathf.Clamp(rows, 1, count);
-                usedColumns = Mathf.Clamp(columns, 1, Mathf.CeilToInt(count / (float)perLine));
+                lines = usedColumns = Mathf.Clamp(columns, 1, FixedLines(Constraint.FixedColumnCount) ? count : Mathf.CeilToInt(count / (float)perLine));
             }
 
             var required = new Vector2(usedColumns * cellSize.x + (usedColumns - 1) * spacing.x, usedRows * cellSize.y + (usedRows - 1) * spacing.y);
             var start = new Vector2(GetStartOffset(0, required.x), GetStartOffset(1, required.y));
-            for (int i = 0; i < count; i++)
+            // With a fixed number of the lines it fills, no line stays empty: each takes what it can and
+            // leaves one child for every line after it (measured on the shipped package for 0 to 13
+            // children and 1 to 6 lines: 4 children in 3 rows are 2, 1 and 1).
+            bool spread = FixedLines(m_StartAxis == Axis.Horizontal ? Constraint.FixedRowCount : Constraint.FixedColumnCount);
+            for (int i = 0, line = 0, inLine = 0, left = count; i < count; i++)
             {
-                int x, y;
-                if (m_StartAxis == Axis.Horizontal) { x = i % perLine; y = i / perLine; }
-                else { x = i / perLine; y = i % perLine; }
+                if (inLine == (spread ? Mathf.Min(perLine, left - (lines - 1 - line)) : perLine))
+                {
+                    left -= inLine;
+                    line++;
+                    inLine = 0;
+                }
+                int x = m_StartAxis == Axis.Horizontal ? inLine : line, y = m_StartAxis == Axis.Horizontal ? line : inLine;
+                inLine++;
                 if (fromRight) x = usedColumns - 1 - x;
                 if (fromBottom) y = usedRows - 1 - y;
                 SetChildAlongAxis(list[i], 0, start.x + (cellSize.x + spacing.x) * x, cellSize.x);

@@ -433,3 +433,33 @@ The rules are in `docs/cleanroom/textmeshpro.md` ("Tags and lines against random
 ("Planetoid", "Green Signal"). The game builds them from `UI.PRE_KEYWORD` and the like, which are
 still null there: Mono runs a class's static constructor before the one that uses it has got that
 far, and .NET runs it at first use. Ours are what the game's code says.
+
+## Round 16 (2027-01-02, build a71ae5cbe): areas 1 and 7, translations, UI layout and math
+
+### Tested
+
+- The game's Chinese, Korean, Russian and English strings (about 19,000 each), laid out at the sizes
+  and widths labels have, in both players. With the fixes all 75,834 break their lines alike.
+- 600 made-up panels: layout groups, fitters, texts and pictures inside each other, then changed;
+  grids, children resized by code, and font sizes through auto-size going on and off.
+- 30 groups of math and Transform functions with made-up arguments, 80 calls each.
+
+### Bugs of ours, fixed
+
+| Bug | How to see it | Test |
+| --- | --- | --- |
+| Chinese and Korean lines break at other characters (117 strings) | a full-width mark, or Hangul after a Latin letter, at a line's end | `UiMeasuredTests` `breaks` |
+| A layout group doesn't notice a child resized from code | `child.sizeDelta = …` | `driven` |
+| A grid with fixed rows leaves its last rows empty | 5 children in 4 rows | `grids` |
+| A child the group doesn't size gets a wrong size when its anchors were stretched | stretched child, `childControlWidth` off | `panels` |
+| Turning auto-size off goes back to the font size from before | `enableAutoSizing = true; fontSize = 16; enableAutoSizing = false` | `sizes` |
+| Angles within 0.26° of straight up or down read as 90°, the other two folded into one | `Quaternion.Euler(89.8f, 20f, 30f).eulerAngles` | `MathMeasuredTests` `euler-edge` |
+| Under a mirrored parent (a negative scale) directions aren't mirrored, and `Translate`, `Rotate`, `LookAt` and `RotateAround` go the wrong way | a child of an object with scale (-1, 1, 1): `child.TransformDirection(v)` | `directions` |
+| Messages reach inactive objects | `SendMessage` to an inactive object | `messages` |
+| A perceptual gradient isn't rounded to 8 bits, and may leave 0 to 1; of two keys at one time the last counted | `GradientMode.PerceptualBlend` | `gradient-mode`, `gradient` |
+| `Bounds.IntersectRay` is imprecise for a box far from the origin, `Vector3.Slerp` between opposite vectors | | `bounds`, `fromto-edge` |
+| `Vector2Int.Clamp` with a minimum over the maximum | | `vec-more` |
+| Functions that were missing | `Vector3.RotateTowards`, `Matrix4x4.rotation`, `GeometryUtility` and others | `unity-api-gaps.md`, "Since then" |
+
+The original's `LookRotation` with an up vector almost along the view goes either way within rounding
+noise; that is left out of the comparison, as is one digit of Perlin noise far from the origin.
