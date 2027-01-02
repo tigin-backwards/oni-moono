@@ -107,6 +107,18 @@ namespace UnityEngine
             }
         }
 
+        /// Every rotation as likely as another (Shoemake's subgroup algorithm).
+        public static Quaternion rotationUniform
+        {
+            get
+            {
+                float u = Range(0f, 1f), a = Range(0f, Mathf.PI * 2f), b = Range(0f, Mathf.PI * 2f);
+                float s = Mathf.Sqrt(1f - u), c = Mathf.Sqrt(u);
+                var q = new Quaternion(s * Mathf.Sin(a), s * Mathf.Cos(a), c * Mathf.Sin(b), c * Mathf.Cos(b));
+                return q.w < 0f ? new Quaternion(-q.x, -q.y, -q.z, -q.w) : q;
+            }
+        }
+
         // Every overload draws hue, saturation, value and alpha in that order, alpha from 1 to 1
         // when not given (measured in the original player: four draws whatever the overload).
         public static Color ColorHSV() => ColorHSV(0f, 1f, 0f, 1f, 0f, 1f, 1f, 1f);

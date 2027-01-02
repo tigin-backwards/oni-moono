@@ -208,6 +208,13 @@ namespace UnityEngine
         public void SendMessage(string methodName, SendMessageOptions options) => Messaging.Send(GameObjectNative, methodName, null, false, options);
         public void SendMessage(string methodName, object value, SendMessageOptions options) => Messaging.Send(GameObjectNative, methodName, value, true, options);
 
+        public void SendMessageUpwards(string methodName) => SendMessageUpwards(methodName, SendMessageOptions.RequireReceiver);
+        public void SendMessageUpwards(string methodName, object value) => SendMessageUpwards(methodName, value, SendMessageOptions.RequireReceiver);
+        public void SendMessageUpwards(string methodName, SendMessageOptions options) => Messaging.SendUpwards(GameObjectNative, methodName, null, false, options);
+        public void SendMessageUpwards(string methodName, object value, SendMessageOptions options) => Messaging.SendUpwards(GameObjectNative, methodName, value, true, options);
+
+        public void BroadcastMessage(string methodName) => BroadcastMessage(methodName, SendMessageOptions.RequireReceiver);
+        public void BroadcastMessage(string methodName, object parameter) => BroadcastMessage(methodName, parameter, SendMessageOptions.RequireReceiver);
         public void BroadcastMessage(string methodName, object parameter, SendMessageOptions options) => Messaging.Broadcast(GameObjectNative, methodName, parameter, true, options);
         public void BroadcastMessage(string methodName, SendMessageOptions options) => Messaging.Broadcast(GameObjectNative, methodName, null, false, options);
 

@@ -149,12 +149,37 @@ namespace OniMoono.Engine
         /// from the first one up the levels are undone one by one, from the root down.
         public static Quaternion LocalRotation(Transform parent, Quaternion world)
         {
-            for (var p = parent; p is not null; p = p.Parent)
+            return Mirrored(parent) ? Unwind(parent, world) : Quaternion.Inverse(parent.WorldRotation) * world;
+        }
+
+        /// Whether t or an object above it has a negative scale.
+        static bool Mirrored(Transform t)
+        {
+            for (; t is not null; t = t.Parent)
             {
-                var s = p.LocalScale;
-                if (float.IsNegative(s.x) || float.IsNegative(s.y) || float.IsNegative(s.z)) return Unwind(parent, world);
+                var s = t.LocalScale;
+                if (float.IsNegative(s.x) || float.IsNegative(s.y) || float.IsNegative(s.z)) return true;
             }
-            return Quaternion.Inverse(parent.WorldRotation) * world;
+            return false;
+        }
+
+        /// A direction in t's space seen from the world: turned by every level and mirrored by every
+        /// parent's scale, but not by t's own (measured: UnityProbe `directions`).
+        public static Vector3 Direction(Transform t, Vector3 local)
+        {
+            if (!Mirrored(t.Parent)) return t.WorldRotation * local;
+            local = t.LocalRotation * local;
+            for (var p = t.Parent; p is not null; p = p.Parent) local = p.LocalRotation * HierarchyMath.Mirror(local, p.LocalScale);
+            return local;
+        }
+
+        /// Direction undone.
+        public static Vector3 InverseDirection(Transform t, Vector3 world)
+        {
+            return Mirrored(t.Parent) ? Quaternion.Inverse(t.LocalRotation) * Down(t.Parent, world) : Quaternion.Inverse(t.WorldRotation) * world;
+
+            static Vector3 Down(Transform p, Vector3 v)
+                => HierarchyMath.Mirror(Quaternion.Inverse(p.LocalRotation) * (p.Parent is null ? v : Down(p.Parent, v)), p.LocalScale);
         }
 
         static Quaternion Unwind(Transform t, Quaternion world)

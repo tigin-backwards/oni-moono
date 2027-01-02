@@ -212,6 +212,24 @@ namespace UnityEngine
             keys = list.ToArray();
         }
 
+        /// The key at index becomes key, which goes where its time puts it; the index it has then, or the
+        /// old one when another key has that time.
+        public int MoveKey(int index, Keyframe key)
+        {
+            if (index < 0 || index >= m_Keys.Length) throw new IndexOutOfRangeException("MoveKey");
+            RemoveKey(index);
+            return AddKey(key);
+        }
+
+        public void ClearKeys() => m_Keys = Array.Empty<Keyframe>();
+
+        public void CopyFrom(AnimationCurve other)
+        {
+            m_Keys = (Keyframe[])other.m_Keys.Clone();
+            m_PreWrapMode = other.m_PreWrapMode;
+            m_PostWrapMode = other.m_PostWrapMode;
+        }
+
         /// Both tangents become the neighboring segments' slopes mixed by weight: (1 + w) / 2
         /// of the one before and (1 - w) / 2 of the one after (the only one at an end), and the
         /// weights on the sides with a neighbor 1/3; a lone key is left as it is. Measured in
@@ -287,11 +305,20 @@ namespace UnityEngine
         }
     }
 
+    public enum GradientMode
+    {
+        Blend = 0,
+        Fixed = 1,
+        PerceptualBlend = 2,
+    }
+
     public partial class Gradient
     {
 
         /// Unity's gradient modes as stored in data: 0 Blend, 1 Fixed, 2 PerceptualBlend.
         internal int Mode;
+        public GradientMode mode { get => (GradientMode)Mode; set => Mode = (int)value; }
+        public ColorSpace colorSpace { get; set; } = ColorSpace.Uninitialized;
         private GradientColorKey[] m_ColorKeys = { new(Color.white, 0f), new(Color.white, 1f) };
         private GradientAlphaKey[] m_AlphaKeys = { new(1f, 0f), new(1f, 1f) };
 
@@ -374,28 +401,29 @@ namespace UnityEngine
         Color EvaluateColor(float t)
         {
             var keys = m_ColorKeys;
-            if (t <= keys[0].time) return keys[0].color;
-            if (t >= keys[^1].time) return keys[^1].color;
+            if (t <= keys[0].time && Mode != 2) return keys[0].color;
             int hi = 1;
-            while (keys[hi].time < t) hi++;
+            while (hi < keys.Length - 1 && keys[hi].time < t) hi++;
             var a = keys[hi - 1];
             var b = keys[hi];
             if (Mode == 1) return b.color; // Fixed: the color of the key at or after t
-            float f = (t - a.time) / (b.time - a.time);
-            return Mode == 2 ? Oklab.Lerp(a.color, b.color, f) : Color.LerpUnclamped(a.color, b.color, f);
+            float f = Part(t, a.time, b.time);
+            return Mode == 2 ? Oklab.Lerp(a.color, b.color, f, colorSpace == ColorSpace.Linear) : Color.LerpUnclamped(a.color, b.color, f);
         }
+
+        // Of two keys at one time the first counts, as in the original.
+        static float Part(float t, float from, float to) => to > from ? Mathf.Clamp01((t - from) / (to - from)) : 0f;
 
         float EvaluateAlpha(float t)
         {
             var keys = m_AlphaKeys;
             if (t <= keys[0].time) return keys[0].alpha;
-            if (t >= keys[^1].time) return keys[^1].alpha;
             int hi = 1;
-            while (keys[hi].time < t) hi++;
+            while (hi < keys.Length - 1 && keys[hi].time < t) hi++;
             var a = keys[hi - 1];
             var b = keys[hi];
             if (Mode == 1) return b.alpha;
-            float f = (t - a.time) / (b.time - a.time);
+            float f = Part(t, a.time, b.time);
             return a.alpha + (b.alpha - a.alpha) * f;
         }
 
@@ -414,22 +442,28 @@ namespace UnityEngine
         public override bool Equals(object o) => o is Gradient g && Equals(g);
         public override int GetHashCode() => HashCode.Combine(Mode, m_ColorKeys.Length, m_AlphaKeys.Length);
 
-        /// Perceptual blending in the Oklab color space (gamma-space input).
+        /// Perceptual blending in the Oklab color space of linear colors, or of gamma ones, which
+        /// come out with 8 bits a channel but alpha.
         static class Oklab
         {
-            public static Color Lerp(Color a, Color b, float t)
+            public static Color Lerp(Color a, Color b, float t, bool linear)
             {
-                var la = ToOklab(a);
-                var lb = ToOklab(b);
-                return FromOklab(Vector3.LerpUnclamped(la, lb, t), a.a + (b.a - a.a) * t);
+                var la = ToOklab(linear ? a : Linear(a));
+                var lb = ToOklab(linear ? b : Linear(b));
+                Color c = FromOklab(Vector3.LerpUnclamped(la, lb, t));
+                if (!linear) c = (Color32)new Color(ToGamma(c.r), ToGamma(c.g), ToGamma(c.b));
+                c.a = a.a + (b.a - a.a) * t;
+                return c;
             }
 
             static float ToLinear(float c) => c <= 0.04045f ? c / 12.92f : Mathf.Pow((c + 0.055f) / 1.055f, 2.4f);
             static float ToGamma(float c) => c <= 0.0031308f ? c * 12.92f : 1.055f * Mathf.Pow(c, 1f / 2.4f) - 0.055f;
 
+            static Color Linear(Color c) => new(ToLinear(c.r), ToLinear(c.g), ToLinear(c.b));
+
             static Vector3 ToOklab(Color c)
             {
-                float r = ToLinear(c.r), g = ToLinear(c.g), b = ToLinear(c.b);
+                float r = c.r, g = c.g, b = c.b;
                 float l = MathF.Cbrt(0.4122214708f * r + 0.5363325363f * g + 0.0514459929f * b);
                 float m = MathF.Cbrt(0.2119034982f * r + 0.6806995451f * g + 0.1073969566f * b);
                 float s = MathF.Cbrt(0.0883024619f * r + 0.2817188376f * g + 0.6299787005f * b);
@@ -439,17 +473,16 @@ namespace UnityEngine
                     0.0259040371f * l + 0.7827717662f * m - 0.8086757660f * s);
             }
 
-            static Color FromOklab(Vector3 lab, float alpha)
+            static Color FromOklab(Vector3 lab)
             {
                 float l = lab.x + 0.3963377774f * lab.y + 0.2158037573f * lab.z;
                 float m = lab.x - 0.1055613458f * lab.y - 0.0638541728f * lab.z;
                 float s = lab.x - 0.0894841775f * lab.y - 1.2914855480f * lab.z;
                 l = l * l * l; m = m * m * m; s = s * s * s;
                 return new Color(
-                    ToGamma(4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s),
-                    ToGamma(-1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s),
-                    ToGamma(-0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s),
-                    alpha);
+                    4.0767416621f * l - 3.3077115913f * m + 0.2309699292f * s,
+                    -1.2684380046f * l + 2.6097574011f * m - 0.3413193965f * s,
+                    -0.0041960863f * l - 0.7034186147f * m + 1.7076147010f * s);
             }
         }
     }

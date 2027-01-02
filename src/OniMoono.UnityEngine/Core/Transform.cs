@@ -149,10 +149,10 @@ namespace UnityEngine
             => Hierarchy.TryInverseTransformPoint(TransformNative, position, out var local) ? local : TransformNative.WorldToLocal.MultiplyPoint3x4(position);
         public Vector3 InverseTransformPoint(float x, float y, float z) => InverseTransformPoint(new Vector3(x, y, z));
 
-        /// Rotation only; scale does not apply to directions.
-        public Vector3 TransformDirection(Vector3 direction) => rotation * direction;
+        /// Rotation only, mirrored by the parents' negative scales; lengths stay.
+        public Vector3 TransformDirection(Vector3 direction) => Hierarchy.Direction(TransformNative, direction);
         public Vector3 TransformDirection(float x, float y, float z) => TransformDirection(new Vector3(x, y, z));
-        public Vector3 InverseTransformDirection(Vector3 direction) => Quaternion.Inverse(rotation) * direction;
+        public Vector3 InverseTransformDirection(Vector3 direction) => Hierarchy.InverseDirection(TransformNative, direction);
         public Vector3 InverseTransformDirection(float x, float y, float z) => InverseTransformDirection(new Vector3(x, y, z));
 
         /// Rotation and scale, no translation.
@@ -160,6 +160,25 @@ namespace UnityEngine
         public Vector3 TransformVector(float x, float y, float z) => TransformVector(new Vector3(x, y, z));
         public Vector3 InverseTransformVector(Vector3 vector) => TransformNative.WorldToLocal.MultiplyVector(vector);
         public Vector3 InverseTransformVector(float x, float y, float z) => InverseTransformVector(new Vector3(x, y, z));
+
+        // Many at once, in place or into another span of that length.
+        public void TransformPoints(Span<Vector3> positions) => TransformPoints(positions, positions);
+        public void TransformPoints(ReadOnlySpan<Vector3> positions, Span<Vector3> transformedPositions) { Fits(positions, transformedPositions, nameof(TransformPoints)); for (int i = 0; i < positions.Length; i++) transformedPositions[i] = TransformPoint(positions[i]); }
+        public void InverseTransformPoints(Span<Vector3> positions) => InverseTransformPoints(positions, positions);
+        public void InverseTransformPoints(ReadOnlySpan<Vector3> positions, Span<Vector3> transformedPositions) { Fits(positions, transformedPositions, nameof(InverseTransformPoints)); for (int i = 0; i < positions.Length; i++) transformedPositions[i] = InverseTransformPoint(positions[i]); }
+        public void TransformDirections(Span<Vector3> directions) => TransformDirections(directions, directions);
+        public void TransformDirections(ReadOnlySpan<Vector3> directions, Span<Vector3> transformedDirections) { Fits(directions, transformedDirections, nameof(TransformDirections)); for (int i = 0; i < directions.Length; i++) transformedDirections[i] = TransformDirection(directions[i]); }
+        public void InverseTransformDirections(Span<Vector3> directions) => InverseTransformDirections(directions, directions);
+        public void InverseTransformDirections(ReadOnlySpan<Vector3> directions, Span<Vector3> transformedDirections) { Fits(directions, transformedDirections, nameof(InverseTransformDirections)); for (int i = 0; i < directions.Length; i++) transformedDirections[i] = InverseTransformDirection(directions[i]); }
+        public void TransformVectors(Span<Vector3> vectors) => TransformVectors(vectors, vectors);
+        public void TransformVectors(ReadOnlySpan<Vector3> vectors, Span<Vector3> transformedVectors) { Fits(vectors, transformedVectors, nameof(TransformVectors)); for (int i = 0; i < vectors.Length; i++) transformedVectors[i] = TransformVector(vectors[i]); }
+        public void InverseTransformVectors(Span<Vector3> vectors) => InverseTransformVectors(vectors, vectors);
+        public void InverseTransformVectors(ReadOnlySpan<Vector3> vectors, Span<Vector3> transformedVectors) { Fits(vectors, transformedVectors, nameof(InverseTransformVectors)); for (int i = 0; i < vectors.Length; i++) transformedVectors[i] = InverseTransformVector(vectors[i]); }
+
+        static void Fits(ReadOnlySpan<Vector3> from, Span<Vector3> to, string method)
+        {
+            if (from.Length != to.Length) throw new InvalidOperationException($"Both spans passed to Transform.{method}() must be the same length");
+        }
 
         // ---- Movement ----
 
@@ -170,6 +189,8 @@ namespace UnityEngine
 
         public void Translate(float x, float y, float z) => Translate(new Vector3(x, y, z), Space.Self);
         public void Translate(float x, float y, float z, Space relativeTo) => Translate(new Vector3(x, y, z), relativeTo);
+
+        public void Translate(float x, float y, float z, Transform relativeTo) => Translate(new Vector3(x, y, z), relativeTo);
 
         public void Translate(Vector3 translation, Transform relativeTo)
             => position += relativeTo != null ? relativeTo.TransformDirection(translation) : translation;

@@ -49,7 +49,7 @@ namespace UnityEngine
         public static Vector2Int Max(Vector2Int lhs, Vector2Int rhs) => new Vector2Int(Mathf.Max(lhs.x, rhs.x), Mathf.Max(lhs.y, rhs.y));
         public static Vector2Int Scale(Vector2Int a, Vector2Int b) => new Vector2Int(a.x * b.x, a.y * b.y);
         public void Scale(Vector2Int scale) { x *= scale.x; y *= scale.y; }
-        public void Clamp(Vector2Int min, Vector2Int max) { x = Math.Max(min.x, x); x = Math.Min(max.x, x); y = Math.Max(min.y, y); y = Math.Min(max.y, y); }
+        public void Clamp(Vector2Int min, Vector2Int max) { x = Mathf.Clamp(x, min.x, max.x); y = Mathf.Clamp(y, min.y, max.y); }
 
         public static Vector2Int FloorToInt(Vector2 v) => new Vector2Int(Mathf.FloorToInt(v.x), Mathf.FloorToInt(v.y));
         public static Vector2Int CeilToInt(Vector2 v) => new Vector2Int(Mathf.CeilToInt(v.x), Mathf.CeilToInt(v.y));
@@ -133,6 +133,12 @@ namespace UnityEngine
         public static Vector3Int Max(Vector3Int lhs, Vector3Int rhs) => new Vector3Int(Mathf.Max(lhs.x, rhs.x), Mathf.Max(lhs.y, rhs.y), Mathf.Max(lhs.z, rhs.z));
         public static Vector3Int Scale(Vector3Int a, Vector3Int b) => new Vector3Int(a.x * b.x, a.y * b.y, a.z * b.z);
         public void Scale(Vector3Int scale) { x *= scale.x; y *= scale.y; z *= scale.z; }
+        public void Clamp(Vector3Int min, Vector3Int max)
+        {
+            x = Mathf.Clamp(x, min.x, max.x);
+            y = Mathf.Clamp(y, min.y, max.y);
+            z = Mathf.Clamp(z, min.z, max.z);
+        }
 
         public static Vector3Int FloorToInt(Vector3 v) => new Vector3Int(Mathf.FloorToInt(v.x), Mathf.FloorToInt(v.y), Mathf.FloorToInt(v.z));
         public static Vector3Int CeilToInt(Vector3 v) => new Vector3Int(Mathf.CeilToInt(v.x), Mathf.CeilToInt(v.y), Mathf.CeilToInt(v.z));

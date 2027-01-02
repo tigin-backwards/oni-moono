@@ -63,16 +63,16 @@ namespace UnityEngine
         public bool IntersectRay(Ray ray, out float distance)
         {
             float tMin = float.NegativeInfinity, tMax = float.PositiveInfinity;
-            Vector3 o = ray.origin, d = ray.direction, mn = min, mx = max;
+            Vector3 to = center - ray.origin, d = ray.direction, half = extents; // (from the origin: a box far away keeps its precision)
             for (int i = 0; i < 3; i++)
             {
                 if (Math.Abs(d[i]) < 1e-12f)
                 {
-                    if (o[i] < mn[i] || o[i] > mx[i]) { distance = 0f; return false; }
+                    if (Math.Abs(to[i]) > half[i]) { distance = 0f; return false; }
                     continue;
                 }
                 float inv = 1f / d[i];
-                float t1 = (mn[i] - o[i]) * inv, t2 = (mx[i] - o[i]) * inv;
+                float t1 = (to[i] - half[i]) * inv, t2 = (to[i] + half[i]) * inv;
                 if (t1 > t2) (t1, t2) = (t2, t1);
                 tMin = Math.Max(tMin, t1);
                 tMax = Math.Min(tMax, t2);
@@ -168,6 +168,23 @@ namespace UnityEngine
             m_Normal = Vector3.Normalize(inNormal);
             m_Distance = -Vector3.Dot(m_Normal, inPoint);
         }
+
+        public void Set3Points(Vector3 a, Vector3 b, Vector3 c) => this = new Plane(a, b, c);
+        public void Flip() => this = flipped;
+        public Plane flipped => new Plane { m_Normal = -m_Normal, m_Distance = -m_Distance };
+
+        /// Along the vector (so the distance, which is measured from the plane, grows by its dot).
+        public void Translate(Vector3 translation) => m_Distance += Vector3.Dot(m_Normal, translation);
+        public static Plane Translate(Plane plane, Vector3 translation) { plane.Translate(translation); return plane; }
+
+        public bool SameSide(Vector3 inPt0, Vector3 inPt1)
+        {
+            float a = GetDistanceToPoint(inPt0), b = GetDistanceToPoint(inPt1);
+            return a > 0f && b > 0f || a <= 0f && b <= 0f;
+        }
+
+        public static bool operator ==(Plane lhs, Plane rhs) => lhs.Equals(rhs);
+        public static bool operator !=(Plane lhs, Plane rhs) => !(lhs == rhs);
 
         public float GetDistanceToPoint(Vector3 point) => Vector3.Dot(m_Normal, point) + m_Distance;
         public bool GetSide(Vector3 point) => Vector3.Dot(m_Normal, point) + m_Distance > 0f;

@@ -14,71 +14,8 @@ using UnityEngine.UI;
 
 namespace SemanticsProbe
 {
-    static class RandomCalls
+    static partial class RandomCalls
     {
-        /// The players' own generator: System.Random and UnityEngine.Random are what is compared.
-        sealed class Dice
-        {
-            uint s;
-            public Dice(int seed) { s = (uint)seed * 2654435761u + 12345u; for (int i = 0; i < 8; i++) Next(); }
-            public uint Next() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; if (s == 0) s = 1; return s; }
-            public int Int(int from, int to) => from + (int)(Next() % (uint)(to - from));
-            public bool Yes => (Next() & 64) != 0;
-            public float In(float a, float b) => a + (b - a) * ((Next() >> 8) / 16777216f);
-            static readonly float[] odd = { 0f, 0f, 1f, -1f, 0.5f, 2f, 1e-6f, -1e-6f, 1e6f, 360f, 180f, -180f };
-            public float F => Int(0, 6) == 0 ? odd[Int(0, odd.Length)] : In(-10f, 10f);
-            public Vector2 V2 => new Vector2(F, F);
-            public Vector3 V3 => new Vector3(F, F, F);
-            public Vector3 Size => new Vector3(Mathf.Abs(F), Mathf.Abs(F), Mathf.Abs(F));
-            public Quaternion Q => Quaternion.Euler(In(-400f, 400f), In(-400f, 400f), In(-400f, 400f));
-            public Color C => new Color(In(0f, 1f), In(0f, 1f), In(0f, 1f), In(0f, 1f));
-            public Bounds B => new Bounds(V3, Size);
-            public Rect R => new Rect(F, F, F, F);
-            public T Of<T>(params T[] all) => all[Int(0, all.Length)];
-        }
-
-        /// Parts of a result, each with dice of its own: a member one player lacks says so in its
-        /// part and leaves the others comparable. (Each part is a lambda, so it is compiled alone.)
-        static string Each(Dice d, params Func<Dice, string>[] parts)
-        {
-            var said = new List<string>();
-            foreach (var part in parts)
-            {
-                int seed = (int)d.Next();
-                try { said.Add(part(new Dice(seed))); }
-                catch (MissingMemberException) { said.Add("MISSING"); }
-                catch (TypeLoadException) { said.Add("MISSING"); }
-            }
-            return string.Join(" , ", said);
-        }
-
-        static string S(float f) => f.ToString("R", CultureInfo.InvariantCulture);
-        static string S(Vector2 v) => S(v.x) + " " + S(v.y);
-        static string S(Vector3 v) => S(v.x) + " " + S(v.y) + " " + S(v.z);
-        static string S(Vector4 v) => S(v.x) + " " + S(v.y) + " " + S(v.z) + " " + S(v.w);
-        static string S(Color v) => S(v.r) + " " + S(v.g) + " " + S(v.b) + " " + S(v.a);
-        // (q and -q are one rotation, but which of them comes back is compared.)
-        static string S(Quaternion v) => S(v.x) + " " + S(v.y) + " " + S(v.z) + " " + S(v.w);
-        static string S(Bounds b) => S(b.center) + " " + S(b.size);
-        static string S(Rect r) => S(r.x) + " " + S(r.y) + " " + S(r.width) + " " + S(r.height);
-        static string S(IEnumerable<Vector3> v) => string.Join(" , ", v.Select(x => S(x)));
-
-        static AnimationCurve Curve(Dice d)
-        {
-            var keys = new Keyframe[d.Int(0, 6)];
-            for (int i = 0; i < keys.Length; i++)
-                keys[i] = d.Yes ? new Keyframe(d.In(-2f, 5f), d.F, d.F, d.F)
-                    : d.Yes ? new Keyframe(d.In(-2f, 5f), d.F)
-                    : new Keyframe(d.In(-2f, 5f), d.F, d.F, d.F, d.In(0f, 1f), d.In(0f, 1f)) { weightedMode = d.Of(WeightedMode.None, WeightedMode.In, WeightedMode.Out, WeightedMode.Both) };
-            return new AnimationCurve(keys)
-            {
-                preWrapMode = d.Of(WrapMode.Default, WrapMode.Loop, WrapMode.PingPong, WrapMode.Clamp, WrapMode.ClampForever),
-                postWrapMode = d.Of(WrapMode.Default, WrapMode.Loop, WrapMode.PingPong, WrapMode.Clamp, WrapMode.Once),
-            };
-        }
-
-        static string Keys(AnimationCurve c) => c.length + ": " + string.Join(" , ", c.keys.Select(k => S(k.time) + " " + S(k.value) + " " + S(k.inTangent) + " " + S(k.outTangent) + " " + S(k.inWeight) + " " + S(k.outWeight) + " " + (int)k.weightedMode));
-
         static Mesh Mesh(Dice d, bool quads)
         {
             var m = new Mesh();
@@ -239,100 +176,8 @@ namespace SemanticsProbe
 
         static IEnumerable<(string Name, Func<Dice, string> Call)> Calls()
         {
-            yield return ("curve", d => { var c = Curve(d); return Keys(c) + " = " + string.Join(" ", Enumerable.Range(0, 12).Select(_ => S(c.Evaluate(d.In(-9f, 12f))))); });
-            yield return ("curve-edit", d => Each(d,
-                e => { var c = Curve(e); var said = ""; for (int i = e.Int(1, 4); i > 0; i--) said += "a" + c.AddKey(e.In(-2f, 5f), e.F); return said + " " + Keys(c); },
-                e => { var c = Curve(e); var said = ""; for (int i = e.Int(1, 4); i > 0 && c.length > 0; i--) said += "m" + c.MoveKey(e.Int(0, c.length), new Keyframe(e.In(-2f, 5f), e.F, e.F, e.F)); return said + " " + Keys(c); },
-                e => { var c = Curve(e); if (c.length > 0) c.SmoothTangents(e.Int(0, c.length), e.In(-1f, 1f)); return Keys(c); },
-                e => { var c = Curve(e); if (c.length > 0) c.RemoveKey(e.Int(0, c.length)); return Keys(c); }));
-            yield return ("curve-made", d => Keys(d.Of(AnimationCurve.Linear(d.F, d.F, d.F, d.F), AnimationCurve.EaseInOut(d.F, d.F, d.F, d.F), AnimationCurve.Constant(d.F, d.F, d.F))));
-            yield return ("gradient", d =>
-            {
-                var g = new Gradient();
-                g.SetKeys(Enumerable.Range(0, d.Int(1, 6)).Select(_ => new GradientColorKey(d.C, d.In(-0.2f, 1.2f))).ToArray(), Enumerable.Range(0, d.Int(1, 6)).Select(_ => new GradientAlphaKey(d.In(0f, 1f), d.In(0f, 1f))).ToArray());
-                return Each(d, e => string.Join(" , ", g.colorKeys.Select(k => S(k.time) + " " + S(k.color))) + " ; " + string.Join(" , ", g.alphaKeys.Select(k => S(k.time) + " " + S(k.alpha))),
-                    e => string.Join(" , ", Enumerable.Range(0, 6).Select(_ => S(g.Evaluate(e.In(-0.2f, 1.2f))))));
-            }
-            );
-            yield return ("bounds", d => Each(d,
-                e => { var a = e.B; a.Encapsulate(e.B); return S(a); }, e => { var a = e.B; a.Encapsulate(e.V3); return S(a); }, e => { var a = e.B; a.Expand(e.F); return S(a); },
-                e => { var a = e.B; var p = e.V3; return S(a.ClosestPoint(p)) + " " + S(a.SqrDistance(p)) + " " + a.Contains(p); }, e => e.B.Intersects(e.B).ToString(),
-                e => { var a = new Bounds(e.V3, e.Size * 2f); bool hit = a.IntersectRay(new Ray(e.V3, e.V3), out float at); return hit + " " + (hit ? S(at) : ""); },
-                e => { var a = new Bounds(e.V3, e.Size); bool hit = a.IntersectRay(new Ray(a.center + e.V3 * 0.3f, e.V3), out float at); return hit + " " + (hit ? S(at) : ""); }));
-            yield return ("rect", d => { Rect a = d.R, b = d.R; var p = d.V2; return a.Overlaps(b) + " " + a.Overlaps(b, true) + a.Contains(p) + a.Contains(p, true) + " " + S(Rect.PointToNormalized(a, p)) + " " + S(Rect.NormalizedToPoint(a, p)) + " " + S(a.min) + " " + S(a.max) + " " + S(a.center); });
-            yield return ("plane", d =>
-            {
-                var a = d.Yes ? new Plane(d.V3, d.V3) : new Plane(d.V3, d.V3, d.V3); var ray = new Ray(d.V3, d.V3); bool hit = a.Raycast(ray, out float at); var p = d.V3;
-                return S(a.normal) + " " + S(a.distance) + " " + hit + " " + S(at) + " " + S(a.GetDistanceToPoint(p)) + " " + a.GetSide(p) + " " + S(a.ClosestPointOnPlane(p)) + " " + S(ray.GetPoint(2f));
-            }
-            );
-            yield return ("quat", d =>
-            {
-                Quaternion a = d.Q, b = d.Q; float t = d.In(-0.3f, 1.3f);
-                return S(Quaternion.Slerp(a, b, t)) + " , " + S(Quaternion.SlerpUnclamped(a, b, t)) + " , " + S(Quaternion.Lerp(a, b, t)) + " , " + S(Quaternion.LerpUnclamped(a, b, t)) + " , " + S(Quaternion.RotateTowards(a, b, d.In(-50f, 200f)))
-                    + " , " + S(Quaternion.Inverse(a)) + " , " + S(a * b) + " , " + S(a * d.V3) + " , " + S(Quaternion.Angle(a, b)) + " " + S(Quaternion.Dot(a, b)) + " " + (a == b);
-            }
-            );
-            yield return ("quat-made", d => Each(d,
-                e => { var a = Quaternion.AngleAxis(e.In(-800f, 800f), e.V3); a.ToAngleAxis(out float angle, out var axis); return S(a) + " " + S(angle) + " " + S(axis); },
-                e => S(Quaternion.LookRotation(e.V3)), e => S(Quaternion.LookRotation(e.V3, e.V3)), e => S(Quaternion.FromToRotation(e.V3, e.V3)), e => S(e.Q.eulerAngles)));
-            yield return ("fromto-edge", d =>
-            {
-                var v = d.V3; var o = d.Of(-v, v, -v * 3f, new Vector3(-v.x, -v.y, -v.z + 1e-4f), Vector3.zero);
-                return Each(d, e => S(Quaternion.FromToRotation(v, o)), e => S(Quaternion.LookRotation(v, o)), e => S(Vector3.Slerp(v, o, 0.4f)), e => S(Vector3.RotateTowards(v, o, 0.5f, 0.5f)));
-            }
-            );
-            yield return ("vec3", d =>
-            {
-                Vector3 a = d.V3, b = d.V3;
-                return Each(d, e => { var v = e.V3; return S(Vector3.SmoothDamp(a, b, ref v, e.In(0f, 2f), e.Of(Mathf.Infinity, 3f), e.In(0.001f, 0.2f))) + " " + S(v); },
-                    e => { Vector3 n = a, m = b; Vector3.OrthoNormalize(ref n, ref m); return S(n) + " " + S(m); }, e => S(Vector3.MoveTowards(a, b, e.F)), e => S(Vector3.RotateTowards(a, b, e.In(-1f, 4f), e.F)), e => S(Vector3.Slerp(a, b, e.In(-0.2f, 1.2f))),
-                    e => S(Vector3.Reflect(a, b)), e => S(Vector3.Project(a, b)), e => S(Vector3.ProjectOnPlane(a, b)), e => S(Vector3.Angle(a, b)), e => S(Vector3.SignedAngle(a, b, e.V3)), e => S(Vector3.ClampMagnitude(a, e.F)), e => S(a.normalized) + " " + (a == b));
-            }
-            );
-            yield return ("vec2", d => { Vector2 a = d.V2, b = d.V2, vel = d.V2; var sm = Vector2.SmoothDamp(a, b, ref vel, d.In(0f, 2f), d.Of(Mathf.Infinity, 3f), 0.02f); return S(sm) + " " + S(vel) + " , " + S(Vector2.MoveTowards(a, b, d.F)) + " , " + S(Vector2.Reflect(a, b)) + " , " + S(Vector2.Perpendicular(a)) + " , " + S(Vector2.Angle(a, b)) + " " + S(Vector2.SignedAngle(a, b)) + " , " + S(Vector2.ClampMagnitude(a, d.F)) + " , " + S(a.normalized); });
-            yield return ("mathf", d =>
-            {
-                float a = d.F, b = d.F;
-                return Each(d, e => { float v = e.F; return S(Mathf.SmoothDampAngle(a * 40f, b * 40f, ref v, e.In(0f, 1f), e.Of(Mathf.Infinity, 30f), 0.02f)) + " " + S(v); }, e => S(Mathf.LerpAngle(a * 40f, b * 40f, e.In(0f, 1f))), e => S(Mathf.Repeat(a, b)), e => S(Mathf.PingPong(a, b)), e => S(Mathf.InverseLerp(a, b, e.F)),
-                    e => S(Mathf.SmoothStep(a, b, e.In(-0.5f, 1.5f))), e => S(Mathf.PerlinNoise(a, b)) + " " + S(Mathf.PerlinNoise(a * 100f, b * 100f)), e => S(Mathf.Gamma(a, 5f, b)), e => S(Mathf.GammaToLinearSpace(a)), e => S(Mathf.LinearToGammaSpace(a)), e => S(Mathf.Round(a * 0.5f)) + " " + S(Mathf.Sign(a)) + " " + S(Mathf.DeltaAngle(a * 90f, b * 90f)),
-                    e => Mathf.RoundToInt(a * 0.5f) + " " + Mathf.CeilToInt(a), e => Mathf.ClosestPowerOfTwo((int)Mathf.Abs(a * 99f)).ToString(), e => Mathf.NextPowerOfTwo((int)(a * 99f)).ToString(), e => Mathf.IsPowerOfTwo((int)a).ToString(), e => Mathf.Approximately(a, b).ToString(), e => Mathf.FloatToHalf(a).ToString(), e => S(Mathf.HalfToFloat((ushort)e.Next())), e => S(Mathf.CorrelatedColorTemperatureToRGB(Mathf.Abs(a) * 1000f)));
-            }
-            );
-            yield return ("color", d =>
-            {
-                var c = d.C;
-                return Each(d, e => { Color.RGBToHSV(c, out float h, out float s, out float v); return S(h) + " " + S(s) + " " + S(v); }, e => S(Color.HSVToRGB(e.In(-0.2f, 1.4f), e.In(-0.2f, 1.2f), e.In(-0.2f, 2f), e.Yes)), e => { Color32 q = c; return q.r + " " + q.g + " " + q.b + " " + q.a + " " + S((Color)q); }, e => S(c.grayscale), e => S(c.linear), e => S(c.gamma), e => ColorUtility.ToHtmlStringRGBA(c),
-                    e => { var html = e.Of("#", "") + e.Of("ff00aa", "F0A", "red", "12345678", "abcd", "RED", "12345", "", "purple ", " blue", "lightblue"); return "'" + html + "' " + ColorUtility.TryParseHtmlString(html, out var parsed) + " " + S(parsed); }, e => S(Color.LerpUnclamped(c, e.C, e.F)), e => S(Color.Lerp(c, e.C, e.F)));
-            }
-            );
-            yield return ("matrix", d =>
-            {
-                var m = Matrix4x4.TRS(d.V3, d.Q, new Vector3(d.In(0.1f, 3f), d.In(0.1f, 3f), d.In(-3f, 3f)));
-                return Each(d, e => S(m.determinant), e => { var i = m.inverse; return S(i.GetRow(0)) + " " + S(i.GetRow(1)) + " " + S(i.GetRow(3)); }, e => S(m.MultiplyPoint(e.V3)), e => S(m.MultiplyVector(e.V3)), e => S(m.lossyScale), e => S(m.rotation), e => m.ValidTRS().ToString(),
-                    e => S(Matrix4x4.Perspective(e.In(10f, 120f), e.In(0.5f, 2f), 0.3f, 100f).MultiplyPoint(e.V3)), e => S(Matrix4x4.LookAt(e.V3, e.V3, e.V3).GetRow(0)), e => S(Matrix4x4.Ortho(e.F, e.F + 20f, e.F, e.F + 20f, 0.1f, 9f).GetRow(1)));
-            }
-            );
-            yield return ("random", d =>
-            {
-                Func<Dice, string> Of(Func<Dice, string> call) => e => { UnityEngine.Random.InitState((int)e.Next()); return call(e) + " " + S(UnityEngine.Random.value); };
-                return Each(d, Of(e => UnityEngine.Random.Range(e.Int(-5, 5), e.Int(-5, 50)).ToString()), Of(e => S(UnityEngine.Random.Range(e.F, e.F))), Of(e => S(UnityEngine.Random.insideUnitCircle)), Of(e => S(UnityEngine.Random.insideUnitSphere)), Of(e => S(UnityEngine.Random.onUnitSphere)),
-                    Of(e => S(UnityEngine.Random.rotation)), Of(e => S(UnityEngine.Random.rotationUniform)), Of(e => S(UnityEngine.Random.ColorHSV())), Of(e => S(UnityEngine.Random.ColorHSV(0.2f, 0.9f, 0.1f, 0.6f, 0.3f, 1f, 0.5f, 1f))));
-            }
-            );
-            yield return ("frustum", d =>
-            {
-                var m = (d.Yes ? Matrix4x4.Perspective(d.In(10f, 120f), d.In(0.5f, 2f), 0.3f, 50f) : Matrix4x4.Ortho(-5f, 5f, -4f, 4f, 0.1f, 50f)) * Matrix4x4.TRS(d.V3, d.Q, new Vector3(1f, 1f, -1f)).inverse;
-                var planes = GeometryUtility.CalculateFrustumPlanes(m);
-                return string.Join(" , ", planes.Select(p => S(p.normal) + " " + S(p.distance))) + " " + string.Concat(Enumerable.Range(0, 12).Select(_ => GeometryUtility.TestPlanesAABB(planes, d.B) ? "1" : "0"));
-            }
-            );
-            yield return ("geometry", d =>
-            {
-                var pts = Enumerable.Range(0, d.Int(1, 6)).Select(_ => d.V3).ToArray(); bool ok = GeometryUtility.TryCreatePlaneFromPolygon(pts, out var p);
-                return S(GeometryUtility.CalculateBounds(pts, Matrix4x4.TRS(d.V3, d.Q, Vector3.one))) + " , " + ok + " " + S(p.normal) + " " + S(p.distance);
-            }
-            );
+            foreach (var call in LayoutCalls()) yield return call;
+            foreach (var call in MathCalls()) yield return call;
             yield return ("mesh", d => { var m = Mesh(d, false); var r = Each(d, e => { if (e.Yes) m.RecalculateNormals(); return ""; }, e => { if (e.Yes) m.RecalculateBounds(); return ""; }, e => { if (e.Yes) m.RecalculateTangents(); return ""; }) + Dump(m); UnityEngine.Object.Destroy(m); return r; });
             yield return ("mesh-combine", d =>
             {
@@ -525,12 +370,17 @@ namespace SemanticsProbe
 
         static int s_TagAt;
         static int s_TagTextAt;
+
         static int s_GameTextAt;
         static List<string> s_GameTexts;
 
-        // Every LocString of the game's that has a tag or a line feed, in the order of their names.
+        // Every LocString of the game's that has a tag or a line feed, in the order of their names; with
+        // PROBE_TEXT_PO=zh,ko,ru every string of that translation, and with en every one of the
+        // game's own.
         static List<string> GameTexts()
         {
+            var po = Environment.GetEnvironmentVariable("PROBE_TEXT_PO");
+            if (!string.IsNullOrEmpty(po)) return po.Split(',').SelectMany(l => Translated(l).Select(t => l + "|" + t)).ToList();
             var found = new SortedDictionary<string, string>(StringComparer.Ordinal);
             foreach (var type in typeof(LocString).Assembly.GetTypes())
             {
@@ -689,7 +539,6 @@ namespace SemanticsProbe
             }
         }
 
-        static string Shown(string s) => string.Concat((s ?? "null").Select(c => c < ' ' || c > '~' ? "{" + ((int)c).ToString("x") + "}" : c.ToString()));
 
         /// What a text makes of its string: one "KEY=value" a kind, so a difference can be told apart.
         static string Told(TMP_Text t)
@@ -738,26 +587,12 @@ namespace SemanticsProbe
             + (t.fontStyle != 0 ? ",style=" + (int)t.fontStyle : "") + (t.paragraphSpacing != 0f ? ",paragraphSpacing=" + t.paragraphSpacing : "") + (t.margin != Vector4.zero ? ",margin=" + S(t.margin.x) + "/" + S(t.margin.y) + "/" + S(t.margin.z) + "/" + S(t.margin.w) : "")
             + (t.maxVisibleCharacters < 9999 ? ",characters=" + t.maxVisibleCharacters : "") + (t.maxVisibleWords < 9999 ? ",words=" + t.maxVisibleWords : "");
 
-        static string WithText(Action<TextMeshProUGUI> set)
+        static string WithText(Action<TextMeshProUGUI> set) => WithText(set, t =>
         {
-            var root = new GameObject("RandomText", typeof(RectTransform));
-            try
-            {
-                root.AddComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-                var go = new GameObject("text", typeof(RectTransform));
-                go.transform.SetParent(root.transform, false);
-                var t = go.AddComponent<TextMeshProUGUI>();
-                set(t);
-                // PROBE_RANDOM_TRACE: a file that holds the text being laid out, for one that ends the player.
-                var trace = Environment.GetEnvironmentVariable("PROBE_RANDOM_TRACE");
-                if (!string.IsNullOrEmpty(trace))
-                    System.IO.File.WriteAllText(trace, t.text + "\n" + t.font.name + " " + t.fontSize + " " + t.enableAutoSizing + " " + t.fontSizeMin + "-" + t.fontSizeMax + " " + t.alignment + " " + t.textWrappingMode + " " + t.overflowMode + " " + t.rectTransform.sizeDelta + " " + t.fontStyle + " " + t.characterSpacing + " " + t.lineSpacing + " " + t.paragraphSpacing + " " + t.margin + " " + t.maxVisibleCharacters + "\n");
-                string setup = Setup(t);
-                t.ForceMeshUpdate();
-                return "text=" + Shown(t.text) + Told(t) + setup;
-            }
-            finally { UnityEngine.Object.DestroyImmediate(root); }
-        }
+            string setup = Setup(t);
+            t.ForceMeshUpdate();
+            return "text=" + Shown(t.text) + Told(t) + setup;
+        });
 
         static IEnumerable<(string, Func<Dice, string>)> TextCalls()
         {
@@ -842,12 +677,17 @@ namespace SemanticsProbe
             {
                 s_GameTexts ??= GameTexts();
                 if (s_GameTextAt >= s_GameTexts.Count) return "text= | end=" + s_GameTexts.Count;
-                string text = s_GameTexts[s_GameTextAt++];
+                string text = s_GameTexts[s_GameTextAt++], language = "";
+                if (text.Length > 2 && text[2] == '|')
+                {
+                    language = text.Substring(0, 2);
+                    text = text.Substring(3);
+                }
                 int at = text.Length;  // the same settings for a text wherever it is in the list
                 string sums = "";
                 WithText(t =>
                 {
-                    t.font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().First(f => f.name == (at % 3 == 0 ? "GRAYSTROKE REGULAR SDF" : "NotoSans-Regular"));
+                    t.font = Resources.FindObjectsOfTypeAll<TMP_FontAsset>().First(f => f.name == GameFont(language, at));
                     t.fontSize = new[] { 14f, 12f, 16f, 18f }[at % 4];
                     t.alignment = at % 5 == 0 ? TextAlignmentOptions.Top : TextAlignmentOptions.TopLeft;
                     t.rectTransform.sizeDelta = new Vector2(new[] { 300f, 180f, 420f, 250f }[at / 4 % 4], 600f);
@@ -869,7 +709,7 @@ namespace SemanticsProbe
                     string starts = string.Join(" ", Enumerable.Range(0, i.lineCount).Select(k => i.lineInfo[k].firstCharacterIndex));
                     sums = " | counts=" + i.characterCount + " " + i.lineCount + " " + i.linkCount + " " + i.spriteCount + " | starts=" + starts + " | origin=" + S((float)origin) + " | baseline=" + S((float)baseline) + " | quad=" + S((float)quad) + " | color=" + color.ToString("X8") + " | preferred=" + S(t.preferredWidth) + " " + S(t.preferredHeight) + Setup(t);
                 });
-                return "text=" + Shown(text) + sums;
+                return "text=" + language + Shown(text.Length > 300 ? text.Substring(0, 300) + text.Length : text) + sums;
             }
             );
             // The same with one tag around a few words, to tell which tag a difference comes from.
@@ -951,6 +791,8 @@ namespace SemanticsProbe
                     try { r = call(new Dice(seed)); }
                     catch (Exception e) { r = "THROWS " + e.GetType().Name; }
                     log(name + " " + seed + " " + r.Replace("\n", "\\n"));
+                    if (r.StartsWith("text= | end=", StringComparison.Ordinal) || (name == "panels" && seed == 600)) break;
+                    if (seed % 500 == 0) yield return null;
                 }
                 yield return null;
             }

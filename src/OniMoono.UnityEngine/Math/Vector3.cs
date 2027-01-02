@@ -73,19 +73,12 @@ namespace UnityEngine
             if (aMag < kEpsilon || bMag < kEpsilon) return LerpUnclamped(a, b, t);
             Vector3 aDir = a / aMag, bDir = b / bMag;
             float length = aMag + (bMag - aMag) * t;
-            float dot = Mathf.Clamp(Dot(aDir, bDir), -1f, 1f);
+            float dot = Dot(aDir, bDir);
             if (dot > 1f - kEpsilon) return LerpUnclamped(a, b, t);
-            Vector3 axis;
-            if (dot < -1f + kEpsilon)
-            {
-                // Opposite: the way round the original takes (measured, UnityProbe `random`).
-                axis = (Math.Abs(aDir.z) > 0.70710677f ? new Vector3(0f, -aDir.z, aDir.y) : new Vector3(-aDir.y, aDir.x, 0f)).normalized;
-            }
-            else
-            {
-                axis = Cross(aDir, bDir).normalized;
-            }
-            float angle = (float)Math.Acos(dot) * t;
+            // Opposite: half a turn, the way round the original takes (measured, UnityProbe `random`).
+            bool opposite = dot < -1f + kEpsilon;
+            Vector3 axis = opposite ? AnyPerpendicular(aDir) : Cross(aDir, bDir).normalized;
+            float angle = (opposite ? Mathf.PI : (float)Math.Acos(dot)) * t;
             return Quaternion.AngleAxis(angle * Mathf.Rad2Deg, axis) * aDir * length;
         }
 
@@ -100,7 +93,41 @@ namespace UnityEngine
         }
 
 
+        /// Turns current toward target by at most maxRadiansDelta and changes its length by at most
+        /// maxMagnitudeDelta; negative ones turn and resize it away. Opposite vectors have no end to the turn.
+        public static Vector3 RotateTowards(Vector3 current, Vector3 target, float maxRadiansDelta, float maxMagnitudeDelta)
+        {
+            float from = current.magnitude, to = target.magnitude;
+            if (from <= kEpsilon || to <= kEpsilon) return MoveTowards(current, target, maxMagnitudeDelta);
+            Vector3 a = current / from, b = target / to;
+            float dot = Dot(a, b);
+            if (dot > 1f - kEpsilon) return MoveTowards(current, target, maxMagnitudeDelta);
+            float length = to > from ? Math.Min(to, from + maxMagnitudeDelta) : Math.Max(to, from - maxMagnitudeDelta);
+            if (dot < -1f + kEpsilon) return Quaternion.AngleAxis(maxRadiansDelta * Mathf.Rad2Deg, AnyPerpendicular(a)) * a * length;
+            float turn = Math.Min(maxRadiansDelta, (float)Math.Acos(dot));
+            return Quaternion.AngleAxis(turn * Mathf.Rad2Deg, Cross(a, b).normalized) * a * length;
+        }
 
+        static Vector3 AnyPerpendicular(Vector3 v)
+            => (Math.Abs(v.z) > 0.70710677f ? new Vector3(0f, -v.z, v.y) : new Vector3(-v.y, v.x, 0f)).normalized;
+
+        /// normal made a unit vector, and tangent one perpendicular to it.
+        public static void OrthoNormalize(ref Vector3 normal, ref Vector3 tangent)
+        {
+            float length = normal.magnitude;
+            normal = length > kEpsilon ? normal / length : right;
+            tangent -= normal * Dot(normal, tangent);
+            length = tangent.magnitude;
+            tangent = length < kEpsilon ? AnyPerpendicular(normal) : tangent / length;
+        }
+
+        public static void OrthoNormalize(ref Vector3 normal, ref Vector3 tangent, ref Vector3 binormal)
+        {
+            OrthoNormalize(ref normal, ref tangent);
+            binormal -= normal * Dot(normal, binormal) + tangent * Dot(tangent, binormal);
+            float length = binormal.magnitude;
+            binormal = length > kEpsilon ? binormal / length : Cross(normal, tangent);
+        }
 
         public static Vector3 Scale(Vector3 a, Vector3 b) => new Vector3(a.x * b.x, a.y * b.y, a.z * b.z);
         public void Scale(Vector3 scale) { x *= scale.x; y *= scale.y; z *= scale.z; }

@@ -25,6 +25,8 @@
   <ItemGroup>
     <!-- What the tests need of the game install, and the skips without it (GameInstall). -->
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- UnityProbe's random UI and math, compared with what Unity's player made of them (UiMeasuredTests, MathMeasuredTests). -->
+    <Compile Include="../../tools/UnityProbe/RandomUi.cs;../../tools/UnityProbe/RandomMath.cs" Link="UnityProbe/%(Filename)%(Extension)" />
     <!-- ShaderSurvey's reader of a data folder's shaders, for HumanAtlasSpirvTests. -->
     <Compile Include="../../tools/ShaderSurvey/Data.cs;../../tools/ShaderSurvey/ShaderPack.cs" Link="ShaderSurvey/%(Filename)%(Extension)" />
   </ItemGroup>

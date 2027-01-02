@@ -105,6 +105,45 @@ namespace UnityEngine
             return -maxDelta < delta && delta < maxDelta ? target : MoveTowards(current, current + delta, maxDelta);
         }
 
+        public static float SmoothDampAngle(float current, float target, ref float currentVelocity, float smoothTime)
+            => SmoothDampAngle(current, target, ref currentVelocity, smoothTime, Infinity, Time.deltaTime);
+
+        public static float SmoothDampAngle(float current, float target, ref float currentVelocity, float smoothTime, float maxSpeed)
+            => SmoothDampAngle(current, target, ref currentVelocity, smoothTime, maxSpeed, Time.deltaTime);
+
+        /// SmoothDamp in degrees, the short way around the circle.
+        public static float SmoothDampAngle(float current, float target, ref float currentVelocity, float smoothTime, float maxSpeed, float deltaTime)
+            => SmoothDamp(current, current + DeltaAngle(current, target), ref currentVelocity, smoothTime, maxSpeed, deltaTime);
+
+        /// A power curve over [0, absmax] that keeps the value's sign; what lies outside is left as it is.
+        public static float Gamma(float value, float absmax, float gamma)
+        {
+            float size = Abs(value);
+            if (size > absmax) return value;
+            float result = Pow(size / absmax, gamma) * absmax;
+            return value < 0f ? -result : result;
+        }
+
+        /// sRGB's curve.
+        public static float GammaToLinearSpace(float value)
+            => value <= 0.04045f ? value / 12.92f : value < 1f ? MathF.Pow((value + 0.055f) / 1.055f, 2.4f) : value == 1f ? 1f : MathF.Pow(value, 2.2f);
+
+        /// GammaToLinearSpace's inverse; nothing below 0.
+        public static float LinearToGammaSpace(float value)
+            => value <= 0f ? 0f : value <= 0.0031308f ? value * 12.92f : value < 1f ? 1.055f * MathF.Pow(value, 0.4166667f) - 0.055f : value == 1f ? 1f : MathF.Pow(value, 0.45454545f);
+
+        /// Rounds to the nearest, a tie away from zero (.NET's conversion rounds a tie to even).
+        public static ushort FloatToHalf(float val)
+        {
+            int bits = BitConverter.SingleToInt32Bits(val), sign = bits >> 16 & 0x8000, size = bits & 0x7FFFFFFF;
+            if (size > 0x7F800000) return (ushort)(sign | 0x7F00); // (NaN)
+            if (size >= 0x47800000) return (ushort)(sign | 0x7C00);
+            if (size >= 0x38800000) return (ushort)(sign | (size - 0x38000000 + 0x1000 >> 13));
+            return (ushort)(sign | (int)(Abs(val) * 16777216f + 0.5f)); // (below 2^-14: in steps of 2^-24)
+        }
+
+        public static float HalfToFloat(ushort val) => (float)BitConverter.UInt16BitsToHalf(val);
+
         public static float SmoothStep(float from, float to, float t)
         {
             t = Clamp01(t);
@@ -176,6 +215,8 @@ namespace UnityEngine
                 return ((h & 1) == 0 ? a : -a) + ((h & 2) == 0 ? b : -b);
             }
         }
+
+        public static float PerlinNoise1D(float x) => PerlinNoise(x, 0f);
 
         /// Ken Perlin's reference permutation, twice over.
         internal static readonly int[] Permutation = BuildPermutation();

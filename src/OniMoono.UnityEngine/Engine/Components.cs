@@ -244,7 +244,25 @@ namespace OniMoono.Engine
         public static void Send(GameObject go, string methodName, object value, bool hasValue, SendMessageOptions options)
         {
             Threads.AssertMainThread("SendMessage");
+            if (!Deliver(go, methodName, value, hasValue) && options == SendMessageOptions.RequireReceiver)
+                Debug.LogError($"SendMessage {methodName} has no receiver!", (UnityEngine.Object)go.Managed);
+        }
+
+        /// To the object and then each object above it.
+        public static void SendUpwards(GameObject go, string methodName, object value, bool hasValue, SendMessageOptions options)
+        {
+            Threads.AssertMainThread("SendMessageUpwards");
             bool received = false;
+            for (var t = go.Transform; t is not null; t = t.Parent)
+                received |= Deliver(t.GameObject, methodName, value, hasValue);
+            if (!received && options == SendMessageOptions.RequireReceiver)
+                Debug.LogError($"SendMessageUpwards {methodName} has no receiver!", (UnityEngine.Object)go.Managed);
+        }
+
+        static bool Deliver(GameObject go, string methodName, object value, bool hasValue)
+        {
+            bool received = false;
+            if (!go.ActiveInHierarchy) return false;
             foreach (var c in go.Components)
             {
                 if (c is not MonoBehaviour b) continue;
@@ -253,8 +271,7 @@ namespace OniMoono.Engine
                 received = true;
                 Invoke(b, m, value);
             }
-            if (!received && options == SendMessageOptions.RequireReceiver)
-                Debug.LogError($"SendMessage {methodName} has no receiver!", (UnityEngine.Object)go.Managed);
+            return received;
         }
 
         public static void Broadcast(GameObject go, string methodName, object value, bool hasValue, SendMessageOptions options)
@@ -263,14 +280,7 @@ namespace OniMoono.Engine
             void Visit(GameObject g)
             {
                 if (!g.ActiveInHierarchy) return;
-                foreach (var c in g.Components)
-                {
-                    if (c is not MonoBehaviour b) continue;
-                    var m = ScriptInfo.FindByName(b.GetType(), methodName, value, hasValue);
-                    if (m == null) continue;
-                    received = true;
-                    Invoke(b, m, value);
-                }
+                received |= Deliver(g, methodName, value, hasValue);
                 foreach (var child in g.Transform.Children) Visit(child.GameObject);
             }
             Visit(go);

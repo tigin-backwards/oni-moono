@@ -148,13 +148,11 @@ namespace UnityEngine
             float m22 = 1f - 2f * (q.x * q.x + q.y * q.y);
             float m10 = 2f * (q.x * q.y + q.w * q.z);
             float m11 = 1f - 2f * (q.x * q.x + q.z * q.z);
-            float m00 = 1f - 2f * (q.y * q.y + q.z * q.z);
-            float m20 = 2f * (q.x * q.z - q.w * q.y);
             float sinX = Mathf.Clamp(-m12, -1f, 1f);
-            if (Mathf.Abs(sinX) < 0.99999f)
+            if (Mathf.Abs(sinX) < 0.999998f)
                 return new Vector3(Mathf.Asin(sinX), Mathf.Atan2(m02, m22), Mathf.Atan2(m10, m11));
-            // Gimbal lock: X at ±90°, fold Z into Y.
-            return new Vector3(sinX > 0f ? Mathf.PI * 0.5f : -Mathf.PI * 0.5f, Mathf.Atan2(-m20, m00), 0f);
+            // Within a tenth of a degree of straight up or down: Z is folded into Y.
+            return new Vector3(Mathf.Asin(sinX), 2f * Mathf.Atan2(q.y, q.w), 0f);
         }
 
 

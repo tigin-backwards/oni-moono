@@ -531,6 +531,64 @@ namespace UnityEngine
 
         public bool isIdentity => this.Equals(identity);
 
+        public static float Determinant(Matrix4x4 m) => m.determinant;
+
+        /// The columns' lengths, the first negative in a mirrored matrix.
+        public Vector3 lossyScale
+        {
+            get
+            {
+                var scale = new Vector3(Axis(0).magnitude, Axis(1).magnitude, Axis(2).magnitude);
+                if (determinant < 0f) scale.x = -scale.x;
+                return scale;
+            }
+        }
+
+        /// The rotation closest to the matrix; of a mirrored one, with its shortest axis turned back.
+        public Quaternion rotation => OniMoono.Engine.ClosestRotation.Of(this);
+
+        Vector3 Axis(int column) => GetColumn(column);
+
+        /// Whether its bottom row is that of a position, rotation and scale; the original looks no further.
+        public bool ValidTRS() => GetRow(3) == new Vector4(0f, 0f, 0f, 1f);
+
+        public Plane TransformPlane(Plane plane)
+        {
+            Matrix4x4 to = inverse;
+            Vector3 n = plane.normal;
+            float d = plane.distance;
+            return new Plane(
+                new Vector3(Dot(to.m00, n.x, to.m10, n.y, to.m20, n.z, to.m30, d), Dot(to.m01, n.x, to.m11, n.y, to.m21, n.z, to.m31, d), Dot(to.m02, n.x, to.m12, n.y, to.m22, n.z, to.m32, d)),
+                Dot(to.m03, n.x, to.m13, n.y, to.m23, n.z, to.m33, d));
+        }
+
+        public static Matrix4x4 Frustum(FrustumPlanes fp) => Frustum(fp.left, fp.right, fp.bottom, fp.top, fp.zNear, fp.zFar);
+
+        public FrustumPlanes decomposeProjection
+        {
+            get
+            {
+                FrustumPlanes f;
+                if (m32 == 0f) // (orthographic)
+                {
+                    f.zNear = (m23 + 1f) / m22;
+                    f.zFar = (m23 - 1f) / m22;
+                    f.left = (-1f - m03) / m00;
+                    f.right = (1f - m03) / m00;
+                    f.bottom = (-1f - m13) / m11;
+                    f.top = (1f - m13) / m11;
+                    return f;
+                }
+                f.zNear = m23 / (m22 - 1f);
+                f.zFar = m23 / (m22 + 1f);
+                f.left = f.zNear * (m02 - 1f) / m00;
+                f.right = f.zNear * (m02 + 1f) / m00;
+                f.bottom = f.zNear * (m12 - 1f) / m11;
+                f.top = f.zNear * (m12 + 1f) / m11;
+                return f;
+            }
+        }
+
         public override bool Equals(object other) => other is Matrix4x4 m && Equals(m);
 
         public bool Equals(Matrix4x4 other)

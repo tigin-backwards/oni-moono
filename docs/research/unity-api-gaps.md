@@ -221,3 +221,17 @@ ParticleSystem.ShapeModule (92), AudioSource (91). The full list, member by memb
   invalid in the original too). Open: `SceneManager.LoadScene(string, LoadSceneMode)` (Unity Explorer's
   scene buttons), `UnityWebRequestMultimedia` and `AudioSource.PlayOneShot` (Jlib; no Unity audio output),
   `LowLevelPhysics2D.PhysicsQuery` (3630759126, whose decompiled code never names it), and those in the table above.
+- Everyday math and object calls no mod is known to need yet, added 2027-01-02 because #247 showed that
+  the next one may (measured: UnityProbe `random`, `RandomMath.cs`; `MathMeasuredTests`):
+  - `Mathf.SmoothDampAngle`, `Gamma`, `GammaToLinearSpace`, `LinearToGammaSpace`, `FloatToHalf`,
+    `HalfToFloat`, `PerlinNoise1D`; `Color.linear`, `gamma`; `Vector3.RotateTowards`, `OrthoNormalize`;
+    `Vector3Int.Clamp`; `Random.rotationUniform`.
+  - `Matrix4x4.rotation`, `lossyScale`, `ValidTRS`, `TransformPlane`, `Determinant`, `decomposeProjection`,
+    `Frustum(FrustumPlanes)`; `Plane`'s `Flip`, `flipped`, `Translate`, `SameSide`, `Set3Points`, `==`;
+    `GeometryUtility`; `BoundsInt`; `RectInt.ClampToBounds`, `allPositionsWithin`, `zero`, `==`.
+  - `AnimationCurve.MoveKey`, `ClearKeys`, `CopyFrom`; `Gradient.mode`, `colorSpace`.
+  - `SendMessageUpwards`, `BroadcastMessage` without options; `Transform`'s methods over spans,
+    `Translate(x, y, z, Transform)`.
+
+  Still missing: the overloads that take `in` arguments (C# picks the plain ones unless a mod writes `in`),
+  `Mathf.CorrelatedColorTemperatureToRGB` (a fitted curve for colored lights), mesh combining and tangents.

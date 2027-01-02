@@ -132,6 +132,8 @@ namespace OniMoono.Engine
             return r;
         }
 
+        public static Vector3 Mirror(Vector3 v, Vector3 scale) => new(v.x * Sign(scale.x), v.y * Sign(scale.y), v.z * Sign(scale.z));
+
         static float Sign(float v) => float.IsNegative(v) ? -1f : 1f;
 
         /// The world matrix with the world rotation taken out: the diagonal of R(rotation⁻¹)·M.

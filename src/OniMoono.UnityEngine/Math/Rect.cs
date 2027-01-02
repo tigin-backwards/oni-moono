@@ -145,6 +145,50 @@ namespace UnityEngine
         public bool Contains(Vector2Int position)
             => position.x >= xMin && position.y >= yMin && position.x < xMax && position.y < yMax;
 
+        public static RectInt zero => default;
+
+        public void ClampToBounds(RectInt bounds)
+        {
+            position = new Vector2Int(Math.Max(Math.Min(bounds.xMax, position.x), bounds.xMin), Math.Max(Math.Min(bounds.yMax, position.y), bounds.yMin));
+            size = new Vector2Int(Math.Min(bounds.xMax - position.x, size.x), Math.Min(bounds.yMax - position.y, size.y));
+        }
+
+        /// Every cell, row by row from the bottom.
+        public PositionEnumerator allPositionsWithin => new PositionEnumerator(min, max);
+
+        public struct PositionEnumerator : System.Collections.Generic.IEnumerator<Vector2Int>
+        {
+            readonly Vector2Int _min, _max;
+            Vector2Int _current;
+
+            public PositionEnumerator(Vector2Int min, Vector2Int max)
+            {
+                _current = _min = min;
+                _max = max;
+                Reset();
+            }
+
+            public PositionEnumerator GetEnumerator() => this;
+
+            public bool MoveNext()
+            {
+                if (_current.y >= _max.y || _min.x >= _max.x) return false;
+                _current.x++;
+                if (_current.x < _max.x) return true;
+                _current.x = _min.x;
+                _current.y++;
+                return _current.y < _max.y;
+            }
+
+            public void Reset() => _current = new Vector2Int(_min.x - 1, _min.y);
+            public Vector2Int Current => _current;
+            object System.Collections.IEnumerator.Current => _current;
+            void IDisposable.Dispose() { }
+        }
+
+        public static bool operator ==(RectInt lhs, RectInt rhs) => lhs.Equals(rhs);
+        public static bool operator !=(RectInt lhs, RectInt rhs) => !lhs.Equals(rhs);
+
         public bool Overlaps(RectInt other) => other.xMin < xMax && other.xMax > xMin && other.yMin < yMax && other.yMax > yMin;
 
         public override bool Equals(object other) => other is RectInt r && Equals(r);
